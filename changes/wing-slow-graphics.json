@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-28",
+  "en": {
+    "title": "Wing keeps answering on a computer without a graphics card",
+    "body": "Without a graphics card the processor draws every frame, and the workbench, the stage and the shader sample had to take turns on one thread. A game that draws slowly held every panel for seconds, and a game caught in an endless loop held them for good. Previews now ask the browser for a process of their own. A shader sample rests as long as a frame has taken, and is not drawn while it is scrolled away. A slow 3D game rests as a whole behind a dialog. A picture of a 3D stage always holds its world, also right after a long frame. When Wing looks at a model, a slow computer gets up to three times the time, and the agent reads whether the module waits for something that never comes, never ends, or is only slow to draw."
+  },
+  "zh": {
+    "title": "没有显卡的电脑上，Wing 也能一直有反应",
+    "body": "没有显卡时，每一帧都由处理器来画，工作台、舞台和着色器小预览要在同一个线程里排队。游戏画得慢时，所有面板都会停住几秒；游戏陷进死循环时，面板就一直没有反应。现在试玩会向浏览器要一个自己的进程。着色器小预览画一帧用了多久，就歇多久，滚出视野时不画。画得慢的 3D 游戏在对话框后面会整个歇着。3D 舞台的截图里一定有三维世界，哪怕前一帧花了很久。Wing 查看模型时，慢的电脑最多可以用三倍的时间；Agent 会读到模型是在等一个不会来的东西、停不下来，还是电脑画得慢。"
+  }
+}

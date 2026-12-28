@@ -999,14 +999,18 @@ test('publishing keeps another window’s AppID and typing that followed the sav
   await name.fill('New title');
   const url = app.url + '/api/projects/catch-the-moon/release';
   const appId = 'wx1234567890abcdef';
-  assert.ok((await page.request.put(url, { data: { release: { wechat: { appId } } } })).ok());
+  // The server lets go of an idle socket after some seconds, and refuses the request that takes it just then. The save
+  // must not be sent twice, so it has a socket of its own, and the request before it leaves none behind.
+  const ownSocket = { Connection: 'close' };
+  const chosen = await page.request.put(url, { headers: ownSocket, data: { release: { wechat: { appId } } } });
+  assert.ok(chosen.ok());
 
   const sent = Promise.withResolvers();
   const deliver = Promise.withResolvers();
   await page.route(
     url,
     async route => {
-      const result = await route.fetch();
+      const result = await route.fetch({ headers: { ...route.request().headers(), ...ownSocket } });
       sent.resolve(route.request().postDataJSON());
       await deliver.promise;
       await route.fulfill({ response: result });
@@ -1029,6 +1033,31 @@ test('publishing keeps another window’s AppID and typing that followed the sav
     by('btn-save-release').click()
   ]);
   assert.equal((await saved.json()).release.name.en, 'Next draft');
+});
+
+test('the stage hears for as long as a dialog is open that it is covered, and once that it is not', {
+  skip
+}, async t => {
+  const { page } = await openWing(t, { deferStage: true });
+  // Said every eight seconds, and here every fifth of one.
+  await page.addInitScript(() => {
+    const every = window.setInterval;
+    window.setInterval = (work, ms, ...rest) => every(work, ms === 8000 ? 200 : ms, ...rest);
+    window.covered = [];
+    window.addEventListener('message', ({ data }) => {
+      if (data?.type === 'editor-cover') window.covered.push(data.visible);
+    });
+  });
+  await page.reload();
+  await page.getByTestId('open-more-menu').click();
+  await page.getByTestId('open-about').click();
+  const stage = page.frames().find(frame => frame.url().includes('/stage.html'));
+  await stage.waitForFunction(() => window.covered.filter(Boolean).length > 3);
+  await page.keyboard.press('Escape');
+  await stage.waitForFunction(() => window.covered.at(-1) === false);
+  const told = await stage.evaluate(() => window.covered.length);
+  await page.waitForTimeout(700);
+  assert.equal(await stage.evaluate(() => window.covered.length), told);
 });
 
 test('offline portrait 3D runs at the chosen stage size', { skip }, async t => {

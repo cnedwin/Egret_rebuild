@@ -264,7 +264,8 @@ test('mobile publishing keeps all three project downloads available without sign
       const req = route.request();
       if (req.method() === 'GET') {
         if (!preview || !req.url().includes('/ios/app-store?')) return route.continue();
-        const response = await route.fetch();
+        // The server lets go of an idle socket after some seconds, and may do so just as this request takes it.
+        const response = await route.fetch({ maxRetries: 2 });
         const status = await response.json();
         return route.fulfill({
           response,

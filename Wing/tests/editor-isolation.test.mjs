@@ -11,6 +11,11 @@ const executablePath = process.env.WING_TEST_BROWSER_EXE;
 const skip = !executablePath && 'Set WING_TEST_BROWSER_EXE to test the built editor';
 const a = 'catch-the-moon',
   b = 'mist-ferry';
+// The server lets go of an idle socket after some seconds, and refuses the request that takes it just then. A save must
+// not be sent twice, so it has a socket of its own, and nothing before it in the same page leaves one behind.
+const ownSocket = { Connection: 'close' };
+const forward = route => route.fetch({ headers: { ...route.request().headers(), ...ownSocket } });
+
 async function fixture(t, cards = false, prepare, template) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wing-intent-')));
   const gamesRoot = path.join(root, 'games');
@@ -43,11 +48,10 @@ async function fixture(t, cards = false, prepare, template) {
   const page = await browser.newPage({ viewport: { width: 1420, height: 880 } });
   page.setDefaultTimeout(14000);
   const project = app.url + '/api/projects/' + current;
-  await page.request.post(app.url + '/api/workspace/opened', { data: { projectId: current } });
+  await page.request.post(app.url + '/api/workspace/opened', { headers: ownSocket, data: { projectId: current } });
   if (cards)
     await page.route(project, async route => {
-      // The server lets go of an idle socket after some seconds, and may do so just as this request takes it.
-      const response = await route.fetch({ maxRetries: 2 });
+      const response = await forward(route);
       const json = await response.json();
       json.coDirectorCards = [
         {
@@ -74,6 +78,29 @@ async function fixture(t, cards = false, prepare, template) {
   await switchTo(current);
   return { page, project, switchTo, tuning };
 }
+
+test('a game that is caught in a loop leaves the workbench to its creator', { skip }, async t => {
+  const { page } = await fixture(t);
+  const stage = await (await page.getByTestId('main-stage-iframe').elementHandle()).contentFrame();
+  await stage.locator('canvas').first().waitFor({ state: 'attached' });
+  // Its page stands still until this is answered, however long the workbench takes on a slow computer.
+  const free = Promise.withResolvers();
+  await page.route('**/caught', async route => {
+    await free.promise;
+    await route.fulfill({ body: '' });
+  });
+  const caught = page.waitForRequest('**/caught');
+  const loop = stage.evaluate(() => {
+    const ask = new XMLHttpRequest();
+    ask.open('GET', '/caught', false);
+    ask.send();
+  });
+  await caught;
+  await page.getByTestId('dock-tab-assets').click();
+  await page.locator('[data-testid=dock-tab-assets][aria-selected=true]').waitFor();
+  free.resolve();
+  await loop;
+});
 
 test('opening another directory with the same id changes the stage and rejects the previous export and upload', {
   skip
@@ -111,7 +138,10 @@ test('opening another directory with the same id changes the stage and rejects t
     await frame.waitForFunction(title => window.twin === title, name);
     return key;
   };
+  const left = await by('main-stage-iframe').elementHandle();
   const east = await open(twins[0], 'East');
+  // The next game has a frame of its own: one that came back to the previews' process at once would be lost to the test.
+  assert.equal(await left.evaluate(frame => frame.isConnected), false);
   const west = await open(twins[1], 'West');
   assert.notEqual(west, east);
   await by('open-publish-modal').click();
@@ -171,6 +201,7 @@ test('hub copy and delete keep the card directory when another window opens a pr
   const card = page.getByTestId('user-proj-card-twins');
   const open = async title => {
     const response = await page.request.post(new URL('/api/projects/open-external', project).href, {
+      headers: ownSocket,
       data: { folderPath: folders[title] }
     });
     assert.equal(response.status(), 200);
@@ -260,7 +291,7 @@ test('a step carries what is on the desk, a suggestion nothing, and only a finis
   skip
 }, async t => {
   const { page, project, switchTo } = await fixture(t, true);
-  const bundle = await (await page.request.get(project)).json();
+  const bundle = await (await page.request.get(project, { headers: ownSocket })).json();
   const chat = page.getByTestId('chat-input');
   const add = name =>
     page
@@ -313,7 +344,7 @@ test('a step carries what is on the desk, a suggestion nothing, and only a finis
 
 test('what a step was made with is cleared though the creator went to another game meanwhile', { skip }, async t => {
   const { page, project, switchTo } = await fixture(t, true);
-  const bundle = await (await page.request.get(project)).json();
+  const bundle = await (await page.request.get(project, { headers: ownSocket })).json();
   const chat = page.getByTestId('chat-input');
   const step = page.getByTestId('build-next-milestone');
   const route = project + '/iterate';
@@ -490,7 +521,7 @@ test('a slow manual send cannot clear a newer attachment with the same name', { 
       .setInputFiles({ name: 'shot.png', mimeType: 'image/png', buffer: Buffer.from(data) });
   const chips = page.locator('.att-chip');
   const route = project + '/iterate';
-  const bundle = await (await page.request.get(project)).json();
+  const bundle = await (await page.request.get(project, { headers: ownSocket })).json();
   let resume;
   const hold = new Promise(resolve => {
     resume = resolve;
@@ -530,10 +561,10 @@ test('remote tuning and tables reach the active editor while a table draft keeps
     fs.writeFileSync(path.join(dir, 'tables.json'), JSON.stringify(cells(3)))
   );
   const id = x => page.getByTestId(x);
-  const bundle = await (await page.request.get(project)).json();
+  const bundle = await (await page.request.get(project, { headers: ownSocket })).json();
   const write = async (name, data) => {
     const response = await page.request.post(project + '/' + name, {
-      headers: { 'x-wing-project-key': bundle.project.projectKey },
+      headers: { ...ownSocket, 'x-wing-project-key': bundle.project.projectKey },
       data
     });
     assert.ok(response.ok());
@@ -575,7 +606,7 @@ test('the professional editor never clears a draft on reselection, cancel or a l
   const sent = Promise.withResolvers(),
     release = Promise.withResolvers();
   await page.route(project + '/files', async route => {
-    const response = await route.fetch();
+    const response = await forward(route);
     sent.resolve();
     await release.promise;
     await route.fulfill({ response });
@@ -619,7 +650,7 @@ async function whileSaving(page, url, button, check) {
     url,
     async route => {
       try {
-        const response = await route.fetch();
+        const response = await forward(route);
         ready.resolve({ request: route.request(), response });
         await release.promise;
         await route.fulfill({ response });
@@ -645,7 +676,7 @@ test('a professional upgrade freezes the captured source until the new main modu
 }, async t => {
   const { page, project, id, field, close, read } = await professionalEditor(t);
   const base = read('game.mjs');
-  const { project: owner } = await (await page.request.get(project)).json();
+  const { project: owner } = await (await page.request.get(project, { headers: ownSocket })).json();
   const url = project + '/upgrade-modular';
   await whileSaving(page, url, id('btn-upgrade-modular'), async request => {
     assert.equal(await field.evaluate(el => el.readOnly), true);

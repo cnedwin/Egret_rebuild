@@ -764,6 +764,12 @@ export default function App() {
     report: notify
   });
   const liveStage = stageDelivery.current.stage;
+  const staged = !!previewOrigin && !!(editorKey || stageDraft);
+  // A game's frame goes with it. Previews have a process of their own, and a frame that leaves it for a moment and is
+  // back is lost to whoever drives the browser from outside, as the browser tests do.
+  const stageFrame = useRef({ staged, count: 0 });
+  if (stageFrame.current.staged && !staged) stageFrame.current.count++;
+  stageFrame.current.staged = staged;
   // The previous stage's measurements must not stand in for a new project or preview.
   useEffect(() => {
     setTelemetry({});
@@ -3356,8 +3362,14 @@ export default function App() {
   useEffect(() => {
     editorCoverRef.current = editorCovered;
     if (!previewOrigin || stageDraft || inRetro) return;
-    postToStage({ type: 'editor-cover', stage: liveStage, visible: editorCovered });
-    if (editorCovered || projectHubOpen || !projectIs3d) return;
+    const tellCover = () => postToStage({ type: 'editor-cover', stage: liveStage, visible: editorCovered });
+    tellCover();
+    if (editorCovered) {
+      // A stage that rests takes its game up again after twenty seconds in which nobody told it to go on resting.
+      const telling = window.setInterval(tellCover, 8000);
+      return () => window.clearInterval(telling);
+    }
+    if (projectHubOpen || !projectIs3d) return;
     let last = -Infinity;
     const notifyActivity = (event: Event) => {
       if (!event.isTrusted) return;
@@ -4319,12 +4331,13 @@ export default function App() {
                 </div>
               )}
               <iframe
+                key={stageFrame.current.count}
                 ref={mainIframeRef}
                 data-testid="main-stage-iframe"
                 title="Egret 7 主舞台"
                 sandbox="allow-scripts allow-same-origin"
                 src={
-                  !previewOrigin || (!editorKey && !stageDraft)
+                  !staged
                     ? undefined
                     : stageDraft
                       ? `${previewOrigin}/stage.html?project=${encodeURIComponent(stageDraft.studioId)}&draft=1&t=${stageDraft.token}`

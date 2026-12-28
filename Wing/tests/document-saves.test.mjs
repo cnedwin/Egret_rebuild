@@ -96,6 +96,7 @@ async function openEditor(t, projectId = id, service = app) {
   };
   const rename = async name => {
     const response = await page.request.post(service.url + '/api/projects/' + projectId + '/rename', {
+      headers: { Connection: 'close' },
       data: { title: name }
     });
     assert.equal(response.status(), 200);
@@ -575,6 +576,7 @@ test('a later remote edit cannot confirm an ambiguous save', { skip }, async t =
   const draft = '我提交的文字';
   await loseReply(editor, save, draft, async result => {
     const peer = await editor.page.request.post(save, {
+      headers: { Connection: 'close' },
       data: { projectId: id, projectKey: result.projectKey, baseBible: draft, content: '别处的新稿' }
     });
     assert.equal(peer.status(), 200);
@@ -800,6 +802,7 @@ test('reload compares the original bible with disk and requires review before sa
   const base = await editor.read();
   const updated = '另一窗口的定稿';
   const remote = await page.request.post(save, {
+    headers: { Connection: 'close' },
     data: { projectId: id, projectKey: base.project.projectKey, baseBible: base.bible, content: updated }
   });
   assert.equal(remote.status(), 200);

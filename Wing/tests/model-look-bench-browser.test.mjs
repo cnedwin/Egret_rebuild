@@ -98,7 +98,7 @@ export const flat = defineModel('flat', m => {
   m.loft([[0, 0, 0, 1, 1]], 0x445566);
 });
 `,
-  'src/models/loops.ts': `import { Object3D } from '@egret/3d';
+  'src/models/loops.ts': `import { createBoxGeometry3D, Object3D } from '@egret/3d';
 function spin() {
   let turns = 0;
   while (turns >= 0) turns++;
@@ -108,6 +108,14 @@ export function forever() {
   return new Object3D();
 }
 export const never = () => new Promise(() => {});
+export async function slow() {
+  await new Promise(resolve => setTimeout(resolve, 5500 - performance.now()));
+  while (performance.now() < 13_000) {
+    for (const end = performance.now() + 65; performance.now() < end; );
+    await new Promise(resolve => setTimeout(resolve, 35));
+  }
+  return createBoxGeometry3D();
+}
 `,
   'src/models/classes.ts': `import { createBoxGeometry3D, createStandardMaterial3D, Mesh3D, Object3D } from '@egret/3d';
 export class Knight {
@@ -863,6 +871,14 @@ test('a loop that never ends is stopped and named, and the same bench looks at t
     assert.ok(next.picture);
     const waits = await lookAtModel(dir, { model: 'src/models/loops.ts', name: 'never' }, { bench: own, pageMs: 5000 });
     assert.match(waits.error, /waits for something that never comes/);
+    // One that is at work and has not had its time of the processor goes on past that of the clock. This one starts late
+    // and takes two thirds of a processor, of which a busy computer gives it a part.
+    const slow = await lookAtModel(
+      dir,
+      { model: 'src/models/loops.ts', name: 'slow' },
+      { bench: own, pageMs: 10_000, picture: false }
+    );
+    assert.equal(slow.ok, true, slow.error);
   } finally {
     await own.close();
   }

@@ -14,7 +14,7 @@ import path from 'node:path';
 import { Worker, parentPort, workerData } from 'node:worker_threads';
 import { BUILTIN_ENGINE_DIR } from './engine-versions.mjs';
 import { DEFAULT_MODEL_BUDGET } from './model-check.mjs';
-import { openBench } from './model-look-browser.mjs';
+import { openBench, SLOW_TIMES } from './model-look-browser.mjs';
 import { engineNames } from './model-look-bundle.mjs';
 import { describeLook, lookAtModel } from './model-look.mjs';
 import { findBrowser } from './playtest.mjs';
@@ -29,7 +29,7 @@ const MOST_TRIANGLES = 32_768;
  */
 const TOLD_SECONDS = 20;
 const PAGE_MS = 2 * TOLD_SECONDS * 1000;
-/** What a worker gets beyond the time of its three pages, each of which ends by itself, and the heap it may fill. */
+/** What a worker gets beyond the longest time of its three pages, each of which ends by itself, and the heap it may fill. */
 const WORKER_SPARE_MS = 15_000;
 const WORKER_HEAP_MB = 1024;
 
@@ -123,7 +123,7 @@ export async function modelOfModule(
   try {
     const made = await new Promise((resolve, reject) => {
       const stopped = () => resolve({ problem: 'The module gave far more data than a model has, or never ended.' });
-      timer = setTimeout(stopped, 3 * pageMs + WORKER_SPARE_MS);
+      timer = setTimeout(stopped, 3 * SLOW_TIMES * pageMs + WORKER_SPARE_MS);
       worker.once('message', resolve).once('error', stopped).once('exit', stopped);
       cancel = () => reject(signal.reason);
       if (signal?.aborted) cancel();

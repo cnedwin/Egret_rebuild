@@ -374,9 +374,10 @@ export async function lookAtModel(dir, request, options = {}) {
       return failed(
         'The module left the page it was running in, for another address. A module of models only makes them.'
       );
-    if (seen.late) return failed(lateText(seen.frames, bundle.where));
+    const late = seen.late && lateText(seen, bundle.where);
+    if (late && (late.running || !seen.sofar)) return failed(late.text);
     // A page may run out of time even after producing a file. Only a completed look may publish it.
-    const { output, ...done } = seen.done;
+    const { output, ...done } = seen.done ?? seen.sofar;
     if (output) {
       const limit = options.exportBytes ?? GLB_BYTES;
       if (output.length > limit)
@@ -403,22 +404,33 @@ export async function lookAtModel(dir, request, options = {}) {
   }
 }
 
-/** What the agent reads of a module that was not done in time: where it was running, when it was. */
-function lateText(frames, where) {
+/** What a module was doing that no line of its own tells, by why its time was up (`timeIsUp`). */
+const LATE = {
+  still: ': it waits for something that never comes, such as a promise that does not settle',
+  busy: ', still at work: a loop that does not end, or far too much work',
+  slow: ', with the browser still at work on it: this computer is slow, as one without a graphics card is, or busy with other things. That is no fault of the module, unless it starts work that goes on by itself'
+};
+
+/**
+ * What the agent reads of a module that was not done in time: `text`, with where it was running, when it was, and
+ * otherwise what kept it. `running` tells that the module's own code was at work to the last.
+ */
+function lateText({ late, frames }, where) {
   const places = frames
     .filter(({ url }) => url.endsWith(MODULE_URL))
     .map(({ line, column }) => where(line, column))
     .filter(Boolean);
   if (!places.length)
-    return `The model was not done in time and was stopped${frames.length ? '' : ': it waits for something that never comes, such as a promise that does not settle'}.`;
+    return { running: false, text: `The model was not done in time and was stopped${LATE[late] ?? ''}.` };
   const [first, ...callers] = places;
-  return [
+  const text = [
     `The model was not done in time and was stopped, still running at ${first.file}:${first.line}: a loop that does not end, or far too much work.`,
     ...(first.text ? [`    ${first.text.slice(0, 200)}`] : []),
     ...(callers.length
       ? [`    called from ${[...new Set(callers.map(place => `${place.file}:${place.line}`))].slice(0, 3).join(', ')}`]
       : [])
   ].join('\n');
+  return { running: true, text };
 }
 
 /** Has the bench's page make, check, export and draw the models, in this order: each step may be the last that works. */
@@ -483,6 +495,13 @@ async function seeIt(page, look, { dir, asked, tell, where, picture, budget }) {
       );
   }
   if (picture) {
+    // The numbers are whole by now. A computer that does not get the picture drawn in time keeps them.
+    if (!asked.export)
+      look.sofar = {
+        ...result,
+        notes: [...result.notes, ...around(), 'No picture: this computer did not get it drawn in time.'],
+        said: said()
+      };
     const drawn = await page.evaluate(request => window.__wingLook.draw(request), {
       views,
       size,

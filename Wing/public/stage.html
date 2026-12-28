@@ -954,6 +954,8 @@
     let sampleTimer, recoveryTimer, yieldedLoop;
     // Who waits now: the workbench, and this page for each shader that it reads itself.
     const waiting = new Set();
+    // The world of a 3D game rests by itself, and its loop goes on for the player: only what covers the game stops both.
+    const waitedFor = () => (worldPreview ? waiting.has('editor-cover') : waiting.size > 0);
     function releasePreview() {
       clearTimeout(sampleTimer);
       clearTimeout(recoveryTimer);
@@ -967,7 +969,7 @@
       recoveryTimer = setTimeout(releasePreview, 20000);
     }
     function endWait(who) {
-      if (waiting.delete(who) && waiting.size === 0) releasePreview();
+      if (waiting.delete(who) && !waitedFor()) releasePreview();
     }
     function yieldPreview(who) {
       waiting.add(who);
@@ -976,8 +978,8 @@
     function measurePreview() {
       const runtime = window.__wingController?.runtime;
       const loop = runtime?.rawGame?.browser?.loop;
-      if (!waiting.size || sampleTimer || yieldedLoop) return;
-      if (!ready || !runtime?.canYieldPreview || loop?.state !== 'running') return;
+      if (!waitedFor() || sampleTimer || yieldedLoop) return;
+      if (!ready || !(worldPreview || runtime?.canYieldPreview) || loop?.state !== 'running') return;
       const started = performance.now();
       const frames = loop.snapshot().frames;
       sampleTimer = setTimeout(() => {
@@ -987,6 +989,8 @@
         const elapsed = performance.now() - started;
         const submitted = loop.snapshot().frames - frames;
         if ((runtime.previewPaused && !submitted) || submitted * 1000 >= elapsed * 45) return;
+        // A world that is being read, or drawn anew, comes to rest first.
+        if (worldPreview && !worldPreview.retained) return measurePreview();
         loop.stop();
         yieldedLoop = loop;
         armRecovery();
@@ -1084,15 +1088,16 @@
       connectWorldPreview();
       if (msg.type === 'editor-cover' || msg.type === 'editor-activity') {
         if (!livePreview || msg.stage !== stage) return;
-        if (!worldPreview) {
-          // Only the main, default 2D renderer can yield. Keep the hub, game pause,
-          // replay and write lifetimes independent. Activity alone never holds a 2D game.
-          if (msg.type === 'editor-cover' && ctrl.runtime.canYieldPreview) {
-            if (msg.visible === true) yieldPreview('editor-cover');
-            else if (msg.visible === false) endWait('editor-cover');
-          }
-          return;
+        // Only the main, default renderer can yield. Keep the hub, game pause,
+        // replay and write lifetimes independent. Activity alone never holds a 2D game.
+        if (msg.type === 'editor-cover' && (worldPreview || ctrl.runtime.canYieldPreview)) {
+          if (msg.visible === true) {
+            yieldPreview('editor-cover');
+            // The workbench says so again and again: what nobody can see goes on resting.
+            if (yieldedLoop) armRecovery();
+          } else if (msg.visible === false) endWait('editor-cover');
         }
+        if (!worldPreview) return;
         if (msg.type === 'editor-activity') {
           if (msg.approach === true) worldPreview.approach();
           else worldPreview.edit();

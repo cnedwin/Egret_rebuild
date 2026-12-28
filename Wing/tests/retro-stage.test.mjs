@@ -10,6 +10,10 @@ import { createWingServer } from '../server/index.mjs';
 import { retainedFrame } from './workbench-interaction.mjs';
 
 const skip = !process.env.WING_TEST_BROWSER_EXE && 'Set WING_TEST_BROWSER_EXE to play the stage in Chromium';
+// A computer without a graphics card that is busy with other things takes many seconds to start a stage, and as many
+// again for its first frames. A test starts up to five.
+const START_MS = 30_000;
+const TEST_MS = 120_000;
 const fixture = `import { wingPlay, wingPlay3d } from '/runtime/wing-sdk.mjs';
 const mode3d = location.search.includes('mode3d');
 const slow = new URLSearchParams(location.search).has('slow');
@@ -109,16 +113,16 @@ async function bridge(t, modular = false) {
   const { chromium } = await import('playwright-core');
   browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
   const page = await browser.newPage();
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(START_MS);
   await page.goto(app.url + '/api/bootstrap');
   await page.setContent('<iframe width="820" height="420"></iframe>');
   const stage = previewOrigin + '/stage.html?project=retro-game';
   const load = async (query = '&retro=1&draft=1') => {
     const loaded = await page.evaluate(
-      url =>
+      ({ url, ms }) =>
         new Promise(resolve => {
           const iframe = document.querySelector('iframe');
-          const timeout = setTimeout(() => resolve({ type: 'timeout', message: 'Stage did not start' }), 10000);
+          const timeout = setTimeout(() => resolve({ type: 'timeout', message: 'Stage did not start' }), ms);
           function receive(event) {
             const msg = event.data;
             if (event.source !== iframe.contentWindow || !['ready', 'runtime-error'].includes(msg?.type)) return;
@@ -129,7 +133,7 @@ async function bridge(t, modular = false) {
           window.addEventListener('message', receive);
           iframe.src = url;
         }),
-      stage + query
+      { url: stage + query, ms: START_MS }
     );
     assert.equal(loaded.type, 'ready', loaded.message);
     return page.frames()[1];
@@ -137,10 +141,10 @@ async function bridge(t, modular = false) {
   let requestId = 0;
   const apply = async (layout, patch = {}) => {
     const response = await page.evaluate(
-      message =>
+      ({ message, ms }) =>
         new Promise(resolve => {
           const target = document.querySelector('iframe').contentWindow;
-          const timeout = setTimeout(() => resolve({ error: 'Layout did not arrive' }), 5000);
+          const timeout = setTimeout(() => resolve({ error: 'Layout did not arrive' }), ms);
           function receive(event) {
             if (
               event.source !== target ||
@@ -155,7 +159,17 @@ async function bridge(t, modular = false) {
           window.addEventListener('message', receive);
           target.postMessage(message, '*');
         }),
-      { target: 'egret-wing-stage', type: 'retro-apply', requestId: ++requestId, layout, playing: false, ...patch }
+      {
+        message: {
+          target: 'egret-wing-stage',
+          type: 'retro-apply',
+          requestId: ++requestId,
+          layout,
+          playing: false,
+          ...patch
+        },
+        ms: START_MS
+      }
     );
     assert.equal(response.error, undefined);
     return response;
@@ -165,7 +179,7 @@ async function bridge(t, modular = false) {
 
 test('a slow primary preview yields for its own template write and wakes on release or input', {
   skip,
-  timeout: 30000
+  timeout: TEST_MS
 }, async t => {
   const { load, page } = await bridge(t);
   const frame = await load('&wingStage=primary&slow');
@@ -190,8 +204,7 @@ test('a slow primary preview yields for its own template write and wakes on rele
     await startLoad();
     await write(true);
     await frame.waitForFunction(() => window.__wingController.runtime.rawGame.browser.loop.state === 'idle', null, {
-      polling: 50,
-      timeout: 4000
+      polling: 50
     });
     return snapshot();
   }
@@ -237,7 +250,7 @@ test('a slow primary preview yields for its own template write and wakes on rele
 
 test('a slow main 2D preview yields under a blocking editor and resumes its own loop on uncover', {
   skip,
-  timeout: 30000
+  timeout: TEST_MS
 }, async t => {
   const { load, page } = await bridge(t);
   const frame = await load('&wingStage=primary&slow');
@@ -256,8 +269,7 @@ test('a slow main 2D preview yields under a blocking editor and resumes its own 
   });
   await cover(true);
   await frame.waitForFunction(() => window.__wingController.runtime.rawGame.browser.loop.state === 'idle', null, {
-    polling: 50,
-    timeout: 4000
+    polling: 50
   });
   const held = await frame.evaluate(() => {
     window.slowFrames = 0;
@@ -274,7 +286,7 @@ test('a slow main 2D preview yields under a blocking editor and resumes its own 
 
 test('only the current main 3D view yields and a covered capture includes fresh world pixels', {
   skip,
-  timeout: 45000
+  timeout: TEST_MS
 }, async t => {
   const { load, page } = await bridge(t);
   const frame = await load('&wingStage=live&mode3d');
@@ -288,10 +300,16 @@ test('only the current main 3D view yields and a covered capture includes fresh 
     );
   await frame.waitForFunction(() => window.steps > 1);
   await cover(true, 'old');
-  const read = () =>
-    frame.evaluate(async () => {
+  const read = (busyMs = 0) =>
+    frame.evaluate(async busyMs => {
       const ctrl = window.__wingController;
       const app = ctrl.runtime.rawGame.app;
+      await new Promise(resolve =>
+        requestAnimationFrame(started => {
+          while (performance.now() - started < busyMs);
+          resolve();
+        })
+      );
       const before = app.renderer.info.frame;
       const image = await ctrl.captureStage(160, 90);
       const pixels = image.getContext('2d').getImageData(0, 0, 160, 90).data;
@@ -304,11 +322,14 @@ test('only the current main 3D view yields and a covered capture includes fresh 
           if (pixels[at] > 70 && pixels[at] > pixels[at + 1] * 1.6 && pixels[at] > pixels[at + 2] * 1.6) red++;
         }
       return { red, frames: app.renderer.info.frame - before };
-    });
+    }, busyMs);
   await frame.evaluate(() => new Promise(requestAnimationFrame));
   assert.equal(await frame.evaluate(() => window.__wingController.runtime.rawGame.app.view.paused), false);
   const initial = await read();
   assert.ok(initial.red > 0);
+  // The world sits out the frame after so long a one, where the interface is drawn alone.
+  const late = await read(400);
+  assert.ok(late.red > 0);
   await cover(true);
   await frame.waitForFunction(() => window.__wingController.runtime.rawGame.app.view.paused);
   const captured = await read();
@@ -322,6 +343,89 @@ test('only the current main 3D view yields and a covered capture includes fresh 
     await other.waitForFunction(() => window.steps > 2);
     assert.equal(await other.evaluate(() => window.__wingController.runtime.rawGame.app.view.paused), false);
   }
+});
+
+test('a slow main 3D game rests as a whole for as long as it is said to be covered', {
+  skip,
+  timeout: TEST_MS
+}, async t => {
+  const { load, page } = await bridge(t);
+  // A stage that hears nothing more takes its game up again after twenty seconds. Here the test says when they are over.
+  await page.addInitScript(() => {
+    const { setTimeout: later, clearTimeout: forget } = window;
+    window.waits = new Map();
+    let last = 0;
+    window.setTimeout = (work, ms, ...rest) => {
+      if (ms !== 20000) return later(work, ms, ...rest);
+      window.waits.set(--last, work);
+      return last;
+    };
+    window.clearTimeout = id => void (window.waits.delete(id) || forget(id));
+  });
+  const frame = await load('&wingStage=live&mode3d&slow');
+  const tell = message =>
+    page.evaluate(
+      message => {
+        const iframe = document.querySelector('iframe');
+        iframe.contentWindow.postMessage(message, new URL(iframe.src).origin);
+      },
+      { target: 'egret-wing-stage', ...message }
+    );
+  const cover = visible => tell({ type: 'editor-cover', stage: 'live', visible });
+  const now = () =>
+    frame.evaluate(() => {
+      const { app, browser } = window.__wingController.runtime.rawGame;
+      return { loop: browser.loop.state, world: app.view.paused, steps: window.steps };
+    });
+  const atRest = async () => {
+    await frame.waitForFunction(() => window.__wingController.runtime.rawGame.browser.loop.state === 'idle', null, {
+      polling: 50
+    });
+    return now();
+  };
+  const rest = async () => {
+    await frame.evaluate(() => {
+      window.slowFrames = 60;
+    });
+    await cover(true);
+    return atRest();
+  };
+  await frame.waitForFunction(() => window.steps > 1);
+  // Its world alone would leave the canvas over it, which is drawn in every frame.
+  const held = await rest();
+  assert.equal(held.world, true);
+  // Its twenty seconds begin anew each time it hears so, and it draws nothing for that.
+  for (let said = 0; said < 3; said++) {
+    const [wait] = await frame.evaluate(() => [...window.waits.keys()]);
+    await cover(true);
+    await frame.waitForFunction(wait => window.waits.size === 1 && !window.waits.has(wait), wait);
+  }
+  assert.deepEqual(await now(), held);
+  // What it is told to do meanwhile, such as to take in a new model, may need frames. It rests again once that is done.
+  await frame.evaluate(() => {
+    const ctrl = window.__wingController;
+    window.slowFrames = 60;
+    ctrl.resetLayout = async () => {
+      await new Promise(done => setTimeout(done, 1500));
+      window.loopThen = ctrl.runtime.rawGame.browser.loop.state;
+    };
+  });
+  await tell({ type: 'reset-layout' });
+  await frame.waitForFunction(() => window.loopThen);
+  assert.equal(await frame.evaluate(() => window.loopThen), 'running');
+  const again = await atRest();
+  await cover(false);
+  await frame.waitForFunction(
+    steps => window.steps > steps && !window.__wingController.runtime.rawGame.app.view.paused,
+    again.steps
+  );
+  // With nobody left to say so, the game goes on beneath what covers it.
+  const left = await rest();
+  await frame.evaluate(() => {
+    for (const over of window.waits.values()) over();
+  });
+  await frame.waitForFunction(steps => window.steps > steps, left.steps);
+  assert.equal((await now()).loop, 'running');
 });
 
 test('a missing editor adapter leaves the live game running', { skip }, async t => {
@@ -377,7 +481,7 @@ test('a static Retro layout redraws edits and captures, preserving play and cust
 
 test('the isolated layout frame edits a paused game, restores setup, and reopens the same UI in play', {
   skip,
-  timeout: 45000
+  timeout: TEST_MS
 }, async t => {
   const { load, apply, save } = await bridge(t);
   const panel = { id: 'card', kind: 'panel', width: 250, height: 90, color: '#112233', x: 455, y: 92 };
@@ -539,7 +643,7 @@ test('the isolated layout frame edits a paused game, restores setup, and reopens
 
 test('a 3D game exposes its UI only and mounts saved controls on an ordinary boot', {
   skip,
-  timeout: 30000
+  timeout: TEST_MS
 }, async t => {
   const { load, apply, save } = await bridge(t);
   const saved = {
@@ -575,7 +679,7 @@ test('a 3D game exposes its UI only and mounts saved controls on an ordinary boo
 
 test('first frame waits for visible controls and restoring live text keeps its current value', {
   skip,
-  timeout: 25000
+  timeout: TEST_MS
 }, async t => {
   const { load, apply } = await bridge(t);
   const frame = await load();
@@ -607,7 +711,7 @@ test('first frame waits for visible controls and restoring live text keeps its c
 
 test('layout-only visibility, a selected popup, live data and UI actions survive the stage bridge', {
   skip,
-  timeout: 25000
+  timeout: TEST_MS
 }, async t => {
   const { load, apply, save } = await bridge(t);
   const button = {
@@ -696,7 +800,7 @@ test('layout-only visibility, a selected popup, live data and UI actions survive
 
 test('two independently wired popups keep their targets through save, scene changes, restart and offline HTML', {
   skip,
-  timeout: 45000
+  timeout: TEST_MS
 }, async t => {
   const { load, apply, page, home, url } = await bridge(t, true);
   const popup = (id, text) => ({

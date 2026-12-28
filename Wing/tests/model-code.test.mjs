@@ -3,6 +3,7 @@
 // make a model in the browser of this machine; and a module that means harm reaches nothing and nobody, ends in time and
 // never holds Wing up.
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
 import dgram from 'node:dgram';
 import fs from 'node:fs';
@@ -10,6 +11,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { promisify } from 'node:util';
 import { unzipSync } from 'fflate';
 import { createWingServer, ROOT_DIR } from '../server/index.mjs';
 import {
@@ -20,6 +22,7 @@ import {
   moduleRequest,
   moduleReview
 } from '../server/model-code.mjs';
+import { SLOW_TIMES } from '../server/model-look-browser.mjs';
 import { engineNames } from '../server/model-look-bundle.mjs';
 import { findBrowser } from '../server/playtest.mjs';
 import { isolateWingHome } from './wing-home.mjs';
@@ -347,6 +350,49 @@ test('a module that never ends or grows without end is stopped, while Wing goes 
   setTimeout(() => turn.abort(), 1500);
   await assert.rejects(modelOfModule(before('for (;;);'), { signal: turn.signal }), { name: 'AbortError' });
   assert.ok(Date.now() - started < 15_000);
+});
+
+test('a module at work is not held up to be asked what it holds', options, async t => {
+  // Paused twice a second, a loop is compiled anew each time, and on a slow computer never is. Playwright writes down
+  // what it asks of the browser.
+  const pausesIn = async (work, ms, env) => {
+    const program = `import { modelOfModule } from ${JSON.stringify(new URL('../server/model-code.mjs', import.meta.url))};
+const started = Date.now();
+const told = await modelOfModule(${JSON.stringify(before(work))}, { picture: false, pageMs: ${ms} }).then(
+  () => 'made',
+  error => error.reason
+);
+console.log(JSON.stringify({ told, ms: Date.now() - started }));`;
+    const { stdout, stderr } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', program], {
+      env: { ...process.env, WING_BROWSER_EXE: findBrowser(), DEBUG: 'pw:protocol', ...env },
+      maxBuffer: 2 ** 28
+    });
+    assert.match(stderr, /"method":"Debugger\.enable"/);
+    return { pauses: stderr.match(/"method":"Debugger\.pause"/g)?.length ?? 0, ...JSON.parse(stdout) };
+  };
+  const works = await pausesIn('for (const end = performance.now() + 3000; performance.now() < end; );', pageMs);
+  assert.equal(works.told, 'made');
+  // What a page holds that shows nowhere else is asked for every five seconds.
+  assert.ok(works.pauses * 5000 <= works.ms, `${works.pauses} pauses in ${works.ms} ms`);
+  // Without the system's word for what the browser holds, the page is asked all the time. Here `ps` says nothing. The
+  // module only waits: one at work might not come to its end with so many pauses.
+  if (process.platform === 'win32') return;
+  const silent = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-silent-'));
+  t.after(() => fs.rmSync(silent, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(silent, 'ps'), '#!/bin/sh\n', { mode: 0o755 });
+  const waits = await pausesIn('await new Promise(() => {});', 5000, {
+    PATH: silent + path.delimiter + process.env.PATH
+  });
+  assert.ok(waits.pauses >= 3, `${waits.pauses} pauses in ${waits.ms} ms`);
+});
+
+test('the pages of a module have ended before its worker is given up', async t => {
+  const { mock } = t.mock.method(globalThis, 'setTimeout');
+  const pageMs = 100_000;
+  await assert.rejects(modelOfModule(before(''), { signal: AbortSignal.abort(), pageMs }), { name: 'AbortError' });
+  const longest = Math.max(...mock.calls.map(({ arguments: [, ms] }) => ms ?? 0));
+  // A module has three pages at most.
+  assert.ok(longest > 3 * SLOW_TIMES * pageMs, `given up after ${longest} ms`);
 });
 
 /** Code for a one-triangle .glb with the given changes to its document. */

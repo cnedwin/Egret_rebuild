@@ -907,6 +907,10 @@ export async function startPreview({
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
+    // Asks the browser for a process of the previews' own. Only its port tells a preview from the workbench, and a
+    // browser puts such pages on one thread unless asked: a game that draws without a graphics card, or never comes out
+    // of a loop, then holds every panel of the workbench.
+    res.setHeader('Origin-Agent-Cluster', '?1');
     try {
       res.setHeader('Content-Security-Policy', "frame-ancestors 'self' " + frameAncestors().join(' '));
       if (!acceptsAuthority(req, [req.socket.localAddress])) {

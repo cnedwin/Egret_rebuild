@@ -171,15 +171,21 @@ test('Each official template keeps its opening action on the painted key when th
           }
           return totals;
         };
-        const initial = await counts();
-        assert.ok(Object.keys(initial).length > 0);
-        await control.dispose();
-        await page.evaluate(() => window.__wingController.wing.scenes.goto('title'));
-        control = await opening();
-        const current = await counts();
-        for (const [location, count] of Object.entries(current)) {
-          assert.ok(count <= Math.max(1, initial[location] ?? 0), id + ' left duplicate handlers at ' + location);
+        let before = await counts();
+        assert.ok(Object.keys(before).length > 0);
+        // A game may open a canvas for its own drawing just after its title shows, as Lamplit Verse does for the faces
+        // of its slips, and keeps it. What one restart leaves behind, every restart leaves behind.
+        let left;
+        for (let restart = 0; restart < 3; restart++) {
+          await control.dispose();
+          await page.evaluate(() => window.__wingController.wing.scenes.goto('title'));
+          control = await opening();
+          const after = await counts();
+          left = Object.keys(after).find(location => after[location] > Math.max(1, before[location] ?? 0));
+          if (!left) break;
+          before = after;
         }
+        assert.equal(left, undefined, id + ' left duplicate handlers at ' + left);
         await session.detach();
       }
       const titleScope = await page.evaluateHandle(() => window.__wingController.wing.scenes.scope);

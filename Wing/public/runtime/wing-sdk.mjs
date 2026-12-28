@@ -3138,6 +3138,20 @@ function createWingController(mode, initialConfig, kit = null) {
   }
 
   /**
+   * Draws the world of a 3D game into `layer`, its canvas, for a frame that went without it. The world has a loop of
+   * its own, which draws nothing in the frame after one of more than a quarter of a second, as a busy computer has.
+   */
+  function drawWorld(layer) {
+    const view = runtime.mode === '3d' ? runtime.rawGame.app?.view : null;
+    if (!view || view.isDisposed || view.renderer.canvas !== layer) return false;
+    try {
+      return view.renderer.render(view.scene, view.camera);
+    } catch {
+      return false; // The game's own loop tells what is wrong with its world.
+    }
+  }
+
+  /**
    * Draws the stage as the player sees it into `ctx`, `width` by `height`: every canvas on the page that is not marked
    * `data-wing-overlay`, in document order, where it shows over the game's canvas. A 3D game draws its world on a
    * canvas of its own under the game's canvas. Returns `'drawn'`, `'blank'` when no canvas showed anything, or false
@@ -3161,7 +3175,7 @@ function createWingController(mode, initialConfig, kit = null) {
       if (layer.dataset.wingOverlay !== undefined || !layer.width || !layer.height) continue;
       const box = layer.getBoundingClientRect();
       if (!box.width || !box.height) continue;
-      if (!showing) showing = showsPixels(layer);
+      if (!showing) showing = showsPixels(layer) || (drawWorld(layer) && showsPixels(layer));
       ctx.drawImage(layer, (box.left - frame.left) * sx, (box.top - frame.top) * sy, box.width * sx, box.height * sy);
     }
     return showing ? 'drawn' : 'blank';

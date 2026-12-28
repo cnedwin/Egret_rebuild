@@ -1068,7 +1068,9 @@ test('the art panel rotates a compiled model and requests confirmation before re
     assert.equal(await modal.getByText('按四视图精修').count(), 0);
     await page.route('**/model-design', async route => {
       if (route.request().postDataJSON().action !== 'preview') return route.continue();
-      const response = await route.fetch();
+      // The server lets go of an idle socket after some seconds, and may do so just as this request takes it.
+      // A preview is written nowhere, so it may be asked for again.
+      const response = await route.fetch({ maxRetries: 2 });
       await route.fulfill({
         response,
         json: {
