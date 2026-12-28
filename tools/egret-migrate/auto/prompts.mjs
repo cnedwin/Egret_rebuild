@@ -192,7 +192,7 @@ ${notesText(notes)}`;
 
 /** For the differences that the two games showed when both were played. */
 export function walkText(
-  { pieces, lines, pictures, steps, view, drew, asked, question, maybe = false, open = [] },
+  { pieces, lines, pictures, steps, view, turned, drew, asked, question, maybe = false, open = [] },
   { language, notes, begun = false, lean = false }
 ) {
   const files = pieces.flatMap(piece => piece.files.map((_, n) => [piece.originals[n], piece.places[n], piece.id])),
@@ -203,8 +203,8 @@ export function walkText(
       ? 'Change what this asks for. When the game is like that already, or nothing is asked for, change nothing.'
       : 'Change the new game so.';
   const task = asked
-    ? `A game moved from Egret 5 to Egret 7. ${said} ${wanted} Where the owner wants something else than the original has, the owner is right. Where the same words stand in other places too, and the owner says nothing of those, leave them as they are, and ask with a line \`QUESTION: …\` whether they are to change as well. A new screen or window is told to the common layer in \`register()\` of its part. A part of its own is one more module in \`src/parts\` with a \`register()\`, and here you may name it in \`src/parts/index.ts\`. What only the settings of the project can bring about, such as the size of its window, the owner changes in Egret Wing: say so with \`UNFIXABLE\`.`
-    : `A game moved from Egret 5 to Egret 7. The tool played both with the same steps${view ? `, in a window of ${view}` : ''}${drew === 'WebGL 2' ? ', and the new one was drawn with WebGL 2, as in mini games and on many phones' : ''}, and they differ. Find out why, and mend the new game.`;
+    ? `A game moved from Egret 5 to Egret 7. ${said} ${wanted} Where the owner wants something else than the original has, the owner is right. Where the owner tells of a fault, find what brings it about, and mend it wherever that can show, not only where the owner saw it: after a lost round as after a won one, in a window of another shape, with an older save. Where the same words stand in other places too, and the owner says nothing of those, leave them as they are, and ask with a line \`QUESTION: …\` whether they are to change as well. A new screen or window is told to the common layer in \`register()\` of its part. A part of its own is one more module in \`src/parts\` with a \`register()\`, and here you may name it in \`src/parts/index.ts\`. What only the settings of the project can bring about, such as the size of its window, the owner changes in Egret Wing: say so with \`UNFIXABLE\`.`
+    : `A game moved from Egret 5 to Egret 7. The tool played both with the same steps${view ? `, in a window of ${view}${turned ? ' that was opened on its side and turned once the first screen was there, as when a phone is turned while somebody plays' : ''}` : ''}${drew === 'WebGL 2' ? ', and the new one was drawn with WebGL 2, as in mini games and on many phones' : ''}, and they differ. Find out why, and mend the new game.`;
   const waiting = open.length
     ? `The owner was asked this and did not answer yet:
 
@@ -239,7 +239,11 @@ Where chance or the hour decides what both show, two right games differ as well.
 
 Only what is meant to differ goes into \`differences\` of \`${LEDGER}\`, under the name that the report gives it, with the reason: what the owner of the game wants otherwise, a fault of the original that was mended, or a service that no longer exists. ${ownerReads(language)} A difference that you cannot mend is not one of these: end your answer with a line \`UNFIXABLE: <its name in the report> <why, in ${language}>\` for it, and change nothing for its sake.
 
-Whoever watches wants to know what came of the difference. End your answer with a line \`MENDED: …\`: one short sentence in ${language}, without names from the code, about what looked, sounded or went otherwise for a player and is right now. When the game was right all along, and only the steps that try it were changed, say just that.
+${
+  asked
+    ? `The owner reads what came of this. End your answer with a line \`MENDED: …\`: at most three short sentences in ${language}, without names from the code, about what is otherwise now for a player. After a fault, say what had brought it about, where else it could show and is mended too, and what you could not try, so that the owner tries it.`
+    : `Whoever watches wants to know what came of the difference. End your answer with a line \`MENDED: …\`: one short sentence in ${language}, without names from the code, about what looked, sounded or went otherwise for a player and is right now. When the game was right all along, and only the steps that try it were changed, say just that.`
+}
 ${rules({ language, lean })}
 ${notesText(notes)}`;
 }
@@ -261,22 +265,28 @@ export const toldText = ({
   lines,
   code = 0,
   faults,
+  unseen = [],
   language
 }) => `You check what the owner of a game reads at the end of its move from Egret 5 to Egret 7. You change nothing.
 
 The new game is here, with its code in \`src\`, and the code of the old one is in \`design/original\`. The lines below tell the owner how the new one differs from the old one. They were written along the way, and the game was changed after most of them. Some may hold no longer, and several may tell of the same thing.
 
 ${numbered(lines) || 'There are no such lines.'}
-${faults.length ? `\nThese are faults of the new code that somebody had found. Nobody has looked since whether they are mended:\n\n${numbered(faults, lines.length)}\n` : ''}
+${faults.length ? `\nThese are faults of the new code that somebody had found. Nobody has looked since whether they are mended:\n\n${numbered(faults, lines.length)}\n` : ''}${unseen.length ? `\nThese things of the old game are written anew as well, but none of them came up while the tool played both games. The owner tries them by hand before players get the game:\n\n${numbered(unseen, lines.length + faults.length)}\n` : ''}
 Look at the code of both games for each of them, and go by it, not by comments or documents. When you are not sure, leave a line as it is.
 
 Answer with JSON alone, with the numbers from above:
 
-{"gone":[2],"same":[[3,7]],"words":{"5":"the line said anew"}}
+{"gone":[2],"same":[[3,7]],"words":{"5":"the line said anew"}${unseen.length ? `,"tries":{"${lines.length + faults.length + 1}":"what to do, and what is to be seen or heard then"}` : ''}}
 
 - \`gone\`: lines that hold no longer, because the new game does by now what the old one did, lines that only tell what is as it was in the old game, and faults that are mended.
 - \`same\`: lines that tell of one and the same thing, first the one that says it best.
-- \`words\`: a line said anew, when it is not in ${language} or only a programmer understands it.${code ? ` Lines 1 to ${code} are for programmers: leave their words as they are.` : ''} ${ownerReads(language)}
+- \`words\`: a line said anew, when it is not in ${language} or only a programmer understands it.${code ? ` Lines 1 to ${code} are for programmers: leave their words as they are.` : ''} ${ownerReads(language)}${
+  unseen.length
+    ? `
+- \`tries\`: for each thing that never came up, how a player gets there and what is to be seen or heard then, as one short line in ${language} that begins with the screen, such as “${/Chinese/.test(language) ? '战斗：点一个还在冷却的技能，它的图标会左右晃几下' : 'Battle: tap a skill that is still charging, and its icon shakes'}”. Things that come up together get the same line, word for word. What no player can bring about gets an empty one.`
+    : ''
+}
 
 When nothing has to be done, answer {}.`;
 

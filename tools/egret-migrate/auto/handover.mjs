@@ -77,6 +77,11 @@ export function accountOf({ run }, { project, blank }) {
           `${one.title}: in this window the original itself does not get to the end of ${one.leftOut.join(', ')}`,
           `${one.title}：在这个窗口里原作自己也走不完 ${one.leftOut.join('、')}`
         ]),
+      ...(walks.some(one => one.turned) || !walks.some(one => !one.asked)
+        ? []
+        : [
+            ['No window was turned or pulled while the game ran', '玩到一半转屏、拉窗口大小：没有对照过，请自己试一试']
+          ]),
       ...(run.shaders ?? [])
         .filter(one => one.status === 'not compared')
         .map(one => [`${one.name}: this shader was not compared`, `${one.name}：这个着色器没有对照过`])

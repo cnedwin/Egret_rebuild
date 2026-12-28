@@ -502,3 +502,44 @@ test('what a page says of its game is taken over, and what every new project say
   ])
     assert.equal(summaryIn(page(meta)), words);
 });
+
+test('an agent tells how a player comes upon what never came up, and is asked once', async () => {
+  const state = stateOf({ ...lately(), decisions: [], jobs: [] }),
+    { run } = state,
+    unseen = [
+      { file: 'src/Skill.ts', id: '77 motion', what: 'egret.Tween.get(this.icon)' },
+      { file: 'src/Bag.ts', id: '3 rule', what: 'sorts' }
+    ],
+    asked = [],
+    check = (answer, known = unseen, language = 'Chinese') =>
+      checkTold(state, {
+        ...{ account: { ...NOTHING, unseen: known }, language },
+        turn: async prompt => (asked.push(prompt), answer)
+      });
+  // Nothing came of it, so the next hand-over asks again.
+  await check({ failure: 'It hung.' });
+  assert.equal(run.tries, undefined);
+  await check({ text: '{"tries":{"1":" 战斗：点还在冷却的技能。 ","2":7,"9":"没有这一条"}}' });
+  assert.match(
+    asked[1],
+    /none of them came up[^]*\n1\. `src\/Skill\.ts:77 motion` egret\.Tween[^]*\n2\. `src\/Bag\.ts:3 rule` sorts/
+  );
+  assert.match(asked[1], /"tries":\{"1":/);
+  assert.match(asked[1], /such as “战斗：/);
+  assert.deepEqual(run.tries, { 'src/Skill.ts:77 motion': '战斗：点还在冷却的技能。', 'src/Bag.ts:3 rule': '' });
+  await check({ text: '{}' });
+  assert.equal(asked.length, 2);
+  // One more thing brings them all up again, and what was said of the others stays where nothing better is said.
+  await check({ text: '{}' }, [...unseen, { file: 'src/Mail.ts', id: '9 press', what: 'tap' }], 'English');
+  assert.match(asked[2], /such as “Battle:/);
+  assert.equal(run.tries['src/Skill.ts:77 motion'], '战斗：点还在冷却的技能。');
+  assert.equal(run.tries['src/Mail.ts:9 press'], '');
+  // The numbers go on after the lines and the faults, so that no two of them are the same.
+  const more = stateOf(lately());
+  await checkTold(more, {
+    ...{ account: { ...NOTHING, unseen: unseen.slice(0, 1) }, language: 'English' },
+    turn: async prompt => (asked.push(prompt), { text: '{"tries":{"7":"Battle: tap a skill."}}' })
+  });
+  assert.match(asked[3], /\n6\. Two fingers win twice\.\n[^]*\n7\. `src\/Skill/);
+  assert.deepEqual(more.run.tries, { 'src/Skill.ts:77 motion': 'Battle: tap a skill.' });
+});

@@ -43,7 +43,7 @@ egret-migrate guard [--project <project of the rewrite>] [--keep] [--from <versi
 egret-migrate web [--project <project of the rewrite>] [--out <folder>] [--wing <folder of Egret Wing>]
 egret-migrate study --source <Egret 5 project> --out <new directory> [--steps <trusted mjs>]... [--explore <seconds>] [--turns <24>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined] [--live <directory>]
 egret-migrate rewrite --source <Egret 5 project> --study <directory of study> --out <new directory> [--id <project-id>] [--title <name>] [--language zh-CN] [--notes zh-CN] [--open-data-context <folder of the ranking of friends>] [--typescript <5.x module>] [--playwright <module>] [--executable <browser>]
-egret-migrate review --study <directory of study> --game <web pages of the rewrite, or its project> --out <new directory> [--steps <trusted mjs>]... [--project <project of the rewrite>] [--engine <egret2d.mjs>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--backend webgpu|webgl2] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--no-shaders] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined] [--live <directory>]
+egret-migrate review --study <directory of study> --game <web pages of the rewrite, or its project> --out <new directory> [--steps <trusted mjs>]... [--project <project of the rewrite>] [--engine <egret2d.mjs>] [--old <folder of a running build>] [--view 720x1280] [--turned] [--density 1] [--backend webgpu|webgl2] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--no-shaders] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined] [--live <directory>]
 egret-migrate port --source <Egret 5 project or its published web build> --out <new directory> [--release] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--backend webgl2|webgpu|auto] [--typescript <5.x module>] [--esbuild <module>]
 egret-migrate compare --ported <directory of port> --out <new directory> [--old <folder of the running Egret 5 build>] [--steps <trusted mjs>] [--turns <24>] [--view 720x1280] [--density 1] [--language zh-CN] [--query <a=b>] [--storage <json>] [--backend webgpu|webgl2] [--seed 7] [--seconds 300] [--raster gpu|cpu] [--playwright <module>] [--executable <browser>] [--headed] [--online]
 egret-migrate doctor [--cwd <directory>] [--engine <egret2d.mjs>]
@@ -549,7 +549,7 @@ const commands = {
       ...['engine', 'playwright', 'executable', 'live']
     ],
     several: ['query', 'steps'],
-    booleans: ['headed', 'online', 'confined', 'no-shaders']
+    booleans: ['headed', 'online', 'confined', 'no-shaders', 'turned']
   },
   port: {
     need: ['source', 'out'],

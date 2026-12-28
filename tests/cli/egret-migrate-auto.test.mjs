@@ -986,6 +986,9 @@ test('pieces become one game, its ways are played, and what differs is mended', 
   assert.doesNotMatch(mend, /- all/, 'the ledger is not told again');
   assert.match(mend, /design\/work\/review\/old-home\.png/);
   assert.equal(plays, 2);
+  // Nobody had asked for this, so there is nobody to answer.
+  assert.match(mend, /Whoever watches wants to know what came of the difference\./);
+  assert.equal(run.jobs.find(one => one.id === 'way-01').answer, undefined);
   // Whoever reads along hears what came of the difference, and nothing that sounds larger than it is.
   assert.deepEqual(
     state
@@ -2118,6 +2121,10 @@ test('a way through the game has a name that people understand', () => {
   assert.equal(nameOfWay({ name: 'boss' }, true), 'boss');
   const another = more => nameOfJob({ id: 'w', kind: 'walk', names: ['w'], view: '390x844', ...more }, true);
   assert.deepEqual([another({ density: 3 }), another()], ['换成手机屏幕（390×844）', '换成更长的屏幕（390×844）']);
+  assert.deepEqual(
+    ['720x1560', '1560x720'].map(view => another({ view, turned: true })),
+    ['先横着打开再竖过来的屏幕（720×1560）', '先竖着打开再横过来的屏幕（1560×720）']
+  );
 });
 
 test('ways that begin alike go by what sets them apart', () => {

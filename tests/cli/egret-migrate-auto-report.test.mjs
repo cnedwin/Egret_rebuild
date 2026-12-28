@@ -582,3 +582,51 @@ test('the commands in the guide of the new project can be copied line by line', 
     }
   }
 });
+
+// Break caught: 24 things that never came up stood in the report as lines of code, and its reader was to try them.
+test('what never came up is told in the words of a player, and once for all that comes up together', () => {
+  const unseen = [
+      { file: 'src/Skill.ts', id: '77 motion', what: 'egret.Tween.get(this.icon)' },
+      { file: 'src/Skill.ts', id: '78 sound', what: 'play("no")' },
+      { file: 'src/Bag.ts', id: '3 rule', what: 'sorts' }
+    ],
+    known = { unseen, seen: 1 },
+    shake = '战斗：点一个还在冷却的技能，图标会左右晃几下',
+    tries = { 'src/Skill.ts:77 motion': shake, 'src/Skill.ts:78 sound': shake, 'src/Bag.ts:3 rule': '' },
+    told = plain(ended({ tries }, known).page(true));
+  assert.match(told, /另外 3 件没碰到，上线前最好自己试一试（列在下面「自己试一试」里）/);
+  assert.match(told, /自己试一试 .*上线前照着点一遍： 战斗：点一个还在冷却的技能，图标会左右晃几下 .*放到网上/);
+  assert.equal(told.match(/图标会左右晃几下/g).length, 1);
+  assert.match(ended({ tries }, known).text(true), /`src\/Skill\.ts:78 sound` play\("no"\) — 战斗：点一个/);
+  assert.match(ended({ tries }, known).text(true), /`src\/Bag\.ts:3 rule` sorts\n/);
+  // Nobody said how to get there, as in a migration without a second look.
+  for (const none of [undefined, { 'src/Bag.ts:3 rule': '' }]) {
+    const words = plain(ended({ tries: none }, known).page(true));
+    assert.match(words, /列在最下面「给懂代码的人」里/);
+    assert.doesNotMatch(words, /上线前照着点一遍/);
+  }
+});
+
+test('the report tells what came of a wish, that a window was turned, and when the game was changed last', () => {
+  const walk = more => ({
+      ...{ kind: 'walk', status: 'done', files: [], units: [], turns: 1, plays: 1, steps: ['01.mjs'] },
+      ...more
+    }),
+    jobs = view => [
+      walk({ id: 'way-01', names: ['01'] }),
+      walk({ id: 'window-long', names: [view], view, turned: true }),
+      walk({ id: 'wish-1', names: ['w'], asked: '打赢以后画面不动了', met: true, answer: '打赢打输都好了。' }),
+      walk({ id: 'wish-2', names: ['w'], asked: '再亮一点', status: 'aside', answer: '背景亮了。' })
+    ],
+    told = (view, more) => plain(ended({ jobs: jobs(view), notes: [], ...more }).page(true));
+  assert.match(told('720x1560'), /一串点击；先横着打开、玩到一半再竖过来（720×1560），又走了其中 1 条。/);
+  assert.match(told('1560x720'), /；先竖着打开、玩到一半再横过来（1560×720），/);
+  assert.match(told('720x1560'), /打赢以后画面不动了——改好了 打赢打输都好了。 /);
+  // Nobody says of what could not be done that it was.
+  assert.doesNotMatch(told('720x1560'), /背景亮了/);
+  assert.match(told('720x1560'), /12月27日[^。]* 开始，[^。]* 做完。 /);
+  assert.match(
+    told('720x1560', { firstDone: '2026-12-28T01:00:00.000Z' }),
+    /12月27日[^。]* 开始，12月2[78]日[^。]* 做完。后来又改过，最近一次是 [^。]*。/
+  );
+});

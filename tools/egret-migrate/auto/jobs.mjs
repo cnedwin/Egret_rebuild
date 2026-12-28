@@ -55,6 +55,7 @@ const FRESH = 2,
   MOST_SEEN = 12,
   /** So long may the sentence be that tells what was mended. */
   MOST_DID = 200,
+  MOST_ANSWER = 500,
   /** How often another agent looks at one piece, and then at whether what it found last is mended. */
   LOOKS = 2,
   CONFIRMS = 2,
@@ -778,7 +779,7 @@ export async function workThrough(state, kit) {
           },
       whole = walkText(
         {
-          ...{ pieces: taking, lines: text, pictures, view: job.view, drew: report?.backend },
+          ...{ pieces: taking, lines: text, pictures, view: job.view, turned: job.turned, drew: report?.backend },
           ...{ asked: job.asked, question: job.question, maybe: job.maybe },
           // What the owner says of their own accord may answer what somebody asked before.
           ...(job.maybe &&
@@ -821,6 +822,9 @@ export async function workThrough(state, kit) {
         hear(job, answer.text);
         set(job, { turns: job.turns + 1, status: 'checking' });
       }
+      const did = linesOf('MENDED', answer.text).at(-1);
+      // What the owner asked for is answered to the owner, who may want to know more than that it is done.
+      if (did && job.asked) set(job, { answer: toOwner(did).slice(0, MOST_ANSWER) });
       // The owner took as it is what this was to mend. So it stays as it was, and the rest is seen in the next comparison.
       const isLeft = async () => {
         if (!job.shown?.some(key => run.accepted?.[key])) return false;
@@ -865,7 +869,6 @@ export async function workThrough(state, kit) {
       }
       still = 0;
       if (reasons.length) set(job, { reasons });
-      const did = linesOf('MENDED', answer.text).at(-1);
       if (did) set(job, { did: toOwner(did).slice(0, MOST_DID) });
       let found = await check(job);
       if (await isLeft()) return true;

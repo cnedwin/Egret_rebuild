@@ -306,16 +306,85 @@ async function begin(page) {
 /** The sources of the shaders that the original drew with so far. */
 const drewShaders = () => [...(window.__studyShaders?.filters.values() ?? [])].map(one => one.fragment);
 
+/** What steps do that only waits. With all else they look at a game or touch it. */
+const WAITS = new Set(['step', 'wait', 'until', 'gone']),
+  /** So many frames until a game has seen to its new window. Egret 5 hears of one after 300 milliseconds. */
+  SETTLES = 24;
+
+/**
+ * The window that is turned to `view` later. The original settles anew how finely it draws whenever its window changes, and
+ * a game of Egret 7 only as it begins. So a unit of the stage takes up as much of this window as of the other: letters
+ * that one side alone draws finer would look like a mistake. `page` is what the page of the original asked for.
+ */
+export function onItsSide({ width, height }, page = {}) {
+  const [across, down] = [Number(page['content-width']) || 640, Number(page['content-height']) || 1136],
+    mode = page['scale-mode'] ?? 'showAll',
+    unitIn = (wide, high, mode) => {
+      const [x, y] = [wide / across, high / down];
+      if (mode === 'fixedWidth') return x;
+      if (mode === 'fixedHeight') return y;
+      return mode === 'fixedWide' ? Math.max(x, y) : Math.min(x, y);
+    },
+    // A page that wants to be upright shows the stage whole in a window that is not.
+    isFixed = /^(?:portrait|landscape)/.test(page.orientation?.trim() ?? ''),
+    times = unitIn(width, height, mode) / unitIn(height, width, isFixed ? 'showAll' : mode);
+  return { width: Math.round(height * times), height: Math.round(width * times) };
+}
+
+/**
+ * Has the window of a game, which was opened on its side, turned once the first screen is there. What a game settles for
+ * good as it begins shows then, as on a phone that is turned while somebody plays. Steps wait after most of what they do,
+ * and the frames that the turn takes are taken from there, so that all goes on as without it.
+ */
+export function turnedOnce(player, { turn, step, frames }) {
+  let isTurned = false,
+    owed = 0;
+  const turnNow = async () => {
+    isTurned = true;
+    await turn();
+    owed = SETTLES;
+  };
+  const turning =
+    (name, call) =>
+    async (...given) => {
+      if (!WAITS.has(name)) {
+        if (!isTurned) await turnNow();
+        const left = owed;
+        owed = 0;
+        if (left) await step(left);
+      }
+      const from = frames(),
+        answer = await call(...given);
+      if (isTurned) owed = Math.max(0, owed - (frames() - from));
+      else await turnNow();
+      return answer;
+    };
+  for (const [name, call] of Object.entries(player)) {
+    // Steps bring something about in the page with it, often before all else.
+    if (typeof call !== 'function' || ['evaluate', 'part'].includes(name)) continue;
+    const run = turning(name, call);
+    player[name] = (...given) => {
+      const result = run(...given);
+      // As with the player itself, a call that nobody waits for must not end the command.
+      result.catch(() => {});
+      return result;
+    };
+  }
+  return player;
+}
+
 /** Opens a side that keeps, with every picture, what a judge needs: later ones, the described stage and what is heard. */
 async function openPlayer(browser, name, shared) {
-  const side = await openSide(browser, name, {
-    ...shared,
-    async before(page) {
-      await preparePage(page);
-      await page.addInitScript(keepAges);
-      await shared.before?.(page);
-    }
-  });
+  const { view, turned } = shared,
+    side = await openSide(browser, name, {
+      ...shared,
+      ...(turned && { view: turned }),
+      async before(page) {
+        await preparePage(page);
+        await page.addInitScript(keepAges);
+        await shared.before?.(page);
+      }
+    });
   Object.assign(side, {
     screens: new Map(),
     presses: [],
@@ -421,11 +490,17 @@ async function openPlayer(browser, name, shared) {
         return side[call](...given);
       }
     });
-    return playerOf({
+    const player = playerOf({
       ...{ ...side, step: go, wait: milliseconds => go(Math.max(1, Math.round((milliseconds * 60) / 1000))) },
       ...{ ...meets('tap'), ...meets('drag'), ...meets('press'), ...meets('down') },
       ...{ ...meets('state', given => `state ${given}`), ...meets('shows', what => `shows ${JSON.stringify(what)}`) }
     });
+    return turned
+      ? turnedOnce(player, {
+          ...{ turn: () => side.resize(view.width, view.height), step: go },
+          frames: () => side.frames
+        })
+      : player;
   };
   let what;
   const naming = (call, words) =>
@@ -799,6 +874,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
         const shared = {
           live: live?.way(index, steps.length, one.frames),
           ...{ view, density, language: options.language ?? 'zh-CN', query: queryOf(options, one.query) },
+          ...(options.turned && { turned: onItsSide(view, ledger.page) }),
           ...{ out, servers, known, keys, control: storage => controlOf(options, storage) },
           ...(before && {
             change: {
@@ -950,6 +1026,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
       );
   return {
     view: `${view.width}x${view.height}@${density}`,
+    ...(options.turned && { turned: true }),
     ...(backends.size && { backend: [...backends].map(one => BACKENDS[one] ?? one).join(', ') }),
     ...(finenesses.length &&
       !settlesSharpness([project, web]) && { fineness: Math.round(Math.min(...finenesses) * 100) / 100 }),
@@ -1106,6 +1183,7 @@ function finish(out, { seen, shaders, account, idle, web, project, began, change
   const {
       screens = [],
       view,
+      turned,
       backend,
       fineness,
       undrawn,
@@ -1145,6 +1223,7 @@ function finish(out, { seen, shaders, account, idle, web, project, began, change
           : 'not compared',
       ...(shaders.length && { shaders }),
       ...(view && { view }),
+      ...(turned && { turned }),
       ...(backend && { backend }),
       ...(fineness && { fineness }),
       ...(undrawn && { undrawn }),

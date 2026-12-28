@@ -233,6 +233,8 @@ npx egret-migrate review --study ./study --game ./pages --project ./new-game \
 
 浏览器有 WebGPU 时，重写版就用它来画，报告开头写着用的是哪一种。微信小游戏和不少手机只有 WebGL 2，加上 `--backend webgl2` 就照这种方式比。
 
+加上 `--turned`，窗口先是放倒的，第一屏出来以后才转正，就像玩到一半把手机转了一下。有的游戏只在开始时按窗口大小算一次位置，以后不再算，这样就看得出来。
+
 ## 5. 在 Wing 里继续改
 
 | 要改什么 | 在哪里改 |

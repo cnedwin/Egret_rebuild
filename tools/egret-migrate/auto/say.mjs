@@ -513,6 +513,14 @@ export const ONLINE = [
     [
       'Whoever played the old game has the save in the browser, which gives it only to the same web site. Put the new game there as well, and it is found.',
       '老玩家的存档在他们自己的浏览器里，只有同一个网站才读得到。新游戏放在老游戏所在的网站上，存档就接得上。'
+    ],
+    [
+      'Phones need iOS 16.4, or a browser of October 2021 or later. On anything older the page says that it cannot run.',
+      '玩家的苹果手机要 iOS 16.4 以上，别的手机要 2021 年 10 月以后的浏览器。更旧的打不开，网页上会说明。'
+    ],
+    [
+      'The name, the icon and the few words about the game show when somebody shares or finds it. Look at them once before you publish. They are changed in Egret Wing.',
+      '别人搜到或者分享游戏时，会看到它的名字、图标和简介。上线前看一眼，要改就在 Egret Wing 里改。'
     ]
   ],
   megabytes = bytes => (bytes / 1e6).toFixed(1);

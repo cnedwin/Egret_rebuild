@@ -346,6 +346,13 @@ test('the screen of a phone is drawn with WebGL 2, unless somebody named one way
         [others, '2']
       ]
     );
+    // Both windows have the same shape, so one of them is enough to show what happens when it is turned.
+    assert.deepEqual(
+      calls('review')
+        .filter(one => one.turned)
+        .map(one => one.out),
+      ['window-long-1']
+    );
     assert.equal(
       held.state.run.jobs.find(one => one.id === 'window-phone').drew,
       phone === 'webgl2' ? 'WebGL 2' : 'WebGPU'

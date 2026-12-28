@@ -883,6 +883,10 @@ test('whoever asks for something after all is done can say it there, and hears w
   assert.equal(page.of('viewer').open, true);
   await show([{ ...wish, id: 'wish-1', status: 'done' }]);
   assert.match(inbox.textContent, /^都写好了“按钮改成「出航」”看过了，不用改。/);
+  // Break caught: a fault was mended after a won round alone, and all that its owner read was that it was done.
+  const answer = '打赢和打输都能看到结算窗了。平板上没有试过。';
+  await show([{ ...wish, id: 'wish-1', status: 'done', met: true, answer }]);
+  assert.match(inbox.textContent, /改好了。打赢和打输都能看到结算窗了。平板上没有试过。看一眼/);
   await show([{ ...wish, id: 'wish-3', status: 'mending' }], 'running');
   assert.match(page.of('headline').textContent, /^正在照你说的改，改好以后还会把全部画面再核对一遍。/);
   await show([{ ...wish, id: 'wish-3', status: 'writing' }], 'running');

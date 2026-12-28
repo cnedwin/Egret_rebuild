@@ -564,6 +564,10 @@ test('a wish is told as done only when it is in the game, and otherwise with the
       ['done', true, undefined]
     ]
   );
+  // Its owner reads more than that it is done, also after a turn that no longer tells of it.
+  assert.deepEqual([jobOf('wish-5').answer, jobOf('wish-4').answer], ['A bell hangs on the pier.', undefined]);
+  assert.match(told['wish-5'][0], /The owner reads what came of this\.[^]*what you could not try/);
+  assert.match(told['wish-5'][0], /mend it wherever that can show, not only where the owner saw it/);
   assert.match(read(project, parts), /mail\.ts/);
   const mended = read(state.folder, 'events.jsonl')
     .trim()

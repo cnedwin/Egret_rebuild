@@ -5,6 +5,7 @@
  * in `.js`: many servers do not know what `.mjs` is, and a browser then refuses to run them and shows an empty page.
  * The migration compares both games by this very folder, so what goes to a server was played before.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { applyOwned, OwnedFilesError, planOwned, readOwned, refusalOf } from '../../lib/owned-files.mjs';
@@ -20,7 +21,15 @@ const OF_PROJECT = [
   RECORD = '.egret-web.json',
   TOOL = 'egret-migrate web',
   /** The quoted name of a module, from where the file itself lies or from the root of the site. */
-  LINK = /(["'`])((?:\.{1,2})?\/[^"'`\s]*?\.mjs)\1/g;
+  LINK = /(["'`])((?:\.{1,2})?\/[^"'`\s]*?\.mjs)\1/g,
+  /** The quoted name of a picture, a sound or a table on the page, which lists all of them for the game. */
+  ASSET = /(["'])\.\/(assets\/[^"'?#\\]+)\1/g,
+  /** What tells one content of a file from another. */
+  printOf = (...parts) =>
+    parts
+      .reduce((hash, one) => hash.update(one), crypto.createHash('sha256'))
+      .digest('hex')
+      .slice(0, 8);
 
 /**
  * What stands on the page instead of nothing. A browser runs no modules from a folder. One that is too old does not
@@ -66,7 +75,12 @@ const INSTEAD = `<script>
 </script>
 `;
 
-/** The files that go to a server, by their names there. `files` holds those of an export with their bytes. */
+/**
+ * The files that go to a server, by their names there. `files` holds those of an export with their bytes. A browser keeps
+ * what it loaded once, for days with many servers, and somebody who played before would get an old picture or some of the
+ * old code beside the new. So every file is asked for with a mark that changes with what is in it. All of the code has
+ * one, as a module that is asked for by two addresses runs twice.
+ */
 export function siteOf(files) {
   const page = files.get('index.html')?.toString('utf8') ?? '',
     // A project that has its code in `src` keeps a module that only leads there, for Wing.
@@ -76,6 +90,8 @@ export function siteOf(files) {
       const other = name.replace(/\.mjs$/, '.js');
       return files.has(other) ? name : other;
     },
+    code = names.filter(name => /\.m?js$/.test(name)).sort(),
+    version = printOf(...code.map(name => files.get(name))),
     /** Has a module name the others from where it lies itself, as they are called there. */
     linked = (bytes, file) => {
       const folder = path.posix.dirname(file);
@@ -84,23 +100,24 @@ export function siteOf(files) {
           const name = link.startsWith('/') ? link.slice(1) : path.posix.join(folder, link);
           if (!names.includes(name)) return all;
           const from = path.posix.relative(folder, as(name));
-          return `${quote}${from.startsWith('.') ? '' : './'}${from}${quote}`;
+          return `${quote}${from.startsWith('.') ? '' : './'}${from}?v=${version}${quote}`;
         })
       );
-    };
+    },
+    /** The page as it goes to a server. It names all else, and is the only file without a mark. */
+    paged = bytes =>
+      Buffer.from(
+        bytes
+          .toString('utf8')
+          .replace(ASSET, (all, quote, name) =>
+            files.has(name) ? `${quote}./${name}?v=${printOf(files.get(name))}${quote}` : all
+          )
+          .replace('</body>', () => `${INSTEAD}</body>`)
+      );
   const site = new Map(
     names.map(name => [as(name), /\.(?:mjs|js|html)$/.test(name) ? linked(files.get(name), name) : files.get(name)])
   );
-  if (page.includes('</body>'))
-    site.set(
-      'index.html',
-      Buffer.from(
-        site
-          .get('index.html')
-          .toString('utf8')
-          .replace('</body>', () => `${INSTEAD}</body>`)
-      )
-    );
+  if (site.has('index.html')) site.set('index.html', paged(site.get('index.html')));
   return site;
 }
 

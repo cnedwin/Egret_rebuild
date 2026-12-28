@@ -102,7 +102,8 @@ fs.appendFileSync(
   log,
   `${JSON.stringify({
     ...{ name, ways, out: path.basename(out), shaders: !args.includes('--no-shaders') },
-    ...{ view: all('view')[0], density: all('density')[0], backend: all('backend')[0] }
+    ...{ view: all('view')[0], density: all('density')[0], backend: all('backend')[0] },
+    ...(args.includes('--turned') && { turned: true })
   })}\n`
 );
 if (hangs) setInterval(() => {}, 1000);

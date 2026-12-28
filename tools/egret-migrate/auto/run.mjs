@@ -133,14 +133,15 @@ const flags = (options, names) =>
   });
 
 /**
- * The windows in which the game is played once more: a longer one, the screen of a phone, and last the first again. A
+ * The windows in which the game is played once more: a longer one, the screen of a phone, and last the first again. The
+ * longer one is opened on its side and turned while somebody plays, and is the same as that of the phone otherwise. A
  * mini game and many phones draw with WebGL 2, and this computer with WebGPU, so one of the windows shows the other way.
  */
 function windowsFor([width, height]) {
   const tall = height >= width,
     turn = (one, other) => (tall ? `${one}x${other}` : `${other}x${one}`);
   return [
-    { id: 'window-long', view: turn(720, 1560) },
+    { id: 'window-long', view: turn(720, 1560), turned: true },
     { id: 'window-phone', view: turn(390, 844), density: 3, backend: 'webgl2' },
     { id: 'window-last', whole: true }
   ];
@@ -722,6 +723,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
               FOR_REVIEW
             ),
             ...flags({ view: job.view ?? given.view }, ['view']),
+            ...(job.turned ? ['--turned'] : []),
             ...toolFlags(['typescript', 'esbuild']),
             ...['--seconds', String(PLAY_SECONDS * (run.patience ?? 1)), '--confined', '--live', show.folder],
             ...(mindsShaders(job, run.jobs) ? [] : ['--no-shaders'])
@@ -804,6 +806,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         ...{ status: isLeft ? 'needs you' : 'finished', ended: new Date().toISOString() },
         given: undefined
       });
+      if (!isLeft) run.firstDone ??= run.ended;
       state.note(isLeft ? 'needs-you' : 'finished', outcome);
       state.save();
       ended(answerOf(state));

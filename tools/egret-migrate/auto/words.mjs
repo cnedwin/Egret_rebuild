@@ -151,7 +151,13 @@ export function nameOfJob(job, chinese, most = 4) {
     return job.kind === 'common' ? say(`What all screens share (${names})`, `各处都要用的部分（${names}）`) : names;
   }
   if (job.view) {
-    const size = job.view.replace('x', '×');
+    const size = job.view.replace('x', '×'),
+      [width, height] = job.view.split('x').map(Number);
+    if (job.turned)
+      return say(
+        `In a longer window that is turned while the game runs (${size})`,
+        `先${height > width ? '横着打开再竖' : '竖着打开再横'}过来的屏幕（${size}）`
+      );
     return job.density > 1
       ? say(`On the screen of a phone (${size})`, `换成手机屏幕（${size}）`)
       : say(`In a longer window (${size})`, `换成更长的屏幕（${size}）`);

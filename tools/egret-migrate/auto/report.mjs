@@ -152,6 +152,9 @@ export function saidOf({ run, folder }, key, read = file => JSON.parse(fs.readFi
 
 /* For programmers and agents */
 
+/** The name of something that the old code does. `run.tries` tells by it how a player comes upon that. */
+export const nameOfThing = ({ file, id }) => `${file}:${id}`;
+
 export function reportText({ run }, account, things, chinese) {
   const say = (en, zh) => (chinese ? zh : en),
     { ledger, unseen, unchecked, doubtful = [], walks, aside } = account,
@@ -190,7 +193,10 @@ ${list(
   [...doubtful, ...unchecked].map(one => one[chinese ? 1 : 0])
 )}${list(
   say('Written, but never seen at work in either game', '写好了，但两边都没有实际走到过'),
-  unseen.map(one => `\`${one.file}:${one.id}\` ${cell(one.what).slice(0, 160)}`)
+  unseen.map(one => {
+    const words = run.tries?.[nameOfThing(one)];
+    return `\`${nameOfThing(one)}\` ${cell(one.what).slice(0, 160)}${words ? ` — ${cell(words)}` : ''}`;
+  })
 )}${list(say('Cannot be reached, says the AI that looked', '找过的 AI 说走不到的'), run.unreachable)}`;
 }
 
@@ -250,6 +256,7 @@ export function reportPage({ run, folder }, account, things, { project, chinese 
     walked = ways.filter(wasPlayed),
     windows = account.walks.filter(one => one.view && one.steps?.length && wasPlayed(one)),
     sizeOf = one => one.view.replace('x', '×'),
+    isTall = one => Number(one.view.split('x')[1]) > Number.parseInt(one.view, 10),
     drew = [...new Set(account.walks.flatMap(one => (wasPlayed(one) && one.drew?.split(', ')) || []))],
     comma = list => list.join(say(', ', '、')),
     number = new Intl.NumberFormat(say('en', 'zh-CN'), { notation: 'compact', maximumSignificantDigits: 3 }),
@@ -315,7 +322,8 @@ export function reportPage({ run, folder }, account, things, { project, chinese 
     ),
     outdated = outdatedIn(run),
     /** What was not seen while playing. Its owner may find it by trying. */
-    rare = account.things - account.seen;
+    rare = account.things - account.seen,
+    tries = [...new Set(account.unseen.map(one => run.tries?.[nameOfThing(one)]).filter(Boolean))];
   const stand = html`<section class="stand">${paired.length ? pair(paired[0]) : html`<div></div>`}<dl>${[
     all
       ? row(
@@ -330,8 +338,8 @@ export function reportPage({ run, folder }, account, things, { project, chinese 
       ? row(
           say('Ways', '走法'),
           say(
-            `${walked.length === 1 ? 'One way through the game, a row of clicks from its start' : `${walked.length} ways through the game, each a row of clicks from its start`}${windows.map(one => `. In a window of ${sizeOf(one)}, ${one.steps.length} of them ${one.steps.length === 1 ? 'was' : 'were'} taken again`).join('')}.${ways.length > walked.length ? ` ${ways.length - walked.length} more could not be played yet.` : ''}`,
-            `走了 ${walked.length} 条走法，每一条都是从打开游戏开始的一串点击${windows.map(one => `；换成 ${sizeOf(one)} 的屏幕，又走了其中 ${one.steps.length} 条`).join('')}。${ways.length > walked.length ? `还有 ${ways.length - walked.length} 条没能走。` : ''}`
+            `${walked.length === 1 ? 'One way through the game, a row of clicks from its start' : `${walked.length} ways through the game, each a row of clicks from its start`}${windows.map(one => `. In a window of ${sizeOf(one)}${one.turned ? ', opened on its side and turned while the game ran' : ''}, ${one.steps.length} of them ${one.steps.length === 1 ? 'was' : 'were'} taken again`).join('')}.${ways.length > walked.length ? ` ${ways.length - walked.length} more could not be played yet.` : ''}`,
+            `走了 ${walked.length} 条走法，每一条都是从打开游戏开始的一串点击${windows.map(one => `；${one.turned ? `${isTall(one) ? '先横着打开、玩到一半再竖过来' : '先竖着打开、玩到一半再横过来'}（${sizeOf(one)}）` : `换成 ${sizeOf(one)} 的屏幕`}，又走了其中 ${one.steps.length} 条`).join('')}。${ways.length > walked.length ? `还有 ${ways.length - walked.length} 条没能走。` : ''}`
           )
         )
       : '',
@@ -353,8 +361,8 @@ export function reportPage({ run, folder }, account, things, { project, chinese 
       ? row(
           say('Features', '功能'),
           say(
-            `The old code does ${account.things} things. ${left ? `${left} of them ${left === 1 ? 'is' : 'are'} not settled yet` : 'All of them have their place in the new one'}, and ${rare ? `${account.seen} ${account.seen === 1 ? 'was' : 'were'} seen at work. The other ${rare} never came up: try ${rare === 1 ? 'it' : 'them'} yourself before you publish (listed at the end, for programmers)` : 'all were seen at work'}.`,
-            `照代码数，原作一共会做 ${account.things} 件事，${left ? `还有 ${left} 件没有着落` : '新作里都有了着落'}。试玩时${rare ? `见到了其中 ${account.seen} 件，另外 ${rare} 件没碰到，上线前最好自己试一试（列在最下面「给懂代码的人」里）` : '每一件都见到了'}。`
+            `The old code does ${account.things} things. ${left ? `${left} of them ${left === 1 ? 'is' : 'are'} not settled yet` : 'All of them have their place in the new one'}, and ${rare ? `${account.seen} ${account.seen === 1 ? 'was' : 'were'} seen at work. The other ${rare} never came up: try ${rare === 1 ? 'it' : 'them'} yourself before you publish (listed ${tries.length ? 'below' : 'at the end, for programmers'})` : 'all were seen at work'}.`,
+            `照代码数，原作一共会做 ${account.things} 件事，${left ? `还有 ${left} 件没有着落` : '新作里都有了着落'}。试玩时${rare ? `见到了其中 ${account.seen} 件，另外 ${rare} 件没碰到，上线前最好自己试一试（列在${tries.length ? '下面「自己试一试」' : '最下面「给懂代码的人」'}里）` : '每一件都见到了'}。`
           )
         )
       : '',
@@ -373,8 +381,8 @@ export function reportPage({ run, folder }, account, things, { project, chinese 
       ? row(
           say('Time', '时间'),
           say(
-            `Begun ${time.format(new Date(run.began))}, done ${time.format(new Date())}.`,
-            `${time.format(new Date(run.began))} 开始，${time.format(new Date())} 做完。`
+            `Begun ${time.format(new Date(run.began))}, done ${time.format(new Date(run.firstDone ?? Date.now()))}.${run.firstDone ? ` It was changed after that, the last time ${time.format(new Date())}.` : ''}`,
+            `${time.format(new Date(run.began))} 开始，${time.format(new Date(run.firstDone ?? Date.now()))} 做完。${run.firstDone ? `后来又改过，最近一次是 ${time.format(new Date())}。` : ''}`
           )
         )
       : '',
@@ -507,13 +515,24 @@ export function reportPage({ run, folder }, account, things, { project, chinese 
             ? say('needed no change', '看过，不用改')
             : say('not begun', '还没做'),
     told = [
-      ...run.notes.filter(({ text }) => !asked.some(one => one.asked === text)).map(one => wishOf(one.text)),
-      ...asked.filter(one => !one.question).map(one => `${wishOf(one.asked)}${say(' — ', '——')}${states(one)}`)
+      ...run.notes
+        .filter(({ text }) => !asked.some(one => one.asked === text))
+        .map(one => html`<li>${whole(wishOf(one.text))}</li>`),
+      ...asked
+        .filter(one => !one.question)
+        .map(
+          one =>
+            html`<li>${whole(wishOf(one.asked))}${say(' — ', '——')}${states(one)}${one.answer && one.status === 'done' ? html`<p>${one.answer}</p>` : ''}</li>`
+        )
     ],
-    said = told.length
+    said = told.length ? sectionOf(say('What you asked for', '你说过的'), html`<ul class="plain">${told}</ul>`) : '',
+    toTry = tries.length
       ? sectionOf(
-          say('What you asked for', '你说过的'),
-          html`<ul class="plain">${told.map(one => html`<li>${whole(one)}</li>`)}</ul>`
+          say('Try these yourself', '自己试一试'),
+          html`<p>${say(
+            'All of this is written, but none of it came up while both games were played, so nobody has compared it:',
+            '这些都写好了，但两边同玩时一次也没碰到，没有对照过。上线前照着点一遍：'
+          )}</p><ul class="plain">${tries.map(one => html`<li>${one}</li>`)}</ul>`
         )
       : '';
 
@@ -598,6 +617,6 @@ export function reportPage({ run, folder }, account, things, { project, chinese 
         );
   return pageWith({
     ...{ chinese, title: run.title, lead },
-    main: [waiting, doubts, stand, album, different, said, online, next, programmers]
+    main: [waiting, doubts, stand, album, different, said, toTry, online, next, programmers]
   });
 }

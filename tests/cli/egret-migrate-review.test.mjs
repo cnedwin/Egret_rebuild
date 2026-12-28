@@ -41,7 +41,9 @@ import {
   reviewChange,
   reviewRewrite,
   soundRecords,
-  wordsUnder
+  wordsUnder,
+  turnedOnce,
+  onItsSide
 } from '../../tools/egret-migrate/rewrite/review.mjs';
 import { createForecast, createLive } from '../../tools/egret-migrate/rewrite/live.mjs';
 import { blankLedger } from '../../tools/egret-migrate/rewrite/study.mjs';
@@ -1190,8 +1192,10 @@ const open = () => {
   };
   return page;
 };
-const newContext = async () => {
+const newContext = async ({ viewport }) => {
   const page = open();
+  page.size = viewport;
+  page.setViewportSize = async size => void (page.size = size);
   return {
     newPage: async () => page,
     newCDPSession: async () => ({ send: async () => ({ data: page.picture }) }),
@@ -1631,4 +1635,126 @@ test('the command ends with an error until every entry of the ledger is settled'
   await assert.rejects(reviewRewrite(given), { code: 'REVIEW_LEDGER' });
   // The mended command may name the same folder.
   assert.equal(fs.existsSync(given.out), false);
+});
+
+// Break caught: a game was opened in a wide window that then became a tall one, and a lost round ended in an empty screen.
+// Every way had been played in a window that never changed.
+test('a window that lies on its side is turned once the first screen is there, and nothing takes longer for it', async () => {
+  const play = async steps => {
+    const told = [];
+    let frames = 0;
+    const go = more => {
+        frames += more;
+        told.push(`+${more}`);
+      },
+      player = turnedOnce(
+        {
+          name: 'new',
+          evaluate: async () => told.push('evaluate'),
+          part: async (_, run) => run(),
+          until: async words => (go(7), told.push(`until ${words}`)),
+          step: async more => go(more),
+          tapOn: async what => told.push(`tap ${what}`),
+          shot: async name => (told.push(`shot ${name}`), name)
+        },
+        { turn: async () => told.push('turn'), step: async more => go(more), frames: () => frames }
+      );
+    assert.equal(player.name, 'new');
+    await steps(player);
+    return told;
+  };
+  assert.deepEqual(
+    await play(async player => {
+      await player.evaluate();
+      await player.until('Boats');
+      await player.step(40);
+      await player.tapOn('Play');
+      assert.equal(await player.shot('map'), 'map');
+    }),
+    ['evaluate', '+7', 'until Boats', 'turn', '+40', 'tap Play', 'shot map']
+  );
+  // What the steps do not wait is waited for them, before anybody looks at the game or touches it.
+  assert.deepEqual(
+    await play(async player => {
+      await player.until('Boats');
+      await player.step(4);
+      await player.until('Play');
+      await player.shot('title');
+      await player.shot('again');
+    }),
+    ['+7', 'until Boats', 'turn', '+4', '+7', 'until Play', '+13', 'shot title', 'shot again']
+  );
+  assert.deepEqual(await play(player => player.part('a', () => player.tapOn('Play'))), ['turn', '+24', 'tap Play']);
+  // A call that fails tells so, and one that nobody waits for does not end the command.
+  const broken = turnedOnce(
+    {
+      async shot() {
+        throw new Error('No picture');
+      }
+    },
+    { async turn() {}, async step() {}, frames: () => 0 }
+  );
+  await assert.rejects(broken.shot('a'), /No picture/);
+  broken.shot('b');
+  await new Promise(setImmediate);
+});
+
+// Break caught: a game that began in a window twice as wide drew its letters twice as fine for good, and the original did not.
+test('a window lies on its side in the size that lets a game draw as finely as it has to later', () => {
+  const page = (mode, across, down, orientation = 'auto') => ({
+      ...{ 'scale-mode': mode, 'content-width': String(across), 'content-height': String(down) },
+      orientation
+    }),
+    unitsOf = ({ width, height }, { 'content-width': across, 'content-height': down }) => [
+      width / across,
+      height / down
+    ],
+    tall = { width: 720, height: 1560 },
+    wide = { width: 1560, height: 720 };
+  assert.deepEqual(onItsSide(tall, page('fixedWidth', 750, 1334)), { width: 720, height: 332 });
+  assert.deepEqual(onItsSide(wide, page('fixedHeight', 1136, 640)), { width: 332, height: 720 });
+  assert.deepEqual(onItsSide(wide, page('fixedWidth', 1136, 640)), { width: 1560, height: 3380 });
+  for (const [view, given, unit] of [
+    [tall, page('fixedWidth', 750, 1334), ([x]) => x],
+    [tall, page('fixedHeight', 640, 1136), ([, y]) => y],
+    [tall, page('showAll', 640, 1136), units => Math.min(...units)],
+    [tall, page('fixedNarrow', 640, 1136), units => Math.min(...units)],
+    [wide, page('fixedWide', 1136, 640), units => Math.max(...units)]
+  ]) {
+    const turned = onItsSide(view, given),
+      [now, later] = [turned, view].map(window => unit(unitsOf(window, given)));
+    assert.ok(Math.abs(now / later - 1) < 0.01, `${given['scale-mode']}: ${now} and ${later}`);
+    // It has the shape of the other one, turned.
+    assert.ok(Math.abs((turned.width * view.width) / (turned.height * view.height) - 1) < 0.01, given['scale-mode']);
+  }
+  // A page that wants to be upright shows its stage whole in a window that is not.
+  const upright = page('fixedWidth', 750, 1334, 'portrait'),
+    lying = onItsSide(tall, upright);
+  assert.ok(Math.abs(Math.min(...unitsOf(lying, upright)) / (720 / 750) - 1) < 0.01);
+  assert.ok(lying.width > lying.height);
+  // As Egret 5 takes it where a page says nothing.
+  assert.deepEqual(onItsSide(tall), onItsSide(tall, page('showAll', 640, 1136)));
+});
+
+test('a review opens the window of each game on its side, turns it, and tells so', async t => {
+  const tall = new PNG({ width: 40, height: 60 });
+  tall.data.fill(200);
+  const picture = PNG.sync.write(tall).toString('base64'),
+    steps = {
+      shop: `export default async player => {
+        const at = () => player.page.size.width + 'x' + player.page.size.height, first = at();
+        await player.step(1);
+        await player.shot('goods');
+        if (first !== '90x60' || at() !== '40x60') throw new Error('It was ' + first + ' and then ' + at());
+      };`
+    },
+    played = more => playedWith(t, steps, { view: '40x60', old: { picture }, next: { picture }, ...more }),
+    result = await played({ turned: true });
+  assert.deepEqual(result.failures, { old: [], new: [], again: [] });
+  assert.deepEqual([result.status, result.view, result.turned], ['same', '40x60@1', true]);
+  assert.match(reviewText(result), /The window was opened on its side and turned once the first screen was there\./);
+  assert.match(reviewPage(result), /窗口先是放倒的，第一屏出来以后才转正。/);
+  const still = await played();
+  assert.match(still.failures.new.join(), /It was 40x60 and then 40x60/);
+  assert.doesNotMatch(reviewText(still), /on its side/);
 });

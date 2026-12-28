@@ -233,6 +233,8 @@ Compare every way through the game: the first start, each window, a round won an
 
 The rewrite is drawn with WebGPU where the browser has it, and the report says at the top what it was. WeChat mini games and many phones have WebGL 2 only, and `--backend webgl2` compares that.
 
+`--turned` opens the window on its side and turns it once the first screen is there, as when somebody turns a phone while playing. It shows places that a game works out from the size of its window as it begins, and never again.
+
 ## 5. Go on in Wing
 
 | To change | Go to |

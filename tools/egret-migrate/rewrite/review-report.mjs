@@ -348,7 +348,7 @@ const TOO_MUCH = {
   FRAME_BUDGET_EXCEEDED: ['there were too many shapes in it', '里面的图形太多']
 };
 
-function heads({ status, view, backend, fineness, undrawn, starts = [], unanswered, change, ...rest }) {
+function heads({ status, view, turned, backend, fineness, undrawn, starts = [], unanswered, change, ...rest }) {
   const { screens, sounds, states, failures, errors, stale, stops, renamed = [] } = rest;
   const lines = [];
   if (change)
@@ -388,6 +388,11 @@ function heads({ status, view, backend, fineness, undrawn, starts = [], unanswer
         '原版跑了两遍，第二遍换了随机数。原版自己两遍都不一样的地方，重写版不一样也不算错。'
       ]
     );
+  if (turned)
+    lines.push([
+      'The window was opened on its side and turned once the first screen was there. What a game settles for good as it begins, such as places that go by the size of the window, shows here.',
+      '窗口先是放倒的，第一屏出来以后才转正。游戏在开始时就定死的东西，比如按窗口大小算出的位置，在这里会露出来。'
+    ]);
   if (stale) lines.push(STALE);
   if (unanswered) lines.push(unansweredNotes(unanswered));
   if (fineness < 0.9)

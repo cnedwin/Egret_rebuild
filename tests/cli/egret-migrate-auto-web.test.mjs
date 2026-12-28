@@ -35,7 +35,10 @@ const page = (entry = './wing-web.mjs') =>
     ...{ 'minigame/open-data/a.js': '', 'wechat-minigame/game.json': '{}', 'slots.json': '{}', 'README.md': '' },
     ...{ 'wing.project.json': '{}', 'AGENTS.md': '', 'design.md': '' }
   },
-  filesOf = files => new Map(Object.entries(files).map(([name, content]) => [name, Buffer.from(content)]));
+  filesOf = files => new Map(Object.entries(files).map(([name, content]) => [name, Buffer.from(content)])),
+  MARK = /\?v=([0-9a-f]{8})(?=["'])/g,
+  /** Text without the marks that tell one content of a file from another. */
+  unmarked = text => text.replace(MARK, '');
 
 function folder(t, files = {}) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-web-')));
@@ -49,7 +52,7 @@ function folder(t, files = {}) {
 
 test('a web server gets what the page loads, and nothing of the project', () => {
   const site = siteOf(filesOf(EXPORT)),
-    text = name => site.get(name).toString('utf8');
+    text = name => unmarked(site.get(name).toString('utf8'));
   assert.deepEqual(
     [...site.keys()].sort(),
     [
@@ -83,8 +86,45 @@ test('a project whose page runs game.mjs itself keeps it, and two files never ge
     })
   );
   assert.deepEqual([...site.keys()], ['index.html', 'game.js', 'lib/a.mjs', 'lib/a.js']);
-  assert.equal(site.get('index.html').toString(), page('./game.js'));
-  assert.equal(site.get('game.js').toString(), `import './lib/a.mjs';`);
+  assert.equal(unmarked(site.get('index.html').toString()), page('./game.js'));
+  assert.equal(unmarked(site.get('game.js').toString()), `import './lib/a.mjs';`);
+});
+
+// Break caught: a browser keeps for days what it loaded once. After an update somebody who had played before got some of the
+// old files beside the new ones.
+test('after an update every browser asks anew for what has changed, and for nothing else', () => {
+  const boot = `<script>window.__WING_INLINE_BOOT__ = ${JSON.stringify({
+      assetBase: './',
+      slots: { boat: './assets/boat.png', frames: './assets/boat.json', gone: './assets/gone.png' }
+    })}</script>`,
+    build = more => siteOf(filesOf({ ...EXPORT, 'index.html': boot + page(), ...more })),
+    marksOf = (site, name) => [...site.get(name).toString('utf8').matchAll(MARK)].map(([, mark]) => mark),
+    before = build(),
+    [boat, frames, code, ...rest] = marksOf(before, 'index.html');
+  assert.equal(new Set([boat, frames, code]).size, 3);
+  assert.deepEqual(rest, []);
+  assert.match(
+    before.get('index.html').toString(),
+    /"gone":"\.\/assets\/gone\.png"/,
+    'nobody can tell what is not there'
+  );
+  // A module that is asked for by two addresses would run twice, and hold two games.
+  const codes = site => [...site.keys()].filter(name => name.endsWith('.js')).flatMap(name => marksOf(site, name));
+  assert.deepEqual([codes(before).length, new Set(codes(before))], [7, new Set([code])]);
+  // The files themselves lie there by the names that they always had.
+  assert.ok([...before.keys()].every(name => !name.includes('?')));
+
+  const picture = build({ 'assets/boat.png': 'another boat' });
+  assert.deepEqual(marksOf(picture, 'index.html').slice(1), [frames, code]);
+  assert.notEqual(marksOf(picture, 'index.html')[0], boat);
+  const mended = build({ 'runtime/motionforge/pose.mjs': 'export const pose = 2;' }),
+    [now] = marksOf(mended, 'index.html').slice(2);
+  assert.notEqual(now, code);
+  assert.deepEqual(marksOf(mended, 'index.html').slice(0, 2), [boat, frames]);
+  assert.deepEqual(new Set(codes(mended)), new Set([now]));
+  // The same game has the same marks, in whatever order its files come.
+  const turned = new Map([...filesOf({ ...EXPORT, 'index.html': boot + page() })].reverse());
+  assert.deepEqual(marksOf(siteOf(turned), 'index.html'), [boat, frames, code]);
 });
 
 test('the folder for a server is renewed in its place, and what somebody else put there stays', t => {
@@ -120,7 +160,7 @@ test('the folder for a server is renewed in its place, and what somebody else pu
       .sort(),
     ['assets/boat.json', 'assets/mine.png', 'index.html', 'robots.txt']
   );
-  assert.equal(fs.readFileSync(at('site/index.html'), 'utf8'), page('./wing-web.js'));
+  assert.equal(unmarked(fs.readFileSync(at('site/index.html'), 'utf8')), page('./wing-web.js'));
   assert.equal(renewSite(next, at('site')).overwritten, undefined);
   // A new file of the game never takes the place of one of theirs.
   assert.throws(() => renewSite(new Map([...next, ['robots.txt', Buffer.from('new')]]), at('site')), {

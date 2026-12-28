@@ -985,9 +985,9 @@ const wishesDone = () =>
     .filter(job => job.asked && job.status === 'done' && (job.met || !job.maybe))
     .slice(-3)
     .reverse();
-const wishLine = ({ asked, met: isMet, look: place, screen = place }) =>
+const wishLine = ({ asked, answer = '', met: isMet, look: place, screen = place }) =>
   put('p', 'wish', [
-    `“${withoutStop(asked)}”${isMet ? say(' is done. ', '改好了。') : say(' needed no change. ', '看过了，不用改。')}`,
+    `“${withoutStop(asked)}”${isMet ? say(' is done. ', '改好了。') : say(' needed no change. ', '看过了，不用改。')}${answer}`,
     ...(run.screens?.[screen] ? [button(say('Look at it', '看一眼'), () => openViewer(screen), 'quiet')] : [])
   ]);
 const lastEntry = () =>
@@ -1143,7 +1143,13 @@ function drawInbox() {
     ...(hasLast
       ? [
           entry(
-            ['last', run.report, lastWords(), closeOnes().length, wishesDone().map(job => [job.id, job.met])],
+            [
+              'last',
+              run.report,
+              lastWords(),
+              closeOnes().length,
+              wishesDone().map(job => [job.id, job.met, job.answer])
+            ],
             lastEntry
           )
         ]

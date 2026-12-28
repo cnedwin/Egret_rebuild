@@ -54,7 +54,7 @@ A piece becomes part of the game when all of this holds:
 - no file of another piece was touched;
 - a second agent, which did not write it, compared it with the old code, and whatever grave it found was given back to be mended. It goes through all of it twice at most. What it finds the second time is looked at once more after it was mended, and what is still not right stands in the report for you to try.
 
-Once all pieces on a way through the game are there, both games play it with the same steps, and what looks, sounds or counts differently goes back to an agent with the pictures. Then every interface is looked at again in a longer window and on the sharp screen of a phone, there drawn with WebGL 2, which is all that mini games and many phones have. In the end all ways are played once more. A way that the original itself does not play to its end in another window is left out there, and the report names it.
+Once all pieces on a way through the game are there, both games play it with the same steps, and what looks, sounds or counts differently goes back to an agent with the pictures. Then every interface is looked at twice more. The first time the window is opened on its side, and turned upright once the first screen is there, as when somebody turns a phone while playing. It is longer than usual then. A game that lies is turned the other way. The second time it is the sharp screen of a phone, drawn with WebGL 2, which is all that mini games and many phones have. In the end all ways are played once more. A way that the original itself does not play to its end in another window is left out there, and the report names it.
 
 An agent that brings nothing further thinks it through anew, then the other agent tries, and then the piece is set aside with the reason while the rest goes on. A difference that two agents in a row call beyond mending is set aside with their reasons too. Pieces set aside are the only ones that wait for you. If such a piece passes the type check and the tests, what is written of it joins the game all the same, so that the rest can go on.
 
@@ -74,7 +74,7 @@ Nothing here has to be pressed. If you want to have a say, these are there:
 | --- | --- |
 | Click a screen | Opens both pictures: slide one over the other, blink between them, put them side by side, or mark what differs |
 | **Leave it as it is** | You take the difference as meant. The report and the ledger of the project keep it |
-| **Change it so** | Write what you would like, also for a screen that agrees already. An agent gets the screen with your words, and the way is played again |
+| **Change it so** | Write what you would like, also for a screen that agrees already. An agent gets the screen with your words, and the way is played again. After a fault it finds the cause and mends every place where that can show, and tells you what it changed and what it could not try |
 | **For you to look at** | Questions of the agents and pieces that were set aside. While there are any, an orange button at the top leads to them. It goes on without your answer |
 | The field at the bottom | Tells all agents something. Enter sends it, and Shift+Enter begins a new line. Those that write do it from their next turn on, and an agent goes back to what is written already. You can go on asking there when all is done, such as for another name of the game |
 | **Notify me** | Your browser shows a message once the run has ended, or when something first waits for you while the page is out of sight. It rings instead where the browser shows none. Leave the page open for it. The terminal rings at the end as well |
@@ -101,7 +101,7 @@ Run it in the folder of the old project or of the new one. At the end the termin
 
 The exit code is 0 for `finished` and `planned`, and 1 for the others. When it cannot go on, standard output is empty, and the last line of standard error is JSON with the code and the reason. The same command tries again.
 
-`finished` speaks of what was compared. The report also lists what was written and never seen at work in either game, such as a purchase or a season that is over. Try these yourself.
+`finished` speaks of what was compared. Some things are written and never came up while both games were played, such as a purchase or a season that is over. “Try these yourself” in the report says how to get to each of them and what you should see there. Go through that list before players do.
 
 ## Options
 
@@ -163,6 +163,8 @@ After a change, run `web` in the folder of the new project to make it anew:
 ```sh
 npx --yes @egret/migrate@1.7.0 web
 ```
+
+Then put all files on your site again. Pictures, sounds and code that have changed get another address, so the browser of somebody who has played before does not take the old ones that it kept.
 
 It replaces only what it wrote there itself, and leaves other files that you put beside them. A file of its own that you changed, say to add statistics to `index.html`, is replaced as well. It names such files, so that you can put your change in again. `--out` takes another folder.
 
