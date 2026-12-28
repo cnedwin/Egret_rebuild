@@ -571,6 +571,8 @@ test('the words of the game itself stay as they are where two versions are told 
   ]);
 });
 
+/** Words as they stand in a command: a terminal of Windows would end them at a quotation mark. */
+const typed = words => (process.platform === 'win32' ? words.replace(/“([^”]*)”/g, '「$1」') : words);
 const WAYS = {
   '01-shop.mjs': `// Found by \`egret-migrate study --explore\`: what it presses comes from what it saw.
 export default async player => {
@@ -647,7 +649,7 @@ test('a change is told once, however many screens show it', t => {
   assert.doesNotMatch(page({ canAsk: false }), / auto --/);
   const english = page({ chinese: false });
   assert.doesNotMatch(
-    english.replace(/“[^”]*”/g, '').replace(/>[^<]*带着[^<]*</g, '><'),
+    english.replace(/“[^”]*”|「[^」]*」/g, '').replace(/>[^<]*带着[^<]*</g, '><'),
     /[\u4e00-\u9fff](?![^<]*<\/b>)/
   );
   assert.match(english, /A player would notice 2 changes\./);
@@ -688,7 +690,7 @@ test('a thing with other words in another place is one change', t => {
       [175, 882, 287, 53]
     ]
   );
-  assert.match(page(), /把“Sail”改回“Go”/);
+  assert.ok(page().includes(typed('把“Sail”改回“Go”')));
   assert.match(page({ chinese: false }), /“Go” at the bottom says “Sail” now, and stands in another place/);
   // What only looks otherwise around both, and words that nobody knows to be the same thing, stay by themselves.
   const wide = { ...was, at: [100, 700, 460, 250] },
@@ -765,7 +767,7 @@ test('one mistake that ends many ways is told once, before all else', t => {
   assert.ok(html.indexOf('先看这里') < html.indexOf('变了什么'));
   const [mend, keep] = ['--note', '--keep'].map(one => html.indexOf(one));
   assert.ok(mend > 0 && mend < keep, 'to mend it comes before to keep it');
-  assert.match(html, /游戏会报错“no quest”，把它修好/);
+  assert.ok(html.includes(typed('游戏会报错“no quest”，把它修好')));
   assert.match(html, /old-01-shop_bought\.png/, 'the first screen that nobody gets to any more');
   const lines = lastLines(
     'guard',
@@ -819,6 +821,50 @@ test('sounds, values and names that no picture shows are changes as well', t => 
     'missing file /a.png',
     'x'
   ]);
+});
+
+// Break caught: two changes to a large game were told as six. The picture of the first showed a whole dark screen, and three
+// small differences to look at were those two once more.
+test('a change is pictured where it is seen best, and what differs a little right there is told beside it', t => {
+  const late = at => ({ kind: 'late', at, status: 'close' }),
+    looks = { kind: 'looks', at: PLACE, status: 'close' },
+    { told, page } = looked(t, [
+      // Under a shade the words are known, and no place looks different enough.
+      screen('01-shop', 'home', { status: 'different', words: [shop] }),
+      screen('01-shop', 'shop', { status: 'different', words: [shop], regions: [looks] }),
+      // Half in the dark only the last letters show it.
+      screen('01-shop', 'bought', {
+        status: 'different',
+        words: [shop],
+        regions: [{ ...looks, at: [421, 833, 32, 16] }]
+      }),
+      // The same screen of another way, and another screen.
+      screen('x-old', 'shop', { status: 'close', regions: [late([402, 824, 60, 20])] }),
+      screen('x-lost', 'end', { status: 'close', regions: [late([402, 824, 60, 20])] })
+    ]);
+  assert.deepEqual(told.changes, [
+    { text: '右下角的“Shop”变成了“商店”', screens: ['01-shop: home', '01-shop: shop', '01-shop: bought'] }
+  ]);
+  assert.deepEqual(
+    [told.small, told.beside],
+    [
+      [{ text: '右下角变化的早晚不一样', screens: ['x-lost: end'] }],
+      [{ text: '右下角变化的早晚不一样', screens: ['x-old: shop'] }]
+    ]
+  );
+  const html = page(),
+    [, first] = /<h2>变了什么<\/h2>[^]*?<figure class="near">([^]*?)<\/figure>/.exec(html);
+  assert.match(first, /old-01-shop_shop\.png[^]*<i style="left:/);
+  assert.match(html, /另有 1 处小的不同，就在上面改动的地方[^]*右下角变化的早晚不一样（1 幅画面）/);
+  assert.match(page({ chinese: false }), /1 small difference right where something has changed/);
+
+  // Words that all but stand where they stood say too little of a place that differs much.
+  const much = { status: 'different', regions: [{ ...looks, status: 'different' }] },
+    moved = { kind: 'changed', words: 'Shop', at: [402, 822], off: [0, 2], status: 'close' };
+  assert.deepEqual(
+    looked(t, [screen('01-shop', 'home', { ...much, words: [moved] })]).told.changes.map(one => one.text),
+    ['右下角看上去不一样']
+  );
 });
 
 // Break caught: a change that all but took the music away ended with `A player would notice no change.`

@@ -24,6 +24,13 @@ function shareOf([x, y, width, height], [left, top, wide, high]) {
   return (across * down) / Math.max(1, width * height, wide * high);
 }
 
+/** Whether two screens show the same change of a text. What is known of its place may differ, and so may what is said. */
+const isSameWord = (one, other) =>
+  one !== undefined &&
+  other !== undefined &&
+  ['kind', 'words', 'now'].every(name => one[name] === other[name]) &&
+  one.corner.every((at, n) => Math.abs(at - other.corner[n]) <= 24);
+
 /** The place around some others. */
 function around(places) {
   const [left, top] = [0, 1].map(n => Math.min(...places.map(one => one[n]))),
@@ -36,6 +43,28 @@ function isIn([x, y, width = 0, height = 0], [left, top, wide = 0, high = 0]) {
   const across = Math.min(x + width, left + wide) - Math.max(x, left),
     down = Math.min(y + height, top + high) - Math.max(y, top);
   return across > 0 && down > 0 && across * down >= 0.8 * width * height;
+}
+
+/**
+ * Parts what differs a little from what differs a little right where something has changed, on that screen or on the same
+ * one of another way. The latter is mostly the change once more, such as a button that was moved while it still comes in.
+ */
+function partSmall(small, found) {
+  const labelOf = key => key.slice(key.indexOf(': ') + 2),
+    isThere = (key, [x, y, width = 0, height = 0]) =>
+      found.some(({ at }) =>
+        Object.entries(at).some(
+          ([other, [left, top, wide = 0, high = 0]]) =>
+            labelOf(other) === labelOf(key) &&
+            isIn([x, y, Math.max(1, width), Math.max(1, height)], [left - 16, top - 16, wide + 32, high + 32])
+        )
+      ),
+    only = (one, test) => ({ ...one, keys: one.keys.filter(test) }),
+    isBeside = one => key => one.at[key] !== undefined && isThere(key, one.at[key]);
+  return {
+    small: small.map(one => only(one, key => !isBeside(one)(key))).filter(one => one.keys.length || one.names.length),
+    beside: small.map(one => only(one, isBeside(one))).filter(one => one.keys.length)
+  };
 }
 
 /**
@@ -116,9 +145,13 @@ export function changesIn(review, files) {
   const add = (said, { key, at, looks, word, way, name } = {}) => {
     // Its words tell one change from another. Where nothing but the place is known, the place does.
     let thing = found.find(one =>
-      looks ? one.looks === looks && shareOf(at, one.at[one.keys[0]]) > 0.6 : one.said[0] === said[0]
+      looks
+        ? one.looks === looks && shareOf(at, one.at[one.keys[0]]) > 0.6
+        : one.said[0] === said[0] || isSameWord(one.word, word)
     );
     if (!thing) found.push((thing = { said, looks, word, keys: [], at: {}, names: [], isSure: false }));
+    // Where the whole of its place is known, so is the right name for it.
+    if (word && at.length > 2 && Object.values(thing.at).every(one => one.length < 3)) thing.said = said;
     if (name) thing.names.push(name);
     if (key && !thing.keys.includes(key)) thing.keys.push(key);
     if (at) thing.at[key] = at;
@@ -137,9 +170,10 @@ export function changesIn(review, files) {
     // What takes a second look is no reason to stop, and is told all the same.
     if (one.status !== 'missing')
       for (const { said, at } of plainFindings({ ...one, errors: [], sizes: undefined }, review.view, 'close')) {
-        const known = small.find(other => other.said[0] === asChange(said)[0]);
-        if (known) known.keys.push(key);
-        else small.push({ said: asChange(said), keys: [key], at: { [key]: at }, names: [] });
+        let known = small.find(other => other.said[0] === asChange(said)[0]);
+        if (!known) small.push((known = { said: asChange(said), keys: [], at: {}, names: [] }));
+        known.keys.push(key);
+        known.at[key] = at;
       }
     if (one.status !== 'missing') {
       const notes = plainFindings(one, review.view).filter(({ minor }) => !minor);
@@ -199,7 +233,10 @@ export function changesIn(review, files) {
     known = troublesOf(review.errors.old);
   return {
     ...{ ways, screens },
-    small: small.filter(one => !found.some(({ said }) => said[0] === one.said[0])),
+    ...partSmall(
+      small.filter(one => !found.some(({ said }) => said[0] === one.said[0])),
+      found
+    ),
     // Nobody sees another name in the code, and the steps need it all the same.
     inner: [
       ...new Map(
@@ -224,7 +261,10 @@ export function changesIn(review, files) {
 const calledOf = what => (typeof what === 'string' ? what : String(Object.values(what)[0]));
 
 /** The changes in a form that a program reads, too: each as a sentence, with the names of its screens. */
-export function toldOf({ ways, screens, things, small = [], inner = [], after, stopped, unseen, errors }, chinese) {
+export function toldOf(
+  { ways, screens, things, small = [], beside = [], inner = [], after, stopped, unseen, errors },
+  chinese
+) {
   const n = chinese ? 1 : 0,
     listed = list =>
       list.map(({ said, keys, names }) => ({
@@ -239,6 +279,7 @@ export function toldOf({ ways, screens, things, small = [], inner = [], after, s
   return {
     changes: listed(things),
     ...(small.length && { small: listed(small) }),
+    ...(beside.length && { beside: listed(beside) }),
     ...(inner.length && { inner }),
     ...(after.length && { after: listed(after) }),
     ...{ stopped: ended(stopped), unseen: ended(unseen), errors }
@@ -306,7 +347,7 @@ function closeUp(places, [x, y, width = 0, height = 0], [wide, high], titles, na
 export function changePage(review, changes, { title, project, migration, canAsk, chinese }) {
   const say = (en, zh) => (chinese ? zh : en),
     of = pair => pair[chinese ? 1 : 0],
-    { ways, screens, things, small, inner, after, stopped, unseen, errors } = changes,
+    { ways, screens, things, small, beside, inner, after, stopped, unseen, errors } = changes,
     size = sizeOf(review.view),
     titles = [say('Before', '改动前'), say('Now', '现在')],
     wayName = way => nameOfWay(ways[way] ?? { name: way }, chinese),
@@ -355,11 +396,12 @@ export function changePage(review, changes, { title, project, migration, canAsk,
 
   /** The change as one screen shows it, and all the screens on which it is seen. */
   const shownOf = ({ keys, at }) => {
-    const [first] = keys,
+    // Another screen may show it under a shade, or hidden in part. It is seen best where the whole of its place is known.
+    const first = keys.find(key => at[key]?.length > 2) ?? keys[0],
       place = at[first];
     if (!first) return '';
     // What covers much of a screen is seen on the whole of it.
-    const isSmall = place && place[2] * place[3] < 0.35 * size[0] * size[1];
+    const isSmall = place && (place[2] ?? 0) * (place[3] ?? 0) < 0.35 * size[0] * size[1];
     return [
       isSmall
         ? closeUp([screens[first].old, screens[first].new], place, size, titles, screenName(first))
@@ -400,6 +442,21 @@ export function changePage(review, changes, { title, project, migration, canAsk,
             small.slice(MOST).map(one => of(one.said))
           )}`
         )
+      : '',
+    beside.length
+      ? html`<section><details><summary>${say(
+          `${beside.length} small ${beside.length === 1 ? 'difference' : 'differences'} right where something has changed`,
+          `另有 ${beside.length} 处小的不同，就在上面改动的地方`
+        )}</summary><p>${say(
+          'They mostly come from the same change.',
+          '多半就是同一处改动带来的，不用另外管。'
+        )}</p><ul class="plain">${beside.map(
+          one =>
+            html`<li>${of(one.said)}${say(
+              ` (${one.keys.length} ${one.keys.length === 1 ? 'screen' : 'screens'})`,
+              `（${one.keys.length} 幅画面）`
+            )}</li>`
+        )}</ul></details></section>`
       : '',
     inner.length
       ? html`<section><p>${say(

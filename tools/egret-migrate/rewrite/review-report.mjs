@@ -461,9 +461,12 @@ const plainPlace = ({ kind, at, alone }, view) => {
   if (alone === 'new') return [`Something moves ${where} that stands still in the original`, `${wo}多了会自己动的东西`];
   return [`It looks different ${where}`, `${wo}看上去不一样`];
 };
-/** Whether a place on the screen has a point in it, or right beside it. */
+/**
+ * Whether what differs at a place on the screen may be the words with this corner. Under a shade only some of the letters
+ * differ enough, so the place may begin a little to the right of the corner and below it.
+ */
 const covers = ([x, y, width, height], [left, top]) =>
-  left >= x - 8 && left <= x + width + 8 && top >= y - 8 && top <= y + height + 8;
+  left >= x - 24 && left <= x + width + 8 && top >= y - 16 && top <= y + height + 8;
 /** How large the screens of a review were, in pixels of the page. */
 export const sizeOf = view => /^(\d+)x(\d+)/.exec(view)?.slice(1).map(Number) ?? [1, 1];
 /**
@@ -487,20 +490,25 @@ export function plainFindings(
   if (![rank, 'different', 'explained'].includes(status)) return [];
   const size = sizeOf(view),
     // Where so much moves that nobody can tell, nothing was found.
-    isOut = one => one.status === rank && !(one.kind === 'moves' && one.large),
+    isTold = one => one.status !== 'same' && !(one.kind === 'moves' && one.large),
+    isOut = one => one.status === rank && isTold(one),
     places = regions.filter(isOut),
-    // Of words only the corner is known. The place that differs around them says better where they stand.
+    // Of words only the corner is known. The place that differs around them says better where they stand, also when it
+    // is a small one, as a short word makes few pixels.
+    all = [...places, ...regions.filter(one => isTold(one) && !isOut(one))],
     wrong = words.filter(isOut).map(one => {
-      const place = places.find(({ at }) => covers(at, one.at));
+      const place = all.find(({ at }) => covers(at, one.at));
       return { ...one, corner: one.at, place, at: place?.at ?? one.at };
     }),
+    // What the words there say of a place is enough, unless it differs more than they do.
+    worded = words.filter(one => isOut(one) || one.status === 'different').map(one => one.at),
     together = [
       ...Map.groupBy(
         wrong.filter(({ kind, place, sometimes }) => place && !sometimes && ['missing', 'extra'].includes(kind)),
-        ({ kind, place }) => `${kind} ${places.indexOf(place)}`
+        ({ kind, place }) => `${kind} ${all.indexOf(place)}`
       ).values()
     ].filter(list => list.length > 2),
-    all = [
+    found = [
       ...(errors.length ? [alone('The new game reports an error here', '新游戏在这里报了错')] : []),
       ...(sizes ? [alone('The whole picture has another size', '整幅画面的大小不一样')] : []),
       ...together.map(list => ({ said: plainTexts(list[0].kind, list, list[0].at, size), at: list[0].at })),
@@ -508,20 +516,20 @@ export function plainFindings(
         .filter(one => !together.some(list => list.includes(one)))
         .map(one => ({ said: plainWord(one, size), at: one.at, word: one })),
       ...places
-        .filter(({ at }) => !wrong.some(one => covers(at, one.corner)))
+        .filter(({ at }) => !worded.some(corner => covers(at, corner)))
         .map(one => ({ said: plainPlace(one, size), at: one.at, looks: one.kind ?? 'other' }))
     ],
     told = new Map();
   if (slower)
-    all.push({
+    found.push({
       ...alone(
         `It comes ${Math.abs(slower)} s ${slower > 0 ? 'later' : 'sooner'} than in the original`,
         `比原作${slower > 0 ? '晚' : '早'} ${Math.abs(slower)} 秒出现`
       ),
       // It counts by itself where nothing else is the matter, and is long enough.
-      minor: all.length > 0 || Math.abs(slower) <= 1
+      minor: found.length > 0 || Math.abs(slower) <= 1
     });
-  for (const one of all) if (!told.has(one.said[0])) told.set(one.said[0], one);
+  for (const one of found) if (!told.has(one.said[0])) told.set(one.said[0], one);
   return [...told.values()];
 }
 /** The same in a few sentences, each as `[English, Chinese]`. */
