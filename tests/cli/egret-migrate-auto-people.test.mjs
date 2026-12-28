@@ -347,6 +347,10 @@ test('whoever begins hears who writes, on whose account, and how another one can
     'Codex writes the game, on your own account. A subscription pays with its allowance. Whoever pays by use should know that even a small game takes some dozens of dollars, and a large one many times that.',
     '由 Codex 来写，用你自己的账号。包月的账号只占额度；按量付费的要留意：小游戏也要几十美元，大游戏还要多好多倍。'
   ]);
+  // Break caught: whoever asked for one small change of a finished game read that it costs dozens of dollars.
+  const [small, klein] = both({ code: 'writers', agents: ['Codex'], own: true, small: true });
+  assert.match(small, / should know that one small wish takes a dollar or two\.$/);
+  assert.match(klein, /按量付费的要留意：改一个小要求一般要一两美元。$/);
   assert.match(
     both({ code: 'writers', agents: ['Claude Code', 'Codex'], own: true })[1],
     /^由 Claude Code 和 Codex 来写，用你自己的账号。/

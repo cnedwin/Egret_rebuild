@@ -529,10 +529,18 @@ const EVENTS = {
             `读不出 ${name} ${version} 会启动你的哪些 MCP 服务器，没法把它们关掉，所以这次不用它。`
           ]
         : [`${name} is not on this computer.`, `这台电脑上没有 ${name}。`],
-  writers: ({ agents, own, kinds = [] }) => [
-    `${agents.join(' and ')} ${agents.length === 1 ? 'writes' : 'write'} the game${own ? ', on your own account. A subscription pays with its allowance. Whoever pays by use should know that even a small game takes some dozens of dollars, and a large one many times that' : ''}.${kinds.length ? ` To have only one of them, stop with Ctrl+C and add --agent ${kinds.join(' or --agent ')} to the command.` : ''}`,
-    `由 ${agents.join(' 和 ')} 来写${own ? '，用你自己的账号。包月的账号只占额度；按量付费的要留意：小游戏也要几十美元，大游戏还要多好多倍' : ''}。${kinds.length ? `只想用其中一个，就按 Ctrl+C 停下，在命令后面加上 --agent ${kinds.join(' 或 --agent ')} 再运行。` : ''}`
-  ],
+  writers({ agents, own, small, kinds = [] }) {
+    const [price, cost] = small
+      ? ['one small wish takes a dollar or two', '改一个小要求一般要一两美元']
+      : [
+          'even a small game takes some dozens of dollars, and a large one many times that',
+          '小游戏也要几十美元，大游戏还要多好多倍'
+        ];
+    return [
+      `${agents.join(' and ')} ${agents.length === 1 ? 'writes' : 'write'} the game${own ? `, on your own account. A subscription pays with its allowance. Whoever pays by use should know that ${price}` : ''}.${kinds.length ? ` To have only one of them, stop with Ctrl+C and add --agent ${kinds.join(' or --agent ')} to the command.` : ''}`,
+      `由 ${agents.join(' 和 ')} 来写${own ? `，用你自己的账号。包月的账号只占额度；按量付费的要留意：${cost}` : ''}。${kinds.length ? `只想用其中一个，就按 Ctrl+C 停下，在命令后面加上 --agent ${kinds.join(' 或 --agent ')} 再运行。` : ''}`
+    ];
+  },
   'signed-out': ({ agent, remedy, others = [] }) =>
     others.length
       ? [

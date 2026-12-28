@@ -481,6 +481,9 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
           state.note('writers', {
             agents: ready.map(one => one.name),
             own: ready.every(one => one.kind !== 'module'),
+            // Once all of the game is written, only what its owner asks for is paid.
+            ...(run.jobs.length &&
+              run.jobs.every(one => one.asked || ['done', 'aside'].includes(one.status)) && { small: true }),
             // Whoever wants only one of them hears how to say so.
             ...(ready.length > 1 && !given.agent?.length && { kinds: ready.map(one => one.kind) })
           });

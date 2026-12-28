@@ -259,6 +259,7 @@ See for yourself whether they hold. If they do, give them again in the same form
 /** For an agent that reads once more what the owner is told at the end. `faults` are numbered on from `lines`. */
 export const toldText = ({
   lines,
+  code = 0,
   faults,
   language
 }) => `You check what the owner of a game reads at the end of its move from Egret 5 to Egret 7. You change nothing.
@@ -275,7 +276,7 @@ Answer with JSON alone, with the numbers from above:
 
 - \`gone\`: lines that hold no longer, because the new game does by now what the old one did, lines that only tell what is as it was in the old game, and faults that are mended.
 - \`same\`: lines that tell of one and the same thing, first the one that says it best.
-- \`words\`: a line said anew, when it is not in ${language} or only a programmer understands it. ${ownerReads(language)}
+- \`words\`: a line said anew, when it is not in ${language} or only a programmer understands it.${code ? ` Lines 1 to ${code} are for programmers: leave their words as they are.` : ''} ${ownerReads(language)}
 
 When nothing has to be done, answer {}.`;
 

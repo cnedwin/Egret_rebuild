@@ -22,9 +22,9 @@ import {
   type SharedMaterial2D,
   type Texture
 } from '@egret/2d';
-import { readFile } from './files.ts';
+import { readFile, readPicture } from './files.ts';
 
-/** A loaded picture, as `loadPictures` and `game.browser.loadTexture` give it. */
+/** A loaded picture, as `loadPictures` and `readPicture` give it. */
 export type Art = AssetLease<Texture>;
 /** A colour that a picture is multiplied by, and how it is mixed with what is under it. */
 export interface Look {
@@ -53,7 +53,7 @@ export async function loadPictures<Name extends string>(game: PlayGame, files: R
     // An id is tied to one type: two loads of the same names at a time, or a name that is an address, would clash.
     prefix = `kit-pictures-${++loads}/`,
     parts = new Map<string, Texture>();
-  await Promise.all(names.map(async name => (art[name] = await game.browser.loadTexture(files[name]))));
+  await Promise.all(names.map(async name => (art[name] = await readPicture(game, files[name]))));
   const sizeOf = (name: Name): Texture => art[name].value,
     small = names.filter(name => sizeOf(name).compressedImageData === null && sizeOf(name).width <= SMALL && sizeOf(name).height <= SMALL);
   small.sort((a, b) => sizeOf(b).height - sizeOf(a).height);
@@ -161,7 +161,7 @@ export interface Glyphs {
 /** Loads a bitmap font: BMFont files, and the frame lists of Egret 5. Its picture lies beside it. */
 export async function loadGlyphs(game: PlayGame, url: string): Promise<Glyphs> {
   const font = parseBitmapFont(await readFile(url, 'text'));
-  return { font, art: await game.browser.loadTexture(url.replace(/[^/]*$/, font.pages[0]!)) };
+  return { font, art: await readPicture(game, url.replace(/[^/]*$/, font.pages[0]!)) };
 }
 /** Words in a bitmap font: which font, what they say, and the gaps between letters and between lines. */
 export interface GlyphOptions extends Omit<PictureOptions, 'art' | 'width' | 'height'> {

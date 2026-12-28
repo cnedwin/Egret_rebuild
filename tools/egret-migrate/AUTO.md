@@ -150,7 +150,7 @@ The folder of the migration, `boats-egret7-migration`, holds its progress, its p
 
 ## Put it on your web site
 
-`boats-egret7-web` holds what players need, and nothing else. Put all of its files on your web site. The game plays from any folder there, but not with a double click on `index.html` on your computer.
+`boats-egret7-web` holds what players need, and nothing else. Put all of its files on your web site. The game plays from any folder there, but not with a double click on `index.html` on your computer. The file `.egret-web.json` is a list that the tool keeps for itself, and need not go along.
 
 **The saves of those who played before.** They lie in the browser of each player, which gives them only to the same web site. Put the new game on the site of the old one, and it finds them. On another site everybody begins anew.
 

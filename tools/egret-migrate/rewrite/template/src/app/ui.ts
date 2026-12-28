@@ -7,6 +7,7 @@ import type { PlayGame, SkinUi } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { FONTS } from '../data/fonts.ts';
 import { SLICES } from '../data/pictures.ts';
+import { loadPatiently } from '../kit/files.ts';
 import { watchFrames } from '../kit/frames.ts';
 import { moveWithScreen, throwLater } from '../kit/motion.ts';
 import { THEME } from '../skins/theme.ts';
@@ -28,6 +29,7 @@ export function openUi(game: PlayGame, wing: WingContext): SkinUi {
     // An error in what a button or a list calls does not stop the game, as with Egret 5.
     onError: throwLater
   });
+  loadPatiently(made);
   moveWithScreen(made);
   watchFrames(game);
   return made;

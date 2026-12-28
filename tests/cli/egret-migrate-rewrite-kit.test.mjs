@@ -56,13 +56,31 @@ for (const name of ['motion.ts', 'picture.ts'])
     name,
     `import { performance, requestAnimationFrame, setTimeout } from './page-clock.mjs';\n${fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8')}`
   );
-for (const name of ['effects.ts', 'files.ts', 'frames.ts', 'shading.ts'])
+for (const name of ['effects.ts', 'frames.ts', 'shading.ts'])
   put(name, fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8'));
+put(
+  'quick-clock.mjs',
+  `/** The waits that were asked for. They take no time here. */
+export const waits = [];
+/** Who hears of each of them. */
+export const hears = { wait() {} };
+export const setTimeout = (run, milliseconds) => {
+  waits.push(milliseconds);
+  hears.wait(milliseconds);
+  queueMicrotask(run);
+};
+`
+);
+put(
+  'files.ts',
+  `import { setTimeout } from './quick-clock.mjs';\n${fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit/files.ts'), 'utf8')}`
+);
 put('stage.ts', "export const STAGE = { width: 750, height: 1334, fit: 'fixedWidth' };");
 put(
   'app/sharpness.ts',
   fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/template/src/app/sharpness.ts'), 'utf8')
 );
+const { waits, hears } = await import(pathToFileURL(path.join(project, 'quick-clock.mjs')).href);
 const { sharpness, sharpnessIn } = await import(pathToFileURL(path.join(project, 'app/sharpness.ts')).href),
   { watchFrames, spareFrame, sparing } = await import(pathToFileURL(path.join(project, 'frames.ts')).href);
 const { haloed, setEffect, prepareEffects, GRAY, tinted, filled } = await import(
@@ -1028,45 +1046,141 @@ test('RK16 the canvas is made so that every shape its window may take can be dra
   }
 });
 
-// Break caught: a battle was won, and its last picture stayed on the screen. The window with the result was there, and its
-// blurred ground made every frame larger than the engine draws.
-// Break caught: a phone lost its network for a moment, one sound did not come, and the game stood at 1% for ever. Egret 5
-// asked three times more for every file.
-test('RK18 a file that does not come is asked for three times more, and one that is not there is told at once', async t => {
+// Break caught: a phone lost its network for a moment, one sound did not come, and the game stood at 1% for ever.
+test('RK18 a file that does not come is asked for again, a little later each time, and one that is not there is told at once', async t => {
   const { readFile } = await import(pathToFileURL(path.join(project, 'files.ts')).href),
     asked = [],
     /** What each address answers, one time after the other: a status, or nothing at all when the line breaks. */
     answers = {
-      '/waves.json': [503, undefined, 200],
-      '/rope.txt': [undefined, 429, 408, 200],
-      '/gone.json': [404],
-      '/down.json': [500, 502, 503, 504, 200],
-      '/broken.json': [200]
+      '/waves.json': [503, undefined, 'half', 200],
+      '/rope.txt': [undefined, 429, 408, 502, 200],
+      '/gone.json': [404, 200],
+      '/down.json': [500, 502, 503, 504, 500, 503, 504, 200],
+      '/broken.json': [200, 200],
+      '/tunnel.json': [undefined, 200]
     },
     server = http.createServer(({ url }, response) => {
       const status = answers[url][asked.filter(one => one === url).length];
       asked.push(url);
       if (!status) return response.destroy();
-      return response.writeHead(status).end(url === '/broken.json' ? '{' : '{"waves":7}');
+      if (status !== 'half') return response.writeHead(status).end(url === '/broken.json' ? '{' : '{"waves":7}');
+      response.writeHead(200, { 'content-length': 99 }).write('{"wav', () => response.destroy());
     });
   await new Promise(ready => server.listen(0, '127.0.0.1', ready));
   t.after(() => server.close());
   const at = name => `http://127.0.0.1:${server.address().port}${name}`,
-    times = name => asked.filter(one => one === name).length,
-    [json, text, down, gone, broken] = await Promise.allSettled([
-      readFile(at('/waves.json'), 'json'),
-      readFile(at('/rope.txt'), 'text'),
-      readFile(at('/down.json'), 'json'),
-      readFile(at('/gone.json'), 'arrayBuffer'),
-      readFile(at('/broken.json'), 'json')
-    ]);
-  assert.deepEqual([json.value, text.value], [{ waves: 7 }, '{"waves":7}']);
-  assert.match(down.reason.message, /\/down\.json answers 504$/);
-  assert.match(gone.reason.message, /\/gone\.json answers 404$/);
-  assert.deepEqual(['/down.json', '/gone.json'].map(times), [4, 1]);
-  assert.equal(broken.status, 'rejected');
+    times = name => asked.filter(one => one === name).length;
+  assert.deepEqual(await readFile(at('/waves.json'), 'json'), { waves: 7 });
+  assert.equal(await readFile(at('/rope.txt'), 'text'), '{"waves":7}');
+  waits.length = 0;
+  await assert.rejects(readFile(at('/down.json'), 'json'), /\/down\.json answers 504$/);
+  assert.deepEqual([times('/down.json'), waits], [7, [0, 500, 1500, 3000, 5000, 5000]]);
+  // Another answer would say the same.
+  waits.length = 0;
+  await assert.rejects(readFile(at('/gone.json'), 'arrayBuffer'), /\/gone\.json answers 404$/);
+  await assert.rejects(readFile(at('/broken.json'), 'json'), SyntaxError);
+  assert.deepEqual([times('/gone.json'), times('/broken.json'), waits], [1, 1, []]);
+
+  // As long as the phone itself says that it has no network, nobody is asked.
+  let dark = 6;
+  Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => dark-- <= 0 });
+  t.after(() => delete navigator.onLine);
+  assert.deepEqual(await readFile(at('/tunnel.json'), 'json'), { waves: 7 });
+  assert.deepEqual([times('/tunnel.json'), waits], [2, [0, ...Array(6).fill(500)]]);
 });
 
+// Break caught: with its network gone for two seconds a phone did not get one picture, and the game stood at its loading
+// screen for ever. The engine had asked for it four times within a few milliseconds.
+test('RK19 the pictures and the fonts of an interface are waited for as well, and its bar never goes back', async () => {
+  const { loadPatiently, readPicture } = await import(pathToFileURL(path.join(project, 'files.ts')).href),
+    engine = await egret.createEngine({ host: host().adapter }),
+    scope = engine.createScope(),
+    type = egret.createAssetType('kit-far-pictures', egret.isTexture),
+    [width, height] = [400, 600],
+    /** What does not come while the network is gone. */
+    lost = new Set(),
+    asked = [],
+    times = name => asked.filter(one => one === name).length;
+  let isGone = false;
+  engine.assets.register(type, {
+    load: async () =>
+      egret.createTexture(egret.createImageData2D({ width: 24, height: 8, pixels: new Uint8Array(24 * 8 * 4) })),
+    dispose: texture => texture.dispose()
+  });
+  const game = {
+    ...{ engine, scope, ui: engine.stage.addChild(scope.use(new egret.Sprite())), canvas: { width, height } },
+    ...{ screen: { x: 0, y: 0, width, height }, safe: { x: 0, y: 0, width, height } },
+    browser: {
+      ...{ stage: engine.stage, frame: { width, height }, unitsPerCssPixel: 1, onScreenChange: () => () => {} },
+      pointer: createPointerInput({ engine, scope, width, height }),
+      async loadTexture(url) {
+        asked.push(url);
+        // Both come from the engine in these forms.
+        const fail = cause => new egret.EgretError('WEB_PNG_READ_FAILED', { cause });
+        if (isGone && lost.has(url)) throw fail(new TypeError('Failed to fetch'));
+        if (isGone && url === 'busy.png')
+          throw fail(new egret.EgretError('BROWSER_GAME_IMAGE_FAILED', { cause: new Error('503 busy.png') }));
+        if (url === 'none.png')
+          throw fail(new egret.EgretError('BROWSER_GAME_IMAGE_FAILED', { cause: new Error('404 none.png') }));
+        return engine.assets.acquire(egret.createAssetRef(type, url));
+      }
+    }
+  };
+  /** The network goes, and is there again before the third time that somebody asks. */
+  const lose = (...urls) => {
+    [isGone, waits.length] = [true, 0];
+    for (const url of urls) lost.add(url);
+    hears.wait = milliseconds => (isGone &&= milliseconds === 0);
+  };
+  try {
+    const data = `info face="digits" size=8
+common lineHeight=8 base=8 scaleW=24 scaleH=8 pages=1
+page id=0 file="digits.png"
+chars count=1
+char id=49 x=0 y=0 width=4 height=8 xoffset=0 yoffset=0 xadvance=5 page=0 chnl=15
+`,
+      ui = createSkinUi(game, {
+        picture: name => (name === 'nowhere' ? undefined : `${name}.png`),
+        fonts: { digits: { picture: 'digits', data } }
+      }),
+      shares = [];
+    loadPatiently(ui);
+    lose('boat.png', 'digits.png');
+    await ui.load(['boat', 'oar', 'sail'], ['digits'], share => shares.push(share));
+    assert.deepEqual(shares, [0.2, 0.4, 0.6, 0.8, 1]);
+    assert.ok(['boat', 'oar', 'sail'].every(name => ui.pictures.art(name)) && ui.pictures.glyphs('digits'));
+    assert.deepEqual(['boat.png', 'digits.png', 'oar.png', 'sail.png'].map(times), [9, 9, 1, 1]);
+    // An interface loads by itself what nobody loaded before.
+    lose('flag.png');
+    const flag = ui.picture({ in: ui.screen(), picture: 'flag' });
+    await flag.ready;
+    assert.ok(ui.pictures.art('flag'));
+    lose('moon.png');
+    (await readPicture(game, 'moon.png')).release();
+    assert.deepEqual([times('moon.png'), waits], [3, [0, 500]]);
+    lose();
+    await ui.load('busy');
+    assert.deepEqual([Boolean(ui.pictures.art('busy')), waits], [true, [0, 500]]);
+
+    // What has no name, or is not on the server, is told at once. The others come all the same.
+    lose();
+    await assert.rejects(ui.load(['nowhere', 'gull']), /has no picture called nowhere/);
+    await assert.rejects(ui.load(['none', 'crab']), /The picture none could not be loaded/);
+    await assert.rejects(readPicture(game, 'none.png'), { code: 'WEB_PNG_READ_FAILED' });
+    assert.deepEqual([waits, times('none.png')], [[], 5]);
+    assert.ok(ui.pictures.art('gull') && ui.pictures.art('crab'));
+    // One that is there and one that is not: only the first is worth waiting for.
+    lose('buoy.png');
+    await assert.rejects(ui.load(['none', 'buoy']), /The picture none could not be loaded/);
+    assert.ok(ui.pictures.art('buoy'));
+  } finally {
+    hears.wait = () => {};
+    await engine.dispose();
+  }
+});
+
+// Break caught: a battle was won, and its last picture stayed on the screen. The window with the result was there, and its
+// blurred ground made every frame larger than the engine draws.
 test('RK17 a frame that holds too much goes without its largest effects, and only while it is drawn', async () => {
   await shaded(async ({ game, picture, show, compile }) => {
     await compile();

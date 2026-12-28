@@ -13,7 +13,7 @@ import {
   createSharedGeometry2D, createSharedMaterial2D, Mesh2D, Sprite,
   type AssetLease, type DisplayObject, type PlayGame, type SharedGeometry2D, type SharedMaterial2D, type Texture
 } from '@egret/2d';
-import { readFile } from './files.ts';
+import { readFile, readPicture } from './files.ts';
 import { paceOf, type Moment, type Pace } from './motion.ts';
 
 /** A mark that an artist put into a clip. */
@@ -550,7 +550,7 @@ export async function loadRig(game: PlayGame, url: string | null): Promise<Rig> 
   rig.pace = paceOf(game);
   const used = new Set([...rig.pictures.values()].map(p => p.page));
   await Promise.all(atlas.pages.map(async (page, i) => {
-    if (used.has(i)) rig.leases[i] = await game.browser.loadTexture(meta.pageUrls?.[page.name] ?? meta.textureUrl);
+    if (used.has(i)) rig.leases[i] = await readPicture(game, meta.pageUrls?.[page.name] ?? meta.textureUrl);
   }));
   return rig;
 }

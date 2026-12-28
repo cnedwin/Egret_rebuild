@@ -97,6 +97,14 @@ test('what the owner asked for is told once, in their own words, with every scre
     '按你的要求，首页的按钮换成“开船”。',
     '你要求按钮写“开船”，商店窗口下边露出一截。'
   ]);
+  // Where an agent found that a line for programmers says the same as one for the owner, the owner is told.
+  run.told = { [things[1].first]: { as: reasons[0].note } };
+  const [, , joined] = gather(run, { ledger: { reasons }, differences });
+  assert.deepEqual(
+    [joined.text, joined.others, joined.isCode, joined.entries],
+    [reasons[0].note, ['存档坏了就从头开始。'], undefined, reasons]
+  );
+  delete run.told;
   // What was taken back is told as what the agents say it is.
   run.jobs[0].back = true;
   assert.equal(gather(run, NOTHING)[0].text, '首页的出航按钮现在写“开船”，其他按钮仍是英文。');
@@ -175,6 +183,85 @@ test('an agent reads once more what the owner will be told, and what holds no lo
     'The title is larger.': { as: 'The river is wider.' }
   };
   assert.ok(told().length >= 3);
+});
+
+// Break caught: the owner asked that Escape closes no window, as in the original. The game did as they said, and its ledger
+// went on to say that Escape closes windows: the next agent would have gone by that.
+test('what the ledger tells of a difference that is none any more stands in it as done', async t => {
+  const escape = 'Escape closes the window on top, as the guide says.',
+    dir = folder(t, {
+      'boats/design/ledger.json': {
+        units: {
+          'src/Panels.ts': { at: 'src/panels.ts', status: 'changed', note: escape, does: {} },
+          'src/Save.ts': {
+            ...{ at: 'src/save.ts', status: 'done', note: '' },
+            does: {
+              load: { at: 'src/save.ts#load', status: 'changed', note: 'With a broken save the game begins anew.' },
+              cloud: { status: 'dropped', note: 'The cloud of the old platform is closed.' }
+            }
+          }
+        },
+        differences: {}
+      },
+      'boats/src/panels.ts': '',
+      'boats/src/save.ts': 'export const load = 1;\n',
+      'boats/src/parts/index.ts': ''
+    }),
+    at = name => path.join(dir, name),
+    ledger = () => JSON.parse(fs.readFileSync(at('boats/design/ledger.json'), 'utf8')).units,
+    blank = {
+      units: [
+        { id: 'src/Panels.ts', kind: 'class', file: 'src/Panels.ts', does: [] },
+        {
+          ...{ id: 'src/Save.ts', kind: 'class', file: 'src/Save.ts' },
+          does: [
+            { id: 'load', what: 'load()' },
+            { id: 'cloud', what: 'cloud()' }
+          ]
+        }
+      ]
+    },
+    state = stateOf(
+      {
+        ...{ title: 'Boats', tool: '1.7.0', engine: '7.6.0', study: { place: 'study' }, questions: [], notes: [] },
+        ...{ jobs: [], unreachable: [], usage: { turns: 0 }, options: { out: at('boats') } },
+        decisions: [{ job: 'a', text: 'Loading goes on without a picture that is missing.' }]
+      },
+      at('boats-migration')
+    ),
+    asked = [],
+    hand = answer =>
+      handOver(state, {
+        ...{ project: at('boats'), blank, language: 'en' },
+        check: account =>
+          checkTold(state, {
+            ...{ account, language: 'English' },
+            turn: async prompt => (asked.push(prompt), { text: JSON.stringify(answer) })
+          })
+      });
+  fs.mkdirSync(state.folder);
+  const before = ledger();
+  // The lines for programmers come first. One that was left out names no place, so its entry stays whatever anybody says.
+  await hand({ gone: [1, 3], words: { 2: 'A line for players.' } });
+  const [order] = /\n1\. [^]*?\n\n/.exec(asked[0]);
+  assert.deepEqual(
+    order
+      .trim()
+      .split('\n')
+      .map(line => line.slice(3)),
+    [escape, before['src/Save.ts'].does.load.note, before['src/Save.ts'].does.cloud.note, state.run.decisions[0].text]
+  );
+  assert.match(asked[0], /Lines 1 to 3 are for programmers: leave their words as they are\./);
+  const after = ledger();
+  assert.deepEqual(after['src/Panels.ts'], { at: 'src/panels.ts', status: 'done', note: '', does: {} });
+  assert.deepEqual(after['src/Save.ts'], before['src/Save.ts']);
+  assert.deepEqual(state.run.told[before['src/Save.ts'].does.load.note], {});
+  const report = fs.readFileSync(at('boats-migration/report.md'), 'utf8');
+  assert.doesNotMatch(report, /Escape|A line for players/);
+  assert.match(report, /With a broken save the game begins anew\./);
+  // The same lines cost nobody another turn.
+  await hand({});
+  assert.equal(asked.length, 1);
 });
 
 test('the report names what nobody has seen mended, and why the screens with a small difference have one', t => {

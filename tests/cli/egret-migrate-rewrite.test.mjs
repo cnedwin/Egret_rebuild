@@ -388,7 +388,10 @@ test(
     assert.match(text, /const btnOpen = ui\.button\(\{[^}]*skin: goldSkin/s);
     // A control that the code makes without a skin has that of the theme, as before.
     assert.match(read('src/app/ui.ts'), /^ {4}skins: THEME,$/m);
-    assert.match(read('src/app/ui.ts'), /^ {2}moveWithScreen\(made\);$/m);
+    for (const line of ['loadPatiently(made)', 'moveWithScreen(made)', 'watchFrames(game)'])
+      assert.ok(read('src/app/ui.ts').includes(`\n  ${line};\n`), line);
+    for (const line of ['pixelRatio: engineIsReady ? sharpness() : 1', 'beforeRender: spareFrame'])
+      assert.ok(read('src/main.ts').includes(`\n  ${line},\n`), line);
     assert.match(read('src/skins/theme.ts'), /^export const THEME = \{\n {2}button: goldSkin,\n {2}toggle: tickSkin/m);
     const bar = read('src/CoinBar.ts');
     assert.match(bar, /^import \{ coinBarSkin \} from '\.\/skins\/CoinBar\.ts';$/m);

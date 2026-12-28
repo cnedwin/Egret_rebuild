@@ -143,6 +143,13 @@ test('what the owner changed by hand stays through every later run, and is told 
     doAct(state, 'note', { text: 'Make the boat blue.' }, nobody)
   );
   assert.deepEqual([last.status, last.overwritten], ['finished', undefined]);
+  // What a whole game costs is said while one is written. After that only what is asked for is paid.
+  const begins = read(dir, 'game-migration/events.jsonl')
+    .trim()
+    .split('\n')
+    .map(line => JSON.parse(line))
+    .filter(one => one.code === 'writers');
+  assert.deepEqual([begins[0].small, begins.at(-1).small], [undefined, true]);
   assert.deepEqual([told, known().byHand], [[owned.join(', ')], owned]);
   assert.deepEqual(await filesOf('More ways through the game'), ['design/steps/late.mjs']);
   assert.equal(read(project, 'src/Main.ts'), 'export const main = "mine again";\n');

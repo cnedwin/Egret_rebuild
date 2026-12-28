@@ -81,7 +81,11 @@ export function gather(run, { ledger, differences }) {
       ...new Set([...thing.screens, ...shown.filter(key => key === name || key === `${screens[key].way}: ${name}`)])
     ];
   }
-  for (const one of ledger.reasons) add(one.note, ALIKE, { isCode: true }).said.push(ledgerNote(one));
+  for (const one of ledger.reasons) {
+    const thing = add(one.note, ALIKE, { isCode: true });
+    thing.said.push(ledgerNote(one));
+    (thing.entries ??= []).push(one);
+  }
 
   // What an agent found when it read these lines once more: which of them say the same, and which hold no longer.
   const byFirst = new Map(things.map(one => [one.first, one])),
@@ -96,6 +100,9 @@ export function gather(run, { ledger, differences }) {
     one.words.push(...other.words);
     one.said.push(...other.said);
     one.screens = [...new Set([...one.screens, ...other.screens])];
+    one.entries = [...(one.entries ?? []), ...(other.entries ?? [])];
+    // What a player notices as well is not for programmers alone.
+    one.isCode &&= other.isCode;
     one.yours ||= other.yours;
     one.wish ??= other.wish;
   };

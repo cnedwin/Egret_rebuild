@@ -59,7 +59,8 @@ const MINUTE = 60_000,
   minutes = (run, workers = 2) => timeToGo(run, workers) / MINUTE;
 
 // Break caught: for ten minutes a page said that it took a minute or two, while an agent was at something hard.
-test('what takes longer than usual is not said to be nearly over', () => {
+test('what takes longer than usual is not said to be nearly over', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
   const left = passed => {
     const job = walk('wish', [], { status: 'mending', expect: 4 * MINUTE, since: Date.now() - passed * MINUTE });
     return minutes({ ...runOf([job], 1), study: { frames: 0 } });
@@ -67,8 +68,8 @@ test('what takes longer than usual is not said to be nearly over', () => {
   // The way is played after it, which takes some seconds.
   const play = left(4) - 1;
   assert.deepEqual(
-    [0, 2, 4, 9, 60].map(passed => Math.round(10 * (left(passed) - play)) / 10),
-    [4, 2, 1, 2.3, 4]
+    [0, 2, 4, 10, 60].map(passed => Math.round(10 * (left(passed) - play)) / 10),
+    [4, 2, 1, 2.5, 4]
   );
 });
 

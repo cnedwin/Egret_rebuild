@@ -12,19 +12,24 @@ const MOST = 80;
 /**
  * Asks an agent which of the lines still hold, which say the same, and how to say those that a player would not
  * understand. What it answers stands in `run.told`, by the text of each line, and `gather` goes by it. `turn` has an agent
- * take a turn that changes nothing. Without a new line there is nothing to ask.
+ * take a turn that changes nothing. Without a new line there is nothing to ask. Gives the entries of the ledger that tell
+ * of a difference which is none any more.
  */
 export async function checkTold(state, { account, language, turn }) {
   const { run } = state,
     known = run.told ?? {},
-    lines = gather(run, account)
-      .filter(one => !one.isCode)
-      .slice(-MOST),
+    all = gather(run, account),
+    code = all.filter(one => one.isCode),
+    // Where there are too many, those for programmers are left out first.
+    lines = [...code, ...all.filter(one => !one.isCode)].slice(-MOST),
     faults = run.jobs.flatMap(job => (job.doubts ?? []).map(text => ({ job, text })));
-  if (!faults.length && lines.every(one => known[one.first])) return;
+  if (!faults.length && lines.every(one => known[one.first])) return [];
   state.note('checks-told', { lines: lines.length, faults: faults.length });
   const { text, failure } = await turn(
-      toldText({ lines: lines.map(one => one.text), faults: faults.map(one => one.text), language })
+      toldText({
+        ...{ lines: lines.map(one => one.text), code: lines.filter(one => one.isCode).length },
+        ...{ faults: faults.map(one => one.text), language }
+      })
     ),
     answer = (!failure && jsonIn(text)) || {},
     numbers = list => (Array.isArray(list) ? list.map(Number).filter(Number.isInteger) : []),
@@ -43,7 +48,7 @@ export async function checkTold(state, { account, language, turn }) {
   }
   for (const [number, words] of Object.entries(answer.words ?? {})) {
     const one = at(Number(number));
-    if (one && typeof words === 'string' && words.trim() && !isGone(one))
+    if (one && !one.isCode && typeof words === 'string' && words.trim() && !isGone(one))
       told[one.first] = { ...told[one.first], words: words.trim() };
   }
   const mended = faults.filter((_, n) => gone.has(lines.length + n + 1));
@@ -59,4 +64,5 @@ export async function checkTold(state, { account, language, turn }) {
     ...{ gone: lines.filter(isGone).length, same: joined },
     ...{ mended: mended.length, left: faults.length - mended.length }
   });
+  return lines.filter(isGone).flatMap(one => one.entries ?? []);
 }

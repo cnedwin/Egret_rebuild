@@ -384,6 +384,22 @@ function noteAccepted({ run }, project) {
   fs.writeFileSync(file, json(ledger));
 }
 
+/** What is as in the original by now stands so in the ledger too: whoever works on the game next goes by it. */
+function settleLedger(project, entries = []) {
+  const file = path.join(project, 'design/ledger.json'),
+    ledger = readJson(file);
+  let isSame = true;
+  for (const { unit, thing, status, note } of entries) {
+    const whole = ledger.units[unit],
+      entry = thing ? whole?.does?.[thing] : whole;
+    // What was left out names no place where it is now.
+    if (status !== 'changed' || entry?.note !== note) continue;
+    Object.assign(entry, { status: 'done', note: '' });
+    isSame = false;
+  }
+  if (!isSame) fs.writeFileSync(file, json(ledger));
+}
+
 /** Gives the project the name that the game has by now, wherever it and its packages hold one. */
 function nameProject(project, title) {
   const own = path.join(project, 'wing.project.json'),
@@ -459,7 +475,7 @@ export async function handOver(state, { project, blank, language, web, check }) 
     say = (en, zh) => (chinese ? zh : en);
   noteAccepted(state, project);
   const { run } = state;
-  await check?.(accountOf(state, { project, blank }));
+  settleLedger(project, await check?.(accountOf(state, { project, blank })));
   const account = accountOf(state, { project, blank });
   if (run.renamed) nameProject(project, run.renamed);
   // Whoever gave it another name in Egret Wing finds that one in the report.
