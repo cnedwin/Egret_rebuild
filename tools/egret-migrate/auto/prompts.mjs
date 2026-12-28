@@ -292,7 +292,7 @@ Answer with JSON alone, with the numbers from above. Within a text, quote with $
 
 {"gone":[2],"same":[[3,7]],"words":{"5":"the line said anew"}${unseen.length ? `,"tries":{"${lines.length + faults.length + 1}":"what to do, and what is to be seen or heard then"}` : ''}}
 
-- \`gone\`: lines that hold no longer, because the new game does by now what the old one did, lines that only tell what is as it was in the old game, and faults that are mended or only tell of what the owner asked for. A line that names several places is one only when it holds in none of them.
+- \`gone\`: lines that hold no longer, because the new game does by now what the old one did, lines that only tell what is as it was in the old game, and faults that are mended or only tell of what the owner asked for. A line that names several places is one only when it holds in none of them. What was wrong in the old game and is right in the new one is a difference: such a line stays.
 - \`same\`: lines that tell of one and the same thing, first the one that says it best.
 - \`words\`: a line said anew, when it is not in ${language} or only a programmer understands it.${code ? ' Leave those for programmers as they are.' : ''} ${ownerReads(language)}${
   unseen.length
