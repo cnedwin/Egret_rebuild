@@ -345,8 +345,19 @@ export async function beginCocos3({ options, out, study, ledger }) {
     clips.set(id, { ...clip, file: place });
   }
 
-  const views = createCocosViews({ trees, assets, ...taken, clips, say, freePlace });
+  const sought = ledger.play?.names ?? [],
+    views = createCocosViews({ trees, assets, ...taken, clips, say, freePlace, sought });
   problems.push(...views.problems.map(one => `${one.skin}: ${one.text}`));
+  if (views.strangers.length) {
+    const all = views.strangers.map(name => `\`${name}\``),
+      way = "`ui.box({ in: root, name: '…' })`";
+    problems.push(
+      say(
+        `Steps find these by their names, and no interface has them: ${all.join(', ')}. Whatever makes them gives them their names, as in ${way}.`,
+        `步骤要按名字找这些东西，但界面里没有：${all.join('、')}。代码造出它们的时候要写上名字，例如 ${way}。`
+      )
+    );
+  }
   writeSkins(made, views.files, taken.slots);
   write(
     'src/skins/theme.ts',

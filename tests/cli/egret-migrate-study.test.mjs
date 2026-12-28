@@ -1252,14 +1252,26 @@ test('an original that runs from another folder is played, and one that does not
       const out = path.join(folder(t), 'study'),
         report = await studyProject({ source, out, old, typescript: compiler, view: '360x640', turns: 0, ...options });
       return { ...report, readme: fs.readFileSync(path.join(out, 'README.md'), 'utf8') };
-    };
+    },
+    namesOf = ({ out }) => JSON.parse(fs.readFileSync(path.join(out, 'ledger.json'), 'utf8')).play.names;
   const played = await study({ playwright: standInBrowser(t) });
-  assert.deepEqual([played.pictures, played.skinsSeen], [1, 1]);
+  assert.deepEqual([played.pictures, played.skinsSeen, namesOf(played)], [1, 1, undefined]);
   // Its scripts are not those of these sources, and the sources could not be built.
   assert.match(played.readme, /Nothing tells which of them the run came to\./);
   assert.doesNotMatch(played.readme, /was not played|`original\/web\/`/);
   // The live game may use the other page.
   assert.match(played.readme, /- index\.html: template.*frame-rate: 60 here, 30 there/);
+
+  // Whatever the steps know by its name has to have that name in the new game as well.
+  const [first, second] = [
+    "async player => void (await player.shows({ name: 'gold', near: { id: 'purse', near: 'Shop' } }), await player.shot('a'))",
+    "async player => void (await player.shows({ name: 'gold' }), await player.shows('Buy'), await player.shows({ id: 'bag' }))"
+  ].map((text, i) => path.join(folder(t, { [`${i}.mjs`]: `export default ${text};\n` }), `${i}.mjs`));
+  assert.deepEqual(namesOf(await study({ playwright: standInBrowser(t), steps: [first, second] })), [
+    'bag',
+    'gold',
+    'purse'
+  ]);
 
   // A page that never finishes loading, and no browser at all.
   const hung = await study({ playwright: standInBrowser(t, "throw new Error('Timeout 30000ms exceeded.');") }),

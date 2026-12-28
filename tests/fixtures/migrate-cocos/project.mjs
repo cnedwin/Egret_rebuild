@@ -43,12 +43,20 @@ export function folder(files = {}) {
   return dir;
 }
 
-/** Studies a game without a browser, and begins the project that is made of it. */
-export async function beginGame(files, options = {}) {
+/**
+ * Studies a game without a browser, and begins the project that is made of it. `names` are those by which steps would have
+ * looked for things if it had been played.
+ */
+export async function beginGame(files, options = {}, names) {
   const source = folder(files),
     dir = folder(),
     [study, out] = ['study', files['package.json'].name].map(name => path.join(dir, name));
   await studyProject({ source, out: study, typescript: compiler });
+  if (names) {
+    const file = path.join(study, 'ledger.json'),
+      ledger = JSON.parse(fs.readFileSync(file, 'utf8'));
+    fs.writeFileSync(file, JSON.stringify({ ...ledger, play: { ...ledger.play, names } }));
+  }
   const report = await beginRewrite({ source, study, out, typescript: compiler, engineVersion: '7.6.0', ...options }),
     read = name => fs.readFileSync(path.join(out, name), 'utf8');
   return { out, report, read, json: name => JSON.parse(read(name)) };

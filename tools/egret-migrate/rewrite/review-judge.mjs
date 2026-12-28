@@ -1529,15 +1529,18 @@ export function compareSounds(parts) {
       });
     if (replaced) notes.push({ kind: 'replaced', status: 'close', sound: name, seconds });
   }
-  // Music is on or it is not. Pictures that follow each other with the same trouble make one note.
+  // Music is on or it is not. A piece may have been asked for right before a picture, and is heard a little after it only.
+  // Pictures that follow each other with the same trouble make one note.
   for (const part of parts)
     for (const [screen, before] of part.old.on) {
       const now = part.new.on.get(screen);
       if (!now) continue;
-      const names = [before, now, part.again?.on.get(screen) ?? before].map(list =>
-        [...new Set(list.filter(one => isLong(one) && isHeard(one)).map(nameOfSound))].sort()
-      );
-      if (names[0].join() === names[1].join() || names[2].join() === names[1].join()) continue;
+      const namesOf = list => [...new Set(list.filter(one => isLong(one) && isHeard(one)).map(nameOfSound))].sort(),
+        names = [before, now].map(namesOf),
+        [old, next, again] = [part.old, part.new, part.again].map(side =>
+          [side?.on, side?.after].filter(all => all?.has(screen)).map(all => namesOf(all.get(screen)).join())
+        );
+      if (next.some(one => old.includes(one) || again.includes(one))) continue;
       const last = notes.at(-1);
       if (last?.kind === 'music' && last.old.join() === names[0].join() && last.new.join() === names[1].join())
         last.screens.push(screen);

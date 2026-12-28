@@ -623,6 +623,7 @@ async function openPlayer(browser, name, shared) {
       if (ends.includes(at)) screen.later.push(file);
     }
     screen.late = await side.scene();
+    screen.after = await side.hear();
     const errors = await caught();
     if (errors.length) screen.errors = errors.map(one => one.split('\n')[0].slice(0, 300));
     side.screens.set(label, screen);
@@ -1049,13 +1050,18 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
         ['old', 'new', ...(part.again.failures.length ? [] : ['again'])].map(name => {
           const side = part[name],
             sounds = named(side);
-          const on = [...side.screens].map(([label, screen]) => [
-            several ? `${part.name}: ${label}` : label,
-            screen.on.flatMap(({ index, volume }) =>
-              sounds[index] ? [{ ...sounds[index], volume: volume * sounds[index].scale }] : []
-            )
-          ]);
-          return [name, { sounds: sounds.filter(Boolean), presses: side.presses, on: new Map(on) }];
+          const [on, after] = ['on', 'after'].map(
+            when =>
+              new Map(
+                [...side.screens].map(([label, screen]) => [
+                  several ? `${part.name}: ${label}` : label,
+                  screen[when].flatMap(({ index, volume }) =>
+                    sounds[index] ? [{ ...sounds[index], volume: volume * sounds[index].scale }] : []
+                  )
+                ])
+              )
+          );
+          return [name, { sounds: sounds.filter(Boolean), presses: side.presses, on, after }];
         })
       )
     })),

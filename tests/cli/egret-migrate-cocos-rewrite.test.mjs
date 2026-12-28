@@ -232,7 +232,7 @@ function game() {
 }
 
 /** The project that is made of the game, with other files in some places. */
-const begin = (options, others) => beginGame({ ...game(), ...others }, options);
+const begin = (options, others, names) => beginGame({ ...game(), ...others }, options, names);
 let begun;
 /** The same, made once for the tests that only look at it. */
 const quest = () => (begun ??= begin());
@@ -557,6 +557,21 @@ export class Greeter extends Component {
   );
   if (!knowsTheEngine.skip) assert.equal(complaintsOf(out), '');
 });
+
+test(
+  'what steps look for by its name keeps that name, and code is told of what no interface has',
+  compiles,
+  async () => {
+    const { report, read } = await begin({ notes: 'en' }, {}, ['QuestRow', 'firework']);
+    assert.match(read('src/skins/QuestRow.ts'), /^ {2}root\.name \|\|= 'QuestRow';$/m);
+    assert.doesNotMatch(read('src/skins/QuestPanel.ts'), /root\.name/);
+    const told = report.problems.filter(one => one.startsWith('Steps find these by their names'));
+    assert.deepEqual(told.length, 1);
+    assert.match(told[0], /no interface has them: `firework`\. .*`ui\.box\(\{ in: root, name: '…' \}\)`\.$/);
+    // Who writes the code reads it there.
+    assert.ok(read('design.md').includes('`firework`'));
+  }
+);
 
 test('the notes are in Chinese for a game that is, and for who asks for them', compiles, async () => {
   const { read } = await begin({ notes: 'zh-CN' });

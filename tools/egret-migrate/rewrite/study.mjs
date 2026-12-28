@@ -517,14 +517,14 @@ async function playOnce(
     for (const [index, { samples }] of longer.entries()) shaders.at(-1).told[index].pace = samples;
   }
   const settings = await side.settings().catch(() => ({}));
-  const { failures, frames, egret } = side,
+  const { failures, frames, egret, sought } = side,
     errors = [...side.errors.values()],
     unanswered = [...side.unanswered],
     // Code of the game answers this, so it is asked when all else is noted.
     drawn = await side.drawnPictures(words).catch(() => []);
   await side.close();
   return {
-    ...{ shaders, scenes, counted, frames, errors, unanswered, drawn, settings, engine: egret },
+    ...{ shaders, scenes, counted, frames, errors, unanswered, drawn, settings, engine: egret, names: [...sought] },
     sounds: sounds.map(one => ({ ...(several && { steps: name }), ...one })),
     failures: failures.map(one => (several ? `${name}: ${one}` : one))
   };
@@ -552,7 +552,8 @@ async function play(options, steps, shared) {
         live: live?.way(index, runs.length, one.frames)
       }).catch(({ message }) => ({
         // As when a page never finishes loading. What the others saw and what was read stay.
-        ...{ scenes: [], sounds: [], counted: [], drawn: [], shaders: [], errors: [], unanswered: [], frames: 0 },
+        ...{ scenes: [], sounds: [], counted: [], drawn: [], shaders: [] },
+        ...{ errors: [], unanswered: [], names: [], frames: 0 },
         failures: [`${one.name}: ${message.split('\n')[0]}`]
       }));
     });
@@ -572,7 +573,7 @@ async function play(options, steps, shared) {
       return { name, file, size: [width, height] };
     }),
     ...{ errors: [...new Set(all('errors'))], failures: all('failures') },
-    unanswered: [...new Set(all('unanswered'))],
+    ...{ unanswered: [...new Set(all('unanswered'))], names: [...new Set(all('names'))].sort() },
     ...{ frames: played.reduce((sum, one) => sum + one.frames, 0), engine: played.find(one => one.engine)?.engine },
     settings: played[0]?.settings
   };
@@ -728,7 +729,9 @@ async function studyInto(out, options) {
         volume,
         ...(made ? { made, seconds } : { resource: soundOf(sha256, name) })
       })),
-      ...{ errors: seen.errors, failures: seen.failures, unanswered: seen.unanswered }
+      ...{ errors: seen.errors, failures: seen.failures, unanswered: seen.unanswered },
+      // What the steps know by its name has to have that name in the new game as well.
+      ...(seen.names.length && { names: seen.names })
     },
     ...(explored && { explored: explored.told }),
     ...{ notes: given.notes, problems: given.problems }

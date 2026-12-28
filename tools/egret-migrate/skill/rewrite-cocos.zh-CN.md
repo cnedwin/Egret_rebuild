@@ -85,7 +85,7 @@ export default async player => {
 | `tap(x, y)`、`down(x, y)`、`move(x, y)`、`up()` | 手指落在页面上的某个位置 |
 | `shows(what)`、`find(what)`、`evaluate(run)` | 问一样东西在不在、在哪里，或者问别的 |
 
-`what` 是显示出来的文字，或者 `{ text, has, picture, name, class, near, nth }`：`has` 是文字的一部分，`picture` 是槽位的名字，`name` 是节点的名字，`class` 是组件的名字（例如 `Button`），`near` 取离另一样东西最近的那个。脚本可以导出 `query` 和 `storage`，给两边同样的网址参数和存档；`--language` 给两边同样的浏览器语言。一份脚本借用另一份的步骤时，要把它们一起转出：`export { query, storage } from './veteran.mjs'`，不然两边都从没有存档开始，画面当然一样。`review.txt` 开头写着每份脚本是怎样开始的。每次调用前面都写 `await`。
+`what` 是显示出来的文字，或者 `{ text, has, picture, name, class, near, nth }`：`has` 是文字的一部分，`picture` 是槽位的名字，`name` 是节点的名字，`class` 是组件的名字（例如 `Button`），`near` 取离另一样东西最近的那个。新游戏里没有旧的组件，两边都要找的东西就不要用 `class`。研究原作时步骤按名字找过的东西，皮肤里已经写好了名字，整个预制体的盒子也一样。代码自己造出来的东西，名字由你写上：`ui.box({ in: root, name: 'bullet' })`。脚本可以导出 `query` 和 `storage`，给两边同样的网址参数和存档；`--language` 给两边同样的浏览器语言。一份脚本借用另一份的步骤时，要把它们一起转出：`export { query, storage } from './veteran.mjs'`，不然两边都从没有存档开始，画面当然一样。`review.txt` 开头写着每份脚本是怎样开始的。每次调用前面都写 `await`。
 
 ```js
 // `player.name` is `old` or `new`. The new game says how it stands with `wing.state({ coins, … })`. In the original, the

@@ -323,7 +323,7 @@ ${list([
   ...(origin.outline
     ? [
         '`original/` is the source of the game: its code and its tables.',
-        '`interfaces.txt` has the nodes of every scene and prefab that say something, hear a finger or have a script. Steps find them by these names.'
+        '`interfaces.txt` has the nodes of every scene and prefab that say something, hear a finger or have a script. Steps find them by these names, which the new game keeps. It has none of the old components, so find nothing by its `class`.'
       ]
     : ['`original/` is the source of the game: its code, its interfaces and its tables.']),
   '`screens/` holds what the game showed so far, with a text beside each picture that names everything on it.',

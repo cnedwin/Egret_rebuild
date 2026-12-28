@@ -229,10 +229,11 @@ function wrapped(text, indent) {
 
 const partOf = (node, type) => node?.parts.find(part => part.enabled && engineTypeOf(part) === type),
   buttonIn = node => partOf(node, 'cc.Toggle') ?? partOf(node, 'cc.Button');
-const everyNode = (node, tell, above) => {
-  tell(node, above);
-  for (const child of node.children) everyNode(child, tell, node);
-};
+const isThere = (node, name) => node.name === name || node.children.some(child => isThere(child, name)),
+  everyNode = (node, tell, above) => {
+    tell(node, above);
+    for (const child of node.children) everyNode(child, tell, node);
+  };
 /** A node as the game has it: without what the engine puts into it by itself, and with no side below 0. */
 const bare = node => ({
   ...node,
@@ -792,12 +793,14 @@ function changesBetween(then, now) {
 /**
  * `trees` are what `readTree` gives, each with the name of its asset. `pictures`, `fonts`, `faces`, `sounds`, `actors` and
  * `maps` are what became of the assets, and `clips` the animations by their ids, with the file that each went to. `names`
- * tells for the file of a scene or a prefab which function shows it, and where that is. With `trace` a skin tells of every
- * part that it makes, by the path of its node, and writes none of them as a loop.
+ * tells for the file of a scene or a prefab which function shows it, and where that is. `sought` are the names of nodes that
+ * steps ask for: their parts have these names too. With `trace` a skin tells of every part that it makes, by the path of
+ * its node, and writes none of them as a loop.
  */
 export function createCocosViews(options) {
   const { assets, pictures, fonts, faces, sounds, particles, actors = [], maps = new Map() } = options,
     { clips, say, freePlace, trace = false } = options,
+    sought = new Set(options.sought),
     /** Keeps what has no counterpart here, with the nodes that it is about. */
     teller = told => (node, en, zh) => {
       const text = say(en, zh);
@@ -1627,9 +1630,12 @@ export function createCocosViews(options) {
 
     const make = (node, start, options, more) => ({
         ...{ key: node.path, node, name: node.name, make: start, first: [], parts: [], after: [], aside: [] },
-        options: said(options, { x: '0', y: '0', ...UNSAID }),
+        options: said({ name: more?.key ? undefined : calledIn(node), ...options }, { x: '0', y: '0', ...UNSAID }),
         ...more
       }),
+      /** The name that the part of a node needs. A prefab whose own name is asked for would give it to this one. */
+      calledIn = node =>
+        [node.name, files.get(node.prefab)?.root.name].some(name => sought.has(name)) ? quote(node.name) : undefined,
       FULL = { width: "'100%'", height: "'100%'" };
     /** What shows a node as a part of its own, below all else in the part that the node is. */
     function layerOf(node, look, isLoose) {
@@ -2195,7 +2201,10 @@ export function createCocosViews(options) {
       return make(
         node,
         `ui.view(${use(names.get(source.file).name)}, `,
-        { ...place, ...Object.fromEntries(here), collapse: stateOf(node, undefined, box).collapse },
+        {
+          ...{ name: calledIn(node), ...place, ...Object.fromEntries(here) },
+          collapse: stateOf(node, undefined, box).collapse
+        },
         {
           key: `${node.path}|view`,
           first: [{ key: source.root.path, options: Object.fromEntries(after) }, ...changes]
@@ -2584,6 +2593,7 @@ export function createCocosViews(options) {
         ...(notes.length ? ['/**', ...notes.map(one => ` * ${one.replaceAll('*/', '* /')}`), ' */'] : []),
         `export function ${own.name}(${lines.join().includes('ui') ? 'ui' : '_ui'}: SkinUi, root: SkinBox) {`,
         ...[
+          sought.has(tree.root.name) ? `root.name ||= ${quote(tree.root.name)};` : '',
           Object.keys(box.natural).length ? `root.natural(${object(box.natural)});` : '',
           Object.keys(box.stand).length ? `root.place(${object(box.stand)});` : '',
           flow ? `root.arrange(${object(flow.options)});` : '',
@@ -2609,7 +2619,8 @@ export function createCocosViews(options) {
       const { returned, isGiving, ...skin } = skinOf(file);
       return skin;
     }),
-    names,
-    problems
+    ...{ names, problems },
+    /** What steps ask for by a name that no node has. */
+    strangers: [...sought].filter(name => !trees.some(tree => isThere(tree.root, name)))
   };
 }

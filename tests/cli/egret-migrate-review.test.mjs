@@ -797,6 +797,13 @@ test('sounds that answer a press must answer it, others are counted, and music i
     [['volume', 'coin_mp3', 'close']]
   );
   assert.deepEqual(judge(old.sounds, []), [['music', undefined, 'different']]);
+  // Break caught: a piece that the new game had asked for was heard 17 ms after the picture, and counted as silence. All
+  // that went on there called for an agent, which found nothing wrong.
+  const later = list => ({ ...side(old.sounds), after: new Map([['home', list]]) }),
+    other = { ...song, name: 'other_mp3', resource: 'other_mp3' };
+  assert.deepEqual(judge(old.sounds, [], { new: later([song]) }), []);
+  assert.deepEqual(judge(old.sounds, [], { new: later([]) }), [['music', undefined, 'different']]);
+  assert.deepEqual(judge(old.sounds, [], { new: later([other]) }), [['music', undefined, 'different']]);
   // The second run of the original is silent there too: chance decides about it.
   const again = side(
     old.sounds.filter(one => one.press !== 3),

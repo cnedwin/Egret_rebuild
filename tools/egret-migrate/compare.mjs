@@ -393,8 +393,9 @@ export async function openSide(browser, name, shared) {
   } catch (error) {
     side.failures.push(error.message.split('\nCall log:')[0]);
   }
-  /** How often the steps have looked for each thing. */
+  /** How often the steps have looked for each thing, and the names that they have for what they look for. */
   const asked = new Map(),
+    sought = new Set(),
     { names = {}, trail } = shared;
   /**
    * Looks for `what` as long as `look` wants, which gets the stage, what was found there and the frames that went by.
@@ -408,6 +409,7 @@ export async function openSide(browser, name, shared) {
       key = `${call} ${nth}`,
       others = names[JSON.stringify(what)] ?? [];
     asked.set(call, nth);
+    for (let one = what; one; one = one.near) if (one.name ?? one.id) sought.add(one.name ?? one.id);
     let frames = 0;
     try {
       for (;;) {
@@ -462,7 +464,7 @@ export async function openSide(browser, name, shared) {
     await side.reload(to);
   };
   Object.assign(side, {
-    note,
+    ...{ note, sought },
     /** Breaks off a script that never ends, so that the page answers again, and tells whether there was one. */
     async breakOff() {
       const told = () => true;

@@ -177,9 +177,10 @@ const written = new Map(),
 /**
  * Writes the skins for some files. In place of the ids of the editor stand names: `star` is a picture, `Card` the prefab in
  * `assets/Card.prefab`, `open` a clip, `digits` a font and `script:Card` a script. Skins are asked for by the names of their
- * files. The clips make the nodes that are `shaded` come and go by their colours. `particles` has the files of particle systems.
+ * files. The clips make the nodes that are `shaded` come and go by their colours. `particles` has the files of particle
+ * systems, and `sought` the names of nodes that steps look for.
  */
-function write(files, { clips = {}, shaded = [], particles = {}, trace } = {}) {
+function write(files, { clips = {}, shaded = [], particles = {}, trace, sought } = {}) {
   const owner = `game${taken.size}`,
     named = new Map(
       Object.keys(files).map(file => {
@@ -215,7 +216,7 @@ function write(files, { clips = {}, shaded = [], particles = {}, trace } = {}) {
       name: /([^/]+)\.\w+$/.exec(file)[1]
     })),
     views = createCocosViews({
-      ...{ trees, assets, say: en => en, freePlace, trace, fonts: { digits: DIGITS } },
+      ...{ trees, assets, say: en => en, freePlace, trace, sought, fonts: { digits: DIGITS } },
       ...{ faces: { round: 'round-font' }, sounds: new Map([['pop', 'pop-sound']]) },
       particles: new Map(Object.entries(particles)),
       pictures: new Map(
@@ -2660,6 +2661,49 @@ test('a prefab in another file is shown by its own skin, and what is different t
     [last.buy.getChildAt(1), 'more/buy/hint']
   ])
     assertNear(cornersIn(view, part), cornersOf(made.tree('Shop'), `Shop/${way}`), way);
+});
+
+test('what steps look for by its name has that name, and what no node is called is told', async t => {
+  const card = node('Card', {
+      parts: shown('panel'),
+      children: [
+        node('icon', { ...at(0, 20), parts: shown('star') }),
+        node('price', { ...at(0, -20), parts: [rect(40, 50.4), label('5')] })
+      ]
+    }),
+    // A picture that fades by its own colour lies in a part of its own, below what the node holds.
+    faded = node('faded', {
+      ...{ ...at(0, 100), parts: [rect(60, 60), sprite('panel', { _color: colour(255, 255, 255, 99) })] },
+      children: [node('mark', { parts: shown('leaf') })]
+    }),
+    stars = [1, 2, 3, 4].map(i => node(`star${i}`, { ...at(i * 50, 200), parts: shown('star') })),
+    dots = [1, 2, 3].map(i => node(`dot${i}`, { ...at(i * 50, 250), parts: shown('leaf') })),
+    page = node('Page', {
+      parts: [rect(720, 1280)],
+      children: [
+        nested('Card', 'one', { propertyOverrides: [change(['Card'], ['_name'], 'rare')] }),
+        ...[faded, ...stars, ...dots]
+      ]
+    }),
+    files = { 'assets/Page.prefab': prefab(page), 'assets/Card.prefab': prefab(card) },
+    made = write(files, { sought: ['Card', 'price', 'faded', 'star1', 'star2', 'star3', 'star4', 'dot2', 'bullet'] });
+  assert.deepEqual([made.told, made.strangers], [[], ['bullet']]);
+  has(made.code('Card'), "root.name ||= 'Card';", "name: 'price'", 'picture(ui, { in: root, centerX: 0, centerY: -20,');
+  // Its name in the file that it stands in is not the one by which the prefab is known.
+  has(made.code('Page'), "ui.view(cardSkin, { in: root, name: 'rare',", "name: 'dot2'");
+  const { view } = await show(t, made.skin('Page')),
+    /** How many things have each name, of those that have one. */
+    namesIn = part =>
+      [part.name, ...Array.from({ length: part.numChildren }, (_, i) => namesIn(part.getChildAt(i)))].flat(),
+    all = namesIn(view.root).filter(Boolean);
+  assert.deepEqual(all.sort(), ['dot2', 'faded', 'price', 'rare', 'star1', 'star2', 'star3', 'star4']);
+  // Code that shows a prefab by itself finds it by its own name, unless it gives it another one.
+  const { ui } = await open(t),
+    cardSkin = (await load(made.skin('Card').path))[made.skin('Card').name];
+  assert.deepEqual(
+    [ui.view(cardSkin).root.name, ui.view(cardSkin, { name: 'mine' }).root.name, write(files).skin('Card').text],
+    ['Card', 'mine', write(files, { sought: ['bullet'] }).skin('Card').text]
+  );
 });
 
 test('a prefab in a prefab is reached through both, and one that has become another thing is written out', async t => {
