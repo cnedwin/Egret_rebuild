@@ -121,7 +121,9 @@ test('disabling cancels pending work, forgets identity and ignores results spann
   assert.equal(JSON.parse(sent[1].body).id, firstId);
   service.setConsent(false);
   assert.equal(other.opened(), false);
-  service.setConsent(true);
+  other.setConsent(true);
+  assert.equal(service.active, true);
+  await other.flush();
   await service.flush();
   assert.equal(sent.length, 3);
   assert.notEqual(JSON.parse(sent[2].body).id, firstId);
@@ -285,6 +287,45 @@ function post(app, route, body, headers = {}) {
     body: JSON.stringify(body)
   });
 }
+
+test('a failed withdrawal pauses sending and keeps the saved choice visible until a successful retry', async t => {
+  const { endpoint } = await localReceiver(t);
+  const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-withdraw-'));
+  const app = await createWingServer({
+    homeDir,
+    gamesRoot: path.join(homeDir, 'games'),
+    isDesktopShell: false,
+    telemetryUrl: endpoint,
+    port: 0
+  });
+  t.after(async () => {
+    await app.close();
+    fs.rmSync(homeDir, { recursive: true, force: true });
+  });
+  const file = path.join(homeDir, 'usage-v2-npm.json');
+  const readStatus = async () => (await fetch(app.url + '/api/insights/consent')).json();
+  assert.equal((await post(app, 'consent', { enabled: true })).status, 200);
+  await app.telemetry.flush();
+  const rename = fs.renameSync;
+  const unavailable = t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === file) throw new Error('storage unavailable');
+    return rename(from, to);
+  });
+  assert.equal((await post(app, 'consent', { enabled: false })).status, 503);
+  unavailable.mock.restore();
+  assert.equal(app.telemetry.opened(), false);
+  const pending = await readStatus();
+  assert.equal(pending.enabled, false);
+  assert.equal(pending.optedIn, true);
+  assert.equal(pending.withdrawalPending, true);
+  assert.equal((await (await post(app, 'consent', { enabled: true })).json()).withdrawalPending, true);
+  assert.equal(app.telemetry.active, false);
+  assert.equal((await post(app, 'consent', { enabled: false })).status, 200);
+  const saved = await readStatus();
+  assert.equal(saved.optedIn, false);
+  assert.equal(saved.withdrawalPending, undefined);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), { v: 2, enabled: false });
+});
 
 test('the package workbench uses a separate choice and id, validates local writes and remembers the choice on restart', async t => {
   const { events, endpoint } = await localReceiver(t);

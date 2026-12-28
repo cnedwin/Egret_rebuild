@@ -6,7 +6,7 @@
 
 Usage statistics start off. You can keep them off, dismiss the notice or choose **More → Privacy and usage statistics**. Agreeing enables collection only for the current channel. Desktop and npm use different random IDs even when they share a Wing home. Either choice leaves the editor fully available.
 
-Turning sharing off stops this workbench, cancels pending sends where possible and replaces this channel's local setting with a refusal without the ID. Other workbenches check the setting again before sending. A request already delivered cannot be recalled. A later opt-in creates a fresh ID. Events from before opt-in are never replayed. If saving fails, the workbench reports the failure. Check the setting again before restarting.
+Turning sharing off stops this workbench, cancels pending sends where possible and replaces this channel's local setting with a refusal without the ID. Other workbenches check the setting again before sending. A request already delivered cannot be recalled. A later opt-in creates a fresh ID. Events from before opt-in are never replayed. If Wing cannot save a withdrawal, this workbench stops sending, but other workbenches or a restarted one may still send events. Reload the setting and retry turning sharing off until the saved ID is gone.
 
 The two files in `EGRET_WING_HOME` (default `~/.egret-wing`) are `usage-v2-desktop.json` and `usage-v2-npm.json`. Set `EGRET_WING_TELEMETRY=0` before launch to block both channels. An existing `"enabled": false` in `telemetry.json` also blocks sharing. A previous automatic opt-in or machine ID cannot enable v2. Old installed versions have their own behavior.
 
@@ -20,10 +20,10 @@ The body excludes project names, IDs, paths, code, input, conversations, model d
 
 | Event | Counted action |
 | --- | --- |
-| `first_open`, `open` | First explicit opt-in and each later successful workbench boot, respectively. Add the two for launches. A new ID counts again. No count for installing a package, a browser refresh or a watchdog restart. |
+| `first_open`, `open` | First explicit opt-in and each later successful workbench boot, respectively. Opting out and in again during one launch counts as another opt-in with a new ID. No count for installing a package, a browser refresh or a watchdog restart. |
 | `create` | A game is created or adopted. `new` includes guided and resumed creation, `fork` includes automatic copies and trials, and `import` includes Egret 5 and first-time adoption of an external directory. A process remembers up to 512 project IDs locally to suppress duplicate notifications. A later build can still fail. |
-| `project_open` | A different project enters the visible editor. Loading the hub in the background and refreshing the same editor state stay out. |
-| `edit`, `play` | A covered editor save succeeds, or Wing observes input on a playable stage. The latter is a playtest signal, independent of game completion or frame rate. |
+| `project_open` | After consent is known, the editor first shows a project or changes projects. This includes restoring a project after reloading the workbench. Loading the hub in the background and refreshing the same editor state stay out. |
+| `edit`, `play` | A covered editor save succeeds, or Wing observes the first qualifying input after a playable stage loads. The latter does not count rounds or establish game completion or frame rate. |
 | `agent` | The first CLI or model turn of a tracked build. Outside a tracked build each such turn counts. A turn can fail. |
 | `feature` | A workbench action indicates use of bones, multiplayer, shader, skin or gameplay tools. A feature count measures use of that control. |
 | `export` | A file response finishes, a local build ends, or a mini-game preview or developer tool operation returns. `ok` or `fail` accompanies web, wechat, douyin, android, ios, harmony, desktop or other. Source ZIP and playable HTML count as web. A character ZIP counts as other. A file delivered by the server does not establish a disk save, successful installation, signature, upload or store approval. |

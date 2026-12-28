@@ -8,6 +8,7 @@ type Consent = {
   decided: boolean;
   optedIn: boolean;
   disabledByEnvironment: boolean;
+  withdrawalPending?: boolean;
 };
 
 type Usage = ['project_open' | 'play' | 'edit'] | ['feature', 'bones' | 'multiplayer' | 'shader' | 'skin' | 'gameplay'];
@@ -19,7 +20,7 @@ const messages = {
     learn: '了解与选择',
     purpose: '帮助白鹭团队了解哪些功能常用、哪些步骤容易失败。分享完全自愿，关闭不影响使用。',
     shared:
-      '同意后，Wing 会为本渠道生成随机安装标识来统计活跃设备。Wing 会向白鹭发送启动、创建或打开项目、编辑、功能使用、试玩、Agent 任务、导出平台与成功情况，以及 Wing 版本、操作系统类别和安装渠道。',
+      '同意后，Wing 会为本渠道生成随机安装标识来统计活跃设备。Wing 会向白鹭发送启动、创建或打开项目、编辑、功能使用、试玩、Agent 任务、导出平台与成功情况，以及 Wing 版本、操作系统类别和启动渠道。',
     private: '统计不采集项目内容、提示词、文件路径或详细系统信息。统计服务不记录原始 IP，事件最多保留 35 天。',
     withdraw: '桌面版和 npm 版分别设置。可随时在「更多 → 隐私与使用统计」关闭当前渠道的统计，停止发送并删除本地标识。',
     blocked: '环境或本机设置已禁用统计。',
@@ -30,6 +31,10 @@ const messages = {
     allow: '同意并开启',
     decline: '保持关闭',
     revoke: '关闭并删除本地标识',
+    withdrawalPending:
+      '仅当前进程已暂停发送，关闭设置未保存。其他工作台或重启后仍可能发送统计。请重试关闭并删除本地标识。',
+    withdrawalError: '无法确认是否已关闭统计。Wing 可能仍在发送统计。请重新读取设置或重试关闭并删除本地标识。',
+    retryWithdrawal: '重试关闭并删除本地标识',
     checking: '正在读取设置…',
     saving: '正在保存…',
     error: '无法确认当前设置。请重新读取，确认你的选择是否生效。',
@@ -43,7 +48,7 @@ const messages = {
     purpose:
       'Help Egret see which tools people use and which steps fail. Sharing is optional. All features work with it off.',
     shared:
-      'With your consent, Wing sends Egret a random installation ID for this channel to count active devices. It reports launches, creating, opening and editing projects, feature use, playtests, Agent tasks, export platforms and outcomes, Wing version, OS family and channel.',
+      'With your consent, Wing sends Egret a random installation ID for this channel to count active devices. It reports launches, creating, opening and editing projects, feature use, playtests, Agent tasks, export platforms and outcomes, Wing version, OS family and launch channel.',
     private:
       'Statistics exclude project contents, prompts, paths and detailed system information. The statistics service does not log raw IP addresses and keeps events for up to 35 days.',
     withdraw:
@@ -56,6 +61,11 @@ const messages = {
     allow: 'Agree and turn on',
     decline: 'Keep off',
     revoke: 'Turn off and delete local ID',
+    withdrawalPending:
+      'Only this process has paused sharing. The change was not saved. Other workbenches may still send data, and sharing may resume after a restart. Try turning it off and deleting the local ID again.',
+    withdrawalError:
+      'Could not confirm that sharing stopped. Wing may still send data. Reload the setting or try turning it off and deleting the local ID again.',
+    retryWithdrawal: 'Retry turning off and deleting local ID',
     checking: 'Checking settings…',
     saving: 'Saving…',
     error: 'Could not confirm the current setting. Reload it to check whether your choice took effect.',
@@ -64,7 +74,7 @@ const messages = {
   }
 };
 
-const words = () => messages[document.documentElement.lang.startsWith('en') ? 'en' : 'zh'];
+const pageLanguage = () => (document.documentElement.lang.startsWith('en') ? 'en' : 'zh');
 const post = (data: object) => ({
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
@@ -79,11 +89,13 @@ export function useWingPrivacy() {
   const [failed, setFailed] = useState(false);
   const active = useRef(false);
   const writing = useRef(false);
+  const withdrawing = useRef(false);
   const pending = useRef<AbortController | null>(null);
 
   // The local host alone owns the choice and the installation ID. An old read must never undo a withdrawal.
   const request = useCallback(async (enabled?: boolean) => {
-    if (writing.current) return;
+    if (writing.current || (enabled === true && withdrawing.current)) return;
+    if (enabled === false) withdrawing.current = true;
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
@@ -104,11 +116,17 @@ export function useWingPrivacy() {
         [state.enabled, state.decided, state.optedIn, state.disabledByEnvironment].some(
           value => typeof value !== 'boolean'
         ) ||
-        state.enabled !== (state.decided && state.optedIn && !state.disabledByEnvironment) ||
-        (enabled !== undefined && (!state.decided || state.optedIn !== enabled))
+        (state.withdrawalPending !== undefined && typeof state.withdrawalPending !== 'boolean') ||
+        state.enabled !==
+          (state.decided && state.optedIn && !state.disabledByEnvironment && !state.withdrawalPending) ||
+        (enabled !== undefined && !state.withdrawalPending && (!state.decided || state.optedIn !== enabled))
       )
         throw Error();
       if (controller.signal.aborted) return;
+      // A lost withdrawal request can leave the host running with the old consent. Do not resume reporting
+      // in this page on a subsequent read until the host confirms a durable opt-out.
+      if (withdrawing.current && !state.withdrawalPending && (!state.decided || state.optedIn)) throw Error();
+      withdrawing.current = state.withdrawalPending === true;
       active.current = state.enabled;
       setConsent(state);
     } catch {
@@ -147,13 +165,14 @@ export function useWingPrivacy() {
       signal: AbortSignal.timeout(3000)
     }).catch(() => {});
   }, []);
-  const text = words();
+  const text = messages[pageLanguage()];
   return {
     text,
     open,
     consent,
     saving,
     failed,
+    retryWithdrawal: withdrawing.current,
     report,
     request,
     show() {
@@ -170,7 +189,7 @@ type Props = { privacy: ReturnType<typeof useWingPrivacy> };
 
 export function PrivacyNotice({ privacy }: Props) {
   const { consent, text, saving } = privacy;
-  if (!consent || consent.decided || consent.disabledByEnvironment) return null;
+  if (!consent || consent.decided || consent.disabledByEnvironment || consent.withdrawalPending) return null;
   return (
     <aside className="wing-privacy-notice" data-testid="privacy-notice">
       <p>{text.notice}</p>
@@ -191,10 +210,22 @@ export function WingPrivacy({ privacy }: Props) {
     element.showModal();
     return () => element.close();
   }, []);
-  const { consent, saving, failed, text, request } = privacy;
+  const { consent, saving, failed, retryWithdrawal, request } = privacy;
+  const [language, setLanguage] = useState<'en' | 'zh'>(pageLanguage);
+  const text = messages[language];
+  const otherLanguage = language === 'en' ? 'zh' : 'en';
+  function status() {
+    if (failed) return retryWithdrawal ? text.withdrawalError : text.error;
+    if (saving) return text.saving;
+    if (!consent) return text.checking;
+    const channel = text[consent.channel] + ' · ';
+    if (consent.withdrawalPending) return channel + text.withdrawalPending;
+    return channel + (consent.disabledByEnvironment ? text.blocked : consent.enabled ? text.on : text.off);
+  }
   return (
     <dialog
       className="wing-privacy"
+      lang={language}
       ref={dialog}
       data-testid="wing-privacy"
       aria-labelledby="wing-privacy-title"
@@ -206,21 +237,24 @@ export function WingPrivacy({ privacy }: Props) {
     >
       <div>
         <header>
-          <h2 id="wing-privacy-title">{text.title}</h2>
+          <h2 id="wing-privacy-title" style={{ flex: 1 }}>
+            {text.title}
+          </h2>
+          <button
+            type="button"
+            lang={otherLanguage}
+            data-testid="privacy-language"
+            style={{ width: 'auto', fontSize: 13, paddingInline: 4 }}
+            onClick={() => setLanguage(otherLanguage)}
+          >
+            {otherLanguage === 'en' ? 'English' : '中文'}
+          </button>
           <button type="button" aria-label={text.close} onClick={privacy.close}>
             ×
           </button>
         </header>
         <p role="status" data-testid="privacy-status">
-          {failed
-            ? text.error
-            : saving
-              ? text.saving
-              : !consent
-                ? text.checking
-                : text[consent.channel] +
-                  ' · ' +
-                  (consent.disabledByEnvironment ? text.blocked : consent.enabled ? text.on : text.off)}
+          {status()}
         </p>
         <section tabIndex={0}>
           <p>{text.purpose}</p>
@@ -234,12 +268,13 @@ export function WingPrivacy({ privacy }: Props) {
               {text.retry}
             </button>
           )}
-          {consent && (consent.optedIn || (!consent.disabledByEnvironment && !consent.decided)) && (
+          {(retryWithdrawal ||
+            (consent && (consent.optedIn || (!consent.disabledByEnvironment && !consent.decided)))) && (
             <button type="button" disabled={saving} data-testid="privacy-disable" onClick={() => void request(false)}>
-              {consent.optedIn ? text.revoke : text.decline}
+              {retryWithdrawal ? text.retryWithdrawal : consent?.optedIn ? text.revoke : text.decline}
             </button>
           )}
-          {consent && !consent.optedIn && !consent.disabledByEnvironment && (
+          {consent && !retryWithdrawal && !consent.optedIn && !consent.disabledByEnvironment && (
             <button
               type="button"
               disabled={saving}

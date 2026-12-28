@@ -93,7 +93,9 @@ export function createDesktopTelemetry({
       status: {
         channel,
         enabled: !!id && !disabledByEnvironment && !stopped,
-        optedIn: !!id && !stopped,
+        optedIn: !!id,
+        // A local stop cannot attest to the saved choice after a failed write.
+        ...(stopped && state?.enabled !== false ? { withdrawalPending: true } : {}),
         decided: !!id || state?.enabled === false || prior?.enabled === false,
         disabledByEnvironment
       }
@@ -157,13 +159,12 @@ export function createDesktopTelemetry({
     if (!file || typeof allow !== 'boolean') throw new Error('Invalid preference');
     withFileLock(lockOf(file), () => {
       const current = preference();
-      if (allow && (current.status.disabledByEnvironment || current.id)) return;
+      if (allow && (current.status.withdrawalPending || current.status.disabledByEnvironment || current.id)) return;
       const state = allow ? { v: 2, enabled: true, id: randomUUID() } : { v: 2, enabled: false };
       writeJsonDurable(file, state, { keepPrevious: false });
-      if (allow) {
-        stopped = false;
-        send('first_open');
-      }
+      // A successful write is authoritative across workbenches. Aborted requests stay cancelled.
+      stopped = false;
+      if (allow) send('first_open');
     });
     return preference().status;
   }

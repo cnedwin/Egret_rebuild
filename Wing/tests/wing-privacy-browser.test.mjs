@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createWingServer, ROOT_DIR } from '../server/index.mjs';
+import { lockOf, takeFileLock } from '../server/durable-file.mjs';
 
 const executablePath = process.env.WING_TEST_BROWSER_EXE;
 const skip = !executablePath && 'Set WING_TEST_BROWSER_EXE to run the built Wing privacy settings in Chromium';
@@ -65,6 +66,7 @@ async function workbench(t, { desktop = false, blocked = false } = {}) {
     await by('open-more-menu').click();
     await by('open-privacy').click();
     await by('wing-privacy').waitFor();
+    if (desktop) await by('wing-privacy').getByRole('button', { name: 'English' }).click();
   };
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -74,10 +76,6 @@ async function workbench(t, { desktop = false, blocked = false } = {}) {
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin !== new URL(app.url).origin && url.origin !== app.orchestrator.previewOrigin) return route.abort();
-    if (desktop && url.pathname === '/') {
-      const response = await route.fetch();
-      return route.fulfill({ response, body: (await response.text()).replace('lang="zh-CN"', 'lang="en"') });
-    }
     if (desktop && url.pathname === '/stage.html')
       return route.fulfill({ contentType: 'text/html', body: '<!doctype html>' });
     return route.continue();
@@ -107,6 +105,7 @@ test('the project hub never requires consent and only actions after consent reac
     '35 天',
     '导出平台',
     '操作系统类别',
+    '启动渠道',
     '桌面版和 npm 版分别设置'
   ])
     assert.ok(copy.includes(phrase));
@@ -196,12 +195,18 @@ test('a disabled desktop keeps withdrawal available in the English narrow workbe
   assert.equal(await by('privacy-disable').evaluate(el => el.getBoundingClientRect().bottom < innerHeight), true);
   const dialog = by('wing-privacy');
   assert.match(await dialog.innerText(), /up to 35 days/);
+  assert.match(await dialog.innerText(), /launch channel/);
+  assert.equal(await dialog.getAttribute('lang'), 'en');
+  assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
   assert.equal(
     await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight),
     true
   );
   if (process.env.WING_PRIVACY_CAPTURE)
     await page.screenshot({ path: path.join(process.env.WING_PRIVACY_CAPTURE, 'privacy-en.png') });
+  await dialog.getByRole('button', { name: '中文' }).click();
+  await status('桌面版 · 环境或本机设置已禁用统计。');
+  assert.equal(await dialog.getAttribute('lang'), 'zh');
   await by('privacy-disable').click();
   await by('privacy-disable').waitFor({ state: 'hidden' });
   assert.deepEqual(JSON.parse(fs.readFileSync(setting, 'utf8')), { v: 2, enabled: false });
@@ -240,4 +245,73 @@ test('the desktop does not assume consent after a malformed read or failed save'
   await status('Desktop · Off');
   assert.equal('id' in JSON.parse(fs.readFileSync(setting, 'utf8')), false);
   assert.deepEqual(errors, []);
+});
+
+test('a failed withdrawal pauses only this process and can be retried after reopening', { skip }, async t => {
+  const { page, by, open, status, setting, errors, received, local, observed } = await workbench(t, { desktop: true });
+  await open();
+  await by('privacy-enable').click();
+  await status('Desktop · On');
+  await observed('first_open');
+  const before = fs.readFileSync(setting, 'utf8');
+  const release = takeFileLock(lockOf(setting));
+  try {
+    const response = page.waitForResponse(
+      r => r.url().endsWith('/api/insights/consent') && r.request().method() === 'POST'
+    );
+    await by('privacy-disable').click();
+    assert.equal((await response).status(), 503);
+    await status('Could not confirm that sharing stopped');
+    assert.equal(await by('privacy-enable').count(), 0);
+    await by('wing-privacy').getByText('Reload setting').click();
+    await status('Only this process has paused sharing');
+    assert.match(await by('privacy-status').innerText(), /Other workbenches.*after a restart/);
+    assert.match(await by('privacy-disable').innerText(), /Retry turning off/);
+    assert.equal(fs.readFileSync(setting, 'utf8'), before);
+    await page.reload();
+    await page.setViewportSize({ width: 390, height: 560 });
+    await open();
+    await status('Only this process has paused sharing');
+    assert.equal(await by('privacy-enable').count(), 0);
+    assert.equal(await by('privacy-disable').evaluate(el => el.getBoundingClientRect().bottom < innerHeight), true);
+    assert.equal(await by('wing-privacy').evaluate(el => el.scrollWidth <= el.clientWidth), true);
+    if (process.env.WING_PRIVACY_CAPTURE)
+      await page.screenshot({ path: path.join(process.env.WING_PRIVACY_CAPTURE, 'privacy-retry.png') });
+    await by('wing-privacy').getByRole('button', { name: '中文' }).click();
+    await status('仅当前进程已暂停发送');
+    assert.match(await by('privacy-status').innerText(), /其他工作台或重启后/);
+    assert.doesNotMatch(await by('privacy-status').innerText(), /已关闭/);
+  } finally {
+    release();
+  }
+  await by('privacy-disable').click();
+  await status('桌面版 · 已关闭');
+  assert.deepEqual(JSON.parse(fs.readFileSync(setting, 'utf8')), { v: 2, enabled: false });
+  assert.deepEqual(local, [{ enabled: true }, { enabled: false }, { enabled: false }]);
+  assert.deepEqual(
+    received.map(item => item.data.event),
+    ['first_open']
+  );
+  assert.deepEqual(errors, []);
+});
+
+test('a lost withdrawal request cannot silently restore the old consent on a fresh read', { skip }, async t => {
+  const { page, by, open, status, setting, local, observed } = await workbench(t, { desktop: true });
+  await open();
+  await by('privacy-enable').click();
+  await status('Desktop · On');
+  await observed('first_open');
+  await page.route('**/api/insights/consent', route => route.abort('timedout'), { times: 1 });
+  await by('privacy-disable').click();
+  await status('Could not confirm that sharing stopped');
+  assert.equal(JSON.parse(fs.readFileSync(setting, 'utf8')).enabled, true);
+  const read = page.waitForResponse(r => r.url().endsWith('/api/insights/consent') && r.request().method() === 'GET');
+  await by('wing-privacy').getByText('Reload setting').click();
+  assert.equal((await (await read).json()).enabled, true);
+  await status('Wing may still send data');
+  assert.equal(await by('privacy-enable').count(), 0);
+  await by('privacy-disable').click();
+  await status('Desktop · Off');
+  assert.deepEqual(local, [{ enabled: true }, { enabled: false }, { enabled: false }]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(setting, 'utf8')), { v: 2, enabled: false });
 });
