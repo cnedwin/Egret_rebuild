@@ -42,7 +42,7 @@ npx --yes @egret/migrate@1.7.0 auto --old ../boats-web
 | 位图字体、数字图、字体文件 | 原样带来，跟着用到它的画面一起载入 |
 | 声音 | 原来的文件，名字照旧 |
 | JSON | 一行一行的数据变成能在 Wing 里改的表，别的放在 `src/data` 里 |
-| CSV 和别的文本 | 原来的文字，放在 `src/data/texts.ts` 里 |
+| CSV、2D 粒子的 `.plist` 和别的文本 | 原来的文字，放在 `src/data/texts.ts` 里 |
 | 动画剪辑 | `src/data/clips` 里的数据，曲线和中途的调用都一样 |
 | 不碰引擎的脚本 | 原来的脚本，放在同样的文件夹里 |
 | 代码用 `AudioContext` 合成的声音 | 照原来的调用先画成一段声音，之后和别的声音一样放 |

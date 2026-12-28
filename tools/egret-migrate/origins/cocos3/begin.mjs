@@ -49,7 +49,8 @@ const kindsIn = node => [...node.parts.map(one => one.type), ...node.children.fl
 function backgroundOf({ root }) {
   const cameras = [];
   (function look(node) {
-    cameras.push(...node.parts.filter(one => one.type === 'cc.Camera').map(one => one.props));
+    if (node.active === false) return;
+    cameras.push(...node.parts.filter(one => one.type === 'cc.Camera' && one.enabled !== false).map(one => one.props));
     node.children.forEach(look);
   })(root);
   // One that clears no colour draws over what is there.
@@ -78,7 +79,7 @@ const physicsText = ({ gravity: [x, y], groups, meets }) =>
       Object.fromEntries(
         Object.entries(groups).map(([name, layer]) => [
           name,
-          { layer, mask: meets[name].reduce((all, one) => all | groups[one], 0) }
+          { layer: layer >>> 0, mask: meets[name].reduce((all, one) => all | groups[one], 0) >>> 0 }
         ])
       )
     )} as const;`
@@ -94,7 +95,7 @@ const inItsOrder =
     const changes = {
       'src/main.ts': [
         ["import { dressPage } from './app/page.ts';\n", "import { frame, secondsPassed } from './app/frame.ts';\n$&"],
-        ['    wing.scenes.step(seconds, game);\n', '$&    frame.step(secondsPassed() * game.timeScale);\n']
+        ['    wing.scenes.step(seconds, game);\n', '$&    frame.step(secondsPassed(seconds, game.timeScale));\n']
       ],
       'src/app/ui.ts': [
         ...(hasHard ? [['import { SLICES }', 'import { HARD, SLICES }']] : []),
@@ -199,6 +200,13 @@ export async function beginCocos3({ options, out, study, ledger }) {
       ...scripts.map(file => fs.readFileSync(path.join(owner, file), 'utf8'))
     ].join('\n'),
     isAsked = one => ASKED_FOR[one].test(asking);
+  if (project.scene && first.file !== project.scene)
+    problems.push(
+      say(
+        `The first scene, \`${project.scene}\`, cannot be read. \`${first.file}\` stands in for it here: its pictures are those of \`GROUPS.first\`, and the stage has its colour.`,
+        `最先打开的场景 \`${project.scene}\` 读不出来，先用 \`${first.file}\` 顶替：\`GROUPS.first\` 里是它的图，舞台底色也按它。`
+      )
+    );
   writeTemplate(made, {
     ...{
       templates: ['template', 'template-cocos'],
@@ -246,7 +254,8 @@ export async function beginCocos3({ options, out, study, ledger }) {
     'src/skins/theme.ts',
     '/** What controls wear that the code makes without a skin. The original has no such thing. */\nexport const THEME = {};'
   );
-  const viewOf = tree => views.files.find(one => one.skin === tree.file),
+  const music = new Set(taken.slots.filter(one => one.kind === 'audio_bgm').map(one => one.id)),
+    viewOf = tree => views.files.find(one => one.skin === tree.file),
     groupOf = ([name, tree]) => {
       const all = [...treesIn(tree, treeOf)],
         each = what => [...new Set(all.flatMap(what))];
@@ -255,7 +264,7 @@ export async function beginCocos3({ options, out, study, ledger }) {
         pictures: each(one => viewOf(one)?.pictures ?? []),
         fonts: each(one => viewOf(one)?.fonts ?? []),
         ...(hasFaces && { faces: each(one => one.assets.map(id => taken.faces[assets.at(id)?.name]).filter(Boolean)) }),
-        sounds: each(one => one.assets.map(id => taken.sounds.get(id)).filter(Boolean))
+        sounds: each(one => one.assets.map(id => taken.sounds.get(id)).filter(one => one && !music.has(one)))
       };
     },
     // A prefab that the code loads by its address comes with all that it shows, and so does a scene.
@@ -272,10 +281,15 @@ export async function beginCocos3({ options, out, study, ledger }) {
     groups.set(name, one);
     if (name !== one.name)
       problems.push(
-        say(
-          `A scene is called \`${one.name}\` as well, so what \`${one.file}\` shows is loaded with \`loadGroup('${name}')\`.`,
-          `有个场景也叫 \`${one.name}\`，所以 \`${one.file}\` 用到的东西要写 \`loadGroup('${name}')\` 来载入。`
-        )
+        one.name === 'first'
+          ? say(
+              `\`first\` is the group of what the game opens with, so what \`${one.file}\` shows is loaded with \`loadGroup('${name}')\`, and \`goTo('first')\` does not do that by itself.`,
+              `\`first\` 这个组名留给了一开始就要用的东西，所以 \`${one.file}\` 用到的东西要写 \`loadGroup('${name}')\` 来载入，\`goTo('first')\` 不会自动载入它。`
+            )
+          : say(
+              `A scene is called \`${one.name}\` as well, so what \`${one.file}\` shows is loaded with \`loadGroup('${name}')\`.`,
+              `有个场景也叫 \`${one.name}\`，所以 \`${one.file}\` 用到的东西要写 \`loadGroup('${name}')\` 来载入。`
+            )
       );
   }
   writePictures(made, {
@@ -334,8 +348,8 @@ export async function beginCocos3({ options, out, study, ledger }) {
       '和原作一样，手指会碰到下面的东西，除非上面有东西接触摸。这里接触摸的是控件，和写了 `solid: true` 的部件。'
     ],
     places: [
-      'Each scene is a screen of Wing: the class that leads it registers that, and `NEXT` in `src/scenes/loading.ts` names the first one.',
-      '每个场景是 Wing 的一个画面，由带头的那个类登记；第一个画面写在 `src/scenes/loading.ts` 的 `NEXT` 里。'
+      `Each scene is a screen of Wing, and the class that leads it registers that. The first scene is \`${first.name}\`, of \`${first.file}\`: \`NEXT\` in \`src/scenes/loading.ts\` has to name it.`,
+      `每个场景是 Wing 的一个画面，由带头的那个类登记；最先打开的场景是 \`${first.name}\`（\`${first.file}\`），要写进 \`src/scenes/loading.ts\` 的 \`NEXT\`。`
     ],
     ...{ assets: { slots: taken.slots, particles: {}, maps: {} }, tables, config: dataFiles.at(-1).path },
     ...{ actors: [], libraries: code.libraries, shaders, left: taken.left, different: [] },
@@ -348,7 +362,7 @@ export async function beginCocos3({ options, out, study, ledger }) {
         more = [
           loops ? say('again and again', '循环播放') : say('once', '只放一遍'),
           ...(volume === 1 ? [] : [say(`at a volume of ${volume}`, `音量 ${volume}`)]),
-          ...(isHidden ? [say('only when its node is first shown', '节点第一次显示出来时才响')] : [])
+          ...(isHidden ? [say('its node is hidden at first', '节点一开始藏着')] : [])
         ].join(say(', ', '，')),
         by = script ? say(`Played by \`${script.class}\`.`, `由 \`${script.class}\` 来放。`) : '';
       return say(

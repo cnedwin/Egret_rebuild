@@ -119,7 +119,7 @@ export function briefText({
     ...(guide
       ? [
           say(
-            '`design/how.md` says how: the few modules that all screens stand on, what each call of Egret 5 becomes, and what to look out for.',
+            `\`design/how.md\` says how: the few modules that all screens stand on, what each call of ${from[0]} becomes, and what to look out for.`,
             '怎样写见 `design/how.md`：所有界面共用的几个模块、旧引擎的每种写法换成什么、要留意哪些地方。'
           ),
           ''
@@ -222,7 +222,13 @@ export function briefText({
     `| ${say('File', '文件')} | ${say('Classes', '类')} | ${say('Things', '件数')} | ${say('Interface', '界面')} |`,
     '| --- | --- | --- | --- |',
     ...rows,
-    ...list(say('Sounds that begin by themselves', '自己会响的声音'), sounding),
+    ...list(
+      say(
+        'Sounds that begin by themselves, each time their node is shown, and stop when it hides',
+        '自己会响的声音：节点每次显示出来都会响，藏起来就停'
+      ),
+      sounding
+    ),
     ...list(
       say('Not brought along: no source and no data names them', '没有带来的文件：源码和数据里都没有提到它们'),
       left.map(one => `\`${one}\``)

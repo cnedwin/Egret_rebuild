@@ -108,6 +108,8 @@ function usesOf({ owner, assets, trees }) {
       const inIt = one.file.endsWith('.pac') ? `${path.posix.dirname(one.file)}/` : one.file;
       return isSheet(one) ? all.filter(part => part.kind === 'frame' && part.file.startsWith(inIt)) : [];
     },
+    /** The files of particle systems, by their ids: each with the picture that it names. */
+    grains = new Map(),
     // What scripts and data ask for.
     asked = [],
     ask = (text, file) => {
@@ -123,6 +125,18 @@ function usesOf({ owner, assets, trees }) {
     // Data may name other files.
     if (one.kind === 'json') ask(read(one));
     if (one.kind === 'text') ask(`"${read(one).replace(/[,;\t\r\n]+/g, '""')}"`);
+    // The file of a particle system names its picture by the id, and an older one by the file beside it.
+    if (one.kind === 'particles' && !isBuiltIn(one)) {
+      const valueOf = name =>
+          read(one)
+            .match(new RegExp(`<key>${name}</key>\\s*<string>([^<]+)</string>`))?.[1]
+            .trim(),
+        beside = path.posix.join(path.posix.dirname(one.file), valueOf('textureFileName') ?? ''),
+        picture =
+          assets.at(valueOf('spriteFrameUuid') ?? '') ?? all.find(it => it.kind === 'picture' && it.file === beside);
+      grains.set(one.id, { file: one, picture });
+      if (picture) use(picture, ['cut']);
+    }
   }
 
   const byName = new Map(all.filter(one => one.kind === 'frame').map(one => [one.name, one])),
@@ -179,7 +193,7 @@ function usesOf({ owner, assets, trees }) {
     else use(one, ways);
   }
   for (const [frame, ways] of late) if (!shown.has(frame)) shown.set(frame, new Set(ways));
-  return { used, shown };
+  return { used, shown, grains };
 }
 
 /** What the last words of a name tell of a value: that it is a server, that it is some address, or that it is a key. */
@@ -301,7 +315,7 @@ const placesOf = (trees, id) =>
  * that keep their hard edges where they are shown larger.
  */
 export async function takeCocosAssets({ ts, owner, web, assets, trees, out, projectId, say, browser }) {
-  const { used, shown } = usesOf({ owner, assets, trees }),
+  const { used, shown, grains } = usesOf({ owner, assets, trees }),
     problems = [],
     values = new Map(),
     refused = new Set();
@@ -347,7 +361,7 @@ export async function takeCocosAssets({ ts, owner, web, assets, trees, out, proj
     );
 
   const inShown = new Set([...shown.keys()].map(one => one.name)),
-    plain = [...used].filter(one => /^(?:sound|font|json|text)$/.test(one.kind) && !isBuiltIn(one)),
+    plain = [...used].filter(one => /^(?:sound|font|json|text|particles)$/.test(one.kind) && !isBuiltIn(one)),
     /** The name of a slot of letters is that of their family as well, so it has to be a word of CSS. */
     wordOf = name =>
       name
@@ -366,7 +380,7 @@ export async function takeCocosAssets({ ts, owner, web, assets, trees, out, proj
           plain.map(one => [
             one.id,
             {
-              ...{ name: nameOf(one), file: one.file, type: one.kind },
+              ...{ name: nameOf(one), file: one.file, type: one.kind === 'particles' ? 'text' : one.kind },
               ...(one.kind === 'json' && { holds: 'data', value: values.get(one) })
             }
           ])
@@ -541,7 +555,7 @@ export async function takeCocosAssets({ ts, owner, web, assets, trees, out, proj
     taken = new Set([...used, ...shown.keys()].flatMap(one => [one.file, assets.at(one.frame?.picture ?? '')?.file])),
     strange = [...used].filter(
       one =>
-        /^(?:map|spine|bones|bonesAtlas|particles|material|effect|model|other)$/.test(one.kind) &&
+        /^(?:map|spine|bones|bonesAtlas|material|effect|model|other)$/.test(one.kind) &&
         !isBuiltIn(one) &&
         !isSheet(one)
     ),
@@ -574,6 +588,13 @@ export async function takeCocosAssets({ ts, owner, web, assets, trees, out, proj
       faces
     },
     sounds: new Map(slotsOf('sound').map(([one, id]) => [one.id, id])),
+    // What the file of a particle system is called in `texts`, and the id of its picture.
+    particles: new Map(
+      [...grains].map(([id, { file, picture }]) => [
+        id,
+        { text: file.name, picture: picture && (assets.at(`${picture.id}@f9941`) ?? picture).id }
+      ])
+    ),
     data: data.map(({ name, value, from }) => ({ name, value, file: from })),
     ...{ texts, addresses: Object.fromEntries([...addresses].sort(([a], [b]) => (a < b ? -1 : 1))) },
     ...{ left, problems }

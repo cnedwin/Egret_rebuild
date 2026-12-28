@@ -17,12 +17,14 @@ const { frameRate = 60 }: { readonly width: number; readonly frameRate?: number 
 let last = performance.now();
 
 /**
- * How many seconds have passed since the last frame, as the original counts them. A frame that takes long has all of them,
- * where the engine tells of a tenth at most. After more than one second it is a single frame that goes by.
+ * How many seconds a frame goes on by, as the original counts them. What the engine has `given` is right up to a tenth of a
+ * second, and leaves out what the game stood still for. Of a longer frame the original has all, and after more than one
+ * second a single frame.
  */
-export function secondsPassed(): number {
+export function secondsPassed(given: number, scale = 1): number {
   const now = performance.now(),
     seconds = Math.max(0, now - last) / 1000;
   last = now;
-  return seconds > 1 ? 1 / frameRate : seconds;
+  if (given < 0.099 * scale) return given;
+  return (seconds > 1 ? 1 / frameRate : seconds) * scale;
 }

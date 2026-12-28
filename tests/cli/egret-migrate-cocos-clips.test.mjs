@@ -32,13 +32,14 @@ const put = (name, text) => {
   load = name => import(pathToFileURL(path.join(project, name)).href);
 put('package.json', '{ "type": "module" }');
 put('node_modules/@egret/2d/package.json', '{ "name": "@egret/2d", "type": "module", "exports": "./index.mjs" }');
-put('node_modules/@egret/2d/index.mjs', `export * from ${JSON.stringify(import.meta.resolve('@egret/engine'))};\n`);
-const kit = Object.fromEntries(
-  ['clip.ts', 'frame.ts', 'tween.ts'].map(name => [
-    name,
-    fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit-cocos', name), 'utf8')
-  ])
+put(
+  'node_modules/@egret/2d/index.mjs',
+  ['@egret/engine', '@egret/engine/shader2d']
+    .map(one => `export * from ${JSON.stringify(import.meta.resolve(one))};\n`)
+    .join('')
 );
+const textOf = name => fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit-cocos', name), 'utf8'),
+  kit = Object.fromEntries(['clip.ts', 'frame.ts', 'tween.ts'].map(name => [name, textOf(name)]));
 // An error that nothing catches would end the tests: the kit hands them over here.
 put(
   'src/kit/errors.mjs',
@@ -54,8 +55,10 @@ export const setTimeout = run => {
 );
 for (const [name, text] of Object.entries(kit))
   put(`src/kit/${name}`, name === 'frame.ts' ? `import { setTimeout } from './errors.mjs';\n${text}` : text);
+put('src/kit/picture.ts', textOf('picture.ts'));
 const { uncaught } = await load('src/kit/errors.mjs'),
-  { Clips, playClip } = await load('src/kit/clip.ts');
+  { Clips, playClip } = await load('src/kit/clip.ts'),
+  { picture } = await load('src/kit/picture.ts');
 afterEach(() => assert.deepEqual(uncaught.splice(0), []));
 
 /** The pictures of the project, by their numbers: `one@f9941` is called `one 40x30`. */
@@ -393,6 +396,28 @@ function animOf(tracks, more) {
   );
   return list;
 }
+test('what fades by its colour is told from what does so by its opacity', () => {
+  const sprite = { component: 'cc.Sprite' },
+    still = real([[0, 255]]),
+    fade = real([
+      [0, 255],
+      [1, 0]
+    ]),
+    anim = animOf([
+      [[{ path: 'a' }, { component: 'cc.UIOpacity' }, 'opacity'], 'RealTrack', fade],
+      [[{ path: 'b' }, sprite, 'color'], 'ColorTrack', still, still, still, fade],
+      // This one is seen as it is all along.
+      [[{ path: 'c' }, sprite, 'color'], 'ColorTrack', still, still, still, still]
+    ]),
+    { tracks, shaded } = readClip(put('assets/fades.anim', JSON.stringify(anim)), assets);
+  assert.deepEqual(tracks.a.alpha, [
+    [0, 1],
+    [10, 0]
+  ]);
+  assert.deepEqual([tracks.b.alpha, tracks.c.alpha], [tracks.a.alpha, undefined]);
+  assert.deepEqual([...shaded], ['b']);
+});
+
 test('what a clip cannot do here is told, with its keys', async () => {
   const told = async (tracks, more) => inEnglish((await clipOf(animOf(tracks, more), 'told')).problems),
     a = { path: 'a' },
@@ -513,6 +538,72 @@ test('places count from the point of what holds a part', async () => {
     ]
   );
   await engine.dispose();
+});
+
+test('a picture stands by its pivot while a clip moves it and shows others in it', async () => {
+  const { engine, layer, ui, errors } = await open(),
+    clips = new Clips(),
+    box = ui.box({ in: layer, width: 200, height: 100 }),
+    [it, turned, late] = ['one 40x30', 'one 40x30', 'late 80x20'].map(name =>
+      picture(ui, { in: box, picture: name, pivot: [0, 1], x: 0, y: 0 })
+    ),
+    look = part => [at(part), part.pivot, part.spot.anchor];
+  playClip(
+    clips,
+    {
+      ...{ rate: 60, frames: 4 },
+      tracks: {
+        it: {
+          x: [
+            [0, -60],
+            [4, 60]
+          ],
+          y: [[0, 10]],
+          picture: [
+            [0, 'one 40x30'],
+            [2, 'three 60x50']
+          ]
+        },
+        turned: {
+          rotation: [[0, 90]],
+          anchorX: [
+            [0, 0],
+            [4, 1]
+          ]
+        },
+        late: { x: [[0, 5]] }
+      }
+    },
+    { '': box, it, turned, late }
+  );
+  clips.step(0);
+  assert.deepEqual(look(it), [
+    [40, 60],
+    [0, 1],
+    [0, 30]
+  ]);
+  clips.step(2 / 60);
+  assert.deepEqual(look(it), [
+    [100, 60],
+    [0, 1],
+    [0, 50]
+  ]);
+  // Its point goes along, and it stays where that is.
+  assert.deepEqual(look(turned), [
+    [0, 0],
+    [0.5, 1],
+    [20, 30]
+  ]);
+  // This one had no size yet when the clip began.
+  await ui.pictures.load(['late 80x20']);
+  await Promise.resolve();
+  assert.deepEqual(look(late), [
+    [105, 0],
+    [0, 1],
+    [0, 20]
+  ]);
+  await engine.dispose();
+  assert.deepEqual(errors, []);
 });
 
 test('a box moves while the picture in it changes', async () => {

@@ -56,7 +56,7 @@ export function cover(part: SkinPart): void {
   fit(part.area);
   part.onSize(fit);
 }
-/** Whether a place on the stage is on a part, and nothing around that cuts it off there. */
+/** Whether a place on the stage is on a part, whether that takes touches or not, and nothing around that cuts it off there. */
 export function isOn(part: DisplayObject, x: number, y: number): boolean {
   const covers = (one: DisplayObject, area = one.clipRect): boolean => {
     if (area === undefined) return true;
@@ -65,8 +65,10 @@ export function isOn(part: DisplayObject, x: number, y: number): boolean {
     return right >= 0 && below >= 0 && right <= area.width && below <= area.height;
   };
   try {
+    const { area } = part as Partial<SkinPart>;
     let one: DisplayObject | undefined = part;
-    if (!covers(part, part.hitArea)) return false;
+    // One that takes none has no place for them. It is as large as it is.
+    if (!covers(part, part.hitArea ?? (area && { x: 0, y: 0, width: area.width, height: area.height }))) return false;
     while ((one = one.parent) !== undefined) if (!covers(one)) return false;
     return true;
   } catch {

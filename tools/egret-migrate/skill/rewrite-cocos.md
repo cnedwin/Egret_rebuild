@@ -158,7 +158,7 @@ await wingPlay({
   update(seconds, game, wing) {
     if (!engineIsReady) return;
     wing.scenes.step(seconds, game);
-    frame.step(secondsPassed() * game.timeScale);
+    frame.step(secondsPassed(seconds, game.timeScale));
     wing.state({ scene: wing.scenes.current, dust: SaveData.d.dust, outcome: 'playing' });
   }
 });
@@ -461,22 +461,22 @@ In Cocos Creator a place counts from the middle of the parent, `y` goes up, and 
 | Cocos Creator 3.8 | Egret 7 |
 | --- | --- |
 | `node.setPosition(40, 60)`, `node.position` | `part.place({ centerX: 40, centerY: -60 })`, `part.centerX`, `part.centerY`: so far from the middle of the box around it. Write both. They can be read, written and tweened |
-| The same for a node or a parent whose anchor is not its middle | `anchor: [0, 20]` is the point of the part from its own corner, in units, and `x`, `y` are where that point lies from the corner of the box. The skins do so already where it is needed: go on with what stands there |
+| The same for a node or a parent whose anchor is not its middle | `x` and `y` are where its point lies from the corner of the box. For a box that point is `anchor: [0, 20]`, from its own corner and in units. For a picture or words it is `pivot: [0, 0.5]`, in shares of its size. The skins do so already where it is needed: go on with what stands there. In a box whose name ends in `Spot` they count from the anchor of the box around that, which mostly is its middle: (40, 60) is `x: 40, y: -60` |
 | `getWorldPosition()`, `convertToWorldSpaceAR(p)`, `convertToNodeSpaceAR(p)` | `part.localToGlobal(x, y)`, `box.globalToLocal(x, y)`, both from the corner. From the middle, as before, it is `x - box.area.width / 2` and `box.area.height / 2 - y` |
-| `setScale(1.2, 1.2, 1)`, `node.scale` | `part.scaleX`, `part.scaleY`, or `part.place({ scale: 1.2 })`. What stands in a `layout`, or by `left` and `top`, grows from its corner and moves what is beside it: put it into a box of the same size, and scale it in there |
+| `setScale(1.2, 1.2, 1)`, `node.scale` | `part.scaleX`, `part.scaleY`, or `part.place({ scale: 1.2 })`. What stands by `centerX` and `centerY` grows from its middle, as before. What stands in a `layout`, or by `left` and `top`, grows from its corner, and in a `layout` it also moves what is beside it: put it into a box that is given the same size, by `centerX: 0, centerY: 0` in there, and scale it. The same goes for turning |
 | `angle = 30`, `eulerAngles`, `setRotationFromEuler(0, 0, 30)` | `part.rotation = -30` |
-| `UIOpacity.opacity = 128` | `part.alpha = 128 / 255` |
+| `UIOpacity.opacity = 128` | `part.alpha = 128 / 255`. Where the colour of a picture or of words can be seen through as well, the skin has two: `cover`, a box that is the node and takes the opacity, and `coverSprite` in it with the `alpha` of the colour. Where the script has the label itself they are `wordsBox` and `words` |
 | `UITransform.setContentSize(200, 80)`, `contentSize`, `width` | `part.place({ width: 200, height: 80 })`, `part.area.width`: before its scale, as in the original |
-| `UITransform.setAnchorPoint(0, 0.5)` | for a picture or words `one.pivot = [0, 0.5]`: the point that stands at the place of the part, as shares of its size from its own top left, so the second number is 1 less that of Cocos. For a box give all of `part.place({ centerX: undefined, centerY: undefined, x: 40, y: 60, anchor: [0, 20] })` |
-| `UISkew` of (10, 5) | `part.place({ skew: [10, -5] })`; where `rotational` is not ticked also `scale: [1 / Math.cos(y), 1 / Math.cos(x)]`, of the two angles in radians |
-| `Widget`, `isAlignLeft`, `left`, `horizontalCenter`, `updateAlignment()` | `part.place({ left: 16 })`, `centerX: 0`, `left: '10%'`. It holds from then on, and nothing has to be called |
+| `UITransform.setAnchorPoint(0, 0.5)` | for a picture or words together with the place, here of one that stood at (40, 60): `one.set({ pivot: [0, 0.5], centerX: undefined, centerY: undefined, x: box.area.width / 2 + 40, y: box.area.height / 2 - 60 })`. `pivot` is the point that stands at `x` and `y`, as shares of its size from its own top left, so the second number is 1 less that of Cocos. While `centerX` and `centerY` hold the part it does nothing. For a box use `part.place`, with `anchor: [0, 20]` in place of `pivot`: that point in units of the stage |
+| `UISkew` of (10, 5) | `part.place({ skew: [10, -5] })`; where `rotational` is not ticked also `scale: [1 / Math.cos(y), 1 / Math.cos(x)]`, of the two angles in radians, with a scale of its own multiplied into it |
+| `Widget`, `isAlignLeft`, `left`, `horizontalCenter`, `updateAlignment()` | `part.place({ centerX: undefined, left: 16 })`, `centerX: 0`, `left: '10%'`. It holds from then on, and nothing has to be called. Where both are given `centerX` counts, so let go of it for an edge; up and down that is `centerY` |
 
 ### Nodes, scripts, scenes, prefabs
 
 | Cocos Creator 3.8 | Egret 7 |
 | --- | --- |
 | `@ccclass class Shop extends Component` | a class that makes its view, as in section 3. One that only holds rules or data is a module |
-| `@property(Label) lbGold`, `getChildByName('gold')`, `find('Canvas/ui/gold')` | the part of that name that the skin gives back: `this.view.lbGold`. For one that it keeps to itself, add its name to what the function returns |
+| `@property(Label) lbGold`, `getChildByName('gold')`, `find('Canvas/ui/gold')` | the part of that name that the skin gives back: `this.view.lbGold`. For one that it keeps to itself, add its name to what the function returns. What the script calls `root` is `root2` there |
 | `@property(SpriteFrame) sfAd`, `@property(Prefab)`, numbers | `SHOP.sfAd`: the constant above the function of the skin holds what the editor had filled in. It counts more than the value that stands in the old script |
 | `node.addComponent(Sprite)` and the like, a node made in code | `picture(ui, { in: box, … })`, `label(ui, { in: box, … })`, `ui.box({ in: box, width: 200, height: 80, centerX: 0, centerY: 0 })`. Give the size: a new node of Cocos has 100 by 100 |
 | `onLoad` | the constructor. Of a node that is hidden from the start it comes only when that is first shown: make such a part then, or do then what it did |
@@ -488,9 +488,9 @@ In Cocos Creator a place counts from the middle of the parent, `y` goes up, and 
 | `instantiate(this.pbItem)`, `parent.addChild(node)` | `new ShopItem(box)` |
 | `NodePool`, a pool of your own | mostly nothing: make a new one, and `frame.discard(root)` the old one. For dozens in a second keep the hidden ones in a list; one that comes back has the values it went with, as before |
 | `node.active = false`, `true` | `part.visible = false`. Its `update`, timers, clips and tweens rest, as before. In a box with a `layout` it keeps its room, unless `collapse: true` stands with it |
-| `node.destroy()`, `destroyAllChildren()` | `frame.discard(part)`, which ends it when the frame is over, as before; `box.clear()`. A part of the kit that shows a picture or words holds what it draws as well, and `clear` takes that too: put a `ui.box` into it for what comes and goes |
+| `node.destroy()`, `destroyAllChildren()` | `frame.discard(part)`, which ends it when the frame is over, as before; `box.clear()`. A part of the kit that shows a picture or words holds what it draws as well. `clear` takes that too, and another picture, text or colour then throws: put a `ui.box` into it for what comes and goes, and clear that alone |
 | `removeFromParent()`, `setParent(other)` | `box.removeChild(part)`, to put it back later; `other.addChild(part)` |
-| `setSiblingIndex(0)`, `getSiblingIndex()`, `children` | `box.setChildIndex(part, 0)`, `box.getChildIndex(part)`. In a part that shows a picture or words 0 is what it draws, so the lowest is 1. The uppermost is `box.numChildren - 1`, and a number beyond that throws. Keep a list of your own for what the game counts |
+| `setSiblingIndex(0)`, `getSiblingIndex()`, `children` | `box.setChildIndex(part, 0)`, `box.getChildIndex(part)`. In a part that shows a picture or words, the first are what it draws itself, and how many varies: several for `rich`, and none until a picture has come. Put what has an order into a `ui.box` of its own, and the numbers are as before. The uppermost is `box.numChildren - 1`: write that for `setSiblingIndex(-1)` and for a number that is too large, which throw here. Keep a list of your own for what the game counts |
 | `isValid(node)`, `node.isValid` | `!part.isDisposed`. Ask after every `await` |
 | `EventTarget`, `clientEvent.dispatchEvent`, `node.emit` | `on('dust', draw)`, `emit('dust', 5)` of section 3 |
 | `director.loadScene('fight', done)` | `void goTo('fight')`. What `done` did, the `setup` of that screen does |
@@ -538,21 +538,21 @@ The scenes and prefabs are converted. This is for the code that works with their
 | `Label.string`, `fontSize`, `lineHeight`, `color`, `isBold` | `label(ui, { in: box, text: 'Go', size: 24, lineHeight: 30, color: 0x5a4632, bold: true })`, `one.text = 'Stop'`. Without `size` and `lineHeight` both are 40, as before |
 | `Overflow.CLAMP`, `SHRINK`, `RESIZE_HEIGHT`, `enableWrapText` | `overflow: 'clamp'` and `'shrink'` with `width` and `height`, `'grow'` with a `width` alone, which may be `'100%'`; `wrap: false` |
 | `LabelOutline`, `enableOutline`; `LabelShadow` | `stroke: 2, strokeColor: 0x204060`; `shadow: { color: 0, alpha: 0.5, x: 2, y: 2, blur: 2 }`, with `y` downwards |
-| A label with a bitmap font or a `.labelatlas` | `ui.digits({ in: box, font: 'score_num', text: 12 })`, `one.text = 13` |
+| A label with a bitmap font or a `.labelatlas` | `ui.digits({ in: box, font: 'score_num', text: 12 })`, `one.text = 13`. The `scale` that it has in a skin is that of the size of its letters: to make it grow, scale the box around it, or multiply that in |
 | A label with a font file, `label.font` | `fontFamily: 'title'`, with the name of the slot, once `loadFaces` has it |
-| `RichText`, `<on click="buy" param="3">` | `rich(ui, { in: box, text: '<color=#ff0000>Hot</color>', size: 24, width: 300 })`, with the marks of the original, and `onLink: link => {}`, which is told `'buy 3'` |
+| `RichText`, `<on click="buy" param="3">` | `rich(ui, { in: box, text: '<color=#ff0000>Hot</color>', size: 24, width: 300 })`, with the marks of the original, and `onLink: link => {}`, which is told `'buy 3'`. A picture in the text goes by the name of its slot: `design.md` has those that are called otherwise now |
 | `Button`, `clickEvents`, `Button.EventType.CLICK`, `interactable` | `button.onTap = () => this.onBuy()`, `button.enabled = false`. Which method a button calls stands above its skin |
 | `node.addComponent(Button)` in code, `Transition.SCALE`, `zoomScale` | `ui.button({ in: box, width: 120, height: 48, skin: face('btn_go') })`, or `face()` without a picture, and what lay in the node is made with `in: button`. Then `press(frame, button, { scale: 1.2 })`, or `{ colors: {} }` or `{ pictures: { down: 'btn_go_down' } }` for the other transitions. `face` and `press` come from `src/kit/touch.ts`. A button or a switch whose skin has neither begins that skin with `meetTouches(root)` |
-| `Layout`, `spacingX`, `paddingLeft`, `ResizeMode` | `ui.box({ in: box, layout: 'row', gap: 8, padding: [0, 12, 0, 12], align: 'center' })`: `'row'`, `'column'` or `'grid'`. It is as large as what it holds unless it has a size. What is put in stands in its place at once |
+| `Layout`, `spacingX`, `paddingLeft`, `ResizeMode` | `ui.box({ in: box, layout: 'row', gap: 8, padding: [0, 12, 0, 12], align: 'center' })`: `'row'`, `'column'` or `'grid'`. It is as large as what it holds unless it has a size. What is put in stands in its place at once. A layout here sees how something in it is scaled and turned, which that of Cocos does not. So the skins have a box around some, whose name ends in `Cell`: show and hide that, `part.parent!.visible = false`, and put such a box around what your code scales or turns |
 | `BlockInputEvents` | `solid: true` |
 | `ProgressBar.progress = 0.4`, `Slider.progress` | what the skin gives: `view.bar(0.4)` or `slider.value` |
 | `Toggle`, `ToggleContainer` | `toggle.isOn = true`, `toggle.onChange = isOn => {}`. Set in code it calls nothing, and `isChecked = true` of the original did |
 | `EditBox`, `text-changed`, `editing-did-ended` | `input.text = 'Mango'`, `input.onInput = value => {}`, `input.onBlur = value => {}` |
 | `ScrollView`, `content`, `scrollToTop(0.3)`, `getScrollOffset()`, `scrolling` | the skin has it: `scroll(ui, frame, { in: box, horizontal: false, … })` of `src/kit/scroll.ts`, whose rows go into its `.content`. `list.scrollTo({ y: 0 }, 0.3)`, and `list.scrollTo({ y: list.maxY }, 0.3)` for the end of it; `list.scrollY`, `list.onScroll`, `list.onEnd`. It begins at its top left and counts from there. While it goes by itself, a `scrollY` that is written does not last: `list.stop()` first |
-| `PageView`, `scrollToPage(1)`, `page-turning`, `PageViewIndicator` | `pages(ui, frame, { in: box, … })` beside it: `album.turnTo(1)`, `album.page`, `album.onTurn = page => {}`. Its pages lie in `album.content`, or in the one box that is there; `free: true` where each keeps its own width. The dots are pictures that the code lights |
+| `PageView`, `scrollToPage(1)`, `page-turning`, `PageViewIndicator` | `pages(ui, frame, { in: box, … })` beside it: `album.turnTo(1)`, `album.page`, `album.onTurn = page => {}`. Its pages lie in a box with `layout: 'row'` in `album.content`, or else they all lie on one place. Where each keeps its own width, a skin has `free: true`, and `padding: [0, right, 0, left]` for that box, which the original adds by itself: `left` is half of what the first page leaves free of the width of `album`, and `right` half of what the last one leaves. The dots are pictures that the code lights |
 | `Mask`, `segments`, `inverted` | for a rectangle `ui.box({ in: box, clip: true })`; else `mask(box, { round: 64 })`, `mask(box, { picture: 'star' })` or `mask(box, { inverted: true })` of `src/kit/mask.ts`, for a box that has a size. It gives back what takes the mask off, for `mask.enabled = false`. A circle that opens is a round mask whose box grows |
-| `mask.alphaThreshold = 0.1` in a script | `mask(box, { picture: 'star', threshold: 0.1 })`. The number that the editor saved had no effect, and the skins leave it out |
-| `Mask` of the type `GRAPHICS_STENCIL` | `const shape = box.addChild(new Shape())` of `@egret/2d`, drawn with its `graphics`, then `box.mask = shape` and `mask(box)`. A `Pen` makes no mask. For a hole in that shape have `painted` of `src/kit/effects.ts` make a picture `art` of it, and write `mask(box, { picture: art, inverted: true })` |
+| `mask.alphaThreshold = 0.2` in a script | `mask(box, { picture: 'star', threshold: 0.2 })`. The number that the editor saved had no effect, and the skins leave it out. Nor has a script that sets the number that is saved already, 0.1 unless somebody changed it: 0.5 counts then, so leave `threshold` out |
+| `Mask` of the type `GRAPHICS_STENCIL` | `const shape = box.addChild(new Shape())` of `@egret/2d`, drawn with its `graphics`, then `box.mask = shape`. A `Pen` makes no mask. Where something in it is touched write `mask(box)` as well: it keeps fingers to the box, but also cuts off there what is seen, so the box has to hold the whole shape, and one without a size shows nothing. For a hole in that shape have `painted` of `src/kit/effects.ts` make a picture `art` of it, as large as the box, and write `mask(box, { picture: art, inverted: true })`: the box has to hold the whole hole |
 
 ### Drawings, materials, particles, and what has no part of the kit
 
@@ -560,14 +560,14 @@ The scenes and prefabs are converted. This is for the code that works with their
 | --- | --- |
 | `Graphics`: `roundRect`, `fill`, `stroke`, `moveTo`, `bezierCurveTo`, `arc`, `clear` | `const pen = new Pen(ui, box)` of `src/kit/picture.ts`, then `pen.roundRect(0, 0, 200, 80, 12).fill(0xfff4dc).stroke(2, 0x5a4632)`. From the corner of the box with `y` downwards: `rect(-w / 2, -h / 2, w, h)` is `rect(0, 0, w, h)`. The colour stands with `fill` and `stroke`, and a new shape begins a new path. `pen.clear()` before it is drawn anew |
 | `Sprite.srcBlendFactor`, a glow that is added | `blend: 'add'`, also `'multiply'` and `'screen'` |
-| `ParticleSystem2D`, `resetSystem()`, `stopSystem()` | the skins have it: `particles(ui, frame, { … })` of `src/kit/particles.ts`, with the names, values and signs of the editor: `y` upwards, angles against the clock. A `.plist` that a script loads is `...fromPlist(words)`, with its picture beside it. Those with `positionType` 0 stay where they are when the box moves. Where a box moves in place of a camera, give that as `world` |
+| `ParticleSystem2D`, `resetSystem()`, `stopSystem()` | the skins have it: `particles(ui, frame, { … })` of `src/kit/particles.ts`, with the names, values and signs of the editor: `y` upwards, angles against the clock. What a `.plist` says is `...fromPlist(TEXTS.smoke!)` of the same file, with its picture beside it: such files are in `src/data/texts.ts`. Those with `positionType` 0 stay where they are when the box moves. Where a box moves in place of a camera, give that as `world` |
 | `ParticleSystem` of the 3D scene on a flat one | the skin leaves an empty box. `createParticleEmitter({ texture: art, maxParticles: 60, rate: 30, lifetime: [0.4, 0.8], speed: [40, 90] })`, `box.addChild(sparks.display)`, `sparks.update(seconds)` |
 | `MotionStreak` | `createTrail2D` |
 | A material of your own, `.effect`, `setProperty('time', t)` | A shader: the material of `createShaderMaterial2D` is drawn with the picture, the filter of `createShaderFilter2D` works on a group. The card `custom-shaders` of the engine's guide has thirteen that are ready. Bring the fragment function over line by line. No clip in its place |
 | Blur, a halo, grey for a whole group | `setEffect(box, { blur: 4 })`, `setEffect(box, { halo: { color: 0xff9a3c, blur: 18 } })`, `setEffect(box, { matrix: GRAY })` of `src/kit/effects.ts`; `setEffect(box)` ends it |
-| `Camera` that moves over a map, a second `Camera` | a box that moves the other way; a box of its own above or below |
+| `Camera` that moves over a map, a second `Camera` | a box that moves the other way. In the skin of a scene each canvas is a box as large as the stage, and they lie on each other by the `priority` of their cameras. What no camera saw at first is hidden: show it where the original turns its camera on |
 | `RenderTexture`, a small map, a scratch card | `const map = await game.browser.createWritableTexture(256, 256)`, shown as a picture, and `map.value.write({ x, y, width: 16, height: 16 }, pixels)` for what changed |
-| `Collider2D`, `BEGIN_CONTACT`, where only touching counts | compare circles or rectangles in `update`, in the order in which they were made. Two groups meet if each has the `layer` of the other in its `mask`: `GROUPS_2D` of `src/data/physics.ts` |
+| `Collider2D`, `BEGIN_CONTACT`, where only touching counts | compare circles or rectangles in `lateUpdate`, with an `order` above all others: the original does so after every `lateUpdate`. `BEGIN_CONTACT` comes once, as two begin to touch, so remember which do already. Two groups meet if each has the `layer` of the other in its `mask`: `GROUPS_2D` of `src/data/physics.ts`. In a project with Box2D two `Static` bodies never meet, nor do two that are `Animated`, and a collider hears nothing unless its own body has `enabledContactListener`: see the constants above the skin. Several that are met in one frame come in no fixed order there: where that matters choose one, and say so in the ledger |
 | `RigidBody2D` that falls, bounces and is pushed | `createPhysicsWorld({ gravity: GRAVITY })` and `world.addBody({ ...GROUPS_2D.enemy, … })`, both of `src/data/physics.ts`: circles, boxes, polygons without a dent, sensors, and distance and rope joints. 32 units of Cocos are one metre, for a speed that a script gives. Bodies do not turn by themselves there. Where a box has to topple, say so in the ledger |
 | `TiledMap` | `createTileMap` with `importTiledMap`, from the JSON form of Tiled |
 | `sp.Skeleton`, `dragonBones.ArmatureDisplay` | not brought over: `design.md` names the files. Spine needs an export of its version 4.3, or a figure of the bones of Wing |
@@ -615,18 +615,21 @@ if (pointer)
       else if (kind === 'move') this.onTouchMove(contact);
       else {
         free.delete(contact.session);
-        this.onTouchEnd(contact);
+        if (kind === 'end') this.onTouchEnd(contact);
+        else this.onTouchCancel(contact);
       }
     })
   );
 ```
+
+A finger that the system takes away was `TOUCH_CANCEL` in the original, and not `TOUCH_END`: leave the last line out where nothing listened for it. When what a finger came down on hides or goes away, the rest of that finger went to `input` in the original, and ends here. So do not listen with `onTouch` on a hint that goes at the first touch: hide it in the `begin` above, and the same finger goes on.
 
 ### Sound
 
 | Cocos Creator 3.8 | Egret 7 |
 | --- | --- |
 | `audioSource.playOneShot(clip, 0.8)` | `playSound('sfx_coin', 0.8 * volume)`, with the `volume` of that `AudioSource` |
-| `playOnAwake`, ticked in the editor | nothing plays by itself: `design.md` names each. The constructor of the class calls `playMusic` for one that loops, and `playSound` for one that does not. A new scene ends it: `stopMusic()` |
+| `playOnAwake`, ticked in the editor | nothing plays by itself: `design.md` names each. The constructor of the class plays one whose node is always shown. One whose node is hidden at first, or hides and comes back, is played by the method that shows it: in the original it sounds each time, and rests while it is hidden. `playMusic` for one that loops, and `playSound` for one that does not. `playMusic` has one piece at a time, and the next takes its place: where two went round together, keep one and say so in the ledger. A new scene ends it: `stopMusic()` |
 | `audioSource.clip = bgm`, `loop = true`, `play()` | `playMusic('bgm_home', 0.6)`. The same piece goes on when it is asked for again. A piece that began anew in the original: `stopMusic()` before it |
 | `pause()`, `stop()`, `volume` | `holdMusic(true)`, `stopMusic()`, `setMusicVolume(0.3)` |
 | Sounds that the code makes with an `AudioContext` | `addSound('coin', drawSound(0.16, to => blip(to, 880, 0.07)))` once, then `playSound('coin')`: `src/kit/tone.ts` has `drawSound`, and `src/app/sound.ts` the others. `blip` makes the calls of the original on `to`, a context whose time is 0. Where chance gives each its pitch, draw a few and play one of them. Music that is made note by note is one round of it, for `playMusic`. They follow the volume, and are silent while the player is away |
@@ -669,8 +672,8 @@ The skins and `src/kit` already do what Cocos Creator did. Know it all the same,
 - What `game.sprite` makes ends with the screen, not with the window that it lies in. In a window write `box.addChild(new Sprite())` and draw into its `graphics`: it ends with the window, and its motions with it.
 - A tween does nothing without `.start(tweens)`, and a class hears no `update` without `frame.add`.
 - A script that the editor had put on a node runs by itself in the original. Here somebody has to call `new`: look at the list of scripts above each skin.
-- Where that list has a button call a method that the script does not have, nothing came of it in the original. Leave such a button without `onTap`.
-- What moves by `centerX` in the skin is moved by `centerX`. Setting `x`, `y` or `width` puts a part out of its rule in that direction. `part.place({ left: 40 })` changes the rule.
+- Where that list has a button call a method that the script does not have, nothing came of it in the original, unless some code gives the script that method while the game runs. Leave such a button without `onTap`.
+- What moves by `centerX` in the skin is moved by `centerX`. Setting `x` or `y` puts a part out of its rule in that direction. One that gets another `width` alone keeps its middle and grows to both sides: for one that grows to the right give its left edge a place, as `x` with `pivot: [0, 0.5]`. `part.place({ centerX: undefined, left: 40 })` changes the rule.
 - Setting `value`, `isOn` or `selected` in code calls nothing back.
 - **Prepare only pictures the opening scene will show.** Keep `prepareEffects(game)` in the loading screen. Then `prepareFirstPictures` requests up to four distinct texture pages from images already loaded. A refusal stops preparation and leaves uploads to the draw. For your own shaders use `await prepareShaders2D(game, [material])`.
 - Effects are measured on the stage. For a scaled node pass its `scale`.

@@ -11,7 +11,7 @@
 //
 // Places are those of the original: they count from the `anchor` of the box that holds a part, or from its middle if it has
 // none. In a plain sprite they count from 0, so a window that comes in as a whole is a box in `ui.screen()`, and not that
-// itself. A part that is moved stands by its own `anchor`, or by its middle with `centerX` and `centerY`. Edges that hold it,
+// itself. A part that is moved stands by its `pivot` or its `anchor`, or by its middle with `centerX` and `centerY`. Edges that hold it,
 // as `left` and `bottom` do, place it when a clip begins and after another size of its box, but not on the way.
 import type { DisplayObject, SkinPart, SkinPlace } from '@egret/2d';
 import { isShown, safely } from './frame.ts';
@@ -141,6 +141,9 @@ function valueAt(keys: readonly Key[], frame: number, isColor: boolean): Key[1] 
 const asNumber = ([at, color, how]: Key): Key => [at, Number.parseInt((color as string).slice(1), 16), how];
 
 const isPart = (one: DisplayObject | undefined): one is SkinPart => one !== undefined && 'spot' in one,
+  /** Whether it keeps its point by itself when it gets another size, as a `picture` and a `label` with a `pivot` do. */
+  hasPivot = (part: SkinPart): part is SkinPart & { pivot: readonly [x: number, y: number] } =>
+    'pivot' in part && part.pivot !== undefined,
   points = new WeakMap<SkinPart, { x: number; y: number } | undefined>(),
   /** How far from the point of what holds it clips have put something, and where that was. */
   places = new WeakMap<
@@ -158,10 +161,13 @@ function pointOf(part: SkinPart): { x: number; y: number } {
   if (known !== undefined) return known;
   const { anchor } = part.spot,
     { width, height } = part.area,
-    point = { x: anchor && width ? anchor[0] / width : 0.5, y: anchor && height ? anchor[1] / height : 0.5 };
+    [x, y] = hasPivot(part)
+      ? part.pivot
+      : [anchor && width ? anchor[0] / width : 0.5, anchor && height ? anchor[1] / height : 0.5],
+    point = { x, y };
   if (!points.has(part)) part.onSize(() => settle(part));
-  // A picture that is still on its way has no size of which its `anchor` could be a share.
-  points.set(part, anchor && width + height === 0 ? undefined : point);
+  // What is still on its way has no size of which its `anchor` could be a share.
+  points.set(part, anchor && !hasPivot(part) && width + height === 0 ? undefined : point);
   return point;
 }
 /** Where the point of what holds something is, from the corner of that. */
@@ -181,7 +187,8 @@ const SIDES = [
 function settle(part: SkinPart): void {
   const { x, y } = pointOf(part),
     { spot, area } = part;
-  if (spot.anchor !== undefined) part.place({ anchor: [x * area.width, y * area.height] });
+  if (hasPivot(part)) part.pivot = [x, y];
+  else if (spot.anchor !== undefined) part.place({ anchor: [x * area.width, y * area.height] });
   for (let i = 0; i < part.numChildren; i++) {
     const child = part.getChildAt(i),
       before = rules.get(child);
@@ -240,7 +247,7 @@ function take(part: SkinPart, name: string, track: ClipData['tracks'][string], f
   if (spot.anchor === undefined) {
     if ((spot.x ?? spot.y) !== undefined)
       throw new Error(
-        `A clip moves ${name ? `\`${name}\`` : 'what plays it'}, which stands by its corner. Give it the \`anchor\` that its node has in Cocos and the place of that point, or hold it by its middle with \`centerX\` and \`centerY\`.`
+        `A clip moves ${name ? `\`${name}\`` : 'what plays it'}, which stands by its corner. Give it the point that its node has in Cocos, as a \`pivot\` or an \`anchor\`, and the place of that, or hold it by its middle with \`centerX\` and \`centerY\`.`
       );
     // What was put nowhere stands at the top left.
     for (const { near, far, middle } of SIDES)

@@ -337,7 +337,10 @@ test('a game of Cocos Creator comes over with its scenes, prefabs, pictures and 
   assert.match(data, /FIRST_PICTURES: readonly string\[\] = \[\s*'btn_quests'\s*\]/);
   assert.match(read('src/data/addresses.ts'), /= \{\}|QuestPanel/);
   // The frame goes on in the order of Cocos, and nothing of the kit for Egret 5 that this has no use for came along.
-  assert.match(read('src/main.ts'), /^ {4}wing\.scenes\.step\(seconds, game\);\n {4}frame\.step\(secondsPassed\(\)/m);
+  assert.match(
+    read('src/main.ts'),
+    /^ {4}wing\.scenes\.step\(seconds, game\);\n {4}frame\.step\(secondsPassed\(seconds, game\.timeScale\)\);$/m
+  );
   assert.deepEqual(fs.readdirSync(path.join(out, 'src/kit')).sort(), [
     ...['clip.ts', 'effects.ts', 'faces.ts', 'files.ts', 'frame.ts', 'frames.ts', 'label.ts', 'picture.ts'],
     ...['shading.ts', 'timer.ts', 'tone.ts', 'touch.ts', 'tween.ts']
@@ -354,6 +357,10 @@ test('a game of Cocos Creator comes over with its scenes, prefabs, pictures and 
   const plan = read('design.md');
   assert.match(plan, /^# quest-game: from Cocos Creator 3\.8\.8 to Egret 7$/m);
   assert.match(plan, /`src\/scripts\/QuestRow\.ts`/);
+  assert.match(
+    plan,
+    /The first scene is `home`, of `assets\/scenes\/home\.scene`: `NEXT` in `src\/scenes\/loading\.ts` has to name it\./
+  );
 });
 
 test(
@@ -413,7 +420,11 @@ test(
         nested(idOf(`assets/resources/${name}.prefab`), `${name}${n}`)
       ),
       // One that a script plays is told where the script is.
-      node('tap', { parts: [sounding('tap', { _playOnAwake: false })] })
+      node('tap', { parts: [sounding('tap', { _playOnAwake: false })] }),
+      // One that is turned off never plays by itself.
+      node('mute', { parts: [sounding('tap', { _enabled: false })] }),
+      // What a prefab has of another one is told with that which has a script to play it.
+      nested(idOf('assets/resources/nest.prefab'), 'nest0')
     ];
     canvas._components.push(scripted(PANEL, {}));
     canvas._components.at(-1).node = canvas;
@@ -421,12 +432,19 @@ test(
       cat = node('cat', { parts: [box(40, 40), sounding('meow')] });
     bird._components.push(scripted(ROW, {}));
     bird._components.at(-1).node = bird;
+    const nest = node('nest', {
+      parts: [box(40, 40)],
+      children: [nested(idOf('assets/resources/cat.prefab'), 'kitten')]
+    });
+    nest._components.push(scripted(ROW, {}));
+    nest._components.at(-1).node = nest;
     const { read, json } = await begin(
       { notes: 'en' },
       {
         ...fileOf('assets/scenes/garden.scene', 'scene', sceneText([canvas])),
         ...fileOf('assets/resources/bird.prefab', 'prefab', prefabText(bird)),
         ...fileOf('assets/resources/cat.prefab', 'prefab', prefabText(cat)),
+        ...fileOf('assets/resources/nest.prefab', 'prefab', prefabText(nest)),
         ...Object.assign(
           {},
           ...['bgm', 'crackle', 'tap', 'chirp', 'meow'].map(name =>
@@ -436,12 +454,16 @@ test(
       }
     );
     assert.deepEqual(
-      read('design.md').split('## Sounds that begin by themselves\n\n')[1].split('\n\n')[0].split('\n'),
+      read('design.md')
+        .split('## Sounds that begin by themselves, each time their node is shown, and stop when it hides\n\n')[1]
+        .split('\n\n')[0]
+        .split('\n'),
       [
         '- `chirp` with `src/skins/bird.ts` `bird`: once. Played by `QuestRow`.',
         '- `meow` with `src/skins/cat.ts` `cat`: once.',
+        '- `meow` with `src/skins/nest.ts` `nest/cat`: once. Played by `QuestRow`.',
         '- `bgm` with `src/skins/scenes/garden.ts` `Canvas`: again and again, at a volume of 0.5. Played by `QuestPanel`.',
-        '- `crackle` with `src/skins/scenes/garden.ts` `Canvas/fire/spark`: once, only when its node is first shown. Played by `QuestPanel`.',
+        '- `crackle` with `src/skins/scenes/garden.ts` `Canvas/fire/spark`: once, its node is hidden at first. Played by `QuestPanel`.',
         '- `meow` with `src/skins/scenes/garden.ts` `Canvas/cat`: once. Played by `QuestPanel`.'
       ]
     );
@@ -457,8 +479,16 @@ test(
         ['assets/scripts/QuestPanel.ts', 'bgm begins by itself, again and again · assets/scenes/garden.scene Canvas'],
         ['assets/scripts/QuestPanel.ts', 'crackle begins by itself · assets/scenes/garden.scene Canvas/fire/spark'],
         ['assets/scripts/QuestPanel.ts', 'meow begins by itself · assets/scenes/garden.scene Canvas/cat'],
-        ['assets/scripts/QuestRow.ts', 'chirp begins by itself · assets/resources/bird.prefab bird']
+        ['assets/scripts/QuestRow.ts', 'chirp begins by itself · assets/resources/bird.prefab bird'],
+        ['assets/scripts/QuestRow.ts', 'meow begins by itself · assets/resources/nest.prefab nest/cat']
       ]
+    );
+    // A screen waits for the sounds of its group, and not for a piece of music.
+    assert.deepEqual(
+      [...read('src/data/pictures.ts').matchAll(/^ {2}(\w+): \{[\s\S]*?^ {4}sounds: \[([^\]]*)\]/gm)]
+        .map(([, name, sounds]) => [name, (sounds.match(/\w+/g) ?? []).sort().join(' ')])
+        .filter(([name]) => name === 'first'),
+      [['first', 'chirp crackle meow tap']]
     );
     const quiet = await quest();
     assert.doesNotMatch(quiet.read('design.md'), /begin by themselves/);
@@ -479,6 +509,12 @@ test('a game whose first scene cannot be read is begun with another one, and tha
   );
   assert.match(read('src/data/pictures.ts'), /^ {2}first: \{\s+pictures: \[\s+'ic_done'\s+\]/m);
   assert.equal(report.problems.filter(one => one.startsWith('assets/scenes/home.scene: ')).length, 1);
+  assert.equal(
+    report.problems.filter(one =>
+      /`assets\/scenes\/home\.scene`, cannot be read\. `assets\/scenes\/later\.scene` stands in for it/.test(one)
+    ).length,
+    1
+  );
 });
 
 // Break caught: what stands in no script and no scene was lost: who meets whom, how hard things are pulled down, which
@@ -512,10 +548,11 @@ export class Falls extends Component {
           gravity: { x: 0, y: -20 },
           collisionGroups: [
             { index: 1, name: 'HERO' },
-            { index: 2, name: 'COIN' }
+            { index: 2, name: 'COIN' },
+            { index: 31, name: 'LAST' }
           ],
           // The hero would meet what has no group of its own, which wants none of it.
-          collisionMatrix: { 0: 0b001, 1: 0b101, 2: 0b110 }
+          collisionMatrix: { 0: 0b001, 1: 0b101, 2: 0b110 | (1 << 31), 31: 0b100 }
         },
         script: { sortingPlugin: ['zero', 'alpha'].map(name => idOf(`assets/libs/${name}.js`)) }
       }),
@@ -533,8 +570,11 @@ export class Falls extends Component {
   assert.deepEqual(GROUPS_2D, {
     DEFAULT: { layer: 1, mask: 1 },
     HERO: { layer: 2, mask: 4 },
-    COIN: { layer: 4, mask: 6 }
+    // The engine takes bits from 0 to 0xffffffff.
+    COIN: { layer: 4, mask: 0x80000006 },
+    LAST: { layer: 0x80000000, mask: 4 }
   });
+  assert.match(read('design.md'), /`src\/data\/physics\.ts`/);
   assert.deepEqual((await load(out, 'pictures.ts')).HARD, ['ic_ready']);
   assert.match(read('src/app/ui.ts'), /^ {2}keepHard\(HARD\);$/m);
   assert.match(
@@ -574,10 +614,14 @@ test('a frame that took long goes on by all of its time, and by a single frame a
         )
       });
       const { secondsPassed } = await import(pathToFileURL(path.join(place, 'src/app/frame.ts')).href);
-      return [16, 250, 700, 1000, 1300, 16].map(took => {
-        now += took;
-        return secondsPassed();
-      });
+      const step = (took, { still = 0, scale = 1 } = {}) => {
+        now += still + took;
+        return secondsPassed(Math.min(0.1, took / 1000) * scale, scale);
+      };
+      // What the game stood still for is not made up for: the original counts on while it is paused.
+      assert.deepEqual([step(16, { still: 500 }), step(16)], [0.016, 0.016]);
+      assert.deepEqual([step(16, { scale: 0.5 }), step(250, { scale: 0.5 })], [0.008, 0.125]);
+      return [16, 250, 700, 1000, 1300, 16].map(took => step(took));
     };
   // The engine tells a game of a tenth of a second at most, however long it stood still.
   assert.deepEqual(await paceOf(undefined), [0.016, 0.25, 0.7, 1, 1 / 60, 0.016]);
@@ -778,3 +822,47 @@ test(
     assert.equal(status, 0, stdout);
   }
 );
+
+test('the stage has the colour of a camera that is on', compiles, async () => {
+  const camera = (name, [r, g, b], more, props) =>
+      node(name, {
+        ...more,
+        parts: [part('cc.Camera', { _clearFlags: 7, _color: { __type__: 'cc.Color', r, g, b, a: 255 }, ...props })]
+      }),
+    home = more => ({
+      ...fileOf(
+        'assets/scenes/home.scene',
+        'scene',
+        sceneText([
+          ...more,
+          camera('on', [0, 0, 255]),
+          node('Canvas', { parts: [box(720, 1280), part('cc.Canvas', {}), sprite('ic_done')] })
+        ])
+      )
+    });
+  for (const off of [
+    camera('off', [255, 0, 0], {}, { _enabled: false }),
+    camera('off', [255, 0, 0], { _active: false })
+  ]) {
+    const { read } = await begin({}, home([off]));
+    assert.match(read('src/stage.ts'), /background: 0x0000ff|background: 255\b/);
+  }
+});
+
+test('a scene that is called `first` has a group of its own, and what loads it is told', compiles, async () => {
+  const canvas = node('Canvas', { parts: [box(720, 1280), part('cc.Canvas', {}), sprite('ic_done')] }),
+    { report, read } = await begin(
+      { notes: 'en' },
+      {
+        ...fileOf('assets/scenes/first.scene', 'scene', sceneText([canvas])),
+        'settings/v2/packages/builder.json': { common: { startScene: idOf('assets/scenes/home.scene') } }
+      }
+    );
+  assert.match(read('src/data/pictures.ts'), /^ {2}'scenes-first': \{\s+pictures: \[\s*'ic_done'\s*\]/m);
+  assert.equal(
+    report.problems.filter(one =>
+      /^`first` is the group of what the game opens with, .*`goTo\('first'\)` does not do that by itself\.$/.test(one)
+    ).length,
+    1
+  );
+});

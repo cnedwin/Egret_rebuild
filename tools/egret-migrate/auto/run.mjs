@@ -982,6 +982,10 @@ function layOutScout(place, { source, study, steps, origin }) {
     fs.cpSync(path.join(study, 'pictures'), path.join(place, 'screens'), { recursive: true });
   fs.cpSync(steps, path.join(place, 'steps'), { recursive: true });
   fs.copyFileSync(path.join(path.dirname(COMMAND), 'skill', `${origin.guide}.md`), path.join(place, 'how.md'));
+  // The files of some originals have their interfaces in a way that is not for reading.
+  const skins = path.join(study, 'skins.json');
+  if (origin.outline && isFile(skins))
+    fs.writeFileSync(path.join(place, 'interfaces.txt'), origin.outline(readJson(skins)));
 }
 
 /** What the command prints at its end. */

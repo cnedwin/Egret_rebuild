@@ -313,7 +313,12 @@ export const scoutText = ({
 }) => `A tool played a game of ${origin.name[0]} by itself to find out what is in it, and did not get everywhere. Write steps that reach the rest. The same steps later play the new version of the game, so that both can be compared.
 
 ${list([
-  '`original/` is the source of the game: its code, its interfaces and its tables.',
+  ...(origin.outline
+    ? [
+        '`original/` is the source of the game: its code and its tables.',
+        '`interfaces.txt` has the nodes of every scene and prefab that say something, hear a finger or have a script. Steps find them by these names.'
+      ]
+    : ['`original/` is the source of the game: its code, its interfaces and its tables.']),
   '`screens/` holds what the game showed so far, with a text beside each picture that names everything on it.',
   '`steps/` holds the steps that the tool found. Yours go there too, in new files `steps/x-<name>.mjs`. Leave the others alone.',
   '`how.md` says in its second section what steps can do, and what they are for.'

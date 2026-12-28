@@ -777,8 +777,8 @@ export function readSources({
       asked = `${name}${method ? `.${method}` : ''}`;
     if (!isGames(made))
       problems.push([
-        `${what}: ${asked} is not in ${file}, so nothing comes of it in the original.`,
-        `${what}：${file} 里没有 ${asked}，所以在原作里不起作用。`
+        `${what}: ${asked} is not in ${file}, so nothing comes of it in the original unless something adds that while the game runs.`,
+        `${what}：${file} 里没有 ${asked}，所以在原作里不起作用，除非游戏运行时另外加上。`
       ]);
     else if (values) {
       // What the class says as well, and what belongs to the engine class that it is built upon, tells nothing new.

@@ -256,13 +256,31 @@ test('an agent that looks for ways gets the scripts and the data of a game, and 
       'assets/scripts/Shop.ts': 'export const price = 5;\n',
       'assets/data/levels.json': { levels: [{ moves: 20 }] },
       'assets/data/servers.json': { servers: [{ name: 'east', url: 'https://game.example.com:9000' }] },
-      'assets/data/net.txt': 'host = https://game.example.com\n'
+      'assets/data/net.txt': 'host = https://game.example.com\n',
+      'assets/data/net.xml': '<net><server url="https://game.example.com:9000"/></net>\n'
     };
-  let given;
+  let given, nodes, asked;
   put(Object.fromEntries(Object.entries(files).map(([name, content]) => [`shop/${name}`, content])));
+  // It has no scene and no prefab, but is told what their nodes are called.
+  const button = { name: 'btnBuy', active: false, parts: [], children: [] };
+  put({
+    'world.json': {
+      ...WORLD,
+      skins: [
+        {
+          file: 'assets/Shop.prefab',
+          kind: 'prefab',
+          root: { ...button, name: 'Shop', active: true, children: [button] }
+        }
+      ]
+    }
+  });
   agent.run = task => {
-    if (path.basename(task.folder) === 'scout')
+    if (path.basename(task.folder) === 'scout') {
       given ??= fs.readdirSync(path.join(task.folder, 'original/assets'), { recursive: true });
+      nodes ??= fs.readFileSync(path.join(task.folder, 'interfaces.txt'), 'utf8');
+      asked ??= task.prompt;
+    }
     return work(task);
   };
   assert.equal((await run({ source: at('shop'), until: 'plan' })).status, 'planned');
@@ -272,6 +290,11 @@ test('an agent that looks for ways gets the scripts and the data of a game, and 
       .map(one => path.basename(one))
       .sort(),
     ['Shop.ts', 'levels.json']
+  );
+  assert.equal(nodes, 'assets/Shop.prefab\n  Shop\n    btnBuy · hidden at first\n');
+  assert.match(
+    asked,
+    /^- `original\/` is the source of the game: its code and its tables\.\n- `interfaces\.txt` has the nodes/m
   );
 });
 
@@ -657,4 +680,22 @@ test('what goes wrong on the way is made good, and what is wanted later is done 
   assert.equal(said.status, 'finished');
   const red = JSON.parse(fs.readFileSync(at('game-migration/run.json'), 'utf8')).jobs.at(-1);
   assert.deepEqual([red.asked, red.status], ['And the sail red.', 'done']);
+});
+
+test('one script among ten that a build does not have is told, and stops nothing', async t => {
+  const { at, put, run, events } = await begin(t),
+    notes = [{ path: 'assets/scripts/Shop.ts', message: 'The build does not have this script.' }],
+    more = Array.from({ length: 6 }, (_, n) => file(`more/M${n}`, { steps: ['01'] })),
+    files = [...WORLD.plan.files, ...more];
+  put(
+    Object.fromEntries(
+      Object.entries({ ...made('3.8.8'), ...build('dist', {}) }).map(([name, content]) => [`shop/${name}`, content])
+    )
+  );
+  const given = { source: at('shop'), until: 'plan', scout: false };
+  put({ 'world.json': { ...WORLD, plan: { files: files.slice(1) }, notes, build: 'dist' } });
+  await assert.rejects(run(given), { code: 'AUTO_ORIGINAL' });
+  put({ 'world.json': { ...WORLD, plan: { files }, notes, build: 'dist' } });
+  assert.equal((await run(given)).status, 'planned');
+  assert.equal(events.filter(one => one === 'other-sources').length, 1);
 });

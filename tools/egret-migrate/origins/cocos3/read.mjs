@@ -38,6 +38,37 @@ function* partsIn(node) {
   for (const child of node.children) yield* partsIn(child);
 }
 
+/**
+ * What steps can find by its name, for somebody who has not the scenes and prefabs themselves: the nodes that say something,
+ * hear a finger, are hidden at first or have a script, with what lies around them. A prefab in another one is told once.
+ */
+export function outlineOf(trees) {
+  const wordsOf = text => JSON.stringify(text.length > 60 ? `${text.slice(0, 60)}…` : text),
+    toldOf = ({ active, parts }) => [
+      ...(active ? [] : ['hidden at first']),
+      ...parts.filter(one => one.script).map(one => one.script.class),
+      ...parts.filter(one => one.props.string).map(one => wordsOf(one.props.string)),
+      ...parts.flatMap(({ props }) =>
+        Object.entries(CALLS).flatMap(([name, how]) =>
+          (props[name] ?? []).filter(Boolean).map(({ part, method }) => `${how} calls ${part}.${method}`)
+        )
+      )
+    ],
+    rowsOf = (node, deep, from) => {
+      const isOther = node.prefab !== undefined && node.prefab !== from,
+        told = [...toldOf(node), ...(isOther ? [`the prefab ${node.prefab}`] : [])],
+        rows = isOther ? [] : node.children.flatMap(child => rowsOf(child, deep + 1, from));
+      return told.length || rows.length ? [`${'  '.repeat(deep)}${[node.name, ...told].join(' · ')}`, ...rows] : [];
+    };
+  return trees
+    .map(({ file, kind, root }) => {
+      // A scene is no node that anybody finds.
+      const rows = (kind === 'scene' ? root.children : [root]).flatMap(node => rowsOf(node, 1));
+      return `${[file, ...rows].join('\n')}\n`;
+    })
+    .join('\n');
+}
+
 /** What was filled in, with the names of assets for their ids. Nothing is left of what points to a node or a part. */
 function plain(value, assets) {
   if (value === null || typeof value !== 'object') return value ?? undefined;
@@ -61,27 +92,28 @@ export function soundsIn(trees, assets) {
   const leaders = leadersOf(trees),
     all = trees.flatMap(({ file, root }) => {
       const found = [];
-      (function look(node, around, isHidden) {
+      (function look(node, around, isHidden, from) {
         const script = node.parts.find(one => one.script)?.script ?? around,
-          hides = isHidden || node.active === false;
-        for (const { type, props } of node.parts) {
+          hides = isHidden || node.active === false,
+          brought = node.prefab ? [...from, node.prefab] : from;
+        for (const { type, props, enabled } of node.parts) {
           const { clip, loop = false, playOnAwake = true, volume = 1 } = props,
-            sound = type === 'cc.AudioSource' && playOnAwake && clip && assets.at(clip.asset);
+            sound = type === 'cc.AudioSource' && enabled !== false && playOnAwake && clip && assets.at(clip.asset);
           if (sound)
             found.push({
-              ...{ file, node, clip: sound.id, name: sound.name, loops: loop, volume, isHidden: hides },
+              ...{ file, node, clip: sound.id, name: sound.name, loops: loop, volume, isHidden: hides, brought },
               script: script ?? leaders.get(file)[0]
             });
         }
-        for (const child of node.children) look(child, script, hides);
-      })(root, undefined, false);
+        for (const child of node.children) look(child, script, hides, brought);
+      })(root, undefined, false, []);
       return found;
     }),
-    has = new Set(all.filter(one => one.script && !one.node.prefab).map(one => `${one.file} ${one.clip}`)),
+    has = new Set(all.filter(one => one.script).map(one => `${one.file} ${one.clip}`)),
     told = new Set();
-  return all.filter(({ file, node, clip, script }) => {
+  return all.filter(({ file, node, clip, script, brought }) => {
     const key = `${file} ${clip} ${script?.file} ${script?.class}`;
-    if (node.prefab && (has.has(`${node.prefab} ${clip}`) || told.has(key))) return false;
+    if (node.prefab && (brought.some(one => has.has(`${one} ${clip}`)) || told.has(key))) return false;
     told.add(key);
     return true;
   });

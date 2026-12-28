@@ -107,6 +107,8 @@ export function readClip(file, assets) {
     { sample: rate, speed, _tracks: moves = [], _events: events = [], ...clip } = list[0],
     name = path.basename(file, '.anim'),
     tracks = {},
+    /** The nodes that it makes come and go by their colours, and not by a `UIOpacity`. */
+    shaded = new Set(),
     problems = [];
   const tell = (en, zh) => problems.push([`${name}.anim: ${en}.`, `${name}.anim：${zh}。`]),
     /** What is told of a node, before its name or after it. The one that plays the clip has no path. */
@@ -149,14 +151,17 @@ export function readClip(file, assets) {
       keys = keysOf({ ...curve, _values: values }, rate, UNITS[property]),
       part = (tracks[node] ??= {});
     // A colour that is never seen through leaves the opacity of its node as it is.
-    if (/\.color\.a$/.test(what) && keys.every(([, worth]) => worth === 1)) return;
+    if (what.endsWith('.color.a') && keys.every(([, worth]) => worth === 1)) return;
     if (part[property])
       of(
         node,
         `has two tracks for its \`${property}\`, and the second is left out`,
         `的 \`${property}\` 有两条轨道，第二条没有带来`
       );
-    else part[property] = keys;
+    else {
+      part[property] = keys;
+      if (what.endsWith('.color.a')) shaded.add(node);
+    }
     // 1 is to stand still.
     if (isReal && ((times[0] > 0 && before !== 1) || (times.at(-1) < clip._duration && behind !== 1)))
       of(
@@ -214,6 +219,7 @@ export function readClip(file, assets) {
     ...(clip.enableTrsBlending && { blend: true }),
     tracks,
     ...(marks.length > 0 && { marks }),
+    ...(shaded.size > 0 && { shaded }),
     problems
   };
 }

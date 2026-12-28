@@ -158,7 +158,7 @@ await wingPlay({
   update(seconds, game, wing) {
     if (!engineIsReady) return;
     wing.scenes.step(seconds, game);
-    frame.step(secondsPassed() * game.timeScale);
+    frame.step(secondsPassed(seconds, game.timeScale));
     wing.state({ scene: wing.scenes.current, dust: SaveData.d.dust, outcome: 'playing' });
   }
 });
@@ -461,22 +461,22 @@ Cocos Creator 的位置从父节点的中心算起，`y` 向上，角度逆时�
 | Cocos Creator 3.8 | 白鹭 7 |
 | --- | --- |
 | `node.setPosition(40, 60)`、`node.position` | `part.place({ centerX: 40, centerY: -60 })`、`part.centerX`、`part.centerY`：离外面那个盒子的中心多远。两个都要写。可以读、可以写、可以做缓动 |
-| 自己或父节点的锚点不在中心 | `anchor: [0, 20]` 是部件上的一个点，从它自己的左上角量起，单位和舞台一样；`x`、`y` 是这个点离盒子左上角多远。需要这样写的地方，皮肤里已经这样写了，照着接下去 |
+| 自己或父节点的锚点不在中心 | `x`、`y` 是部件上的一点离盒子左上角多远。那一点，盒子写成 `anchor: [0, 20]`，从它自己的左上角量起，单位和舞台一样；图和文字写成 `pivot: [0, 0.5]`，占宽和高的几分之几。需要这样写的地方，皮肤里已经这样写了，照着接下去。放在名字以 `Spot` 结尾的盒子里的，从再外面那个盒子的锚点算起，多半就是它的中心：(40, 60) 写成 `x: 40, y: -60` |
 | `getWorldPosition()`、`convertToWorldSpaceAR(p)`、`convertToNodeSpaceAR(p)` | `part.localToGlobal(x, y)`、`box.globalToLocal(x, y)`，都从左上角算。要像以前那样从中心算，就是 `x - box.area.width / 2` 和 `box.area.height / 2 - y` |
-| `setScale(1.2, 1.2, 1)`、`node.scale` | `part.scaleX`、`part.scaleY`，或 `part.place({ scale: 1.2 })`。排在 `layout` 里的、用 `left` 和 `top` 摆的东西，会从左上角长大，还把旁边的推开：先套一个同样大小的盒子，放大里面那个 |
+| `setScale(1.2, 1.2, 1)`、`node.scale` | `part.scaleX`、`part.scaleY`，或 `part.place({ scale: 1.2 })`。用 `centerX`、`centerY` 摆的绕中心长大，和以前一样。排在 `layout` 里的，和用 `left`、`top` 摆的，从左上角长大，排着的还会把旁边的推开：给它套一个写明同样大小的盒子，里面那个写 `centerX: 0, centerY: 0`，再放大里面那个。转动也一样 |
 | `angle = 30`、`eulerAngles`、`setRotationFromEuler(0, 0, 30)` | `part.rotation = -30` |
-| `UIOpacity.opacity = 128` | `part.alpha = 128 / 255` |
+| `UIOpacity.opacity = 128` | `part.alpha = 128 / 255`。图或字的颜色自己也半透明时，皮肤里是两层：`cover` 是代表节点的盒子，不透明度写在它上面；里面的 `coverSprite` 带着颜色的 `alpha`。脚本拿的就是那个文字时，两层叫 `wordsBox` 和 `words` |
 | `UITransform.setContentSize(200, 80)`、`contentSize`、`width` | `part.place({ width: 200, height: 80 })`、`part.area.width`：和原作一样，是缩放之前的大小 |
-| `UITransform.setAnchorPoint(0, 0.5)` | 图和文字写 `one.pivot = [0, 0.5]`：站在部件位置上的那一点，从它自己的左上角量起，写成占宽和高的几分之几，所以第二个数是 1 减去原来的。盒子要一起写全：`part.place({ centerX: undefined, centerY: undefined, x: 40, y: 60, anchor: [0, 20] })` |
-| `UISkew` 填 (10, 5) | `part.place({ skew: [10, -5] })`；没勾 `rotational` 时再加上 `scale: [1 / Math.cos(y), 1 / Math.cos(x)]`，两个角度换成弧度 |
-| `Widget`、`isAlignLeft`、`left`、`horizontalCenter`、`updateAlignment()` | `part.place({ left: 16 })`、`centerX: 0`、`left: '10%'`。写了就一直算数，不用再调用什么 |
+| `UITransform.setAnchorPoint(0, 0.5)` | 图和文字要连位置一起写，原来在 (40, 60) 的：`one.set({ pivot: [0, 0.5], centerX: undefined, centerY: undefined, x: box.area.width / 2 + 40, y: box.area.height / 2 - 60 })`。`pivot` 是站在 `x`、`y` 上的那一点，从它自己的左上角量起，写成占宽和高的几分之几，所以第二个数是 1 减去原来的；还用 `centerX`、`centerY` 摆着时它不起作用。盒子用 `part.place`，把 `pivot` 换成 `anchor: [0, 20]`，那一点用舞台的单位 |
+| `UISkew` 填 (10, 5) | `part.place({ skew: [10, -5] })`；没勾 `rotational` 时再加上 `scale: [1 / Math.cos(y), 1 / Math.cos(x)]`，两个角度换成弧度。节点自己有缩放的，乘进去 |
+| `Widget`、`isAlignLeft`、`left`、`horizontalCenter`、`updateAlignment()` | `part.place({ centerX: undefined, left: 16 })`、`centerX: 0`、`left: '10%'`。写了就一直算数，不用再调用什么。两样都有时算数的是 `centerX`，所以改成贴边要先放开它；上下方向是 `centerY` |
 
 ### 节点、脚本、场景、预制体
 
 | Cocos Creator 3.8 | 白鹭 7 |
 | --- | --- |
 | `@ccclass class Shop extends Component` | 一个自己造出界面的类，写法见第 3 节。只放规则或数据的，写成模块 |
-| `@property(Label) lbGold`、`getChildByName('gold')`、`find('Canvas/ui/gold')` | 皮肤交回来的同名部件：`this.view.lbGold`。它没有交出来的，在函数最后的返回值里加上名字 |
+| `@property(Label) lbGold`、`getChildByName('gold')`、`find('Canvas/ui/gold')` | 皮肤交回来的同名部件：`this.view.lbGold`。它没有交出来的，在函数最后的返回值里加上名字。脚本里叫 `root` 的，那里叫 `root2` |
 | `@property(SpriteFrame) sfAd`、`@property(Prefab)`、数字 | `SHOP.sfAd`：皮肤函数上面的常量，写着编辑器里填的值。以它为准，不看旧脚本里写的初始值 |
 | `node.addComponent(Sprite)` 之类，用代码造节点 | `picture(ui, { in: box, … })`、`label(ui, { in: box, … })`、`ui.box({ in: box, width: 200, height: 80, centerX: 0, centerY: 0 })`。要写大小：Cocos 里新建的节点是 100×100 |
 | `onLoad` | 构造函数。节点一开始是藏着的，要等第一次显示才运行：那时再造它，或者那时再做原来 `onLoad` 里的事 |
@@ -488,9 +488,9 @@ Cocos Creator 的位置从父节点的中心算起，`y` 向上，角度逆时�
 | `instantiate(this.pbItem)`、`parent.addChild(node)` | `new ShopItem(box)` |
 | `NodePool`、自己写的对象池 | 大多用不着：新造一个，旧的 `frame.discard(root)`。一秒要造几十个的，把藏起来的留在一个数组里；再拿出来时，值还是放回去时的样子，和以前一样 |
 | `node.active = false`、`true` | `part.visible = false`。它的 `update`、定时器、剪辑和缓动都停住，和以前一样。盒子有 `layout` 时它仍占位置，除非同时写了 `collapse: true` |
-| `node.destroy()`、`destroyAllChildren()` | `frame.discard(part)`，这一帧走完才真的拆掉，和以前一样；`box.clear()`。工具包里显示图片或文字的部件，画出来的东西也装在它自己里面，`clear` 会一起拿掉：会来来去去的东西，先在里面放一个 `ui.box` 装着 |
+| `node.destroy()`、`destroyAllChildren()` | `frame.discard(part)`，这一帧走完才真的拆掉，和以前一样；`box.clear()`。工具包里显示图片或文字的部件，画出来的东西也装在它自己里面，`clear` 会一起拿掉，之后再换它的图、文字或颜色就报错。会来来去去的东西，先在里面放一个 `ui.box` 装着，只清空那一个 |
 | `removeFromParent()`、`setParent(other)` | `box.removeChild(part)`，以后还能放回去；`other.addChild(part)` |
-| `setSiblingIndex(0)`、`getSiblingIndex()`、`children` | `box.setChildIndex(part, 0)`、`box.getChildIndex(part)`。显示图片或文字的部件里，0 号是它自己画的东西，最下面要写 1。最上面是 `box.numChildren - 1`，再大就会报错。游戏要数的东西，自己留一个数组 |
+| `setSiblingIndex(0)`、`getSiblingIndex()`、`children` | `box.setChildIndex(part, 0)`、`box.getChildIndex(part)`。显示图片或文字的部件里，最前面是它自己画的东西，个数不固定：`rich` 有好几个，图没读到时一个也没有。要排次序的东西先放进一个 `ui.box`，编号就和以前一样。最上面是 `box.numChildren - 1`，原作的 `setSiblingIndex(-1)` 和太大的数也写成它，不然会报错。游戏要数的东西，自己留一个数组 |
 | `isValid(node)`、`node.isValid` | `!part.isDisposed`。每个 `await` 之后都要看 |
 | `EventTarget`、`clientEvent.dispatchEvent`、`node.emit` | 第 3 节的 `on('dust', draw)`、`emit('dust', 5)` |
 | `director.loadScene('fight', done)` | `void goTo('fight')`。`done` 里做的事，写进那个画面的 `setup` |
@@ -538,21 +538,21 @@ Cocos Creator 的位置从父节点的中心算起，`y` 向上，角度逆时�
 | `Label.string`、`fontSize`、`lineHeight`、`color`、`isBold` | `label(ui, { in: box, text: 'Go', size: 24, lineHeight: 30, color: 0x5a4632, bold: true })`、`one.text = 'Stop'`。不写 `size` 和 `lineHeight` 时都是 40，和以前一样 |
 | `Overflow.CLAMP`、`SHRINK`、`RESIZE_HEIGHT`、`enableWrapText` | `overflow: 'clamp'` 和 `'shrink'` 要同时写 `width` 和 `height`，`'grow'` 只写 `width`，也可以是 `'100%'`；`wrap: false` |
 | `LabelOutline`、`enableOutline`；`LabelShadow` | `stroke: 2, strokeColor: 0x204060`；`shadow: { color: 0, alpha: 0.5, x: 2, y: 2, blur: 2 }`，`y` 向下 |
-| 用位图字体或 `.labelatlas` 的文字 | `ui.digits({ in: box, font: 'score_num', text: 12 })`、`one.text = 13` |
+| 用位图字体或 `.labelatlas` 的文字 | `ui.digits({ in: box, font: 'score_num', text: 12 })`、`one.text = 13`。皮肤里它的 `scale` 是字号的那一份：要放大缩小，就缩放外面的盒子，或者把那一份乘进去 |
 | 用字体文件的文字，`label.font` | `fontFamily: 'title'`，写槽位名，先用 `loadFaces` 装好 |
-| `RichText`、`<on click="buy" param="3">` | `rich(ui, { in: box, text: '<color=#ff0000>Hot</color>', size: 24, width: 300 })`，标记和原作一样；点了链接会叫 `onLink: link => {}`，收到的是 `'buy 3'` |
+| `RichText`、`<on click="buy" param="3">` | `rich(ui, { in: box, text: '<color=#ff0000>Hot</color>', size: 24, width: 300 })`，标记和原作一样；点了链接会叫 `onLink: link => {}`，收到的是 `'buy 3'`。文字里插的图写槽位名：改了名的，`design.md` 里列着 |
 | `Button`、`clickEvents`、`Button.EventType.CLICK`、`interactable` | `button.onTap = () => this.onBuy()`、`button.enabled = false`。每个按钮叫哪个方法，写在皮肤函数的上面 |
 | 代码里的 `node.addComponent(Button)`、`Transition.SCALE`、`zoomScale` | `ui.button({ in: box, width: 120, height: 48, skin: face('btn_go') })`，没有图就写 `face()`；原来放在节点里的东西，造的时候写 `in: button`。再写 `press(frame, button, { scale: 1.2 })`；另外两种过渡写 `{ colors: {} }` 或 `{ pictures: { down: 'btn_go_down' } }`。`face` 和 `press` 从 `src/kit/touch.ts` 来。按钮和开关的皮肤要是两样都没用，皮肤函数里先写 `meetTouches(root)` |
-| `Layout`、`spacingX`、`paddingLeft`、`ResizeMode` | `ui.box({ in: box, layout: 'row', gap: 8, padding: [0, 12, 0, 12], align: 'center' })`：`'row'`、`'column'` 或 `'grid'`。没写大小时，装了多少就有多大。放进去的东西当时就排好 |
+| `Layout`、`spacingX`、`paddingLeft`、`ResizeMode` | `ui.box({ in: box, layout: 'row', gap: 8, padding: [0, 12, 0, 12], align: 'center' })`：`'row'`、`'column'` 或 `'grid'`。没写大小时，装了多少就有多大。放进去的东西当时就排好。这里的排版看得见里面的东西缩放和转动，Cocos 的看不见，所以皮肤给其中一些套了盒子，名字以 `Cell` 结尾：显示和藏起要对那个盒子做，`part.parent!.visible = false`；自己写代码缩放、转动排着的东西，也给它套一个 |
 | `BlockInputEvents` | `solid: true` |
 | `ProgressBar.progress = 0.4`、`Slider.progress` | 皮肤交回来的：`view.bar(0.4)` 或 `slider.value` |
 | `Toggle`、`ToggleContainer` | `toggle.isOn = true`、`toggle.onChange = isOn => {}`。用代码改不会触发它，而原作的 `isChecked = true` 会 |
 | `EditBox`、`text-changed`、`editing-did-ended` | `input.text = 'Mango'`、`input.onInput = value => {}`、`input.onBlur = value => {}` |
 | `ScrollView`、`content`、`scrollToTop(0.3)`、`getScrollOffset()`、`scrolling` | 皮肤里已经有：`src/kit/scroll.ts` 的 `scroll(ui, frame, { in: box, horizontal: false, … })`，各行放进它的 `.content`。`list.scrollTo({ y: 0 }, 0.3)`，滚到底写 `list.scrollTo({ y: list.maxY }, 0.3)`；还有 `list.scrollY`、`list.onScroll`、`list.onEnd`。内容从左上角开始，位置也从那里算起。它自己还在滚的时候，写进去的 `scrollY` 会被盖掉，先 `list.stop()` |
-| `PageView`、`scrollToPage(1)`、`page-turning`、`PageViewIndicator` | 同一个文件里的 `pages(ui, frame, { in: box, … })`：`album.turnTo(1)`、`album.page`、`album.onTurn = page => {}`。各页放进 `album.content`，或者全放进里面唯一的一个盒子；每页宽度不一样时写 `free: true`。圆点是几张图，由代码点亮 |
+| `PageView`、`scrollToPage(1)`、`page-turning`、`PageViewIndicator` | 同一个文件里的 `pages(ui, frame, { in: box, … })`：`album.turnTo(1)`、`album.page`、`album.onTurn = page => {}`。各页放进 `album.content` 里一个 `layout: 'row'` 的盒子，不然都叠在一起。每页宽度不一样时，皮肤里写着 `free: true`，那个盒子写着 `padding: [0, right, 0, left]`，原作自己会加：`left` 是 `album` 的宽减去第一页的宽再取一半，`right` 同样按最后一页算。圆点是几张图，由代码点亮 |
 | `Mask`、`segments`、`inverted` | 矩形用 `ui.box({ in: box, clip: true })`；别的用 `src/kit/mask.ts` 的 `mask(box, { round: 64 })`、`mask(box, { picture: 'star' })` 或 `mask(box, { inverted: true })`，盒子要有大小。它交回的函数用来取下遮罩，对应 `mask.enabled = false`。慢慢张开的圆，就是圆遮罩配一个变大的盒子 |
-| 脚本里写的 `mask.alphaThreshold = 0.1` | `mask(box, { picture: 'star', threshold: 0.1 })`。编辑器里存的那个数在原作里不起作用，皮肤里没有写 |
-| `GRAPHICS_STENCIL` 类型的 `Mask` | `const shape = box.addChild(new Shape())`（`@egret/2d` 的），用它的 `graphics` 画好，再写 `box.mask = shape` 和 `mask(box)`；`Pen` 画的不能当遮罩。要在那个形状上挖洞，先用 `src/kit/effects.ts` 的 `painted` 把它画成图 `art`，再写 `mask(box, { picture: art, inverted: true })` |
+| 脚本里写的 `mask.alphaThreshold = 0.2` | `mask(box, { picture: 'star', threshold: 0.2 })`。编辑器里存的那个数在原作里不起作用，皮肤里没有写。脚本写的数和存的那个一样时（没改过就是 0.1），那一句也不起作用，仍按 0.5 算：这时不写 `threshold` |
+| `GRAPHICS_STENCIL` 类型的 `Mask` | `const shape = box.addChild(new Shape())`（`@egret/2d` 的），用它的 `graphics` 画好，再写 `box.mask = shape`；`Pen` 画的不能当遮罩。里面有要点的东西时再写 `mask(box)`：手指出了盒子就点不到，但看得见的也会在盒子的边上剪掉，所以盒子要装得下整个图形，没有大小的盒子什么都看不见。要在那个形状上挖洞，先用 `src/kit/effects.ts` 的 `painted` 把它画成和盒子一样大的图 `art`，再写 `mask(box, { picture: art, inverted: true })`，盒子也要装得下整个洞 |
 
 ### 绘图、材质、粒子，以及工具包里没有的
 
@@ -560,14 +560,14 @@ Cocos Creator 的位置从父节点的中心算起，`y` 向上，角度逆时�
 | --- | --- |
 | `Graphics`：`roundRect`、`fill`、`stroke`、`moveTo`、`bezierCurveTo`、`arc`、`clear` | `src/kit/picture.ts` 的 `const pen = new Pen(ui, box)`，再写 `pen.roundRect(0, 0, 200, 80, 12).fill(0xfff4dc).stroke(2, 0x5a4632)`。从盒子的左上角算起，`y` 向下：`rect(-w / 2, -h / 2, w, h)` 就是 `rect(0, 0, w, h)`。颜色写在 `fill` 和 `stroke` 里，下一个图形自动开始新的路径。重画之前先 `pen.clear()` |
 | `Sprite.srcBlendFactor`、相加的光 | `blend: 'add'`，还有 `'multiply'`、`'screen'` |
-| `ParticleSystem2D`、`resetSystem()`、`stopSystem()` | 皮肤里已经有：`src/kit/particles.ts` 的 `particles(ui, frame, { … })`，名字、数值和正负号都照编辑器里的：`y` 向上，角度逆时针。脚本自己读的 `.plist` 写成 `...fromPlist(words)`，图另外给。`positionType` 是 0 的，盒子移走以后粒子留在原地；用移动的盒子代替摄像机时，把那个盒子写成 `world` |
+| `ParticleSystem2D`、`resetSystem()`、`stopSystem()` | 皮肤里已经有：`src/kit/particles.ts` 的 `particles(ui, frame, { … })`，名字、数值和正负号都照编辑器里的：`y` 向上，角度逆时针。`.plist` 里写的数，用同一个文件里的 `...fromPlist(TEXTS.smoke!)` 取，图另外给：这些文件的内容都在 `src/data/texts.ts`。`positionType` 是 0 的，盒子移走以后粒子留在原地；用移动的盒子代替摄像机时，把那个盒子写成 `world` |
 | 平面界面里的 3D `ParticleSystem` | 皮肤留了一个空盒子。`createParticleEmitter({ texture: art, maxParticles: 60, rate: 30, lifetime: [0.4, 0.8], speed: [40, 90] })`、`box.addChild(sparks.display)`、`sparks.update(seconds)` |
 | `MotionStreak` | `createTrail2D` |
 | 自己写的材质、`.effect`、`setProperty('time', t)` | 着色器：`createShaderMaterial2D` 做的材质随图片画出来，`createShaderFilter2D` 做的滤镜作用在一组东西上。引擎指南的卡片 `custom-shaders` 里有十三个现成的。片元函数一行一行搬过来，不要拿序列帧代替 |
 | 模糊、光晕、整组变灰 | `src/kit/effects.ts` 的 `setEffect(box, { blur: 4 })`、`setEffect(box, { halo: { color: 0xff9a3c, blur: 18 } })`、`setEffect(box, { matrix: GRAY })`；`setEffect(box)` 去掉它 |
-| 在地图上移动的 `Camera`、第二个 `Camera` | 一个反方向移动的盒子；放在上面或下面的另一个盒子 |
+| 在地图上移动的 `Camera`、第二个 `Camera` | 一个反方向移动的盒子。场景的皮肤里，每个画布是一个和舞台一样大的盒子，按各自摄像机的 `priority` 叠放。一开始没有摄像机看得见的先藏着：原作打开那台摄像机的地方，由代码让它显示 |
 | `RenderTexture`、小地图、刮刮卡 | `const map = await game.browser.createWritableTexture(256, 256)`，当图片显示，变了的地方用 `map.value.write({ x, y, width: 16, height: 16 }, pixels)` 改 |
-| `Collider2D`、`BEGIN_CONTACT`，只关心有没有碰到 | 在 `update` 里比圆或矩形，按它们造出来的先后比。两组东西要互相在对方的 `mask` 里有自己的 `layer` 才算碰到：`src/data/physics.ts` 的 `GROUPS_2D` |
+| `Collider2D`、`BEGIN_CONTACT`，只关心有没有碰到 | 在 `lateUpdate` 里比圆或矩形，`order` 写得比别的都大：原作在所有 `lateUpdate` 之后才比。`BEGIN_CONTACT` 只在刚碰上时来一次，所以要记住哪些已经碰着。两组东西要互相在对方的 `mask` 里有自己的 `layer` 才算碰到：`src/data/physics.ts` 的 `GROUPS_2D`。用 Box2D 的工程里，两个都是 `Static` 或两个都是 `Animated` 的碰不到，自己的刚体没勾 `enabledContactListener` 的听不到，看皮肤上面的常量。一帧里碰到好几个时，原作没有固定的先后：先后要紧的就自己定一个，写进台账 |
 | 会下落、会弹、会被推开的 `RigidBody2D` | `createPhysicsWorld({ gravity: GRAVITY })` 和 `world.addBody({ ...GROUPS_2D.enemy, … })`，两样都在 `src/data/physics.ts` 里：圆、矩形、没有凹角的多边形、感应区，距离和绳子两种关节。脚本给的速度以米计时，Cocos 的 32 个单位是一米。这里的刚体不会自己转：要翻倒的箱子做不到，在台账里写明 |
 | `TiledMap` | `createTileMap` 配 `importTiledMap`，读 Tiled 的 JSON 格式 |
 | `sp.Skeleton`、`dragonBones.ArmatureDisplay` | 没有带来，`design.md` 里点了文件名。Spine 要用它的 4.3 版重新导出，或者用 Wing 的骨骼重做 |
@@ -615,18 +615,21 @@ if (pointer)
       else if (kind === 'move') this.onTouchMove(contact);
       else {
         free.delete(contact.session);
-        this.onTouchEnd(contact);
+        if (kind === 'end') this.onTouchEnd(contact);
+        else this.onTouchCancel(contact);
       }
     })
   );
 ```
+
+被系统打断的手指，原作听到的是 `TOUCH_CANCEL`，不是 `TOUCH_END`：没有听它的，就不写最后那一行。按下的东西自己藏起来或拆掉以后，原作里这根手指剩下的移动和抬手会落到 `input`，这里它就断了。所以一按就消失的开始提示，不要用 `onTouch` 听：在上面的 `begin` 里把它藏掉，这根手指就能接着用。
 
 ### 声音
 
 | Cocos Creator 3.8 | 白鹭 7 |
 | --- | --- |
 | `audioSource.playOneShot(clip, 0.8)` | `playSound('sfx_coin', 0.8 * volume)`，`volume` 是那个 `AudioSource` 自己的音量 |
-| 编辑器里勾着的 `playOnAwake` | 这里没有东西会自己响，`design.md` 里逐个写明。由那个类的构造函数来放：循环的用 `playMusic`，只放一遍的用 `playSound`。换场景它就停：`stopMusic()` |
+| 编辑器里勾着的 `playOnAwake` | 这里没有东西会自己响，`design.md` 里逐个写明。节点一直显示着的，由那个类的构造函数来放；一开始藏着、或者会藏起来又显示的，写进显示它的那个方法：原作里每次显示都会响，藏起来就停住。循环的用 `playMusic`，只放一遍的用 `playSound`。`playMusic` 一次只放一首，后一首顶掉前一首：原作里两个一起循环的，留一个，在台账里写明。换场景它就停：`stopMusic()` |
 | `audioSource.clip = bgm`、`loop = true`、`play()` | `playMusic('bgm_home', 0.6)`。再要同一首时接着放。原作里会从头放的，先写 `stopMusic()` |
 | `pause()`、`stop()`、`volume` | `holdMusic(true)`、`stopMusic()`、`setMusicVolume(0.3)` |
 | 代码用 `AudioContext` 现场合成的声音 | 先写一次 `addSound('coin', drawSound(0.16, to => blip(to, 880, 0.07)))`，之后用 `playSound('coin')`。`drawSound` 在 `src/kit/tone.ts` 里，另外两个在 `src/app/sound.ts` 里；`blip` 里照原作那样调用，只是换成在 `to` 上调用，它的时间从 0 开始。音高每次随机变的，先画好几份，放的时候挑一份。一个音一个音排出来的音乐，画出完整的一遍，再交给 `playMusic`。它们跟着音量走，玩家离开时也会静下来 |
@@ -669,8 +672,8 @@ if (pointer)
 - `game.sprite` 做出来的东西跟着画面结束，不跟着它所在的窗口结束。在窗口里写 `box.addChild(new Sprite())`，再往它的 `graphics` 里画：窗口关掉时，它和它身上的动作一起结束。
 - 缓动不写 `.start(tweens)` 就不会动，类不写 `frame.add` 就收不到 `update`。
 - 编辑器里挂在节点上的脚本，在原作里会自己运行。这里要有人写 `new`：每个皮肤函数上面都列着它的脚本，逐个核对。
-- 那里写着某个按钮会调用一个方法，脚本里却没有：原作按了也没有反应，这个按钮就不写 `onTap`。
-- 皮肤里用 `centerX` 摆的东西，移动时也改 `centerX`。直接写 `x`、`y`、`width`，部件在那个方向上就不再按规则摆。要改规则用 `part.place({ left: 40 })`。
+- 那里写着某个按钮会调用一个方法，脚本里却没有：原作按了也没有反应，这个按钮就不写 `onTap`。只有一种例外：有代码在游戏运行时另外给脚本加上了这个方法。
+- 皮肤里用 `centerX` 摆的东西，移动时也改 `centerX`。直接写 `x`、`y`，部件在那个方向上就不再按规则摆。只改 `width` 的，中心不动，往两边长：要往右边长，就固定住左边，写 `x` 加 `pivot: [0, 0.5]`。要改规则用 `part.place({ centerX: undefined, left: 40 })`。
 - 用代码改 `value`、`isOn`、`selected`，不会触发任何回调。
 - **首屏只准备马上要画的图片。** 加载画面调用 `prepareEffects(game)`。随后 `prepareFirstPictures` 只为已经装好的首屏图片请求至多四个不同的纹理页。设备拒绝时停止请求，进场后按需上传。自己的着色器用 `await prepareShaders2D(game, [material])`。
 - 效果的大小按舞台算。节点缩放过，就把它的 `scale` 传进去。

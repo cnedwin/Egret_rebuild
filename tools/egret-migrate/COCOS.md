@@ -42,7 +42,7 @@ The new project goes beside the old one, as `boats-egret7`. Neither the old proj
 | Bitmap fonts, digits in a picture, font files | The same, loaded with the screen that shows them |
 | Sounds | The same files, under their old names |
 | JSON | Tables that you can edit in Wing where the data is a list of rows, and otherwise data in `src/data` |
-| CSV and other text | The same text, in `src/data/texts.ts` |
+| CSV, the `.plist` of 2D particles and other text | The same text, in `src/data/texts.ts` |
 | Animation clips | Data in `src/data/clips`, with the same curves and the same calls on the way |
 | Scripts that never touch the engine | The same scripts, in the same folders |
 | Sounds that the code makes with an `AudioContext` | The same calls, drawn once into a sound that is then played like any other |

@@ -62,7 +62,7 @@ for (const [name, text] of sources)
 const { hearers, uncaught } = await load('page.mjs'),
   { Frame } = await load('frame.ts'),
   { picture } = await load('picture.ts'),
-  { face, letThrough, meetTouches, onTouch, press } = await load('touch.ts'),
+  { face, isOn, letThrough, meetTouches, onTouch, press } = await load('touch.ts'),
   { pages, scroll, scrollBar } = await load('scroll.ts');
 afterEach(() => assert.deepEqual(uncaught.splice(0), []));
 
@@ -575,6 +575,48 @@ test('a button taps once, whoever has it do so', async t => {
     ['held', 'lifted']
   );
   assert.equal(held.isDisposed, false);
+});
+
+// Break caught: a part that takes no touches was said to be everywhere, so that a guide let every finger through.
+test('a place is on a part or beside it, whether that takes touches or not', async t => {
+  const { ui, layer, finger } = await open(t),
+    place = { in: layer, x: 100, y: 100, width: 80, height: 40 },
+    on = part =>
+      [
+        [100, 100],
+        [180, 140],
+        [140, 120],
+        [99, 120],
+        [140, 141],
+        [600, 400]
+      ].map(([x, y]) => isOn(part, x, y)),
+    parts = {
+      box: ui.box(place),
+      picture: ui.picture({ ...place, picture: 'own' }),
+      drawn: picture(ui, { ...place, picture: 'own' }),
+      button: ui.button({ ...place, skin: face() }),
+      solid: ui.box({ ...place, solid: true })
+    };
+  for (const [name, part] of Object.entries(parts))
+    assert.deepEqual(on(part), [true, true, true, false, false, false], name);
+  // It goes by what is seen of it: turned, scaled, of another size, and not beyond what cuts it off.
+  parts.box.place({ width: 40, scale: 2 });
+  assert.deepEqual([isOn(parts.box, 179, 179), isOn(parts.box, 181, 179)], [true, false]);
+  parts.box.place({ scale: 1, rotation: 90 });
+  assert.deepEqual([isOn(parts.box, 61, 139), isOn(parts.box, 101, 139)], [true, false]);
+  const list = ui.box({ in: layer, x: 300, width: 50, height: 50, clip: true }),
+    row = ui.box({ in: list, y: 30, width: 50, height: 50 });
+  assert.deepEqual([isOn(row, 310, 40), isOn(row, 310, 60)], [true, false]);
+  const heard = [],
+    guide = ui.box({ in: layer, x: 500, width: 200, height: 200 });
+  onTouch(guide, { start: ({ x }) => heard.push(x) });
+  letThrough(guide, ({ globalX, globalY }) => isOn(hint, globalX, globalY));
+  const hint = ui.box({ in: layer, x: 520, y: 20, width: 30, height: 30 });
+  for (const [i, x] of [530, 640].entries()) {
+    finger.down(x, 30, i);
+    finger.up(x, 30, i);
+  }
+  assert.deepEqual(heard, [140]);
 });
 
 test('a guide lets fingers through where its hole is', async t => {

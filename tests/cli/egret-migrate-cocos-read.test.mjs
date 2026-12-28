@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
-import { readCocos3 } from '../../tools/egret-migrate/origins/cocos3/read.mjs';
+import { outlineOf, readCocos3 } from '../../tools/egret-migrate/origins/cocos3/read.mjs';
 import { noProject, ORIGINS, originIn } from '../../tools/egret-migrate/origins/index.mjs';
 import { studyProject } from '../../tools/egret-migrate/rewrite/study.mjs';
 import {
@@ -238,10 +238,55 @@ test('a button whose method is gone does nothing, and both languages say so', co
   const { problems } = await read(folder);
   assert.deepEqual(problems, [
     [
-      `${what}: Main.onPlay is not in assets/scripts/Main.ts, so nothing comes of it in the original.`,
-      `${what}：assets/scripts/Main.ts 里没有 Main.onPlay，所以在原作里不起作用。`
+      `${what}: Main.onPlay is not in assets/scripts/Main.ts, so nothing comes of it in the original unless something adds that while the game runs.`,
+      `${what}：assets/scripts/Main.ts 里没有 Main.onPlay，所以在原作里不起作用，除非游戏运行时另外加上。`
     ]
   ]);
+});
+
+// Break caught: an agent that looked for ways was told of buttons by the line of a prefab that it had not.
+test('the nodes of scenes and prefabs are told by the names that steps find them by', compiles, async () => {
+  const { interfaces } = await read(project());
+  assert.equal(
+    outlineOf(interfaces),
+    `assets/main.scene
+  Canvas · Main
+    Day · "Day 1"
+    Play · press calls Main.onPlay
+
+assets/prefabs/Row.prefab
+  Row · Row · "row"
+`
+  );
+  const at = (name, more = {}) => ({ ...{ name, active: true, parts: [], children: [] }, ...more }),
+    says = string => ({ type: 'cc.Label', props: { string } }),
+    card = 'assets/Card.prefab';
+  assert.equal(
+    outlineOf([
+      {
+        file: 'assets/Shop.prefab',
+        root: at('Shop', {
+          children: [
+            at('plain', { children: [at('nothing')] }),
+            at('tips', { active: false, children: [at('txt', { parts: [says('long '.repeat(20))] })] }),
+            // What the prefab holds is told where that is told.
+            at('card', { prefab: card, children: [at('price', { prefab: card, parts: [says('30')] })] })
+          ]
+        })
+      },
+      { file: card, root: at('card', { prefab: undefined, children: [at('price', { parts: [says('30')] })] }) }
+    ]),
+    `assets/Shop.prefab
+  Shop
+    tips · hidden at first
+      txt · "${'long '.repeat(12)}…"
+    card · the prefab assets/Card.prefab
+
+assets/Card.prefab
+  card
+    price · "30"
+`
+  );
 });
 
 test('scenes, prefabs and assets come with who uses them, and the ids of a build have names', compiles, async () => {
@@ -325,34 +370,24 @@ test(
   }
 );
 
-test(
-  'without steps the original is played by pressing what hears a finger, one thing after another',
-  compiles,
-  async () => {
-    const png = Buffer.alloc(24);
-    png.writeUInt32BE(360, 16);
-    png.writeUInt32BE(640, 20);
-    // The scene is twice as large as the window that shows it. Its list is pulled, and its field is left alone.
-    const things = [
-        { class: 'cc.Button', id: 'Play', n: 1, at: [300, 700, 120, 60], children: [] },
-        { class: 'cc.ScrollView', id: 'Days', n: 3, at: [100, 100, 520, 400] },
-        { class: 'cc.EditBox', id: 'Name', n: 4, at: [100, 900, 520, 60], text: 'Ada' }
-      ],
-      told = {
-        describeCocos: {
-          ...{ stage: [720, 1280], view: [0, 0, 360, 640], scene: 'main' },
-          tree: { class: 'cc.Scene', n: 0, at: [0, 0, 720, 1280], children: things }
-        },
-        findPressableInCocos: [
-          { n: 1, kind: 'tap', x: 360, y: 730 },
-          { n: 3, kind: 'drag', by: [0, -200], x: 360, y: 300 },
-          { n: 4, kind: 'input', x: 360, y: 930 }
-        ],
-        ...{ playedSounds: { sounds: [], on: [] }, drawn: [], stateOfCocos: 'draws' }
-      };
-    things[0].children.push({ class: 'cc.Label', id: 'words', n: 2, at: [300, 700, 120, 60], text: 'Start  now' });
-    const dir = folder({
-        'playwright.mjs': `import fs from 'node:fs';
+/**
+ * Studies the project without steps, for some turns, in a page that tells of these things on the stage and of what hears a
+ * finger there. Without `things` no scene is open. The scene is twice as large as the window that shows it.
+ */
+async function tour(things, pressable, turns) {
+  const png = Buffer.alloc(24);
+  png.writeUInt32BE(360, 16);
+  png.writeUInt32BE(640, 20);
+  const told = {
+      describeCocos: things && {
+        ...{ stage: [720, 1280], view: [0, 0, 360, 640], scene: 'main' },
+        tree: { class: 'cc.Scene', n: 0, at: [0, 0, 720, 1280], children: things }
+      },
+      findPressableInCocos: pressable,
+      ...{ playedSounds: { sounds: [], on: [] }, drawn: [], stateOfCocos: 'draws' }
+    },
+    dir = folder({
+      'playwright.mjs': `import fs from 'node:fs';
       const told = ${JSON.stringify(told)}, data = '${png.toString('base64')}';
       const evaluate = async run => told[run.name] ?? (String(run) === '() => true' || undefined);
       const coverage = { startJSCoverage: async () => {}, stopJSCoverage: async () => [] };
@@ -362,19 +397,60 @@ test(
         return { data };
       };
       const context = { newPage, newCDPSession: async () => ({ send }), close: async () => {} };
-      export const chromium = { launch: async () => ({ newContext: async () => context, close: async () => {} }) };`
-      }),
-      out = path.join(dir, 'study');
-    await studyProject({
-      ...{ source: project(), out, typescript, playwright: path.join(dir, 'playwright.mjs') },
-      ...{ view: '360x640', turns: 2 }
-    });
+      export const chromium = { launch: async () => ({ newContext: async () => context, close: async () => {} }) };`,
+      'touches.txt': ''
+    }),
+    out = path.join(dir, 'study');
+  await studyProject({
+    ...{ source: project(), out, typescript, playwright: path.join(dir, 'playwright.mjs') },
+    ...{ view: '360x640', turns }
+  });
+  const { play } = JSON.parse(fs.readFileSync(path.join(out, 'ledger.json'), 'utf8'));
+  return { play, touches: fs.readFileSync(path.join(dir, 'touches.txt'), 'utf8').split('\n').slice(0, -1) };
+}
+
+test(
+  'without steps the original is played by pressing what hears a finger, one thing after another',
+  compiles,
+  async () => {
+    // Its list is pulled, and its field is left alone.
+    const words = (n, text) => ({ class: 'cc.Label', id: 'words', n, at: [300, 700, 120, 60], text }),
+      { play, touches } = await tour(
+        [
+          { class: 'cc.Button', id: 'Play', n: 1, at: [300, 700, 120, 60], children: [words(2, 'Start  now')] },
+          { class: 'cc.ScrollView', id: 'Days', n: 3, at: [100, 100, 520, 400] },
+          { class: 'cc.EditBox', id: 'Name', n: 4, at: [100, 900, 520, 60], text: 'Ada' }
+        ],
+        [
+          { n: 1, kind: 'tap', x: 360, y: 730 },
+          { n: 3, kind: 'drag', by: [0, -200], x: 360, y: 300 },
+          { n: 4, kind: 'input', x: 360, y: 930 }
+        ],
+        2
+      );
     // Each thing has its turn before one comes twice.
-    const { scenes } = JSON.parse(fs.readFileSync(path.join(out, 'ledger.json'), 'utf8')).play,
-      touches = fs.readFileSync(path.join(dir, 'touches.txt'), 'utf8').split('\n');
-    assert.deepEqual(scenes.map(one => one.name).sort(), ['000-start', '001-Play Start now', '002-Days']);
+    assert.deepEqual(play.scenes.map(one => one.name).sort(), ['000-start', '001-Play Start now', '002-Days']);
     assert.ok(touches.includes('touchStart 180,365') && touches.includes('touchStart 180,150'), touches.join('\n'));
     assert.ok(touches.includes('touchMove 180,50'), touches.join('\n'));
+    // Those of one name and with the same words are told apart by what they lie in.
+    const fruits = ['Apple', 'Pear', 'Plum', 'Fig'],
+      rows = await tour(
+        fruits.map((id, i) => ({
+          ...{ class: 'cc.Node', id, n: 10 * i + 1, at: [0, 0, 720, 100] },
+          children: [
+            { class: 'cc.Button', id: 'Buy', n: 10 * i + 2, at: [0, 0, 100, 60], children: [words(10 * i + 3, '30')] }
+          ]
+        })),
+        fruits.map((_, i) => ({ n: 10 * i + 2, kind: 'tap', x: 100, y: 200 * (i + 1) })),
+        4
+      );
+    assert.deepEqual(
+      rows.touches.filter(one => one.startsWith('touchStart')).sort(),
+      [100, 200, 300, 400].map(y => `touchStart 50,${y}`)
+    );
+    // As long as no scene is open there is nothing to press, and nothing goes wrong.
+    const none = await tour(null, [], 2);
+    assert.deepEqual([none.play.failures, none.touches], [[], []]);
   }
 );
 
@@ -432,5 +508,30 @@ test('a folder says which kind of old game it holds, or none', async () => {
   assert.match(
     chinese,
     /没有能重写的旧工程：白鹭 5 的工程里有 egretProperties\.json，Cocos Creator 3\.8 的工程里有 package\.json/
+  );
+});
+
+test('a study tells which build it went by, and whether that was scrambled', compiles, async () => {
+  const { studyProject } = await import('../../tools/egret-migrate/rewrite/study.mjs'),
+    web = 'build/web-mobile',
+    // Nothing in this one leads to a script any more.
+    scrambled = 'var _0x1a2b = 1;\n'.repeat(200),
+    study = async bundle => {
+      const source = project({ ...build(web, { engine: { debug: true } }), [`${web}/assets/main/index.js`]: bundle });
+      // No browser is there, so nothing is played.
+      return studyProject({
+        source,
+        typescript,
+        out: path.join(folder({}), 'study'),
+        playwright: path.join(source, 'none.mjs')
+      });
+    };
+  const plain = await study(BUNDLE),
+    told = await study(scrambled);
+  assert.deepEqual([plain.build, plain.isScrambled], [web, undefined]);
+  assert.deepEqual([told.build, told.isScrambled], [web, true]);
+  assert.deepEqual(
+    plain.stops.map(one => one.code),
+    ['COMPARE_BROWSER']
   );
 });

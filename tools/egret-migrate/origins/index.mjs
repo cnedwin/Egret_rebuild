@@ -9,7 +9,7 @@ import { isFile, titleIn } from '../classic-project.mjs';
 import { holdsSecrets } from './cocos3/assets.mjs';
 import { beginCocos3 } from './cocos3/begin.mjs';
 import { cocosIn, findWebBuilds, readCocosProject } from './cocos3/project.mjs';
-import { readCocos3 } from './cocos3/read.mjs';
+import { outlineOf, readCocos3 } from './cocos3/read.mjs';
 import { beginEgret5 } from './egret5/begin.mjs';
 import { readEgret5 } from './egret5/read.mjs';
 import { LOOKS } from './looks.mjs';
@@ -120,9 +120,10 @@ export const ORIGINS = {
     begin: beginCocos3,
     guide: 'rewrite-cocos',
     looks: LOOKS.cocos3,
+    outline: outlineOf,
     isRead: file => /^(?:assets|extensions)\/.*\.(?:ts|js|json|csv|xml|txt)$/.test(file),
     /** Whether an agent must not have a file of data, by its path: what names a server or a key to one stays with its owner. */
-    isSecret: file => /\.(?:json|csv|txt)$/.test(file) && holdsSecrets(file),
+    isSecret: file => /\.(?:json|csv|xml|txt)$/.test(file) && holdsSecrets(file),
     options: [],
     lists:
       'Lists of `src/kit/scroll.ts` glide and come back as those of Cocos Creator do: write nothing of your own for it.',

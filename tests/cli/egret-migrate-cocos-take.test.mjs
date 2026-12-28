@@ -652,21 +652,58 @@ test('what a map or a material is made of is told with it, and not as something 
   ]);
 });
 
+// Break caught: what a particle system names by its file was left behind, and with it the picture that only the file names.
+test('the file of a particle system comes over as words, with the picture that it names', async t => {
+  const dot = { raw: [2, 1], offset: [0, 0] },
+    plist = (key, value) => `<plist><dict>\n<key>${key}</key>\n<string>${value}</string>\n</dict></plist>\n`,
+    fire = plist('spriteFrameUuid', `${idOf('assets/art/spark.png')}@f9941`),
+    { slots, texts, particles, pictures, problems, left } = await bring(t, {
+      ...fileOf('assets/fire.plist', 'particle', fire),
+      ...fileOf('assets/fx/rain.plist', 'particle', plist('textureFileName', 'drop.png')),
+      ...fileOf('assets/idle.plist', 'particle', plist('textureFileName', 'nobody.png')),
+      ...Object.assign(
+        {},
+        ...['art/spark', 'fx/drop', 'nobody'].map(name => ({
+          ...picture(`assets/${name}.png`, dot),
+          [`assets/${name}.png`]: draw('ab')
+        }))
+      ),
+      ...scene([
+        part('cc.ParticleSystem2D', { _file: ref(idOf('assets/fire.plist')) }),
+        part('cc.ParticleSystem2D', { _file: ref(idOf('assets/fx/rain.plist')) })
+      ])
+    });
+  assert.deepEqual([slots.map(one => one.id).sort(), problems], [['drop', 'spark'], []]);
+  assert.deepEqual([texts.fire, Object.keys(texts).sort()], [fire, ['fire', 'rain']]);
+  // A skin that shows one finds both by the id of the file.
+  assert.deepEqual(
+    ['assets/fire.plist', 'assets/fx/rain.plist'].map(file => {
+      const { text, picture } = particles.get(idOf(file));
+      return [text, pictures.get(picture).id];
+    }),
+    [
+      ['fire', 'spark'],
+      ['rain', 'drop']
+    ]
+  );
+  assert.deepEqual(left.sort(), ['assets/idle.plist', 'assets/nobody.png']);
+});
+
 test('a kind of asset that nothing here takes over is told of, and so is a picture that cannot be read', async t => {
   const { slots, problems, bytesOf, pictureOf } = await bring(t, {
-    ...fileOf('assets/fire.plist', 'particle', '<plist/>'),
+    ...fileOf('assets/dragon.skel', 'spine-data', 'bones'),
     ...fileOf('assets/glow.mtl', 'material', '{}'),
     ...fileOf('assets/spare.mtl', 'material', '{}'),
     ...picture('assets/old.tga', { raw: [2, 1], offset: [0, 0] }),
     'assets/old.tga': 'no picture',
     ...scene([
       { ...sprite('assets/old.tga'), _customMaterial: ref(idOf('assets/glow.mtl')) },
-      part('cc.ParticleSystem2D', { _file: ref(idOf('assets/fire.plist')) })
+      part('sp.Skeleton', { _skeletonData: ref(idOf('assets/dragon.skel')) })
     ])
   });
   assert.equal(problems.length, 2);
   assert.match(problems[0], /^assets\/old\.tga: old\.tga is no picture that can be read\. Its slot is empty/);
-  assert.match(problems[1], /^The game uses these, .*: assets\/glow\.mtl, assets\/fire\.plist$/);
+  assert.match(problems[1], /^The game uses these, .*: assets\/glow\.mtl, assets\/dragon\.skel$/);
   assert.deepEqual(
     slots.map(one => one.id),
     ['old']

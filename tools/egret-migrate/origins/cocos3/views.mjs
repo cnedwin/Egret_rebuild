@@ -29,14 +29,15 @@ import { below } from './nodes.mjs';
  *
  *   face('button', { tint })                                the skin of a button: a picture as large as it, or none
  *   press(frame, button, { scale, colors, pictures, seconds, target })                     what it does under a finger
+ *   meetTouches(root)                                       has a button with a skin of its own meet touches as one of Cocos
  *   scrollBar(area, handle, { vertical, hideSeconds })      moves a handle with what scrolls, and hides it after a time
  *   mask(box, { round: 64 }), mask(box, { picture: 'star', inverted: true }), mask(box)
  *   playClip(clips, clip, parts, options)
  */
 const TOOLS = Object.entries({
   ...{ 'app/frame': 'clips frame', 'kit/clip': 'playClip ClipOptions', 'kit/label': 'label rich', 'kit/mask': 'mask' },
-  ...{ 'kit/particles': 'particles', 'kit/picture': 'picture', 'kit/scroll': 'scroll pages scrollBar' },
-  'kit/touch': 'face press'
+  ...{ 'kit/particles': 'fromPlist particles', 'kit/picture': 'picture', 'kit/scroll': 'scroll pages scrollBar' },
+  ...{ 'kit/touch': 'face meetTouches press', 'data/texts': 'TEXTS' }
 }).flatMap(([file, names]) => names.split(' ').map(name => [name, `src/${file}`]));
 
 /** What is filled in for the parts of the engine that a script may be built on. The first two tell which one it is. */
@@ -59,7 +60,7 @@ const engineTypeOf = ({ type, script, props }) =>
   script ? Object.keys(BUILT_ON).find(one => BUILT_ON[one].slice(0, 2).every(name => name in props)) : type;
 /** What the skins read, by itself or along with something else. */
 const READ =
-  /^cc\.(?:UITransform|UIOpacity|Widget|Layout|Canvas|BlockInputEvents|Label(?:Outline|Shadow)?|PrefabLink|UIMeshRenderer|Animation|Mask|Graphics|Toggle(?:Container)?|Button|Slider|EditBox|ProgressBar|ScrollView|ScrollBar|PageView|Sprite|RichText|ParticleSystem2D)$/;
+  /^cc\.(?:UITransform|UIOpacity|UISkew|Widget|Layout|Canvas|BlockInputEvents|Label(?:Outline|Shadow)?|PrefabLink|UIMeshRenderer|Animation|Mask|Graphics|Toggle(?:Container)?|Button|Slider|EditBox|ProgressBar|ScrollView|ScrollBar|PageView|Sprite|RichText|ParticleSystem2D)$/;
 /** What nothing here does yet. */
 const MISSING = {
   'sp.Skeleton': ['A Spine animation', '一段 Spine 动画'],
@@ -93,6 +94,7 @@ const FILLS = ['across', 'up', 'around'],
   LEVELS = ['top', 'middle', 'bottom'],
   OVERFLOWS = ['none', 'clamp', 'shrink', 'grow'],
   LAYOUTS = [undefined, 'row', 'column', 'grid'],
+  LAYOUT_WORDS = { row: ['a row', '横排'], column: ['a column', '竖排'], grid: ['a grid', '格子'] },
   KEYBOARDS = { 1: 'email', 2: 'numeric', 3: 'tel', 4: 'url', 5: 'decimal' },
   ENTERS = { 1: 'done', 2: 'send', 3: 'search', 4: 'go', 5: 'next' },
   /** By the factors of what is drawn and of what is there. */
@@ -110,7 +112,10 @@ const PARTICLES = {
   ...{ aspectRatio: 1, playOnLoad: true, autoRemoveOnFinish: false }
 };
 /** What a part has if nothing is said about it. */
-const UNSAID = { rotation: '0', scale: '1', alpha: '1', visible: 'true', enabled: 'true', tint: '0xffffff' };
+const UNSAID = {
+  ...{ rotation: '0', scale: '1', skew: '[0, 0]', alpha: '1' },
+  ...{ visible: 'true', enabled: 'true', tint: '0xffffff' }
+};
 
 /* Code. */
 
@@ -227,6 +232,107 @@ const bare = node => ({
     .filter(one => one.name !== 'RICHTEXT_CHILD' && (one.children.length > 0 || !partOf(one, 'cc.Camera')))
     .map(bare)
 });
+/** What is drawn, by the cameras that see the layer of its node. */
+const DRAWN = /^(?:cc\.(?:Sprite|Label|RichText|ParticleSystem2D)|sp\.Skeleton|dragonBones\.ArmatureDisplay)$/;
+/** The cameras that show a scene as it begins, from the first to the one that draws over all others. */
+function camerasIn(node) {
+  if (!node.active) return [];
+  const { targetTexture, priority = 0, visibility = -1 } = partOf(node, 'cc.Camera')?.props ?? {},
+    own = partOf(node, 'cc.Camera') && !targetTexture ? [{ path: node.path, priority, visibility }] : [];
+  return [...own, ...node.children.flatMap(camerasIn)].sort((one, other) => one.priority - other.priority);
+}
+/**
+ * Puts the canvases of a scene beside each other, as the screen has them: each stands in its middle, wherever it lies in the
+ * tree, and one that a camera of a higher `priority` shows covers the others. What no camera sees is hidden.
+ */
+function setCanvases(root, cameras, tell) {
+  const canvases = [],
+    /** The camera that shows a node: `false` if that draws nothing, and nothing if no camera sees it. */
+    cameraOf = ({ parts, layer }) =>
+      parts.some(part => part.enabled && DRAWN.test(engineTypeOf(part))) &&
+      cameras.findLast(one => one.visibility & layer),
+    camerasOf = node => [cameraOf(node), ...node.children.flatMap(camerasOf)],
+    take = (node, isShown) => {
+      node.children = node.children.filter(one => {
+        const isCanvas = typeof one.id === 'number' && partOf(one, 'cc.Canvas'),
+          active = isShown && one.active;
+        if (isCanvas) canvases.push(Object.assign(one, { active, pos: [0, 0, 0] }));
+        else take(one, active);
+        return !isCanvas;
+      });
+    },
+    hide = node => {
+      if (cameraOf(node) === undefined) {
+        tell(node, 'No camera that is on sees it, so it is hidden', '开着的摄像机都看不见它，所以先藏起来');
+        const isOff = !camerasOf(node).some(Boolean);
+        Object.assign(
+          node,
+          isOff ? { active: false } : { parts: node.parts.filter(one => !DRAWN.test(engineTypeOf(one))) }
+        );
+      }
+      if (node.active) node.children.forEach(hide);
+    },
+    priorityOf = canvas => {
+      const seen = new Set(camerasOf(canvas).filter(Boolean)),
+        { alignCanvasWithScreen, cameraComponent } = partOf(canvas, 'cc.Canvas').props,
+        own = cameras.find(one => one.path === cameraComponent?.node);
+      if (seen.size > 1)
+        tell(
+          canvas,
+          'Several cameras show what it holds, each of them some layers. Here all of it is drawn in the order of the tree',
+          '里面的东西由几台摄像机分层画，先后看摄像机；这里按节点的先后画'
+        );
+      if (alignCanvasWithScreen === false)
+        tell(
+          canvas,
+          'With `alignCanvasWithScreen` off its camera does not go to its middle, and here it stands in the middle of the screen',
+          '关掉了 `alignCanvasWithScreen`，摄像机不会对准它；这里先摆在屏幕正中'
+        );
+      // Its own camera shows most of it, or will as soon as there is something. Another one may show it all the same.
+      return (seen.size && !seen.has(own) ? cameras.findLast(one => seen.has(one)) : own)?.priority ?? 0;
+    };
+  take(root, true);
+  // Without a camera of its own, a scene is shown by one that code brings.
+  if (cameras.length) canvases.forEach(hide);
+  const levels = new Map(canvases.map(one => [one, priorityOf(one)]));
+  root.children.unshift(...canvases.sort((one, other) => levels.get(one) - levels.get(other)));
+  if (canvases.length > 1) Object.assign(root, { size: canvases[0].size, anchor: [0.5, 0.5] });
+}
+/**
+ * Gives the picture of a `ProgressBar` the length that it has as soon as the bar is there, whatever it was saved with: it grows
+ * from one end of the whole length. What is filled by a share gets that instead, and Cocos does nothing where the two do not go
+ * together.
+ */
+function setBar({ mode, reverse, totalLength, progress, barSprite }, { nodes }) {
+  const bar = nodes.get(barSprite?.node),
+    sprite = partOf(bar, 'cc.Sprite'),
+    length = totalLength * progress;
+  if (!sprite || (mode === 2) !== (sprite.props.type === 3)) return;
+  if (mode === 2) {
+    const props = { ...sprite.props, fillRange: reverse ? -length : length };
+    bar.parts = bar.parts.map(part => (part === sprite ? { ...part, props } : part));
+    return;
+  }
+  const anchor = [0.5, 0.5].with(mode, Number(reverse)),
+    whole = bar.size.with(mode, totalLength);
+  bar.pos = bar.pos.map((one, i) => (i < 2 ? one + whole[i] * (anchor[i] - bar.anchor[i]) : one));
+  Object.assign(bar, { anchor, size: bar.size.with(mode, length) });
+}
+/**
+ * Gives the first and the last page of a `PageView` the room beside them that brings them to its middle, as Cocos does where
+ * pages keep their own sizes.
+ */
+function setPages({ sizeMode, direction: side, content }, { nodes, above }) {
+  const holder = nodes.get(content?.node),
+    layout = partOf(holder, 'cc.Layout');
+  if (sizeMode !== 1 || !layout || !holder.children.length) return;
+  const [near, far] = [0, -1].map(i => (above.get(holder).size[side] - holder.children.at(i).size[side]) / 2),
+    props = {
+      ...layout.props,
+      ...(side ? { paddingTop: near, paddingBottom: far } : { paddingLeft: near, paddingRight: far })
+    };
+  holder.parts = holder.parts.map(part => (part === layout ? { ...part, props } : part));
+}
 const isRef = value => value !== null && typeof value === 'object' && 'node' in value && !('method' in value);
 /** What of the scene is named in something that was filled in. */
 const refsIn = value =>
@@ -237,10 +343,19 @@ const scaleOf = ({ scale, euler, parts }) =>
   parts.some(one => one.type === 'cc.UIMeshRenderer')
     ? scale.slice(0, 2)
     : [scale[0] * Math.cos((euler[1] * Math.PI) / 180), scale[1] * Math.cos((euler[0] * Math.PI) / 180)];
-/** How a node is scaled and turned, as options. */
+/** By how much a node leans, if it does. */
+const leanOf = node => partOf(node, 'cc.UISkew')?.props.skew.some(Boolean) && partOf(node, 'cc.UISkew').props;
+/** How a node is scaled and turned, and how it leans, as options. */
 function turnOf(node, by = 1) {
-  const [across, down] = scaleOf(node).map(one => number(one * by, 5));
-  return { scale: across === down ? across : `[${across}, ${down}]`, rotation: number(-node.euler[2] % 360) };
+  const { skew: [x, y] = [0, 0], rotational } = leanOf(node) || {},
+    // Its sides get longer as they lean, unless they only turn.
+    [across, down] = scaleOf(node).map((one, i) =>
+      number((one * by) / (rotational ? 1 : Math.cos(([y, x][i] * Math.PI) / 180)), 5)
+    );
+  return {
+    ...{ scale: across === down ? across : `[${across}, ${down}]`, rotation: number(-node.euler[2] % 360) },
+    skew: `[${number(x)}, ${number(-y)}]`
+  };
 }
 /** Whether a node is as large as it says, and stands straight. `by` is what its part is scaled by besides. */
 const isPlain = (node, by = 1) =>
@@ -248,7 +363,7 @@ const isPlain = (node, by = 1) =>
 /**
  * Where a node of a size stands in its box along both sides, with `y` downwards: its point, and the middle, the near edge and
  * the length of the room that the part takes which shows it. That may be higher, stand further `down` and be drawn at a scale
- * of its own, and has the point of the node at `pin`.
+ * of its own, and has the point of the node at `pin`, which is `pivot` as shares of its size.
  */
 function standOf(node, { size, tall = size[1], down = 0, scale: by = 1 }, box) {
   const scale = scaleOf(node),
@@ -264,7 +379,8 @@ function standOf(node, { size, tall = size[1], down = 0, scale: by = 1 }, box) {
     length = [wide * Math.abs(cos) + high * Math.abs(sin), wide * Math.abs(sin) + high * Math.abs(cos)];
   return {
     ...{ share, point, middle, length, start: middle.map((one, i) => one - length[i] / 2) },
-    pin: own.map((one, i) => (one / 2 - off[i]) / by)
+    pin: own.map((one, i) => (one / 2 - off[i]) / by),
+    pivot: own.map((one, i) => (one ? 0.5 - off[i] / one : share[i]))
   };
 }
 
@@ -356,7 +472,11 @@ function codeOf({ top, items, tail, back, special, called, taken, find, hint, lo
     };
   for (const text of [...tail, ...back.map(one => one.text)]) want(text);
   for (const { make, under = '', options, first, after, inside } of all)
-    for (const text of [make, under, ...Object.values(options), ...first, ...after, inside?.back ?? '']) want(text);
+    for (const text of [
+      ...[make, under, ...Object.values(options), ...first, ...after],
+      ...[...(inside?.first ?? []), inside?.back ?? '']
+    ])
+      want(text);
   for (const name of used) taken.add(name);
   const names = new Map(
     [...called].filter(([key]) => all.some(one => one.key === key)).map(([key, name]) => [key, claim(taken, name)])
@@ -379,6 +499,7 @@ function codeOf({ top, items, tail, back, special, called, taken, find, hint, lo
     if (inside) {
       const inner = [];
       within(inside.parts.flatMap(inOrder), () => {
+        for (const text of inside.first ?? []) inner.push(wrapped(resolve(text), indent + 2));
         writeAll(inside.parts, 'root', indent + 2, inner);
         inner.push(wrapped(resolve(inside.back), indent + 2));
       });
@@ -534,7 +655,8 @@ function codeOf({ top, items, tail, back, special, called, taken, find, hint, lo
     const code = resolve(text),
       wanted = name ?? (isWord(code) ? code : wordOf(code.replace(/^.*\./, '')));
     let key = wanted;
-    for (let i = 2; entries.has(key); i++) key = `${wanted}${i}`;
+    // What a view calls its `root` is the box of the skin.
+    for (let i = 2; entries.has(key) || (key === 'root' && code !== key); i++) key = `${wanted}${i}`;
     entries.set(key, { text, code });
   }
   if (entries.size)
@@ -590,7 +712,7 @@ function fitted(node, source) {
 /** What `set` changes in every part. */
 const PLACE = new Set([
   ...SIDES.flatMap(one => [one.near, one.far, one.middle, one.at, one.length]),
-  ...['scale', 'anchor', 'rotation', 'alpha', 'visible', 'solid', 'collapse']
+  ...['scale', 'anchor', 'pivot', 'rotation', 'skew', 'alpha', 'visible', 'solid', 'collapse']
 ]);
 /** What has to be changed in the parts of a skin to have other ones, by their keys. Nothing, if it takes more than that. */
 function changesBetween(then, now) {
@@ -629,8 +751,17 @@ function changesBetween(then, now) {
  * makes, by the path of its node, and writes none of them as a loop.
  */
 export function createCocosViews(options) {
-  const { assets, pictures, fonts, faces, sounds, clips, say, freePlace, trace = false } = options,
-    trees = options.trees.map(tree => ({ ...tree, root: bare(tree.root) })),
+  const { assets, pictures, fonts, faces, sounds, particles, clips, say, freePlace, trace = false } = options,
+    /** Keeps what has no counterpart here, with the nodes that it is about. */
+    teller = told => (node, en, zh) => {
+      const text = say(en, zh);
+      told.set(text, (told.get(text) ?? new Set()).add(node.path || node.name));
+    },
+    trees = options.trees.map(tree => {
+      const own = { ...tree, root: bare(tree.root), told: new Map() };
+      if (tree.kind === 'scene') setCanvases(own.root, camerasIn(tree.root), teller(own.told));
+      return own;
+    }),
     files = new Map(trees.map(tree => [tree.file, tree])),
     places = new Map(trees.map(tree => [tree, placesIn(tree, files)])),
     names = new Map(),
@@ -640,6 +771,13 @@ export function createCocosViews(options) {
     clipWords = new Map(),
     words = new Set([...KEYWORDS, ...known.keys(), ...'ui root options one parts'.split(' ')]),
     baseOf = ({ file }) => path.posix.basename(file, path.posix.extname(file));
+  for (const place of places.values())
+    for (const node of place.nodes.values())
+      for (const [type, set] of [
+        ['cc.ProgressBar', setBar],
+        ['cc.PageView', setPages]
+      ])
+        if (partOf(node, type)) set(partOf(node, type).props, place);
   for (const tree of trees) {
     const folders = path.posix
         .dirname(tree.file)
@@ -665,23 +803,38 @@ export function createCocosViews(options) {
     const { clips: all = [], defaultClip } = partOf(node, 'cc.Animation')?.props ?? {};
     return [...new Set([...all, defaultClip].map(one => one?.asset))].filter(id => clips.has(id));
   };
-  /** Keeps what has no counterpart here, with the nodes that it is about. */
-  const teller = told => (node, en, zh) => {
-    const text = say(en, zh);
-    told.set(text, (told.get(text) ?? new Set()).add(node.path || node.name));
+  /** What a clip moves, by the ways to the nodes. What it makes come and go by the colour has a `shade` as well. */
+  const tracksOf = id => {
+    const { tracks, shaded } = clips.get(id);
+    return Object.entries(tracks).map(([way, all]) => [way, shaded?.has(way) ? { ...all, shade: all.alpha } : all]);
   };
+
+  /** Along which sides a file has made a prefab in it longer or shorter, by the files of the prefabs. */
+  const stretched = new Map(trees.map(tree => [tree.file, [false, false]]));
+  for (const { nodes, holders } of places.values())
+    for (const node of nodes.values()) {
+      if (holders.get(node) !== node) continue;
+      const { file, root } = files.get(node.prefab);
+      stretched.set(
+        file,
+        stretched.get(file).map((one, i) => one || !isNear(node.size[i], root.size[i]))
+      );
+    }
 
   /* What prefabs have to give back for the files that they stand in: `way|part`, or `way|` for the node itself. */
 
-  const asked = new Map(trees.map(tree => [tree.file, new Set()]));
-  function ask(tree, place, part = '') {
+  const asked = new Map(trees.map(tree => [tree.file, new Set()])),
+    /** The tracks that clips of such a file have for them, by their ways. */
+    played = new Map(trees.map(tree => [tree.file, new Map()]));
+  function ask(tree, place, part = '', tracks = undefined) {
     const { nodes, holders } = places.get(tree),
       holder = holders.get(nodes.get(place));
     if (!holder) return;
     const source = files.get(holder.prefab),
       way = place.slice(holder.path.length);
     asked.get(source.file).add(`${way}|${part}`);
-    ask(source, source.root.path + way, part);
+    if (tracks) played.get(source.file).set(way, { ...played.get(source.file).get(way), ...tracks });
+    ask(source, source.root.path + way, part, tracks);
   }
   /** What of a node that came with a prefab is not as it is there: where it stands, and the names of what was filled in. */
   function differenceIn(node, holder) {
@@ -714,8 +867,32 @@ export function createCocosViews(options) {
       }
       if (!holder)
         for (const id of clipsOf(node))
-          for (const way of Object.keys(clips.get(id).tracks)) ask(tree, below(node, way)?.path);
+          for (const [way, tracks] of tracksOf(id)) ask(tree, below(node, way)?.path, '', tracks);
     }
+  }
+
+  /** An asset as code has it. `shown` keeps which pictures a skin names. */
+  function assetIn(id, shown) {
+    const one = assets.at(id),
+      found = pictures.get(id);
+    if (found) shown?.pictures.add(found.id);
+    if (clipWords.has(id)) return use(clipWords.get(id));
+    return names.has(one?.file) ? use(names.get(one.file).name) : quote(found?.id ?? sounds.get(id) ?? one?.name ?? id);
+  }
+  /** Something that was filled in, as code, or nothing if nothing was. `keyOf` has the part that a node is in a skin. */
+  function valueOf(value, { keyOf, shown } = {}) {
+    if (value === null || value === undefined) return undefined;
+    if (typeof value === 'string') return /^#[\da-f]{6}$/i.test(value) ? color(value) : quote(value);
+    if (typeof value !== 'object') return valueText(typeof value === 'number' ? +value.toFixed(6) : value);
+    if ('asset' in value) return assetIn(value.asset, shown);
+    if ('method' in value) return quote(`${value.part}.${value.method}`);
+    if (isRef(value)) return at(keyOf(value));
+    if (Array.isArray(value) && value.length > 0 && value.every(isRef)) return listOf(value.map(keyOf));
+    const all = Object.entries(value).map(([name, one]) => [name, valueOf(one, { keyOf, shown })]);
+    if (all.every(([, text]) => text === undefined)) return undefined;
+    return Array.isArray(value)
+      ? `[${all.map(([, text]) => text ?? 'undefined').join(', ')}]`
+      : object(said(Object.fromEntries(all)));
   }
 
   // What a script has the same everywhere is said once.
@@ -726,10 +903,11 @@ export function createCocosViews(options) {
     );
   for (const [type, all] of everywhere) {
     const [{ part, props }] = all;
-    if (all.length < 3 || !Object.keys(props).length || refsIn(props).length) continue;
+    if (all.length < 3 || refsIn(props).length) continue;
     if (all.some(one => JSON.stringify(one.props) !== JSON.stringify(props))) continue;
+    const text = valueOf(props)?.replaceAll(TAKEN, '');
+    if (!text) continue;
     usual.add(type);
-    const text = valueText(props);
     problems.push({
       skin: part.script.file,
       text: say(
@@ -746,12 +924,14 @@ export function createCocosViews(options) {
   function partsOf(tree) {
     const { nodes, above } = places.get(tree) ?? placesIn(tree, files),
       isScene = tree.kind === 'scene',
-      canvas = isScene && tree.root.children.find(child => partOf(child, 'cc.Canvas')),
-      top = canvas || tree.root,
+      canvases = tree.root.children.filter(child => isScene && partOf(child, 'cc.Canvas')),
+      top = canvases.length === 1 ? canvases[0] : tree.root,
+      beside = canvases.length ? tree.root.children.filter(child => !canvases.includes(child)) : [],
       ways = new Set([...asked.get(tree.file)].map(one => one.replace(/\|[^|]*$/, ''))),
-      given = new Set([...nodes.values()].flatMap(scriptsOf).flatMap(one => refsIn(one.props).map(ref => ref.node))),
+      refs = [...nodes.values()].flatMap(scriptsOf).flatMap(one => refsIn(one.props)),
+      given = new Set(refs.map(one => one.node)),
       shown = { pictures: new Set(), fonts: new Set() },
-      told = new Map(),
+      told = new Map(tree.told),
       tell = teller(told),
       /** The keys of what shows a node and is not the part that the node is, and those of its looks by its path. */
       layers = new Set(),
@@ -761,7 +941,11 @@ export function createCocosViews(options) {
       tail = [],
       views = new Map(),
       /** The words that no part can have for a name. */
-      taken = new Set([...KEYWORDS, ...'ui root options one isOn share'.split(' ')]);
+      taken = new Set([...KEYWORDS, ...'ui root options one isOn share copies'.split(' ')]),
+      /** The words for the names of groups, by the paths of what holds the switches of each. */
+      choices = new Map(),
+      /** The keys of what code has to have besides: both parts of a node that is two here, and marks that it has to show. */
+      handed = new Set();
 
     /* What the nodes are for. */
 
@@ -787,29 +971,31 @@ export function createCocosViews(options) {
         engineTypeOf(part) === 'cc.PageView' ? [!direction, !!direction] : [horizontal, vertical]
       );
     }
-    /** Whether a clip changes the picture, the words or the colour of a node that it finds somewhere. */
-    const changesLook = (id, way) =>
-        ['picture', 'text', 'tint'].some(name => name in (clips.get(id).tracks[way] ?? {})),
-      changed = new Set(
-        [...nodes.values()].flatMap(node =>
-          clipsOf(node).flatMap(id =>
-            Object.keys(clips.get(id).tracks).flatMap(way =>
-              changesLook(id, way) ? (below(node, way)?.path ?? []) : []
-            )
-          )
-        )
-      );
-    const isPlayed = node => node.usedBy.some(one => one.clip),
-      isMoved = node => isPlayed(node) || pressed.has(node.path),
-      /** Whether code may do something with a node: a script has it, or stands on it. */
-      isAsked = node =>
-        ways.has(node.path.slice(top.path.length)) || given.has(node.path) || node.parts.some(part => part.script),
+    /** The tracks that clips have for the nodes, by the paths of these. */
+    const moves = new Map(),
+      addMoves = (place, tracks) => moves.set(place, { ...moves.get(place), ...tracks }),
+      movesOf = node => moves.get(node.path) ?? {},
+      changesLook = tracks => ['picture', 'text', 'tint'].some(name => name in tracks);
+    for (const [way, tracks] of played.get(tree.file)) addMoves(top.path + way, tracks);
+    for (const node of nodes.values())
+      for (const id of clipsOf(node))
+        for (const [way, tracks] of tracksOf(id)) addMoves(below(node, way)?.path, tracks);
+    const wayOf = node => node.path.slice(top.path.length),
+      /** A bar that gets longer and shorter, and is not filled by a share. */
+      isBar = node => bars.get(node.path)?.mode < 2,
+      isMoved = node => node.usedBy.some(one => one.clip) || moves.has(node.path) || pressed.has(node.path),
+      /** Whether code may do something with a node: a script has it or a part of it, or stands on it. */
+      isAsked = node => ways.has(wayOf(node)) || given.has(node.path) || node.parts.some(part => part.script),
       /** What nothing moves. */
       isFree = node => !isAsked(node) && !isMoved(node),
       /** Whether its picture may become another one. */
-      isDressed = node =>
-        isAsked(node) ||
-        node.usedBy.some(({ clip }) => Object.values(clips.get(clip)?.tracks ?? {}).some(track => 'picture' in track));
+      isDressed = node => isAsked(node) || 'picture' in movesOf(node);
+
+    /** Whether that is the node itself, and not only a part of it. */
+    const isTaken = node =>
+      asked.get(tree.file).has(`${wayOf(node)}|`) ||
+      refs.some(one => one.node === node.path && !one.part) ||
+      node.parts.some(part => part.script);
 
     /* How a node looks. */
 
@@ -827,14 +1013,14 @@ export function createCocosViews(options) {
         factors = factorsOf(props),
         isOwnSize = found && isNear(found.width, node.size[0]) && isNear(found.height, node.size[1]);
       // Without a picture or without room there is nothing to see, until something changes that.
-      if (!isDressed(node) && !isMoved(node) && (!found || node.size.includes(0))) return undefined;
+      if (!isDressed(node) && !isMoved(node) && !isBar(node) && (!found || node.size.includes(0))) return undefined;
       if (factors !== '2 4' && !BLENDS[factors])
         tell(node, `Nothing here mixes colours by the factors ${factors}`, `混合因子 ${factors} 没有对应的写法`);
       return {
         ...{ make: `${use('picture')}(ui, `, tint, size: node.size, isPicture: true },
         isOwnSize: isOwnSize && !(sizeMode === 0 && isDressed(node)),
         // Unless its size was filled in, it is as large as its picture.
-        grows: Array(2).fill(sizeMode !== 0 && isDressed(node)),
+        grows: Array(2).fill(sizeMode !== 0 && !isBar(node) && isDressed(node)),
         options: said({
           picture: found && quote(found.id),
           slice: type === 0 && found?.slice && !isOwnSize ? '[0, 0, 0, 0]' : undefined,
@@ -849,6 +1035,11 @@ export function createCocosViews(options) {
           blend: BLENDS[factors] && quote(BLENDS[factors])
         })
       };
+    }
+    /** What a font is called, as code. One that is a file has the name of its slot, and without the file it is Arial. */
+    function familyOf({ isSystemFontUsed, fontFamily, font }) {
+      const family = isSystemFontUsed ? fontFamily : faces[assets.at(font?.asset ?? '')?.name];
+      return family ? quote(family) : undefined;
     }
     /** Words in letters of a picture. Cocos goes by the size of the letters, and here a line is as high as its font says. */
     function digitsLook(node, { props }, font, lineHeight, count) {
@@ -900,8 +1091,6 @@ export function createCocosViews(options) {
         shadow =
           partOf(node, 'cc.LabelShadow')?.props ??
           (props.enableShadow && { color: props.shadowColor, offset: props.shadowOffset, blur: props.shadowBlur }),
-        // A font that is a file is loaded under the name of its slot.
-        family = props.isSystemFontUsed ? props.fontFamily : (faces[font] ?? font),
         isHeld = overflow === 1 || overflow === 2,
         rim = 2 * (outline?.width ?? 0),
         // Words that go on in the next line where the box ends were saved with the height of all lines.
@@ -941,7 +1130,7 @@ export function createCocosViews(options) {
             verticalAlign: quote(LEVELS[props.verticalAlign]),
             overflow: quote(OVERFLOWS[overflow]),
             wrap: isHeld ? String(props.enableWrapText) : undefined,
-            fontFamily: family && quote(family)
+            fontFamily: familyOf(props)
           },
           {
             ...{ size: '40', lineHeight: '40', color: '0xffffff', bold: 'false', italic: 'false', underline: 'false' },
@@ -952,8 +1141,26 @@ export function createCocosViews(options) {
       };
     }
     function richLook(node, { props }) {
-      const { string, maxWidth, lineHeight, fontColor: tint = '#ffffff' } = props,
-        lines = string.split(/\n|<br\s*\/>/).length;
+      const { string, maxWidth, lineHeight, fontColor: tint = '#ffffff', imageAtlas } = props,
+        lines = string.split(/\n|<br\s*\/>/).length,
+        calls = [...string.matchAll(/<on\s+click\s*=\s*(["'])(.*?)\1/g)].map(([, , name]) => `\`${name}\``),
+        // Its words name the pictures of its atlas. Here one goes by the name of its slot.
+        moved = [...pictures].flatMap(([id, { id: slot }]) => {
+          const name = id.startsWith(`${imageAtlas?.asset}@`) ? assets.at(id).name : slot;
+          return name === slot ? [] : [`\`${name}\` → \`${slot}\``];
+        });
+      if (calls.length)
+        tell(
+          node,
+          `A tap on its words calls ${[...new Set(calls)].join(', ')} in the scripts beside it. Here \`onLink\` hears of that`,
+          `点它里面的字，会调用同一个节点上脚本的 ${[...new Set(calls)].join('、')}，这里要用 \`onLink\` 来接`
+        );
+      if (moved.length)
+        tell(
+          node,
+          `The pictures that its words name have other names here: ${moved.join(', ')}`,
+          `它的文字里用到的小图，在这里换了名字：${moved.join('、')}`
+        );
       return {
         ...{ make: `${use('rich')}(ui, `, tint, isWords: true, grows: [maxWidth <= 0, true], isOwnSize: maxWidth <= 0 },
         size: [node.size[0], maxWidth > 0 ? node.size[1] : (lines + 0.26) * lineHeight],
@@ -967,7 +1174,7 @@ export function createCocosViews(options) {
             },
             align: quote(ALIGNS[props.horizontalAlign]),
             verticalAlign: quote(LEVELS[props.verticalAlign ?? 0]),
-            fontFamily: props.isSystemFontUsed && props.fontFamily ? quote(props.fontFamily) : undefined
+            fontFamily: familyOf(props)
           },
           {
             ...{ size: '40', lineHeight: '40', color: '0xffffff', align: "'left'", verticalAlign: "'top'" },
@@ -978,17 +1185,26 @@ export function createCocosViews(options) {
     }
     function particleLook(node, { props }) {
       const { spriteFrame, file, custom, srcBlendFactor, dstBlendFactor } = props,
-        found = custom && spriteFrame && pictureOf(node, spriteFrame.asset),
-        blend = BLENDS[`${srcBlendFactor} ${dstBlendFactor}`],
+        // Unless `custom` is ticked, the file has the picture and nearly all of the numbers.
+        plist = custom ? undefined : particles.get(file?.asset),
+        frame = custom ? spriteFrame?.asset : plist?.picture,
+        found = frame && pictureOf(node, frame),
+        blend = plist ? undefined : BLENDS[`${srcBlendFactor} ${dstBlendFactor}`],
         own = Object.keys(PARTICLES).filter(
-          name => name in props && valueText(props[name]) !== valueText(PARTICLES[name])
+          name =>
+            name in props &&
+            valueText(props[name]) !== valueText(PARTICLES[name]) &&
+            !(plist && !/^(?:aspectRatio|playOnLoad|autoRemoveOnFinish)$/.test(name))
         ),
-        from = !custom && file && assets.at(file.asset)?.file;
+        text = plist && `${use('TEXTS')}${isWord(plist.text) ? `.${plist.text}` : `[${quote(plist.text)}]`}!`,
+        spread = plist && `...${use('fromPlist')}(${text})`,
+        from = !custom && !plist && file && assets.at(file.asset)?.file;
       if (from) tell(node, `The particles that ${from} describes have to be made anew`, `${from} 里写的粒子要另外做`);
       return {
         ...{ make: `${use('particles')}(ui, ${use('frame')}, `, tint: '#ffffff', isAlone: true },
         ...{ size: [0, 0], grows: [false, false], isOwnSize: true },
         options: said({
+          ...(spread && { [spread]: spread }),
           ...{ picture: found && quote(found.id), blend: blend && quote(blend) },
           ...Object.fromEntries(own.map(name => [name, valueText(props[name])]))
         })
@@ -1012,28 +1228,42 @@ export function createCocosViews(options) {
           `材质 \`${assets.at(material.asset)?.name}\` 要另外做`
         );
       const look = LOOKS[engineTypeOf(part)](node, part);
-      return look && { ...look, isOff: !part.enabled, type: part.type };
+      if (!look) return undefined;
+      const { tint, scale = 1, isAlone } = look,
+        // A row and what holds no parts can not lie in another box with what they hold.
+        isWhole = partOf(node, 'cc.Layout') || (isAlone && node.children.length > 0),
+        moved = movesOf(node),
+        isFading = partOf(node, 'cc.UIOpacity') && !('shade' in moved) && ('alpha' in moved || isAsked(node));
+      return {
+        ...{ ...look, isOff: !part.enabled, type: part.type },
+        // How much its colour lets through stays, whatever becomes of the opacity of the node.
+        shade: isFading && !isWhole ? seen(255, tint) : undefined,
+        // The size of letters that are pictures is a scale, and the node has one besides that.
+        isScaled: scale !== 1 && !isWhole && ('scaleX' in moved || isTaken(node))
+      };
     }
 
     /* Where the nodes stand. */
 
+    /** How long a node is to a `Layout`, which sees how that is scaled only where it is told to. */
+    const spanOf = (node, i, { affectedByScale }) => node.size[i] * (affectedByScale ? Math.abs(scaleOf(node)[i]) : 1);
     /**
      * How a `Layout` places what a node holds, or nothing if all of that can stay where it stands: code has neither the node
-     * nor anything in it, so nothing comes, goes or grows.
+     * nor anything in it, so nothing comes, goes or grows, and no side along which it places that is elastic.
      */
-    function flowOf(node) {
+    function flowOf(node, isElastic) {
       const { props } = partOf(node, 'cc.Layout') ?? {},
-        layout = LAYOUTS[props?.layoutType],
-        kids = node.children,
-        isKnown = isAsked(node) || scrolled.has(node.path),
-        isStill =
-          !isKnown && (kids.length === 1 || (kids.length > 0 && kids.every(kid => kid.active && !isAsked(kid))));
-      if (!layout || isStill || kids.some(kid => kid.euler[2] % 360 !== 0 || isPlayed(kid))) return undefined;
+        layout = LAYOUTS[props?.layoutType];
+      if (!layout) return undefined;
       const { resizeMode, startAxis, constraint, constraintNum, spacingX, spacingY } = props,
+        kids = node.children,
         isGrid = layout === 'grid',
         // The side along which it places one after the other, and the one across.
         along = isGrid ? startAxis : layout === 'row' ? 0 : 1,
-        isBackwards =
+        isKnown = isAsked(node) || scrolled.has(node.path) || (resizeMode !== 1 && isElastic[along]);
+      if (!isKnown && (kids.length === 1 || (kids.length > 0 && kids.every(kid => kid.active && !isAsked(kid)))))
+        return undefined;
+      const isBackwards =
           (layout !== 'column' && props.horizontalDirection === 1) ||
           (layout !== 'row' && props.verticalDirection === 0),
         isUneven = isGrid && kids.some(kid => kid.size.some((one, i) => !isNear(one, kids[0].size[i]))),
@@ -1041,34 +1271,36 @@ export function createCocosViews(options) {
           [
             [isBackwards, 'begins at the right or at the bottom', '从右边或下边排起'],
             [resizeMode === 2, 'sizes what it holds', '会改里面东西的大小'],
-            [
-              !props.affectedByScale && !kids.every(kid => isPlain(kid)),
-              'does not see how its parts are scaled',
-              '不理会里面东西的放大缩小'
-            ],
+            [kids.some(kid => 'x' in movesOf(kid)), 'holds what an animation moves', '里有会被动画移动的东西'],
             [isUneven, 'has cells of several sizes', '格子大小不一']
           ].find(([isSo]) => isSo) ?? [];
       if (en) {
+        const [name, title] = LAYOUT_WORDS[layout],
+          gaps = (isGrid ? [spacingX, spacingY] : [layout === 'row' ? spacingX : spacingY]).map(one => number(one));
         tell(
           node,
-          `What a layout holds stands where it stood, as the layout ${en}`,
-          `排版${zh}，里面的东西按原来的位置写死`
+          `What a layout holds stands where it stood, as the layout ${en}. It was ${name} with ${gaps.join(' and ')} between, and code has to place what comes later`,
+          `排版${zh}，里面的东西按原来的位置写死。原来是${title}，间距 ${gaps.join('、')}，后加的要自己排`
         );
         return undefined;
       }
       const edges = [props.paddingTop, props.paddingRight, props.paddingBottom, props.paddingLeft].map((one, i) =>
           isGrid || i % 2 !== along ? one : 0
         ),
-        level = [node.anchor[0], 1 - node.anchor[1]][1 - along];
+        level = [node.anchor[0], 1 - node.anchor[1]][1 - along],
+        // Below a thing a column here goes on at a whole unit, and in Cocos right where that ends. Nothing is below the last.
+        highs = kids.slice(0, Math.max(1, kids.length - 1)).map(kid => spanOf(kid, 1, props)),
+        [over = 0, ...others] = highs.map(one => Math.ceil(one) - one),
+        spare = others.every(one => isNear(one, over)) ? over : 0;
       return {
-        ...{ side: isGrid ? undefined : 1 - along, edges },
+        ...{ side: isGrid ? undefined : 1 - along, edges, affectedByScale: props.affectedByScale },
         grows: [0, 1].map(i => resizeMode === 1 && i === (isGrid ? 1 - along : along)),
         options: said(
           {
             layout: quote(layout),
             // What code puts into an empty row stands with its middle at the point of the row.
             align: isGrid ? undefined : kids.length || level === 0.5 ? "'center'" : level === 1 ? "'end'" : undefined,
-            gap: number(layout === 'column' ? spacingY : spacingX),
+            gap: number(layout === 'column' ? spacingY - spare : spacingX),
             rowGap: isGrid && spacingY !== spacingX ? number(spacingY) : undefined,
             padding: edges.every(one => one === edges[0])
               ? number(edges[0])
@@ -1086,27 +1318,71 @@ export function createCocosViews(options) {
       Math.abs(scaleOf(node)[i]) * [size[0], tall][i];
     /** The `Widget` that holds a node in the box around it. One that goes by another node is only right where that stood. */
     const widgetOf = node => node.parts.find(part => part.enabled && part.type === 'cc.Widget' && !part.props.target);
-    /** The box that a node is for its children. A side is elastic if another screen gives it another length. */
-    function boxOf(node, around) {
+    /** Whether a prefab that stands in this file begins with a node. */
+    const isBegun = node =>
+      above.get(node) &&
+      files.has(node.prefab) &&
+      (typeof node.id === 'number' || node.prefab !== above.get(node).prefab);
+    /**
+     * The box that a node is for its children. A side is elastic if it may get another length: on another screen, as another
+     * file has the prefab, or, as `grows` tells, with other words.
+     */
+    function boxOf(node, around, grows = [false, false]) {
       const { alignFlags = 0 } = widgetOf(node)?.props ?? {},
-        flow = flowOf(node);
+        begun = node === top ? tree : isBegun(node) && files.get(node.prefab),
+        isElastic = SIDES.map(
+          ({ marks: [near, far] }, i) =>
+            grows[i] ||
+            stretched.get(begun?.file)?.[i] ||
+            (around.isElastic[i] && (alignFlags & near) > 0 && (alignFlags & far) > 0)
+        ),
+        flow = flowOf(node, isElastic);
       return {
-        ...{ anchor: node.anchor, flow },
+        ...{ anchor: node.anchor, flow, isElastic },
         // A row without a height of its own is as high as what it holds.
         size: node.size.map((one, i) =>
           i === flow?.side ? one || Math.max(0, ...node.children.map(child => lengthOf(child, i))) : one
-        ),
-        isElastic: SIDES.map(
-          ({ marks: [near, far] }, i) => around.isElastic[i] && (alignFlags & near) > 0 && (alignFlags & far) > 0
         )
       };
     }
-    const isMiddle = node => node.anchor.every(one => one === 0.5);
+    const isMiddle = node => node.anchor.every(one => one === 0.5),
+      /** Whether its point can be a share of its size, and so stay where it is in another picture or in other words. */
+      hasShares = look => look.isPicture || look.isWords;
     /** Whether a node has to stand by its point: code and clips put that somewhere, and it turns and grows around it. */
-    function needsPoint(node, look) {
+    function needsPoint(node, look, box) {
       if (isMiddle(node) || scrolled.has(node.path)) return false;
-      if (isMoved(node) || node.children.some(isMoved)) return true;
-      return !look.grows.includes(true) && !(isFree(node) && isPlain(node));
+      if (isMoved(node) || node.children.some(isMoved) || leanOf(node)) return true;
+      if (!look.grows.includes(true)) return !(isFree(node) && isPlain(node));
+      return hasShares(look) && !isFree(node) && !box.flow && !box.isElastic.includes(true);
+    }
+    /** What holds a node at the edges of a column or a row that may get wider or higher than it was made, as options. */
+    const heldAcross = (node, { flow, isElastic }) =>
+      flow && isElastic[flow.side] && widgetOf(node) && heldBy(widgetOf(node), SIDES[flow.side]);
+    /**
+     * Whether a node in a row, a column or a grid needs a box around it that stands there: a layout of Cocos does not see how
+     * a node turns, that it is mirrored around an edge or, unless it is told to, how it is scaled, and one here has no place
+     * for what stands beside an edge.
+     */
+    function needsCell(node, box) {
+      const { flow } = box,
+        moved = movesOf(node),
+        isScaled = !scaleOf(node).every(one => isNear(Math.abs(one), 1)) || 'scaleX' in moved,
+        isBeside = scaleOf(node).some((one, i) => one < 0 && node.anchor[i] !== 0.5),
+        { near, far } = SIDES[flow?.side] ?? {},
+        held = heldAcross(node, box) || {};
+      if (!flow) return false;
+      if (node.euler[2] % 360 !== 0 || isBeside || leanOf(node) || 'rotation' in moved) return true;
+      if (isScaled && !flow.affectedByScale) return true;
+      return near in held || far in held;
+    }
+    /**
+     * Whether a node needs a box around it that has no size and stands at the point of the box that is there: code has the
+     * node, which turns and grows around a point beside its middle, and in a box that gets other lengths `x` and `y` do not go
+     * with that point.
+     */
+    function needsSpot(node, { flow, isElastic }) {
+      if (flow || !isElastic.includes(true) || widgetOf(node) || scrolled.has(node.path)) return false;
+      return node.path !== top.path && isAsked(node) && !isMiddle(node);
     }
     /**
      * How far a part has to go from where its box puts it, in its own units. A row or a column puts all that is in it in its
@@ -1137,17 +1413,19 @@ export function createCocosViews(options) {
     function placeOf(node, box, look) {
       const { size, grows, isOwnSize } = look,
         stand = standOf(node, look, box),
-        { share, point, pin, middle, length, start } = stand,
+        { share, point, pin, pivot, middle, length, start } = stand,
         kindOf = one => JSON.stringify([one.size, one.anchor, one.children.length, one.parts.map(part => part.type)]),
         // What is alike is held alike.
         hasPoint = (above.get(node)?.children ?? [node]).some(
-          one => kindOf(one) === kindOf(node) && needsPoint(one, look)
+          one => kindOf(one) === kindOf(node) && needsPoint(one, look, box)
         ),
         isByPoint = hasPoint && !box.isElastic.includes(true),
+        // What has an `anchor` stands by that, and not by its corner, wherever neither an edge nor the middle holds it.
+        isPinned = look.isPinned || (hasPoint && !isMiddle(node)),
         isStraight = node.euler[2] % 360 === 0 && scaleOf(node).every(one => one > 0),
-        isStill = isStraight && isFree(node) && !hasPoint,
+        isStill = isStraight && isFree(node) && !hasPoint && !isPinned,
         isFull =
-          ![!isStill, !isPlain(node), isOwnSize, ...grows, ...box.isElastic].includes(true) &&
+          ![!isStill, !isPlain(node), isOwnSize, isBar(node), ...grows, ...box.isElastic].includes(true) &&
           size.every((one, i) => Number.isInteger(one) && isNear(one, box.size[i]) && isNear(start[i], 0)),
         widget = widgetOf(node),
         // A widget has put a label where its last words would stand, and from there it grows by its point.
@@ -1155,7 +1433,8 @@ export function createCocosViews(options) {
         // To a widget nothing is turned.
         measured = standOf({ ...node, euler: [0, 0, 0] }, { size: isLate ? node.size : size }, box),
         bar = bars.get(node.path),
-        place = {};
+        across = SIDES[box.flow?.side]?.length,
+        place = across in (heldAcross(node, box) || {}) ? { [across]: "'100%'" } : {};
       for (const [i, side] of box.flow ? [] : SIDES.entries()) {
         // What is scrolled along a side begins at its start.
         if (scrolled.get(node.path)?.[i]) continue;
@@ -1181,7 +1460,7 @@ export function createCocosViews(options) {
               : isStraight && grows[i] && (!isElastic || (isAsked(node) && !isMoved(node))) && share[i] % 1 === 0
                 ? share[i]
                 : level;
-        if (held) Object.assign(place, held);
+        if (held) Object.assign(place, isPinned && side.length in held ? { [side.near]: '0', [side.far]: '0' } : held);
         else if (isByPoint) place[side.at] = number(point[i]);
         else if (isFull) place[side.length] = "'100%'";
         else if (isElastic && edge !== level)
@@ -1197,12 +1476,15 @@ export function createCocosViews(options) {
       const miss = missOf(node, box, look, place),
         // What a finger makes larger beside the place where its box puts it grows around its point there.
         hasAnchor = (hasPoint && (isByPoint || !isMiddle(node))) || (pressed.has(node.path) && miss.some(Boolean)),
-        anchor = hasAnchor ? `[${pin.map((one, i) => number(one - miss[i])).join(', ')}]` : undefined;
-      return { anchor, ...place, ...turnOf(node, look.scale) };
+        its =
+          hasShares(look) && !miss.some(Boolean)
+            ? { pivot: `[${pivot.map(one => number(one, 5)).join(', ')}]` }
+            : { anchor: `[${pin.map((one, i) => number(one - miss[i])).join(', ')}]` };
+      return { ...(hasAnchor && its), ...place, ...turnOf(node, look.scale) };
     }
     /** How much of a node can be seen, and whether it takes touches. */
     const stateOf = (node, look, box) => ({
-      alpha: seen(node.opacity, look?.tint ?? '#ffffff'),
+      alpha: seen(node.opacity, (!look?.shade && look?.tint) || '#ffffff'),
       visible: node.active && !look?.isOff ? undefined : 'false',
       collapse: box?.flow && (!node.active || isAsked(node)) ? 'true' : undefined,
       solid: partOf(node, 'cc.BlockInputEvents') ? 'true' : undefined
@@ -1217,7 +1499,7 @@ export function createCocosViews(options) {
 
     const make = (node, start, options, more) => ({
         ...{ key: node.path, node, name: node.name, make: start, first: [], parts: [], after: [], aside: [] },
-        options: said(options, { x: '0', y: '0', scale: '1', rotation: '0' }),
+        options: said(options, { x: '0', y: '0', ...UNSAID }),
         ...more
       }),
       FULL = { width: "'100%'", height: "'100%'" };
@@ -1234,12 +1516,14 @@ export function createCocosViews(options) {
           loose: isLoose ? 'true' : undefined,
           ...(look.isOwnSize && !look.isPicture ? { centerX: '0', centerY: number(look.down ?? 0) } : edges),
           scale: number(look.scale ?? 1, 5),
-          ...look.options,
+          ...{ ...look.options, alpha: look.shade },
           visible: look.isOff ? 'false' : undefined
         },
         { key, name: `${node.name}-${look.type.replace(/^.*\./, '')}` }
       );
     }
+    /** What shows a node, and what the node holds: beside that, or in it if its colour lets that through as well. */
+    const holding = (layer, { shade }, children) => (shade ? [{ ...layer, parts: children }] : [layer, ...children]);
     /** What a button does while a finger is on it. `words` are what the node shows, if that is no picture. */
     function pressOf(node, { props }, words) {
       const { transition, duration, zoomScale, target } = props,
@@ -1278,17 +1562,28 @@ export function createCocosViews(options) {
         switches = group ? above.get(node).children.flatMap(child => partOf(child, 'cc.Toggle') ?? []) : [part],
         chosen = switches.find(one => one.props.isChecked) ?? (group && !group.props.allowSwitchOff && switches[0]),
         mark = isSwitch && children.find(one => one.key === part.props.checkMark?.node),
-        // Words are no skin. They stand on it, as does a picture that a clip changes.
-        isFace = look?.isPicture && !look.isOff && (mark || !changed.has(node.path)),
+        others = children.filter(one => one !== mark),
+        // Words are no skin. They stand on it, as does a picture that a clip changes, or that has to fade what is on it.
+        isFace =
+          look?.isPicture && !look.isOff && (mark || !(changesLook(movesOf(node)) || (look.shade && others.length))),
         layer = look && (mark || !isFace) ? layerOf(node, look, flow) : undefined,
-        { picture, ...rest } = isFace ? look.options : {},
+        { picture, ...rest } = isFace ? said({ ...look.options, alpha: look.shade }) : {},
         face = Object.keys(rest).length ? `${picture}, ${object(rest)}` : (picture ?? '');
+      if (group && !choices.has(above.get(node).path)) choices.set(above.get(node).path, claim(taken, 'group'));
       if (group && group.props.allowSwitchOff)
         tell(
           node,
           'All switches of a group can be off in the original, and one is always on here',
           '一组开关在原作里可以全部关掉，这里总有一个亮着'
         );
+      if (isSwitch && part.props.checkMark && !mark) {
+        handed.add(part.props.checkMark.node);
+        tell(
+          node,
+          'Its mark does not lie right in it, so code has to show and to hide that as the switch goes on and off',
+          '它的勾不是直接放在它下面的，开和关的时候要用代码让勾出现和消失'
+        );
+      }
       if (mark) {
         delete mark.options.visible;
         if (flow) mark.options.loose = 'true';
@@ -1301,17 +1596,18 @@ export function createCocosViews(options) {
       return {
         make: isSwitch ? (group ? 'ui.radio(' : 'ui.toggle(') : 'ui.button(',
         options: {
-          group: group ? quote(tree.name + above.get(node).path.slice(tree.root.path.length)) : undefined,
+          group: group && choices.get(above.get(node).path),
           value: group ? quote(node.name) : undefined,
           on: part === chosen ? 'true' : undefined,
           enabled: part.props.interactable ? undefined : 'false',
           skin: mark ? undefined : `${use('face')}(${face})`
         },
         inside: mark && {
+          first: [`${use('meetTouches')}(root);`],
           parts: [...(isFace ? [layer] : []), mark],
           back: `return { ${isFace ? `icon: ${at(layer.key)}, ` : ''}show: (_state, isOn = false) => void (${at(mark.key)}.visible = isOn) };`
         },
-        parts: [...(!isFace && layer ? [layer] : []), ...children.filter(one => one !== mark)],
+        parts: isFace || !layer ? others : holding(layer, look, others),
         after: pressOf(node, part, !isFace && layer?.key)
       };
     }
@@ -1330,8 +1626,10 @@ export function createCocosViews(options) {
           }
         );
       if (thumb) {
+        const across = isUpright ? 0 : 1,
+          stand = standOf(thumb.node, lookOf(thumb.node) ?? thumb.node, node);
         for (const name of SIDES.flatMap(one => [one.near, one.far, one.middle, one.at])) delete thumb.options[name];
-        thumb.options[middle] = '0';
+        thumb.options[middle] = number(stand.middle[across] - node.size[across] / 2);
         if (buttonIn(nodes.get(thumb.key))?.props.transition)
           tell(thumb.node, 'The thumb of a slider looks the same under a finger', '滑块的钮按下时不会变样');
       }
@@ -1400,7 +1698,8 @@ export function createCocosViews(options) {
             ...(isPages
               ? {
                   ...{ vertical: String(down), brake: number(props.brake), seconds: number(props.pageTurningSpeed) },
-                  ...{ threshold: number(props.scrollThreshold), flick: number(props.autoPageTurningThreshold) }
+                  ...{ threshold: number(props.scrollThreshold), flick: number(props.autoPageTurningThreshold) },
+                  free: String(props.sizeMode === 1)
                 }
               : {
                   ...{ horizontal: String(across), vertical: String(down) },
@@ -1411,27 +1710,85 @@ export function createCocosViews(options) {
           },
           {
             ...{ horizontal: 'true', vertical: String(!isPages), inertia: 'true', brake: '0.5', bounce: 'true' },
-            ...{ bounceSeconds: '1', seconds: '0.3', threshold: '0.5', flick: '100' }
+            ...{ bounceSeconds: '1', seconds: '0.3', threshold: '0.5', flick: '100', free: 'false' }
           }
         ),
         { key, first: begins, parts: [{ ...itemOf(content, box), under: `${at(key)}.content` }] }
       );
     }
 
+    /** A node in a box of its own in a row, a column or a grid. It stands in that as it stood in the layout. */
+    function cellOf(node, { size, anchor, isElastic, flow }) {
+      const isAlong = SIDES.map((_, i) => i !== flow.side),
+        long = SIDES.map((_, i) => spanOf(node, i, flow)),
+        inner = { ...node, active: true, pos: node.pos.map((one, i) => (isAlong[i] ? 0 : one)) };
+      above.set(inner, above.get(node));
+      if (!node.active || isAsked(node))
+        tell(
+          node,
+          'A box of its own holds it in its row, column or grid. What hides or shows it there is `visible` of that box, its `parent`',
+          '在排版里，它外面多套了一个盒子。要藏它、显示它，改那个盒子（它的 `parent`）的 `visible`'
+        );
+      return make(
+        node,
+        'ui.box(',
+        {
+          ...Object.fromEntries(SIDES.map((side, i) => [side.length, isAlong[i] ? number(long[i]) : "'100%'"])),
+          ...stateOf(node, undefined, { flow }),
+          alpha: undefined
+        },
+        {
+          ...{ key: `${node.path}|cell`, name: `${node.name}-cell` },
+          parts: [
+            itemOf(inner, {
+              size: long.map((one, i) => (isAlong[i] ? one : size[i])),
+              anchor: anchor.map((one, i) => (isAlong[i] ? node.anchor[i] : one)),
+              isElastic: isElastic.map((one, i) => one && !isAlong[i])
+            })
+          ]
+        }
+      );
+    }
+    /** A node in a box that has no size, and stands at the point of the box around that. */
+    function spotOf(node, { anchor }) {
+      const inner = { ...node },
+        place = SIDES.map(({ near, middle }, i) => {
+          const level = i ? 1 - anchor[1] : anchor[0];
+          return level === 0.5 ? [middle, '0'] : [near, `'${number(level * 100)}%'`];
+        });
+      above.set(inner, above.get(node));
+      return make(
+        node,
+        'ui.box(',
+        { ...Object.fromEntries(place), width: '0', height: '0' },
+        {
+          ...{ key: `${node.path}|spot`, name: `${node.name}-spot` },
+          parts: [itemOf(inner, { size: [0, 0], anchor: [0.5, 0.5], isElastic: [false, false] })]
+        }
+      );
+    }
     /** What a node is here, with all that stands in it. */
     function itemOf(node, box) {
-      const around = above.get(node),
-        begins = around && files.has(node.prefab) && (typeof node.id === 'number' || node.prefab !== around.prefab),
-        view = begins && viewItem(node, box);
+      if (needsCell(node, box)) return cellOf(node, box);
+      if (needsSpot(node, box)) return spotOf(node, box);
+      const view = isBegun(node) && viewItem(node, box);
       if (view) return view;
       noteRest(node);
-      const inner = boxOf(node, box),
-        { flow } = inner,
-        look = lookOf(node),
+      const look = lookOf(node),
         area = areas.get(node.path),
         field = partOf(node, 'cc.EditBox'),
         button = buttonIn(node),
         slider = partOf(node, 'cc.Slider'),
+        isSplit = !button && !slider && !look?.isOff && (look?.shade !== undefined || look?.isScaled),
+        // What is switched off, or holds no parts itself, lies in a box with them.
+        isBox =
+          button ||
+          slider ||
+          !look ||
+          isSplit ||
+          ((look.isAlone || look.isOff) && (node.children.length > 0 || field !== undefined)),
+        inner = boxOf(node, box, isBox && !isSplit ? undefined : look.grows),
+        { flow } = inner,
         gone = [area?.content.path, field?.props.textLabel?.node, field?.props.placeholderLabel?.node],
         // A finger takes the slider, and not the button that Cocos has for its thumb.
         plain = child =>
@@ -1439,10 +1796,9 @@ export function createCocosViews(options) {
             ? { ...child, parts: child.parts.filter(one => engineTypeOf(one) !== 'cc.Button') }
             : child,
         children = node.children.filter(child => !gone.includes(child.path)).map(child => itemOf(plain(child), inner)),
-        boxLook = {
-          size: button && look?.isWords ? look.size : inner.size,
-          grows: flow?.grows ?? [false, false]
-        };
+        boxLook = isSplit
+          ? { size: look.size, grows: look.grows }
+          : { size: button && look?.isWords ? look.size : inner.size, grows: flow?.grows ?? [false, false] };
       if (area && area.node.path !== node.path) {
         const place = { ...placeOf(node, box, boxLook), ...stateOf(node, undefined, box) },
           item = areaItem(node.path, node, place, area, inner);
@@ -1457,9 +1813,7 @@ export function createCocosViews(options) {
       }
       if (field) children.unshift(fieldOf(node, field));
 
-      // What is switched off, or holds no parts itself, lies in a box with them.
-      const isBox = button || slider || !look || ((look.isAlone || look.isOff) && children.length > 0),
-        shape = isBox ? boxLook : look,
+      const shape = isBox ? boxLook : look,
         missing = MISSING[node.parts.find(part => part.enabled && MISSING[part.type])?.type],
         {
           make: start,
@@ -1470,7 +1824,7 @@ export function createCocosViews(options) {
           : slider
             ? sliderOf(node, slider, look, children)
             : isBox
-              ? { make: 'ui.box(', parts: [...(look ? [layerOf(node, look, flow)] : []), ...children] }
+              ? { make: 'ui.box(', parts: look ? holding(layerOf(node, look, flow), look, children) : children }
               : {
                   ...{ make: look.make, options: look.options, parts: children },
                   first: flow ? [`${at(node.path)}.arrange(${object(flow.options)});`] : []
@@ -1485,6 +1839,11 @@ export function createCocosViews(options) {
           },
           more
         );
+      if (isSplit && isAsked(node)) {
+        handed.add(node.path).add(looks.get(node.path));
+        // A script that has what shows the node calls that by the name.
+        if (!isTaken(node)) item.name += '-box';
+      }
       if (missing)
         item.note = say(`${missing[0]} stood here, and has to be made anew.`, `这里原来是${missing[1]}，要另外做。`);
       item.aside = asideOf(node, box, shape, item.options);
@@ -1510,6 +1869,29 @@ export function createCocosViews(options) {
       else if (type !== undefined)
         tell(node, 'The shape that cuts out what it holds has to be made anew', '遮罩的形状没有对应的写法，要另外做');
     }
+    /** Says what scripts draw with on a node as long as they choose nothing else, if the editor has changed that. */
+    function noteBrush(
+      node,
+      { lineWidth = 1, strokeColor = '#000000', fillColor = '#ffffff', lineCap = 0, lineJoin = 2 }
+    ) {
+      const call = (name, ...all) => Array(2).fill(`\`${name}(${all.filter(Boolean).join(', ')})\``),
+        brush = [
+          (lineWidth !== 1 || strokeColor !== '#000000') &&
+            call('stroke', number(lineWidth), color(strokeColor), seen(255, strokeColor)),
+          fillColor !== '#ffffff' && call('fill', color(fillColor), seen(255, fillColor)),
+          [undefined, ['lines with round ends', '圆头的线'], ['lines with square ends', '方头的线']][lineCap],
+          [
+            ['bevelled corners', '削平的拐角'],
+            ['round corners', '圆的拐角']
+          ][lineJoin]
+        ].filter(Boolean);
+      if (brush.length)
+        tell(
+          node,
+          `The editor has set what scripts draw with there: ${brush.map(([en]) => en).join(', ')}`,
+          `编辑器里设过脚本在这里画图用的笔：${brush.map(([, zh]) => zh).join('、')}`
+        );
+    }
     /** Says what of a node is not here, and does what is done once all parts are there. */
     function noteRest(node) {
       const bar = partOf(node, 'cc.ScrollBar')?.props,
@@ -1523,6 +1905,7 @@ export function createCocosViews(options) {
           `${use('scrollBar')}(${at(`${bar.scrollView.node}|${bar.scrollView.part}`)}, ${at(bar.handle.node)}, ${object(said(more))});`
         );
       }
+      if (partOf(node, 'cc.Graphics') && !partOf(node, 'cc.Mask')) noteBrush(node, partOf(node, 'cc.Graphics').props);
       if (progress?.barSprite) {
         const { mode, reverse, totalLength, barSprite } = progress,
           share = 'Math.max(0, Math.min(1, share))',
@@ -1571,7 +1954,7 @@ export function createCocosViews(options) {
           for (const one of all) teller(told)({ path: node.path + one.slice(source.root.path.length) }, text, text);
 
       const isOwnSize = node.size.every((one, i) => isNear(one, source.root.size[i])),
-        look = { size: node.size, grows: [false, false], isOwnSize },
+        look = { size: node.size, grows: [false, false], isOwnSize, isPinned: 'anchor' in then.stand },
         { scale, rotation, ...place } = placeOf(node, box, look),
         state = Object.fromEntries(
           Object.keys({ ...then.stand, ...now.stand })
@@ -1582,7 +1965,7 @@ export function createCocosViews(options) {
         { after = [], here = [] } = Object.groupBy(Object.entries(state), ([name]) =>
           name in then.stand ? 'after' : 'here'
         ),
-        holdsOf = one => (one === node ? boxOf(node, box) : boxOf(one, holdsOf(above.get(one))));
+        holdsOf = one => (one.path === node.path ? boxOf(node, box) : boxOf(one, holdsOf(above.get(one))));
       if (then.stand.anchor) delete place.anchor;
       return make(
         node,
@@ -1634,17 +2017,15 @@ export function createCocosViews(options) {
         });
       }
     } else {
-      const own = { key: top.path, options: {}, after: [] };
-      if (look) items.push(layerOf(top, look, box.flow));
-      items.push(...top.children.map(child => itemOf(child, box)));
+      const own = { key: top.path, options: {}, after: [] },
+        children = top.children.filter(child => !beside.includes(child)).map(child => itemOf(child, box));
+      items.push(...(look ? holding(layerOf(top, look, box.flow), look, children) : children));
       noteRest(top);
       cut(top, own, true);
       tail.push(...own.after);
     }
-    // What stands beside the canvas goes by the corner of the screen at the bottom left.
-    if (canvas)
-      for (const child of tree.root.children)
-        if (child !== canvas) items.push(itemOf(child, { size: top.size, anchor: [0, 0], isElastic: [true, true] }));
+    // What stands beside the canvases goes by the corner of the screen at the bottom left.
+    for (const child of beside) items.push(itemOf(child, { size: top.size, anchor: [0, 0], isElastic: [true, true] }));
 
     /** The node where the prefab begins that a skin of its own shows, and that a node came with. */
     function viewOver(node) {
@@ -1670,7 +2051,7 @@ export function createCocosViews(options) {
             const { path: place } = below(node, way) ?? {};
             if (!place) return 'undefined';
             // Its box moves, and what shows it changes.
-            return looks.has(place) && ids.some(id => changesLook(id, way))
+            return looks.has(place) && ids.some(id => changesLook(clips.get(id).tracks[way] ?? {}))
               ? `[${at(place)}, ${at(looks.get(place))}]`
               : at(place);
           },
@@ -1694,12 +2075,13 @@ export function createCocosViews(options) {
           `(options?: ${use('ClipOptions')}) => ${play(id, parts, ', options')}`
         ]);
         special.set(key, object(Object.fromEntries(calls)));
-        return { node, key, calls };
+        return { key, calls, isKnown: node !== top && calls.length === 1 && autoOf(node) !== undefined };
       }),
       flow = isFilled ? undefined : box.flow,
       share = [top.anchor[0], 1 - top.anchor[1]];
     return {
       ...{ nodes, above, top, isScene, items, tail, special, layers, views, viewOver, plays, shown, told, taken, flow },
+      ...{ choices, handed },
       natural: said({
         width: flow?.grows[0] ? undefined : number(top.size[0]),
         height: flow?.grows[1] ? undefined : number(top.size[1])
@@ -1709,7 +2091,7 @@ export function createCocosViews(options) {
           anchor: isMiddle(top) ? undefined : `[${top.size.map((one, i) => number(one * share[i])).join(', ')}]`,
           ...{ ...turnOf(top), ...stateOf(top, look?.isOff ? undefined : look) }
         },
-        { scale: '1', rotation: '0' }
+        UNSAID
       )
     };
   }
@@ -1722,7 +2104,7 @@ export function createCocosViews(options) {
   function writeSkin(tree) {
     const own = names.get(tree.file),
       { nodes, above, top, isScene, items, tail, special, layers, views, viewOver, ...more } = partsIn(tree),
-      { plays, shown, told, taken, flow, ...box } = more,
+      { plays, shown, told, taken, flow, choices, handed, ...box } = more,
       here = [...nodes.values()].filter(node => !viewOver(node));
 
     /* What was filled in for the scripts. */
@@ -1743,30 +2125,6 @@ export function createCocosViews(options) {
       if (view) return view.path === place && !/^(?:cc|sp|dragonBones)\./.test(part) ? `${place}|view` : key;
       return layers.has(key) || special.has(key) ? key : place;
     };
-    function assetIn(id) {
-      const one = assets.at(id),
-        found = pictures.get(id);
-      if (found) shown.pictures.add(found.id);
-      if (clipWords.has(id)) return use(clipWords.get(id));
-      return names.has(one?.file)
-        ? use(names.get(one.file).name)
-        : quote(found?.id ?? sounds.get(id) ?? one?.name ?? id);
-    }
-    /** Something that was filled in, as code, or nothing if nothing was. */
-    function valueOf(value) {
-      if (value === null || value === undefined) return undefined;
-      if (typeof value === 'string') return /^#[\da-f]{6}$/i.test(value) ? color(value) : quote(value);
-      if (typeof value !== 'object') return valueText(typeof value === 'number' ? +value.toFixed(6) : value);
-      if ('asset' in value) return assetIn(value.asset);
-      if ('method' in value) return quote(`${value.part}.${value.method}`);
-      if (isRef(value)) return at(keyOf(value));
-      if (Array.isArray(value) && value.length > 0 && value.every(isRef)) return listOf(value.map(keyOf));
-      const all = Object.entries(value).map(([name, one]) => [name, valueOf(one)]);
-      if (all.every(([, text]) => text === undefined)) return undefined;
-      return Array.isArray(value)
-        ? `[${all.map(([, text]) => text ?? 'undefined').join(', ')}]`
-        : object(said(Object.fromEntries(all)));
-    }
     /** What stands beside the function, by the scripts that it is for, and what the skin gives back to each of them. */
     const constants = new Map(),
       groups = [];
@@ -1784,7 +2142,7 @@ export function createCocosViews(options) {
       const [parts, rest] = [true, false].map(isPart =>
         props
           .filter(([, value]) => refsIn(value).length > 0 === isPart)
-          .map(([name, value]) => [name, valueOf(value)])
+          .map(([name, value]) => [name, valueOf(value, { keyOf, shown })])
           .filter(([, text]) => text !== undefined)
       );
       if (parts.length) groups.push({ node, entries: parts });
@@ -1829,10 +2187,10 @@ export function createCocosViews(options) {
       const isEmpty = make === 'ui.box(' ? !key.includes('|') : /picture\(/.test(make) && !options.picture;
       if (isEmpty && !parts.length && !inside && !within.has(key)) give(key);
     }
-    for (const { node, key, calls } of plays) {
-      const { playOnLoad } = partOf(node, 'cc.Animation').props;
-      if ((node === top || !playOnLoad) && !isGiven(key)) back.push(...calls.map(([name, text]) => ({ name, text })));
-    }
+    for (const key of handed) give(key);
+    // The only clip of a node that begins by itself is of no use to code. Of several it plays the others.
+    for (const { key, calls, isKnown } of plays)
+      if (!isKnown && !isGiven(key)) back.push(...calls.map(([name, text]) => ({ name, text })));
     for (const [place, { file }] of views) if (skinOf(file).isGiving) give(`${place}|view`);
 
     /** Under which name others find what they ask for. */
@@ -1975,12 +2333,22 @@ export function createCocosViews(options) {
         `// ${say(`Made from ${tree.file}.`, `由 ${tree.file} 生成。`)}`,
         "import type { SkinBox, SkinUi } from '@egret/2d';",
         ...[...imports, '', ...constantLines],
+        ...(choices.size
+          ? [
+              `/** ${say('How many of these were made. What is chosen in one leaves the others alone.', '这个界面做过几份。每份的单选组名不同，在这份里选，不会动到别的。')} */`,
+              ...['let copies = 0;', '']
+            ]
+          : []),
         ...(notes.length ? ['/**', ...notes.map(one => ` * ${one.replaceAll('*/', '* /')}`), ' */'] : []),
         `export function ${own.name}(${lines.join().includes('ui') ? 'ui' : '_ui'}: SkinUi, root: SkinBox) {`,
         ...[
           Object.keys(box.natural).length ? `root.natural(${object(box.natural)});` : '',
           Object.keys(box.stand).length ? `root.place(${object(box.stand)});` : '',
-          flow ? `root.arrange(${object(flow.options)});` : ''
+          flow ? `root.arrange(${object(flow.options)});` : '',
+          ...[...choices].map(([place, word], i) => {
+            const name = `${tree.name}${place.slice(tree.root.path.length)}`.replace(/[`\\$]/g, '\\$&');
+            return `const ${word} = \`${name} \${${i ? '' : '++'}copies}\`;`;
+          })
         ]
           .filter(Boolean)
           .map(line => wrapped(line, 1)),

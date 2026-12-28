@@ -17,6 +17,7 @@ import { clipText } from '../../tools/egret-migrate/origins/cocos3/clips.mjs';
 import { createCocosViews } from '../../tools/egret-migrate/origins/cocos3/views.mjs';
 import { SINGLE_FILE_ENTRIES, STUDIO_ENTRIES, workspaceModules } from '../../tools/pack-single-file.mjs';
 import {
+  add,
   change,
   colour,
   hang,
@@ -44,7 +45,19 @@ const WHITE = colour(255, 255, 255),
   /** Every picture is as large as this says: without the clear edges that the editor cut off, and with them. */
   PICTURES = {
     ...{ star: { size: [40, 30] }, panel: { size: [60, 60], slice: [10, 12, 14, 16] }, bar: { size: [100, 20] } },
-    leaf: { size: [20, 10], whole: [40, 40], offset: [2, 6] }
+    leaf: { size: [20, 10], whole: [40, 40], offset: [2, 6] },
+    // Of an atlas. The slot of one goes by another name, as something else has that already.
+    ...{ 'icons@coin': { size: [20, 20], name: 'coin' }, 'icons@gem': { size: [20, 20], name: 'gem', slot: 'ui-gem' } }
+  },
+  /** Letters that are a picture: each is 60 wide and 32 high, in a line of 40. */
+  DIGITS = {
+    ...{ picture: 'star', size: 32 },
+    data: [
+      ...['info size=32', 'common lineHeight=40 base=30 scaleW=40 scaleH=30 pages=1', 'page id=0 file="star.png"'],
+      ...[...'x1234'].map(
+        one => `char id=${one.charCodeAt(0)} x=0 y=0 width=10 height=10 xoffset=0 yoffset=4 xadvance=60`
+      )
+    ].join('\n')
   },
   art = name => name && ref(name, 'cc.SpriteFrame'),
   at = (across, up, more) => ({ _lpos: vec3(across, up), ...more }),
@@ -102,7 +115,12 @@ const WHITE = colour(255, 255, 255),
       ...{ _hoverSprite: null, _pressedSprite: null, _disabledSprite: null, _duration: 0.1, _zoomScale: 1.2 },
       ...{ _target: null, ...more }
     }),
-  script = (name, fields) => part(`script:${name}`, fields);
+  script = (name, fields) => part(`script:${name}`, fields),
+  plays = (ids, playOnLoad = false, defaultClip = ids[0]) =>
+    part('cc.Animation', {
+      ...{ playOnLoad, _clips: ids.map(id => ref(id, 'cc.AnimationClip')) },
+      _defaultClip: defaultClip && ref(defaultClip, 'cc.AnimationClip')
+    });
 
 /* A project in small. */
 
@@ -159,9 +177,9 @@ const written = new Map(),
 /**
  * Writes the skins for some files. In place of the ids of the editor stand names: `star` is a picture, `Card` the prefab in
  * `assets/Card.prefab`, `open` a clip, `digits` a font and `script:Card` a script. Skins are asked for by the names of their
- * files.
+ * files. The clips make the nodes that are `shaded` come and go by their colours. `particles` has the files of particle systems.
  */
-function write(files, { clips = {}, fonts = {}, trace } = {}) {
+function write(files, { clips = {}, shaded = [], particles = {}, trace } = {}) {
   const owner = `game${taken.size}`,
     named = new Map(
       Object.keys(files).map(file => {
@@ -175,7 +193,9 @@ function write(files, { clips = {}, fonts = {}, trace } = {}) {
         const kind = id in PICTURES ? 'frame' : id in clips ? 'clip' : 'other';
         return (
           named.get(id) ??
-          (id === '' ? undefined : { id, name: id, kind, ...(kind === 'clip' && { file: fileOf(id) }) })
+          (id === ''
+            ? undefined
+            : { id, name: PICTURES[id]?.name ?? id, kind, file: kind === 'clip' ? fileOf(id) : `assets/${id}` })
         );
       },
       script: type => {
@@ -195,8 +215,9 @@ function write(files, { clips = {}, fonts = {}, trace } = {}) {
       name: /([^/]+)\.\w+$/.exec(file)[1]
     })),
     views = createCocosViews({
-      ...{ trees, assets, fonts, faces: { round: 'round-font' }, sounds: new Map([['pop', 'pop-sound']]) },
-      ...{ say: en => en, freePlace, trace },
+      ...{ trees, assets, say: en => en, freePlace, trace, fonts: { digits: DIGITS } },
+      ...{ faces: { round: 'round-font' }, sounds: new Map([['pop', 'pop-sound']]) },
+      particles: new Map(Object.entries(particles)),
       pictures: new Map(
         Object.entries(PICTURES).map(
           ([
@@ -205,12 +226,14 @@ function write(files, { clips = {}, fonts = {}, trace } = {}) {
               size: [width, height],
               whole,
               offset = [0, 0],
-              slice
+              slice,
+              name = id,
+              slot = name
             }
           ]) => [
             id,
             {
-              ...{ id, width, height, offset, slice },
+              ...{ id: slot, width, height, offset, slice },
               ...(whole && { whole: { id: `${id}-whole`, width: whole[0], height: whole[1] } })
             }
           ]
@@ -218,7 +241,7 @@ function write(files, { clips = {}, fonts = {}, trace } = {}) {
       ),
       clips: new Map(
         Object.entries(clips).map(([name, tracks]) => {
-          const clip = { rate: 60, frames: 60, tracks },
+          const clip = { rate: 60, frames: 60, tracks, shaded: new Set(shaded) },
             file = freePlace(`src/data/clips/${name}`);
           written.set(`${file}.ts`, clipText(name, clip, { from: fileOf(name) }));
           put(`${file}.ts`, written.get(`${file}.ts`));
@@ -274,14 +297,14 @@ async function open(t) {
       }
     },
     ui = createSkinUi(game, {
-      ...{ locale: 'zh-CN', slices: { panel: PICTURES.panel.slice } },
+      ...{ locale: 'zh-CN', slices: { panel: PICTURES.panel.slice }, fonts: { digits: DIGITS } },
       textInput: Object.fromEntries(['open', 'move', 'setValue', 'commit', 'cancel'].map(name => [name, () => {}])),
       onError: error => assert.fail(error.message),
       measureText: (words, font) => ({ width: (words.length * Number.parseFloat(/([\d.]+)px/.exec(font)[1])) / 2 })
     });
   // As in the new game: what goes by a middle stands there to the part of a unit.
   (await load('src/app/window.ts')).keepFractions(ui);
-  await ui.pictures.load([...Object.keys(PICTURES), 'leaf-whole']);
+  await ui.pictures.load([...Object.keys(PICTURES).filter(name => !PICTURES[name].name), 'leaf-whole']);
   return { engine, layer, ui };
 }
 /** Shows a skin on a stage, or in a box of a size. There are `parts` by the paths of nodes if it was written with `trace`. */
@@ -424,8 +447,9 @@ export function buySkin(ui: SkinUi, root: SkinBox) {
 /** Every node with a part stands where its numbers say. */
 async function standsRight(t, made, name) {
   const { view, parts } = await show(t, made.skin(name)),
-    // What is hidden in a row has no place there.
-    ways = Object.keys(parts).filter(way => !way.includes('|') && (parts[way].visible || !parts[way].spot.collapse));
+    // What is hidden in a row has no place there, by itself or in a box of its own.
+    isGone = ({ visible, spot }) => !visible && spot?.collapse,
+    ways = Object.keys(parts).filter(way => !way.includes('|') && ![parts[way], parts[way].parent].some(isGone));
   for (const way of ways) {
     const [found, wanted] = [cornersIn(view, parts[way]), cornersOf(made.tree(name), way)],
       middle = corners => [0, 1].map(i => corners.reduce((sum, corner) => sum + corner[i], 0) / 4);
@@ -461,18 +485,154 @@ test('things stand where the nodes stood: by their points, turned, turned over a
         })
       )
     };
-  assert.equal((await standsRight(t, write(files, { trace: true }), 'Yard')).ways.length, 10);
+  const { view, ways } = await standsRight(t, write(files, { trace: true }), 'Yard');
+  assert.equal(ways.length, 10);
   has(
     write(files).code('Yard'),
     `  root.place({ anchor: [150.5, 200] });
   const wheel = picture(ui, { in: root, centerX: -120, centerY: 20, rotation: -30, picture: 'star' });
-  picture(ui, { in: wheel, anchor: [8, 0], x: 31, y: 22, scale: [-1, 2], picture: 'star' });
+  picture(ui, { in: wheel, pivot: [0.2, 0], x: 31, y: 22, scale: [-1, 2], picture: 'star' });
 `,
-    // The edge at its point stays where it is with another picture.
-    "  const door = picture(ui, { in: root, x: 184, centerY: 120, picture: 'panel' });",
+    "  const door = picture(ui, { in: root, pivot: [0, 0.5], x: 184, y: 220, picture: 'panel' });",
     '  const knob = ui.button({ in: root, centerX: 0.5, centerY: 59, width: 21, height: 10, skin: face() });',
     '  return { door, knob };'
   );
+  // Its point stays where it is with another picture, and it turns around that.
+  Object.assign(view.door, { picture: 'leaf', rotation: 90 });
+  await flush();
+  assertNear(
+    cornersIn(view, view.door).slice(0, 2),
+    [
+      [189, 220],
+      [189, 240]
+    ],
+    'the door'
+  );
+});
+
+test('what leans does so as by the matrix of Cocos', async t => {
+  const lean = _rotational => part('cc.UISkew', { _skew: vec2(10, 5), _rotational }),
+    twice = { _lscale: vec3(2, 2, 1) },
+    panel = (...point) => [rect(60, 40, ...point), sprite('panel', { _sizeMode: 0 })],
+    star = (name, across, ...more) => node(name, { ...at(across, 0), parts: [...shown('star'), ...more] }),
+    row = node('row', {
+      ...at(0, -150),
+      parts: [rect(140, 40), layout(1, { _resizeMode: 1, _spacingX: 10 })],
+      children: [star('one', -50), star('two', 0, lean(false)), star('three', 50)]
+    }),
+    top = node('Yard', {
+      parts: [rect(600, 400), script('Yard', { row })],
+      children: [
+        node('sheared', { ...at(-100, 0), ...twice, parts: [...panel(), lean(false)] }),
+        node('turned', { ...at(100, 0), ...twice, parts: [...panel(0, 0), lean(true)] }),
+        node('words', { ...at(100, 100), parts: [rect(160, 50.4, 0, 0.5), label('12345678'), lean(false)] }),
+        row
+      ]
+    }),
+    made = write({ 'assets/Yard.prefab': prefab(top) }, { trace: true });
+  assert.deepEqual(made.told, []);
+  has(made.code('Yard'), 'skew: [10, -5]');
+  const { view, parts } = await show(t, made.skin('Yard')),
+    [[tanX, sinX, cosX], [tanY, sinY, cosY]] = [10, 5].map(degrees =>
+      ['tan', 'sin', 'cos'].map(name => Math[name]((degrees * Math.PI) / 180))
+    ),
+    [shear, turn] = [
+      [1, tanY, tanX, 1],
+      [cosY, sinY, sinX, cosX]
+    ];
+  // Where the corners come to from the point of a node, by what one to the right and one up are there.
+  for (const [name, [left, bottom, width, height], [a, b, c, d], [across, down], scale] of [
+    ['sheared', [-30, -20, 60, 40], shear, [200, 200], 2],
+    ['turned', [0, 0, 60, 40], turn, [400, 200], 2],
+    ['words', [0, -25.2, 160, 50.4], shear, [400, 100], 1]
+  ])
+    assertNear(
+      cornersIn(view, parts[`Yard/${name}`]),
+      [bottom + height, bottom].flatMap(y =>
+        [left, left + width].map(x => [across + scale * (a * x + c * y), down - scale * (b * x + d * y)])
+      ),
+      name
+    );
+  // It pushes nothing aside.
+  for (const [name, left] of [
+    ['one', 230],
+    ['three', 330]
+  ])
+    assertNear(cornersIn(view, parts[`Yard/row/${name}`]).slice(0, 1), [[left, 335]], name);
+});
+
+test('words stay on their point when they change, and what hangs on them goes by that', async t => {
+  const words = (name, up, share, high = 50.4, more = {}, ...parts) =>
+      node(name, {
+        ...at(100, up),
+        parts: [rect(160, high, share, 0.5), label('12345678', more), ...parts],
+        children: [node('mark', { ...at(60, 0), parts: shown('leaf') })]
+      }),
+    all = [
+      words('first', 100, 0),
+      words('middle', 0, 0.5),
+      words('last', -100, 1),
+      // This one is two parts here, as its colour lets something through and the node may fade.
+      words('faint', -200, 0, 63, { _lineHeight: 50, _color: colour(0, 0, 0, 102) }, faint(255))
+    ],
+    hud = node('Hud', {
+      parts: [rect(600, 400), script('Hud', Object.fromEntries(all.map(one => [one._name, one._components[1]])))],
+      children: all
+    }),
+    { view, parts } = await standsRight(t, write({ 'assets/Hud.prefab': prefab(hud) }, { trace: true }), 'Hud');
+  for (const [i, { _name }] of all.entries()) {
+    view[_name].text = '1';
+    await flush();
+    assertNear(cornersIn(view, parts[`Hud/${_name}/mark`]).slice(0, 1), [[450, 95 + 100 * i]], _name);
+  }
+});
+
+test('what a clip of another file moves in a prefab stands by its point there', async t => {
+  const lock = node('Lock', {
+      parts: shown('panel'),
+      children: [
+        node('handle', { ...at(10, 10), parts: [rect(40, 30, 0, 0), sprite('star')] }),
+        node('row', {
+          parts: [rect(70, 40), layout(1, { _resizeMode: 1, _spacingX: 10 })],
+          children: [
+            node('wheel', { ...at(-15, 0), parts: shown('star') }),
+            node('sign', { ...at(25, 0), parts: shown('leaf') })
+          ]
+        })
+      ]
+    }),
+    door = node('Door', {
+      parts: [rect(200, 300), plays(['open'])],
+      children: [nested('Lock', 'one', { propertyOverrides: [change(['Lock'], ['_lpos'], vec3(50, 0))] })]
+    }),
+    rotation = [
+      [0, 0],
+      [60, 90]
+    ],
+    x = [
+      [0, 10],
+      [60, 40]
+    ],
+    made = write(
+      { 'assets/Lock.prefab': prefab(lock), 'assets/Door.prefab': prefab(door) },
+      { clips: { open: { 'Lock/handle': { x, rotation }, 'Lock/row/wheel': { rotation } } }, trace: true }
+    );
+  has(made.code('Lock'), 'pivot: [0, 1], x: 40, y: 20,');
+  const { view, parts } = await show(t, made.skin('Door')),
+    { frame } = await load('src/app/frame.ts');
+  view.open();
+  for (const seconds of [1 / 60, 1]) frame.step(seconds);
+  // The lower left corner is 40 to the right of the middle of the lock, and what was above that is beside it now.
+  assertNear(
+    cornersIn(view, parts['Lock/handle']).filter((_, i) => i % 2 === 0),
+    [
+      [220, 140],
+      [190, 140]
+    ],
+    'the handle'
+  );
+  // What turns in a row leaves the others in it where they are.
+  assertNear(cornersIn(view, parts['Lock/row/sign']).slice(0, 1), [[165, 145]], 'the sign');
 });
 
 test('a row, a column and a grid place what they hold as in the original', async t => {
@@ -557,7 +717,7 @@ test('what no row or grid here can do stands where it stood, and is told', async
         node('Rows', {
           parts: [rect(400, 400)],
           children: [
-            row('back', 150, { _horizontalDirection: 1 }, star('a', 55), star('b', 15)),
+            row('back', 150, { _horizontalDirection: 1, _spacingX: 6 }, star('a', 55), star('b', 9)),
             row(
               'shared',
               100,
@@ -571,26 +731,302 @@ test('what no row or grid here can do stands where it stood, and is told', async
               ...at(0, -100),
               parts: [rect(130, 64), layout(3)],
               children: [star('h', -45, 17), node('i', { ...at(5, 22), parts: shown('panel') }), hidden()]
-            })
+            }),
+            row('moved', -160, {}, star('j', -55, 0, { parts: [...shown('star'), plays(['slide'])] }))
           ]
         })
       )
     },
-    made = write(files);
-  await standsRight(t, write(files, { trace: true }), 'Rows');
+    slide = {
+      x: [
+        [0, -55],
+        [60, 55]
+      ]
+    },
+    clips = { slide: { '': slide } },
+    made = write(files, { clips });
+  await standsRight(t, write(files, { clips, trace: true }), 'Rows');
   assert.deepEqual(made.told, [
-    'What a layout holds stands where it stood, as the layout begins at the right or at the bottom: `Rows/back`',
-    'What a layout holds stands where it stood, as the layout sizes what it holds: `Rows/shared`',
-    'What a layout holds stands where it stood, as the layout does not see how its parts are scaled: `Rows/small`',
-    'What a layout holds stands where it stood, as the layout has cells of several sizes: `Rows/cells`'
+    ...[
+      ['begins at the right or at the bottom', 'a row with 6', 'back'],
+      ['sizes what it holds', 'a row with 0', 'shared'],
+      ['has cells of several sizes', 'a grid with 0 and 0', 'cells'],
+      ['holds what an animation moves', 'a row with 0', 'moved']
+    ].map(
+      ([why, what, name]) =>
+        `What a layout holds stands where it stood, as the layout ${why}. It was ${what} between, and code has to place what comes later: \`Rows/${name}\``
+    )
   ]);
   has(
     made.code('Rows'),
-    `  for (const [centerX, visible] of [[55, true], [15, true], [0, false]] as const)
+    `  for (const [centerX, visible] of [[55, true], [9, true], [0, false]] as const)
     picture(ui, { in: back, centerX, centerY: 0, picture: 'star', visible });
 `,
     "  const large = ui.box({ in: root, centerX: 0, centerY: 0, width: 150, height: 40, layout: 'row', align: 'center' });"
   );
+});
+
+test('what a row or a column can not turn, scale or hold by an edge has a box of its own in it', async t => {
+  const star = (name, across, more = {}, ...parts) =>
+      node(name, { ...at(across, 0), parts: [...shown('star'), ...parts], ...more }),
+    row = (name, up, width, look, ...children) =>
+      node(name, {
+        ...at(0, up),
+        parts: [rect(width, 40), layout(1, { _resizeMode: 1, _spacingX: 10, ...look })],
+        children
+      }),
+    bent = star('bent', -75, turned(30)),
+    half = { _lscale: vec3(0.5, 0.5, 1) },
+    seeing = row(
+      'seeing',
+      -100,
+      70,
+      { _affectedByScale: true },
+      star('tilted', -25, { ...half, ...turned(30) }),
+      star('upright', 15)
+    ),
+    over = { _lscale: vec3(-1, 1, 1) },
+    // The first is drawn to the left of the room that it is given.
+    mirrored = row(
+      ...['mirrored', -150, 90, {}],
+      node('away', { ...at(-45, 0), ...over, parts: [rect(40, 40, 0, 0.5), sprite('star')] }),
+      star('near', 25, over)
+    ),
+    tagged = row('tagged', 100, 110, {}, nested('Tag', 'tag', {}), star('last', 35)),
+    [tag] = tagged._children,
+    clip = property => ({
+      '': {
+        [property]: [
+          [0, property === 'scaleX' ? 1 : 0],
+          [60, 360]
+        ]
+      }
+    }),
+    clips = { spin: clip('rotation'), grow: clip('scaleX') },
+    files = {
+      'assets/Tag.prefab': prefab(node('Tag', { parts: shown('panel') })),
+      'assets/Rows.prefab': ''
+    };
+  tag._prefab.instance.propertyOverrides = [
+    change(['Tag'], ['_lpos'], vec3(-25, 0)),
+    ...Object.entries(turned(30)).map(([name, value]) => change(['Tag'], [name], value))
+  ];
+  tag._prefab.instance.mountedChildren = [hang(['Tag'], node('note', { ...at(0, -20), parts: shown('leaf') }))];
+  files['assets/Rows.prefab'] = prefab(
+    node('Rows', {
+      parts: [rect(400, 400), script('Rows', { bent, seeing, mirrored, tagged })],
+      children: [
+        row(
+          ...['row', 0, 190, {}, bent, star('small', -25, half)],
+          ...[star('wheel', 25, {}, plays(['spin'], true)), star('heart', 75, {}, plays(['grow'], true))],
+          star('gone', 0, { _active: false, _lscale: vec3(2, 2, 1) })
+        ),
+        ...[seeing, mirrored, tagged]
+      ]
+    })
+  );
+  const made = write(files, { clips });
+  assert.deepEqual(made.told, [
+    'A box of its own holds it in its row, column or grid. What hides or shows it there is `visible` of that box, its `parent`: `Rows/row/bent`, `Rows/row/gone`'
+  ]);
+  has(
+    made.code('Rows'),
+    `  const row = ui.box({ in: root, centerX: 0, centerY: 0, height: 40, layout: 'row', align: 'center', gap: 10 });
+  const bentCell = ui.box({ in: row, width: 40, height: '100%', collapse: true });
+  const bent = picture(ui, { in: bentCell, centerX: 0, centerY: 0, rotation: -30, picture: 'star' });
+`,
+    // The box of what is hidden is hidden, and code shows that.
+    `  const goneCell = ui.box({ in: row, width: 40, height: '100%', visible: false, collapse: true });
+  picture(ui, { in: goneCell, centerX: 0, centerY: 0, scale: 2, picture: 'star' });
+`,
+    // This layout sees how its parts are scaled.
+    "ui.box({ in: seeing, width: 20, height: '100%' });",
+    // Around its middle a thing stays in its room.
+    "picture(ui, { in: mirrored, scale: [-1, 1], picture: 'star' });"
+  );
+  const { view, parts } = await standsRight(t, write(files, { clips, trace: true }), 'Rows'),
+    { frame } = await load('src/app/frame.ts'),
+    small = () => cornersIn(view, parts['Rows/row/small']),
+    before = small();
+  // An eighth of the way round the wheel is broader, and the heart is far larger. Neither pushes anything aside.
+  for (const seconds of [1 / 60, 1 / 8]) frame.step(seconds);
+  assertNear(small(), before, 'beside the wheel');
+});
+
+test('a list goes with the edges of the screen, and so does what is held in its lines', async t => {
+  const line = (name, down, width, hold, across = 0) =>
+      node(name, {
+        ...at(across, -down),
+        parts: [rect(width, 60), sprite('bar', { _sizeMode: 0 }), ...hold],
+        children: [node('end', { ...at(width / 2 - 10, 0), parts: [...shown('leaf'), widget(RIGHT)] })]
+      }),
+    free = node('free', { ...at(-140, -210), parts: [rect(200, 60, 0, 0.5), sprite('bar', { _sizeMode: 0 })] }),
+    list = node('list', {
+      ...at(0, 640),
+      parts: [rect(720, 240, 0.5, 1), widget(TOP | LEFT | RIGHT), layout(2, { _resizeMode: 1 })],
+      children: [
+        line('full', 30, 720, [widget(LEFT | RIGHT)]),
+        line('inset', 90, 660, [widget(LEFT | RIGHT, { _left: 20, _right: 40 })], -10),
+        line('last', 150, 200, [widget(RIGHT, { _right: 5 })], 255),
+        free
+      ]
+    }),
+    // Nobody has this one, but another screen has a longer one, and its first thing begins where it does.
+    strip = node('strip', {
+      ...at(0, -100),
+      parts: [rect(720, 40), widget(LEFT | RIGHT), layout(1, { _spacingX: 10 })],
+      children: [
+        node('dot', { ...at(-340, 0), parts: shown('star') }),
+        node('dash', { ...at(-300, 0), parts: shown('leaf') })
+      ]
+    }),
+    // What is scrolled stands by its point as well, and begins where that begins which shows a part of it.
+    sheet = node('sheet', { ...at(0, 100), parts: [rect(720, 500, 0.5, 1)] }),
+    roll = part('cc.ScrollView', {
+      ...{ bounceDuration: 1, brake: 0.5, elastic: true, inertia: true, horizontal: false, vertical: true },
+      ...{ cancelInnerEvents: true, scrollEvents: [], _content: sheet }
+    }),
+    shelf = node('shelf', {
+      ...at(0, -300),
+      parts: [rect(720, 200), widget(LEFT | RIGHT), roll],
+      children: [node('view', { parts: [rect(720, 200), widget(LEFT | RIGHT), part('cc.Mask')], children: [sheet] })]
+    }),
+    page = node('Page', {
+      parts: [rect(720, 1280), stretched(), script('Page', { list, free, sheet, roll })],
+      children: [list, strip, shelf]
+    }),
+    made = write({ 'assets/Page.prefab': prefab(page) }, { trace: true });
+  for (const more of [0, 240]) {
+    const { view, parts } = await show(t, made.skin('Page'), { width: 720 + more, height: 1280 }),
+      edgesOf = way => {
+        const [[left], [right]] = cornersIn(view, parts[`Page/${way}`]);
+        return [left, right];
+      };
+    for (const [way, ...edges] of [
+      ['list/full', 0, 720 + more],
+      ['list/full/end', 700 + more, 720 + more],
+      ['list/inset', 20, 680 + more],
+      ['list/inset/end', 660 + more, 680 + more],
+      ['list/last', 515 + more, 715 + more],
+      ['list/free', 220 + more / 2, 420 + more / 2],
+      ['strip/dot', 0, 40],
+      ['strip/dash', 50, 70],
+      ['shelf/view/sheet', more / 2, 720 + more / 2]
+    ])
+      assertNear([edgesOf(way)], [edges], `${way} in ${720 + more}`);
+    assertNear(cornersIn(view, view.free).slice(0, 1), [[220 + more / 2, 180]], 'its place in the list');
+    assert.equal(view.roll.maxY, 300);
+  }
+});
+
+test('the lines of a long column do not drift from where they stood, though none is as high as a whole unit', async t => {
+  const line = (name, up) => node(name, { ...at(0, up), parts: [rect(160, 50.4), label('12345678')] }),
+    low = (name, up) => node(name, { ...at(0, up), parts: [rect(60, 40), sprite('panel', { _sizeMode: 0 })] }),
+    list = node('list', {
+      parts: [rect(300, 644), layout(2, { _resizeMode: 1, _spacingY: 10 })],
+      children: [...Array.from({ length: 10 }, (_, i) => line(`line${i}`, 296.8 - i * 60.4)), low('last', -302)]
+    }),
+    mixed = node('mixed', {
+      ...at(0, -350),
+      parts: [rect(300, 160.8), layout(2, { _resizeMode: 1, _spacingY: 10 })],
+      children: [line('first', 55.2), low('second', 0), line('third', -55.2)]
+    }),
+    // This layout sees that these are half as high as they are.
+    halves = node('halves', {
+      ...at(0, 350),
+      parts: [rect(300, 110.8), layout(2, { _resizeMode: 1, _spacingY: 10, _affectedByScale: true })],
+      children: [30.2, -30.2].map((up, i) =>
+        node(`half${i}`, {
+          ...{ ...at(0, up), _lscale: vec3(0.5, 0.5, 1) },
+          parts: [rect(60, 100.8), sprite('panel', { _sizeMode: 0 })]
+        })
+      )
+    }),
+    // Code puts more of these under the one that is there.
+    model = node('model', {
+      ...at(0, 420),
+      parts: [rect(300, 50.4), layout(2, { _resizeMode: 1, _spacingY: 10 })],
+      children: [line('only', 0)]
+    }),
+    columns = { list, mixed, halves, model },
+    rules = node('Rules', { parts: [rect(400, 900), script('Rules', columns)], children: Object.values(columns) }),
+    made = write({ 'assets/Rules.prefab': prefab(rules) }),
+    { view } = await show(t, made.skin('Rules')),
+    [first, last] = [0, 10].map(i => cornersIn(view, view.list.getChildAt(i))[0][1]);
+  has(
+    made.code('Rules'),
+    "const list = ui.box({ in: root, centerX: 0, centerY: 0, width: 300, layout: 'column', align: 'center', gap: 9.4 });",
+    // Where they are not alike, this can not make up for it.
+    "in: root, centerX: 0, centerY: 350, width: 300, layout: 'column', align: 'center', gap: 10\n",
+    "in: root, centerX: 0, centerY: -350, width: 300, layout: 'column', align: 'center', gap: 9.4\n",
+    "in: root, centerX: 0, centerY: -420, width: 300, layout: 'column', align: 'center', gap: 9.4\n"
+  );
+  assert.ok(Math.abs(last - first - 10 * 60.4) < 1, `${last - first}`);
+});
+
+test('a file that makes a prefab in it larger moves what the edges of that hold', async t => {
+  const frame = () =>
+      node('Frame', {
+        parts: [rect(400, 300), sprite('panel', { _type: 1, _sizeMode: 0 })],
+        children: [
+          node('close', { ...at(180, 135), parts: [...shown('star'), widget(TOP | RIGHT)] }),
+          node('hole', { parts: [rect(50, 50), part('cc.Mask', { _type: 0, _inverted: false })] })
+        ]
+      }),
+    larger = change(['Frame:UITransform'], ['_contentSize'], size(500, 600));
+  // What else is different in the second has all of the prefab written out in the file.
+  for (const [way, ...changes] of [['Frame/close'], ['Page/Frame/close', change(['hole:Mask'], ['_inverted'], true)]]) {
+    const page = node('Page', {
+        parts: [rect(600, 600)],
+        children: [nested('Frame', 'one', { propertyOverrides: [larger, ...changes] })]
+      }),
+      files = { 'assets/Frame.prefab': prefab(frame()), 'assets/Page.prefab': prefab(page) },
+      { view, parts } = await show(t, write(files, { trace: true }).skin('Page'));
+    assertNear(cornersIn(view, parts[way]).slice(0, 1), [[510, 0]], way);
+  }
+});
+
+test('a prefab with a point of its own stands by that where its box begins, and fills that as well', async t => {
+  const tip = node('Tip', { parts: [rect(400, 400, 1, 0), sprite('panel', { _type: 1, _sizeMode: 0 })] }),
+    /** One in the upper left corner of a square. */
+    cornerOf = (long, name, [width, height]) =>
+      nested('Tip', name, {
+        propertyOverrides: [
+          change(['Tip'], ['_name'], name),
+          change(['Tip'], ['_lpos'], vec3(width - long / 2, long / 2 - height)),
+          change(['Tip:UITransform'], ['_contentSize'], size(width, height))
+        ]
+      }),
+    all = cornerOf(400, 'all', [400, 400]),
+    page = node('Page', { parts: [rect(400, 400), stretched()], children: [cornerOf(400, 'corner', [100, 40]), all] }),
+    // Here nothing goes with the edges of a window.
+    still = node('Still', { parts: [rect(600, 600)], children: [cornerOf(600, 'corner', [400, 400])] }),
+    // The button that is the top of a prefab fills its box as well, though code has it.
+    key = button(0),
+    sheet = node('Sheet', { parts: [rect(400, 400, 1, 0), key, script('Sheet', { key })] });
+  all._prefab.instance.mountedComponents = [add(['Tip'], stretched())];
+  const files = Object.fromEntries([tip, page, still, sheet].map(one => [`assets/${one._name}.prefab`, prefab(one)])),
+    made = write(files, { trace: true });
+  for (const [name, width, height, ...expected] of [
+    ['Still', 600, 600, [0, 0, 400, 400]],
+    ['Page', 400, 400, [0, 0, 100, 40], [0, 0, 400, 400]],
+    // The first one stands by the middle of the window, as nothing holds it at an edge.
+    ['Page', 500, 400, [50, 0, 150, 40], [0, 0, 500, 400]],
+    ['Sheet', 500, 300, [0, 0, 500, 300]]
+  ]) {
+    const { view } = await show(t, made.skin(name), { width, height });
+    for (const [i, [left, top, right, bottom]] of expected.entries()) {
+      const [first, , , last] = cornersIn(view, view.root.getChildAt(i));
+      assertNear(
+        [first, last],
+        [
+          [left, top],
+          [right, bottom]
+        ],
+        `${name} in ${width}`
+      );
+    }
+  }
 });
 
 test('what the edges of the screen hold goes with them, and the rest stays by the middle', async t => {
@@ -605,13 +1041,16 @@ test('what the edges of the screen hold goes with them, and the rest stays by th
     }),
     // It grows to the right from a point beside the middle of the screen.
     score = node('score', { ...at(100, 200), parts: [rect(80, 50.4, 0, 0.5), label('1234')] }),
+    // Code makes these longer, and they begin where they began.
+    gauge = node('gauge', { ...at(-200, 300), parts: [rect(100, 24, 0, 0.5), sprite('bar', { _sizeMode: 0 })] }),
+    meter = node('meter', { ...at(-80, 40), parts: [rect(60, 20, 0, 0.5), sprite('bar', { _sizeMode: 0 })] }),
     made = write(
       {
         'assets/Home.prefab': prefab(
           node('Home', {
-            parts: [rect(720, 1280), stretched(), script('Home', { score })],
+            parts: [rect(720, 1280), stretched(), script('Home', { score, gauge, meter })],
             children: [
-              ...[logo, title, score],
+              ...[logo, title, score, gauge],
               node('sun', { ...at(200, 384), parts: [...shown('star'), widget(TOP, { _top: 0.2, _isAbsTop: false })] }),
               node('bar', {
                 ...at(0, -100),
@@ -641,7 +1080,7 @@ test('what the edges of the screen hold goes with them, and the rest stays by th
               node('rail', {
                 ...at(360, 0),
                 parts: [rect(720, 1280, 1, 0.5), stretched()],
-                children: [node('flag', { ...at(-50, 0), _lscale: vec3(-1, 1, 1), parts: shown('star') })]
+                children: [node('flag', { ...at(-50, 0), _lscale: vec3(-1, 1, 1), parts: shown('star') }), meter]
               })
             ]
           })
@@ -649,26 +1088,26 @@ test('what the edges of the screen hold goes with them, and the rest stays by th
       },
       { trace: true }
     );
-  const corners = async (room, text) => {
+  const corners = async (room, text, changes) => {
     const { view, parts } = await show(t, made.skin('Home'), room);
     view.score.text = text;
+    for (const part of [view.gauge, view.meter]) Object.assign(part, changes);
     await flush();
     return Object.fromEntries(
-      Object.entries(parts).map(([way, part]) => [
-        way.replace(/^.*\//, ''),
-        cornersIn(view, part)[0].map(one => +one.toFixed(2))
-      ])
+      Object.entries(parts)
+        .filter(([way]) => !way.includes('|'))
+        .map(([way, part]) => [way.replace(/^.*\//, ''), cornersIn(view, part)[0].map(one => +one.toFixed(2))])
     );
   };
   assert.deepEqual(await corners({ width: 720, height: 1280 }, '1234'), {
     ...{ logo: [40, 25], title: [320, 1199.6], sun: [540, 256], bar: [10, 730], end: [680, 725] },
     ...{ half: [520, 535], far: [345, 619], odd: [343.5, 629.5], score: [460, 414.8] },
-    ...{ ribbon: [676.46, 0.25], rail: [0, 0], flag: [690, 625] }
+    ...{ ribbon: [676.46, 0.25], rail: [0, 0], flag: [690, 625], gauge: [160, 328], meter: [640, 590] }
   });
-  assert.deepEqual(await corners({ width: 900, height: 1560 }, '1234567'), {
+  assert.deepEqual(await corners({ width: 900, height: 1560 }, '1234567', { width: 300, scaleX: 0.5 }), {
     ...{ logo: [40, 25], title: [410, 1479.6], sun: [630, 312], bar: [10, 870], end: [860, 865] },
     ...{ half: [655, 675], far: [435, 759], odd: [433.5, 769.5], score: [550, 554.8] },
-    ...{ ribbon: [856.46, 0.25], rail: [0, 0], flag: [870, 765] }
+    ...{ ribbon: [856.46, 0.25], rail: [0, 0], flag: [870, 765], gauge: [250, 468], meter: [820, 730] }
   });
 });
 
@@ -860,9 +1299,11 @@ test('switches: one by itself, and several of which one is on', async t => {
   ]);
   has(
     made.code('Settings'),
-    `  const sound = ui.toggle({
+    `  const group = \`Settings/tabs \${++copies}\`;
+  const sound = ui.toggle({
     in: root, centerX: 0, centerY: -100, width: 40, height: 30, on: true,
     skin: (ui, root) => {
+      meetTouches(root);
       const soundSprite = picture(ui, { in: root, width: '100%', height: '100%', picture: 'star' });
       const mark = picture(ui, { in: root, centerX: 2, centerY: 0, picture: 'leaf' });
       return { icon: soundSprite, show: (_state, isOn = false) => void (mark.visible = isOn) };
@@ -870,8 +1311,8 @@ test('switches: one by itself, and several of which one is on', async t => {
   });
   label(ui, { in: sound, centerX: 50, centerY: 0, text: 'on' });
 `,
-    "width: 40, height: 30, group: 'Settings/tabs', value: 'first',",
-    "width: 40, height: 30, group: 'Settings/tabs', value: 'second', on: true,",
+    "width: 40, height: 30, group, value: 'first',",
+    "width: 40, height: 30, group, value: 'second', on: true,",
     '  return { sound, first, second };'
   );
   assert.deepEqual(
@@ -891,16 +1332,67 @@ test('switches: one by itself, and several of which one is on', async t => {
     switches = tabs.flatMap(tab => tab._children),
     given = Object.fromEntries(switches.map(one => [one._name, one._components[2]])),
     top = node('Tabs', { parts: [rect(400, 400), script('Tabs', given)], children: tabs }),
-    { view: shownTabs } = await show(t, write({ 'assets/Tabs.prefab': prefab(top) }).skin('Tabs'));
+    tabbed = write({ 'assets/Tabs.prefab': prefab(top) }),
+    { view: shownTabs } = await show(t, tabbed.skin('Tabs'));
+  has(tabbed.code('Tabs'), '  const group = `Tabs/none ${++copies}`;\n  const group2 = `Tabs/both ${copies}`;\n');
   assert.deepEqual(
     switches.map(one => [one._name, shownTabs[one._name].isOn]),
     Object.entries({ none0: true, none1: false, both0: true, both1: false })
   );
 });
 
+test('what is chosen in one interface leaves another of the same kind alone', async t => {
+  const answer = (i, _isChecked, _interactable = true) => {
+      const mark = node('mark', { parts: shown('leaf') }),
+        // The mark of the last one lies deeper.
+        inner = i < 2 ? mark : node('frame', { parts: shown('panel'), children: [mark] }),
+        toggle = Object.assign(button(0, { _isChecked, _interactable, _checkMark: mark._components[1] }), {
+          ...{ __type__: 'cc.Toggle', checkEvents: [] }
+        });
+      return node(`answer${i}`, { ...at(i * 80 - 80, 0), parts: [...shown('star'), toggle], children: [inner] });
+    },
+    ask = node('Ask', {
+      parts: [rect(300, 60), part('cc.ToggleContainer', { _allowSwitchOff: false, checkEvents: [] })],
+      children: [answer(0, true), answer(1, false), answer(2, false, false)]
+    }),
+    named = (name, up) =>
+      nested('Ask', name, {
+        propertyOverrides: [change(['Ask'], ['_name'], name), change(['Ask'], ['_lpos'], vec3(0, up))]
+      }),
+    quiz = node('Quiz', { parts: [rect(400, 400)], children: [named('first', 50), named('second', -50)] }),
+    made = write({ 'assets/Ask.prefab': prefab(ask), 'assets/Quiz.prefab': prefab(quiz) });
+  assert.deepEqual(made.told, [
+    'Its mark does not lie right in it, so code has to show and to hide that as the switch goes on and off: `Ask/answer2`'
+  ]);
+  has(
+    made.skin('Ask').text,
+    `/** How many of these were made. What is chosen in one leaves the others alone. */
+let copies = 0;
+`,
+    '  const group = `Ask ${++copies}`;',
+    '  return { answer0, answer1, answer2, mark };'
+  );
+  const { view } = await show(t, made.skin('Quiz')),
+    answers = [view.first, view.second].flatMap(one => [one.answer0, one.answer1, one.answer2]);
+  answers[1].isOn = true;
+  assert.deepEqual(
+    answers.map(one => one.isOn),
+    [false, true, false, true, false, false]
+  );
+  // Switched off, one of Cocos still keeps a finger from what is under it, whatever skin it has.
+  answers[1].enabled = false;
+  assert.deepEqual(
+    [1, 2].map(i => [answers[i].enabled, answers[i].touchEnabled]),
+    [
+      [false, true],
+      [false, true]
+    ]
+  );
+});
+
 test('a slider, a progress bar and a field to type in', async t => {
   const handle = node('Handle', { ...at(-60, 0), parts: [...shown('star'), button(1)] }),
-    upright = node('Handle', { ...at(0, 25), parts: shown('star') }),
+    upright = node('Handle', { ...at(5, 25), parts: shown('star') }),
     bar = node('Bar', { ...at(-100, 0), parts: [rect(50, 20, 0, 0.5), sprite('bar', { _type: 1, _sizeMode: 0 })] }),
     back = node('Bar', { ...at(100, 0), parts: [rect(50, 20, 1, 0.5), sprite('bar', { _type: 1, _sizeMode: 0 })] }),
     pie = node('Pie', {
@@ -1010,6 +1502,8 @@ test('a slider, a progress bar and a field to type in', async t => {
   });
 `,
     'width: 20, height: 100, vertical: true, max: 1, value: 0.75, seconds: 0,',
+    // This one stands a little beside its track.
+    "const handle = picture(ui, { in: root, picture: 'star', centerX: 5 });",
     `  const field = ui.field({
     in: name, left: 2, right: 0, top: 0, bottom: 0, size: 20, verticalAlign: 'middle', text: 'Ann',
     prompt: 'Your name', promptColor: 0xbbbbbb, maxLength: 8, password: true, enterKeyHint: 'done'
@@ -1033,6 +1527,69 @@ test('a slider, a progress bar and a field to type in', async t => {
   assert.deepEqual(edges('health/Bar'), [100, 200, 100, 200]);
   assert.deepEqual(edges('mana/Bar'), [100, 300, 100, 300]);
   assert.equal(parts['Form/clock/Pie'].fillRange, -0.75);
+});
+
+test('a progress bar begins as long as its progress says, however long it was saved', async t => {
+  const barOf = (name, down, [width, height, ...point], [across, up], look, more) => {
+      const fill = node('fill', { ...at(across, up), parts: [rect(width, height, ...point), sprite('bar', look)] });
+      return node(name, {
+        ...at(0, -down),
+        parts: [
+          rect(200, 20),
+          part('cc.ProgressBar', {
+            ...{ _barSprite: fill._components[1], _mode: 0, _totalLength: 200, _progress: 0.25, _reverse: false },
+            ...more
+          })
+        ],
+        children: [fill]
+      });
+    },
+    filled = { _type: 3, _sizeMode: 0, _fillType: 0, _fillStart: 0, _fillRange: 1 },
+    whole = { _progress: 1, _reverse: true },
+    bars = [
+      // The editor saves one with nothing done like this.
+      barOf('empty', 0, [0, 20, 0, 0.5], [-100, 0], { _sizeMode: 0 }, { _progress: 0 }),
+      barOf('full', 40, [200, 20], [0, 0], { _sizeMode: 1 }),
+      barOf('back', 80, [100, 20, 1, 0.5], [100, 0], { _sizeMode: 0 }, { _reverse: true }),
+      barOf('high', 120, [20, 200, 0.5, 0], [0, -100], { _sizeMode: 0 }, { _mode: 1 }),
+      barOf('whole', 160, [200, 20], [0, 0], { _sizeMode: 0 }, whole),
+      barOf('share', 200, [200, 20], [0, 0], filled, { _mode: 2, _totalLength: 1, _reverse: true }),
+      // Cocos leaves this one alone: its picture is one that is filled by a share.
+      barOf('odd', 240, [200, 20], [0, 0], filled)
+    ],
+    given = {
+      ...Object.fromEntries(bars.map(one => [one._name, one._components[1]])),
+      picture: bars[1]._children[0]._components[1]
+    },
+    files = {
+      'assets/Bars.prefab': prefab(node('Bars', { parts: [rect(400, 400), script('Bars', given)], children: bars }))
+    },
+    { view, parts } = await show(t, write(files, { trace: true }).skin('Bars')),
+    fills = bars.map(({ _name }) => parts[`Bars/${_name}/fill`]),
+    look = () =>
+      fills.map(fill => {
+        const [first, , , last] = cornersIn(view, fill);
+        return [...first, ...last, fill.picture, fill.fillRange];
+      });
+  assert.deepEqual(look(), [
+    [100, 190, 100, 210, 'bar', undefined],
+    [100, 230, 150, 250, 'bar', undefined],
+    [250, 270, 300, 290, 'bar', undefined],
+    [190, 370, 210, 420, 'bar', undefined],
+    [100, 350, 300, 370, 'bar', undefined],
+    [100, 390, 300, 410, 'bar', -0.25],
+    [100, 430, 300, 450, 'bar', 1]
+  ]);
+  for (const { _name } of bars.slice(0, 6)) view[_name](0.5);
+  await flush();
+  assert.deepEqual(look().slice(0, 6), [
+    [100, 190, 200, 210, 'bar', undefined],
+    [100, 230, 200, 250, 'bar', undefined],
+    [200, 270, 300, 290, 'bar', undefined],
+    [190, 320, 210, 420, 'bar', undefined],
+    [200, 350, 300, 370, 'bar', undefined],
+    [100, 390, 300, 410, 'bar', -0.5]
+  ]);
 });
 
 test('what scrolls holds what is in it, and what turns pages does as well', async t => {
@@ -1137,6 +1694,42 @@ test('what scrolls holds what is in it, and what turns pages does as well', asyn
   );
 });
 
+test('pages that keep their own sizes stop in the middle one by one', async t => {
+  for (const [side, layoutOf, padding, scroll] of [
+    [0, layout(1, { _resizeMode: 1, _spacingX: 20 }), '[0, 50, 0, 50]', 'scrollX'],
+    [1, layout(2, { _resizeMode: 1, _spacingY: 20 }), '[50, 0, 50, 0]', 'scrollY']
+  ]) {
+    const along = (far, near = 0) => (side ? [near, -far] : [far, near]),
+      sheets = node('content', {
+        ...at(...along(-150)),
+        parts: [side ? rect(200, 860, 0.5, 1) : rect(860, 200, 0, 0.5), layoutOf],
+        children: [0, 1, 2, 3].map(i => node(`sheet${i}`, { ...at(...along(100 + i * 220)), parts: [rect(200, 200)] }))
+      }),
+      album = node('Album', { parts: [side ? rect(200, 300) : rect(300, 200)], children: [sheets] });
+    album._components.push(
+      Object.assign(
+        part('cc.PageView', {
+          ...{ bounceDuration: 1, brake: 0.5, elastic: true, inertia: true, horizontal: !side, vertical: !!side },
+          ...{ cancelInnerEvents: true, scrollEvents: [], _content: sheets, _sizeMode: 1, _direction: side },
+          ...{ autoPageTurningThreshold: 100, pageTurningSpeed: 0.3, _scrollThreshold: 0.5, _indicator: null }
+        }),
+        { node: album }
+      )
+    );
+    const made = write({ 'assets/Album.prefab': prefab(album) });
+    has(made.code('Album'), 'free: true', `gap: 20, padding: ${padding}`);
+    const { view } = await show(t, made.skin('Album')),
+      { frame } = await load('src/app/frame.ts');
+    for (const page of [1, 2, 3, 4]) {
+      view.album.turnTo(page, 0);
+      await flush();
+      frame.step(1 / 60);
+      // There is no fifth one.
+      assert.deepEqual([view.album.page, view.album[scroll]], [Math.min(3, page), 220 * Math.min(3, page)]);
+    }
+  }
+});
+
 test('masks, particles and what has to be made anew', async t => {
   const cut = (name, x, more, parts = []) =>
       node(name, {
@@ -1163,7 +1756,25 @@ test('masks, particles and what has to be made anew', async t => {
             cut('round', -100, { _type: 1, _segments: 32 }),
             cut('shaped', 0, { _type: 3, _alphaThreshold: 0.3, _inverted: true }, [sprite('star')]),
             cut('hole', 0, { _inverted: true }),
-            cut('drawn', 100, { _type: 2 }, [part('cc.Graphics')]),
+            cut('drawn', 100, { _type: 2 }, [part('cc.Graphics', { _lineWidth: 3 })]),
+            node('path', {
+              parts: [
+                rect(60, 60),
+                part('cc.Graphics', {
+                  ...{ _lineWidth: 14, _strokeColor: colour(255, 120, 0, 51), _fillColor: colour(10, 200, 30) },
+                  ...{ _lineJoin: 1, _lineCap: 1, _miterLimit: 10 }
+                })
+              ]
+            }),
+            node('usual', {
+              parts: [
+                rect(60, 60),
+                part('cc.Graphics', {
+                  ...{ _lineWidth: 1, _strokeColor: colour(0, 0, 0), _fillColor: WHITE },
+                  ...{ _lineJoin: 2, _lineCap: 0, _miterLimit: 10 }
+                })
+              ]
+            }),
             node('glow', { ...at(200, 0), parts: [rect(0, 0), glow] }),
             node('hero', {
               ...at(0, 200),
@@ -1189,6 +1800,7 @@ test('masks, particles and what has to be made anew', async t => {
   await standsRight(t, write(files, { trace: true }), 'Yard');
   assert.deepEqual(made.told, [
     'The shape that cuts out what it holds has to be made anew: `Yard/drawn`',
+    'The editor has set what scripts draw with there: `stroke(14, 0xff7800, 51 / 255)`, `fill(0x0ac81e)`, lines with round ends, round corners: `Yard/path`',
     'A Spine animation has to be made anew, and an empty box holds its place: `Yard/hero`',
     'A tiled map has to be made anew, and an empty box holds its place: `Yard/map`',
     'Nothing here does what a `cc.Billboard` does: `Yard/odd`'
@@ -1212,7 +1824,72 @@ export const SKELETON = {
   // A Spine animation stood here, and has to be made anew.
   const hero = ui.box({ in: root, centerX: 0, centerY: -300, width: 100, height: 200 });
 `,
-    '  return { hero, map, odd };'
+    '  return { path, usual, hero, map, odd };'
+  );
+});
+
+// Break caught: a system whose numbers are in a file went by those that the editor had left beside it, without a picture.
+test('a particle system whose numbers are in a file has them from there', async t => {
+  const system = (name, more) =>
+      node(name, {
+        parts: [
+          rect(0, 0),
+          part('cc.ParticleSystem2D', {
+            ...{ _custom: false, _spriteFrame: art('star'), _file: ref(name), _srcBlendFactor: 2, _dstBlendFactor: 1 },
+            ...{ life: 9, emissionRate: 3, playOnLoad: true, ...more }
+          })
+        ]
+      }),
+    plist = values =>
+      `<plist><dict>${Object.entries(values)
+        .map(([key, value]) => `<key>${key}</key><real>${value}</real>`)
+        .join('')}</dict></plist>`,
+    texts = {
+      fire: plist({ particleLifespan: 2, maxParticles: 40 }),
+      'rain-2': plist({ particleLifespan: 0.5, maxParticles: 7 })
+    },
+    files = {
+      'assets/Yard.prefab': prefab(
+        node('Yard', {
+          parts: [rect(600, 600), script('Yard', { rain: ref('rain-2') })],
+          children: [
+            system('fire'),
+            system('rain-2', { playOnLoad: false }),
+            // Where `custom` is ticked the file counts for nothing.
+            system('own', { _custom: true }),
+            system('atom.plist')
+          ]
+        })
+      )
+    },
+    named = { fire: { text: 'fire', picture: 'leaf' }, 'rain-2': { text: 'rain-2' }, own: { text: 'fire' } },
+    data = `export const TEXTS: Readonly<Record<string, string>> = ${JSON.stringify(texts)};\n`;
+  put('src/data/texts.ts', data);
+  written.set('src/data/texts.ts', data);
+  const made = write(files, { particles: named });
+  has(
+    made.skin('Yard').text,
+    "import { TEXTS } from '../data/texts.ts';",
+    "import { fromPlist, particles } from '../kit/particles.ts';",
+    `  particles(ui, frame, { in: root, centerX: 0, centerY: 0, ...fromPlist(TEXTS.fire!), picture: 'leaf' });
+  particles(ui, frame, { in: root, centerX: 0, centerY: 0, ...fromPlist(TEXTS['rain-2']!), playOnLoad: false });
+  particles(ui, frame, { in: root, centerX: 0, centerY: 0, picture: 'star', blend: 'add', emissionRate: 3, life: 9 });
+`
+  );
+  assert.deepEqual(made.told, [
+    'The particles that assets/atom.plist describes have to be made anew: `Yard/atom.plist`'
+  ]);
+  const { parts } = await show(t, write(files, { particles: named, trace: true }).skin('Yard'));
+  assert.deepEqual(
+    ['fire', 'rain-2', 'own'].map(name => {
+      const { life, totalParticles } = parts[`Yard/${name}`];
+      return [life, totalParticles];
+    }),
+    [
+      [2, 40],
+      [0.5, 7],
+      [9, 150]
+    ]
   );
 });
 
@@ -1267,6 +1944,8 @@ test('words look as they did: their rims, shadows, lines and marks', () => {
             words('high', -150, 'def', { _cacheMode: 2, _verticalAlign: 0 }, [60, 40]),
             words('low', -150, 'ghi', { _cacheMode: 2, _verticalAlign: 2 }, [60, 40]),
             words('kept', -200, 'Own', { _font: ref('round', 'cc.TTFFont'), _isSystemFontUsed: false }),
+            words('lost', -210, 'Lost', { _font: ref('serif', 'cc.TTFFont'), _isSystemFontUsed: false }),
+            words('unsaid', -220, 'Any', { _fontFamily: '' }),
             rich('marks', -250, '<b>Bold</b> and <color=#ff0000>red', {}, [300, 50.4]),
             rich(
               'wide',
@@ -1274,6 +1953,16 @@ test('words look as they did: their rims, shadows, lines and marks', () => {
               'It has<br/>two lines',
               { _maxWidth: 200, _horizontalAlign: 1, _fontSize: 30, _lineHeight: 36 },
               [200, 81.36]
+            ),
+            rich(
+              'rules',
+              -300,
+              '<on click="onRule" param="7">Rules</on> <on click=\'onRule\'>of</on> <img src="gem"/>',
+              {
+                ...{ _font: ref('round', 'cc.TTFFont'), _userDefinedFont: ref('round', 'cc.TTFFont') },
+                ...{ _isSystemFontUsed: false, _imageAtlas: ref('icons', 'cc.SpriteAtlas') }
+              },
+              [300, 50.4]
             ),
             words('none', -400, ''),
             words('lit', -440, 'Lit', { _srcBlendFactor: 1 }),
@@ -1284,6 +1973,8 @@ test('words look as they did: their rims, shadows, lines and marks', () => {
     },
     made = write(files);
   assert.deepEqual(made.told, [
+    'A tap on its words calls `onRule` in the scripts beside it. Here `onLink` hears of that: `Text/rules`',
+    'The pictures that its words name have other names here: `gem` → `ui-gem`: `Text/rules`',
     'The original lights up the whole box of these words. Here only the words are seen: `Text/lit`',
     'Nothing here mixes words by the factors 2 1: `Text/glow`'
   ]);
@@ -1304,14 +1995,117 @@ test('words look as they did: their rims, shadows, lines and marks', () => {
     "  label(ui, { in: root, centerX: 0, centerY: 149.8, text: 'ghi', verticalAlign: 'bottom' });",
     // A font that is a file is loaded under the name of its slot.
     "text: 'Own', fontFamily: 'round-font' });",
+    "text: 'Lost' });",
+    "text: 'Any' });",
     "  rich(ui, { in: root, centerX: 0, centerY: 250, text: '<b>Bold</b> and <color=#ff0000>red' });",
     `width: 200, text: 'It has<br/>two lines', size: 30, lineHeight: 36,
-    align: 'center'`
+    align: 'center'`,
+    `<img src="gem"/>',
+    fontFamily: 'round-font'`
   );
 });
 
-test('letters of a bitmap font stand where the engine has them, however large they are and however they are held', () => {
-  const digits = (name, place, more, held = [90, 30]) =>
+test('what lets something through by its colour still does while the node fades', async t => {
+  const fading = (name, ...looks) =>
+      node(name, {
+        parts: [rect(60, 60), ...looks, faint(255)],
+        children: [node(`on-${name}`, { parts: shown('star') })]
+      }),
+    dark = { _color: colour(0, 0, 0, 102) },
+    winOf = partsOf => {
+      const children = [
+        fading('cover', sprite('panel', dark)),
+        fading('words', label('Wait', dark)),
+        fading('key', sprite('panel', dark), button()),
+        // Nothing stands on this one, and its picture is its skin.
+        node('knob', { parts: [rect(60, 60), sprite('panel', dark), faint(255), button()] }),
+        node('large', { parts: [rect(90, 90), sprite('panel', { ...dark, _sizeMode: 0 }), faint(255)] }),
+        // As wide as it was made, and as high as its lines.
+        node('high', {
+          parts: [rect(100, 113), label('12345678', { ...dark, _overflow: 3, _lineHeight: 50 }), faint(255)]
+        })
+      ];
+      return prefab(node('Win', { parts: [rect(400, 400), ...partsOf(children)], children }));
+    },
+    byScript = winOf(all => [script('Win', Object.fromEntries(all.map(one => [one._name, one])))]),
+    byClip = winOf(() => [plays(['fade'])]),
+    /** How much is seen of something, with all that it lies in. */
+    seen = one => (one ? one.alpha * seen(one.parent) : 1),
+    names = ['cover', 'words', 'key', 'knob', 'large', 'high'],
+    see = parts =>
+      names.flatMap(name => {
+        const [sprite, words, holder, child] = ['|cc.Sprite', '|cc.Label', '', `/on-${name}`].map(
+            way => parts[`Win/${name}${way}`]
+          ),
+          shows = sprite ?? words ?? holder.getChildAt(0);
+        return [shows, child ?? shows].map(one => +seen(one).toFixed(3));
+      }),
+    { frame } = await load('src/app/frame.ts'),
+    fade = {
+      alpha: [
+        [0, 1],
+        [60, 0]
+      ]
+    },
+    clips = { fade: Object.fromEntries(names.map(name => [name, fade])) },
+    skinOf = (text, options) => write({ 'assets/Win.prefab': text }, options);
+  for (const [text, change] of [
+    [byScript, view => names.forEach(name => (view[name].alpha = 0.5))],
+    [byClip, view => [view.fade(), ...[1 / 60, 1 / 2].map(seconds => frame.step(seconds))]]
+  ]) {
+    const { view, parts } = await show(t, skinOf(text, { clips, trace: true }).skin('Win'));
+    // In Cocos the colour of a node goes on to what the node holds, as its opacity does.
+    assert.deepEqual(see(parts), Array(12).fill(0.4));
+    for (const [way, across, up] of [
+      ['cover|cc.Sprite', 30, 30],
+      ['large|cc.Sprite', 45, 45],
+      ['high|cc.Label', 50, 56.5]
+    ])
+      assertNear(cornersIn(view, parts[`Win/${way}`]).slice(0, 1), [[200 - across, 200 - up]], way);
+    change(view);
+    assert.deepEqual(see(parts), Array(12).fill(0.2));
+  }
+  has(
+    skinOf(byScript).code('Win'),
+    '  return { cover, words, key, knob, large, high, coverSprite, wordsLabel, largeSprite, highLabel };'
+  );
+  // What comes and goes by its colour is one part, and so is what nobody changes.
+  for (const made of [skinOf(byClip, { clips, shaded: names }), skinOf(winOf(() => []))]) {
+    has(made.code('Win'), "picture: 'panel', tint: 0x000000, alpha: 102 / 255 });");
+    assert.ok(!made.code('Win').includes('ui.box('), made.code('Win'));
+  }
+  // Code that has the words alone gets what fades as well.
+  const words = fading('words', label('Wait', dark)),
+    tip = node('Tip', { parts: [rect(400, 400), script('Tip', { words: words._components[1] })], children: [words] });
+  has(write({ 'assets/Tip.prefab': prefab(tip) }).code('Tip'), '  return { words, wordsBox };');
+  // What it holds can not go into another box where that places it, or where the letters hold nothing: these stay one part.
+  const row = node('row', {
+      parts: [rect(90, 40), sprite('panel', { ...dark, _sizeMode: 0 }), faint(255), layout(1, { _spacingX: 10 })],
+      children: [-25, 25].map((x, i) => node(`dot${i}`, { ...at(x, 0), parts: shown('star') }))
+    }),
+    count = node('count', {
+      ...at(0, 100),
+      parts: [
+        rect(90, 30),
+        label('x12', { ...dark, _font: ref('digits', 'cc.BitmapFont'), _isSystemFontUsed: false }),
+        faint(255)
+      ],
+      children: [node('mark', { ...at(60, 0), parts: shown('star') })]
+    }),
+    bag = node('Bag', { parts: [rect(400, 400), script('Bag', { row, count })], children: [row, count] });
+  has(
+    write({ 'assets/Bag.prefab': prefab(bag) }).code('Bag'),
+    `alpha: 102 / 255
+  });
+  row.arrange({ layout: 'row', align: 'center', gap: 10 });
+`,
+    '  const count = ui.box({ in: root, centerX: 0, centerY: -100, width: 90, height: 30, alpha: 102 / 255 });',
+    '  return { row, count };'
+  );
+});
+
+test('letters of a bitmap font stand where the engine has them, however large they are and however they are held', async t => {
+  const digits = (name, place, more, held = [90, 30], ...parts) =>
       node(name, {
         ...place,
         parts: [
@@ -1319,29 +2113,36 @@ test('letters of a bitmap font stand where the engine has them, however large th
           label('x12', {
             ...{ _font: ref('digits', 'cc.BitmapFont'), _isSystemFontUsed: false, _fontSize: 16, _lineHeight: 30 },
             ...more
-          })
+          }),
+          ...parts
         ]
       }),
     twice = { _lscale: vec3(2, 2, 1) },
-    files = {
-      'assets/Score.prefab': prefab(
-        node('Score', {
-          parts: [
-            rect(600, 400),
-            part('cc.Animation', { playOnLoad: false, _clips: [ref('hit', 'cc.AnimationClip')], _defaultClip: null })
-          ],
-          children: [
-            digits('middle', at(0, 0), { _spacingX: 3 }),
-            digits('corner', at(-200, 50, twice), { _verticalAlign: 2 }, [90, 30, 0, 1]),
-            digits('gain', at(200, 100, twice), { _verticalAlign: 0 }, [90, 30, 1, 1]),
-            digits('lines', at(0, -100), { _string: '1\n234', _horizontalAlign: 0 }, [90, 60])
-          ]
-        })
-      )
-    },
-    // Letters in the project are 32 high in a line of 40, so these are drawn at half their size.
-    fonts = { digits: { picture: 'digits', size: 32, data: 'info size=32\ncommon lineHeight=40 base=30' } },
-    clips = {
+    lines = digits('lines', at(0, -100), { _string: '1\n234', _horizontalAlign: 0 }, [90, 60]),
+    score = node('Score', {
+      parts: [rect(600, 400), plays(['hit']), script('Score', { lines: lines._components[1] })],
+      children: [
+        digits('middle', at(0, 0), { _spacingX: 3 }),
+        digits('corner', at(-200, 50, twice), { _verticalAlign: 2 }, [90, 30, 0, 1]),
+        digits('gain', at(200, 100, twice), { _verticalAlign: 0 }, [90, 30, 1, 1]),
+        lines,
+        digits('roll', at(200, 0), {}, [90, 30], script('Roll', {})),
+        digits('sum', at(200, -100))
+      ]
+    }),
+    // A script of another file has the last one.
+    bill = script('Bill', { sum: null }),
+    one = nested('Score', 'one', {}),
+    total = node('Total', { parts: [rect(600, 400), bill], children: [one] }),
+    files = { 'assets/Score.prefab': prefab(score) };
+  total._prefab.targetOverrides = [
+    {
+      ...{ __type__: 'cc.TargetOverrideInfo', source: bill, sourceInfo: null, propertyPath: ['sum'], target: one },
+      targetInfo: target(['sum'])
+    }
+  ];
+  files['assets/Total.prefab'] = prefab(total);
+  const clips = {
       hit: {
         gain: {
           scaleX: [
@@ -1351,17 +2152,36 @@ test('letters of a bitmap font stand where the engine has them, however large th
         }
       }
     },
-    made = write(files, { fonts, clips });
+    made = write(files, { clips });
   assert.deepEqual(made.told, []);
   assert.deepEqual(made.skin('Score').fonts, ['digits']);
-  // In the middle, Cocos has the letters and not the line of the font: these numbers are those of its engine 3.8.8.
+  // These letters are drawn at half their size. In the middle, Cocos has the letters and not the line of the font: the
+  // numbers are those of its engine 3.8.8.
   has(
     made.code('Score'),
     "ui.digits({ in: root, centerX: 0, centerY: 2, scale: 0.5, font: 'digits', text: 'x12', letterSpacing: 6 });",
     "ui.digits({ in: root, x: 100, centerY: -2, font: 'digits', text: 'x12' });",
-    "const gain = ui.digits({ in: root, anchor: [180, 0], x: 500, y: 100, font: 'digits', text: 'x12' });",
-    "ui.digits({ in: root, centerX: 0, centerY: 102, scale: 0.5, font: 'digits', text: '1\\n234', lineSpacing: 20 });"
+    // What moves is scaled by a box around the letters, and these keep the scale that is their size.
+    `  const gain = ui.box({ in: root, anchor: [90, 0], x: 500, y: 100, height: 30, scale: 2 });
+  ui.digits({ in: gain, centerX: 0, centerY: -5, scale: 0.5, font: 'digits', text: 'x12' });
+`,
+    // So are those that a script has, unless it has only the words of them.
+    `  const roll = ui.box({ in: root, centerX: 200, centerY: 0, height: 30 });
+  const rollLabel = ui.digits({ in: roll,`,
+    `  const sum = ui.box({ in: root, centerX: 200, centerY: 100, height: 30 });
+  const sumLabel = ui.digits({ in: sum,`,
+    "const lines = ui.digits({\n    in: root, centerX: 0, centerY: 102, scale: 0.5, font: 'digits', text: '1\\n234', lineSpacing: 20\n  });"
   );
+  const { view, parts } = await show(t, write(files, { clips, trace: true }).skin('Score')),
+    { frame } = await load('src/app/frame.ts'),
+    letters = parts['Score/gain|cc.Label'],
+    scales = [];
+  view.hit();
+  for (const seconds of [1 / 60, 1]) {
+    frame.step(seconds);
+    scales.push(letters.scaleX * letters.parent.scaleX);
+  }
+  assert.deepEqual(scales, [1, 0.5]);
 });
 
 test('pictures: with their clear edges or without, in nine parts, in tiles, in part, and in other colours', async t => {
@@ -1531,8 +2351,8 @@ test('what was filled in for scripts stands beside the skin, under the names tha
       }),
     [hero, foe] = [fighter('hero', 0, 3), fighter('foe', 100, 5)],
     title = node('title', { ...at(0, 50), parts: [rect(100, 50.4), label('Hi')] }),
-    slot = i =>
-      node(`slot${i}`, { ...at(i * 50, -50), parts: [rect(40, 40), script('Slot', { loud: true, size: 2 })] }),
+    gift = { loud: true, size: 2, icon: art('leaf'), foe: ref('Enemy', 'cc.Prefab') },
+    slot = i => node(`slot${i}`, { ...at(i * 50, -50), parts: [rect(40, 40), script('Slot', gift)] }),
     files = {
       'assets/Field.prefab': prefab(
         node('Field', {
@@ -1540,7 +2360,7 @@ test('what was filled in for scripts stands beside the skin, under the names tha
             rect(400, 400),
             script('Field', {
               ...{ hero, speed: 0.1 + 0.2, title: title._components[1], names: ['a', "b's"], empty: null, nothing: [] },
-              ...{ self: true },
+              ...{ self: true, root: title },
               ...{
                 sound: ref('pop', 'cc.AudioClip'),
                 enemy: ref('Enemy', 'cc.Prefab'),
@@ -1573,7 +2393,7 @@ test('what was filled in for scripts stands beside the skin, under the names tha
       }
     });
   assert.deepEqual(made.told, [
-    'All 3 parts of `Slot` have the same filled in, and the skins do not repeat it: { loud: true, size: 2 }'
+    "All 3 parts of `Slot` have the same filled in, and the skins do not repeat it: { loud: true, size: 2, icon: 'leaf', foe: enemySkin }"
   ]);
   has(
     made.skin('Field').text,
@@ -1597,22 +2417,15 @@ export const FIGHTER = { hero: { power: 3, tone: '#01020304' }, foe: { power: 5,
  * Script: Fighter, assets/Fighter.ts.
  */
 `,
-    '  return { hero, title, fighter: hero, title2, slot1, slot2, slot3 };'
+    // What a view calls its `root` is its box.
+    '  return { hero, title, root2: title, fighter: hero, title2, slot1, slot2, slot3 };'
   );
   const { view } = await show(t, made.skin('Field'));
   assert.equal(view.fighter, view.hero);
 });
 
 test('what plays animations has the parts for them, and says how to play each', async t => {
-  const plays = (ids, playOnLoad = false) =>
-      part('cc.Animation', {
-        ...{
-          playOnLoad,
-          _clips: ids.map(id => ref(id, 'cc.AnimationClip')),
-          _defaultClip: ref(ids[0], 'cc.AnimationClip')
-        }
-      }),
-    light = () => node('light', { ...at(0, 20), parts: shown('leaf') }),
+  const light = () => node('light', { ...at(0, 20), parts: shown('leaf') }),
     wing = (name, across) => node(name, { ...at(across, 0), parts: shown('leaf') }),
     lamp = (name, place, playOnLoad) =>
       node(name, { ...place, parts: [...shown('star'), plays(['spin'], playOnLoad)], children: [light()] }),
@@ -1629,7 +2442,17 @@ test('what plays animations has the parts for them, and says how to play each', 
           children: [hall, door, ...others]
         })
       ),
-      'assets/Bell.prefab': prefab(node('Bell', { parts: [...shown('star'), plays(['ring', 'swing'], true)] })),
+      'assets/Bell.prefab': prefab(node('Bell', { parts: [...shown('star'), plays(['ring'], true)] })),
+      // By itself a clip begins only if it is the one that a node has for that.
+      'assets/Cage.prefab': prefab(
+        node('Cage', {
+          children: [
+            node('finch', { parts: [...shown('star'), plays(['fly', 'ring'], true)] }),
+            node('perch', { parts: [...shown('star'), plays(['swing'], true, null)] }),
+            node('leaf', { parts: [...shown('star'), plays(['spin'], true)] })
+          ]
+        })
+      ),
       'assets/Bird.prefab': prefab(node('Bird', { parts: [...shown('star'), plays(['fly'])] })),
       'assets/Door.prefab': prefab(node('Door', { parts: [...shown('star'), button(), plays(['fly', 'ring'])] }))
     },
@@ -1715,8 +2538,10 @@ test('what plays animations has the parts for them, and says how to play each', 
   has(
     made.code('Bell'),
     '  frame.add({ start: () => playClip(clips, ring, parts) }, root);',
-    '    ring: (options?: ClipOptions) => playClip(clips, ring, parts, options),'
+    '  return { ring: (options?: ClipOptions) => playClip(clips, ring, parts, options) };'
   );
+  // Of what begins by itself, code has a use for the other clips.
+  assert.deepEqual(Object.keys((await show(t, made.skin('Cage'))).view), ['fly', 'ring', 'swing', 'root']);
   const { frame } = await load('src/app/frame.ts');
   // Where a clip changes the picture of something that is a box here, that is told apart from the box, which moves.
   for (const [name, look, ...code] of [
@@ -1975,6 +2800,96 @@ test('a scene is as large as its canvas, and what stands beside that goes by the
   );
   const { view } = await show(t, made.skin('Main'), { width: 720, height: 1560 });
   assert.deepEqual([view.title.y, view.manager.y], [100, 1560]);
+});
+
+test('canvases stand in the middle of the screen, from the camera that draws first to the last', async t => {
+  const [WORLD, UI, NOBODY] = [1, 2, 4],
+    camera = (_priority, _visibility, more) =>
+      part('cc.Camera', { _priority, _visibility, _targetTexture: null, ...more }),
+    canvas = (name, layer, eye, children, more, parts = [stretched()]) =>
+      node(name, {
+        ...{ ...at(360, 640), _layer: layer },
+        parts: [
+          rect(720, 1280),
+          part('cc.Canvas', { _cameraComponent: eye, _alignCanvasWithScreen: true, ...more }),
+          ...parts
+        ],
+        children: [node('Camera', { parts: [eye] }), ...children]
+      }),
+    drawn = (name, _layer, more = {}) => node(name, { parts: shown('star'), _layer, ...more }),
+    files = {
+      // The interface comes first in the tree, and is drawn last. The canvases lie in something else.
+      'assets/Battle.scene': scene([
+        node('Main', {
+          ...at(50, 60),
+          children: [
+            canvas('Hud', UI, camera(5, UI), [
+              drawn('clock', UI),
+              drawn('hint', NOBODY, { children: [drawn('deeper', NOBODY)] }),
+              drawn('part', NOBODY, { children: [drawn('seen', UI)] })
+            ]),
+            canvas('World', WORLD, camera(0, WORLD), [drawn('ground', WORLD), drawn('label', UI)], {
+              _alignCanvasWithScreen: false
+            }),
+            // It is as large as it was made, whatever the screen, and nothing is in it yet.
+            canvas('Dialogs', UI, camera(9, UI), [], {}, []),
+            // Neither of these is seen on the screen: what one draws goes into a picture, and the other is off.
+            node('Film', { parts: [camera(2, NOBODY, { _targetTexture: ref('film', 'cc.RenderTexture') })] }),
+            node('Off', {
+              _active: false,
+              children: [canvas('Old', UI, camera(1, NOBODY), [drawn('sign', UI)])]
+            })
+          ]
+        }),
+        drawn('Beside', UI, at(30, 20))
+      ]),
+      // A scene without a camera that shows something is shown by one that code brings.
+      'assets/Dark.scene': scene([
+        canvas('Canvas', UI, camera(0, UI, { _targetTexture: ref('film', 'cc.RenderTexture') }), [drawn('lamp', UI)])
+      ])
+    },
+    made = write(files, { trace: true });
+  assert.deepEqual(made.told, [
+    'No camera that is on sees it, so it is hidden: `Main/Hud/hint`, `Main/Hud/part`',
+    'Several cameras show what it holds, each of them some layers. Here all of it is drawn in the order of the tree: `Main/World`',
+    'With `alignCanvasWithScreen` off its camera does not go to its middle, and here it stands in the middle of the screen: `Main/World`'
+  ]);
+  has(made.code('Battle'), 'root.natural({ width: 720, height: 1280 });');
+  const { view, parts } = await show(t, made.skin('Battle'), { width: 900, height: 1280 }),
+    partOf = way => parts[`Main/${way}`] ?? parts[way];
+  assert.deepEqual(
+    Array.from({ length: view.root.numChildren }, (_, i) =>
+      Object.keys(parts).find(way => parts[way] === view.root.getChildAt(i))
+    ),
+    ['Main/World', 'Main/Hud', 'Main/Dialogs', 'Main/Off/Old', 'Main', 'Beside']
+  );
+  for (const [way, left, top, right, bottom] of [
+    ...[
+      ['World', 0, 0, 900, 1280],
+      ['Hud', 0, 0, 900, 1280],
+      ['Dialogs', 90, 0, 810, 1280]
+    ],
+    ...[
+      ['World/ground', 430, 625, 470, 655],
+      ['Beside', 10, 1245, 50, 1275]
+    ]
+  ]) {
+    const [first, , , last] = cornersIn(view, partOf(way));
+    assertNear(
+      [first, last],
+      [
+        [left, top],
+        [right, bottom]
+      ],
+      way
+    );
+  }
+  assert.deepEqual(
+    ['Hud/clock', 'Hud/hint', 'Hud/part', 'Hud/part/seen', 'Off/Old'].map(way => partOf(way).visible),
+    [true, false, true, true, false]
+  );
+  assert.ok(!('picture' in partOf('Hud/part')));
+  assert.equal((await show(t, made.skin('Dark'))).parts['Canvas/lamp'].visible, true);
 });
 
 test('what the top of a prefab is besides a box fills that box', async t => {
