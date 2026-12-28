@@ -161,6 +161,18 @@ function runOf(project) {
   return run && isFile(path.join(run, 'run.json')) ? run : undefined;
 }
 
+/** The new project is there, and what it was made with is gone, or never came along: whoever cloned it hears so. */
+function refuseWithout(project) {
+  const { migration } = notesOf(project);
+  if (!migration) return;
+  const was = path.resolve(project, migration);
+  refuseIn(
+    'MIGRATE_ARGUMENTS',
+    `The folder of this migration is not there any more: ${was}. Without it this command cannot go on with the game in ${project}. Tell the AI in Egret Wing what you want, or have an agent of your own go by its AGENTS.md, and run \`guard\` afterwards. If the folder was only moved, name it with --run.`,
+    `这次迁移的文件夹不在了：${was}。没有它，这条命令没法接着改 ${project} 里的游戏。可以在 Egret Wing 里跟 AI 说想改什么，或者让你自己的 Agent 照工程里的 AGENTS.md 改，改完运行 guard 查一遍。如果那个文件夹只是挪了地方，就用 --run 指出它。`
+  );
+}
+
 /** The migrations of an old project that were begun to other folders beside it. */
 function begunFrom(old) {
   const beside = path.dirname(old);
@@ -200,18 +212,21 @@ export function placeOf({ source, out, run, show, note }, here = process.cwd()) 
         `这个工程做过几次迁移。请说明接着做哪一次：${known.map(one => `--out ${quotedPlace(one.out)}`).join('，或者 ')}`
       );
     // Whoever says something to a migration means one that was begun. A new one would take hours.
-    if (!known.length && note?.length)
+    if (!known.length && note?.length) {
+      refuseWithout(`${old}-egret7`);
       refuseIn(
         'MIGRATE_ARGUMENTS',
         `No migration of this project was begun beside it. If its new project is elsewhere, run this in the folder of that one. To begin one now with these words, add --out ${quotedPlace(`${old}-egret7`)}.`,
         `这个旧工程旁边还没有做过迁移。如果新工程放在别处，就到那个新工程的文件夹里运行这条命令。想现在从头做一次，并带上这句话，就加上 --out ${quotedPlace(`${old}-egret7`)}。`
       );
+    }
     return known.length ? { source: old, ...known[0] } : { source: old, out: `${old}-egret7` };
   }
   if (!source && !out && isBegun(here)) return { out: here };
   // The project knows where its migration lies, also when `--run` had it elsewhere.
   if (!source && !out && runOf(here)) return { out: here, run: runOf(here) };
   if (!source && !out && isFile(path.join(here, 'run.json'))) return { run: here };
+  if (!source && !out) refuseWithout(here);
   // Somebody may be one folder above it.
   const near = fs
       .readdirSync(old, { withFileTypes: true })
@@ -431,6 +446,8 @@ export async function runGuard(given) {
   const { 'no-open': noOpen, ...values } = fromHere({ project: '.', ...given }),
     chinese = speaksChinese(languageOf(values)),
     say = (en, zh) => tell(chinese && zh ? zh : en),
+    /** What the next command has to name as well. */
+    at = given.project === undefined ? undefined : values.project,
     stopping = new AbortController();
   if (values.backend !== undefined && !['webgpu', 'webgl2'].includes(values.backend))
     refuseIn('MIGRATE_ARGUMENTS', '--backend is webgpu or webgl2.', '--backend 要写 webgpu 或 webgl2。');
@@ -449,7 +466,7 @@ export async function runGuard(given) {
   try {
     if (values.keep) {
       const kept = await keepProject(options, { signal: stopping.signal, tell: say });
-      lastLines('guard', kept, { chinese }).forEach(tell);
+      lastLines('guard', { ...kept, at }, { chinese }).forEach(tell);
       return kept;
     }
     const {
@@ -462,7 +479,7 @@ export async function runGuard(given) {
       }),
       { report: details, ...summary } = reviewSummary(review),
       report = { ...summary, report: page, details, ...told };
-    lastLines('guard', report, { chinese }).forEach(tell);
+    lastLines('guard', { ...report, at }, { chinese }).forEach(tell);
     // Somebody at a terminal sees what has changed right away. Where nothing has, there is nothing to see.
     if (
       !noOpen &&

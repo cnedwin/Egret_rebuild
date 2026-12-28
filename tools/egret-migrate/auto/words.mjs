@@ -298,13 +298,6 @@ const REASONS = [
   [/^the owner asks: (.+)$/, (_, asked) => [`Not done as you asked yet: ${asked}`, `你要的还没有改成：${asked}`]],
   [/^No turn changed anything/, () => ['The AI changed nothing', 'AI 试了几次，都没有动手改']],
   [
-    /^In this window the original itself/,
-    () => [
-      'The original itself cannot be played to its end in this window',
-      '在这个窗口里原作自己也走不完，没有东西可以对照'
-    ]
-  ],
-  [
     /^No way through the game agrees/,
     () => ['No way agrees with the original yet', '还没有一条走法和原作一致，这一步没法开始']
   ],
@@ -612,11 +605,19 @@ const EVENTS = {
     `What you will be told is checked.${gone ? ` ${many(gone, 'line')} held no longer and ${gone === 1 ? 'is' : 'are'} left out.` : ''}${mended ? ` ${many(mended, 'thing')} found before ${mended === 1 ? 'is' : 'are'} mended.` : ''}${left ? ` ${left} ${left === 1 ? 'is' : 'are'} not, and the report tells of ${left === 1 ? 'it' : 'them'}.` : ''}`,
     `要告诉你的话核对完了。${gone ? `有 ${gone} 条现在已经不是那样，去掉了。` : ''}${mended ? `以前挑出的毛病，${mended} 处已经改好。` : ''}${left ? `还有 ${left} 处没改好，报告里写着。` : ''}`
   ],
+  'not-checked': () => [
+    'No AI gave an answer to go by just now, so what you are told stands as it was written along the way. The next run checks it',
+    '现在没有 AI 能给出可用的回答，要告诉你的话先照当时写的列出来，下次运行时再核对'
+  ],
   'not-judged': () => [
     'No other AI gave an answer when it was to be compared with the original. The games will show it.',
     '另一个 AI 没有给出核对结果，留到新旧对照时再看'
   ],
   unchanged: ({ turn }) => [`turn ${turn}: nothing was changed`, `第 ${turn} 轮：没有改动`],
+  stands: () => [
+    'Not even the original gets past its first screen in a window that lies on its side first. Both are compared once more in one that is never turned',
+    '窗口先放倒、再转正时，原作自己也过不了第一屏。改用一直正着的窗口再对照一遍'
+  ],
   'left-out': ({ ways }) => [
     `${many(ways, 'way')} cannot be played to the end in this window, not even in the original, and ${ways === 1 ? 'is' : 'are'} left out`,
     `有 ${ways} 条走法在这个窗口里连原作也走不完，跳过`

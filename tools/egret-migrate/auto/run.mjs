@@ -52,6 +52,8 @@ const EXPLORE_SECONDS = 900,
   /** The original is studied once, so its ways get as long as they may need on any computer. */
   STUDY_SECONDS = 1800,
   WORKERS = 2,
+  /** So many minutes the end of a migration waits for an agent that can work again. It can be handed over without one. */
+  CHECK_WAITS = 10,
   /** An agent writes steps for what the exploration did not reach, so many times at most. */
   SCOUT_ROUNDS = 2,
   /** With so few things left there is no use in looking for more. */
@@ -292,6 +294,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
   run.options = optionsNow(run.options, options);
   if (isRenamed) run.title = run.renamed = options.title;
   // Whatever version began it, this one goes on, and the project will name it.
+  if (run.status === 'finished') run.firstDone ??= run.ended;
   Object.assign(run, { ...{ tool: MIGRATE_VERSION, status: 'running', paused: false, leaving: false } });
   Object.assign(run, { failure: undefined, ended: undefined });
   delete run.waiting;
@@ -473,10 +476,13 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         // One that cannot work yet takes part only when there is no other: its user has time until the first piece.
         agents = ready.length ? ready : found;
         state.change(() => {
+          const known = [...run.agents, ...(run.earlier ?? [])];
           run.agents = agents.map(({ name, version, kind }) => ({
             ...{ name, version, kind },
-            turns: run.agents.find(one => one.name === name)?.turns ?? 0
+            turns: known.find(one => one.name === name)?.turns ?? 0
           }));
+          // The report tells of everybody who worked on the game, and not only of those who go on with it.
+          run.earlier = known.filter(one => one.turns && !run.agents.some(other => other.name === one.name));
         });
         // One that is here and takes no part all the same is always told.
         for (const one of missing)
@@ -779,22 +785,39 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       await stage(
         'hand-over',
         async () => {
-          await takeByHand(state, out, speaksChinese(given.language));
-          const { turn } = createTurns(state, { agents, rest, signal, effort: given.effort }),
+          let isOther = false;
+          const chinese = speaksChinese(given.language),
+            /** Takes in what its owner changed, and sees whether the game is otherwise than when it was handed over last. */
+            look = async () => {
+              await takeByHand(state, out, chinese);
+              // A new name is written into the game further down, and nothing else is.
+              isOther = Boolean(run.renamed || (await gameFilesSince(out, run.over))?.length);
+              if (run.firstDone && isOther) state.change(() => (run.changedAt = new Date().toISOString()));
+            },
+            // The game is done by now, so nobody waits for hours until an allowance is there again.
+            { turn } = createTurns(state, { agents, rest, signal, effort: given.effort, most: CHECK_WAITS }),
             read = prompt =>
-              turn({ folder: out, agent: agents.length > 1 ? 1 : 0, prompt, readOnly: true, tell: () => {} });
+              turn({
+                ...{ folder: out, agent: agents.length > 1 ? 1 : 0, prompt, readOnly: true, tell: () => {} }
+              }).catch(error => {
+                signal?.throwIfAborted();
+                return { failure: error.message };
+              });
+          await look();
           await handOver(state, {
             ...{ project: out, blank, language: given.language, web: forServers },
-            check:
-              given.judge === false
-                ? undefined
-                : account => checkTold(state, { account, language: languageOf(given), turn: read })
+            async check(account) {
+              if (given.judge === false) return undefined;
+              const gone = await checkTold(state, { account, language: languageOf(given), project: out, turn: read });
+              // The owner may have gone on with the game meanwhile, as all of it is written.
+              await look();
+              return gone;
+            }
           });
-          await keep(out, versionOf('hand-over', speaksChinese(given.language)));
+          await keep(out, versionOf('hand-over', chinese));
           await noteKept(state, out);
           // Whoever asked for something may want to see what else is otherwise than when all of it was done last.
-          const changed = await gameFilesSince(out, run.over);
-          Object.assign(run, { since: changed?.length ? run.over : undefined, over: run.keptAt });
+          Object.assign(run, { since: isOther ? run.over : undefined, over: run.keptAt });
         },
         { always: true }
       );

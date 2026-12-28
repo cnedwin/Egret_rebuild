@@ -14,7 +14,7 @@ import { doAct } from '../../tools/egret-migrate/auto/acts.mjs';
 import { lastLines, placeOf, runAuto } from '../../tools/egret-migrate/auto/command.mjs';
 import { beginVersions, git, headOf, keep } from '../../tools/egret-migrate/auto/git.mjs';
 import { handOver } from '../../tools/egret-migrate/auto/handover.mjs';
-import { edgeOf, takeByHand, workThrough, writeParts } from '../../tools/egret-migrate/auto/jobs.mjs';
+import { acceptedIn, edgeOf, takeByHand, workThrough, writeParts } from '../../tools/egret-migrate/auto/jobs.mjs';
 import { planWork } from '../../tools/egret-migrate/auto/plan.mjs';
 import { linesOf } from '../../tools/egret-migrate/auto/prompts.mjs';
 import { autoMigrate } from '../../tools/egret-migrate/auto/run.mjs';
@@ -499,12 +499,55 @@ test('what the owner takes as it is while the tool checks how it was mended stay
   // The agent has ended its turn by then, and its files are still to be looked at.
   state.change = edit => {
     const result = change(edit);
-    if (jobOf('way-01').status === 'checking' && !run.accepted[key]) setImmediate(act, 'accept', { screen: key });
+    if (jobOf('way-01').status === 'checking' && !run.accepted?.[key]) setImmediate(act, 'accept', { screen: key });
     return result;
   };
   await go(({ folder: place }) => (put(place, { [BOAT]: 'export const boat = 2;\n' }), { text: '' }), [['home']]);
   assert.equal(jobOf('way-01').status, 'done');
   assert.equal(read(project, BOAT), 'export const boat = 1;\n');
+});
+
+// Break caught: the owner wanted the sky of a screen dark, and nobody could do it. Whatever went wrong on that screen from
+// then on was told as their wish, and nobody was sent to mend it.
+test('a wish for a screen that came to nothing explains nothing there, and what held before it holds again', async t => {
+  const { project, run, act, jobOf, go, hand } = await writtenGame(t),
+    [key, other] = ['01: home', '01: shop'],
+    dark = 'Make the sky dark.',
+    unable = () => ({ text: 'UNFIXABLE: The sky is one picture.' }),
+    paint =
+      colour =>
+      ({ folder: place }) => (put(place, { [BOAT]: `export const boat = '${colour}';\n` }), { text: '' }),
+    statusOf = () => run.screens[key].status;
+  run.screens = Object.fromEntries([key, other].map(name => [name, { way: '01', name, status: 'same' }]));
+  act('change', { screen: key, text: dark });
+  assert.deepEqual(acceptedIn(run), { [key]: dark });
+  // Something is otherwise there already. As long as somebody works on the wish, it may be that.
+  await go(unable, [['home']]);
+  assert.deepEqual([jobOf('wish-1').status, acceptedIn(run), statusOf()], ['aside', {}, 'different']);
+
+  const told = [];
+  act('change', { screen: other, text: 'Sell apples.' });
+  await go(
+    task => {
+      told.push(/home: different/.test(task.prompt));
+      return paint(told.length)(task);
+    },
+    [undefined, [], ['home']]
+  );
+  assert.deepEqual([told, statusOf()], [[false, true], 'same']);
+  await hand();
+  assert.deepEqual(json(project, 'design/ledger.json').differences, { [other]: 'Sell apples.' });
+
+  // Whoever has it tried again wants it as before.
+  act('again', { job: 'wish-1' });
+  assert.equal(acceptedIn(run)[key], dark);
+  await go(paint('dark'), [...Array(4), [], ['home']]);
+  assert.deepEqual([jobOf('wish-1').status, jobOf('wish-1').met, statusOf()], ['done', true, 'explained']);
+  act('change', { screen: key, text: 'Let it snow.' });
+  await go(unable, [...Array(6), ['home']]);
+  assert.deepEqual([jobOf('wish-3').status, acceptedIn(run)[key], statusOf()], ['aside', dark, 'explained']);
+  await hand();
+  assert.equal(json(project, 'design/ledger.json').differences[key], dark);
 });
 
 test('a screen that is wrong in two windows is settled for both at once', () => {
@@ -665,6 +708,16 @@ test('what is said in the old project goes to the migration of it, wherever that
   const [out, run] = [at('fresh-egret7'), at('state/fresh')];
   assert.deepEqual(placeOf({ note }, out), { out, run });
   assert.deepEqual(placeOf({ note }, at('fresh')), { source: at('fresh'), out, run });
+  // Break caught: in a clone, or once the folder of the migration was deleted, one refusal sent people to the next, and the
+  // last one had them move the whole game anew.
+  rm(run);
+  for (const here of ['fresh-egret7', 'fresh'])
+    for (const words of refused({ note }, here)) {
+      assert.ok(words.includes(run) && words.includes('AGENTS.md') && words.includes('--run'), words);
+      assert.doesNotMatch(words, /--out|egretProperties/);
+    }
+  assert.match(refused({ show: true }, 'fresh-egret7')[1], /迁移的文件夹不在了/);
+  assert.deepEqual(placeOf({}, at('fresh')), { source: at('fresh'), out });
 });
 
 test('a long note is kept to its last word, and what did not arrive is still there and told on the page', async t => {

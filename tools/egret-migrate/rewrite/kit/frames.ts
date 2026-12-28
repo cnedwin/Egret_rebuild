@@ -17,7 +17,12 @@ let playing: PlayGame | undefined,
   /** How many frames the engine has not drawn. */
   refused = 0,
   /** The step that the frames are drawn at now: all is drawn at -1, and past the last one nothing helps. */
-  at = -1;
+  at = -1,
+  /** The step that was enough before a frame was tried with everything again. */
+  enough = 0,
+  /** After how many frames one is tried so, and how many of them are left. After each that is not drawn it is twice as many. */
+  pause = 60,
+  left = 60;
 
 /** Has the frames of a game looked after. `openUi` begins it, once. */
 export function watchFrames(game: PlayGame): void {
@@ -50,8 +55,18 @@ function leaveOut(): (() => void) | undefined {
     { refusedFrames } = getFrameUsage(),
     isRefused = refusedFrames > refused;
   refused = refusedFrames;
-  if (isRefused) at = at < STEPS.length ? at + 1 : 0;
-  else if (at === STEPS.length) at = -1;
+  if (isRefused) at = at < 0 ? enough : at < STEPS.length ? at + 1 : 0;
+  else if (at < 0 || at === STEPS.length) {
+    // All of it was drawn.
+    at = -1;
+    enough = 0;
+    left = pause = 60;
+  } else if (--left <= 0) {
+    // What was too much may have gone, while something else of that size is still there.
+    enough = at;
+    at = -1;
+    left = pause = Math.min(2 * pause, 480);
+  }
   while (at >= 0 && at < STEPS.length) {
     const putBack = strip(stage, frame, STEPS[at]!);
     if (putBack) return putBack;
@@ -61,14 +76,44 @@ function leaveOut(): (() => void) | undefined {
   return undefined;
 }
 
+/**
+ * Draws a photograph, which hangs on `photo`: with everything, or without its largest effects where that is too much, but
+ * never without the one of `photo` itself. One that `mayShrink` is not tried without them, as with fewer pixels all of it
+ * fits. It is no frame of the game, and those go on as they were.
+ */
+export function sparingPhoto<Drawn>(photo: DisplayObject, mayShrink: boolean, draw: () => Drawn | undefined): Drawn | 'too much' | undefined {
+  if (playing === undefined) return draw();
+  const { stage, frame, getFrameUsage } = playing.browser,
+    count = (): number => getFrameUsage().refusedFrames,
+    first = count();
+  try {
+    for (const step of [undefined, ...STEPS]) {
+      const putBack = step && strip(stage, frame, step, photo),
+        before = count();
+      // Nothing of that size is there.
+      if (step && !putBack) continue;
+      try {
+        const drawn = draw();
+        if (count() === before) return drawn;
+      } finally {
+        putBack?.();
+      }
+      if (mayShrink) break;
+    }
+    return 'too much';
+  } finally {
+    refused += count() - first;
+  }
+}
+
 /** Takes the effects of a step off, and gives the way to put them back, or nothing when there are none. */
-function strip(stage: DisplayObjectContainer, size: Size, { share, masks }: Step): (() => void) | undefined {
+function strip(stage: DisplayObjectContainer, size: Size, { share, masks }: Step, kept?: DisplayObject): (() => void) | undefined {
   const found: DisplayObject[] = [];
   const look = (node: DisplayObject): void => {
     if (!node.visible || node.alpha <= 0) return;
     const { renderEffect: effect, filters } = node,
       isMasked = effect?.shapeMask !== undefined || effect?.alphaMask !== undefined;
-    if ((effect !== undefined || filters !== null) && (masks || !isMasked) && shareOf(node, size) >= share) found.push(node);
+    if ((effect !== undefined || filters !== null) && (masks || !isMasked) && node !== kept && shareOf(node, size) >= share) found.push(node);
     const { numChildren = 0 } = node as Partial<DisplayObjectContainer>;
     for (let i = 0; i < numChildren; i++) look((node as DisplayObjectContainer).getChildAt(i));
   };

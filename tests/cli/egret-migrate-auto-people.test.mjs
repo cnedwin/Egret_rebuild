@@ -9,7 +9,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { lastLines, placeOf } from '../../tools/egret-migrate/auto/command.mjs';
-import { calledAs, helpOf, startsWing, withHelp } from '../../tools/egret-migrate/auto/say.mjs';
+import { calledAs, helpOf, quotedPlace, startsWing, withHelp } from '../../tools/egret-migrate/auto/say.mjs';
 import { createTerminal, cut, nowWords } from '../../tools/egret-migrate/auto/terminal.mjs';
 import { nameOfJob, wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
 import { rm } from '../../tools/egret-migrate/files.mjs';
@@ -373,8 +373,15 @@ test('the end tells where everything is, and what to do next', () => {
     for (const chinese of [false, true]) {
       const text = told(status, {}, chinese);
       assert.doesNotMatch(text, /undefined|\[object/, status);
-      assert.equal(isChinese(text), chinese);
+      // The buttons of Egret Wing have Chinese names alone.
+      assert.equal(isChinese(text.replace(/「[^」]*」/g, '')), chinese);
     }
+  // Break caught: the entry has no button of its own, and stands folded away at the end of a page that is not the first.
+  for (const chinese of [false, true])
+    assert.match(
+      told('finished', {}, chinese),
+      /「项目主页」.*「项目存放位置」.*「打开电脑上已有的游戏文件夹」.*「打开」/
+    );
   assert.match(
     told('finished'),
     /新工程：\/games\/boats-egret7\n结果报告，用浏览器打开：.*report\.html\n[^\n]*@egret\/wing/
@@ -437,7 +444,19 @@ test('the end tells where everything is, and what to do next', () => {
     guard({ changes }),
     /^玩家会注意到这些变化：\n {2}第 0 处\n {2}第 1 处（2 幅画面）\n[^]*……还有 4 处\n带图的报告/
   );
-  assert.match(guard({ changes }), /这正是你想要的，就记下来：egret-migrate(?:\.cmd)? guard --keep/);
+  assert.match(guard({ changes }), /这正是你想要的，就记下来，下一次从这里比起：egret-migrate(?:\.cmd)? guard --keep$/);
+  // Break caught: whoever named the project was told a next command without it, which found nothing where they were.
+  const at = '/games/boats 7',
+    named = `--project ${quotedPlace(at)}`,
+    lastOf = more => guard({ at, ...more }).split('\n');
+  assert.ok(lastOf({ changes }).at(-1).endsWith(` guard --keep ${named}`));
+  assert.ok(
+    lastOf({ changes, errors: ['x'] })
+      .at(-1)
+      .endsWith(` guard --keep ${named}`)
+  );
+  assert.ok(lastOf({ status: 'same', unchanged: { since: '33c5782' } })[2].endsWith(` guard --from 33c5782 ${named}`));
+  assert.ok(lastOf({ status: 'kept', isNew: true, web: '/games/boats 7-web' }).at(-1).endsWith(` web ${named}`));
   assert.match(guard({ changes, isKept: true }), /这些都已经记下了，不用再记。$/);
   const unseen = [{ why: '画面上找不到“Gold”', ways: ['a', 'b'] }];
   assert.equal(

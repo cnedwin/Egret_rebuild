@@ -297,6 +297,113 @@ test('nobody reads once more what the owner is told when no second agent is want
   assert.match(read[0], /The boat waits where it waited before\./);
 });
 
+// Break caught: its owner tried the game, and changed a line, while the end of the migration was checked. That was kept as
+// a change of the tool, and the next agent put the original back. And where the allowance of the only agent was used up by
+// then, there was no report and no folder for a web site until hours later.
+test('what the owner changes while the end is checked is theirs, and the end comes without an agent as well', async t => {
+  const { at, put, run, held, events, agent } = await begin(t),
+    work = agent.run,
+    known = () => JSON.parse(fs.readFileSync(at('game-migration/run.json'), 'utf8')),
+    kept = file =>
+      execFileSync('git', ['log', '-1', '--format=%s', '--', file], { cwd: at('game'), encoding: 'utf8' }).trim();
+  let answer;
+  agent.run = task =>
+    path.basename(task.folder) === 'game'
+      ? answer(task)
+      : { text: `${work(task).text}\nDECISION: The boat waits where it waited before.` };
+  assert.equal((await run()).status, 'finished');
+
+  answer = () => {
+    put({ 'game/src/a/A.ts': 'export const mine = 1;\n' });
+    return { text: '{}' };
+  };
+  assert.equal((await run({ judge: true })).status, 'finished');
+  assert.deepEqual([known().byHand, kept('src/a/A.ts')], [['src/a/A.ts'], 'Changes made by hand']);
+  assert.equal(events.filter(one => one === 'by-hand').length, 1);
+
+  let asked = 0;
+  answer = () => {
+    asked++;
+    throw new Error('You have hit your usage limit');
+  };
+  rm(at('game-migration/report.html'));
+  // Nobody here waits as long as it does.
+  const waking = setInterval(() => held.wake(), 20),
+    third = await run({ judge: true });
+  clearInterval(waking);
+  assert.deepEqual([third.status, asked, events.includes('not-checked')], ['finished', 2, true]);
+  assert.ok(fs.existsSync(at('game-migration/report.html')));
+
+  // What they took as it is on the page is written into the ledger by the tool, and that is no change of theirs.
+  answer = () => ({ text: '{}' });
+  put({
+    'game-migration/run.json': { ...known(), byHand: undefined, accepted: { '01: home': 'The moon is larger.' } }
+  });
+  assert.equal((await run({ judge: true })).status, 'finished');
+  assert.deepEqual(JSON.parse(fs.readFileSync(at('game/design/ledger.json'), 'utf8')).differences, {
+    '01: home': 'The moon is larger.'
+  });
+  assert.equal(known().byHand, undefined);
+  assert.notEqual(kept('design/ledger.json'), 'Changes made by hand');
+});
+
+// Break caught: whoever ran the same command once more read that the game had been changed today, though nothing had been.
+test('the day on which a game was done stays, and that it was changed later is told only where it was', async t => {
+  const { at, put, run } = await begin(t),
+    file = at('game-migration/run.json'),
+    known = () => JSON.parse(fs.readFileSync(file, 'utf8')),
+    days = () => [known().firstDone, known().changedAt];
+  await run();
+  const [done] = days();
+  assert.ok(done);
+  await run();
+  assert.deepEqual(days(), [done, undefined]);
+  // A version that did not note it noted when it ended.
+  const { firstDone: _, ...earlier } = known(),
+    ended = '2026-12-01T01:00:00.000Z';
+  put({ 'game-migration/run.json': { ...earlier, ended } });
+  await run();
+  assert.deepEqual(days(), [ended, undefined]);
+  // Egret Wing notes the time in a project that somebody only looks at.
+  put({
+    'game/wing.project.json': {
+      ...JSON.parse(fs.readFileSync(at('game/wing.project.json'), 'utf8')),
+      updatedAt: '2027-01-01T01:00:00.000Z'
+    }
+  });
+  await run();
+  assert.deepEqual(days(), [ended, undefined]);
+  put({ 'game/src/a/A.ts': 'export const mine = 1;\n' });
+  await run();
+  const [, changed] = days();
+  assert.ok(changed > done);
+  await run();
+  assert.deepEqual(days(), [ended, changed]);
+  // A new name is a change as well, though no agent has a part in it.
+  await run({ title: 'Boats' });
+  assert.ok(days()[1] > changed);
+});
+
+// Break caught: an agent had written the whole game, and another one did the last wish. The report knew only that one.
+test('whoever worked on a game stays known, and goes on counting where they come back', async t => {
+  const { at, run, held, agent } = await begin(t),
+    turnsOf = () => {
+      const { agents, earlier = [] } = held.state.run;
+      return [agents, earlier].map(all => all.map(one => [one.name, one.turns]));
+    };
+  await run();
+  const [[[, turns]]] = turnsOf();
+  assert.ok(turns > 0);
+  fs.writeFileSync(at('other.mjs'), "export { default } from './agent.mjs';\nexport const name = 'Other';\n");
+  await run({ agent: [at('other.mjs')] });
+  assert.deepEqual(turnsOf(), [[['Other', 0]], [['agent', turns]]]);
+  agent.run = () => ({ text: '{}' });
+  await run({ agent: [at('other.mjs')], judge: true, note: undefined });
+  await run();
+  const [[mine], [other]] = turnsOf();
+  assert.deepEqual([mine, other?.[0] ?? 'Other'], [['agent', turns], 'Other']);
+});
+
 test('steps that an agent wrote badly are told to it, and end nothing', async t => {
   const { run, held, agent } = await begin(t),
     work = agent.run;
@@ -358,6 +465,33 @@ test('the screen of a phone is drawn with WebGL 2, unless somebody named one way
       phone === 'webgl2' ? 'WebGL 2' : 'WebGPU'
     );
   }
+});
+
+// Break caught: where not even the original got past its first screen in the window that lay on its side, nothing was
+// compared in a longer one at all, and the migration waited for its owner, who could do nothing about it.
+test('a window that cannot lie on its side is compared upright from the start', async t => {
+  const { at, put, calls, run, held, events } = await begin(t),
+    whole = fs.readFileSync(at('command.mjs'), 'utf8'),
+    whole2 = whole.replace(
+      '...{ failures: { old: [], new: [] }',
+      `...{ failures: args.includes('--turned')
+        ? { old: ways.map(way => (ways.length > 1 ? way + ': ' : '') + 'Error: Nothing on the stage shows "Start".'), new: [] }
+        : { old: [], new: [] }`
+    );
+  assert.notEqual(whole, whole2);
+  put({ 'command.mjs': whole2 });
+  assert.equal((await run()).status, 'finished');
+  const looks = calls('review').filter(one => one.out.startsWith('window-long')),
+    job = held.state.run.jobs.find(one => one.id === 'window-long');
+  assert.deepEqual(
+    looks.map(one => Boolean(one.turned)),
+    [true, false]
+  );
+  assert.deepEqual(looks[0].ways, looks[1].ways);
+  assert.deepEqual([job.status, job.turned, job.leftOut], ['done', undefined, undefined]);
+  assert.ok(events.includes('stands'));
+  // The report says of no window that it was turned.
+  assert.match(fs.readFileSync(at('game-migration/report.html'), 'utf8'), /No window was turned or pulled/);
 });
 
 test('steps that come before the last look are a part of it', async t => {

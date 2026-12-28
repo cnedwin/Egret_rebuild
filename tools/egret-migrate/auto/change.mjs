@@ -485,6 +485,8 @@ export function changePage(review, changes, { title, project, migration, canAsk,
     ];
   };
   const run = rest => html`<pre><code>${calledAs()} ${rest}</code></pre>`,
+    /** Nothing at all shows what was changed. */
+    isDark = files.length > 0 && ![things, small, unseen, stopped, errors].some(one => one.length),
     ask = wish => run(`auto --run ${quotedPlace(migration)} --note ${quoted(wish.replace(/\s+/g, ' '))}`),
     isBroken = stopped.length || errors.length,
     /** One of them may be a slip where all the others are meant. */
@@ -513,7 +515,7 @@ export function changePage(review, changes, { title, project, migration, canAsk,
               )
             : say('Nothing that a player would notice.', '没有玩家会注意到的变化。')
         }</p>${
-          files.length && !unseen.length && !stopped.length
+          isDark
             ? html`<p>${notShown(files, chinese, 8)}</p><p>${say(
                 'To have it seen every time from now on, let your AI write steps into design/steps that lead there.',
                 '想让以后每次都查到那里，就让你的 AI 在 design/steps 里加一条走到那里的步骤。'
@@ -596,7 +598,7 @@ export function changePage(review, changes, { title, project, migration, canAsk,
         `走了 ${review.steps.length} 条走法，${halted ? `其中 ${halted} 条没有走到底` : '都走到了底'}。`
       )
     ),
-    ...(files.length && things.length
+    ...(files.length && !isDark
       ? [
           row(
             say('Changed files', '改过的文件'),

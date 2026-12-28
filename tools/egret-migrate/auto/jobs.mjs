@@ -10,7 +10,7 @@ import path from 'node:path';
 import { rm } from '../files.mjs';
 import { json } from '../inspect.mjs';
 import { checkLedger, COURSES, coursesIn, keepCourses } from '../rewrite/review.mjs';
-import { shared, wantedOf, wishIn, wordsIn } from './alike.mjs';
+import { saysAll, wantedOf, wishIn } from './alike.mjs';
 import { checkPiece, joinPart, LEDGER, lookAtPart, partPlace, readJson, textIn, writePart } from './gates.mjs';
 import {
   changedByHand,
@@ -23,6 +23,7 @@ import {
   isLean,
   keep,
   openFolder,
+  overlookOwn,
   takeOver
 } from './git.mjs';
 import { remember, usually } from './pace.mjs';
@@ -60,7 +61,6 @@ const FRESH = 2,
   LOOKS = 2,
   CONFIRMS = 2,
   /** How much of what an agent decided has to be in an earlier line, so that it is the same once more. */
-  SAID = 0.75,
   /** What is left when only the owner has said something. */
   ONLY_SAID =
     'Nothing: every check passed. But the owner of the game said something meanwhile, which stands below. Do what it asks of your files. When it has nothing to do with them, change nothing.',
@@ -115,6 +115,7 @@ export async function gameFilesSince(project, version) {
  * it for a mistake later. It comes before everything that the tool itself does to the project.
  */
 export async function takeByHand(state, project, chinese) {
+  await overlookOwn(project);
   const { run } = state,
     isLoose = (await changedByHand(project)) && (await keep(project, versionOf('by-hand', chinese))),
     before = run.keptAt,
@@ -150,12 +151,23 @@ export function edgeOf({ regions = [], words = [] }, view = '') {
   return Math.min(0.9, Math.max(0.06, left / width - 0.04));
 }
 
+/**
+ * What is meant to be otherwise on a screen, by its key: what the owner takes as it is, or wants. A wish that could not be
+ * done stands for nothing, and what held before it holds again.
+ */
+export function acceptedIn({ accepted = {}, jobs = [] }) {
+  const held = { ...accepted };
+  for (const one of jobs.toReversed())
+    if (one.screen && one.status === 'aside' && !one.met && held[one.screen] === one.asked) held[one.screen] = one.was;
+  return Object.fromEntries(Object.entries(held).filter(([, why]) => why));
+}
+
 /** What a job begins anew with once it was set aside. The turns that it took stay counted. */
 export const afresh = job => ({
   ...{ status: 'waiting', again: true, why: undefined, idle: 0, best: undefined, looks: 0 },
   ...{ now: undefined, agreed: undefined, next: undefined, session: undefined, reasons: undefined },
   ...{ isSecond: undefined, checks: undefined, confirms: undefined },
-  ...{ lost: undefined, tried: undefined, unchecked: undefined, lacks: undefined },
+  ...{ lost: undefined, tried: undefined, unchecked: undefined, lacks: undefined, leftOut: undefined },
   most: (job.turns ?? 0) + MOST_TURNS
 });
 
@@ -302,21 +314,28 @@ export async function workThrough(state, kit) {
   }
 
   /** Whether what an agent says that it decided is what the owner had asked for. */
-  const isYours = (job, line) => Boolean(job.asked && !job.back) || wishIn(line, wantedOf(run)).yours;
+  const isYours = (job, line) => wishIn(line, wantedOf(run), job.back ? undefined : job.asked).yours;
 
   /** Notes what an agent asks of the owner or decided, once for each, and the name that the game is to have. */
   function hear(job, text) {
-    const title = linesOf('TITLE', text).at(-1);
-    if (title) state.change(() => (run.title = run.renamed = title.slice(0, 80)));
+    const title = linesOf('TITLE', text).at(-1)?.slice(0, 80);
+    if (title) {
+      // The name stands in no file of the game that an agent could change, so this is all that is to be seen of it.
+      if (job.asked && title !== run.title) set(job, { met: true });
+      state.change(() => (run.title = run.renamed = title));
+    }
     for (const line of linesOf('QUESTION', text).map(toOwner))
       if (!run.questions.some(one => one.text === line)) {
         state.change(() => run.questions.push({ job: job.id, text: line }));
         state.note('question', { job: job.id, text: line });
       }
     for (const line of linesOf('DECISION', text).map(toOwner)) {
-      // Two of them may tell of the same thing, each in its own words. One that held no longer may hold again.
-      const isGone = one => one.undone || run.told?.[one.text]?.gone;
-      if (run.decisions.some(one => !isGone(one) && shared(wordsIn(one.text), wordsIn(line)) >= SAID)) continue;
+      // Two that sound alike may be two changes, so only one that says nothing new is left out. One that held no longer
+      // may hold again, unless its owner took it back while this was written.
+      const isKnown = run.decisions.some(
+        one => saysAll(one.text, line) && (one.undone ? unheard(job).length > 0 : !run.told?.[toOwner(one.text)]?.gone)
+      );
+      if (isKnown) continue;
       const yours = isYours(job, line);
       state.change(() => {
         if (run.told) delete run.told[line];
@@ -381,6 +400,10 @@ export async function workThrough(state, kit) {
 
   async function setAside(job, why, lacks) {
     set(job, { status: 'aside', why, lacks, ended: Date.now() });
+    // What was otherwise on that screen went by this wish until now.
+    const screen = run.screens?.[job.screen];
+    if (screen?.found && !acceptedIn(run)[job.screen])
+      state.change(() => Object.assign(screen, { status: screen.found, found: undefined }));
     state.note('aside', { job: job.id, why });
   }
 
@@ -519,7 +542,8 @@ export async function workThrough(state, kit) {
         set(job, { status: 'judged' });
         const all = job.checks,
           left = await stillSo(job),
-          confirms = (job.confirms ?? 0) + 1,
+          // Where nobody gave an answer to go by, nobody has looked since the last turn.
+          confirms = left ? (job.confirms ?? 0) + 1 : undefined,
           isLast = !left?.length || confirms === CONFIRMS;
         set(job, {
           ...{ confirms, checks: isLast ? undefined : left },
@@ -593,7 +617,7 @@ export async function workThrough(state, kit) {
    */
   function settle(job, { screens, out, view, starts = [] }, late) {
     const folder = path.relative(state.folder, out).split(path.sep).join('/'),
-      accepted = (run.accepted ??= {});
+      accepted = acceptedIn(run);
     // A game may take its chance from the time of day. `guard` has no original to ask for it.
     if (!job.view) {
       state.change(() => {
@@ -606,16 +630,17 @@ export async function workThrough(state, kit) {
       // What was cut off by the clock says nothing. The next time shows it.
       if (one.status === 'missing' && late.includes(`${one.steps}.mjs`)) continue;
       const key = screenKey(one),
-        differs = one.status === 'different' || one.status === 'missing';
-      if (differs && accepted[key]) {
-        screens[one.status]--;
+        differs = one.status === 'different' || one.status === 'missing',
+        found = differs && accepted[key] ? one.status : undefined;
+      if (found) {
+        screens[found]--;
         screens.explained++;
         one.status = 'explained';
       }
       state.change(() => {
         const known = ((run.screens ??= {})[key] ??= { way: one.steps, name: key });
         const seen = {
-          ...{ status: one.status, share: one.share, job: job.id, report: folder, at: Date.now() },
+          ...{ status: one.status, found, share: one.share, job: job.id, report: folder, at: Date.now() },
           ...(one.on !== 'new' && { old: `${folder}/old-${one.file}.png` }),
           ...(one.on !== 'old' && { new: `${folder}/new-${one.file}.png` }),
           ...{ mark: one.mark && `${folder}/${one.mark}`, edge: edgeOf(one, view) }
@@ -674,6 +699,14 @@ export async function workThrough(state, kit) {
         less = steps.filter(one => bad.has(one.replace(/\.mjs$/, '')) || late.includes(one)),
         // The others count when nothing speaks against them. Sounds and values are told of all ways together.
         clear = !troubles.some(one => !/^(?:stopped|different|missing): /.test(one));
+      // A window that lies as the game begins may keep everybody from its first screen. Upright from the start it shows
+      // what it has always shown, and the report says that no window was turned.
+      if (lost.length && job.turned && job.steps.every(one => lost.includes(one))) {
+        state.note('stands', { job: job.id });
+        const all = [...(job.leftOut ?? []), ...job.steps];
+        set(job, { turned: undefined, leftOut: undefined, now: undefined, agreed: undefined, steps: all });
+        continue;
+      }
       if (lost.length) {
         state.note('left-out', { job: job.id, ways: lost.length });
         const now = less.filter(one => !lost.includes(one));
@@ -682,13 +715,7 @@ export async function workThrough(state, kit) {
           ...(clear ? { now: now.length ? now : undefined } : { now: undefined }),
           agreed: clear ? agreedWith(job, steps, [...less, ...lost]) : undefined
         });
-        if (!job.steps.length) {
-          await setAside(
-            job,
-            `In this window the original itself does not get to the end of any way: ${report.failures.old[0]}`
-          );
-          return false;
-        }
+        // Where none is left nobody can do anything about it, and the report says what was left out.
         if (job.steps.every(one => job.agreed?.includes(one))) return true;
         continue;
       }
@@ -812,7 +839,7 @@ export async function workThrough(state, kit) {
     const ledgerOf = one => fs.readFileSync(path.join(folderOf(one), LEDGER), 'utf8');
     for (let tries = 1, still = 0; ; tries++) {
       const before = ledgerOf(job),
-        taken = Object.keys(run.accepted ?? {}).length,
+        taken = Object.keys(acceptedIn(run)).length,
         wasEnded = job.unchecked;
       let answer = {};
       if (wasEnded) set(job, { unchecked: undefined, status: 'checking' });
@@ -827,7 +854,8 @@ export async function workThrough(state, kit) {
       if (did && job.asked) set(job, { answer: toOwner(did).slice(0, MOST_ANSWER) });
       // The owner took as it is what this was to mend. So it stays as it was, and the rest is seen in the next comparison.
       const isLeft = async () => {
-        if (!job.shown?.some(key => run.accepted?.[key])) return false;
+        const accepted = acceptedIn(run);
+        if (!job.shown?.some(key => accepted[key])) return false;
         await inProject(() => closeFolder(project, folderOf(job), { drop: job.id }));
         set(job, { next: undefined, session: undefined, shown: undefined });
         return true;
@@ -844,7 +872,7 @@ export async function workThrough(state, kit) {
           });
       if (!changed) {
         // The owner may have taken what differs as it is in the meantime. Otherwise both games would show the same again.
-        if (Object.keys(run.accepted ?? {}).length !== taken) {
+        if (Object.keys(acceptedIn(run)).length !== taken) {
           set(job, { next: undefined });
           return true;
         }
@@ -931,9 +959,10 @@ export async function workThrough(state, kit) {
     const ways = waysOf(job).map(one => one.replace(/\.mjs$/, '')),
       seen = Object.values(run.screens ?? {}).filter(one => ways.includes(one.way)),
       [meant, close] = ['explained', 'close'].map(status => seen.filter(one => one.status === status).length);
-    state.note(job.met ? 'met' : job.asked ? 'as-it-is' : 'agrees', {
-      ...{ job: job.id, same: seen.length - meant - close, close, meant }
-    });
+    if (!isWindow(job) || job.steps.length)
+      state.note(job.met ? 'met' : job.asked ? 'as-it-is' : 'agrees', {
+        ...{ job: job.id, same: seen.length - meant - close, close, meant }
+      });
     if (!isWindow(job)) callBack(job.id);
     await inProject(() => closeFolder(project, folderOf(job)));
   }

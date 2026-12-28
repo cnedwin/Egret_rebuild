@@ -101,7 +101,7 @@ Run it in the folder of the old project or of the new one. At the end the termin
 
 The exit code is 0 for `finished` and `planned`, and 1 for the others. When it cannot go on, standard output is empty, and the last line of standard error is JSON with the code and the reason. The same command tries again.
 
-`finished` speaks of what was compared. Some things are written and never came up while both games were played, such as a purchase or a season that is over. “Try these yourself” in the report says how to get to each of them and what you should see there. Go through that list before players do.
+`finished` speaks of what was compared. Some things are written and never came up while both games were played, such as a purchase or a season that is over. “Try these yourself” in the report says how to get to each of them and what you should see there. Go through that list before players do. Where there are very many, the report says how many more stand in `report.md` alone.
 
 ## Options
 
@@ -146,7 +146,7 @@ It exports the game as it is and as it was kept last, plays both along the steps
 
 `--from main` compares with another version. The report goes to the folder for temporary files, which the system may clear after some days: `--out` keeps it elsewhere. `--no-open` does not open it.
 
-The folder of the migration, `boats-egret7-migration`, holds its progress, its pictures and the report: about 100 MB for a small game, about 1 GB for one of more than a hundred files, and several times as much while it goes on. Delete it once you want nothing more from `auto` and need the report no longer. The game, `guard` and `web` do without it.
+The folder of the migration, `boats-egret7-migration`, holds its progress, its pictures and the report: about 100 MB for a small game, about 1 GB for one of more than a hundred files, and several times as much while it goes on. Delete it once you want nothing more from `auto` and need the report no longer. The game, `guard` and `web` do without it. Only if you gave `--storage` for the migration, keep a copy of the `storage.json` in it first, and name that with `--storage` when you run `guard`.
 
 ## Put it on your web site
 

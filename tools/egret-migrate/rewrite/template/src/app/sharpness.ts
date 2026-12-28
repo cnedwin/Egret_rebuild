@@ -26,6 +26,8 @@ export interface Place {
 
 /** The engine's own bound for a canvas that is as sharp as its screen. */
 const MOST_PIXELS = 5.5e6,
+  /** The most that a canvas may have without the end of the game, less what is lost by rounding up. */
+  LAST_PIXELS = 16.5e6,
   /** The longest phones. A browser on a desk shows a page in their shape too. */
   LONG = { width: 9, height: 21 };
 
@@ -41,13 +43,14 @@ function stageIn({ width: w, height: h }: Size, isHeld: boolean, { width, height
 
 /** `'screen'`, for as many pixels as the screen has, or as many as fit in every shape that the window may take. */
 export function sharpnessIn({ window, screen, ratio, isHeld }: Place, stage: Stage): number | 'screen' {
-  const most = (shape: Size): number => {
+  const most = (shape: Size, pixels = MOST_PIXELS): number => {
       const { width, height } = stageIn(shape, isHeld, stage);
-      return Math.sqrt(MOST_PIXELS / (width * height));
+      return Math.sqrt(pixels / (width * height));
     },
     turned = ({ width, height }: Size): Size => ({ width: height, height: width }),
-    others = isHeld ? [turned(window), screen, turned(screen)] : [stage.width > stage.height ? turned(LONG) : LONG],
-    bound = Math.min(...others.map(most)),
+    [usual, odd] = stage.width > stage.height ? [turned(LONG), LONG] : [LONG, turned(LONG)],
+    // On a desk the window may be given the other shape as well. An effect on all of it is left out then, but the game goes on.
+    bound = isHeld ? Math.min(...[turned(window), screen, turned(screen)].map(one => most(one))) : Math.min(most(usual), most(odd, LAST_PIXELS)),
     // Rounded up, as Egret 5 did.
     asked = Math.ceil(stageIn(window, isHeld, stage).scale * ratio - 1e-6);
   return Math.min(asked, most(window)) <= bound ? 'screen' : bound;

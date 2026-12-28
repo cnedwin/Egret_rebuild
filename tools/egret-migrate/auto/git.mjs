@@ -26,8 +26,15 @@ const SETTINGS = [
     'core.hooksPath=/dev/null',
     'core.excludesFile='
   ],
-  ...['merge.ff=true', 'merge.verifySignatures=false']
+  ...['merge.ff=true', 'merge.verifySignatures=false'],
+  // What is read from Git comes as it is, in the letters of all else here.
+  ...['log.showSignature=false', 'i18n.logOutputEncoding=UTF-8', 'i18n.commitEncoding=UTF-8']
 ];
+/**
+ * What no version goes without, even with the settings of its owner. Whoever has Git refuse a file whose ends of lines do
+ * not come back as they were could keep nothing written here, and the words of a version are in the letters of this file.
+ */
+const OWN = ['core.safecrlf=false', 'i18n.commitEncoding=UTF-8'];
 /** What Git is told of every project that is written here, in files of its own. */
 const INFO = {
   exclude: [`/${DESK}/`, '/node_modules/', '.DS_Store', 'Thumbs.db', '.idea/'],
@@ -55,7 +62,7 @@ const ask = (folder, args, { own, index }) =>
     const env = { ...ownEnvironment(), GIT_EDITOR: 'true', ...(index && { GIT_INDEX_FILE: index }) };
     execFile(
       'git',
-      [...(own ? [] : SETTINGS.flatMap(one => ['-c', one])), ...args],
+      [...(own ? OWN : SETTINGS).flatMap(one => ['-c', one]), ...args],
       { cwd: folder, maxBuffer: 256 * 1024 * 1024, windowsHide: true, env },
       (error, stdout, stderr) => resolve({ error, stdout, stderr })
     );
@@ -150,20 +157,43 @@ export async function keepOwn(project, message) {
   return true;
 }
 
+/** Adds lines to one of the files in which Git holds what is so in this project alone. */
+async function tellGit(project, name, lines) {
+  const place = await git(project, ['rev-parse', '--git-path', `info/${name}`]),
+    file = path.resolve(project, place.trim()),
+    text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '',
+    lacking = lines.filter(line => !text.split(/\r?\n/).includes(line));
+  if (!lacking.length) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${lacking.join('\n')}\n`);
+}
+
 /** Tells Git what is no part of a version of the project, as no clone brings that along. Says whether it had none yet. */
 export async function readyGit(project) {
   const isNew = !fs.existsSync(path.join(project, '.git'));
   if (isNew) await git(project, ['init', '-q', '-b', 'main']);
-  for (const [name, lines] of Object.entries(INFO)) {
-    const place = await git(project, ['rev-parse', '--git-path', `info/${name}`]),
-      file = path.resolve(project, place.trim()),
-      text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '',
-      lacking = lines.filter(line => !text.split(/\r?\n/).includes(line));
-    if (!lacking.length) continue;
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${lacking.join('\n')}\n`);
-  }
+  for (const [name, lines] of Object.entries(INFO)) await tellGit(project, name, lines);
   return isNew;
+}
+
+/**
+ * Has the tool overlook what the owner of a project has Git overlook everywhere on their computer, such as the settings
+ * of an editor or a file with keys. They expect none of that in a version, and might publish it unseen.
+ */
+export async function overlookOwn(project) {
+  const overlooked = async own => {
+      const args = ['ls-files', '-o', '-i', '--exclude-standard', '--directory', '-z'];
+      return names(await git(project, args, { own, quiet: true }));
+    },
+    known = await overlooked(false),
+    more = (await overlooked(true)).filter(one => !known.includes(one)),
+    // A folder is named as well when all that it holds so far is overlooked.
+    lines = more.filter(one => !more.some(other => other !== one && other.startsWith(one)));
+  await tellGit(
+    project,
+    'exclude',
+    lines.map(one => `/${one.replace(/[\\*?[\] ]/g, '\\$&')}`)
+  );
 }
 
 /** So long after it was made a lock belongs to a Git that is no more. */

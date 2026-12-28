@@ -12,9 +12,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { PNG } from 'pngjs';
 import { changePage, changesIn, headOf, toldOf } from '../../tools/egret-migrate/auto/change.mjs';
 import { lastLines, runAuto } from '../../tools/egret-migrate/auto/command.mjs';
-import { treeOf } from '../../tools/egret-migrate/auto/git.mjs';
+import { keep, keepOwn, treeOf } from '../../tools/egret-migrate/auto/git.mjs';
 import { guardProject, keepProject } from '../../tools/egret-migrate/auto/guard.mjs';
 import { handOver } from '../../tools/egret-migrate/auto/handover.mjs';
+import { takeByHand } from '../../tools/egret-migrate/auto/jobs.mjs';
 import { quoted, quotedPlace } from '../../tools/egret-migrate/auto/say.mjs';
 import { whyStopped } from '../../tools/egret-migrate/auto/words.mjs';
 import { runCli } from '../../tools/egret-migrate/cli.mjs';
@@ -415,6 +416,78 @@ test('steps wait until a thing is gone, also when it has another name and stays 
       new RegExp(words),
       `${words} ${frame}`
     );
+  }
+});
+
+// Break caught: a button had another name and turned into other words once it was pressed. The steps took those words for
+// the button, waited in vain until it was gone, and noted a name for it that would have ended them ever after.
+test('a thing with another name is gone as soon as it says something else', async t => {
+  const at = words => pageOf(...home('Shop'), label('get', words, 240, 400)),
+    game = (first, frame, then) => ({ ...at(first), later: [[frame, at(then)]] });
+  for (const [first, frame, then] of [
+    ['Claim', 40, 'Claimed'],
+    ['Collect', 40, 'Claimed'],
+    ['Collect', 38, 'Claimed'],
+    ['Collect', 50, 'Claimed'],
+    ['Collect', 40, 'Collected']
+  ]) {
+    const dir = folder(t, {
+        ...{ 'playwright.mjs': standInBrowser(), 'earlier/index.html': game('Claim', 40, 'Claimed') },
+        'now/index.html': game(first, frame, then),
+        'claim.mjs': `export default async player => {
+          await player.until('Claim', { within: 60 });
+          await player.gone('Claim', { within: 60 });
+          await player.shot('end');
+        };\n`
+      }),
+      { failures, renamed = [] } = await played(dir, ['claim'], { out: path.join(dir, 'out') });
+    assert.deepEqual([failures.old, failures.new], [[], []], `${first} ${frame}`);
+    assert.deepEqual(
+      [...new Set(renamed.map(one => `${one.what} ${one.now}`))],
+      first === 'Claim' ? [] : ['Claim Collect'],
+      `${first} ${frame}`
+    );
+  }
+});
+
+// Break caught: a countdown with another name was taken for gone as soon as its number changed, and the second of two
+// buttons as soon as anybody looked, because the first one had another name than it.
+test('a thing with another name is there for as long as that name is', async t => {
+  const at = (...labels) => pageOf(...home('Shop'), ...labels.map(([words, y]) => label('get', words, 240, y))),
+    game = (first, ...later) => ({ ...at(...first), later: later.map(([frame, ...labels]) => [frame, at(...labels)]) }),
+    dir = folder(t, {
+      'playwright.mjs': standInBrowser(),
+      'count.mjs': `export default async player => {
+        await player.until({ has: 'Left' });
+        await player.gone({ has: 'Left' }, { within: 90 });
+        await player.shot('end');
+      };\n`,
+      'two.mjs': `export default async player => {
+        for (let n = 0; n < 2; n++) {
+          await player.until('OK', { within: 90 });
+          await player.gone('OK', { within: 90 });
+        }
+        await player.shot('end');
+      };\n`
+    });
+  for (const [way, earlier, now] of [
+    [
+      'count',
+      game([['Left 6 s', 400]], [20, ['Left 5 s', 400]], [40]),
+      game([['Still 6 s', 400]], [20, ['Still 5 s', 400]], [52])
+    ],
+    [
+      'two',
+      game([['OK', 300]], [20], [30, ['OK', 500]], [50]),
+      game([['Got it', 300]], [20], [30, ['Take it', 500]], [66])
+    ]
+  ]) {
+    put(dir, { 'earlier/index.html': earlier, 'now/index.html': now });
+    const { failures } = await played(dir, [way], { out: path.join(dir, `out-${way}`) });
+    assert.deepEqual([failures.old, failures.new], [[], []], way);
+    const seen = fs.readFileSync(path.join(dir, `out-${way}/new-end.json`), 'utf8');
+    assert.match(seen, /Set sail/);
+    assert.doesNotMatch(seen, /Still|Take it/, way);
   }
 });
 
@@ -1152,6 +1225,103 @@ test('a game that was changed since it was looked at is looked at before it is k
   assert.notEqual(await treeOf(project), one);
 });
 
+/** Gives Git the settings of somebody who uses this computer. */
+function userOf(t, dir, ...sections) {
+  put(dir, { gitconfig: ['[user]\n\tname = x\n\temail = x@localhost', ...sections].join('\n') });
+  const known = process.env.GIT_CONFIG_GLOBAL;
+  process.env.GIT_CONFIG_GLOBAL = path.join(dir, 'gitconfig');
+  t.after(() => {
+    if (known === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+    else process.env.GIT_CONFIG_GLOBAL = known;
+  });
+}
+
+// Break caught: many guides have people on Windows set both. Then Git refused every file that the tool itself had written,
+// before anything was compared, and named one that its owner had never seen.
+test('a project is kept with whatever its owner told Git about the ends of lines', async t => {
+  const { dir, project, git } = await kept(t);
+  userOf(t, dir, '[core]\n\tautocrlf = true\n\tsafecrlf = true');
+  put(project, { 'src/home.ts': 'two\n' });
+  assert.match(await treeOf(project), /^[0-9a-f]{40}/);
+  assert.equal(await keepOwn(project, 'Mine'), true);
+  assert.deepEqual([git('log', '-1', '--format=%s'), git('status', '--porcelain')], ['Mine', '']);
+});
+
+// Break caught: what somebody never wants in Git, such as the settings of an editor, was taken for a change. Nothing was
+// ever as it had been kept, and `--keep` said each time that it had written something down.
+test('what its owner has Git leave out is no change of the game', async t => {
+  const { dir, project, git } = await kept(t),
+    head = git('rev-parse', 'HEAD');
+  userOf(t, dir, `[core]\n\texcludesFile = ${path.join(dir, 'ignored').replaceAll('\\', '/')}`);
+  put(dir, { ignored: '.vscode/\n' });
+  put(project, { '.vscode/settings.json': '{}' });
+  assert.equal((await keepProject({ project })).isNew, false);
+  assert.equal(git('rev-parse', 'HEAD'), head);
+  // Whoever has Git name no new files wants to keep them all the same.
+  userOf(t, dir, '[status]\n\tshowUntrackedFiles = no');
+  put(project, { 'src/new.ts': 'new\n' });
+  await assert.rejects(keepProject({ project, playwright: path.join(dir, 'none.mjs') }));
+});
+
+// Break caught: a file with keys, which the Git of its owner overlooks everywhere, was kept with the next version of the
+// game. Whoever put the project on the web later would have put the keys there too.
+test('what its owner has Git overlook everywhere goes into no version that the tool keeps', async t => {
+  const { dir, project, git } = await kept(t),
+    run = {},
+    take = () => takeByHand({ run, change: edit => edit(run), note() {} }, project, false),
+    files = () => git('ls-files').split('\n');
+  userOf(t, dir, `[core]\n\texcludesFile = ${path.join(dir, 'ignored').replaceAll('\\', '/')}`);
+  put(dir, { ignored: '.env.local\n.vscode/\n*.psd\n' });
+  const before = files();
+  put(project, {
+    ...{ '.env.local': 'KEY=secret\n', '.vscode/settings.json': '{}', 'art/my boat [1]/a.psd': '1' },
+    ...{ 'art/my boat [1]/a.png': '1', 'src/home.ts': 'mine\n' }
+  });
+  await take();
+  assert.deepEqual(
+    files().filter(one => !before.includes(one)),
+    ['art/my boat [1]/a.png']
+  );
+  assert.deepEqual(run.byHand, ['art/my boat [1]/a.png', 'src/home.ts']);
+  // Whatever the tool keeps by itself later goes without them as well.
+  put(project, { 'src/later.ts': 'later\n' });
+  await keep(project, 'Later');
+  await take();
+  assert.deepEqual(
+    files().filter(one => /env|psd|vscode|later/.test(one)),
+    ['src/later.ts']
+  );
+});
+
+// Break caught: a mistake was mended that no way leads to, so nobody saw a change. Nothing said that the folder for the
+// web site still held the game with the mistake.
+test('whoever keeps a change that nobody saw hears that the folder for players is older', async t => {
+  const { dir, project, seen } = await kept(t),
+    web = `${project}-web`,
+    keep = async files => {
+      put(project, files);
+      await seen();
+      return (await keepProject({ project })).web;
+    };
+  put(web, { 'index.html': '' });
+  // What only checks the game or tells of it is not in there.
+  assert.equal(await keep({ 'tests/home.test.ts': 'one\n' }), undefined);
+  assert.equal(await keep({ 'src/home.ts': 'two\n' }), web);
+  // It was made anew before the change was kept.
+  put(project, { 'src/home.ts': 'three\n' });
+  put(web, { '.egret-web.json': '{}' });
+  const later = new Date(Date.now() + 60_000);
+  fs.utimesSync(path.join(web, '.egret-web.json'), later, later);
+  await seen();
+  assert.equal((await keepProject({ project })).web, undefined);
+  fs.rmSync(path.join(project, 'src/home.ts'));
+  await seen();
+  assert.equal((await keepProject({ project })).web, web, 'nobody can tell when it went');
+  fs.rmSync(web, { recursive: true });
+  assert.equal(await keep({ 'src/home.ts': 'four\n' }), undefined);
+  assert.ok(fs.existsSync(dir));
+});
+
 test('how the game was played is noted without its secrets, and what is missing is asked for', async t => {
   const { dir, project } = await kept(t),
     run = {
@@ -1379,6 +1549,37 @@ test('what has changed and did not show is named, so that somebody goes there', 
   assert.doesNotMatch(html, /请自己点到那里看一眼/);
 });
 
+// Break caught: one way ended early in both versions, as it always did, and from then on nobody heard which files had
+// changed. Where the music was a little softer, the page said first that nothing had shown, and then that.
+test('files that have changed are named whatever else there is to tell', t => {
+  const files = ['src/a.ts'],
+    why = 'x-old: Error: Nothing on the stage shows "Gold". | at x',
+    softer = { kind: 'volume', status: 'close', sound: 'sea_mp3', decibels: -9, old: 0.6, new: 0.2 },
+    told = (more, found = looked(t, [screen('01-shop', 'home')], more)) => {
+      const changes = { ...found.changes, files },
+        given = { title: 'Quay', project: '/games/quay', migration: '/games/quay-migration', canAsk: true },
+        end = { status: found.review.status, report: '/r.html', ...toldOf(changes, true) };
+      return {
+        html: changePage(found.review, changes, { ...given, chinese: true }),
+        said: lastLines('guard', end, { chinese: true, isPerson: true }).join('\n')
+      };
+    },
+    row = /<dt>改过的文件<\/dt><dd>src\/a\.ts。下面没有提到的改动/;
+  const half = told({ status: 'incomplete', failures: { old: [why], new: [why] } });
+  assert.match(half.html, row);
+  assert.match(
+    half.said,
+    /^看到的地方都和改动前一样。\n这次改过 src\/a\.ts。[^\n]*请自己点到那里看一眼。\n有 1 条走法没有查完/
+  );
+  const small = told({ status: 'close', sounds: { status: 'close', old: [{}], new: [{}], notes: [softer] } });
+  assert.match(small.html, row);
+  assert.match(small.html, /sea_mp3 轻了 9 分贝/);
+  assert.doesNotMatch(small.html, /请自己点到那里看一眼|加一条走到那里的步骤/);
+  const none = told({ status: 'same' });
+  assert.doesNotMatch(none.html, row);
+  assert.match(none.html, /这次改过 src\/a\.ts。[^<]*请自己点到那里看一眼/);
+});
+
 // Break caught: a report took 598 MB among the temporary files, and said nothing of it.
 test('a heavy report says so, and a long list of files is cut short', () => {
   const files = ['a', 'b', 'c', 'd'].map(name => `src/${name}.ts`),
@@ -1394,6 +1595,34 @@ test('a heavy report says so, and a long list of files is cut short', () => {
   );
   assert.match(end({ files }, true), /这次改过 src\/a\.ts、src\/b\.ts、src\/c\.ts等 4 个文件。/);
   assert.match(end({ files }, false), /This has changed: src\/a\.ts, src\/b\.ts, src\/c\.ts and 1 more\./);
+});
+
+// Break caught: whoever signs what they keep and always wants to see the signatures had one line more before what Git was
+// asked for, and `guard` ended with an error of the code. With the letters of an old Windows the version had no name.
+test('a version has its time and its words whatever Git was told to add to them', async t => {
+  const page = shop => ({ ...pageOf(...home(shop)), picture: tint(200) }),
+    { dir, project, git, options } = guarded(t, {
+      'page.json': page('Shop'),
+      'design/steps/home.mjs': 'export default player => player.shot("home");\n'
+    });
+  userOf(t, dir, '[log]\n\tshowSignature = true\n[i18n]\n\tlogOutputEncoding = gbk\n\tcommitEncoding = gbk');
+  // Nobody knows this signature, and Git says so before all else.
+  const signed = git('cat-file', 'commit', 'HEAD').replace(
+      /\n\n[^]*$/,
+      '\ngpgsig -----BEGIN SSH SIGNATURE-----\n eA==\n -----END SSH SIGNATURE-----\n\n把商店改成绿色\n'
+    ),
+    commit = execFileSync('git', ['hash-object', '-t', 'commit', '-w', '--stdin'], {
+      ...{ cwd: project, input: signed, encoding: 'utf8' }
+    }).trim();
+  git('reset', '-q', '--soft', commit);
+  assert.doesNotMatch(git('log', '-1', '--format=%ct %s'), /^\d/);
+  const { review } = await guardProject({ ...options, language: 'zh-CN', from: 'HEAD~0', out: path.join(dir, 'out') });
+  assert.match(review.change.from[1], /^\d+ 月 \d+ 日 \d\d:\d\d 的版本：“把商店改成绿色”（HEAD~0）$/);
+  // Break caught: the words of a new version were marked as letters of that Windows, and nobody could read them again.
+  put(project, { 'src/home.ts': 'red\n' });
+  await keepOwn(project, '改成红色');
+  const raw = git('cat-file', 'commit', 'HEAD');
+  assert.ok(raw.endsWith('改成红色') && !/^encoding /m.test(raw), raw);
 });
 
 test('a look says how long it takes yet, as soon as one way is over', async t => {

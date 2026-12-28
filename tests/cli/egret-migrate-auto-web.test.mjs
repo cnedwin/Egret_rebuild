@@ -127,6 +127,42 @@ test('after an update every browser asks anew for what has changed, and for noth
   assert.deepEqual(marksOf(siteOf(turned), 'index.html'), [boat, frames, code]);
 });
 
+// Break caught: a picture whose name an address writes in another way had no mark, and neither had the table of a skeleton:
+// its new sheet was cut by the old one, and the figure fell to pieces.
+test('a file has its mark whatever it is called, and so has what a skeleton names', () => {
+  const names = ['新船.png', 'new boat.png', 'boat@2x.png', "it's.png", 'a+b.png', 'boat(1).png', '100%.png'],
+    boot = `<script>window.__WING_INLINE_BOOT__ = ${JSON.stringify({
+      slots: Object.fromEntries(
+        [...names.map(encodeURIComponent), '100%.png', 'bones/moth.bones.json'].map(one => [one, `./assets/${one}`])
+      )
+    })}</script>`,
+    moth = { _wingBonesMeta: { atlasUrl: './assets/bones/moth.atlas', textureUrl: './assets/bones/moth.png' } },
+    given = {
+      ...EXPORT,
+      ...{ 'index.html': boot + page(), ...Object.fromEntries(names.map(name => [`assets/${name}`, 'one'])) },
+      ...{ 'assets/bones/moth.bones.json': JSON.stringify(moth), 'assets/bones/moth.atlas': 'left' },
+      ...{ 'assets/bones/moth.png': 'left', 'assets/list.json': '["./assets/bones/moth.png"]' }
+    },
+    boardOf = site => JSON.parse(/__WING_INLINE_BOOT__ = (.*?)<\/script>/.exec(site.get('index.html'))[1]).slots,
+    skeletonOf = site => JSON.parse(site.get('assets/bones/moth.bones.json'))._wingBonesMeta,
+    before = siteOf(filesOf(given));
+  for (const name of names) {
+    const [was, is] = [before, siteOf(filesOf({ ...given, [`assets/${name}`]: 'two' }))].map(
+      site => boardOf(site)[encodeURIComponent(name)]
+    );
+    assert.match(was, /^\.\/assets\/[^?]+\?v=[0-9a-f]{8}$/, name);
+    assert.equal(is.split('?')[0], was.split('?')[0]);
+    assert.notEqual(is, was, name);
+  }
+  // Somebody who sorts the parts of a sheet anew changes both files, and the skeleton leads to both.
+  const sorted = siteOf(filesOf({ ...given, 'assets/bones/moth.atlas': 'right' }));
+  assert.notEqual(skeletonOf(sorted).atlasUrl, skeletonOf(before).atlasUrl);
+  assert.equal(skeletonOf(sorted).textureUrl, skeletonOf(before).textureUrl);
+  assert.notEqual(boardOf(sorted)['bones/moth.bones.json'], boardOf(before)['bones/moth.bones.json']);
+  // What the tables of the game itself say is nobody's business here.
+  assert.equal(before.get('assets/list.json').toString(), '["./assets/bones/moth.png"]');
+});
+
 test('the folder for a server is renewed in its place, and what somebody else put there stays', t => {
   const dir = folder(t, {
       ...{ 'other/index.html': '<h1>My shop</h1>', 'notes/a.txt': '', file: '', 'finder/.DS_Store': '' },

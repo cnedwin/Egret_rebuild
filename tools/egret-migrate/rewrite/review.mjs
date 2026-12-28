@@ -347,21 +347,31 @@ export function turnedOnce(player, { turn, step, frames }) {
   const turning =
     (name, call) =>
     async (...given) => {
+      // Steps bring something about in the page with it, often before all else. Later it may ask where something is.
+      if (name === 'evaluate' && !isTurned) return call(...given);
       if (!WAITS.has(name)) {
         if (!isTurned) await turnNow();
         const left = owed;
         owed = 0;
         if (left) await step(left);
       }
-      const from = frames(),
+      let from = frames(),
+        answer;
+      try {
         answer = await call(...given);
+      } catch (error) {
+        // A game may show nothing of its own until somebody turns the phone.
+        if (isTurned) throw error;
+        await turnNow();
+        from = frames();
+        answer = await call(...given);
+      }
       if (isTurned) owed = Math.max(0, owed - (frames() - from));
       else await turnNow();
       return answer;
     };
   for (const [name, call] of Object.entries(player)) {
-    // Steps bring something about in the page with it, often before all else.
-    if (typeof call !== 'function' || ['evaluate', 'part'].includes(name)) continue;
+    if (typeof call !== 'function' || name === 'part') continue;
     const run = turning(name, call);
     player[name] = (...given) => {
       const result = run(...given);
@@ -495,12 +505,22 @@ async function openPlayer(browser, name, shared) {
       ...{ ...meets('tap'), ...meets('drag'), ...meets('press'), ...meets('down') },
       ...{ ...meets('state', given => `state ${given}`), ...meets('shows', what => `shows ${JSON.stringify(what)}`) }
     });
-    return turned
-      ? turnedOnce(player, {
-          ...{ turn: () => side.resize(view.width, view.height), step: go },
-          frames: () => side.frames
-        })
-      : player;
+    if (!turned) return player;
+    // A button of a tall game may stand below the edge of a window that lies. The first screen is there all the same, so
+    // what the steps wait for is looked for on as much of the stage as the window shows once it is turned. A unit of the
+    // stage is as large in both.
+    const sizes = [view.width / turned.width, view.height / turned.height];
+    side.sees = async () => {
+      const told = await side.scene();
+      return told && { ...told, stage: told.stage.map((size, n) => size * Math.max(1, sizes[n])) };
+    };
+    return turnedOnce(player, {
+      turn() {
+        side.sees = undefined;
+        return side.resize(view.width, view.height);
+      },
+      ...{ step: go, frames: () => side.frames }
+    });
   };
   let what;
   const naming = (call, words) =>

@@ -1,6 +1,6 @@
 // Light, shadow, blur and colour on a part of the stage, pictures painted once by code, and photographs of the stage.
 import { Matrix, Sprite, copyImageData2DPixels, type DisplayObject, type Graphics, type PlayGame, type RenderEffect2D } from '@egret/2d';
-import { sparing } from './frames.ts';
+import { sparing, sparingPhoto } from './frames.ts';
 import { look, type Art } from './picture.ts';
 import { coloursOf, dress } from './shading.ts';
 export { prepareEffects } from './shading.ts';
@@ -306,20 +306,20 @@ interface PlayerCanvas {
 }
 /** How a node is taken, wherever it stands and also while it is hidden or faded. */
 const UNMOVED = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, anchorOffsetX: 0, anchorOffsetY: 0, alpha: 1, visible: true };
-async function take(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HTMLCanvasElement> {
+async function take(game: PlayGame, node: DisplayObject, shot: Shot, most = 8): Promise<HTMLCanvasElement> {
   // Asked first in any case: it may draw a frame, and two more are drawn after each wait.
   const screen = densityOf(game),
     { x = 0, y = 0, width, height, blur = 0 } = shot,
     wanted = shot.density ?? screen,
     // The engine blurs by whole stage units, 8 at most, and those by whole pixels, 16 at most. So many units are taken as
     // come closest to the density that was asked for, and the density at which they are what the blur is.
-    reach = blur > 0 ? ([8, 7, 6, 5, 4, 3, 2].find(units => Math.ceil(units * screen) <= Math.min(16, blur * wanted)) ?? 1) : 0,
+    reach = blur > 0 ? ([8, 7, 6, 5, 4, 3, 2].find(units => units <= most && Math.ceil(units * screen) <= Math.min(16, blur * wanted)) ?? 1) : 0,
     density = reach ? Math.ceil(reach * screen) / blur : wanted,
     { browser, canvas } = game,
     { stage, loop, host } = browser,
     size = { width: Math.ceil(width * density), height: Math.ceil(height * density) };
   /** Draws the stage with nothing on it but the node, so many pixels further to the left and up, and puts all back. */
-  function alone<Drawn>(across: number, down: number, draw: () => Drawn): Drawn {
+  function alone<Drawn>(across: number, down: number, draw: (holder: Sprite) => Drawn): Drawn {
     const home = node.parent,
       index = home?.getChildIndex(node) ?? 0,
       // A part of an interface forgets its sides as it is moved, so its `spot` is given back after the rest.
@@ -341,7 +341,7 @@ async function take(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HT
       sheet.addChild(node);
       others.forEach(other => (other.visible = false));
       Object.assign(node, UNMOVED);
-      return draw();
+      return draw(holder);
     } finally {
       others.forEach((other, i) => (other.visible = shown[i]!));
       Object.assign(node, was);
@@ -367,12 +367,14 @@ async function take(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HT
     // What is larger than the canvas of the game is taken in parts.
     for (let down = 0; down < photo.height; down += canvas.height)
       for (let across = 0; across < photo.width; across += canvas.width) {
-        for (let tries = 0, isDrawn = false; !isDrawn; tries++) {
+        for (let tries = 0, isDrawn = false, isTooMuch = false; !isDrawn; tries++) {
           await host.whenIdle();
           check();
           try {
-            isDrawn = alone(across, down, () => {
-              if (sparing(() => browser.drawFrame({ ...browser.frame, clearAlpha: 0 })) === undefined) return false;
+            isDrawn = alone(across, down, holder => {
+              const drawn = sparingPhoto(holder, reach > 1, () => browser.drawFrame({ ...browser.frame, clearAlpha: 0 }));
+              isTooMuch = drawn === 'too much';
+              if (isTooMuch || drawn === undefined) return false;
               pen.drawImage(canvas, across, down);
               return true;
             });
@@ -382,6 +384,8 @@ async function take(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HT
             else drawBlank(game);
           }
           if (isDrawn) break;
+          // With fewer pixels it is blurred as much, and leaves room for what else is in the picture.
+          if (isTooMuch && reach > 1) return await take(game, node, shot, reach - 1);
           // Many large pictures that come at once are on their way to the card for a moment.
           if (tries > 20) throw new Error('What is photographed is more than one frame can show.');
           await new Promise(go => setTimeout(go, 20));

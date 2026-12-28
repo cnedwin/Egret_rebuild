@@ -25,7 +25,7 @@ import { waysBy, waysIn } from './ways.mjs';
 import { placeOfWeb } from './web.mjs';
 import { lend, projectAt, startWing } from './wing.mjs';
 import { refuseIn, speaksChinese } from './say.mjs';
-import { writeSite } from './site.mjs';
+import { RECORD, writeSite } from './site.mjs';
 import { nameOfWay, toGo, withoutStop, wordsOf } from './words.mjs';
 
 /** How a game may be played: what stands in its address, the save that it begins with, its chance, and its window. */
@@ -84,8 +84,9 @@ async function projectOf(options) {
 const headOf = async (project, from = 'HEAD') =>
   (await git(project, ['rev-parse', '-q', '--verify', `${from}^{commit}`], { quiet: true }))?.trim();
 
-/** Whether everything in the project belongs to a version of it. */
-const isKept = async project => !(await git(project, ['status', '--porcelain', '--', '.'])).trim();
+/** Whether everything in the project belongs to a version of it, as whoever has it told Git what does not. */
+const isKept = async project =>
+  !(await git(project, ['status', '--porcelain', '--untracked-files=normal', '--', '.'], { own: true })).trim();
 
 /** A version as whoever has the game knows it, in both languages: when it was kept, and with which words. */
 async function versionOf(project, commit, from) {
@@ -131,6 +132,15 @@ function looksAt(place, tree, head) {
   const last = isFile(place) ? readJson(place) : {};
   return last.tree === tree && last.head === head ? (last.looks ?? {}) : {};
 }
+/** The folder for players, when it was made before some files of the project were changed. */
+function staleWeb(project, files) {
+  const web = placeOfWeb(project),
+    timeOf = file => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs,
+    made = timeOf(path.join(web, RECORD)) ?? 0;
+  if (!isFolder(web)) return undefined;
+  // A file that is gone does not tell since when.
+  return files.some(one => (timeOf(path.join(project, one)) ?? Infinity) > made) ? web : undefined;
+}
 /** A name for how a look has the game played. What stands in its address may be a secret, so that is not in it. */
 function howPlayed(options) {
   const asked = CONDITIONS.filter(name => options[name] !== undefined).map(name => [name, options[name]]);
@@ -154,7 +164,9 @@ export async function keepProject(options, { signal, tell } = {}) {
     return { status: 'kept', project, isNew: true, ...nothing };
   }
   // What was looked at a moment ago need not be looked at again.
-  const looks = looksAt(await placeOfLook(project), await treeOf(project), head);
+  const tree = await treeOf(project),
+    looks = looksAt(await placeOfLook(project), tree, head),
+    web = staleWeb(project, await changedSince(project, head, tree));
   looks[USUAL] ??= await guardProject(
     { ...options, from: undefined, steps: undefined, out: undefined },
     { signal, tell }
@@ -192,15 +204,11 @@ export async function keepProject(options, { signal, tell } = {}) {
         .map(one => one.text)
         .join(chinese ? '；' : '; ')
     : '';
-  await keepOwn(
+  const isNew = await keepOwn(
     project,
     chinese ? `记下游戏现在的样子${what && `：${what}`}` : `Keep the game as it is now${what && `: ${what}`}`
   );
-  return {
-    ...{ status: 'kept', project, isNew: true, changes, stopped, unseen, errors },
-    // What players get is made from the project, and was made before this.
-    ...(changes.length && isFolder(placeOfWeb(project)) && { web: placeOfWeb(project) })
-  };
+  return { ...{ status: 'kept', project, isNew, changes, stopped, unseen, errors }, ...(web && { web }) };
 }
 
 /** Holds the project in `options.project` against its version `options.from`. */

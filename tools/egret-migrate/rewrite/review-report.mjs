@@ -403,8 +403,8 @@ function heads({ status, view, turned, backend, fineness, undrawn, starts = [], 
   if (undrawn) {
     const why = undrawn.why.map(one => TOO_MUCH[one] ?? [one, one]);
     lines.push([
-      `The engine did not draw ${undrawn.frames} frame${undrawn.frames === 1 ? '' : 's'} of the new game${why.length ? `: ${why.map(one => one[0]).join('; ')}` : ''}. The picture before stays on the screen then. For too large effects \`src/kit/frames.ts\` leaves the largest ones out of the next frames, and the game looks otherwise than it should. Give the effect to something smaller, or do not put one into another.`,
-      `重写版有 ${undrawn.frames} 帧引擎没有画出来${why.length ? `：${why.map(one => one[1]).join('；')}` : ''}。这时屏幕上停着前一帧。如果是效果太大，\`src/kit/frames.ts\` 会在后面几帧省掉最大的那几层，画面就和该有的样子不同。请把效果放在小一点的东西上，或者不要一层套一层。`
+      `The engine did not draw ${undrawn.frames} frame${undrawn.frames === 1 ? '' : 's'} of the new game${why.length ? `: ${why.map(one => one[0]).join('; ')}` : ''}. The picture before stays on the screen then. For too large effects \`src/kit/frames.ts\` leaves the largest ones out until all of it fits again, and the game looks otherwise than it should. Give the effect to something smaller, or do not put one into another.`,
+      `重写版有 ${undrawn.frames} 帧引擎没有画出来${why.length ? `：${why.map(one => one[1]).join('；')}` : ''}。这时屏幕上停着前一帧。如果是效果太大，\`src/kit/frames.ts\` 会先省掉最大的那几层，等放得下了再放回来，这段时间画面就和该有的样子不同。请把效果放在小一点的东西上，或者不要一层套一层。`
     ]);
   }
   if (!change && /^(?:\d*[13579]x|\d+x\d*[13579]@)/.test(view ?? ''))

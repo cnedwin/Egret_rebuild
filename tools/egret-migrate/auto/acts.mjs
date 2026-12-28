@@ -3,9 +3,10 @@
  * What the owner of a game can do on the page of a migration while it goes on: hold it, talk to the agents, answer a
  * question, take a difference as it is, or have something changed. None of it is ever waited for.
  */
-import { afresh, isOver, isPiece } from './jobs.mjs';
+import { chainOf } from './alike.mjs';
+import { acceptedIn, afresh, isOver, isPiece } from './jobs.mjs';
 import { speaksChinese } from './say.mjs';
-import { isOnWayOf } from './words.mjs';
+import { isOnWayOf, toOwner } from './words.mjs';
 
 /** Words that somebody typed, in one line, or nothing. All of them: nobody hears of what is cut off. */
 const wordsIn = text =>
@@ -25,8 +26,8 @@ export function doAct(state, what, body, { wake, stop }) {
       if (!screen) throw new Error('This page asks for a screen that does not exist.');
       return screen;
     },
-    note = (words, job) => {
-      state.change(() => run.notes.push({ at: new Date().toISOString(), text: words, ...(job && { job }) }));
+    note = (words, job, more = {}) => {
+      state.change(() => run.notes.push({ at: new Date().toISOString(), text: words, ...(job && { job }), ...more }));
       state.note('note', { text: words, ...(job && { job }) });
     },
     jobOf = id => run.jobs.find(one => one.id === id),
@@ -81,14 +82,18 @@ export function doAct(state, what, body, { wake, stop }) {
     /** What an agent decided is not to be: the original is right after all. */
     undo() {
       const decision = run.decisions[body.decision],
-        job = jobOf(decision?.job);
+        job = jobOf(decision?.job),
+        bestOf = one => chainOf(run.told, toOwner(one.text)).at(-1);
       if (!decision || decision.undone) throw new Error('This was never decided.');
-      state.change(() => (decision.undone = true));
+      // The page shows one of those that say the same. None of them holds after this.
+      state.change(() => {
+        for (const one of run.decisions) if (bestOf(one) === bestOf(decision)) one.undone = true;
+      });
       const asked = speaksChinese(run.options?.language)
         ? `这一处不要自己改，照原作的来：${decision.text}`
         : `Not so. Do here as the original does: ${decision.text}`;
       if (job && !isWritten(job) && !(isPiece(job) && job.status === 'aside')) return want(asked, job, { back: true });
-      note(asked, job?.id);
+      note(asked, job?.id, { back: true });
       if (job?.status === 'aside') retry(job);
     },
     answer() {
@@ -132,11 +137,13 @@ export function doAct(state, what, body, { wake, stop }) {
     /** Something is to be another way. It becomes a piece of work of its own. */
     change() {
       const screen = screenOf(),
-        way = wayOf(run, screen);
+        way = wayOf(run, screen),
+        // It holds again if this comes to nothing.
+        was = acceptedIn(run)[body.screen];
       if (!text || !way) throw new Error('Say what is to be changed.');
       // It is not to be like the original any more.
       state.change(() => ((run.accepted ??= {})[body.screen] = text));
-      want(text, way, { screen: body.screen });
+      want(text, way, { screen: body.screen, ...(was && { was }) });
     }
   };
   if (!Object.hasOwn(acts, what)) throw new Error('This page asks for something that does not exist.');

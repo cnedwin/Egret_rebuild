@@ -1343,7 +1343,7 @@ const kit = () =>
       [
         'node_modules/@egret/2d/index.js',
         'kit/page-clock.mjs',
-        ...['motion', 'picture', 'effects', 'shared-canvas'].map(name => `kit/${name}.ts`)
+        ...['motion', 'picture', 'effects', 'frames', 'shared-canvas'].map(name => `kit/${name}.ts`)
       ].map(load)
     );
     /** Another copy of a file, with a state of its own. */
@@ -1558,6 +1558,69 @@ test('a photograph is blurred as it is taken, as much on a screen of any density
     assert.equal(Math.min(16, Math.ceil(units * screen)) / density, shot.blur);
     assert.deepEqual([box.parent, box.renderEffect], [game.ui, undefined]);
   }
+});
+
+// Break caught: a scene had a glow on a part of it, and the ground behind the window over it was taken sharp. The blur of a
+// photograph is the largest effect of all, so it was the first to go. The frame that held too much was counted as one of
+// the game besides, and the scene lost its glow as well.
+test('a photograph that holds too much is taken with fewer pixels and as blurred, and the game keeps its effects', async t => {
+  const { photograph, watchFrames, spareFrame } = await kit(),
+    { game, stage, add } = await kitPage(t),
+    scene = add(game.ui, 'scene'),
+    /** The blur of each photograph that was tried, whether the panel and the fog had their light, and whether it was drawn. */
+    taken = [];
+  let refusedFrames = 0;
+  const part = (name, height) => {
+      const one = add(scene, name);
+      one.graphics.beginFill(0xffffff).drawRect(0, 0, 40, height).endFill();
+      return one;
+    },
+    panel = part('panel', 12),
+    fog = part('fog', 40),
+    shine = { glow: { color: 0xffcc66, blur: 4, strength: 1 } };
+  panel.renderEffect = shine;
+  Object.assign(game.browser, {
+    getFrameUsage: () => ({ refusedFrames }),
+    drawFrame({ clearAlpha }) {
+      const holder = stage.getChildAt(stage.numChildren - 1),
+        isPhoto = clearAlpha === 0,
+        worn = [isPhoto && holder.renderEffect && 1, panel.renderEffect && 0.3, fog.renderEffect && 1],
+        // Each takes as much as it is large, and all of them may take little more than the canvas.
+        held = worn.reduce((sum, one) => sum + (one || 0), 0) * (isPhoto ? holder.scaleX ** 2 : 1),
+        isDrawn = !stage.visible || !scene.visible || held < 1.2;
+      if (isPhoto) taken.push([holder.renderEffect?.blurRadius, ...worn.slice(1).map(Boolean), isDrawn]);
+      if (!isDrawn) refusedFrames++;
+      return isDrawn ? {} : undefined;
+    }
+  });
+  watchFrames(game);
+  const blurred = await photograph(game, scene, { width: 40, height: 40, blur: 8 });
+  assert.deepEqual(taken, [
+    [8, true, false, false],
+    [7, true, false, true]
+  ]);
+  // Seven pixels are as much of it as eight are of the larger one.
+  assert.deepEqual([blurred.width, blurred.height], [35, 35]);
+  spareFrame();
+  assert.ok(panel.renderEffect, 'the game has drawn all of its own frames');
+
+  // One that is not blurred goes without the largest effects of what it shows, as every frame would. The player does not
+  // see this scene.
+  taken.length = 0;
+  fog.renderEffect = shine;
+  scene.visible = false;
+  const sharp = await photograph(game, scene, { width: 40, height: 40 });
+  assert.deepEqual(taken, [
+    [undefined, true, true, false],
+    [undefined, true, false, true]
+  ]);
+  spareFrame();
+  assert.deepEqual([sharp.width, ...[panel, fog].map(one => one.renderEffect?.glow.color)], [40, 0xffcc66, 0xffcc66]);
+
+  // The least blur that there is cannot be taken with fewer pixels. It stays, and what is in the picture gives way.
+  taken.length = 0;
+  await photograph(game, scene, { width: 40, height: 40, blur: 1 });
+  assert.deepEqual(taken.at(-1), [1, false, false, true]);
 });
 
 test('an installed game paints its photograph itself, and shows and stops nothing for it', async t => {

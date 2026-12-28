@@ -1012,6 +1012,41 @@ test('RK16 the canvas is made so that every shape its window may take can be dra
     const least = Math.min(...later.map(window => planScreen({ box: window, design: stage, fit: stage.fit }).scale));
     assert.ok(ratio >= Math.min(2, least * place.ratio), `${name}: no word is blurred for it where the game is played`);
   }
+  // Break caught: a game that lies was opened on a desk, somebody pulled its window narrow, and it ended there, as its
+  // canvas had more pixels than any may have. One that stands and is fitted by its height did so in a wide window.
+  for (const [name, stage, place, later] of [
+    [
+      'fitted by its width',
+      { ...wide, fit: 'fixedWidth' },
+      desk({ width: 1728, height: 1000 }, 2),
+      { width: 500, height: 1000 }
+    ],
+    [
+      'on a large screen',
+      { width: 1920, height: 1080, fit: 'fixedWidth' },
+      desk({ width: 2560, height: 1305 }, 1.5),
+      { width: 640, height: 1305 }
+    ],
+    [
+      'fitted by its narrower side',
+      { ...wide, fit: 'fixedNarrow' },
+      desk({ width: 1728, height: 1000 }, 2),
+      { width: 500, height: 1000 }
+    ],
+    [
+      'fitted by its height',
+      { width: 1080, height: 1920, fit: 'fixedHeight' },
+      desk({ width: 500, height: 1000 }, 2),
+      { width: 1728, height: 1000 }
+    ]
+  ]) {
+    const ratio = sharpnessIn(place, stage),
+      { scale } = planScreen({ box: place.window, design: stage, fit: stage.fit });
+    assert.equal(typeof ratio, 'number', name);
+    for (const window of [place.window, later])
+      assert.ok(pixels(window, stage, ratio) <= 16777216, `${name}: a canvas of that size ends the game`);
+    assert.ok(ratio >= (2 / 3) * scale * place.ratio, `${name}: ${ratio} is much less than the screen has`);
+  }
   // Where nothing of that is to be feared the engine goes by the screen itself, as it did before.
   for (const [stage, place] of [
     [tall, held(phone, phone, 3)],
@@ -1057,7 +1092,9 @@ test('RK18 a file that does not come is asked for again, a little later each tim
       '/gone.json': [404, 200],
       '/down.json': [500, 502, 503, 504, 500, 503, 504, 200],
       '/broken.json': [200, 200],
-      '/tunnel.json': [undefined, 200]
+      '/tunnel.json': [undefined, 200],
+      '/closed.json': [undefined, 200],
+      '/open.json': [undefined, 200]
     },
     server = http.createServer(({ url }, response) => {
       const status = answers[url][asked.filter(one => one === url).length];
@@ -1087,6 +1124,48 @@ test('RK18 a file that does not come is asked for again, a little later each tim
   t.after(() => delete navigator.onLine);
   assert.deepEqual(await readFile(at('/tunnel.json'), 'json'), { waves: 7 });
   assert.deepEqual([times('/tunnel.json'), waits], [2, [0, ...Array(6).fill(500)]]);
+
+  // Break caught: a file was missing in an installed game, which stood at its loading screen for ever. That there is no
+  // network means nothing there but that its package lists no server, and that stays so.
+  const { readPicture, loadPatiently } = await import(pathToFileURL(path.join(project, 'files.ts')).href),
+    pictures = [],
+    game = {
+      browser: {
+        async loadTexture(url) {
+          pictures.push(url);
+          throw new TypeError('Failed to fetch');
+        }
+      }
+    },
+    /** Whether the package lists a server. */
+    isListed = value => {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value });
+      waits.length = 0;
+    };
+  Object.defineProperty(globalThis, '__WING_NATIVE__', { configurable: true, value: true });
+  t.after(() => delete globalThis.__WING_NATIVE__);
+  isListed(false);
+  await assert.rejects(readFile('assets/none.json', 'json'), TypeError);
+  await assert.rejects(readFile(at('/closed.json'), 'json'), TypeError);
+  await assert.rejects(readPicture(game, 'assets/none.png'), TypeError);
+  assert.deepEqual([times('/closed.json'), pictures.length, waits], [1, 1, []]);
+  // An interface loads its pictures by their names, which may lie anywhere. They are asked for again, and not for ever.
+  const lost = {
+    load: async () => {
+      throw new TypeError('Failed to fetch');
+    },
+    loadFonts() {}
+  };
+  loadPatiently({ pictures: lost });
+  await assert.rejects(lost.load(['moon']), TypeError);
+  assert.deepEqual(waits, [0, 500, 1500, 3000, 5000, 5000]);
+  // A server that it does list is asked again, and its own files are all there from the first.
+  isListed(true);
+  await assert.rejects(readFile('assets/none.json', 'json'), TypeError);
+  await assert.rejects(readPicture(game, 'assets/none.png'), TypeError);
+  assert.deepEqual([pictures.length, waits], [2, []]);
+  assert.deepEqual(await readFile(at('/open.json'), 'json'), { waves: 7 });
+  assert.deepEqual([times('/open.json'), waits], [2, [0]]);
 });
 
 // Break caught: with its network gone for two seconds a phone did not get one picture, and the game stood at its loading
@@ -1252,5 +1331,60 @@ test('RK17 a frame that holds too much goes without its largest effects, and onl
       /canvas is gone/
     );
     assert.deepEqual(Object.values(things).map(wayOf), before);
+  });
+});
+
+// Break caught: a window with a blurred ground opened over a scene with a glow on much of it, and one frame held too much.
+// The scene never had its glow again, though the window was long gone: only a frame without anything of that size gave it
+// back.
+test('RK20 what the frames go without comes back by itself, though something else of that size is still there', async () => {
+  await shaded(async ({ game, picture, show, compile }) => {
+    await compile();
+    let refusedFrames = 0;
+    const size = { width: 240, height: 80 },
+      large = () => show(picture({ scaleX: size.width / 24, scaleY: size.height / 8 })),
+      [glow, veil, hole, curtain, drape] = Array.from({ length: 5 }, large);
+    Object.assign(game.browser, { stage: game.engine.stage, frame: size, getFrameUsage: () => ({ refusedFrames }) });
+    setEffect(glow, { halo: { color: 0xffcc66 } });
+    setEffect(veil, { blur: 4 });
+    for (const one of [curtain, drape]) one.mask = hole;
+    /** One frame of the loop, where the engine draws one effect of that size: what has its own, or nothing at all. */
+    const frame = async there => {
+      for (const one of [glow, veil, curtain, drape]) one.visible = there.includes(one);
+      spareFrame();
+      const worn = there.filter(one => wayOf(one) !== '');
+      if (worn.length > 1) refusedFrames++;
+      // All of it is put back by then.
+      await null;
+      return worn.length > 1 ? undefined : worn;
+    };
+    /** After how many frames the scene is whole again once nothing else is there. */
+    const whole = async () => {
+      for (let frames = 1; frames < 5000; frames++) if ((await frame([glow])).includes(glow)) return frames;
+      return Number.POSITIVE_INFINITY;
+    };
+    for (const [there, first] of [
+      [[glow, veil], 1],
+      // Here the masks have to go as well, which is found out once.
+      [[glow, curtain, drape], 2]
+    ]) {
+      watchFrames(game);
+      assert.deepEqual(await frame([glow]), [glow]);
+      const still = [];
+      for (let i = 0; i < 4200; i++) if (!(await frame(there))) still.push(i);
+      // Now and then a frame is tried with all of it, and stands still. None does after it, and there are ever fewer.
+      assert.deepEqual(still.slice(0, first), [0, 1].slice(0, first));
+      const tried = still.slice(first);
+      assert.ok(tried.length >= 4 && tried.length <= 11, `${tried.length} frames of 70 seconds stood still`);
+      assert.ok(
+        tried.every((at, i) => at - (tried[i - 1] ?? first) >= (i < 3 ? 60 : 480)),
+        String(tried)
+      );
+      assert.ok((await whole()) <= 480, 'after a long time it takes some seconds');
+      // It is as at the first time from then on: what is there for a moment is soon forgotten.
+      for (let i = 0; i < 30; i++) await frame(there);
+      assert.ok((await whole()) <= 60);
+      assert.deepEqual(await frame([glow]), [glow]);
+    }
   });
 });

@@ -7,9 +7,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ledgerNote, plainNotes, screenNotes } from '../rewrite/review-report.mjs';
-import { shared, wantedOf, wishIn, wordsIn } from './alike.mjs';
+import { chainOf, likeness, wantedOf, wishIn } from './alike.mjs';
 import { screenKey } from './jobs.mjs';
-import { calledAs, megabytes, ONLINE, overwrittenWords, pageOf, quoted, quotedPlace, startsWing } from './say.mjs';
+import {
+  calledAs,
+  megabytes,
+  ONLINE,
+  opensInWing,
+  overwrittenWords,
+  pageOf,
+  quoted,
+  quotedPlace,
+  startsWing
+} from './say.mjs';
 import {
   broughtOver,
   exceptions,
@@ -41,63 +51,68 @@ const /** How much two texts about the same thing have in common: two that a pla
  * What is otherwise than in the original, each thing once. The agents tell of it for every screen and every old file in
  * which it shows, so a text joins the one that it has most in common with. What the owner asked for is told in their own
  * words, however many agents tell of it. `said` keeps all of them, and `screens` names those that differ by it. Nobody but
- * a programmer notices what `isCode`.
+ * a programmer notices what `isCode`. With `apart` each line stays by itself, for somebody who is to read them all.
  */
-export function gather(run, { ledger, differences }) {
+export function gather(run, { ledger, differences }, { apart = false } = {}) {
   const { screens = {}, decisions = [], told = {} } = run,
     wanted = wantedOf(run),
     things = [],
-    shown = Object.keys(screens).filter(key => screens[key].status === 'explained');
+    shown = Object.keys(screens).filter(key => screens[key].status === 'explained'),
+    isRead = text => told[text] !== undefined;
   const add = (text, alike, more) => {
-    const words = wordsIn(text.replace(KEPT, '')),
-      best = things
-        .map(thing => ({ thing, share: Math.max(...thing.words.map(one => shared(one, words))) }))
-        .reduce((one, other) => (other.share > one.share ? other : one), { share: 0 });
-    let { thing } = best;
-    if (!(best.share >= alike))
-      things.push((thing = { text, first: text, others: [], words: [], said: [], screens: [], ...more }));
-    else if (text !== thing.text && !thing.others.includes(text)) thing.others.push(text);
-    thing.words.push(words);
+    const own = text.replace(KEPT, '');
+    let thing = things.find(one => one.texts.includes(text));
+    if (!thing && !apart)
+      ({ thing } = things
+        // Whoever read both has said whether they are the same. Letters count only where nobody has.
+        .filter(one => !(isRead(text) && one.texts.some(isRead)))
+        .map(one => ({
+          thing: one,
+          share: Math.max(...one.texts.map(other => likeness(other.replace(KEPT, ''), own)))
+        }))
+        .filter(({ share }) => share >= alike)
+        .reduce((one, other) => (other.share > one.share ? other : one), { share: 0 }));
+    if (!thing) things.push((thing = { text, first: text, texts: [], others: [], said: [], screens: [], ...more }));
+    else if (!thing.texts.includes(text)) thing.others.push(text);
+    if (!thing.texts.includes(text)) thing.texts.push(text);
     return thing;
   };
-  for (const { text, undone, job, yours = false } of decisions)
-    if (!undone) {
-      const line = toOwner(text),
-        from = run.jobs?.find(one => one.id === job),
-        asked = from?.back ? undefined : from?.asked,
-        own = asked ? { yours: true, wish: asked } : wishIn(line, wanted),
-        thing = add(line, TWICE, { job });
-      thing.yours ||= yours || own.yours;
-      thing.wish ??= own.wish;
-    }
+  for (const { text, undone, job, yours = false } of decisions) {
+    const line = toOwner(text);
+    if (undone || told[line]?.gone) continue;
+    const from = run.jobs?.find(one => one.id === job),
+      own = wishIn(line, wanted, from?.back || from?.status === 'aside' ? undefined : from?.asked),
+      thing = add(line, TWICE, { job });
+    thing.yours ||= yours || own.yours;
+    thing.wish ??= own.wish;
+  }
   for (const { name, why } of differences) {
     const reason = toOwner(why?.note ?? why),
-      thing = add(reason, ALIKE);
-    const own = wishIn(reason, wanted);
+      seen = shown.filter(key => key === name || key === `${screens[key].way}: ${name}`);
+    // What a picture shows is so, whatever anybody says.
+    if (told[reason]?.gone && !seen.length) continue;
+    const thing = add(reason, ALIKE),
+      own = wishIn(reason, wanted);
     thing.yours ||= own.yours;
     thing.wish ??= own.wish;
     thing.said.push(`${name}: ${reason}`);
-    thing.screens = [
-      ...new Set([...thing.screens, ...shown.filter(key => key === name || key === `${screens[key].way}: ${name}`)])
-    ];
+    thing.screens = [...new Set([...thing.screens, ...seen])];
   }
   for (const one of ledger.reasons) {
+    // A change that holds no longer stands in the ledger as done by now. One that stands there is there again.
+    if (one.status !== 'changed' && told[one.note]?.gone) continue;
     const thing = add(one.note, ALIKE, { isCode: true });
     thing.said.push(ledgerNote(one));
     (thing.entries ??= []).push(one);
   }
+  if (apart) return things;
 
-  // What an agent found when it read these lines once more: which of them say the same, and which hold no longer.
-  const byFirst = new Map(things.map(one => [one.first, one])),
-    nextOf = one => byFirst.get(told[one.first]?.as),
-    lastOf = one => {
-      let last = one;
-      for (let steps = 0; steps < things.length && nextOf(last); steps++) last = nextOf(last);
-      return last;
-    };
+  // Then what somebody found who read them all: which of them say the same.
+  const byText = new Map(things.flatMap(one => one.texts.map(text => [text, one]))),
+    lastOf = one => byText.get(chainOf(told, one.first).findLast(text => byText.has(text)));
   const join = (one, other) => {
     one.others.push(other.text, ...other.others);
-    one.words.push(...other.words);
+    one.texts.push(...other.texts);
     one.said.push(...other.said);
     one.screens = [...new Set([...one.screens, ...other.screens])];
     one.entries = [...(one.entries ?? []), ...(other.entries ?? [])];
@@ -110,7 +125,7 @@ export function gather(run, { ledger, differences }) {
 
   const kept = [];
   for (const one of things) {
-    if (lastOf(one) !== one || (told[one.first]?.gone && !one.screens.length)) continue;
+    if (lastOf(one) !== one) continue;
     one.text = told[one.first]?.words ?? one.text;
     const wish = one.yours && !one.isCode ? one.wish : undefined,
       known = wish && kept.find(other => other.wish === wish && other.yours);
@@ -315,15 +330,18 @@ export function reportPage({ run, folder }, account, things, { project, chinese 
 
   const { ledger } = account,
     left = ledger.unfinished.filter(one => one.thing).length,
-    works = run.agents?.filter(one => one.turns) ?? [],
+    works = [...(run.agents ?? []), ...(run.earlier ?? [])].filter(one => one.turns),
     { input = 0, cached = 0, output = 0, dollars, milliseconds } = run.usage,
     turned = works.map(one =>
       say(`${one.name} took ${one.turns} ${one.turns === 1 ? 'turn' : 'turns'}`, `${one.name} 干了 ${one.turns} 次活`)
     ),
     outdated = outdatedIn(run),
-    /** What was not seen while playing. Its owner may find it by trying. */
-    rare = account.things - account.seen,
-    tries = [...new Set(account.unseen.map(one => run.tries?.[nameOfThing(one)]).filter(Boolean))];
+    /** What the new game does and nobody has seen. Its owner may find it by trying. */
+    rare = account.unseen.length,
+    absent = account.absent ?? 0,
+    tries = [...new Set(account.unseen.map(one => run.tries?.[nameOfThing(one)]).filter(Boolean))],
+    /** There were so many that nobody was asked about these. */
+    untold = tries.length ? account.unseen.filter(one => !(nameOfThing(one) in run.tries)).length : 0;
   const stand = html`<section class="stand">${paired.length ? pair(paired[0]) : html`<div></div>`}<dl>${[
     all
       ? row(
@@ -361,8 +379,8 @@ export function reportPage({ run, folder }, account, things, { project, chinese 
       ? row(
           say('Features', '功能'),
           say(
-            `The old code does ${account.things} things. ${left ? `${left} of them ${left === 1 ? 'is' : 'are'} not settled yet` : 'All of them have their place in the new one'}, and ${rare ? `${account.seen} ${account.seen === 1 ? 'was' : 'were'} seen at work. The other ${rare} never came up: try ${rare === 1 ? 'it' : 'them'} yourself before you publish (listed ${tries.length ? 'below' : 'at the end, for programmers'})` : 'all were seen at work'}.`,
-            `照代码数，原作一共会做 ${account.things} 件事，${left ? `还有 ${left} 件没有着落` : '新作里都有了着落'}。试玩时${rare ? `见到了其中 ${account.seen} 件，另外 ${rare} 件没碰到，上线前最好自己试一试（列在${tries.length ? '下面「自己试一试」' : '最下面「给懂代码的人」'}里）` : '每一件都见到了'}。`
+            `The old code does ${account.things} things. ${left ? `${left} of them ${left === 1 ? 'is' : 'are'} not settled yet` : 'All of them have their place in the new one'}, and ${rare || absent ? `${account.seen} ${account.seen === 1 ? 'was' : 'were'} seen at work` : 'all were seen at work'}${absent ? `. ${absent} more ${absent === 1 ? 'was' : 'were'} not brought over` : ''}${rare ? `. ${rare} more never came up: try ${rare === 1 ? 'it' : 'them'} yourself before you publish (${tries.length ? `what a player can notice is listed below${untold ? `, and ${untold} more ${untold === 1 ? 'stands' : 'stand'} in report.md alone` : ''}` : 'listed at the end, for programmers'})` : ''}.`,
+            `照代码数，原作一共会做 ${account.things} 件事，${left ? `还有 ${left} 件没有着落` : '新作里都有了着落'}。试玩时${rare || absent ? `见到了其中 ${account.seen} 件` : '每一件都见到了'}${absent ? `，有 ${absent} 件没有搬过来` : ''}${rare ? `，另外 ${rare} 件没碰到，上线前最好自己试一试（${tries.length ? `玩家看得出来的列在下面「自己试一试」里${untold ? `，还有 ${untold} 件只写在 report.md 里` : ''}` : '列在最下面「给懂代码的人」里'}）` : ''}。`
           )
         )
       : '',
@@ -381,8 +399,8 @@ export function reportPage({ run, folder }, account, things, { project, chinese 
       ? row(
           say('Time', '时间'),
           say(
-            `Begun ${time.format(new Date(run.began))}, done ${time.format(new Date(run.firstDone ?? Date.now()))}.${run.firstDone ? ` It was changed after that, the last time ${time.format(new Date())}.` : ''}`,
-            `${time.format(new Date(run.began))} 开始，${time.format(new Date(run.firstDone ?? Date.now()))} 做完。${run.firstDone ? `后来又改过，最近一次是 ${time.format(new Date())}。` : ''}`
+            `Begun ${time.format(new Date(run.began))}, done ${time.format(new Date(run.firstDone ?? Date.now()))}.${run.changedAt ? ` It was changed after that, the last time ${time.format(new Date(run.changedAt))}.` : ''}`,
+            `${time.format(new Date(run.began))} 开始，${time.format(new Date(run.firstDone ?? Date.now()))} 做完。${run.changedAt ? `后来又改过，最近一次是 ${time.format(new Date(run.changedAt))}。` : ''}`
           )
         )
       : '',
@@ -532,16 +550,23 @@ export function reportPage({ run, folder }, account, things, { project, chinese 
           html`<p>${say(
             'All of this is written, but none of it came up while both games were played, so nobody has compared it:',
             '这些都写好了，但两边同玩时一次也没碰到，没有对照过。上线前照着点一遍：'
-          )}</p><ul class="plain">${tries.map(one => html`<li>${one}</li>`)}</ul>`
+          )}</p><ul class="plain">${tries.map(one => html`<li>${one}</li>`)}</ul>${
+            untold
+              ? html`<p>${say(
+                  `That is not all: ${untold} more ${untold === 1 ? 'stands' : 'stand'} in report.md, beside this report, by the names in the code.`,
+                  `这还不是全部：另外 ${untold} 件没来得及说明怎么试，写在这份报告旁边的 report.md 里，用的是代码里的名字。`
+                )}</p>`
+              : ''
+          }`
         )
       : '';
 
   const next = sectionOf(
     say('How to go on', '接下来'),
     html`<ol class="steps"><li>${say(
-      'Go on with the game in Egret Wing. Open the folder of the new project there:',
-      '在 Egret Wing 里接着做这款游戏。运行下面的命令，在「打开电脑上已有的游戏文件夹」里选新工程：'
-    )} <code>${project}</code><pre><code>${startsWing()}</code></pre></li><li>${say(
+      'Go on with the game in Egret Wing, which runs in the browser. Start it with this command:',
+      '在 Egret Wing 里接着做这款游戏。它在浏览器里用，先运行这条命令：'
+    )}<pre><code>${startsWing()}</code></pre>${say(`There, ${opensInWing(false)}. `, `在打开的网页里，${opensInWing(true)}。`)}${say('The new project is here:', '新工程在这里：')}<pre><code>${project}</code></pre></li><li>${say(
       'Have the AI change something more, or answer what it asked:',
       '还想让 AI 改什么，或者回答它的问题：'
     )}<pre><code>${calledAs()} auto --run ${quotedPlace(folder)} --note ${quoted(say('What you want', '想改什么，写在这里'))}</code></pre></li><li>${say(

@@ -7,12 +7,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { json } from '../inspect.mjs';
+import { chainOf } from './alike.mjs';
 import { filesAt, readJson, textIn } from './gates.mjs';
-import { isPiece } from './jobs.mjs';
+import { acceptedIn, isPiece } from './jobs.mjs';
 import { checkLedger, COURSES, coursesIn, keepCourses, notesOf, PLAY } from '../rewrite/review.mjs';
 import { COMMON_GUIDE } from './prompts.mjs';
 import { gather, mainReason, reportPage, reportText } from './report.mjs';
-import { calledAs, quotedPlace, speaksChinese, startsWing } from './say.mjs';
+import { calledAs, opensInWing, quotedPlace, speaksChinese, startsWing } from './say.mjs';
 import { toOwner, outcomeOf } from './words.mjs';
 
 /** What stands around the text that the tool writes into a file. A second one in the same file has a name. */
@@ -101,13 +102,16 @@ export function accountOf({ run }, { project, blank }) {
             ]
       ),
     // Nobody has seen these at work, in the old game or the new one.
-    unseen = things.filter(one => one.ran === false);
+    unseen = things.filter(one => one.ran === false),
+    written = unseen.filter(isWritten);
   return {
     ...{ ledger, filled },
-    differences: Object.entries(filled.differences ?? {}).map(([name, why]) => ({ name, why })),
+    differences: Object.entries({ ...filled.differences, ...acceptedIn(run) }).map(([name, why]) => ({ name, why })),
     seen: things.length - unseen.length,
     things: things.length,
-    unseen: unseen.filter(isWritten),
+    unseen: written,
+    // What was left out cannot be tried by anybody.
+    absent: unseen.length - written.length,
     ...{ unchecked, doubtful },
     walks,
     agreed: walks.filter(one => one.status === 'done').length,
@@ -153,6 +157,9 @@ ${rows.join('\n')}
 `;
 }
 
+/** How Egret Wing is started, for a file that goes with the project to computers of every kind. */
+const WING = startsWing('any');
+
 function guideText({ run, folder }, say, project) {
   const relative = path.relative(project, folder).split(path.sep).join('/'),
     study = `${relative}/${run.study.place}`,
@@ -165,8 +172,8 @@ ${say(
 )}
 
 ${say(
-  `Egret Wing is the tool in which games of Egret 7 are made. It runs in the browser: start it with \`${startsWing()}\`, choose 「打开电脑上已有的游戏文件夹」 (open a game folder on this computer) and pick this folder. There the game can be played, its interfaces, tables and pictures edited, and packages for phones, computers and mini games made.`,
-  `Egret Wing 是做白鹭 7 游戏的工具，在浏览器里用：运行 \`${startsWing()}\`，点「打开电脑上已有的游戏文件夹」，选这个文件夹。在里面可以试玩，改界面、数据表和图片，也可以做成手机、电脑上的安装包和小游戏。`
+  `Egret Wing is the tool in which games of Egret 7 are made. It runs in the browser: start it with \`${WING}\`, ${opensInWing(false)}. There the game can be played, its interfaces, tables and pictures edited, and packages for phones, computers and mini games made.`,
+  `Egret Wing 是做白鹭 7 游戏的工具，在浏览器里用：运行 \`${WING}\`，在打开的网页里${opensInWing(true)}。在里面可以试玩，改界面、数据表和图片，也可以做成手机、电脑上的安装包和小游戏。`
 )}
 
 ${[
@@ -260,15 +267,25 @@ function readmeText({ run, folder }, say, project, web) {
     `这是一款白鹭 ${run.engine} 的游戏，由 Egret Migrate 照着原来的白鹭 5 版本重新写成。`
   )}
 
-${say('The commands below run in a terminal, in this folder. They need Node 26 or later.', '下面的命令都在终端里、这个文件夹里运行，需要 Node 26 或更新的版本。')}
+${say(
+  'The commands below run in a terminal, in this folder. They need Node 26 or later. If Windows says that running scripts is disabled, write `npx.cmd` in place of `npx`.',
+  '下面的命令都在终端里、这个文件夹里运行，需要 Node 26 或更新的版本。Windows 上如果提示“禁止运行脚本”，把 `npx` 换成 `npx.cmd`。'
+)}
 
 ${say('## Play it and change it', '## 试玩和修改')}
 
 - ${say(
-    `In Egret Wing, the tool in which games of Egret 7 are made. It opens in the browser: choose 「打开电脑上已有的游戏文件夹」 (open a game folder on this computer) and pick this folder. There you play the game, edit its interfaces, pictures and tables, tell an AI what you want, and make packages for phones, computers and mini games:`,
-    `用 Egret Wing。它是做白鹭 7 游戏的工具，在浏览器里用：点「打开电脑上已有的游戏文件夹」，选这个文件夹，就能试玩，改界面、图片和数据，跟 AI 说想改什么，也能做成手机、电脑上的安装包和小游戏：`
-  )}${block(startsWing()).replaceAll('\n', '\n  ')}
+    `In Egret Wing, the tool in which games of Egret 7 are made. There you play the game, edit its interfaces, pictures and tables, tell an AI what you want, and make packages for phones, computers and mini games. This command opens it in the browser:`,
+    `用 Egret Wing。它是做白鹭 7 游戏的工具，在里面能试玩，改界面、图片和数据，跟 AI 说想改什么，也能做成手机、电脑上的安装包和小游戏。这条命令会在浏览器里打开它：`
+  )}${block(WING).replaceAll('\n', '\n  ')}
+
+  ${say(`This folder is the project. On the page, ${opensInWing(false)}.`, `这个文件夹就是工程。在网页里${opensInWing(true)}。`)}
 - ${say('Have the AI change something:', '让 AI 改点什么：')}${block(`${does} auto --note ${say('"What you want"', '"想改什么"')}`).replaceAll('\n', '\n  ')}
+
+  ${say(
+    `This takes the folder \`${beside(folder)}\`. Where it is gone, or was never, as in a clone, tell the AI in Egret Wing instead, or have an agent of your own go by \`AGENTS.md\`.`,
+    `它要用到 \`${beside(folder)}\` 这个文件夹。那个文件夹删掉了，或者这份工程是克隆来的，就在 Egret Wing 里跟 AI 说，或者让你自己的 Agent 照 \`AGENTS.md\` 改。`
+  )}
 - ${say(
     'After you changed something yourself, see what a player would notice. When all of it is as you want it, keep it with `guard --keep`:',
     '自己改过以后，看看玩家会注意到什么。都没问题，就用 `guard --keep` 记下来：'
@@ -338,7 +355,14 @@ export function describeFolder({ run, folder }, chinese, project = run.options.o
 ${say(
   'It holds the pictures of the original, every comparison and the progress of the work. You may delete all of it once you want no more changes from the AI and need the report no longer. The game does without it. What goes with it is the comparison with the original.',
   '里面是原作的画面、每次新旧对照的图和工作进度。不再让 AI 改、也不用再看报告的时候，整个文件夹都可以删掉，不影响游戏；只是以后就不能再和原作对照了。'
-)}`,
+)}${
+  run.options?.storage
+    ? say(
+        ' Keep a copy of `storage.json` first: it is the save that the games were played with, and `guard` asks for it with `--storage`.',
+        '删之前先把 `storage.json` 另存一份：它是试玩时带着的存档，以后运行 `guard` 要用 `--storage` 指出它。'
+      )
+    : ''
+}`,
     { head: `# ${say('A migration', '迁移的工作记录')}\n` }
   );
 }
@@ -369,10 +393,21 @@ function closePlan(file, { ledger }, say) {
 
 /** Notes for the page which decisions still tell something, in which words, and where to see what the owner asked for. */
 function settleDecisions(run, things) {
-  const kept = new Map(things.map(one => [one.first, one]));
-  for (const one of run.decisions ?? []) {
-    const thing = kept.get(toOwner(one.text));
-    Object.assign(one, { hidden: !thing || thing.yours, words: thing?.text === one.text ? undefined : thing?.text });
+  const { decisions = [], told = {} } = run,
+    bestOf = one => chainOf(told, toOwner(one.text)).at(-1),
+    isBest = one => bestOf(one) === toOwner(one.text),
+    known = new Set();
+  // Of those that somebody found to say the same, one is enough: the best, where that is a decision. What only looks alike
+  // may be two things, and its owner may want to take back either.
+  for (const one of decisions.toSorted((a, b) => isBest(b) - isBest(a))) {
+    const thing = one.undone ? undefined : things.find(({ texts }) => texts.includes(toOwner(one.text))),
+      best = bestOf(one),
+      words = told[best]?.words ?? best;
+    Object.assign(one, {
+      hidden: !thing || Boolean(thing.yours) || known.has(best),
+      words: words === one.text ? undefined : words
+    });
+    if (thing) known.add(best);
   }
   for (const job of run.jobs) {
     if (!job.asked || !job.met || job.screen) continue;
@@ -382,10 +417,11 @@ function settleDecisions(run, things) {
 
 /** What the owner accepted on the page stands in the ledger from then on, so that no later comparison brings it up. */
 function noteAccepted({ run }, project) {
-  if (!Object.keys(run.accepted ?? {}).length) return;
+  const accepted = acceptedIn(run);
+  if (!Object.keys(accepted).length) return;
   const file = path.join(project, 'design/ledger.json'),
     ledger = readJson(file);
-  ledger.differences = { ...ledger.differences, ...run.accepted };
+  ledger.differences = { ...ledger.differences, ...accepted };
   fs.writeFileSync(file, json(ledger));
 }
 
@@ -478,9 +514,11 @@ function notePlay({ run, folder }, project) {
 export async function handOver(state, { project, blank, language, web, check }) {
   const chinese = speaksChinese(language),
     say = (en, zh) => (chinese ? zh : en);
+  // That takes some minutes. Until it is over nothing is written here: what changes meanwhile was changed by the owner.
+  const { run } = state,
+    gone = await check?.(accountOf(state, { project, blank }));
   noteAccepted(state, project);
-  const { run } = state;
-  settleLedger(project, await check?.(accountOf(state, { project, blank })));
+  settleLedger(project, gone);
   const account = accountOf(state, { project, blank });
   if (run.renamed) nameProject(project, run.renamed);
   // Whoever gave it another name in Egret Wing finds that one in the report.

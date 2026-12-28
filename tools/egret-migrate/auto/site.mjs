@@ -17,13 +17,13 @@ const OF_PROJECT = [
     /^(?!manifest\.)[^/]+\.(?:json|md)$/,
     /(?:^|\/)llms\.txt$/
   ],
-  /** The record of what was written into the folder of a user, which lies in it. */
-  RECORD = '.egret-web.json',
   TOOL = 'egret-migrate web',
   /** The quoted name of a module, from where the file itself lies or from the root of the site. */
   LINK = /(["'`])((?:\.{1,2})?\/[^"'`\s]*?\.mjs)\1/g,
-  /** The quoted name of a picture, a sound or a table on the page, which lists all of them for the game. */
-  ASSET = /(["'])\.\/(assets\/[^"'?#\\]+)\1/g,
+  /** The quoted name of a picture, a sound or a table, on the page, which lists all of them, or in a skeleton. */
+  ASSET = /(["'])\.\/(assets\/(?:(?!\1)[^?#\\])+)\1/g,
+  /** A skeleton names its sheet and the table that says what lies where in it. */
+  SKELETON = /^assets\/.*\.bones\.json$/,
   /** What tells one content of a file from another. */
   printOf = (...parts) =>
     parts
@@ -31,10 +31,23 @@ const OF_PROJECT = [
       .digest('hex')
       .slice(0, 8);
 
+/** The record of what was written into the folder of a user, which lies in it. */
+export const RECORD = '.egret-web.json';
+
+/** What a file is called that an address names. */
+function calledIn(address) {
+  try {
+    return decodeURIComponent(address);
+  } catch {
+    return address;
+  }
+}
+
 /**
  * What stands on the page instead of nothing. A browser runs no modules from a folder. One that is too old does not
  * understand the code of the engine, stops before any of it runs, and draws nothing. Without WebGL 2 the game begins and
- * ends at once. So this is written as old browsers read it, and whoever can play never meets it.
+ * ends at once. So this is written as old browsers read it, and whoever can play never meets it. The owner of the game
+ * may have put more on the page, such as a counter: what goes wrong there is no fault of the browser.
  */
 const INSTEAD = `<script>
   (function () {
@@ -43,6 +56,7 @@ const INSTEAD = `<script>
       words.style.cssText = 'position:fixed;z-index:99;left:24px;right:24px;top:18%;max-width:34em;margin:0 auto;padding:20px 24px;border-radius:12px;background:#0b141b;color:#cfe0de;font-size:18px;line-height:1.8';
       words.textContent = /^zh/i.test(language) ? chinese : english;
       document.body.appendChild(words);
+      return words;
     }
     if (location.protocol === 'file:') {
       tell(
@@ -52,23 +66,44 @@ const INSTEAD = `<script>
       );
       return;
     }
-    var isTold = false;
+    var words = null;
+    var isCertain = false;
     function tellPlayer() {
-      if (isTold) return;
-      isTold = true;
-      tell(
+      words = words || tell(
         '这台设备打不开这个游戏：系统或浏览器太旧，或者关掉了图形加速。请更新以后再试，或者换一个浏览器。',
         'This game cannot run here. The system or the browser is too old, or its graphics acceleration is off. Update it, or try another browser.',
         document.documentElement.lang
       );
     }
+    // A game that makes its canvas after all could be read. It was something else that could not.
+    function tellUnread() {
+      if (words) return;
+      tellPlayer();
+      var waiting = setInterval(function () {
+        if (!isCertain && !document.querySelector('canvas')) return;
+        clearInterval(waiting);
+        if (isCertain) return;
+        document.body.removeChild(words);
+        words = null;
+      }, 200);
+    }
+    function tellCertain() {
+      isCertain = true;
+      tellPlayer();
+    }
+    function placeOf(address) {
+      return String(address || '').split(/[?#]/)[0];
+    }
+    function isOfGame(event, why) {
+      // Data that cannot be read is an error of the same kind. All code of the game lies in files of its own.
+      return !/JSON/.test(why.message) && !(event.filename && placeOf(event.filename) === placeOf(location.href));
+    }
     function hear(event) {
       var why = event.reason || event.error;
-      // Data that cannot be read is an error of the same kind. It comes after the game has made its canvas.
-      if (why instanceof SyntaxError && !document.querySelector('canvas')) tellPlayer();
-      for (; why; why = why.cause) if (why.code === 'WEBGL2_CONTEXT_UNAVAILABLE') tellPlayer();
+      if (why instanceof SyntaxError && isOfGame(event, why) && !document.querySelector('canvas')) tellUnread();
+      for (; why; why = why.cause) if (why.code === 'WEBGL2_CONTEXT_UNAVAILABLE') tellCertain();
     }
-    if (!('noModule' in HTMLScriptElement.prototype)) tellPlayer();
+    if (!('noModule' in HTMLScriptElement.prototype)) tellCertain();
     window.addEventListener('error', hear);
     window.addEventListener('unhandledrejection', hear);
   })();
@@ -104,20 +139,22 @@ export function siteOf(files) {
         })
       );
     },
-    /** The page as it goes to a server. It names all else, and is the only file without a mark. */
-    paged = bytes =>
-      Buffer.from(
-        bytes
-          .toString('utf8')
-          .replace(ASSET, (all, quote, name) =>
-            files.has(name) ? `${quote}./${name}?v=${printOf(files.get(name))}${quote}` : all
-          )
-          .replace('</body>', () => `${INSTEAD}</body>`)
-      );
-  const site = new Map(
-    names.map(name => [as(name), /\.(?:mjs|js|html)$/.test(name) ? linked(files.get(name), name) : files.get(name)])
-  );
-  if (site.has('index.html')) site.set('index.html', paged(site.get('index.html')));
+    /** Gives each file of `assets` that a text names the mark of what is in it, as `held` has it. */
+    marked = (text, held) =>
+      text.replace(ASSET, (all, quote, address) => {
+        const own = held.get(calledIn(address));
+        return own ? `${quote}./${address}?v=${printOf(own)}${quote}` : all;
+      }),
+    goesAs = name => {
+      const bytes = files.get(name);
+      if (/\.(?:mjs|js|html)$/.test(name)) return linked(bytes, name);
+      return SKELETON.test(name) ? Buffer.from(marked(bytes.toString('utf8'), files)) : bytes;
+    };
+  const site = new Map(names.map(name => [as(name), goesAs(name)])),
+    // It names all else, and is the only file without a mark.
+    index = site.get('index.html')?.toString('utf8');
+  if (index !== undefined)
+    site.set('index.html', Buffer.from(marked(index, site).replace('</body>', () => `${INSTEAD}</body>`)));
   return site;
 }
 

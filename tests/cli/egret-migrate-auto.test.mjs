@@ -534,6 +534,18 @@ test('whoever can work takes the turn, hears all that it has to know, and none o
     ['One', 'the whole task', undefined]
   ]);
   assert.equal(run.usage.turns, 5);
+
+  // Where nobody is worth waiting for that long, the turn fails with what keeps them.
+  const late = async minutes => {
+      rests.push(Math.round(minutes));
+      await new Promise(done => setTimeout(done, 5));
+    },
+    short = createTurns(state, { agents: agents.slice(0, 1), rest: late, most: 10 });
+  [rests.length, notes.length] = [0, 0];
+  troubles = { One: ['quota exceeded', 'quota exceeded'] };
+  await assert.rejects(short.turn(piece), /quota exceeded/);
+  assert.deepEqual([rests, run.waiting, run.usage.turns], [[5], undefined, 5]);
+  assert.equal(notes.filter(([code]) => code === 'waits').length, 1, 'nobody hears of a wait that does not come');
 });
 
 test('a TypeScript of the old project that does not fit hides none that was installed for migrations', t => {
@@ -1358,12 +1370,21 @@ test('ways that the original does not end in another window are left out of it',
     await reportOf(some.game),
     /## Not compared\n\n.*the original itself does not get to the end of 02\.mjs/
   );
-  // Nothing was compared in this window, and nobody may take that for an agreement.
+  // Break caught: where not one way could be played in a window, the whole migration waited for its owner, who can do
+  // nothing about it. Nothing was compared there, and nobody may take that for an agreement.
   const none = await walkedGame(t, {
     walk: { view: '390x844', steps: ['02.mjs'] },
     plays: [() => ({ failures: { old: [old], new: [] } })]
   });
-  assert.equal(none.way.status, 'aside');
+  assert.deepEqual([none.way.status, none.way.steps, none.way.leftOut], ['done', [], ['02.mjs']]);
+  assert.ok(!none.events.includes('agrees'));
+  assert.match(
+    await reportOf(none.game),
+    /## Not compared\n\n.*the original itself does not get to the end of 02\.mjs/
+  );
+  // Whatever is taken up again is played again.
+  const again = { leftOut: ['02.mjs'], steps: [], turns: 1 };
+  assert.equal({ ...again, ...afresh(again) }.leftOut, undefined);
 });
 
 test('whoever mends what differs on a phone hears that it was drawn in another way', async t => {
@@ -1583,6 +1604,44 @@ test('what was found at the last look is looked at alone once it was worked on, 
   const none = await through(['It all looks fine.']);
   assert.equal(none.asked.length, 1);
   assert.deepEqual(none.job.doubts, ['Seen: The fee is gone.', 'Seen: The map is empty.']);
+  // Break caught: nor does anybody say that they have looked.
+  assert.equal(none.job.confirms, undefined);
+  assert.match(await reportOf(none.game), /b: another AI still found this[^\n]*, and nobody looked again after that/);
+  // After one that found some of it still so, a turn was taken that nobody has looked at.
+  const then = await through([still, 'It all looks fine.']);
+  assert.deepEqual([then.asked.length, then.job.doubts, then.job.confirms], [2, ['Seen: The fee is gone.'], undefined]);
+});
+
+// Break caught: a decision that shared three quarters of its words with an earlier one was dropped without a word. Two
+// windows that fade in and two levels that last longer were told as one each.
+test('two decisions that only sound alike are both noted, and one that says nothing new is not', async t => {
+  const game = await begunGame(t, { steps: [] }),
+    { run } = game.state,
+    says = {
+      common: ['任务窗口打开时多了一个淡入动画，原作是直接出现。', '第 3 关的倒计时改成 60 秒，原作是 45 秒。'],
+      a: ['商店窗口打开时多了一个淡入动画，原作是直接出现。', '第 5 关的倒计时改成 90 秒，原作是 75 秒。'],
+      b: ['原作是直接出现，任务窗口打开时多了一个淡入动画。', '第 3 关的倒计时改成 60 秒']
+    };
+  await workThrough(
+    game.state,
+    kitOf(
+      game,
+      ({ folder: work }) => {
+        const id = path.basename(work);
+        writeAll(
+          work,
+          run.jobs.find(one => one.id === id)
+        );
+        return { text: says[id].map(one => `DECISION: ${one}`).join('\n'), session: 's' };
+      },
+      { workers: 1 }
+    )
+  );
+  assert.deepEqual(
+    run.decisions.map(one => one.text),
+    [...says.common, ...says.a]
+  );
+  assert.equal(game.state.recent().filter(one => one.code === 'decision').length, 4);
 });
 
 test('one decision is noted once however it is worded, and what the owner asked for is no decision', async t => {
@@ -2340,7 +2399,8 @@ test('the owner can go on asking after all is done, and a new name reaches whate
   doAct(state, 'note', { text: 'Call it Lantern Quay.' }, { wake() {}, stop() {} });
   await workThrough(state, kit);
   assert.match(told[0], /a line `TITLE: …`/);
-  assert.equal(run.jobs.at(-1).status, 'done');
+  // Break caught: the name was another one, and the report said that nothing had to be changed for it.
+  assert.deepEqual([run.jobs.at(-1).status, run.jobs.at(-1).met, told.length], ['done', true, 1]);
   assert.equal(run.title, 'Lantern Quay');
   assert.match(await reportOf(game), /^# Lantern Quay: how the migration went/);
   const both = { zh: 'Lantern Quay', en: 'Lantern Quay' };

@@ -379,7 +379,7 @@ export async function openSide(browser, name, shared) {
     let frames = 0;
     try {
       for (;;) {
-        const told = await side.scene(),
+        const told = await (side.sees ?? side.scene)(),
           own = told && findOnStage(told, what),
           // One name may have become several, each in its own place. The one that lies on top counts.
           [by] =
@@ -394,16 +394,20 @@ export async function openSide(browser, name, shared) {
           if (told) trail?.showed(told);
           trail?.tell(key, frames, found ? { told, node: found, by: by?.other } : undefined);
         }
-        const isKnown = [...side.renamed.values()].find(one => JSON.stringify(one.what) === JSON.stringify(what));
-        // What is gone has no other name, unless it was found under one before.
-        if (name === 'new' && told && !found && trail && (isKnown || act !== 'gone')) {
-          // It may stay longer here than in the earlier version.
-          const before = (await trail.seen(key, frames)) ?? (act === 'gone' ? isKnown.before : undefined);
-          found = before && standIn(told, before);
-          if (found && !isKnown && trail.knew(found, before.node)) found = null;
-          if (found) {
-            const now = { told, node: found };
-            side.renamed.set(JSON.stringify([what, askedAnew(what, before, now).what]), { what, before, now });
+        if (name === 'new' && told && !found && trail) {
+          const known = [...side.renamed.values()].filter(one => JSON.stringify(one.what) === JSON.stringify(what));
+          // What is gone has no other name, unless it was found under one before. That name is looked for, and not the
+          // place: what stands there next, as after a press, has other words in both versions.
+          if (act === 'gone')
+            for (const { before, now } of known) found ??= findOnStage(told, askedAnew(what, before, now).what);
+          else {
+            const before = await trail.seen(key, frames);
+            found = before && standIn(told, before);
+            if (found && !known.length && trail.knew(found, before.node)) found = null;
+            if (found) {
+              const now = { told, node: found };
+              side.renamed.set(JSON.stringify([what, askedAnew(what, before, now).what]), { what, before, now });
+            }
           }
         }
         const answer = await look({ told, found, frames });
@@ -581,7 +585,7 @@ export async function openSide(browser, name, shared) {
               over = await page.evaluate(whatCovers, { n: found.n, x: place[0], y: place[1] });
             isClear = !over;
             if (over) why = `${JSON.stringify(what)} lies behind ${over}.`;
-            else if (++looks === 3 || frames >= within) return spotOf(told, place);
+            else if (++looks === 3 || frames >= within) return [told, place];
           }
           if (frames >= within) throw new Error(why);
           return undefined;
@@ -589,11 +593,12 @@ export async function openSide(browser, name, shared) {
         // Whatever hides it goes away in its own time.
         async () => (isClear ? await side.stride?.() : undefined) ?? 2
       );
-      if (!(await side.align?.(meeting))?.wait) return spot;
+      // Where that is in the page is told by the window in which both games meet. Before, it may have had another size.
+      if (!(await side.align?.(meeting))?.wait) return spotOf(...spot);
       // It may have moved on while this game waited for the other one.
       const told = await side.scene(),
         found = told && findOnStage(told, what);
-      return found ? spotOf(told, placeOf(found)) : spot;
+      return spotOf(...(found ? [told, placeOf(found)] : spot));
     },
     /** Presses what shows these words or this picture. `off` moves the finger away from the middle, in stage units. */
     async tapOn(what, { frames, ...where } = {}) {

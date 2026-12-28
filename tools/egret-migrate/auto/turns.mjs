@@ -12,11 +12,13 @@ const WAITS = { network: [0.5, 1, 2, 5, 10], busy: [1, 3, 5, 10, 15], 'signed-ou
   OFTEN = 3;
 
 /**
- * `agents` are those that can write, and `rest(minutes)` ends early when somebody asks for something on the page.
+ * `agents` are those that can write, and `rest(minutes)` ends early when somebody asks for something on the page. After
+ * `most` minutes of waiting for one that can work a turn fails.
  * `turn` gives the answer of `takeTurn` with the number of the `agent` that gave it, and `whenGoing` waits while the
  * migration is paused.
  */
-export function createTurns(state, { agents, rest, signal, effort }) {
+export function createTurns(state, { agents, rest, signal, effort, most = Number.POSITIVE_INFINITY }) {
+  let waited = 0;
   const { run } = state,
     /** What hinders an agent, by its number: the cause, since when, until when, and how often in a row. */
     held = new Map(),
@@ -54,7 +56,10 @@ export function createTurns(state, { agents, rest, signal, effort }) {
       { cause, minutes, why, since } = one,
       { name, remedies } = agents[n];
     if (!one.over) {
-      one.over = rest(Math.max(0, one.until - Date.now()) / 60_000);
+      const left = Math.max(0, one.until - Date.now()) / 60_000;
+      waited += left;
+      if (waited > most) throw new Error(why);
+      one.over = rest(left);
       const about = { job, agent: name, cause, minutes, remedy: remedies?.[cause], why };
       // One that nobody is signed in to is asked every minute, and that is told once.
       if (cause !== 'signed-out' || one.times === 1) state.note('waits', about);

@@ -73,6 +73,12 @@ export const calledAs = (system = process.platform) =>
 /** How Egret Wing is started. */
 export const startsWing = (system = process.platform) => `${fromNpm('npx', system)} --yes @egret/wing`;
 
+/** How the folder of a project is opened in Egret Wing. Its home page keeps that folded away, at the very end. */
+export const opensInWing = chinese =>
+  chinese
+    ? '点「项目主页」，展开最下面的「项目存放位置」，在「打开电脑上已有的游戏文件夹」那一行选好工程的文件夹，再点「打开」'
+    : 'press 「项目主页」 (project home), unfold 「项目存放位置」 (where projects are kept) at its end, choose the folder of the project beside 「打开电脑上已有的游戏文件夹」 (open a game folder on this computer), and press 「打开」 (open)';
+
 /** Words for a command that somebody copies into a terminal of this computer, which reads nothing of its own into them. */
 export const quoted = (text, system = process.platform) =>
   system === 'win32'
@@ -311,8 +317,8 @@ function endOfAuto({ status, project, run, web, overwritten, since, pieces, ques
           ]
         : []),
       [
-        `To go on with the game: run \`${startsWing()}\`, and open the folder of the new project there.`,
-        `接着做这款游戏：运行 ${startsWing()}，在「打开电脑上已有的游戏文件夹」里选新工程。`
+        `To go on with the game: run \`${startsWing()}\`. On its page, ${opensInWing(false)}.`,
+        `接着做这款游戏：运行 ${startsWing()}，在打开的网页里${opensInWing(true)}。`
       ],
       ['In the folder of the new project you can also run:', '在新工程的文件夹里还可以运行：'],
       ...[
@@ -344,9 +350,11 @@ const LINES = 8,
   ROOM = 50;
 
 /** What `guard` found, in a few lines: what is broken, what has changed, and what nobody has seen. */
-function endOfGuard({ status, report, isNew, isKept, unchanged, web, megabytes: heavy = 0, ...told }, chinese) {
+function endOfGuard({ status, report, isNew, isKept, unchanged, web, megabytes: heavy = 0, at, ...told }, chinese) {
   const { changes = [], small = [], inner = [], after = [], stopped = [], unseen = [], errors = [], files = [] } = told,
     say = (en, zh) => (chinese ? zh : en),
+    /** Whoever named the project was not in its folder, and is not there for the next command either. */
+    command = rest => `${calledAs()} ${rest}${at === undefined ? '' : ` --project ${quotedPlace(at)}`}`,
     // The folder of all temporary files is not where anybody looks for some hundreds of megabytes.
     room =
       heavy > ROOM
@@ -390,8 +398,8 @@ function endOfGuard({ status, report, isNew, isKept, unchanged, web, megabytes: 
           ...(web
             ? [
                 say(
-                  `The folder for your web site, ${web}, holds the game as it was before. To make it anew: ${calledAs()} web`,
-                  `能放到网上的文件夹 ${web} 还是改之前的样子。要重做一份：${calledAs()} web`
+                  `The folder for your web site, ${web}, holds the game as it was before. To make it anew: ${command('web')}`,
+                  `能放到网上的文件夹 ${web} 还是改之前的样子。要重做一份：${command('web')}`
                 )
               ]
             : [])
@@ -422,8 +430,8 @@ function endOfGuard({ status, report, isNew, isKept, unchanged, web, megabytes: 
             ...(unchanged.since
               ? [
                   say(
-                    `To see what it changed last: ${calledAs()} guard --from ${unchanged.since}`,
-                    `想看它上次改了什么：${calledAs()} guard --from ${unchanged.since}`
+                    `To see what it changed last: ${command(`guard --from ${unchanged.since}`)}`,
+                    `想看它上次改了什么：${command(`guard --from ${unchanged.since}`)}`
                   )
                 ]
               : [])
@@ -466,7 +474,10 @@ function endOfGuard({ status, report, isNew, isKept, unchanged, web, megabytes: 
     ...(changes.length
       ? [say('A player would notice this:', '玩家会注意到这些变化：'), ...noticed]
       : status === 'incomplete' && !lesser.length
-        ? [say('What was seen is as before.', '看到的地方都和改动前一样。')]
+        ? [
+            say('What was seen is as before.', '看到的地方都和改动前一样。'),
+            ...(files.length ? [notShown(files, chinese)] : [])
+          ]
         : []),
     ...(after.length
       ? [
@@ -491,14 +502,14 @@ function endOfGuard({ status, report, isNew, isKept, unchanged, web, megabytes: 
       : [
           isBroken
             ? say(
-                `Mend it and look again. Only if it is meant to be so: ${calledAs()} guard --keep`,
-                `先修好，再查一遍。如果本来就要这样，就记下来：${calledAs()} guard --keep`
+                `Mend it and look again. Only if it is meant to be so: ${command('guard --keep')}`,
+                `先修好，再查一遍。如果本来就要这样，就记下来：${command('guard --keep')}`
               )
             : isKept
               ? say('All of it is kept already, so there is nothing to write down.', '这些都已经记下了，不用再记。')
               : say(
-                  `If this is what you wanted, keep it: ${calledAs()} guard --keep. The next look counts from there.`,
-                  `这正是你想要的，就记下来：${calledAs()} guard --keep，下一次从这里比起。`
+                  `If this is what you wanted, keep it, and the next look counts from there: ${command('guard --keep')}`,
+                  `这正是你想要的，就记下来，下一次从这里比起：${command('guard --keep')}`
                 )
         ])
   ].join('\n');

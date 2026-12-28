@@ -10,7 +10,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { changePage, changesIn } from '../../tools/egret-migrate/auto/change.mjs';
-import { handOver } from '../../tools/egret-migrate/auto/handover.mjs';
+import { accountOf, handOver } from '../../tools/egret-migrate/auto/handover.mjs';
 import { gather, mainReason, reportPage, reportText } from '../../tools/egret-migrate/auto/report.mjs';
 import { calledAs, quoted, quotedPlace, startsWing } from '../../tools/egret-migrate/auto/say.mjs';
 import { broughtOver, NO_WAY, outcomeOf, whyAside } from '../../tools/egret-migrate/auto/words.mjs';
@@ -108,11 +108,74 @@ test('reasons that only begin or end alike stay apart, and one that was joined c
     // No sentence at the end names one of them for all.
     assert.equal(mainReason(things, reasons.length), undefined);
   }
-  const { things, words } = told(
-    ['ranking', 'mail'].map(one => `The ${one} server has been gone for years, so nothing is shown here`)
-  );
+  const alike = ['ranking', 'mail'].map(one => `The ${one} server has been gone for years, so nothing is shown here`),
+    { things, words } = told(alike);
   assert.equal(things.length, 1);
   assert.match(words, /另有 1 条说法相近的理由 The mail server has been gone/);
+
+  // Break caught: two levels that last longer, and two buttons that wait no more, were told as one change each.
+  for (const reasons of [
+    ['第 3 关的倒计时比原作长一些，改成 60 秒', '第 5 关的倒计时比原作长一些，改成 90 秒'],
+    ['按下「开始」以后马上出航，不再等一秒', '按下「继续」以后马上出航，不再等一秒']
+  ])
+    assert.equal(told(reasons).things.length, 2, reasons[0]);
+  // Letters count only as long as nobody has read both and left them apart.
+  const read = names =>
+    gather(
+      { decisions: [], screens: {}, told: Object.fromEntries(names.map(one => [one, {}])) },
+      { ...ALIKE, differences: alike.map((why, n) => ({ name: `0${n}`, why })) }
+    ).length;
+  assert.deepEqual([[], alike.slice(0, 1), alike].map(read), [1, 1, 2]);
+});
+
+test('what held no longer once is told again as soon as there is something to show for it', () => {
+  const [seen, unseen, code] = ['The title is larger.', 'The fee is lower.', 'One timer counts for all.'],
+    told = (status, entry) =>
+      gather(
+        {
+          ...{ decisions: [], told: Object.fromEntries([seen, unseen, code].map(one => [one, { gone: true }])) },
+          screens: { '01: home': { way: '01', status } }
+        },
+        {
+          ledger: { reasons: [{ unit: 'src/T.ts', status: entry, note: code }] },
+          differences: [
+            { name: 'home', why: seen },
+            { name: 'fee', why: unseen }
+          ]
+        }
+      ).map(one => one.text);
+  assert.deepEqual(told('same', 'done'), []);
+  // Break caught: the owner heard nothing of what a picture shows, or of what the ledger says anew.
+  assert.deepEqual(told('explained', 'done'), [seen]);
+  assert.deepEqual(told('same', 'changed'), [code]);
+});
+
+test('what was left out is told apart from what is written and never came up', t => {
+  const project = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'egret5-account-'))),
+    at = 'src/pay.ts',
+    done = { at, status: 'done' };
+  t.after(() => rm(project));
+  fs.mkdirSync(path.join(project, 'src'));
+  fs.mkdirSync(path.join(project, 'design'));
+  fs.writeFileSync(path.join(project, at), 'export {};\n');
+  fs.writeFileSync(
+    path.join(project, 'design/ledger.json'),
+    JSON.stringify({
+      differences: {},
+      units: {
+        'src/Pay.ts': {
+          ...done,
+          does: { '1 buy': done, '2 open': done, '3 ad': { status: 'dropped', note: 'It shows no advertisements.' } }
+        }
+      }
+    })
+  );
+  const does = Object.entries({ '1 buy': false, '2 open': true, '3 ad': false }).map(([id, ran]) => ({ id, ran })),
+    account = accountOf(
+      { run: { jobs: [], screens: {} } },
+      { project, blank: { units: [{ id: 'src/Pay.ts', file: 'src/Pay.ts', does }] } }
+    );
+  assert.deepEqual([account.seen, account.unseen.map(one => one.id), account.absent], [1, ['1 buy'], 1]);
 });
 
 /**
@@ -388,7 +451,12 @@ test('what is left to do or was never seen is counted thing by thing, and the te
       .map(({ id: at }) => [at, { at, status: 'done', does: { '1 rule': { at, status: 'done' } } }]),
     of100 = make => Array.from({ length: 100 }, (_, n) => make(n)),
     known = {
-      ...{ things: 10, seen: 4, unseen: of100(n => ({ file: 'src/Pay.ts', id: `${n} pay`, what: 'sells' })) },
+      ...{
+        things: 111,
+        seen: 4,
+        unseen: of100(n => ({ file: 'src/Pay.ts', id: `${n} pay`, what: 'sells' })),
+        absent: 7
+      },
       ledger: {
         ...checkLedger(units, { units: Object.fromEntries(written) }, () => ''),
         reasons: of100(n => ({ unit: `src/T${n}.ts`, status: 'changed', note: 'One timer counts for all.' }))
@@ -398,7 +466,19 @@ test('what is left to do or was never seen is counted thing by thing, and the te
     { page, text } = ended({ decisions: [] }, known),
     words = plain(page(true)),
     count = (all, pattern) => all.match(pattern).length;
-  assert.match(words, /一共会做 10 件事，还有 7 件没有着落。试玩时见到了其中 4 件，另外 6 件没碰到，/);
+  // Break caught: what was left out was told as something that its reader could still try.
+  assert.match(
+    words,
+    /一共会做 111 件事，还有 7 件没有着落。试玩时见到了其中 4 件，有 7 件没有搬过来，另外 100 件没碰到，上线前/
+  );
+  assert.match(
+    plain(page(false)),
+    /4 were seen at work\. 7 more were not brought over\. 100 more never came up: try them/
+  );
+  assert.match(
+    plain(ended({}, { things: 5, seen: 4, unseen: [], absent: 1 }).page(true)),
+    /试玩时见到了其中 4 件，有 1 件没有搬过来。/
+  );
   assert.equal(count(words, /Pay\.ts:\d+ pay/g), 60);
   assert.match(words, /59 pay sells ……还有 40 条，在 report\.md 里/);
   const all = text(true);
@@ -428,11 +508,6 @@ test('why something was set aside is told in the language of its reader, whateve
   for (const [begin, end, ...words] of [
     ['the owner asks: ', '按钮改成红色', 'Not done as you asked yet: 按钮改成红色', '你要的还没有改成：按钮改成红色'],
     ['No turn changed anything.', '', 'The AI changed nothing', 'AI 试了几次，都没有动手改'],
-    [
-      ...['In this window the original itself does not get to the end of any way: ', '01: Error: No "Shop".'],
-      'The original itself cannot be played to its end in this window',
-      '在这个窗口里原作自己也走不完，没有东西可以对照'
-    ],
     [...[NO_WAY, ''], ...['No way agrees with the original yet', '还没有一条走法和原作一致，这一步没法开始']],
     [
       ...['Against the rules of the guide:', '\n- src/rank.ts:3 takes `any`'],
@@ -594,7 +669,7 @@ test('what never came up is told in the words of a player, and once for all that
     shake = '战斗：点一个还在冷却的技能，图标会左右晃几下',
     tries = { 'src/Skill.ts:77 motion': shake, 'src/Skill.ts:78 sound': shake, 'src/Bag.ts:3 rule': '' },
     told = plain(ended({ tries }, known).page(true));
-  assert.match(told, /另外 3 件没碰到，上线前最好自己试一试（列在下面「自己试一试」里）/);
+  assert.match(told, /另外 3 件没碰到，上线前最好自己试一试（玩家看得出来的列在下面「自己试一试」里）/);
   assert.match(told, /自己试一试 .*上线前照着点一遍： 战斗：点一个还在冷却的技能，图标会左右晃几下 .*放到网上/);
   assert.equal(told.match(/图标会左右晃几下/g).length, 1);
   assert.match(ended({ tries }, known).text(true), /`src\/Skill\.ts:78 sound` play\("no"\) — 战斗：点一个/);
@@ -605,6 +680,15 @@ test('what never came up is told in the words of a player, and once for all that
     assert.match(words, /列在最下面「给懂代码的人」里/);
     assert.doesNotMatch(words, /上线前照着点一遍/);
   }
+  // Break caught: of 150 things the first 60 were told, and the report said that all of them were.
+  const more = { unseen: [...unseen, { file: 'src/Mail.ts', id: '9 press', what: 'tap' }], seen: 1 },
+    [zh, en] = [true, false].map(chinese => plain(ended({ tries }, more).page(chinese)));
+  assert.match(zh, /列在下面「自己试一试」里，还有 1 件只写在 report\.md 里）/);
+  assert.match(zh, /这还不是全部：另外 1 件没来得及说明怎么试/);
+  assert.match(en, /is listed below, and 1 more stands in report\.md alone\)/);
+  assert.match(en, /That is not all: 1 more stands in report\.md/);
+  for (const words of [told, ...[true, false].map(chinese => plain(ended({ tries }, known).page(chinese)))])
+    assert.doesNotMatch(words, /不是全部|not all|只写在 report|report\.md alone/);
 });
 
 test('the report tells what came of a wish, that a window was turned, and when the game was changed last', () => {
@@ -625,8 +709,19 @@ test('the report tells what came of a wish, that a window was turned, and when t
   // Nobody says of what could not be done that it was.
   assert.doesNotMatch(told('720x1560'), /背景亮了/);
   assert.match(told('720x1560'), /12月27日[^。]* 开始，[^。]* 做完。 /);
+  const done = { firstDone: '2026-12-28T01:00:00.000Z' };
   assert.match(
-    told('720x1560', { firstDone: '2026-12-28T01:00:00.000Z' }),
-    /12月27日[^。]* 开始，12月2[78]日[^。]* 做完。后来又改过，最近一次是 [^。]*。/
+    told('720x1560', { ...done, changedAt: '2027-01-03T01:00:00.000Z' }),
+    /12月27日[^。]* 开始，12月2[78]日[^。]* 做完。后来又改过，最近一次是 1月[23]日[^。]*。/
   );
+  // Break caught: whoever ran the same command once more, and had nothing changed, read that the game had been changed.
+  assert.match(told('720x1560', done), /12月27日[^。]* 开始，12月2[78]日[^。]* 做完。 /);
+});
+
+// Break caught: Codex had written the game, and Claude Code did the last wish. The report knew Claude Code alone.
+test('everybody who worked on the game is told of, whoever goes on with it', () => {
+  const agents = [{ name: 'Claude Code', turns: 2 }],
+    words = more => plain(ended({ agents, ...more }).page(true));
+  assert.match(words({ earlier: [{ name: 'Codex', turns: 40 }] }), /Claude Code 干了 2 次活[^。]*Codex 干了 40 次活/);
+  assert.doesNotMatch(words({}), /Codex/);
 });

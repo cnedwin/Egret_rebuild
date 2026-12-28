@@ -266,22 +266,24 @@ export const toldText = ({
   code = 0,
   faults,
   unseen = [],
+  asked = [],
+  again = false,
   language
 }) => `You check what the owner of a game reads at the end of its move from Egret 5 to Egret 7. You change nothing.
 
-The new game is here, with its code in \`src\`, and the code of the old one is in \`design/original\`. The lines below tell the owner how the new one differs from the old one. They were written along the way, and the game was changed after most of them. Some may hold no longer, and several may tell of the same thing.
+The new game is here, with its code in \`src\`, and the code of the old one is in \`design/original\`. The lines below tell the owner how the new one differs from the old one. They were written along the way, and the game was changed after most of them. Some may hold no longer, and several may tell of the same thing.${code ? ` Lines 1 to ${code} are for programmers, and name the places in the old code that they are said of.` : ''}
 
 ${numbered(lines) || 'There are no such lines.'}
-${faults.length ? `\nThese are faults of the new code that somebody had found. Nobody has looked since whether they are mended:\n\n${numbered(faults, lines.length)}\n` : ''}${unseen.length ? `\nThese things of the old game are written anew as well, but none of them came up while the tool played both games. The owner tries them by hand before players get the game:\n\n${numbered(unseen, lines.length + faults.length)}\n` : ''}
+${faults.length ? `\nThese are faults of the new code that somebody had found. Nobody has looked since whether they are mended:\n\n${numbered(faults, lines.length)}\n` : ''}${asked.length ? `\nThe owner asked for this, so what the new game does because of it is right:\n\n${list(asked)}\n` : ''}${unseen.length ? `\nThese things of the old game are written anew as well, but none of them came up while the tool played both games. The owner tries them by hand before players get the game:\n\n${numbered(unseen, lines.length + faults.length)}\n` : ''}
 Look at the code of both games for each of them, and go by it, not by comments or documents. When you are not sure, leave a line as it is.
 
-Answer with JSON alone, with the numbers from above:
+Answer with JSON alone, with the numbers from above. Within a text, quote with ${/Chinese/.test(language) ? '“ ” or 「 」' : '“ ”'}: a plain quotation mark ends it.${again ? ' The last answer to this was no JSON that can be read.' : ''}
 
 {"gone":[2],"same":[[3,7]],"words":{"5":"the line said anew"}${unseen.length ? `,"tries":{"${lines.length + faults.length + 1}":"what to do, and what is to be seen or heard then"}` : ''}}
 
-- \`gone\`: lines that hold no longer, because the new game does by now what the old one did, lines that only tell what is as it was in the old game, and faults that are mended.
+- \`gone\`: lines that hold no longer, because the new game does by now what the old one did, lines that only tell what is as it was in the old game, and faults that are mended or only tell of what the owner asked for. A line that names several places is one only when it holds in none of them.
 - \`same\`: lines that tell of one and the same thing, first the one that says it best.
-- \`words\`: a line said anew, when it is not in ${language} or only a programmer understands it.${code ? ` Lines 1 to ${code} are for programmers: leave their words as they are.` : ''} ${ownerReads(language)}${
+- \`words\`: a line said anew, when it is not in ${language} or only a programmer understands it.${code ? ' Leave those for programmers as they are.' : ''} ${ownerReads(language)}${
   unseen.length
     ? `
 - \`tries\`: for each thing that never came up, how a player gets there and what is to be seen or heard then, as one short line in ${language} that begins with the screen, such as “${/Chinese/.test(language) ? '战斗：点一个还在冷却的技能，它的图标会左右晃几下' : 'Battle: tap a skill that is still charging, and its icon shakes'}”. Things that come up together get the same line, word for word. What no player can bring about gets an empty one.`

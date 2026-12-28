@@ -16,6 +16,13 @@ function mayPass(error: any): boolean {
   if (error instanceof TypeError || mayCome(Number(/^(\d{3}) /.exec(error?.message)?.[1]))) return true;
   return [error?.cause, ...(error?.errors ?? [])].some(one => one !== undefined && mayPass(one));
 }
+/**
+ * Whether what does not come at once never will. An installed game has its files with it, and reaches the servers that its
+ * package lists: `onLine` says there for good whether it lists any.
+ */
+const isSettled = (url = ''): boolean =>
+  (globalThis as { readonly __WING_NATIVE__?: boolean }).__WING_NATIVE__ === true &&
+  !(globalThis.navigator?.onLine && /^https?:/i.test(url));
 const wait = (milliseconds: number): Promise<void> => new Promise(next => setTimeout(next, milliseconds));
 
 /** Asks until it comes, a little later each time, as long as what went wrong `isWorth` that. */
@@ -28,7 +35,7 @@ async function patiently<Value>(ask: () => Promise<Value>, isWorth: (error: unkn
     }
     await wait(pause);
     // As long as the phone itself knows of no network, there is nobody to ask.
-    while (globalThis.navigator?.onLine === false) await wait(500);
+    while (globalThis.navigator?.onLine === false && !isSettled()) await wait(500);
   }
   return ask();
 }
@@ -49,11 +56,11 @@ export function readFile<As extends keyof Kinds>(url: string, as: As): Promise<K
       if (!reply.ok) throw new Error(`${url} answers ${status}`);
       return (await reply[as]()) as Kinds[As];
     },
-    error => status === undefined || mayCome(status) || mayPass(error)
+    error => !isSettled(url) && (status === undefined || mayCome(status) || mayPass(error))
   );
 }
 /** A picture that belongs to a file of the game: the page of a skeleton or of a font. */
-export const readPicture = (game: PlayGame, url: string): Promise<AssetLease<Texture>> => patiently(() => game.browser.loadTexture(url));
+export const readPicture = (game: PlayGame, url: string): Promise<AssetLease<Texture>> => patiently(() => game.browser.loadTexture(url), error => !isSettled(url) && mayPass(error));
 
 /**
  * Has `ui.load`, and the pictures that an interface loads by itself, wait as well. The engine asks for each three times

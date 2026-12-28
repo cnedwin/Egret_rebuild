@@ -12,6 +12,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { PNG } from 'pngjs';
+import { createFileNames } from '../../tools/egret-migrate/compare.mjs';
 import { awaitDevice, hearRefusals } from '../../tools/egret-migrate/rewrite/game-page.mjs';
 import {
   compareScreens,
@@ -38,6 +39,7 @@ import {
   explain,
   judgeScreen,
   keepCourses,
+  playSides,
   reviewChange,
   reviewRewrite,
   soundRecords,
@@ -1685,6 +1687,33 @@ test('a window that lies on its side is turned once the first screen is there, a
     ['+7', 'until Boats', 'turn', '+4', '+7', 'until Play', '+13', 'shot title', 'shot again']
   );
   assert.deepEqual(await play(player => player.part('a', () => player.tapOn('Play'))), ['turn', '+24', 'tap Play']);
+  // Nor does anybody ask a page before it has seen to its new window.
+  assert.deepEqual(
+    await play(async player => {
+      await player.until('Boats');
+      await player.evaluate();
+      await player.evaluate();
+    }),
+    ['+7', 'until Boats', 'turn', '+24', 'evaluate', 'evaluate']
+  );
+  // A game may show nothing but a request to turn the phone, until somebody does.
+  const asks = [],
+    late = turnedOnce(
+      {
+        async until(what) {
+          asks.push(`until ${what}`);
+          if (!asks.includes('turn')) throw Error(`Nothing on the stage shows "${what}".`);
+        },
+        shot: async name => void asks.push(`shot ${name}`)
+      },
+      {
+        turn: async () => void asks.push('turn'),
+        ...{ step: async count => void asks.push(`+${count}`), frames: () => 0 }
+      }
+    );
+  await late.until('Start');
+  await late.shot('home');
+  assert.deepEqual(asks, ['until Start', 'turn', 'until Start', '+24', 'shot home']);
   // A call that fails tells so, and one that nobody waits for does not end the command.
   const broken = turnedOnce(
     {
@@ -1734,6 +1763,200 @@ test('a window lies on its side in the size that lets a game draw as finely as i
   assert.ok(lying.width > lying.height);
   // As Egret 5 takes it where a page says nothing.
   assert.deepEqual(onItsSide(tall), onItsSide(tall, page('showAll', 640, 1136)));
+});
+
+/** Where the button is, as steps ask the page for it. The stand-in below knows the function by its name. */
+function whereIsBag() {}
+
+/**
+ * Two games of 640 by 1136 whose stage follows the width of the window, as `fixedWidth` of Egret 5 has it: laid out anew
+ * 18 frames after the window changed. `top` gives the place of their only button on a stage of some height, so many
+ * frames after it came, which in the new game is `late` frames later. `shrinks` is the frame from which on the game itself
+ * draws in the left half of its window. Tells for each game whether every press hit the button, how many frames after it
+ * came, after how many frames its window took another size, and what ended the steps.
+ */
+async function pressed(t, run, { view, turned, top, late = 0, shrinks = Infinity }) {
+  const names = ['old', 'new', 'again'],
+    [hits, resized, ages] = [0, 1, 2].map(() => names.map(() => [])),
+    servers = [],
+    pages = names.map((_, nth) => {
+      let [size, laid, due, frames] = [turned ?? view, turned ?? view, Infinity, 0],
+        at;
+      const stage = () => [640, Math.round((laid.height * 640) / laid.width)],
+        age = () => frames - (names[nth] === 'new' ? late : 0),
+        button = () => [500, top(stage()[1], age()), 80, 40],
+        frame = () => ({ stage: stage(), view: [0, 0, laid.width, laid.height] }),
+        tree = () => ({
+          ...{ n: 0, class: 'Stage', at: [0, 0, ...stage()] },
+          children: age() < 0 ? [] : [{ class: 'Label', n: 1, text: 'Bag', at: button() }]
+        }),
+        answers = {
+          describeStage: () => ({ ...frame(), tree: tree() }),
+          momentOf: () => ({
+            // What came to the stage together tells how far the scene is.
+            ages: age() < 0 ? [] : ['Bag', 'Map', 'Gold', 'Mail'].map(one => [one, age()]),
+            ...{ now: (frames * 1000) / 60, rest: 0 },
+            ...{ random: 1, day: 5, pictures: 1 },
+            frame: frame()
+          }),
+          whereIsBag: () =>
+            [button()[0] + 40, button()[1] + 20].map((one, n) => (one * [laid.width, laid.height][n]) / stage()[n]),
+          gameState: () => ({ ready: true }),
+          stageState: () => 'draws',
+          wholeUnits: given => given.place
+        };
+      answers.describeGame = answers.describeStage;
+      return {
+        ...{ on() {}, addInitScript() {}, goto() {}, url: () => 'http://127.0.0.1:1/' },
+        async setViewportSize(next) {
+          resized[nth].push(frames);
+          [size, due] = [next, frames + 18];
+        },
+        mouse: {
+          move: (...place) => void (at = place),
+          up() {},
+          down() {
+            const [x, y] = at.map((one, n) => (one * stage()[n]) / [laid.width, laid.height][n]),
+              [left, up, width, height] = button();
+            hits[nth].push(x >= left && x <= left + width && y >= up && y <= up + height);
+            ages[nth].push(age());
+          }
+        },
+        picture: () => {
+          const png = new PNG(size);
+          png.data.fill(200);
+          return PNG.sync.write(png).toString('base64');
+        },
+        async evaluate(what, given) {
+          if (!/compare\.step/.test(String(what))) return answers[what.name]?.(given) ?? null;
+          frames += given;
+          if (frames >= due) [laid, due] = [size, Infinity];
+          if (frames >= shrinks) laid = { ...size, width: size.width / 2 };
+          return null;
+        }
+      };
+    }),
+    left = [...pages],
+    newContext = async () => {
+      const page = left.shift();
+      return {
+        ...{ newPage: async () => page, close: async () => {} },
+        newCDPSession: async () => ({ send: async () => ({ data: page.picture() }) })
+      };
+    };
+  t.after(async () => (await Promise.all(servers)).forEach(server => server.close()));
+  const sides = await playSides(
+    { newContext },
+    names.map(name => ({ name, classic: name !== 'new' })),
+    { run: async player => (await run(player), player.shot('end')) },
+    {
+      ...{ root: folder(t), servers, view, density: 1, query: '', out: folder(t), fileOf: createFileNames() },
+      ...{ control: () => ({}), turned }
+    },
+    20000
+  );
+  return { hits, ages, resized, failures: sides.flatMap(one => one.failures.map(text => text.split(' | ')[0])) };
+}
+
+// Break caught: the button of a tall game stood below the edge of the window that lay on its side. Not even the original
+// got past its first screen, and nothing was compared in that window.
+test('the first screen is there although its button stands below the edge of a window that lies', async t => {
+  const steps = async player => {
+      await player.until('Bag', { within: 60 });
+      await player.step(4);
+      await player.tapOn('Bag');
+    },
+    given = { view: { width: 720, height: 1560 }, turned: { width: 720, height: 332 } };
+  const there = await pressed(t, steps, { ...given, top: () => 900 });
+  assert.deepEqual([there.hits, there.failures], [[[true], [true], [true]], []]);
+  // It was seen while the window lay. Nobody waited until all patience was gone and had the window turned for that.
+  assert.ok(
+    there.resized.every(([at]) => at < 30),
+    JSON.stringify(there.resized)
+  );
+  // What stands below the edge of the upright window as well is not there for anybody.
+  const { hits, failures, resized } = await pressed(t, steps, { ...given, top: () => 1500 });
+  assert.deepEqual([hits, new Set(failures)], [[[], [], []], new Set(['Error: Nothing on the stage shows "Bag".'])]);
+  assert.ok(
+    resized.every(([at]) => at >= 60),
+    JSON.stringify(resized)
+  );
+});
+
+// Break caught: right after a window had another size, the finger went where the button had been before. It hit nothing in
+// either game, and two bags that nobody had opened looked alike.
+test('a press goes by the window that is there now', async t => {
+  const top = height => height - 200,
+    press = async (...given) => {
+      const { hits, failures } = await pressed(...given);
+      return { hits, failures };
+    };
+  assert.deepEqual(
+    await press(
+      t,
+      async player => {
+        await player.shot('home');
+        await player.resize(1136, 640);
+        await player.step(60);
+        await player.tapOn('Bag');
+      },
+      { view: { width: 640, height: 1136 }, top }
+    ),
+    { hits: [[true], [true], [true]], failures: [] }
+  );
+  // Break caught: while the original had yet to lay out its stage anew, the new game had done so. Each of them pressed
+  // where the other one would have had to.
+  for (const [more, steps] of [
+    [
+      {},
+      async player => {
+        await player.shot('home');
+        await player.resize(1136, 640);
+        await player.until('Bag');
+        await player.dragOn('Bag', [40, 0]);
+      }
+    ],
+    // The game itself may change how its stage fits the window, and nobody tells the steps.
+    [
+      { shrinks: 50 },
+      async player => {
+        await player.shot('loading');
+        await player.step(80);
+        await player.tapOn('Bag');
+      }
+    ]
+  ])
+    assert.deepEqual(await press(t, steps, { view: { width: 640, height: 1136 }, top, ...more }), {
+      ...{ hits: [[true], [true], [true]], failures: [] }
+    });
+  // Whoever asks the page where something is, right after the turn, hears where it is by then.
+  for (const turned of [undefined, { width: 720, height: 332 }])
+    assert.deepEqual(
+      await press(
+        t,
+        async player => {
+          await player.until('Bag');
+          await player.tap(...(await player.evaluate(whereIsBag)));
+        },
+        { view: { width: 720, height: 1560 }, turned, top }
+      ),
+      { hits: [[true], [true], [true]], failures: [] }
+    );
+});
+
+test('a press reaches what moved on while one game waited for the other', async t => {
+  const steps = async player => {
+    await player.step(60);
+    await player.tapOn('Bag');
+  };
+  // The new game loads longer, so the button has not come as far there. Both press it at the same place of its way.
+  for (const late of [0, 40]) {
+    const { hits, ages, failures } = await pressed(t, steps, {
+      ...{ view: { width: 640, height: 1136 }, late, top: (_, age) => 200 + 4 * age }
+    });
+    assert.deepEqual([hits, failures], [[[true], [true], [true]], []], `${late}`);
+    assert.equal(new Set(ages.flat()).size, 1, JSON.stringify(ages));
+  }
 });
 
 test('a review opens the window of each game on its side, turns it, and tells so', async t => {

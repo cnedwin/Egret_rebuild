@@ -466,7 +466,7 @@ void Promise.all([loadGroup('first', share => (part = share * 0.9)), prepareEffe
 | `SpriteSheet`、`getTexture('coin')` | 图集里的每张小图都有自己的名字：`ui.pictures.art('coin')`。超过 1000 张小图的图集保留整张，`design.md` 里点了名。要从一张图里切一块：`const { x, y } = art.value.sourceRect; node.sourceRect = { x: x + 16, y, width: 16, height: 16 }` |
 | `RES.getRes('quests_json')` | `readConfig(wing).quests_json` |
 | `RES.getResByUrl(url)`、`egret.ImageLoader`、别处的图片 | `await game.browser.loadTexture(url)` |
-| 游戏运行时才读的文件 | `await readFile(wing.asset('notice_json')!, 'json')`，在 `src/kit/files.ts` 里。手机断网时它隔一会儿再要，一共等十五秒；手机自己知道没有网的时候，就一直等到有网。`ui.load`、`loadSounds`、`loadRig`、`loadTiles` 也都这样，不用自己再写重试 |
+| 游戏运行时才读的文件 | `await readFile(wing.asset('notice_json')!, 'json')`，在 `src/kit/files.ts` 里。手机断网时它隔一会儿再要，一共等十五秒；手机自己知道没有网的时候，就一直等到有网。装到手机上的安装包里，缺的文件马上报错。`ui.load`、`loadSounds`、`loadRig`、`loadTiles` 也都这样，不用自己再写重试 |
 | `egret.localStorage` | 第 3 节的 `SaveData`；单个的值用 `wing.save.set('best', 12)` |
 | `HttpRequest`、`URLLoader`、`URLRequest`、`URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`，再 `await reply.json()`。发送 JSON 要加 `headers: { 'Content-Type': 'application/json' }`。遇到 404 不会抛错，要看 `reply.ok`。Wing 1.8.0 起，小游戏和安装包里也这样用：小游戏要在平台后台登记域名，安装包要在 `release.json` 里写 `"servers": ["https://…", "wss://…"]` |
 | `egret.WebSocket`、`TYPE_BINARY` | `const socket = new WebSocket(url)`、`socket.binaryType = 'arraybuffer'`、`socket.onmessage = ({ data }) => {}`、`socket.send(bytes)`。小游戏和安装包里也这样用，规则和 `fetch` 一样 |
