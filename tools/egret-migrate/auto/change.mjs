@@ -10,7 +10,7 @@ import { asChange, plainFindings, sizeOf, soundNote, whereOf } from '../rewrite/
 import { addressOf, html, listOf, pageWith, pairOf, sectionOf } from './report.mjs';
 import { calledAs, quoted, quotedPlace, startsWing } from './say.mjs';
 import { plainName, pressedIn, waysBy } from './ways.mjs';
-import { nameOfScreen, nameOfWay, whyStopped } from './words.mjs';
+import { nameOfScreen, nameOfWay, namesOf, notShown, whyStopped } from './words.mjs';
 
 /** So many changes have pictures. The others are named. */
 const MOST = 12,
@@ -316,7 +316,7 @@ const calledOf = what => (typeof what === 'string' ? what : String(Object.values
 
 /** The changes in a form that a program reads, too: each as a sentence, with the names of its screens. */
 export function toldOf(
-  { ways, screens, things, small = [], beside = [], inner = [], after, stopped, unseen, errors },
+  { ways, screens, things, small = [], beside = [], inner = [], after, stopped, unseen, errors, files = [] },
   chinese
 ) {
   const n = chinese ? 1 : 0,
@@ -336,7 +336,8 @@ export function toldOf(
     ...(beside.length && { beside: listed(beside) }),
     ...(inner.length && { inner }),
     ...(after.length && { after: listed(after) }),
-    ...{ stopped: ended(stopped), unseen: ended(unseen), errors }
+    ...{ stopped: ended(stopped), unseen: ended(unseen), errors },
+    ...(files.length && { files })
   };
 }
 
@@ -344,7 +345,11 @@ export function toldOf(
 const endedBy = list => list.reduce((sum, one) => sum + one.ways.length, 0);
 
 /** In a few words how the game stands after the change. */
-export function headOf({ status, screens, steps }, { things, small = [], stopped, unseen, errors }, chinese) {
+export function headOf(
+  { status, screens, steps },
+  { things, small = [], stopped, unseen, errors, files = [] },
+  chinese
+) {
   const say = (en, zh) => (chinese ? zh : en),
     all = steps.length,
     halted = endedBy(stopped);
@@ -370,10 +375,15 @@ export function headOf({ status, screens, steps }, { things, small = [], stopped
         `${small.length ? 'No large change' : 'What was seen is as before'}. Not all of it was seen: ${endedBy(unseen)} of ${all} ways end early, before the change and after it.`,
         `${small.length ? `没有大的变化，有 ${small.length} 处小的不同` : '看到的地方都和改动前一样'}，不过没有全部查完：${all} 条走法里有 ${endedBy(unseen)} 条，改动前后都走不到底。`
       )
-    : say(
-        `A player would notice no change. ${screens.list.length} screens were compared.`,
-        `玩家不会注意到任何变化。一共比了 ${screens.list.length} 幅画面。`
-      );
+    : files.length
+      ? say(
+          `All that was seen is as before: ${screens.list.length} screens. What has changed did not show.`,
+          `走到的地方都和改动前一样，一共 ${screens.list.length} 幅画面。改过的东西没有看到。`
+        )
+      : say(
+          `A player would notice no change. ${screens.list.length} screens were compared.`,
+          `玩家不会注意到任何变化。一共比了 ${screens.list.length} 幅画面。`
+        );
 }
 
 const within = (value, least, most) => Math.max(least, Math.min(most, value));
@@ -401,7 +411,7 @@ function closeUp(places, [x, y, width = 0, height = 0], [wide, high], titles, na
 export function changePage(review, changes, { title, project, migration, canAsk, isKept, chinese }) {
   const say = (en, zh) => (chinese ? zh : en),
     of = pair => pair[chinese ? 1 : 0],
-    { ways, screens, things, small, beside, inner, after, stopped, unseen, errors } = changes,
+    { ways, screens, things, small, beside, inner, after, stopped, unseen, errors, files = [] } = changes,
     size = sizeOf(review.view),
     titles = [say('Before', '改动前'), say('Now', '现在')],
     wayName = way => nameOfWay(ways[way] ?? { name: way }, chinese),
@@ -420,7 +430,13 @@ export function changePage(review, changes, { title, project, migration, canAsk,
     halted = endedBy(stopped) + endedBy(unseen),
     shown = Object.values(screens),
     count = test => shown.filter(test).length,
-    [changed, gone, fresh] = [count(one => one.status === 'different'), count(one => !one.new), count(one => !one.old)];
+    [changed, gone, fresh] = [count(one => one.status === 'different'), count(one => !one.new), count(one => !one.old)],
+    // Where too much moves by itself, nobody finds anything, and nobody can say that the two are the same.
+    told = new Set(small.flatMap(one => one.keys)),
+    [little, moving] = [true, false].map(
+      isTold =>
+        Object.entries(screens).filter(([key, one]) => one.status === 'close' && told.has(key) === isTold).length
+    );
 
   const calls =
     stopped.length || errors.length
@@ -496,7 +512,14 @@ export function changePage(review, changes, { title, project, migration, canAsk,
                 '还走得完的那些走法上，没有玩家会注意到的变化。'
               )
             : say('Nothing that a player would notice.', '没有玩家会注意到的变化。')
-        }</p>`
+        }</p>${
+          files.length && !unseen.length && !stopped.length
+            ? html`<p>${notShown(files, chinese, 8)}</p><p>${say(
+                'To have it seen every time from now on, let your AI write steps into design/steps that lead there.',
+                '想让以后每次都查到那里，就让你的 AI 在 design/steps 里加一条走到那里的步骤。'
+              )}</p>`
+            : ''
+        }`
   );
   const lesser = [
     small.length
@@ -549,13 +572,17 @@ export function changePage(review, changes, { title, project, migration, canAsk,
       say('Screens', '画面'),
       say(
         `Both versions played the same steps, with ${shown.length} screens on the way: ${[
-          `${shown.length - changed - gone - fresh} look the same`,
+          `${shown.length - changed - gone - fresh - little - moving} look the same`,
+          ...(little ? [`${little} have small differences`] : []),
+          ...(moving ? [`${moving} are never still, and look the same as far as anybody can tell`] : []),
           ...(changed ? [`${changed} have changed`] : []),
           ...(gone ? [`${gone} are no longer reached`] : []),
           ...(fresh ? [`${fresh} were not there before`] : [])
         ].join(', ')}.`,
         `两个版本照同样的步骤各玩一遍，一共 ${shown.length} 幅画面：${[
-          `${shown.length - changed - gone - fresh} 幅一样`,
+          `${shown.length - changed - gone - fresh - little - moving} 幅一样`,
+          ...(little ? [`${little} 幅有小的不同`] : []),
+          ...(moving ? [`${moving} 幅里一直有东西在动，只能比个大概，没有发现不同`] : []),
           ...(changed ? [`${changed} 幅有变化`] : []),
           ...(gone ? [`${gone} 幅现在走不到`] : []),
           ...(fresh ? [`${fresh} 幅是改动前没有的`] : [])
@@ -569,6 +596,17 @@ export function changePage(review, changes, { title, project, migration, canAsk,
         `走了 ${review.steps.length} 条走法，${halted ? `其中 ${halted} 条没有走到底` : '都走到了底'}。`
       )
     ),
+    ...(files.length && things.length
+      ? [
+          row(
+            say('Changed files', '改过的文件'),
+            say(
+              `${namesOf(files, 8, false)}. A change that is not told below cannot be seen by a player, or none of the ways leads there.`,
+              `${namesOf(files, 8, true)}。下面没有提到的改动，要么玩家看不出来，要么没有一条走法走到那里。`
+            )
+          )
+        ]
+      : []),
     ...(review.sounds.old.length
       ? [
           row(
@@ -654,8 +692,8 @@ export function changePage(review, changes, { title, project, migration, canAsk,
     ],
     names = new Map((review.renamed ?? []).flatMap(one => one.names).map(one => [JSON.stringify(one), one])),
     programmers = html`<section class="code"><details><summary>${say('For programmers', '给懂代码的人')}</summary><p>${say(
-      html`Screen by screen, with the places marked: <a href="index.html">index.html</a>. As text: <a href="review.txt">review.txt</a>. For programs: review.json.`,
-      html`逐幅对照，标出了不同的位置：<a href="index.html">index.html</a>。文字版：<a href="review.txt">review.txt</a>。给程序读的：review.json。`
+      html`Screen by screen, with the places marked: <a href="index.html">index.html</a>. For an AI: <a href="review.txt">review.txt</a>. For programs: review.json.`,
+      html`逐幅对照，标出了不同的位置：<a href="index.html">index.html</a>。给 AI 读的文字版，是英文的：<a href="review.txt">review.txt</a>。给程序读的：review.json。`
     )}</p>${listOf(
       say('The steps went on under other names', '步骤里换了名字接着走的'),
       [...names.values()].map(one => one.join(' → '))

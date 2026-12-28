@@ -23,18 +23,46 @@ const OF_PROJECT = [
   LINK = /(["'`])((?:\.{1,2})?\/[^"'`\s]*?\.mjs)\1/g;
 
 /**
- * Whoever opens the page from the folder sees nothing else: a browser runs no modules there. The words stand in the page
- * only then, and a player on a web site never meets them.
+ * What stands on the page instead of nothing. A browser runs no modules from a folder. One that is too old does not
+ * understand the code of the engine, stops before any of it runs, and draws nothing. Without WebGL 2 the game begins and
+ * ends at once. So this is written as old browsers read it, and whoever can play never meets it.
  */
-const FROM_FOLDER = `<script>
-  if (location.protocol === 'file:') {
-    const words = document.createElement('p');
-    words.style.cssText = 'color:#cfe0de;font-size:18px;line-height:1.8;max-width:34em;margin:18vh auto;padding:0 24px';
-    words.textContent = /^zh/i.test(navigator.language)
-      ? '直接双击打不开这个游戏，浏览器不允许。把这个文件夹里的全部文件传到你的网站，再从网址打开就能玩。只想自己试玩，请用 Egret Wing 打开新工程。'
-      : 'A browser does not run this game from a folder. Put all files of this folder on your web site and open it from there. To play it only for yourself, open the new project in Egret Wing.';
-    document.body.append(words);
-  }
+const INSTEAD = `<script>
+  (function () {
+    function tell(chinese, english, language) {
+      var words = document.createElement('p');
+      words.style.cssText = 'position:fixed;z-index:99;left:24px;right:24px;top:18%;max-width:34em;margin:0 auto;padding:20px 24px;border-radius:12px;background:#0b141b;color:#cfe0de;font-size:18px;line-height:1.8';
+      words.textContent = /^zh/i.test(language) ? chinese : english;
+      document.body.appendChild(words);
+    }
+    if (location.protocol === 'file:') {
+      tell(
+        '直接双击打不开这个游戏，浏览器不允许。把这个文件夹里的全部文件传到你的网站，再从网址打开就能玩。只想自己试玩，请用 Egret Wing 打开新工程。',
+        'A browser does not run this game from a folder. Put all files of this folder on your web site and open it from there. To play it only for yourself, open the new project in Egret Wing.',
+        navigator.language
+      );
+      return;
+    }
+    var isTold = false;
+    function tellPlayer() {
+      if (isTold) return;
+      isTold = true;
+      tell(
+        '这台设备打不开这个游戏：系统或浏览器太旧，或者关掉了图形加速。请更新以后再试，或者换一个浏览器。',
+        'This game cannot run here. The system or the browser is too old, or its graphics acceleration is off. Update it, or try another browser.',
+        document.documentElement.lang
+      );
+    }
+    function hear(event) {
+      var why = event.reason || event.error;
+      // Data that cannot be read is an error of the same kind. It comes after the game has made its canvas.
+      if (why instanceof SyntaxError && !document.querySelector('canvas')) tellPlayer();
+      for (; why; why = why.cause) if (why.code === 'WEBGL2_CONTEXT_UNAVAILABLE') tellPlayer();
+    }
+    if (!('noModule' in HTMLScriptElement.prototype)) tellPlayer();
+    window.addEventListener('error', hear);
+    window.addEventListener('unhandledrejection', hear);
+  })();
 </script>
 `;
 
@@ -70,7 +98,7 @@ export function siteOf(files) {
         site
           .get('index.html')
           .toString('utf8')
-          .replace('</body>', () => `${FROM_FOLDER}</body>`)
+          .replace('</body>', () => `${INSTEAD}</body>`)
       )
     );
   return site;

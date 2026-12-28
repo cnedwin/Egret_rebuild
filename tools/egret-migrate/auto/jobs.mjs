@@ -659,7 +659,8 @@ export async function workThrough(state, kit) {
       set(job, {
         found: { same, close, different, missing, explained },
         report: path.relative(state.folder, report.out).split(path.sep).join('/'),
-        plays: (job.plays ?? 0) + 1
+        plays: (job.plays ?? 0) + 1,
+        drew: report.backend
       });
       const bad = new Set(list.filter(one => /different|missing/.test(one.status)).map(one => one.steps)),
         // Steps may press a place in the page, and in another window something else lies there.
@@ -777,7 +778,7 @@ export async function workThrough(state, kit) {
           },
       whole = walkText(
         {
-          ...{ pieces: taking, lines: text, pictures, view: job.view },
+          ...{ pieces: taking, lines: text, pictures, view: job.view, drew: report?.backend },
           ...{ asked: job.asked, question: job.question, maybe: job.maybe },
           // What the owner says of their own accord may answer what somebody asked before.
           ...(job.maybe &&

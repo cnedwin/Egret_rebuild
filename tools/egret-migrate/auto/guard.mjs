@@ -20,13 +20,13 @@ import { queryOf } from '../rewrite/study.mjs';
 import { changePage, changesIn, toldOf } from './change.mjs';
 import { readJson } from './gates.mjs';
 import { git, keepOwn, ownEnvironment, treeOf } from './git.mjs';
-import { gatherTools } from './tools.mjs';
+import { gatherTools, weightOf } from './tools.mjs';
 import { waysBy, waysIn } from './ways.mjs';
 import { placeOfWeb } from './web.mjs';
 import { lend, projectAt, startWing } from './wing.mjs';
 import { refuseIn, speaksChinese } from './say.mjs';
 import { writeSite } from './site.mjs';
-import { nameOfWay, withoutStop, wordsOf } from './words.mjs';
+import { nameOfWay, toGo, withoutStop, wordsOf } from './words.mjs';
 
 /** How a game may be played: what stands in its address, the save that it begins with, its chance, and its window. */
 const CONDITIONS = ['query', 'storage', 'seed', 'language', 'view', 'density', 'backend', 'online'];
@@ -59,6 +59,14 @@ function sinceOf(project) {
   const file = path.join(migrationOf(project), 'run.json');
   return isFile(file) ? readJson(file).since?.slice(0, 7) : undefined;
 }
+
+/** What of a project the players get. The rest checks it, tells about it, or is for a new version. */
+const PLAYED = /^(?:(?:src|assets)\/|(?:tables|layout|tuning|slots|wing\.game)\.json$)/;
+/** The files of the game that are not what they were in a version of it. */
+const changedSince = async (project, commit, tree) =>
+  (await git(project, ['diff-tree', '-r', '--name-only', '--no-renames', '--relative', '-z', commit, tree, '--', '.']))
+    .split('\0')
+    .filter(name => PLAYED.test(name));
 
 /** The project that `options` name, with its file and the folder of its versions. */
 async function projectOf(options) {
@@ -255,7 +263,8 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
 
   // What is looked at is the game as it is at this moment, whatever happens to it in the meantime.
   const isWhole = !options.steps && from === 'HEAD',
-    tree = isWhole ? await treeOf(project) : undefined;
+    tree = await treeOf(project),
+    files = await changedSince(project, commit, tree);
   const tools = await gatherTools(
       { ...options, source: project },
       { signal, tell: (code, detail) => tell(...[false, true].map(chinese => wordsOf({ code, ...detail }, chinese))) }
@@ -312,12 +321,15 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
     const pages = await exportBoth();
     signal?.throwIfAborted();
     const report = await reviewChange({
-        ...{ ...pages, ...given, project, out, steps, called, tell, confined: true, change: { from: about } },
+        ...{ ...pages, ...given, project, out, steps, called, confined: true, change: { from: about } },
+        // What takes less than a minute is over before anybody asks.
+        tell: (en, zh, left) =>
+          left > 60 ? tell(`${en}, ${toGo(left, false)}`, `${zh}，${toGo(left, true)}`) : tell(en, zh),
         earlier: path.join(earlier, within),
         ...{ seconds: options.seconds ?? 900, executable: options.executable, playwright: tools.playwright },
         page: { 'content-width': String(width ?? 720), 'content-height': String(height ?? 1280) }
       }),
-      changes = changesIn(report, steps),
+      changes = { ...changesIn(report, steps), files },
       told = toldOf(changes, chinese),
       // Each thing once, however many ways look for it.
       renamed = [
@@ -338,7 +350,10 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
         looks = { ...looksAt(place, tree, commit), [howPlayed(options)]: { ...told, renamed } };
       fs.writeFileSync(place, json({ tree, head: commit, looks }));
     }
-    return { review: report, page, renamed, ...told, isKept: kept, ...(unchanged && { unchanged }) };
+    return {
+      ...{ review: report, page, renamed, ...told, isKept: kept, megabytes: Math.round(weightOf(out) ?? 0) },
+      ...(unchanged && { unchanged })
+    };
   } finally {
     tidy();
   }

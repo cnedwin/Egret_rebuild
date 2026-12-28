@@ -736,3 +736,14 @@ const EVENTS = {
 
 /** One event as a sentence. */
 export const wordsOf = (event, chinese) => (EVENTS[event.code]?.(event) ?? [event.code, event.code])[chinese ? 1 : 0];
+
+/** Some files by their names, and how many there are where that is too many of them. */
+export const namesOf = (files, most, chinese) =>
+  `${files.slice(0, most).join(chinese ? '、' : ', ')}${
+    files.length > most ? (chinese ? `等 ${files.length} 个文件` : ` and ${files.length - most} more`) : ''
+  }`;
+/** What somebody has to know whose change did not show: nobody can tell from outside whether any way led to it. */
+export const notShown = (files, chinese, most = 3) =>
+  chinese
+    ? `这次改过 ${namesOf(files, most, true)}。要么玩家看不出来，要么没有一条走法走到那里：请自己点到那里看一眼。`
+    : `This has changed: ${namesOf(files, most, false)}. Either a player cannot see it, or none of the ways leads there. Go there yourself and have a look.`;

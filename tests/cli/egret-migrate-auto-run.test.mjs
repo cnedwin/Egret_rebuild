@@ -59,8 +59,9 @@ async function begin(t) {
       fs.existsSync(at('calls.jsonl'))
         ? fs
             .readFileSync(at('calls.jsonl'), 'utf8')
-            .trim()
             .split('\n')
+            // The last line may be written at this very moment.
+            .slice(0, -1)
             .map(line => JSON.parse(line))
             .filter(one => one.name === name)
         : [];
@@ -326,6 +327,30 @@ test('a pause holds before the next step from the very beginning', async t => {
   assert.deepEqual(calls('study'), []);
   act('continue');
   assert.equal((await ended).status, 'planned');
+});
+
+// Break caught: a mini game and many phones draw with WebGL 2, and nothing had ever been compared with it.
+test('the screen of a phone is drawn with WebGL 2, unless somebody named one way to draw', async t => {
+  for (const [backend, others, phone] of [
+    [undefined, undefined, 'webgl2'],
+    ['webgpu', 'webgpu', 'webgpu']
+  ]) {
+    const { calls, run, held } = await begin(t);
+    assert.equal((await run({ ...(backend && { backend }), density: 2 })).status, 'finished');
+    const looks = new Map(calls('review').map(one => [one.out.replace(/-\d+$/, ''), one]));
+    assert.deepEqual(
+      ['window-long', 'window-phone', 'window-last'].map(id => [looks.get(id).backend, looks.get(id).density]),
+      [
+        [others, '2'],
+        [phone, '3'],
+        [others, '2']
+      ]
+    );
+    assert.equal(
+      held.state.run.jobs.find(one => one.id === 'window-phone').drew,
+      phone === 'webgl2' ? 'WebGL 2' : 'WebGPU'
+    );
+  }
 });
 
 test('steps that come before the last look are a part of it', async t => {

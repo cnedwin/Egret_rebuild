@@ -136,6 +136,7 @@ await wingPlay({
   ...STAGE,
   pixelRatio: engineIsReady ? sharpness() : 1,
   beforeRender: spareFrame,
+  onError: error => console.error(error),
   pauseButton: false,
   // A game with the ranking of friends of WeChat keeps this line of the template too: onFrameTiming: drawSharedCanvas,
   async setup(game, wing) {
@@ -573,14 +574,14 @@ part.on(pointer.events.move, ({ payload }) => {
 | 变灰，或别的颜色矩阵 | `setEffect(box, { matrix: GRAY })`，20 个数和以前一样。要多少个都行，几乎不花时间，不占效果的名额。不要用代码逐像素另做一张灰图，也不要多存一套灰色图片 |
 | 不动的图上的 `GlowFilter`、`DropShadowFilter` | `await haloed(game, art, { color: 0xff9a3c, blur: 18, strength: 2 })` |
 | 里面会动的，同样的滤镜 | `setEffect(box, { halo: { color: 0xff9a3c, blur: 18 } })` |
-| `BlurFilter(4, 4)`、`BlurFilter(16, 0)` | `setEffect(box, { blur: 4 })`、`setEffect(box, { blur: 16, blurY: 0 })` |
+| `BlurFilter(4, 4)`、`BlurFilter(16, 0)` | `setEffect(box, { blur: 4 })`、`setEffect(box, { blur: 16, blurY: 0 })`。窗口背后那张模糊的底图只拍一次，见下面 |
 | `filters = null` | `setEffect(box)` |
 | `matrix.append(…)`、`matrix.prepend(…)` | 两个方法对调了：旧的 `append` 改写成 `prepend`，旧的 `prepend` 改写成 `append` |
 | `scrollRect`、用矩形做 `mask` | `box.clipRect = { x: 0, y: 0, width: 300, height: 200 }` |
 | 用图形做一张图的 `mask` | `cutOut(game, { art, width: 90, height: 90, layer: box, draw: g => g.drawCircle(45, 45, 44) })`。剪出来的边是硬的，用一圈边框盖住 |
 | 用图形做一组东西的 `mask` | `box.mask = shape` |
 | `cacheAsBitmap` | 去掉。整组一起变淡的：`setEffect(box, { alpha: 0.5 })` |
-| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`，原生导出里可能要等一秒以上。只拍一次的用它；每隔一会儿重画的，用下一行的办法 |
+| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`，原生导出里可能要等一秒以上。加上 `blur: 8` 就在拍的时候模糊好，之后不再花力气，多大的窗口都放得下。只拍一次的用它；每隔一会儿重画的，用下一行的办法 |
 | 反复改的 `RenderTexture`、`BitmapData`：小地图、涂抹、刮开 | 只建一次 `const map = await game.browser.createWritableTexture(256, 256)`，当图用；之后只写改过的一块：`map.value.write({ x, y, width: 16, height: 16 }, pixels)`，像素是不预乘的 RGBA。不要每次新建一张 |
 | 一段闪白、流光、溶解、水波、描边，原作用序列帧、多份图或逐像素计算做的 | 着色器：材质 `createShaderMaterial2D` 随图一起画，滤镜 `createShaderFilter2D` 作用于一组。引擎说明卡 `custom-shaders` 里有十三个现成的，先挑最近的改。不要用序列帧顶替，也不要每帧用代码算像素 |
 | `CustomFilter` | `box.filters = [createSweepFilter()]`，来自 `src/shaders/`，源码原样保留；每帧调用 `advanceSweep(filter, seconds)`。不能拿静态图或序列帧顶替，画面不动的 `review` 不给通过。那里没有的，自己写 `box.filters = [new CustomFilter(vertex, fragment, { uTime: 0 })]`，来自 `@egret/2d`，两段源码照抄；每帧写 `filter.uniforms.uTime = seconds` |
@@ -730,7 +731,7 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 - 效果的大小按舞台算。节点缩放过，就把它的 `scale` 传进去。
 - `touchChildren = false` 要配 `hitArea`。`pointer.observe` 里抛的错会像没人接住的错误一样报在页面上，触摸照常。
 - 在 `update` 里改的文字晚一帧才画出来。滚动的数字用 `ui.digits`。
-- `main.ts` 里的 `pixelRatio: sharpness()` 和 `beforeRender: spareFrame` 要留着。没有前一行，一个单位最多画两个像素，窗口比设计稿大时，字和图都会发虚；写死成 `'screen'`，手机一转屏游戏就会停住，因为引擎只在开始时定一次画布，白鹭 5 每次窗口变化都重新定。有后一行，一帧放不下时游戏照常走，只少画最大的那层效果。
+- `main.ts` 里的 `pixelRatio: sharpness()`、`beforeRender: spareFrame` 和 `onError` 要留着。没有第一行，一个单位最多画两个像素，窗口比设计稿大时，字和图都会发虚；写死成 `'screen'`，手机一转屏游戏就会停住，因为引擎只在开始时定一次画布，白鹭 5 每次窗口变化都重新定。有第二行，一帧放不下时游戏照常走，只少画最大的那层效果。没有第三行，游戏出错停下时谁也不知道原因：玩家只看到“重新开始就能接着玩”。
 - 同样的 `y`，`game.text` 比旧文字低一些，`ui.label` 和旧的一样。
 - 旧的 (0, 0) 是窗口的角，新的是设计稿的角。`ui.screen()` 和窗口一样大。
 - `wing.slot2d` 会让静止的图轻轻起伏。用 `picture` 或 `ui.picture`。

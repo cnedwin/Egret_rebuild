@@ -250,6 +250,7 @@ export function reportPage({ run, folder }, account, things, { project, chinese 
     walked = ways.filter(wasPlayed),
     windows = account.walks.filter(one => one.view && one.steps?.length && wasPlayed(one)),
     sizeOf = one => one.view.replace('x', '×'),
+    drew = [...new Set(account.walks.flatMap(one => (wasPlayed(one) && one.drew?.split(', ')) || []))],
     comma = list => list.join(say(', ', '、')),
     number = new Intl.NumberFormat(say('en', 'zh-CN'), { notation: 'compact', maximumSignificantDigits: 3 }),
     time = new Intl.DateTimeFormat(say('en', 'zh-CN'), {
@@ -332,6 +333,20 @@ export function reportPage({ run, folder }, account, things, { project, chinese 
             `${walked.length === 1 ? 'One way through the game, a row of clicks from its start' : `${walked.length} ways through the game, each a row of clicks from its start`}${windows.map(one => `. In a window of ${sizeOf(one)}, ${one.steps.length} of them ${one.steps.length === 1 ? 'was' : 'were'} taken again`).join('')}.${ways.length > walked.length ? ` ${ways.length - walked.length} more could not be played yet.` : ''}`,
             `走了 ${walked.length} 条走法，每一条都是从打开游戏开始的一串点击${windows.map(one => `；换成 ${sizeOf(one)} 的屏幕，又走了其中 ${one.steps.length} 条`).join('')}。${ways.length > walked.length ? `还有 ${ways.length - walked.length} 条没能走。` : ''}`
           )
+        )
+      : '',
+    drew.length
+      ? row(
+          say('Drawing', '画法'),
+          drew.length > 1
+            ? say(
+                'New browsers draw with WebGPU, mini games and many phones with WebGL 2. Both were compared, WebGL 2 on the screen of the phone.',
+                '新的浏览器用 WebGPU 画，小游戏和不少手机用 WebGL 2 画。两种都比过，WebGL 2 是在手机屏幕上比的。'
+              )
+            : say(
+                `All of it was drawn with ${drew[0]}. How it looks with ${drew[0] === 'WebGPU' ? 'WebGL 2, as in mini games and on many phones' : 'WebGPU, as in new browsers'}, was not compared.`,
+                `这些画面都是用 ${drew[0]} 画的。${drew[0] === 'WebGPU' ? '小游戏和不少手机用 WebGL 2 画' : '新的浏览器用 WebGPU 画'}，那一种没有比过。`
+              )
         )
       : '',
     account.things

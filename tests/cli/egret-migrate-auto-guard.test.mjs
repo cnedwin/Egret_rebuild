@@ -940,6 +940,7 @@ test('what is worth a second look is told as that, and not as no change', t => {
   const html = page();
   assert.match(html, /<h2>小的不同，请看一眼<\/h2>[^]*比改动前晚 1 秒出现[^]*new-01-shop_home\.png/);
   assert.match(html, /声音[^]*有小的不同，见下面。/);
+  assert.match(html, /一共 3 幅画面：0 幅一样，2 幅有小的不同，1 幅里一直有东西在动，只能比个大概，没有发现不同。/);
   assert.match(html, /guard --project [^<]* --keep/);
   assert.match(page({ chinese: false }), /No large change\. 3 small differences to look at\./);
 
@@ -1333,6 +1334,94 @@ test('a look further back finds things in each version by the names that they ha
   const { started } = await import(pathToFileURL(options.playwright).href);
   assert.match(started.at(-1).join(), /host-resolver-rules/);
   await assert.rejects(runCli(['guard', '--online', '--project', path.join(dir, 'none')]), { code: 'GUARD_INPUT' });
+});
+
+// Break caught: a look at a large game takes half an hour, and nothing said so.
+// Break caught: somebody changed a sentence that none of 69 ways leads to, and read that a player would notice no change.
+test('what has changed and did not show is named, so that somebody goes there', async t => {
+  const page = { ...pageOf(...home('Shop')), picture: tint(200) },
+    { dir, project, options } = guarded(t, {
+      ...{ 'page.json': page, 'src/panel/rules.ts': 'one\n', 'tests/rules.test.ts': 'one\n', 'assets/图/a.png': 'one' },
+      'design/steps/home.mjs': "// 看一眼主页\nexport default player => player.shot('home');\n"
+    }),
+    look = async more => {
+      const out = path.join(dir, `out-${more.name}`),
+        found = await guardProject({ ...options, language: 'zh-CN', ...more, out });
+      return { ...found, html: fs.readFileSync(path.join(out, 'report.html'), 'utf8') };
+    };
+  const none = await look({ name: 'none' });
+  assert.equal(none.files, undefined);
+  assert.match(none.html, /玩家不会注意到任何变化。一共比了 1 幅画面。/);
+
+  // Its tests, its notes and its steps are no part of the game. What Git was not told of yet is.
+  put(project, {
+    'src/panel/rules.ts': 'two\n',
+    'tests/rules.test.ts': 'two\n',
+    'design.md': 'two\n',
+    'assets/图/b.png': ''
+  });
+  const unseen = await look({ name: 'unseen' });
+  assert.deepEqual([unseen.changes, unseen.files], [[], ['assets/图/b.png', 'src/panel/rules.ts']]);
+  assert.match(unseen.html, /走到的地方都和改动前一样，一共 1 幅画面。改过的东西没有看到。/);
+  assert.match(
+    unseen.html,
+    /这次改过 assets\/图\/b\.png、src\/panel\/rules\.ts。要么玩家看不出来，要么没有一条走法走到那里/
+  );
+  assert.match(unseen.html, /让你的 AI 在 design\/steps 里加一条走到那里的步骤/);
+  const said = lastLines('guard', { status: 'same', report: '/r.html', ...unseen }, { chinese: true, isPerson: true });
+  assert.match(said.join('\n'), /^走到的地方都和改动前一样。\n这次改过 assets[^\n]*请自己点到那里看一眼。\n报告：/);
+
+  // What did show is told, and beside it which files have changed: not all of it may have shown.
+  put(project, { 'page.json': { ...pageOf(...home('Store')), picture: tint(120) } });
+  const { changes, html } = await look({ name: 'seen' });
+  assert.notEqual(changes.length, 0);
+  assert.match(html, /<dt>改过的文件<\/dt><dd>assets[^<]*。下面没有提到的改动，要么玩家看不出来/);
+  assert.doesNotMatch(html, /请自己点到那里看一眼/);
+});
+
+// Break caught: a report took 598 MB among the temporary files, and said nothing of it.
+test('a heavy report says so, and a long list of files is cut short', () => {
+  const files = ['a', 'b', 'c', 'd'].map(name => `src/${name}.ts`),
+    end = (more, chinese) =>
+      lastLines('guard', { status: 'same', report: '/r.html', ...more }, { chinese, isPerson: true }).join('\n');
+  assert.match(end({ megabytes: 598 }, true), /报告：\/r\.html\n报告所在的文件夹占 598 MB，看完可以整个删掉。$/);
+  assert.match(end({ megabytes: 598 }, false), /takes 598 MB\. Delete it once you have read it\.$/);
+  assert.match(end({ megabytes: 12 }, true), /报告：\/r\.html$/);
+  const changes = [{ text: '第 1 处', screens: ['a'] }];
+  assert.match(
+    end({ status: 'different', changes, megabytes: 598 }, true),
+    /带图的报告：\/r\.html\n[^\n]*598 MB[^\n]*\n这正是你想要的/
+  );
+  assert.match(end({ files }, true), /这次改过 src\/a\.ts、src\/b\.ts、src\/c\.ts等 4 个文件。/);
+  assert.match(end({ files }, false), /This has changed: src\/a\.ts, src\/b\.ts, src\/c\.ts and 1 more\./);
+});
+
+test('a look says how long it takes yet, as soon as one way is over', async t => {
+  const steps = Object.fromEntries(
+      Array.from({ length: 5 }, (_, n) => [
+        `design/steps/${n}.mjs`,
+        `// 第 ${n} 样\nexport default game => game.shot('home');\n`
+      ])
+    ),
+    { dir, options } = guarded(t, { 'page.json': { ...pageOf(...home('Shop')), picture: tint(200) }, ...steps }),
+    { now } = Date,
+    heard = [];
+  let passed = 0;
+  t.mock.method(Date, 'now', () => now() + passed);
+  await guardProject(
+    { ...options, language: 'zh-CN', out: path.join(dir, 'out') },
+    {
+      tell(en, zh) {
+        if (!zh.startsWith('两边同玩')) return;
+        heard.push([en, zh]);
+        passed += 100_000;
+      }
+    }
+  );
+  assert.equal(heard.length, 5);
+  assert.match(heard[0].join(), /\(1 of 5\),.*（第 1 条，共 5 条）$/);
+  assert.match(heard[4][0], /\(5 of 5\), (?:about \d+ minutes|a minute or two) to go$/);
+  assert.match(heard[4][1], /（第 5 条，共 5 条），(?:大约还要 \d+ 分钟|还要一两分钟)$/);
 });
 
 test('what a look cannot show is said before it begins', async t => {

@@ -36,7 +36,7 @@ The first time it fetches tools of about 300 MB, and never again after that. The
 | `port`, `compare` | The old game as it is, with its own Egret 5 modules, while Egret 7 draws the stage. It stays an Egret 5 project: to change it, edit the old sources and port them again |
 | `inspect`, `convert`, `verify` | A project that uses supported APIs only, moved by rule onto Egret 7 display objects |
 
-Migrate 1.7.0 targets Engine 7.6.0 by default. `auto`, `guard` and `web` bring the engine along. The other commands take the one that you provide: `egret-migrate doctor` tells which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
+Migrate 1.7.0 targets Engine 7.6.0 by default. `auto`, `guard` and `web` bring the engine along. The other commands take the one that you provide: `npx --yes @egret/migrate@1.7.0 doctor` tells which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
 
 To rewrite a game step by step, begin like this:
 
@@ -134,6 +134,8 @@ egret-migrate doctor --engine ./migrate-engine/egret2d.mjs
 Pass `--engine ./migrate-engine/egret2d.mjs` to `convert` and retain its SHA-256. The installed CLI and the engine build are separate.
 
 ## Core CLI commands
+
+In a folder where the package is installed, put `npx` in front of these. Anywhere else write `npx --yes @egret/migrate@1.7.0` for `egret-migrate`.
 
 ```sh
 egret-migrate --version

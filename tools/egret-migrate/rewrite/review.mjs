@@ -17,7 +17,7 @@ import { keepWorn, wornShaders } from '../shaders/bench-page.mjs';
 import { watchShaders } from '../shaders/evidence-page.mjs';
 import { askedAnew } from './find.mjs';
 import { awaitDevice, gameState, hearRefusals, printsOf, printSounds, turnChance } from './game-page.mjs';
-import { createLive } from './live.mjs';
+import { createForecast, createLive } from './live.mjs';
 import { createCourse, createMeetingPoint, FRAME_MS, keepAges, keepPace, momentOf } from './moments.mjs';
 import { keysUnder } from './resources.mjs';
 import { compareScreens, compareSounds, compareWords, createEar, ficklePaths, worstOf } from './review-judge.mjs';
@@ -49,6 +49,8 @@ const LATE_START = 7;
 const STRIDE = 60;
 /** A time of day that nobody noted is a full multiple of this. */
 const ROUND_MS = 10_000;
+/** So long nothing is said of how far the judge is. */
+const SAYS_MS = 15_000;
 /** What a project keeps of how it was played: the times of day, and the names that things got since. */
 export const PLAY = 'design/play.json';
 /** The course that the game took on every way, beside the original. */
@@ -224,6 +226,15 @@ function findGame(options) {
   if (!pages.length && !project)
     refuse('REVIEW_INPUT', '--game is the folder of a Wing project, or of the web pages that Wing exported from it.');
   return { web: pages[0], project };
+}
+
+/** Whether a game draws as finely as it can in every shape of its window. On a large screen that is less than all of it. */
+function settlesSharpness(folders) {
+  const file = folders
+    .filter(Boolean)
+    .map(folder => path.join(folder, 'src/main.ts'))
+    .find(isFile);
+  return Boolean(file) && /\bpixelRatio:[^\n]*\bsharpness\(/.test(fs.readFileSync(file, 'utf8'));
 }
 
 /** What a file holds. Wing writes data anew when it exports a game, so the spaces and lines in it do not count. */
@@ -775,11 +786,15 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
         item.type === 'image' ? [item.name] : item.holds === 'sheet' ? (item.parts ?? []) : []
       ),
       live = options.live && createLive(options.live),
+      forecast = createForecast(
+        steps.map(one => courses[one.name]?.places.reduce((sum, [, frames]) => sum + frames, 0))
+      ),
       runs = await abreast(steps, async (one, index) => {
         const [en, zh] = options.called?.[one.name] ?? [one.name, one.name];
         options.tell?.(
           `Playing ${en} (${index + 1} of ${steps.length})`,
-          `两边同玩 ${zh}（第 ${index + 1} 条，共 ${steps.length} 条）`
+          `两边同玩 ${zh}（第 ${index + 1} 条，共 ${steps.length} 条）`,
+          forecast.begins(index)
         );
         const shared = {
           live: live?.way(index, steps.length, one.frames),
@@ -796,7 +811,9 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
           // `level` may have a picture `2-start`, and `level-2` one called `start`.
           fileOf: label => fileOf(several ? `${one.name}: ${label}` : label)
         };
-        return { ...one, fileOf: shared.fileOf, sides: await playSides(browser, plans, one, shared, milliseconds) };
+        const sides = await playSides(browser, plans, one, shared, milliseconds);
+        forecast.ends(index);
+        return { ...one, fileOf: shared.fileOf, sides };
       });
     for (const one of runs) {
       const [old, next, again] = one.sides,
@@ -859,7 +876,8 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
     for (const server of await Promise.all(servers)) server.close();
     await browser.close().catch(() => {});
   }
-  options.tell?.(`Judging ${shown.length} screens`, `对照 ${shown.length} 幅画面`);
+  const judged = createForecast(shown.map(() => 1));
+  let said = -Infinity;
   const chance = {
     fickle: ficklePaths(
       shown.map(({ sides: [old, , again] }) => [old?.told, again?.told]).filter(pair => pair.every(Boolean))
@@ -867,8 +885,20 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
     holds: wordsUnder(oldRoot),
     isChange: Boolean(before)
   };
-  for (const { name, steps, file, sides } of shown) {
-    const [old, next, again] = sides;
+  for (const [n, { name, steps, file, sides }] of shown.entries()) {
+    const [old, next, again] = sides,
+      left = judged.begins(n);
+    judged.ends(n);
+    if (Date.now() - said > SAYS_MS) {
+      options.tell?.(
+        `Judging the pictures (${n + 1} of ${shown.length})`,
+        `对照画面（第 ${n + 1} 幅，共 ${shown.length} 幅）`,
+        left
+      );
+      // Nothing gets out while pictures are judged.
+      await new Promise(go => setImmediate(go));
+      said = Date.now();
+    }
     if (!old || !next) {
       screens.push({ name, steps, status: 'missing', on: old ? 'old' : 'new', file });
       continue;
@@ -921,7 +951,8 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
   return {
     view: `${view.width}x${view.height}@${density}`,
     ...(backends.size && { backend: [...backends].map(one => BACKENDS[one] ?? one).join(', ') }),
-    ...(finenesses.length && { fineness: Math.round(Math.min(...finenesses) * 100) / 100 }),
+    ...(finenesses.length &&
+      !settlesSharpness([project, web]) && { fineness: Math.round(Math.min(...finenesses) * 100) / 100 }),
     ...(undrawn.frames && { undrawn: { frames: undrawn.frames, why: [...undrawn.why] } }),
     ...((unanswered.old.size || unanswered.new.size) && {
       unanswered: { old: [...unanswered.old], new: [...unanswered.new] }

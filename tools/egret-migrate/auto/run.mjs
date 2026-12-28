@@ -132,13 +132,16 @@ const flags = (options, names) =>
     return value === undefined || value === false ? [] : [value].flat().flatMap(one => [`--${name}`, String(one)]);
   });
 
-/** The windows in which the game is played once more: a longer one, the screen of a phone, and last the first again. */
+/**
+ * The windows in which the game is played once more: a longer one, the screen of a phone, and last the first again. A
+ * mini game and many phones draw with WebGL 2, and this computer with WebGPU, so one of the windows shows the other way.
+ */
 function windowsFor([width, height]) {
   const tall = height >= width,
     turn = (one, other) => (tall ? `${one}x${other}` : `${other}x${one}`);
   return [
     { id: 'window-long', view: turn(720, 1560) },
-    { id: 'window-phone', view: turn(390, 844), density: 3 },
+    { id: 'window-phone', view: turn(390, 844), density: 3, backend: 'webgl2' },
     { id: 'window-last', whole: true }
   ];
 }
@@ -714,7 +717,10 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
           [
             ...['review', '--study', own(run.study.place), '--game', place, '--project', still, '--out', report],
             ...steps.flatMap(one => ['--steps', path.join(still, 'design/steps', one)]),
-            ...flags({ ...given, ...(job.density && { density: job.density }) }, FOR_REVIEW),
+            ...flags(
+              { ...given, density: job.density ?? given.density, backend: given.backend ?? job.backend },
+              FOR_REVIEW
+            ),
             ...flags({ view: job.view ?? given.view }, ['view']),
             ...toolFlags(['typescript', 'esbuild']),
             ...['--seconds', String(PLAY_SECONDS * (run.patience ?? 1)), '--confined', '--live', show.folder],

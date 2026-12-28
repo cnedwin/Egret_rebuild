@@ -192,7 +192,7 @@ ${notesText(notes)}`;
 
 /** For the differences that the two games showed when both were played. */
 export function walkText(
-  { pieces, lines, pictures, steps, view, asked, question, maybe = false, open = [] },
+  { pieces, lines, pictures, steps, view, drew, asked, question, maybe = false, open = [] },
   { language, notes, begun = false, lean = false }
 ) {
   const files = pieces.flatMap(piece => piece.files.map((_, n) => [piece.originals[n], piece.places[n], piece.id])),
@@ -204,7 +204,7 @@ export function walkText(
       : 'Change the new game so.';
   const task = asked
     ? `A game moved from Egret 5 to Egret 7. ${said} ${wanted} Where the owner wants something else than the original has, the owner is right. Where the same words stand in other places too, and the owner says nothing of those, leave them as they are, and ask with a line \`QUESTION: …\` whether they are to change as well. A new screen or window is told to the common layer in \`register()\` of its part. A part of its own is one more module in \`src/parts\` with a \`register()\`, and here you may name it in \`src/parts/index.ts\`. What only the settings of the project can bring about, such as the size of its window, the owner changes in Egret Wing: say so with \`UNFIXABLE\`.`
-    : `A game moved from Egret 5 to Egret 7. The tool played both with the same steps${view ? `, in a window of ${view}` : ''}, and they differ. Find out why, and mend the new game.`;
+    : `A game moved from Egret 5 to Egret 7. The tool played both with the same steps${view ? `, in a window of ${view}` : ''}${drew === 'WebGL 2' ? ', and the new one was drawn with WebGL 2, as in mini games and on many phones' : ''}, and they differ. Find out why, and mend the new game.`;
   const waiting = open.length
     ? `The owner was asked this and did not answer yet:
 
@@ -233,7 +233,7 @@ ${files.map(([old, next]) => `| \`${old}\` | \`${next}\` |`).join('\n')}
 
 Look for the cause, not for a number that makes the pictures equal. When the new game stopped before the end of the steps, begin with that. What was not reached is told as missing.
 
-Before each press and each picture both games are brought to the same moment of a scene, however long each of them took to load it. So add no waits for that. Lists of \`ui.scroll\` glide and come back as those of Egret 5 do: write nothing of your own for it. In one thing they are better, and stay so: a list of Egret 5 lets go of a finger that leaves it, and one of Egret 7 follows it on. Where the steps drag a list that far, begin the drag at a place from which the finger stays on it.
+Before each press and each picture both games are brought to the same moment of a scene, however long each of them took to load it. So add no waits for that. Lists of \`ui.scroll\` glide and come back as those of Egret 5 do: write nothing of your own for it. In one thing they are better, and stay so: a list of Egret 5 begins to move only while the finger is on it, and one of Egret 7 also when a quick finger has left it by then. Once a list moves, it follows the finger anywhere in both. Where the steps drag a low list, let the drag begin at a place from which its first steps stay on the list.
 
 Where chance or the hour decides what both show, two right games differ as well. Then, and when the steps stop in the original, change the steps in \`design/steps\` and not the game: give both the same start with \`export const query = 'seed=7'\`, if the original reads such a parameter, or with \`export const storage\`. The pictures that the steps take have to stay.
 

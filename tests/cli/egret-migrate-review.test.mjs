@@ -43,7 +43,7 @@ import {
   soundRecords,
   wordsUnder
 } from '../../tools/egret-migrate/rewrite/review.mjs';
-import { createLive } from '../../tools/egret-migrate/rewrite/live.mjs';
+import { createForecast, createLive } from '../../tools/egret-migrate/rewrite/live.mjs';
 import { blankLedger } from '../../tools/egret-migrate/rewrite/study.mjs';
 
 const command = fileURLToPath(new URL('../../tools/egret-migrate/bin.mjs', import.meta.url));
@@ -1362,6 +1362,26 @@ test('what changes from run to run in a value of the original says nothing about
   assert.equal(agrees(one, other, JSON.stringify({ ...save, time: 9, coins: 5 })), false);
 });
 
+test('what is left of several ways goes by how long they are and how fast this computer is', () => {
+  let time = 0;
+  const forecast = loads => createForecast(loads, () => time * 1000),
+    one = forecast([300, 100, undefined, 200]);
+  // Three at a time, of 800 frames in all: nobody knows how long the third is, so it counts as one of the usual length.
+  assert.deepEqual(
+    [0, 1, 2].map(n => one.begins(n)),
+    [undefined, undefined, undefined]
+  );
+  time = 30;
+  one.ends(1);
+  // 100 frames are over, and half of the 500 that are played at this moment.
+  assert.equal(Math.round(one.begins(3)), Math.round(30 * (800 / 350 - 1)));
+  const same = forecast([undefined, undefined, undefined]);
+  same.begins(0);
+  time += 40;
+  same.ends(0);
+  assert.equal(same.begins(1), 80, 'where nothing is known, all are alike');
+});
+
 test('whoever watches is not kept waiting when the pages were loaded anew', async t => {
   const way = createLive(folder(t)).way(0, 1, 100),
     devtools = { send: async () => ({ data: '' }) },
@@ -1398,7 +1418,7 @@ test('how the new game drew is told, and so is each steps file when it begins', 
   assert.deepEqual([free.status, free.backend], ['same', 'WebGL 2']);
   assert.match(reviewText(free), /View 40x40@1, the new game drawn with WebGL 2\./);
   assert.match(reviewPage(free), /重写版用 WebGL 2 画/);
-  assert.deepEqual(said, ['Playing shop (1 of 2)', 'Playing map (2 of 2)', 'Judging 2 screens']);
+  assert.deepEqual(said, ['Playing shop (1 of 2)', 'Playing map (2 of 2)', 'Judging the pictures (1 of 2)']);
   // Asked for the one, it is a mistake to look at the other.
   assert.equal((await playedWith(t, steps, { next, backend: 'webgl2' })).status, 'same');
   const other = await playedWith(t, steps, { next, backend: 'webgpu' });
@@ -1454,6 +1474,13 @@ test('a report says how each steps file began, and what blurs or shifts all pict
   assert.match(text, /^The new game draws 50% of the pixels .*`pixelRatio: sharpness\(\)`/m);
   assert.match(text, /^The window has an odd width or height\./m);
   assert.match(reviewPage(coarse), /veteran 带 2 项存档，网址里有 seed、key。/);
+  // One that settles it by itself draws as finely as it can. There is nothing that anybody could do.
+  const settled = folder(t, {
+      'wing.project.json': '{}',
+      'src/main.ts': 'wingPlay({\n  pixelRatio: sharpness(),\n});\n'
+    }),
+    own = reviewText(await playedWith(t, { first: steps.first }, { next: drawn(0.5), project: settled }));
+  assert.doesNotMatch(own, /of the pixels that/);
   // A game may draw finer than the screen, and nothing is wrong with an even window.
   const fine = reviewText(await playedWith(t, { first: steps.first }, { next: drawn(1.2) }));
   assert.match(fine, /^The steps began so: first without a save\.$/m);

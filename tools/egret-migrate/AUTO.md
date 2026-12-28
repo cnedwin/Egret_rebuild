@@ -54,7 +54,7 @@ A piece becomes part of the game when all of this holds:
 - no file of another piece was touched;
 - a second agent, which did not write it, compared it with the old code, and whatever grave it found was given back to be mended. It goes through all of it twice at most. What it finds the second time is looked at once more after it was mended, and what is still not right stands in the report for you to try.
 
-Once all pieces on a way through the game are there, both games play it with the same steps, and what looks, sounds or counts differently goes back to an agent with the pictures. Then every interface is looked at again in a longer window and on the sharp screen of a phone, and in the end all ways are played once more. A way that the original itself does not play to its end in another window is left out there, and the report names it.
+Once all pieces on a way through the game are there, both games play it with the same steps, and what looks, sounds or counts differently goes back to an agent with the pictures. Then every interface is looked at again in a longer window and on the sharp screen of a phone, there drawn with WebGL 2, which is all that mini games and many phones have. In the end all ways are played once more. A way that the original itself does not play to its end in another window is left out there, and the report names it.
 
 An agent that brings nothing further thinks it through anew, then the other agent tries, and then the piece is set aside with the reason while the rest goes on. A difference that two agents in a row call beyond mending is set aside with their reasons too. Pieces set aside are the only ones that wait for you. If such a piece passes the type check and the tests, what is written of it joins the game all the same, so that the rest can go on.
 
@@ -140,7 +140,7 @@ It exports the game as it is and as it was kept last, plays both along the steps
 
 - **All of it is what you want.** Run `guard --keep`. It writes the game as it is and the reasons for the changes into the project, commits them with Git, and compares with that from then on. Let it make the commit, and not `git commit`: `auto` leaves what you committed yourself as it is too, but no reason is written down, and it takes more work to find out.
 - **Some of it is not.** Mend it yourself, and look again. Or open “Not what you wanted?” below it, and run the command there to have the agents change it back. That commits your changes along with theirs, so look afterwards with the `guard --from` that the terminal gives you.
-- **Nothing has changed.** What the agents change for you is kept as soon as it is done, and a plain `guard` does not show it. The `guard --from` does.
+- **Nothing has changed.** The tool sees nothing where none of the ways leads. So it names the files that have changed, for you to go there and have a look. What the agents change for you is kept as soon as it is done, and a plain `guard` does not show it. The `guard --from` does.
 - **A button has other words or another picture.** The ways still go through: the tool finds the new one where the old one stood. After `--keep` it asks for the new name at once.
 - **Not looked at to the end.** Some ways stop at the same place in both versions. This change did not break them, and the report lists them apart.
 
@@ -153,6 +153,10 @@ The folder of the migration, `boats-egret7-migration`, holds its progress, its p
 `boats-egret7-web` holds what players need, and nothing else. Put all of its files on your web site. The game plays from any folder there, but not with a double click on `index.html` on your computer. The file `.egret-web.json` is a list that the tool keeps for itself, and need not go along.
 
 **The saves of those who played before.** They lie in the browser of each player, which gives them only to the same web site. Put the new game on the site of the old one, and it finds them. On another site everybody begins anew.
+
+**The devices of your players.** The new game asks for more than the old one: iOS 16.4 on an iPhone or iPad, and elsewhere a browser of October 2021 or later (Chrome or Edge 94, Firefox 93). It does not begin on anything older, and the player reads so. If many of yours still have old phones, keep the old page for them as well.
+
+**Icon, summary and version.** The icon of the page is the first letter of the name, or the picture called `icon` where the project has one. The summary is that of the old page, and the version begins at 2.0.0. Both are changed in Egret Wing: open the new project, go to **发布与测试** (publish and test) and fill in “上架信息” (store details).
 
 After a change, run `web` in the folder of the new project to make it anew:
 

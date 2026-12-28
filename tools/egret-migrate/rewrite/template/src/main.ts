@@ -16,6 +16,8 @@ await wingPlay({
   pixelRatio: engineIsReady ? sharpness() : 1,
   // In a window of another shape a frame may hold more than the engine draws. It then goes without its largest effect.
   beforeRender: spareFrame,
+  // Whoever plays reads that the game can go on after an error. What it was stands in the console.
+  onError: error => console.error(error),
   // The original has menus of its own. With `pause: false` on every screen, nothing of Wing's is drawn over them.
   pauseButton: false,
   async setup(game, wing) {

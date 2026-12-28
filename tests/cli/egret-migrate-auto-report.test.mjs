@@ -206,6 +206,40 @@ test('the page of the report speaks to the owner of the game, and runs nothing',
   assert.doesNotMatch(plain(ended({ decisions: [], questions: [], notes: [], jobs: [] }).page(false)), /undefined/);
 });
 
+// Break caught: somebody played the new game for three hours with WebGPU, and learnt from a guide that phones draw otherwise.
+test('the report says how the pictures were drawn, and what was not looked at', () => {
+  const told = (chinese, ...drew) =>
+    plain(
+      ended({
+        jobs: drew.map((one, n) => ({
+          ...{
+            id: `way-${n}`,
+            kind: 'walk',
+            names: [`0${n}`],
+            steps: [`0${n}.mjs`],
+            files: [],
+            status: 'done',
+            plays: 1
+          },
+          ...(one && { drew: one })
+        }))
+      }).page(chinese)
+    );
+  assert.match(
+    told(true, 'WebGPU', 'WebGL 2', 'WebGPU'),
+    /画法 新的浏览器用 WebGPU 画，小游戏和不少手机用 WebGL 2 画。两种都比过，WebGL 2 是在手机屏幕上比的。/
+  );
+  assert.match(
+    told(true, 'WebGPU'),
+    /画法 这些画面都是用 WebGPU 画的。小游戏和不少手机用 WebGL 2 画，那一种没有比过。/
+  );
+  assert.match(told(true, 'WebGL 2'), /画法 这些画面都是用 WebGL 2 画的。新的浏览器用 WebGPU 画，那一种没有比过。/);
+  assert.match(told(false, 'WebGPU, WebGL 2'), /Drawing New browsers draw with WebGPU, .* Both were compared/);
+  assert.match(told(false, 'WebGPU'), /with WebGL 2, as in mini games and on many phones, was not compared\./);
+  // A migration of an earlier version did not write it down.
+  assert.doesNotMatch(told(true, undefined), /画法/);
+});
+
 test('what was set aside stands first in the report, with its reason and its pictures', () => {
   const why = 'different: 02: shop\ndifferent: 02: map',
     jobs = [

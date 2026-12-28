@@ -279,6 +279,12 @@ export interface Shot {
   readonly width: number;
   readonly height: number;
   readonly density?: number;
+  /**
+   * How far the photograph itself is blurred, in the node's own units, as by the blur filter of Egret 5. It costs nothing
+   * while it is shown, whereas `setEffect` on a picture as large as the stage may be more than a frame holds in a tall
+   * window. What is blurred needs fewer pixels, so it may have fewer than `density` asks for.
+   */
+  readonly blur?: number;
 }
 let taken: Promise<unknown> = Promise.resolve();
 /**
@@ -303,7 +309,12 @@ const UNMOVED = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY
 async function take(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HTMLCanvasElement> {
   // Asked first in any case: it may draw a frame, and two more are drawn after each wait.
   const screen = densityOf(game),
-    { x = 0, y = 0, width, height, density = screen } = shot,
+    { x = 0, y = 0, width, height, blur = 0 } = shot,
+    wanted = shot.density ?? screen,
+    // The engine blurs by whole stage units, 8 at most, and those by whole pixels, 16 at most. So many units are taken as
+    // come closest to the density that was asked for, and the density at which they are what the blur is.
+    reach = blur > 0 ? ([8, 7, 6, 5, 4, 3, 2].find(units => Math.ceil(units * screen) <= Math.min(16, blur * wanted)) ?? 1) : 0,
+    density = reach ? Math.ceil(reach * screen) / blur : wanted,
     { browser, canvas } = game,
     { stage, loop, host } = browser,
     size = { width: Math.ceil(width * density), height: Math.ceil(height * density) };
@@ -315,13 +326,19 @@ async function take(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HT
       was = Object.fromEntries([...Object.keys(UNMOVED), 'spot'].filter(key => key in node).map(key => [key, node[key as keyof typeof UNMOVED]])),
       others = Array.from({ length: stage.numChildren }, (_, i) => stage.getChildAt(i)),
       shown = others.map(other => other.visible),
-      holder = new Sprite();
+      holder = new Sprite(),
+      // What stands beyond the edges of a photograph does not run into it when it is blurred.
+      sheet = reach ? holder.addChild(new Sprite()) : holder;
     try {
+      if (reach) {
+        holder.renderEffect = { blurRadius: reach };
+        sheet.clipRect = { x, y, width, height };
+      }
       holder.scaleX = holder.scaleY = density / screen;
       holder.x = -x * holder.scaleX - across / screen;
       holder.y = -y * holder.scaleY - down / screen;
       stage.addChild(holder);
-      holder.addChild(node);
+      sheet.addChild(node);
       others.forEach(other => (other.visible = false));
       Object.assign(node, UNMOVED);
       return draw();
@@ -329,7 +346,8 @@ async function take(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HT
       others.forEach((other, i) => (other.visible = shown[i]!));
       Object.assign(node, was);
       if (home) home.addChildAt(node, index);
-      else if (node.parent) holder.removeChild(node);
+      else if (node.parent) sheet.removeChild(node);
+      if (reach) sheet.dispose();
       holder.dispose();
     }
   }

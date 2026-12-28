@@ -139,3 +139,29 @@ export function createLive(folder) {
     }
   };
 }
+
+/**
+ * How many seconds several ways take yet, of which some are played at the same time. `loads` says how much each of them
+ * is, and nothing where nobody knows. What is over tells how fast this computer is, and a way that goes on counts half.
+ */
+export function createForecast(loads, clock = Date.now) {
+  const sumOf = list => list.reduce((sum, one) => sum + one, 0),
+    known = loads.filter(Boolean),
+    sizes = loads.map(one => one || (known.length ? sumOf(known) / known.length : 1)),
+    whole = sumOf(sizes),
+    began = clock(),
+    open = new Set();
+  let over = 0;
+  return {
+    /** Nothing before the first way is over. */
+    begins(index) {
+      const past = over + sumOf([...open].map(one => sizes[one] / 2));
+      open.add(index);
+      return over ? ((clock() - began) / 1000) * (whole / past - 1) : undefined;
+    },
+    ends(index) {
+      open.delete(index);
+      over += sizes[index];
+    }
+  };
+}

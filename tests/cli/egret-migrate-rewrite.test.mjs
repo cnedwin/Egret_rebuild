@@ -390,7 +390,11 @@ test(
     assert.match(read('src/app/ui.ts'), /^ {4}skins: THEME,$/m);
     for (const line of ['loadPatiently(made)', 'moveWithScreen(made)', 'watchFrames(game)'])
       assert.ok(read('src/app/ui.ts').includes(`\n  ${line};\n`), line);
-    for (const line of ['pixelRatio: engineIsReady ? sharpness() : 1', 'beforeRender: spareFrame'])
+    for (const line of [
+      'pixelRatio: engineIsReady ? sharpness() : 1',
+      'beforeRender: spareFrame',
+      'onError: error => console.error(error)'
+    ])
       assert.ok(read('src/main.ts').includes(`\n  ${line},\n`), line);
     assert.match(read('src/skins/theme.ts'), /^export const THEME = \{\n {2}button: goldSkin,\n {2}toggle: tickSkin/m);
     const bar = read('src/CoinBar.ts');
@@ -592,7 +596,10 @@ test(
           { ...files, 'index.html': project['index.html'].replace('</title>', `</title>${words}`) },
           { ...alone, ...more }
         );
-        return [read('design.md').split('\n')[0], JSON.parse(read('wing.game.json'))];
+        // Egret Wing takes the subtitle for the page, and the summary where there is none.
+        const [game, whole] = ['wing.game.json', 'wing.project.json'].map(file => JSON.parse(read(file)));
+        assert.deepEqual([game.subtitle, whole.subtitle], [game.summary, game.summary]);
+        return [read('design.md').split('\n')[0], game];
       };
     const [title, game] = await begun('<meta name="description" content="Light every lamp.">', { notes: 'zh-CN' });
     assert.match(title, /^# Lantern Stall：从白鹭/);
@@ -1507,6 +1514,50 @@ test('a photograph with a density of its own may be the first thing that a game 
     { game, add } = await kitPage(t),
     lamp = add(game.ui, 'lamp');
   assert.deepEqual((await photograph(game, lamp, { width: 10, height: 10, density: 2 })).seen, ['lamp']);
+});
+
+// Break caught: on a tablet the ground behind the window with the result was sharper than in the original. An agent had it
+// blurred as it was taken, at half a pixel to a unit. The engine blurs by whole units, and made 3 pixels of what is 4.
+test('a photograph is blurred as it is taken, as much on a screen of any density, and nothing runs in from beside it', async t => {
+  const { photograph } = await kit(),
+    { game, stage, add } = await kitPage(t),
+    box = add(game.ui, 'box'),
+    draw = game.browser.drawFrame,
+    part = { x: 2, y: 1, width: 10, height: 20 };
+  let taken;
+  game.browser.drawFrame = (...given) => {
+    const holder = stage.getChildAt(stage.numChildren - 1);
+    if (!game.ui.visible) {
+      const sheet = holder.getChildAt(0);
+      taken = {
+        units: holder.renderEffect.blurRadius,
+        scale: holder.scaleX,
+        clip: { ...sheet.clipRect },
+        inside: sheet.getChildAt(0)
+      };
+    }
+    return draw(...given);
+  };
+  for (const [screen, shot, units, density] of [
+    [1, { density: 0.5, blur: 8 }, 4, 0.5],
+    [2, { density: 0.5, blur: 8 }, 2, 0.5],
+    // Three pixels are the least that a unit has there, and at half a pixel to a unit they were 6 units, not 8.
+    [3, { density: 0.5, blur: 8 }, 1, 3 / 8],
+    [3, { blur: 4 }, 4, 3],
+    [3, { blur: 20 }, 5, 15 / 20]
+  ]) {
+    Object.assign(game.canvas, { width: 40 * screen, height: 40 * screen });
+    // Its density is measured once for every game.
+    const { width, height } = await photograph({ ...game }, box, { ...part, ...shot });
+    assert.deepEqual(
+      [width, height],
+      [10, 20].map(side => Math.ceil(side * density))
+    );
+    assert.deepEqual(taken, { units, scale: density / screen, clip: part, inside: box });
+    // What the engine makes of it is what was asked for.
+    assert.equal(Math.min(16, Math.ceil(units * screen)) / density, shot.blur);
+    assert.deepEqual([box.parent, box.renderEffect], [game.ui, undefined]);
+  }
 });
 
 test('an installed game paints its photograph itself, and shows and stops nothing for it', async t => {

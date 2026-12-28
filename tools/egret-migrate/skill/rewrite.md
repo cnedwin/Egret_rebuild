@@ -136,6 +136,7 @@ await wingPlay({
   ...STAGE,
   pixelRatio: engineIsReady ? sharpness() : 1,
   beforeRender: spareFrame,
+  onError: error => console.error(error),
   pauseButton: false,
   // A game with the ranking of friends of WeChat keeps this line of the template too: onFrameTiming: drawSharedCanvas,
   async setup(game, wing) {
@@ -573,14 +574,14 @@ part.on(pointer.events.move, ({ payload }) => {
 | Grey, or any other matrix | `setEffect(box, { matrix: GRAY })`, with the same 20 numbers as before. Any number of them costs next to nothing and counts for no effect. Do not compute a grey picture pixel by pixel, nor keep a second set of grey ones |
 | `GlowFilter`, `DropShadowFilter` on a still picture | `await haloed(game, art, { color: 0xff9a3c, blur: 18, strength: 2 })` |
 | The same on what moves inside | `setEffect(box, { halo: { color: 0xff9a3c, blur: 18 } })` |
-| `BlurFilter(4, 4)`, `BlurFilter(16, 0)` | `setEffect(box, { blur: 4 })`, `setEffect(box, { blur: 16, blurY: 0 })` |
+| `BlurFilter(4, 4)`, `BlurFilter(16, 0)` | `setEffect(box, { blur: 4 })`, `setEffect(box, { blur: 16, blurY: 0 })`. The blurred ground of a window is taken once, as below |
 | `filters = null` | `setEffect(box)` |
 | `matrix.append(…)`, `matrix.prepend(…)` | they have changed places: write `prepend` for the old `append`, and `append` for the old `prepend` |
 | `scrollRect`, a rectangle as `mask` | `box.clipRect = { x: 0, y: 0, width: 300, height: 200 }` |
 | A shape as `mask` of a picture | `cutOut(game, { art, width: 90, height: 90, layer: box, draw: g => g.drawCircle(45, 45, 44) })`. The edge it cuts is a stair of pixels: cover it with a ring |
 | A shape as `mask` of a group | `box.mask = shape` |
 | `cacheAsBitmap` | leave it out. For a group that fades as one: `setEffect(box, { alpha: 0.5 })` |
-| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`, which may take a second or more in a native export. That is for a picture taken once; for one drawn again and again see the next row |
+| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`, which may take a second or more in a native export. With `blur: 8` it is blurred as it is taken, which costs nothing later and fits into a frame of any window. That is for a picture taken once; for one drawn again and again see the next row |
 | A `RenderTexture` or `BitmapData` that changes again and again: a small map, a drawing, a scratch card | Make one, `const map = await game.browser.createWritableTexture(256, 256)`, and show it as a picture. Then write only what changed: `map.value.write({ x, y, width: 16, height: 16 }, pixels)`, straight RGBA. Do not make a new one each time |
 | A flash, a shine, a dissolve, water, a running outline, which the original made of clips, copies of a picture or counted pixels | A shader: the material of `createShaderMaterial2D` is drawn with the picture, the filter of `createShaderFilter2D` works on a group. The card `custom-shaders` of the engine's guide has thirteen that are ready. No clip in its place, and no pixels counted in every frame |
 | `CustomFilter` | `box.filters = [createSweepFilter()]` from `src/shaders/`, which holds the source as it was, and `advanceSweep(filter, seconds)` in every frame. No still picture and no clip in its place: `review` refuses what does not move. One that is not there: `box.filters = [new CustomFilter(vertex, fragment, { uTime: 0 })]` from `@egret/2d`, both sources copied as they are, and in every frame `filter.uniforms.uTime = seconds` |
@@ -730,7 +731,7 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 - Effects are measured on the stage. For a scaled node pass its `scale`.
 - `touchChildren = false` needs a `hitArea`. An error inside `pointer.observe` is told to the page, as one that nobody caught, and the touch goes on.
 - Words changed in `update` are drawn a frame later. Numbers that roll are `ui.digits`.
-- `pixelRatio: sharpness()` and `beforeRender: spareFrame` in `main.ts` stay. Without the first a unit has two pixels at most, and in a window larger than the design words and pictures are blurred. With a fixed `'screen'` instead the game stops when a phone is turned: the engine settles the canvas once, and Egret 5 did it anew for every window. The second keeps the game in motion where a frame holds more than the engine draws.
+- `pixelRatio: sharpness()`, `beforeRender: spareFrame` and `onError` in `main.ts` stay. Without the first a unit has two pixels at most, and in a window larger than the design words and pictures are blurred. With a fixed `'screen'` instead the game stops when a phone is turned: the engine settles the canvas once, and Egret 5 did it anew for every window. The second keeps the game in motion where a frame holds more than the engine draws. Without the third nobody can tell why a game has stopped: the player reads only that it can go on.
 - `game.text` sits lower than an old label at the same `y`. `ui.label` sits where the old one did.
 - The old (0, 0) is the corner of the window, the new one that of the design. `ui.screen()` is as large as the window.
 - `wing.slot2d` lets a still picture breathe. Use `picture` or `ui.picture`.

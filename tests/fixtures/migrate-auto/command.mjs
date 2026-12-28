@@ -9,7 +9,7 @@ const [name, ...args] = process.argv.slice(2),
   beside = path.dirname(process.argv[1]),
   world = JSON.parse(fs.readFileSync(path.join(beside, 'world.json'), 'utf8')),
   log = path.join(beside, 'calls.jsonl'),
-  calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse) : [],
+  calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').slice(0, -1).map(JSON.parse) : [],
   all = flag => args.flatMap((one, n) => (one === `--${flag}` ? [args[n + 1]] : [])),
   [out] = all('out'),
   hangs = world.hang === path.basename(out),
@@ -84,6 +84,7 @@ const commands = {
     const course = { steps: path.basename(out), places: [] };
     write('courses.json', Object.fromEntries([...ways, path.basename(out)].map(way => [way, course])));
     write('review.json', {
+      backend: all('backend')[0] === 'webgl2' ? 'WebGL 2' : 'WebGPU',
       screens: { same: count('same'), close: 0, different: count('different'), missing: 0, explained: 0, list },
       ...{ sounds: { status: 'same', notes: [] }, states: [], shaders: [], ledger: { unfinished: [] } },
       ...{ failures: { old: [], new: [] }, errors: { old: [], new: [] } }
@@ -99,7 +100,10 @@ if (world.refuses?.[name]) fail(...world.refuses[name]);
 if (hangs) write('half.txt', 'half');
 fs.appendFileSync(
   log,
-  `${JSON.stringify({ name, ways, out: path.basename(out), shaders: !args.includes('--no-shaders') })}\n`
+  `${JSON.stringify({
+    ...{ name, ways, out: path.basename(out), shaders: !args.includes('--no-shaders') },
+    ...{ view: all('view')[0], density: all('density')[0], backend: all('backend')[0] }
+  })}\n`
 );
 if (hangs) setInterval(() => {}, 1000);
 else console.log(JSON.stringify(commands[name]()));

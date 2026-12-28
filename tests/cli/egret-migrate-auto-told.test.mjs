@@ -433,7 +433,9 @@ test('a new name reaches the first line of every guide as well', async t => {
   assert.equal(JSON.parse(read('boats/wing.game.json')).title, 'Tides & $&');
 });
 
-test('the page of a game says why it stays empty when somebody opens it from its folder', () => {
+// Break caught: on a phone without WebGL 2 the new game was an empty page. On an iPhone before iOS 16.4 not even its code
+// can be read.
+test('the page of a game says why it stays empty, to its owner in the folder and to a player with an old phone', () => {
   const page =
       '<!DOCTYPE html><body><div id="wing"></div><script type="module" src="./wing-web.mjs"></script></body></html>',
     site = siteOf(
@@ -445,18 +447,47 @@ test('the page of a game says why it stays empty when somebody opens it from its
     ),
     index = site.get('index.html').toString('utf8'),
     [, script] = /<script>([^]*?)<\/script>\s*<\/body>/.exec(index),
-    opened = (protocol, language) => {
-      const said = [];
-      new Function('location', 'navigator', 'document', script)(
+    opened = (events, { protocol = 'https:', language = 'de', lang = 'zh-CN', modules = true, canvas = null } = {}) => {
+      const said = [],
+        heard = {};
+      new Function('location', 'navigator', 'document', 'window', 'HTMLScriptElement', script)(
         { protocol },
         { language },
-        { createElement: () => ({ style: {} }), body: { append: one => said.push(one.textContent) } }
+        {
+          documentElement: { lang },
+          createElement: () => ({ style: {} }),
+          querySelector: () => canvas,
+          body: { appendChild: one => said.push(one.textContent) }
+        },
+        { addEventListener: (name, call) => (heard[name] = call) },
+        { prototype: modules ? { noModule: false } : {} }
       );
+      for (const [name, event] of events) heard[name](event);
       return said;
-    };
-  assert.deepEqual(opened('https:', 'zh-CN'), []);
-  assert.match(opened('file:', 'zh-CN')[0], /^直接双击打不开这个游戏/);
-  assert.match(opened('file:', 'de')[0], /^A browser does not run this game from a folder/);
+    },
+    unread = ['error', { error: new SyntaxError("Unexpected token '{'") }],
+    undrawn = [
+      'unhandledrejection',
+      {
+        reason: new Error('No start', {
+          cause: Object.assign(new Error('No host'), { code: 'WEBGL2_CONTEXT_UNAVAILABLE' })
+        })
+      }
+    ],
+    old = [/^这台设备打不开这个游戏/, /^This game cannot run here/];
+  // The owner is spoken to in the language of the computer, and a player in that of the game.
+  assert.match(opened([], { protocol: 'file:', language: 'zh-CN' })[0], /^直接双击打不开这个游戏/);
+  assert.match(opened([], { protocol: 'file:' })[0], /^A browser does not run this game from a folder/);
+  assert.match(opened([], { modules: false })[0], old[0]);
+  for (const event of [unread, undrawn])
+    for (const [i, lang] of ['zh-CN', 'en'].entries()) {
+      const said = opened([event, event], { lang });
+      assert.equal(said.length, 1, 'once');
+      assert.match(said[0], old[i]);
+    }
+  // A game that has begun draws, so its browser is not too old for it.
+  assert.deepEqual(opened([unread, ['error', { error: new Error('Lost') }], ['error', {}]], { canvas: {} }), []);
+  assert.deepEqual(opened([]), []);
 });
 
 test('what a page says of its game is taken over, and what every new project says is not', () => {

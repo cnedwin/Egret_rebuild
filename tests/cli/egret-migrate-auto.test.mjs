@@ -1363,6 +1363,18 @@ test('ways that the original does not end in another window are left out of it',
   assert.equal(none.way.status, 'aside');
 });
 
+test('whoever mends what differs on a phone hears that it was drawn in another way', async t => {
+  for (const [walk, backend, words] of [
+    [{ view: '390x844', density: 3 }, 'WebGL 2', /in a window of 390x844, and the new one was drawn with WebGL 2/],
+    [{ view: '720x1560' }, 'WebGPU', /in a window of 720x1560, and they differ/]
+  ]) {
+    const plays = [() => ({ ...differsBy(0.4), backend }), () => ({})],
+      { told, way } = await walkedGame(t, { mend: mended, walk, plays });
+    assert.equal(way.status, 'done');
+    assert.match(told[0].prompt, words);
+  }
+});
+
 test('the last look at the whole game brings up the ledger and the shaders', async t => {
   const entries = { ledger: { unfinished: [{ unit: 'src/a/A.ts', thing: '3 rule' }] } },
     shaders = [

@@ -36,7 +36,7 @@ Windows 上如果提示“禁止运行脚本”，把 `npx` 换成 `npx.cmd`，�
 | `port`、`compare` | 原样运行的老游戏，仍带着自己的白鹭 5 模块，由白鹭 7 画出舞台。它还是白鹭 5 工程：要改就改旧源码，再移植一次 |
 | `inspect`、`convert`、`verify` | 只用到受支持接口的工程，按规则改用白鹭 7 的显示对象 |
 
-Migrate 1.7.0 默认使用引擎 7.6.0。`auto`、`guard` 和 `web` 自己会准备好引擎，其余命令要你先备好：运行 `egret-migrate doctor` 核对本机找到的是哪一个。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
+Migrate 1.7.0 默认使用引擎 7.6.0。`auto`、`guard` 和 `web` 自己会准备好引擎，其余命令要你先备好：运行 `npx --yes @egret/migrate@1.7.0 doctor` 核对本机找到的是哪一个。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
 
 一步一步重写时这样开始：
 
@@ -134,6 +134,8 @@ egret-migrate doctor --engine ./migrate-engine/egret2d.mjs
 给 `convert` 传入 `--engine ./migrate-engine/egret2d.mjs` 并保留文件的 SHA-256。安装 CLI 和构建引擎是两个独立步骤。
 
 ## 常用 CLI 命令
+
+在装了这个包的文件夹里，前面加上 `npx`。在别处，把 `egret-migrate` 写成 `npx --yes @egret/migrate@1.7.0`。
 
 ```sh
 egret-migrate --version

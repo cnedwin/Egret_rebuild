@@ -48,8 +48,8 @@ const DRAWINGS = [
   ],
   [
     /\bRenderTexture\b|\bdrawToTexture\b/,
-    '`RenderTexture`: `photograph` for a picture taken once; `game.browser.createWritableTexture` for one that changes again and again.',
-    '`RenderTexture`：只拍一次的用 `photograph`；反复改的用 `game.browser.createWritableTexture`。'
+    '`RenderTexture`: `photograph` for a picture taken once, with `blur: 8` where it is blurred; `game.browser.createWritableTexture` for one that changes again and again.',
+    '`RenderTexture`：只拍一次的用 `photograph`，要模糊就加 `blur: 8`；反复改的用 `game.browser.createWritableTexture`。'
   ],
   [
     /\bnew (?:egret\.)?BitmapData\b|\bgetPixels?32\b|\bgetPixels\b|\b(?:get|put)ImageData\b/,

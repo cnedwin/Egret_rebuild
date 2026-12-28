@@ -1113,16 +1113,16 @@ async function begin(options, out) {
   }
   const portrait = height >= width,
     now = new Date().toISOString();
-  const subtitle = say('A game of Egret 5, rewritten for Egret 7.', '由白鹭 5 重写为白鹭 7 的游戏。'),
-    // Players see this when somebody shares or searches for the page. It is what the original said of itself, or nothing.
-    summary = summaryIn(html);
+  // Players see this when somebody shares or searches for the page, the subtitle before the summary. It is what the
+  // original said of itself, or nothing.
+  const summary = summaryIn(html);
   write(
     'wing.project.json',
     json({
       ...{
         id: projectId,
         title,
-        subtitle,
+        subtitle: summary,
         mode: '2d',
         aspect: portrait ? '9:16' : '16:9',
         width,
@@ -1150,7 +1150,7 @@ async function begin(options, out) {
     'wing.game.json',
     json({
       title,
-      subtitle,
+      subtitle: summary,
       controls: '',
       genre: 'casual',
       summary,

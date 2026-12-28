@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MIGRATE_VERSION } from '../compat/versions.mjs';
-import { onlyWaits } from './words.mjs';
+import { notShown, onlyWaits } from './words.mjs';
 
 /** Whether to speak Chinese: the language of the game counts, or else that of the computer. */
 export const speaksChinese = language => /^zh/i.test(language ?? Intl.DateTimeFormat().resolvedOptions().locale);
@@ -339,12 +339,24 @@ function endOfAuto({ status, project, run, web, overwritten, since, pieces, ques
 }
 
 /** So many lines about one thing. The report has all of them. */
-const LINES = 8;
+const LINES = 8,
+  /** From so many megabytes on somebody hears what a report takes. */
+  ROOM = 50;
 
 /** What `guard` found, in a few lines: what is broken, what has changed, and what nobody has seen. */
-function endOfGuard({ status, report, isNew, isKept, unchanged, web, ...told }, chinese) {
-  const { changes = [], small = [], inner = [], after = [], stopped = [], unseen = [], errors = [] } = told,
+function endOfGuard({ status, report, isNew, isKept, unchanged, web, megabytes: heavy = 0, ...told }, chinese) {
+  const { changes = [], small = [], inner = [], after = [], stopped = [], unseen = [], errors = [], files = [] } = told,
     say = (en, zh) => (chinese ? zh : en),
+    // The folder of all temporary files is not where anybody looks for some hundreds of megabytes.
+    room =
+      heavy > ROOM
+        ? [
+            say(
+              `The folder of the report takes ${heavy} MB. Delete it once you have read it.`,
+              `报告所在的文件夹占 ${heavy} MB，看完可以整个删掉。`
+            )
+          ]
+        : [],
     some = (list, line) => [
       ...list.slice(0, LINES).map(one => `  ${line(one)}`),
       ...(list.length > LINES ? [say(`  … and ${list.length - LINES} more`, `  ……还有 ${list.length - LINES} 处`)] : [])
@@ -392,11 +404,14 @@ function endOfGuard({ status, report, isNew, isKept, unchanged, web, ...told }, 
         `没有大的变化。有 ${small.length} 处小的不同，请看一眼：`
       ),
       ...some(small, ({ text }) => text),
-      say(`The report, with pictures: ${report}`, `带图的报告：${report}`)
+      say(`The report, with pictures: ${report}`, `带图的报告：${report}`),
+      ...room
     ].join('\n');
   if (['same', 'close'].includes(status))
     return [
-      say('A player would notice no change.', '玩家不会注意到任何变化。'),
+      ...(files.length
+        ? [say('All that was seen is as before.', '走到的地方都和改动前一样。'), notShown(files, chinese)]
+        : [say('A player would notice no change.', '玩家不会注意到任何变化。')]),
       // Whoever has just had the AI change something wonders why nothing is said of it.
       ...(unchanged
         ? [
@@ -414,7 +429,8 @@ function endOfGuard({ status, report, isNew, isKept, unchanged, web, ...told }, 
               : [])
           ]
         : []),
-      say(`The report: ${report}`, `报告：${report}`)
+      say(`The report: ${report}`, `报告：${report}`),
+      ...room
     ].join('\n');
   const isBroken = stopped.length || errors.length,
     lesser =
@@ -469,6 +485,7 @@ function endOfGuard({ status, report, isNew, isKept, unchanged, web, ...told }, 
         ]
       : []),
     say(`The report, with pictures: ${report}`, `带图的报告：${report}`),
+    ...room,
     ...(status === 'incomplete'
       ? []
       : [
