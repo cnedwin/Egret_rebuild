@@ -12,23 +12,34 @@ import { isPiece } from './jobs.mjs';
 import { checkLedger, COURSES, coursesIn, keepCourses, notesOf, PLAY } from '../rewrite/review.mjs';
 import { COMMON_GUIDE } from './prompts.mjs';
 import { gather, mainReason, reportPage, reportText } from './report.mjs';
-import { speaksChinese } from './say.mjs';
-import { outcomeOf } from './words.mjs';
+import { calledAs, quotedPlace, speaksChinese, startsWing } from './say.mjs';
+import { toOwner, outcomeOf } from './words.mjs';
 
-const MARK = ['<!-- written by egret-migrate auto -->', '<!-- /egret-migrate auto -->'];
+/** What stands around the text that the tool writes into a file. A second one in the same file has a name. */
+const marksOf = name => [
+  `<!-- written by egret-migrate auto${name ? `: ${name}` : ''} -->`,
+  `<!-- /egret-migrate auto${name ? `: ${name}` : ''} -->`
+];
 
-/** Puts text between two marks in a file, in the place of what stood there. What people wrote around it stays. */
-function putInto(file, text, head = '') {
+/**
+ * Puts text between two marks in a file, in the place of what stood there. What people wrote around it stays. The first
+ * time it goes to the end, or with `isFirst` below the title.
+ */
+function putInto(file, text, { head = '', name, isFirst = false } = {}) {
   const known = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : head,
-    own = `${MARK[0]}\n\n${text.trim()}\n\n${MARK[1]}`,
-    from = known.indexOf(MARK[0]),
-    to = known.indexOf(MARK[1]);
+    marks = marksOf(name),
+    own = `${marks[0]}\n\n${text.trim()}\n\n${marks[1]}`,
+    from = known.indexOf(marks[0]),
+    to = known.indexOf(marks[1]),
+    [title] = isFirst ? (/^# .*\n/.exec(known) ?? []) : [];
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(
     file,
     from >= 0 && to > from
-      ? known.slice(0, from) + own + known.slice(to + MARK[1].length)
-      : `${known.trimEnd()}${known.trim() ? '\n\n' : ''}${own}\n`
+      ? known.slice(0, from) + own + known.slice(to + marks[1].length)
+      : title
+        ? `${title}\n${own}\n\n${known.slice(title.length).trimStart()}`
+        : `${known.trimEnd()}${known.trim() ? '\n\n' : ''}${own}\n`
   );
 }
 
@@ -49,14 +60,8 @@ export function accountOf({ run }, { project, blank }) {
       ...run.jobs
         .filter(one => one.unread)
         .map(one => [
-          `${one.id}: no other agent compared its code with the original`,
-          `${one.id}：没有别的 Agent 拿它的代码和原作核对过`
-        ]),
-      ...run.jobs
-        .filter(one => one.doubts?.length)
-        .map(one => [
-          `${one.id}: another agent still found this when it looked the second time, and nobody looked again after that: ${one.doubts.join(' ')}`,
-          `${one.id}：第二次核对还挑出这些，之后改没改好没有人再核对过：${one.doubts.join(' ')}`
+          `${one.id}: no other AI compared its code with the original`,
+          `${one.id}：没有别的 AI 拿它的代码和原作核对过`
         ]),
       ...(walks.some(one => !one.asked)
         ? []
@@ -76,6 +81,20 @@ export function accountOf({ run }, { project, blank }) {
         .filter(one => one.status === 'not compared')
         .map(one => [`${one.name}: this shader was not compared`, `${one.name}：这个着色器没有对照过`])
     ],
+    // What another agent found in the code at its last look, and nobody has seen mended.
+    doubtful = run.jobs
+      .filter(one => one.doubts?.length)
+      .map(one =>
+        one.confirms
+          ? [
+              `${one.id}: another AI found this, and it was still so when it was looked at once more: ${one.doubts.join(' ')}`,
+              `${one.id}：另一个 AI 核对时挑出这些，后来回头再看还没有改好：${one.doubts.join(' ')}`
+            ]
+          : [
+              `${one.id}: another AI still found this when it looked the second time, and nobody looked again after that: ${one.doubts.join(' ')}`,
+              `${one.id}：第二次核对还挑出这些，之后改没改好没有人再核对过：${one.doubts.join(' ')}`
+            ]
+      ),
     // Nobody has seen these at work, in the old game or the new one.
     unseen = things.filter(one => one.ran === false);
   return {
@@ -84,7 +103,7 @@ export function accountOf({ run }, { project, blank }) {
     seen: things.length - unseen.length,
     things: things.length,
     unseen: unseen.filter(isWritten),
-    unchecked,
+    ...{ unchecked, doubtful },
     walks,
     agreed: walks.filter(one => one.status === 'done').length,
     aside: run.jobs.filter(one => one.status === 'aside')
@@ -138,6 +157,11 @@ function guideText({ run, folder }, say, project) {
 ${say(
   `${run.title} was an Egret 5 game. \`egret-migrate auto\` had it written anew for Egret ${run.engine}. No old engine and no imitation of it is in here: this is an ordinary project of Egret Wing.`,
   `${run.title} 原来是白鹭 5 的游戏，由 \`egret-migrate auto\` 用白鹭 ${run.engine} 重新写成。这里没有旧引擎，也没有模仿它的代码，就是一个普通的 Egret Wing 工程。`
+)}
+
+${say(
+  `Egret Wing is the tool in which games of Egret 7 are made. It runs in the browser: start it with \`${startsWing()}\`, choose 「打开电脑上已有的游戏文件夹」 (open a game folder on this computer) and pick this folder. There the game can be played, its interfaces, tables and pictures edited, and packages for phones, computers and mini games made.`,
+  `Egret Wing 是做白鹭 7 游戏的工具，在浏览器里用：运行 \`${startsWing()}\`，点「打开电脑上已有的游戏文件夹」，选这个文件夹。在里面可以试玩，改界面、数据表和图片，也可以做成手机、电脑上的安装包和小游戏。`
 )}
 
 ${[
@@ -221,6 +245,136 @@ ${
 }`;
 }
 
+/** What the new project is and what its owner does with it, for somebody who does not program. */
+function readmeText({ run, folder }, say, project, web) {
+  const does = `npx --yes @egret/migrate@${run.tool}`,
+    beside = place => path.relative(project, place).split(path.sep).join('/'),
+    block = command => `\n\n\`\`\`sh\n${command}\n\`\`\``;
+  return `${say(
+    `A game of Egret ${run.engine}. Egret Migrate had it written anew after the original, which was made with Egret 5.`,
+    `这是一款白鹭 ${run.engine} 的游戏，由 Egret Migrate 照着原来的白鹭 5 版本重新写成。`
+  )}
+
+${say('The commands below run in a terminal, in this folder. They need Node 26 or later.', '下面的命令都在终端里、这个文件夹里运行，需要 Node 26 或更新的版本。')}
+
+${say('## Play it and change it', '## 试玩和修改')}
+
+- ${say(
+    `In Egret Wing, the tool in which games of Egret 7 are made. It opens in the browser: choose 「打开电脑上已有的游戏文件夹」 (open a game folder on this computer) and pick this folder. There you play the game, edit its interfaces, pictures and tables, tell an AI what you want, and make packages for phones, computers and mini games:`,
+    `用 Egret Wing。它是做白鹭 7 游戏的工具，在浏览器里用：点「打开电脑上已有的游戏文件夹」，选这个文件夹，就能试玩，改界面、图片和数据，跟 AI 说想改什么，也能做成手机、电脑上的安装包和小游戏：`
+  )}${block(startsWing()).replaceAll('\n', '\n  ')}
+- ${say('Have the AI change something:', '让 AI 改点什么：')}${block(`${does} auto --note ${say('"What you want"', '"想改什么"')}`).replaceAll('\n', '\n  ')}
+- ${say(
+    'After you changed something yourself, see what a player would notice. When all of it is as you want it, keep it with `guard --keep`:',
+    '自己改过以后，看看玩家会注意到什么。都没问题，就用 `guard --keep` 记下来：'
+  )}${block(`${does} guard`).replaceAll('\n', '\n  ')}
+
+${say('## Put it on your web site', '## 放到网上')}
+
+${
+  web
+    ? say(
+        `All files in the folder \`${beside(web.folder)}\`, beside this one, go to your web site. After a change, make that folder anew:`,
+        `旁边的 \`${beside(web.folder)}\` 文件夹里就是能放到网上的游戏，把里面的文件全部传到你的网站。改过游戏以后，重新做一份：`
+      )
+    : say(
+        'This makes a folder with all that belongs on your web site:',
+        '这条命令会做出一个文件夹，把里面的文件全部传到你的网站：'
+      )
+}${block(`${does} web`)}
+
+${say('## What is in this folder', '## 文件夹里有什么')}
+
+${[
+  say('`src`: the code. The interfaces are in `src/skins`.', '`src`：代码，其中界面在 `src/skins`。'),
+  say('`assets`, `slots.json`: the pictures and sounds.', '`assets` 和 `slots.json`：图片和声音。'),
+  say('`tables.json`: the tables with prices, levels and texts.', '`tables.json`：数据表，比如价格、关卡和文字。'),
+  say(
+    '`design`: what the original looked like, and how both were compared. The game does not need it to run, `guard` does.',
+    '`design`：原作的样子和新旧对照的记录。游戏运行时用不到，`guard` 要用。'
+  ),
+  say(
+    '`AGENTS.md`, `docs/map.md`: for programmers and for an AI.',
+    '`AGENTS.md` 和 `docs/map.md`：写给程序员和 AI 看的。'
+  )
+]
+  .map(one => `- ${one}`)
+  .join('\n')}
+
+${say(
+  `How the move went, with pictures of both games, is in \`${beside(path.join(folder, 'report.html'))}\`. Open it in a browser.`,
+  `这次重写的结果报告，带新旧两边的画面，在 \`${beside(path.join(folder, 'report.html'))}\`，用浏览器打开。`
+)}`;
+}
+
+/**
+ * What the folder of a migration is, for whoever finds it beside the game and wonders. It is written as the run begins,
+ * as its folders may have been moved since the last time.
+ */
+export function describeFolder({ run, folder }, chinese, project = run.options.out) {
+  const say = (en, zh) => (chinese ? zh : en),
+    again = `${calledAs()} auto --run ${quotedPlace(folder)}`,
+    block = command => `\n\n  \`\`\`sh\n  ${command}\n  \`\`\``;
+  putInto(
+    path.join(folder, 'README.md'),
+    `${say(
+      `This is the record of a move: “${run.title}”, written anew for Egret ${run.engine} by Egret Migrate. The game itself is not in here. It is in \`${project}\`.`,
+      `这里是搬家的工作记录：Egret Migrate 正在把「${run.title}」用白鹭 ${run.engine} 重新写一遍，或者已经写完了。游戏不在这里，在 \`${project}\`。`
+    )}
+
+- ${say(
+      'How it went is in `report.html`, once all of it is written. Open it in a browser.',
+      '写完以后，结果在 `report.html` 里，用浏览器打开。'
+    )}
+- ${say('To see the workbench, with every screen of both games:', '想看工作台，也就是看进度和新旧两边每一幅画面的那个网页：')}${block(`${again} --show`)}
+- ${say('To go on after a stop:', '中途停下了，想接着做：')}${block(again)}
+- ${say('To have the AI change something in the finished game:', '做完以后，还想让 AI 改点什么：')}${block(`${again} --note ${say('"What you want"', '"想改什么"')}`)}
+
+${say(
+  'It holds the pictures of the original, every comparison and the progress of the work. You may delete all of it once you want no more changes from the AI and need the report no longer. The game does without it. What goes with it is the comparison with the original.',
+  '里面是原作的画面、每次新旧对照的图和工作进度。不再让 AI 改、也不用再看报告的时候，整个文件夹都可以删掉，不影响游戏；只是以后就不能再和原作对照了。'
+)}`,
+    { head: `# ${say('A migration', '迁移的工作记录')}\n` }
+  );
+}
+
+/** Says at the top of the plan that it is done, and takes out what asks for lines that nobody has to write any more. */
+function closePlan(file, { ledger }, say) {
+  const isDone = !ledger.unfinished.length,
+    text = fs.readFileSync(file, 'utf8'),
+    without = text.replace(
+      /\n## [^\n]*\n\n- (?:Nothing yet\. Add one line for each\.|还没有。以后每有一处，就加一行。)\n/,
+      ''
+    );
+  if (without !== text) fs.writeFileSync(file, without);
+  putInto(
+    file,
+    isDone
+      ? say(
+          'All of this is written by now. What stands below is the plan from the beginning, for reference. How to go on is in `README.md` and `AGENTS.md`.',
+          '**下面这些已经全部写完了。** 这里留着的是开工时的计划，只作参考。怎样接着做，看 `README.md` 和 `AGENTS.md`。'
+        )
+      : say(
+          'Most of this is written by now. What is left stands in `AGENTS.md`. What stands below is the plan from the beginning.',
+          '下面这些大部分已经写完，还没有完成的写在 `AGENTS.md` 里。这里留着的是开工时的计划。'
+        ),
+    { name: 'status', isFirst: true }
+  );
+}
+
+/** Notes for the page which decisions still tell something, in which words, and where to see what the owner asked for. */
+function settleDecisions(run, things) {
+  const kept = new Map(things.map(one => [one.first, one]));
+  for (const one of run.decisions ?? []) {
+    const thing = kept.get(toOwner(one.text));
+    Object.assign(one, { hidden: !thing || thing.yours, words: thing?.text === one.text ? undefined : thing?.text });
+  }
+  for (const job of run.jobs) {
+    if (!job.asked || !job.met || job.screen) continue;
+    job.look = things.find(one => one.wish === job.asked)?.screens[0];
+  }
+}
+
 /** What the owner accepted on the page stands in the ledger from then on, so that no later comparison brings it up. */
 function noteAccepted({ run }, project) {
   if (!Object.keys(run.accepted ?? {}).length) return;
@@ -232,6 +386,8 @@ function noteAccepted({ run }, project) {
 
 /** Gives the project the name that the game has by now, wherever it and its packages hold one. */
 function nameProject(project, title) {
+  const own = path.join(project, 'wing.project.json'),
+    was = fs.existsSync(own) ? readJson(own).title : undefined;
   for (const [name, change] of [
     ['wing.project.json', one => (one.title = title)],
     ['wing.game.json', one => (one.title = title)],
@@ -243,6 +399,14 @@ function nameProject(project, title) {
       before = json(held);
     change(held);
     if (json(held) !== before) fs.writeFileSync(file, json(held));
+  }
+  // The first line of each guide has the name as well.
+  for (const name of ['README.md', 'AGENTS.md', 'design.md']) {
+    const file = path.join(project, name);
+    if (!was || !fs.existsSync(file)) continue;
+    const text = fs.readFileSync(file, 'utf8'),
+      named = text.replace(/^# .*/, line => line.replaceAll(was, () => title));
+    if (named !== text) fs.writeFileSync(file, named);
   }
 }
 
@@ -290,12 +454,13 @@ function notePlay({ run, folder }, project) {
 }
 
 /** Writes all of it into the project and the folder of the run. */
-export async function handOver(state, { project, blank, language, web }) {
+export async function handOver(state, { project, blank, language, web, check }) {
   const chinese = speaksChinese(language),
     say = (en, zh) => (chinese ? zh : en);
   noteAccepted(state, project);
-  const account = accountOf(state, { project, blank }),
-    { run } = state;
+  const { run } = state;
+  await check?.(accountOf(state, { project, blank }));
+  const account = accountOf(state, { project, blank });
   if (run.renamed) nameProject(project, run.renamed);
   // Whoever gave it another name in Egret Wing finds that one in the report.
   else if (fs.existsSync(path.join(project, 'wing.project.json')))
@@ -303,15 +468,19 @@ export async function handOver(state, { project, blank, language, web }) {
   notePlay(state, project);
   fs.mkdirSync(path.join(project, 'docs'), { recursive: true });
   putInto(path.join(project, 'docs/map.md'), mapText(state, { project, blank, filled: account.filled }, say));
-  putInto(path.join(project, 'AGENTS.md'), guideText(state, say, project), `# ${run.title}\n`);
+  putInto(path.join(project, 'AGENTS.md'), guideText(state, say, project), { head: `# ${run.title}\n` });
   const design = path.join(project, 'design.md'),
     things = gather(run, account);
+  state.change(() => settleDecisions(run, things));
+  if (fs.existsSync(design)) closePlan(design, account, say);
   if (things.length && fs.existsSync(design))
     putInto(
       design,
-      `## ${say('Different from the original on purpose, as it stands now', '有意和原作不同的地方（现在）')}\n\n${say('Every single reason is in `design/ledger.json`.', '逐条的理由在 `design/ledger.json` 里。')}\n\n${things.map(one => `- ${one.text}`).join('\n')}`
+      `## ${say('Different from the original on purpose, as it stands now', '有意和原作不同的地方（现在）')}\n\n${say('Every single reason is in `design/ledger.json`.', '逐条的理由在 `design/ledger.json` 里。')}\n\n${things.map(one => `- ${one.yours ? say('As it was asked for: ', '按要求改的：') : ''}${one.text}`).join('\n')}`
     );
+  describeFolder(state, chinese, project);
   const site = await web?.();
+  putInto(path.join(project, 'README.md'), readmeText(state, say, project, site), { head: `# ${run.title}\n` });
   state.change(() => {
     delete run.renamed;
     run.web = site;
@@ -319,7 +488,7 @@ export async function handOver(state, { project, blank, language, web }) {
     run.account = {
       ...{ settled: account.ledger.done + account.ledger.changed + account.ledger.dropped },
       ...{ entries: account.ledger.units + account.ledger.does, seen: account.seen, things: account.things },
-      because: mainReason(things, outcomeOf(run).explained)
+      because: mainReason(things, outcomeOf(run).explained, chinese)
     };
   });
   const report = path.join(state.folder, run.report);

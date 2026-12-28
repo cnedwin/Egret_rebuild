@@ -993,7 +993,7 @@ test('pieces become one game, its ways are played, and what differs is mended', 
       .filter(one => one.job === 'way-01' && isNews(one))
       .map(one => wordsOf(one, true)),
     [
-      '新旧各玩一遍：2 幅画面一致，1 幅不同，0 幅没走到',
+      '新旧各玩一遍：2 幅画面一致，1 幅不同',
       '已决定：The river is wider.',
       '改好了：The river flows again.',
       '1 幅画面和声音都和原作一致，另有 1 幅有意不同'
@@ -1477,15 +1477,15 @@ test('whoever compares the code gives an answer to go by, or it is told that nob
     [
       [
         ['Nobody pays.'],
-        'Another agent compared it with the original and found 1 difference, which are mended now. You need not do anything',
-        '另一个 Agent 拿原代码核对，挑出 1 处不一样，这就改好，你不用管'
+        'Another AI compared it with the original and found 1 difference, which is mended now. You need not do anything',
+        '另一个 AI 拿原代码核对，挑出 1 处不一样，这就改好，你不用管'
       ],
       [[], 'Compared once more: all that was found before is mended', '又核对了一遍：上次挑出的都改好了']
     ]
   );
   assert.equal(
     wordsOf({ code: 'judged', findings: 3, grave: 3, still: 1 }, true),
-    '又核对了一遍：上次挑出的还有 1 处没改好，另外找到 2 处。这就去改，你不用管'
+    '又核对了一遍：上次挑出的还有 1 处没改好，另外找到 2 处。第二遍看得更细，多半是很少见的情形。这就去改，你不用管'
   );
   assert.match(
     wordsOf({ code: 'judged', findings: 3, grave: 3, still: 1 }),
@@ -1499,7 +1499,119 @@ test('whoever compares the code gives an answer to go by, or it is told that nob
       ['b', 'done', false]
     ]
   );
-  assert.match(await reportOf(game), /## Not compared\n\n- a: no other agent/);
+  assert.match(await reportOf(game), /## Not compared\n\n- a: no other AI/);
+});
+
+// Break caught: what another agent found at its last look was mended after that, and the owner of the game was told of 15
+// faults that nobody had looked at since. Most of them were mended long ago.
+test('what was found at the last look is looked at alone once it was worked on, and at most twice', async t => {
+  const FOUND = ['The fee is gone.', 'The map is empty.'].map(what => ({ what, player: `Seen: ${what}`, grave: true })),
+    /** Has one part written, while the other agent gives these answers when it looks at the faults alone. */
+    through = async answers => {
+      const game = await begunGame(t, { steps: [] }),
+        { run } = game.state,
+        [asked, heard] = [[], []];
+      await workThrough(
+        game.state,
+        kitOf(
+          game,
+          ({ folder: work, readOnly, prompt }) => {
+            const id = path.basename(work);
+            if (!readOnly) {
+              if (id === 'b') heard.push(prompt);
+              return (
+                writeAll(
+                  work,
+                  run.jobs.find(one => one.id === id)
+                ),
+                { text: '', session: 's' }
+              );
+            }
+            if (id !== 'b') return { text: '{"findings":[]}' };
+            if (!/Say which of it is still so/.test(prompt)) return { text: JSON.stringify({ findings: FOUND }) };
+            asked.push(prompt);
+            return { text: answers.shift() };
+          },
+          { judge: true, workers: 1 }
+        )
+      );
+      const job = run.jobs.find(one => one.id === 'b'),
+        events = game.state.recent().filter(one => one.code === 'confirmed');
+      return { game, job, asked, heard, events, looks: run.took.looks.length };
+    };
+  const { job, asked, heard, events, looks } = await through([
+    'So: {"still":[{"number":2,"why":"b/B.ts:3 draws nothing."}]}',
+    '{"still":[]}'
+  ]);
+  assert.deepEqual([job.status, job.doubts, job.checks], ['done', undefined, undefined]);
+  assert.match(asked[0], /1\. The fee is gone\.[^]*2\. The map is empty\./);
+  assert.match(heard.at(-1), /The map is empty\.[^\n]*It is still so after your last turn: b\/B\.ts:3 draws nothing\./);
+  assert.doesNotMatch(heard.at(-1), /The fee is gone/);
+  assert.doesNotMatch(asked[1], /The fee is gone/);
+  assert.deepEqual(
+    events.map(one => wordsOf(one, true)),
+    ['回头看了上次挑出的 2 处：还有 1 处没改好，接着改', '回头看了上次挑出的 1 处，都改好了']
+  );
+  // So short a look says nothing of how long others take.
+  assert.equal(looks, 4);
+
+  // It ends there, and what is left is told.
+  const still = '{"still":[{"number":1}]}',
+    stays = await through([still, still, still]);
+  assert.equal(stays.asked.length, 2);
+  assert.deepEqual([stays.job.status, stays.job.doubts], ['done', ['Seen: The fee is gone.']]);
+  assert.match(
+    await reportOf(stays.game),
+    /b: another AI found this, and it was still so[^\n]*Seen: The fee is gone\./
+  );
+  // Where nobody gives an answer to go by, nobody says that it is mended.
+  const none = await through(['It all looks fine.']);
+  assert.equal(none.asked.length, 1);
+  assert.deepEqual(none.job.doubts, ['Seen: The fee is gone.', 'Seen: The map is empty.']);
+});
+
+test('one decision is noted once however it is worded, and what the owner asked for is no decision', async t => {
+  const game = await begunGame(t, { steps: [] }),
+    { run } = game.state,
+    says = {
+      common: 'DECISION: With a broken save the game begins anew on the first island.',
+      a: 'DECISION: The game begins anew on the first island with a broken save.\nDECISION: 按游戏主人的要求，开始按钮写“出航”。',
+      b: 'DECISION: Loading goes on without a picture that is missing.'
+    };
+  run.notes.push({ text: '开始按钮上的字换成“出航”' });
+  run.decisions.push({ job: 'old', text: says.b.slice('DECISION: '.length), undone: true });
+  await workThrough(
+    game.state,
+    kitOf(
+      game,
+      ({ folder: work }) => {
+        const id = path.basename(work);
+        writeAll(
+          work,
+          run.jobs.find(one => one.id === id)
+        );
+        return { text: says[id], session: 's' };
+      },
+      { workers: 1 }
+    )
+  );
+  assert.deepEqual(
+    run.decisions.slice(1).map(one => [one.job, one.text, one.yours]),
+    [
+      ['common', 'With a broken save the game begins anew on the first island.', undefined],
+      ['a', '按你的要求，开始按钮写“出航”。', true],
+      // Somebody took it back once, and now it is so again.
+      ['b', 'Loading goes on without a picture that is missing.', undefined]
+    ]
+  );
+  // Nobody is told what they asked for as if somebody else had thought of it.
+  assert.deepEqual(
+    game.state
+      .recent()
+      .filter(one => one.code === 'decision')
+      .map(one => one.job),
+    ['common', 'b']
+  );
 });
 
 test('the gallery goes once the game opens without it, and nothing that is empty is joined', async t => {
@@ -1732,7 +1844,7 @@ test('every event has words in both languages', () => {
   );
   assert.equal(
     wordsOf({ code: 'checked', open: 3, types: 2, ledger: 1, turn: 1 }, true),
-    '第 1 轮：检查出 2 处代码写错，1 个原作的功能点还没做，接着改'
+    '第 1 轮：检查出 2 处代码写错，1 件原作会做的事还没做，接着改'
   );
 });
 
@@ -2174,7 +2286,11 @@ test('whatever the owner says while the work goes on is heard by whoever can do 
   assert.match(of('wish-2').asked, /照原作的来：The back key closes a window\.$/);
   assert.throws(() => act('undo', { decision: 0 }), /never decided/);
   const report = await reportOf(game);
-  assert.doesNotMatch(read(game.project, 'design.md') + report + read(state.folder, 'report.html'), /back key/);
+  assert.doesNotMatch(read(game.project, 'design.md') + report, /back key/);
+  // Whoever clicked there finds it among what they asked for, and nowhere else.
+  assert.deepEqual(read(state.folder, 'report.html').match(/[^<>]*back key[^<>]*/g), [
+    '照原作的来：The back key closes a window — not begun'
+  ]);
 });
 
 test('the owner can go on asking after all is done, and a new name reaches whatever holds the old one', async t => {

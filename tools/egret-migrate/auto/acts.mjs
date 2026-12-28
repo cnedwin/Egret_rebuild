@@ -120,8 +120,8 @@ export function doAct(state, what, body, { wake, stop }) {
         (run.accepted ??= {})[body.screen] =
           text ||
           (speaksChinese(run.options?.language)
-            ? '游戏的主人看过，说这样就行。'
-            : 'The owner of the game looked at it and is content.');
+            ? '你看过，说这样就行。'
+            : 'You looked at it and said that it may stay so.');
         Object.assign(screen, { status: 'explained', elsewhere: undefined });
       });
       state.note('accepted', { text: body.screen, ...(job && { job: job.id }) });

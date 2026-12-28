@@ -167,11 +167,14 @@ test('what nobody compared, and what another agent found at its last look, is to
   const [en, zh] = [false, true].map(chinese => wordsOf(held.events.at(-1), chinese));
   assert.match(en, /nothing was compared.*--steps/);
   assert.match(zh, /一幅画面都没有对照过.*--steps/);
-  for (const name of ['report.md', 'report.html']) {
-    const report = read(at('game-migration'), name);
-    assert.match(report, /shop: another agent still found this when it looked the second time[^\n]*Nobody pays\./);
-    assert.match(report, /No way through the game was compared/);
-  }
+  const [text, page] = ['report.md', 'report.html'].map(name => read(at('game-migration'), name));
+  for (const report of [text, page]) assert.match(report, /No way through the game was compared/);
+  // Whoever looked at it alone once more, after it was mended, still found it. The owner is told what a player notices.
+  assert.match(text, /shop: another AI found this, and it was still so when it was looked at once more: Nobody pays\./);
+  assert.match(
+    page,
+    /<h2>Try these yourself before you publish<\/h2>[^]*still not right:<\/p><ul class="plain"><li>Nobody pays\./
+  );
 });
 
 test('a new project that is gone is told with what to do, and one that was moved goes on where it is', async t => {

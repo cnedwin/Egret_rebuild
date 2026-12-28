@@ -512,6 +512,20 @@ export async function printsOf(addresses) {
   return prints;
 }
 
+/** Keeps why the engine did not draw a frame of the new game. It tells that to whoever has set `__egretAgent`. */
+export function hearRefusals() {
+  const why = (window.__refusals = new Set());
+  window.__egretAgent = {
+    ...window.__egretAgent,
+    warning({ code, cause }) {
+      if (!/^FRAME_\w+_(?:BUDGET|EXCEEDED)$/.test(code)) return;
+      let from = cause;
+      while (from && !from.details) from = from.cause;
+      why.add(from?.details?.reason ?? code);
+    }
+  };
+}
+
 /** Whether a game of Wing's runtime has set itself up and takes steps. */
 export function gameState() {
   const controller = window.__wingController,
@@ -524,6 +538,9 @@ export function gameState() {
     made: Boolean(game),
     ready: Boolean(game && controller.runtime.latestState !== undefined && game.time > 0),
     backend: game?.browser?.backend ?? null,
+    // Frames that held more than the engine draws, and what they held too much of.
+    undrawn: game?.browser?.getFrameUsage?.().refusedFrames ?? 0,
+    refusals: [...(window.__refusals ?? [])],
     errors: controller?.runtime?.errors?.map(String) ?? []
   };
 }

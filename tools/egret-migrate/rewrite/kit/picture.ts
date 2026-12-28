@@ -22,6 +22,7 @@ import {
   type SharedMaterial2D,
   type Texture
 } from '@egret/2d';
+import { readFile } from './files.ts';
 
 /** A loaded picture, as `loadPictures` and `game.browser.loadTexture` give it. */
 export type Art = AssetLease<Texture>;
@@ -159,9 +160,7 @@ export interface Glyphs {
 }
 /** Loads a bitmap font: BMFont files, and the frame lists of Egret 5. Its picture lies beside it. */
 export async function loadGlyphs(game: PlayGame, url: string): Promise<Glyphs> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`The font ${url} was not loaded: ${response.status}`);
-  const font = parseBitmapFont(await response.text());
+  const font = parseBitmapFont(await readFile(url, 'text'));
   return { font, art: await game.browser.loadTexture(url.replace(/[^/]*$/, font.pages[0]!)) };
 }
 /** Words in a bitmap font: which font, what they say, and the gaps between letters and between lines. */

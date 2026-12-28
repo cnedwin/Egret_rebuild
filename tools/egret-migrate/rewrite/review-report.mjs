@@ -158,9 +158,27 @@ export function placeNote({ at: [x, y, width, height], kind, status, old, new: n
   return say(`looks different at ${place}, ${told.pixels} pixels`, `${place} 处不同，${told.pixels} 个像素`);
 }
 
+/** What was pressed, as somebody would point at it, in both languages: its words, or a picture beside some. */
+function pressed(press) {
+  if (press === 'a place') return ['a place', '画面上某处'];
+  const [, picture, near] = /^(\S+_(?:png|jpe?g|webp)) (.+)$/.exec(press) ?? [];
+  return picture
+    ? [`${picture} beside “${cut(near, 24)}”`, `“${cut(near, 24)}”旁边的 ${picture}`]
+    : [`“${cut(press, 24)}”`, `“${cut(press, 24)}”`];
+}
+/** All that was pressed. */
 const pressesOf = list => {
-  const names = [...new Set(list.map(one => cut(one.press, 24)))];
-  return names.slice(0, 8).join(' / ') + (names.length > 8 ? ' …' : '');
+  const names = [...new Set(list.map(one => one.press))],
+    [en, zh] = [0, 1].map(
+      n =>
+        names
+          .slice(0, 8)
+          .map(one => pressed(one)[n])
+          .join(' / ') + (names.length > 8 ? ' …' : '')
+    );
+  return names.length === 1
+    ? { en: `when ${en} is pressed`, zh: `按${zh}${/\w$/.test(zh) ? ' ' : ''}时` }
+    : { en: `at ${presses(list.length)}, on ${en}`, zh: `按下 ${list.length} 处时（${zh}）` };
 };
 const orNone = (list, none) => list.join(' + ') || none;
 const presses = number => (number === 1 ? 'one press' : `${number} presses`);
@@ -180,21 +198,14 @@ export function soundNote({ kind, sound, ...told }) {
       `${sound}（${long}）不是原版放过的声音，重写版放了 ${times} 次${asLong ? `，和 ${asLong} 一样长` : ''}`
     ];
   }
-  if (kind === 'silent')
-    return [
-      `${sound} is missing at ${presses(told.presses.length)}: ${pressesOf(told.presses)}`,
-      `按下 ${told.presses.length} 处时缺少 ${sound}：${pressesOf(told.presses)}`
-    ];
-  if (kind === 'uncalled')
-    return [
-      `${sound} comes at ${presses(told.presses.length)}, where the original is silent: ${pressesOf(told.presses)}`,
-      `按下 ${told.presses.length} 处时多了 ${sound}，原版没有：${pressesOf(told.presses)}`
-    ];
-  if (kind === 'twice')
-    return [
-      `${sound} plays more often than in the original at ${presses(told.presses.length)}: ${pressesOf(told.presses)}`,
-      `按下 ${told.presses.length} 处时 ${sound} 响的次数比原版多：${pressesOf(told.presses)}`
-    ];
+  if (['silent', 'uncalled', 'twice'].includes(kind)) {
+    const { en, zh } = pressesOf(told.presses);
+    return {
+      silent: [`${sound} is missing ${en}`, `${zh}少了声音 ${sound}`],
+      uncalled: [`${sound} comes ${en}, where the original is silent`, `${zh}多了声音 ${sound}，原版没有`],
+      twice: [`${sound} plays more often than in the original ${en}`, `${zh}声音 ${sound} 响的次数比原版多`]
+    }[kind];
+  }
   if (kind === 'volume') {
     const { at, more } = told,
       [where, wo] = at
@@ -325,7 +336,19 @@ function stopLines({ failures, stops }) {
   return lines;
 }
 
-function heads({ status, view, backend, fineness, starts = [], unanswered, change, ...rest }) {
+/** What a frame held too much of, by the reason or the code that the engine gives. */
+const TOO_MUCH = {
+  color: ['the canvas and the effects took more than 64 MiB', '画布和效果一共超过了 64 MiB'],
+  FRAME_IMAGE_BUDGET: ['there were too many pictures in it', '里面的图片太多'],
+  FRAME_EFFECT_BUDGET: [
+    'there were more than 32 effects in it, or more than 4 inside each other',
+    '效果超过了 32 个，或者套了 4 层以上'
+  ],
+  FRAME_SHADER_BUDGET: ['there were too many shaders with pictures of their own in it', '自带图片的着色器太多'],
+  FRAME_BUDGET_EXCEEDED: ['there were too many shapes in it', '里面的图形太多']
+};
+
+function heads({ status, view, backend, fineness, undrawn, starts = [], unanswered, change, ...rest }) {
   const { screens, sounds, states, failures, errors, stale, stops, renamed = [] } = rest;
   const lines = [];
   if (change)
@@ -369,9 +392,16 @@ function heads({ status, view, backend, fineness, starts = [], unanswered, chang
   if (unanswered) lines.push(unansweredNotes(unanswered));
   if (fineness < 0.9)
     lines.push([
-      `The new game draws ${Math.round(fineness * 100)}% of the pixels that the screen has in a line, so words and pictures look blurred. With \`pixelRatio: 'screen'\` in \`wingPlay\` it draws them all, or a little less on a very large screen.`,
-      `重写版一行只画了屏幕像素的 ${Math.round(fineness * 100)}%，字和图会发虚。在 \`wingPlay\` 里写上 \`pixelRatio: 'screen'\`，就按屏幕的像素来画，特别大的屏幕会略少一些。`
+      `The new game draws ${Math.round(fineness * 100)}% of the pixels that the screen has in a line, so words and pictures look blurred. With \`pixelRatio: sharpness()\` of \`src/app/sharpness.ts\` in \`wingPlay\` it draws them all, or a little less on a very large screen.`,
+      `重写版一行只画了屏幕像素的 ${Math.round(fineness * 100)}%，字和图会发虚。在 \`wingPlay\` 里写上 \`src/app/sharpness.ts\` 的 \`pixelRatio: sharpness()\`，就按屏幕的像素来画，特别大的屏幕会略少一些。`
     ]);
+  if (undrawn) {
+    const why = undrawn.why.map(one => TOO_MUCH[one] ?? [one, one]);
+    lines.push([
+      `The engine did not draw ${undrawn.frames} frame${undrawn.frames === 1 ? '' : 's'} of the new game${why.length ? `: ${why.map(one => one[0]).join('; ')}` : ''}. The picture before stays on the screen then. For too large effects \`src/kit/frames.ts\` leaves the largest ones out of the next frames, and the game looks otherwise than it should. Give the effect to something smaller, or do not put one into another.`,
+      `重写版有 ${undrawn.frames} 帧引擎没有画出来${why.length ? `：${why.map(one => one[1]).join('；')}` : ''}。这时屏幕上停着前一帧。如果是效果太大，\`src/kit/frames.ts\` 会在后面几帧省掉最大的那几层，画面就和该有的样子不同。请把效果放在小一点的东西上，或者不要一层套一层。`
+    ]);
+  }
   if (!change && /^(?:\d*[13579]x|\d+x\d*[13579]@)/.test(view ?? ''))
     lines.push([
       'The window has an odd width or height. On the web Egret 5 makes its canvas even, one pixel larger than such a window, so what stands at the right or lower edge may differ for that alone. Give `--view` two even numbers.',
@@ -496,12 +526,18 @@ export function plainFindings(
     // Of words only the corner is known. The place that differs around them says better where they stand, also when it
     // is a small one, as a short word makes few pixels.
     all = [...places, ...regions.filter(one => isTold(one) && !isOut(one))],
+    // Of a line whose number alone is another one, only the number differs, and that is far from the corner.
+    isWithin = ({ at: [left, top], ...place }, { kind, object, at: [x, y] }) =>
+      object !== undefined &&
+      (kind === 'extra' ? place.new : place.old)?.[0] === object &&
+      left >= x - 24 &&
+      Math.abs(top - y) <= 24,
     wrong = words.filter(isOut).map(one => {
-      const place = all.find(({ at }) => covers(at, one.at));
+      const place = all.find(({ at }) => covers(at, one.at)) ?? all.find(other => isWithin(other, one));
       return { ...one, corner: one.at, place, at: place?.at ?? one.at };
     }),
     // What the words there say of a place is enough, unless it differs more than they do.
-    worded = words.filter(one => isOut(one) || one.status === 'different').map(one => one.at),
+    worded = words.filter(one => isOut(one) || one.status === 'different'),
     together = [
       ...Map.groupBy(
         wrong.filter(({ kind, place, sometimes }) => place && !sometimes && ['missing', 'extra'].includes(kind)),
@@ -516,7 +552,7 @@ export function plainFindings(
         .filter(one => !together.some(list => list.includes(one)))
         .map(one => ({ said: plainWord(one, size), at: one.at, word: one })),
       ...places
-        .filter(({ at }) => !worded.some(corner => covers(at, corner)))
+        .filter(place => !worded.some(one => covers(place.at, one.at) || isWithin(place, one)))
         .map(one => ({ said: plainPlace(one, size), at: one.at, looks: one.kind ?? 'other' }))
     ],
     told = new Map();
@@ -532,9 +568,15 @@ export function plainFindings(
   for (const one of found) if (!told.has(one.said[0])) told.set(one.said[0], one);
   return [...told.values()];
 }
-/** The same in a few sentences, each as `[English, Chinese]`. */
+/** The same in a few sentences, each as `[English, Chinese]`, also of a screen that nearly agrees. */
 export function plainNotes(screen, view, most = 4) {
-  const told = plainFindings(screen, view).map(({ said }) => said);
+  const isClose = screen.status === 'close',
+    told = plainFindings(screen, view, isClose ? 'close' : undefined).map(({ said }) => said);
+  if (isClose && screen.regions?.some(one => one.kind === 'moves' && one.large))
+    told.push([
+      'Much of the screen moves by itself all the time, so it cannot be compared point by point. Have a look yourself',
+      '画面有一大片一直自己在动，没法一点一点地比，请用眼睛看一眼'
+    ]);
   return told.length <= most
     ? told
     : [...told.slice(0, most), [`and ${told.length - most} more`, `另外还有 ${told.length - most} 处`]];

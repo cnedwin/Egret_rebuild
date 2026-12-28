@@ -14,14 +14,14 @@ import { doAct } from '../../tools/egret-migrate/auto/acts.mjs';
 import { lastLines, placeOf, runAuto } from '../../tools/egret-migrate/auto/command.mjs';
 import { beginVersions, git, headOf, keep } from '../../tools/egret-migrate/auto/git.mjs';
 import { handOver } from '../../tools/egret-migrate/auto/handover.mjs';
-import { takeByHand, workThrough, writeParts } from '../../tools/egret-migrate/auto/jobs.mjs';
+import { edgeOf, takeByHand, workThrough, writeParts } from '../../tools/egret-migrate/auto/jobs.mjs';
 import { planWork } from '../../tools/egret-migrate/auto/plan.mjs';
 import { linesOf } from '../../tools/egret-migrate/auto/prompts.mjs';
 import { autoMigrate } from '../../tools/egret-migrate/auto/run.mjs';
 import { quotedPlace } from '../../tools/egret-migrate/auto/say.mjs';
 import { serveRun } from '../../tools/egret-migrate/auto/server.mjs';
 import { openState } from '../../tools/egret-migrate/auto/state.mjs';
-import { outcomeOf } from '../../tools/egret-migrate/auto/words.mjs';
+import { outcomeOf, outdatedIn } from '../../tools/egret-migrate/auto/words.mjs';
 import { rm } from '../../tools/egret-migrate/files.mjs';
 
 function put(dir, files) {
@@ -315,6 +315,47 @@ test('whatever the owner changes while agents work is told to the next one, and 
   assert.equal(read(project, BOAT), 'export const boat = 3;\n');
 });
 
+// Break caught: whoever had changed a word themselves saw the old pictures and numbers, and nothing said of when they were.
+test('what the owner changed after all was compared makes the pictures those of an earlier version', async t => {
+  const project = path.join(folder(t), 'game'),
+    hour = 3_600_000,
+    whole = { whole: true, status: 'done', since: Date.now() - hour },
+    run = { jobs: [whole] },
+    take = async files => {
+      put(project, files);
+      await takeByHand({ run, change: edit => edit(run), note() {} }, project, false);
+      return outdatedIn(run);
+    };
+  put(project, { 'src/a.ts': '1', 'docs/map.md': '1' });
+  await beginVersions(project, 'Begin');
+  assert.equal(await take({}), undefined);
+  const first = run.keptAt;
+  // What no player sees changes no picture.
+  assert.equal(await take({ 'docs/map.md': '2' }), undefined);
+  assert.deepEqual(await take({ 'src/a.ts': '2' }), { version: run.outdated.version, last: whole.since });
+  const { version } = run.outdated;
+  assert.notEqual(version, first, 'the notes were kept in between');
+  assert.match(await git(project, ['show', `${version}:src/a.ts`]), /^1/);
+  // One change after another counts from the version that was compared.
+  assert.deepEqual(await take({ 'src/a.ts': '3' }), { version, last: whole.since });
+  whole.since = Date.now() + hour;
+  assert.equal(outdatedIn(run), undefined);
+});
+
+test('the edge between both pictures lies just before what differs most', () => {
+  const place = (at, status = 'different', more) => ({ at, status, ...more }),
+    edge = (regions, words) => edgeOf({ regions, words }, '640x1136@1')?.toFixed(3);
+  assert.equal(edge([place([320, 40, 90, 30]), place([64, 500, 20, 20])]), '0.460');
+  // What moves by itself is no difference, as long as there is one.
+  assert.equal(edge([place([320, 40, 90, 30], 'close'), place([128, 500, 20, 20])]), '0.160');
+  assert.equal(edge([place([320, 40, 90, 30], 'close')]), '0.460');
+  assert.equal(edge([place([0, 40, 90, 30])]), '0.060', 'somebody has to get hold of it');
+  assert.equal(edge([], [{ at: [600, 40] }]), '0.897');
+  assert.equal(edge([place([112, 252, 420, 77])]), '0.135', 'the title of a game');
+  // Of a whole screen half is as good as any other part, and of what agrees too.
+  assert.deepEqual([edge([place([0, 0, 640, 1136])]), edge([]), edgeOf({})], [undefined, undefined, undefined]);
+});
+
 test('the time that Egret Wing notes in a project is nobody’s change, and all else in there is the owner’s', async t => {
   const project = path.join(folder(t), 'game'),
     events = [],
@@ -605,7 +646,10 @@ test('a long note is kept to its last word, and what did not arrive is still the
     dir = folder(t, {
       'words.mjs': code('words.mjs'),
       // The page draws nothing before it hears of a run, so this is all that it needs of a browser.
-      'app.mjs': `const box = () => ({ querySelector: box, append() {}, elements: { text: { dataset: {} } } }),
+      'app.mjs': `const box = () => ({
+    ...{ querySelector: box, append() {}, elements: { text: { dataset: {}, style: {} } } },
+    classList: { add() {}, remove() {}, toggle() {} }
+  }),
   [boxes, web, navigator, localStorage] = [{}, {}, { language: 'en' }, { getItem() {} }],
   [addEventListener, setInterval, EventSource] = [() => {}, () => {}, class {}],
   document = { body: box(), getElementById: id => (boxes[id] ??= box()) },

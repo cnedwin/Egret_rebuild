@@ -11,6 +11,10 @@ export const COMMON_GUIDE = 'docs/common.md';
 const list = lines => lines.map(line => `- ${line}`).join('\n'),
   section = (title, text) => (text ? `\n## ${title}\n\n${text}\n` : '');
 
+/** How to write what the owner of the game reads. */
+const ownerReads = language =>
+  `The owner reads these lines. Write them in ${language}, in words that someone who does not program understands, and speak to the owner as ${language === 'Chinese' ? '“你”, never as “您”, “主人” or “游戏主人”' : '“you”, never as “the owner”'}.`;
+
 /** What holds for every agent that writes. */
 const rules = ({ language, lean }) => `
 ## How this works
@@ -18,7 +22,7 @@ const rules = ({ language, lean }) => `
 - You cannot run anything here, and need not. When you end your turn, the tool checks the types, runs the tests, reads the ledger, and later plays the old game and the new one with the same steps. It then comes back to you with what it found.
 - Do the whole of it in this turn. Do not stop to ask whether to go on, and do not leave parts for later.
 - Whoever knows the original has to find the same game. Add nothing that it does not do, however useful it seems, not even keys, animations or sounds that the new engine would give for nothing. An idea that would make the game better is a \`QUESTION\`, and stays out of the code until the owner says yes.
-- Nobody answers questions while you work. Decide as the original does. Where only the owner of the game can decide, take the way that is closest to the original, and end your answer with a line \`QUESTION: …\`. Whatever a player will notice as different on purpose gets a line \`DECISION: …\`. What an earlier answer of yours says stays known, so say nothing twice. Write these lines in ${language}, in words that someone who does not program understands.
+- Nobody answers questions while you work. Decide as the original does. Where only the owner of the game can decide, take the way that is closest to the original, and end your answer with a line \`QUESTION: …\`. Whatever a player will notice as different on purpose gets a line \`DECISION: …\`, unless the owner asked for it: that is no decision of yours. What an earlier answer of yours says stays known, so say nothing twice. ${ownerReads(language)}
 - The same people watch you work, and see each remark between two steps at once. Make it one short sentence in ${language}, about what a player sees or does, without names from the code.
 - \`design/original\`, \`design/how.md\`, \`design.md\`, \`types\` and the project's settings are there to be read. The tool puts back any change to them, and any change to the files of another piece.${
   lean
@@ -41,6 +45,8 @@ ${list([
   '`design/how.md`: the guide. Its rules hold, and it says what each part of Egret 5 becomes in Egret 7. Read all of it.',
   '`design.md`: what this game is made of, and what to look out for.'
 ])}`;
+
+const numbered = (lines, before = 0) => lines.map((one, n) => `${before + n + 1}. ${one}`).join('\n');
 
 /** The table of the files of a piece: what the old one is called, and where the new one goes. */
 const table = piece =>
@@ -154,12 +160,32 @@ Answer with JSON alone:
 
 \`grave\` is true when a player sees, hears, gains or loses something else than in the original, or when an entry of the ledger is not true. Without findings, answer {"findings":[]}.`;
 
+/** For an agent that looks whether what was found last is mended, and looks for nothing else. */
+export const confirmText = (
+  piece,
+  findings
+) => `You check the work of another agent. It moved a part of a game from Egret 5 to Egret 7: ${piece.names.join(', ')}. You change nothing.
+
+Somebody compared the old code with the new one and found what stands below. The author has worked on it since. Say which of it is still so.
+
+${table(piece)}
+
+${numbered(findings.map(one => `${one.what} (old: ${one.old || '?'}, new: ${one.new || '?'})`))}
+${piece.reply ? `\nThe author answered:\n\n${piece.reply.replace(/^/gm, '> ')}\n` : ''}
+Look at both files for each of them, and go by the code, not by the answer. The lines may have moved. What was never so, or makes no difference to a player, is not still so. Look for nothing else.
+
+Answer with JSON alone, and with the numbers from above:
+
+{"still":[{"number":1,"why":"what the new code still does otherwise"}]}
+
+When all of it is mended, answer {"still":[]}.`;
+
 export const findingsText = (
   findings,
   { notes } = {}
 ) => `Another agent compared your work with the original and found this:
 
-${list(findings.map(one => `${one.what} (old: ${one.old || '?'}, new: ${one.new || '?'})`))}
+${list(findings.map(one => `${one.what} (old: ${one.old || '?'}, new: ${one.new || '?'})${one.why ? ` It is still so after your last turn: ${one.why}` : ''}`))}
 
 Check each against the old code. Mend what is right, and leave what is not, with one line in your answer that says why. Mend the ledger too where it claimed something that was not so.
 ${notesText(notes)}`;
@@ -177,7 +203,7 @@ export function walkText(
       ? 'Change what this asks for. When the game is like that already, or nothing is asked for, change nothing.'
       : 'Change the new game so.';
   const task = asked
-    ? `A game moved from Egret 5 to Egret 7. ${said} ${wanted} Where the owner wants something else than the original has, the owner is right. A new screen or window is told to the common layer in \`register()\` of its part. A part of its own is one more module in \`src/parts\` with a \`register()\`, and here you may name it in \`src/parts/index.ts\`. What only the settings of the project can bring about, such as the size of its window, the owner changes in Egret Wing: say so with \`UNFIXABLE\`.`
+    ? `A game moved from Egret 5 to Egret 7. ${said} ${wanted} Where the owner wants something else than the original has, the owner is right. Where the same words stand in other places too, and the owner says nothing of those, leave them as they are, and ask with a line \`QUESTION: …\` whether they are to change as well. A new screen or window is told to the common layer in \`register()\` of its part. A part of its own is one more module in \`src/parts\` with a \`register()\`, and here you may name it in \`src/parts/index.ts\`. What only the settings of the project can bring about, such as the size of its window, the owner changes in Egret Wing: say so with \`UNFIXABLE\`.`
     : `A game moved from Egret 5 to Egret 7. The tool played both with the same steps${view ? `, in a window of ${view}` : ''}, and they differ. Find out why, and mend the new game.`;
   const waiting = open.length
     ? `The owner was asked this and did not answer yet:
@@ -211,9 +237,9 @@ Before each press and each picture both games are brought to the same moment of 
 
 Where chance or the hour decides what both show, two right games differ as well. Then, and when the steps stop in the original, change the steps in \`design/steps\` and not the game: give both the same start with \`export const query = 'seed=7'\`, if the original reads such a parameter, or with \`export const storage\`. The pictures that the steps take have to stay.
 
-Only what is meant to differ goes into \`differences\` of \`${LEDGER}\`, under the name that the report gives it, with the reason in ${language}: what the owner of the game wants otherwise, a fault of the original that was mended, or a service that no longer exists. A difference that you cannot mend is not one of these: end your answer with a line \`UNFIXABLE: <its name in the report> <why, in ${language}>\` for it, and change nothing for its sake.
+Only what is meant to differ goes into \`differences\` of \`${LEDGER}\`, under the name that the report gives it, with the reason: what the owner of the game wants otherwise, a fault of the original that was mended, or a service that no longer exists. ${ownerReads(language)} A difference that you cannot mend is not one of these: end your answer with a line \`UNFIXABLE: <its name in the report> <why, in ${language}>\` for it, and change nothing for its sake.
 
-Whoever watches wants to know what came of the difference. End your answer with a line \`MENDED: …\`: one short sentence in ${language}, without names from the code, about what looked, sounded or went otherwise for a player and is right now.
+Whoever watches wants to know what came of the difference. End your answer with a line \`MENDED: …\`: one short sentence in ${language}, without names from the code, about what looked, sounded or went otherwise for a player and is right now. When the game was right all along, and only the steps that try it were changed, say just that.
 ${rules({ language, lean })}
 ${notesText(notes)}`;
 }
@@ -229,6 +255,29 @@ See for yourself whether they hold. If they do, give them again in the same form
 `
     : `Another agent looked at this and changed nothing. Mend it, or say with \`UNFIXABLE\` why nobody can.
 `;
+
+/** For an agent that reads once more what the owner is told at the end. `faults` are numbered on from `lines`. */
+export const toldText = ({
+  lines,
+  faults,
+  language
+}) => `You check what the owner of a game reads at the end of its move from Egret 5 to Egret 7. You change nothing.
+
+The new game is here, with its code in \`src\`, and the code of the old one is in \`design/original\`. The lines below tell the owner how the new one differs from the old one. They were written along the way, and the game was changed after most of them. Some may hold no longer, and several may tell of the same thing.
+
+${numbered(lines) || 'There are no such lines.'}
+${faults.length ? `\nThese are faults of the new code that somebody had found. Nobody has looked since whether they are mended:\n\n${numbered(faults, lines.length)}\n` : ''}
+Look at the code of both games for each of them, and go by it, not by comments or documents. When you are not sure, leave a line as it is.
+
+Answer with JSON alone, with the numbers from above:
+
+{"gone":[2],"same":[[3,7]],"words":{"5":"the line said anew"}}
+
+- \`gone\`: lines that hold no longer, because the new game does by now what the old one did, lines that only tell what is as it was in the old game, and faults that are mended.
+- \`same\`: lines that tell of one and the same thing, first the one that says it best.
+- \`words\`: a line said anew, when it is not in ${language} or only a programmer understands it. ${ownerReads(language)}
+
+When nothing has to be done, answer {}.`;
 
 /** For an agent that writes steps for what the exploration did not reach. */
 export const scoutText = ({

@@ -16,7 +16,7 @@ import { compareShaders, engineOf, gatherLooks } from '../shaders/bench.mjs';
 import { keepWorn, wornShaders } from '../shaders/bench-page.mjs';
 import { watchShaders } from '../shaders/evidence-page.mjs';
 import { askedAnew } from './find.mjs';
-import { awaitDevice, gameState, printsOf, printSounds, turnChance } from './game-page.mjs';
+import { awaitDevice, gameState, hearRefusals, printsOf, printSounds, turnChance } from './game-page.mjs';
 import { createLive } from './live.mjs';
 import { createCourse, createMeetingPoint, FRAME_MS, keepAges, keepPace, momentOf } from './moments.mjs';
 import { keysUnder } from './resources.mjs';
@@ -446,12 +446,17 @@ async function openPlayer(browser, name, shared) {
     await down(x, y);
   };
   // Wing's runtime catches what the game throws and shows it over the stage. The page itself hears nothing of it.
-  let heardErrors = 0;
+  let heardErrors = 0,
+    heardUndrawn = 0;
   const caught = async () => {
-    const { errors = [], failed, backend, fineness } = await side.evaluate(gameState),
+    const { errors = [], failed, backend, fineness, undrawn = 0, refusals = [] } = await side.evaluate(gameState),
       fresh = [...errors.slice(heardErrors), ...(failed ? [failed] : [])];
     if (backend) side.backend = backend;
     if (fineness) side.fineness = Math.min(side.fineness ?? fineness, fineness);
+    // A page that is loaded anew counts from nothing.
+    side.undrawn = (side.undrawn ?? 0) + Math.max(0, undrawn - heardUndrawn);
+    heardUndrawn = undrawn;
+    side.refusals = [...new Set([...(side.refusals ?? []), ...refusals])];
     heardErrors = Math.max(heardErrors, errors.length);
     for (const one of fresh) side.note('exception', one);
     return [...new Set(fresh)];
@@ -461,7 +466,7 @@ async function openPlayer(browser, name, shared) {
     await caught();
     await lookAtShaders();
     await reload(to);
-    heardErrors = 0;
+    heardErrors = heardUndrawn = 0;
     loads++;
   };
   side.close = async () => {
@@ -729,6 +734,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
     drew = new Set(),
     backends = new Set(),
     finenesses = [],
+    undrawn = { frames: 0, why: new Set() },
     fileOf = createFileNames(),
     browser = await openBrowser(options, 'gpu');
   const rewrite = {
@@ -740,6 +746,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
       async before(page) {
         if (options.backend === 'webgl2') await page.addInitScript(hideWebGpu);
         await page.addInitScript(awaitDevice);
+        await page.addInitScript(hearRefusals);
         if (study && isFile(path.join(study, 'shaders.json'))) await page.addInitScript(keepWorn);
       }
     },
@@ -769,9 +776,10 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
       ),
       live = options.live && createLive(options.live),
       runs = await abreast(steps, async (one, index) => {
+        const [en, zh] = options.called?.[one.name] ?? [one.name, one.name];
         options.tell?.(
-          `Playing ${one.name} (${index + 1} of ${steps.length})`,
-          `两边同玩 ${one.name}（第 ${index + 1} 条，共 ${steps.length} 条）`
+          `Playing ${en} (${index + 1} of ${steps.length})`,
+          `两边同玩 ${zh}（第 ${index + 1} 条，共 ${steps.length} 条）`
         );
         const shared = {
           live: live?.way(index, steps.length, one.frames),
@@ -817,6 +825,8 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
       }
       if (next.backend) backends.add(next.backend);
       if (next.fineness) finenesses.push(next.fineness);
+      undrawn.frames += next.undrawn ?? 0;
+      for (const one of next.refusals ?? []) undrawn.why.add(one);
       if (options.backend && next.backend && next.backend !== options.backend)
         next.failures.push(`It drew with ${BACKENDS[next.backend]}, not with ${BACKENDS[options.backend]}.`);
       for (const [name, side] of Object.entries({ old, new: next, again }))
@@ -912,6 +922,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
     view: `${view.width}x${view.height}@${density}`,
     ...(backends.size && { backend: [...backends].map(one => BACKENDS[one] ?? one).join(', ') }),
     ...(finenesses.length && { fineness: Math.round(Math.min(...finenesses) * 100) / 100 }),
+    ...(undrawn.frames && { undrawn: { frames: undrawn.frames, why: [...undrawn.why] } }),
     ...((unanswered.old.size || unanswered.new.size) && {
       unanswered: { old: [...unanswered.old], new: [...unanswered.new] }
     }),
@@ -1066,6 +1077,7 @@ function finish(out, { seen, shaders, account, idle, web, project, began, change
       view,
       backend,
       fineness,
+      undrawn,
       starts = [],
       unanswered,
       states = [],
@@ -1104,6 +1116,7 @@ function finish(out, { seen, shaders, account, idle, web, project, began, change
       ...(view && { view }),
       ...(backend && { backend }),
       ...(fineness && { fineness }),
+      ...(undrawn && { undrawn }),
       ...(starts.length && { starts }),
       ...(unanswered && { unanswered }),
       ledger: { ...account, ...(idle?.length && { idle }) },

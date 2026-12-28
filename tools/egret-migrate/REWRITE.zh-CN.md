@@ -96,7 +96,7 @@ npx egret-migrate study --source ./old-game --out ./study --steps ./steps/start.
 npx egret-migrate rewrite --source ./old-game --study ./study --out ./new-game --id old-game
 ```
 
-`--id` 只能用小写字母、数字和连字符。每个素材的地址和存档都用到它，所以一次定好。`--title` 是游戏名，`--language en` 或 `zh-CN` 决定说明文字用哪种语言。`--open-data-context <目录>` 指明画微信好友排行的程序，工程里有好几份或放在别处时用。
+`--id` 只能用小写字母、数字和连字符。每个素材的地址和存档都用到它，所以一次定好。`--title` 是游戏名，`--language en` 或 `zh-CN` 说明游戏用哪种语言，不写就看游戏里的文字。`design.md` 等说明平时也用这种语言，想用另一种就加 `--notes zh-CN` 或 `--notes en`。`--open-data-context <目录>` 指明画微信好友排行的程序，工程里有好几份或放在别处时用。
 
 | 原作里的 | 新工程里的 |
 | --- | --- |
@@ -229,7 +229,7 @@ npx egret-migrate review --study ./study --game ./pages --project ./new-game \
 
 着色器还会单独对照：原作的白鹭 5 和新工程用同样的参数画同一张图，至少三个时刻。每个时刻都一致、两边都在动，才算通过。报告写明显卡名，软件渲染画的不能当作真机结论。`--engine <egret2d.mjs>` 可以指定 `--game` 以外的白鹭 7；这时 `--game` 直接给工程，不用先导出就能对照着色器。
 
-游戏里能走的每条路都要对照：第一次进入、每个窗口、赢一局、输一局、带着旧存档回来。除了设计稿的大小，再照手机的样子做一遍，例如 `--view 390x844 --density 3`：窗口和设计稿一样大、像素比是 1 时，看不出字糊不糊。`src/main.ts` 里的 `pixelRatio: 'screen'` 让字在各种窗口里都清楚，要留着。`--view` 的宽和高都用双数：白鹭 5 的画布总是双数，窗口是单数时，光是这一点就会让边缘不同。
+游戏里能走的每条路都要对照：第一次进入、每个窗口、赢一局、输一局、带着旧存档回来。除了设计稿的大小，再照手机的样子做一遍，例如 `--view 390x844 --density 3`：窗口和设计稿一样大、像素比是 1 时，看不出字糊不糊。`src/main.ts` 里的 `pixelRatio: sharpness()` 让字在各种窗口里都清楚，手机转屏以后也一样，要留着。`--view` 的宽和高都用双数：白鹭 5 的画布总是双数，窗口是单数时，光是这一点就会让边缘不同。
 
 浏览器有 WebGPU 时，重写版就用它来画，报告开头写着用的是哪一种。微信小游戏和不少手机只有 WebGL 2，加上 `--backend webgl2` 就照这种方式比。
 

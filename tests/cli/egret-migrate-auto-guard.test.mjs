@@ -640,9 +640,11 @@ test('a change is told once, however many screens show it', t => {
   assert.match(
     html,
     process.platform === 'win32'
-      ? /auto --run &quot;\/games\/quay-migration&quot; --note &quot;把「商店」改回「Shop」&quot;/
-      : /auto --run &#39;\/games\/quay-migration&#39; --note &#39;把“商店”改回“Shop”&#39;/
+      ? /auto --run &quot;\/games\/quay-migration&quot; --note &quot;右下角的「Shop」变成了「商店」，把这处改回原来的样子&quot;/
+      : /auto --run &#39;\/games\/quay-migration&#39; --note &#39;右下角的“Shop”变成了“商店”，把这处改回原来的样子&#39;/
   );
+  // Each of them has a command of its own: what is meant and what is a slip stand side by side.
+  assert.match(html, /--note &(?:quot|#39);右上角看上去不一样，把这处改回原来的样子/);
   assert.match(html, /guard --project &(?:quot|#39);\/games\/quay&(?:quot|#39); --keep/);
   assert.doesNotMatch(html, /原[作版]|重写版|undefined|\[object|<script/);
   // Without its migration nobody can ask the tool for more.
@@ -690,7 +692,7 @@ test('a thing with other words in another place is one change', t => {
       [175, 882, 287, 53]
     ]
   );
-  assert.ok(page().includes(typed('把“Sail”改回“Go”')));
+  assert.ok(page().includes(typed('下方的“Go”变成了“Sail”，位置也挪了，把这处改回原来的样子')));
   assert.match(page({ chinese: false }), /“Go” at the bottom says “Sail” now, and stands in another place/);
   // What only looks otherwise around both, and words that nobody knows to be the same thing, stay by themselves.
   const wide = { ...was, at: [100, 700, 460, 250] },
@@ -700,6 +702,44 @@ test('a thing with other words in another place is one change', t => {
     looked(t, list).told.changes.map(one => one.text),
     ['下方少了文字“Go”', '下方多了文字“Sail”', '下方看上去不一样', '右上角看上去不一样']
   );
+});
+
+// Break caught: somebody mistyped one price, and was told of 13 changes. Seven of them were the coins, once for each
+// amount that was seen, and once more for the digits that look otherwise.
+test('a number that is another one from then on is one change, whatever it says on each screen', t => {
+  const count = (words, now, at) => ({
+      ...{ kind: 'replaced', words, now, at, object: `#count "${words}"`, status: 'different' }
+    }),
+    price = count('80', '8', [435, 536]),
+    digits = { kind: 'looks', at: [343, 291, 28, 21], status: 'different', old: ['#count "Coins 20"'], new: [] },
+    { told, page } = looked(
+      t,
+      [
+        screen('01-shop', 'home', { status: 'different', words: [price] }),
+        screen('01-shop', 'shop', {
+          status: 'different',
+          words: [price, count('20', '12', [76, 31]), count('Coins 20', 'Coins 12', [268, 289])],
+          regions: [digits]
+        }),
+        ...['115', '80', '1,020', '7'].map((was, n) =>
+          screen('01-shop', `bought ${n}`, {
+            status: 'different',
+            words: [count(was, String(Number(was.replace(',', '')) + 72), [79, 31])]
+          })
+        )
+      ],
+      { renamed: [{ steps: '01-shop', what: 'Coins 280', now: 'Coins 352', names: [['Coins 280', 'Coins 352']] }] }
+    );
+  assert.deepEqual(
+    told.changes.map(one => [one.text, one.screens.length]),
+    [
+      ['左上角的“20”变成了“12”，“115”变成了“187”，“80”变成了“152”，另外还有 2 个', 5],
+      ['右边的“80”变成了“8”', 2],
+      ['上方的“Coins 20”变成了“Coins 12”，“Coins 280”变成了“Coins 352”', 1]
+    ]
+  );
+  // The picture shows the digits, and not the corner of the line in which they stand.
+  assert.match(page(), /上方的“Coins 20”[^]*?<i style="left:\d+px;top:\d+px;width:38px;height:31px">/);
 });
 
 test('things at one corner are not one thing because they read alike', t => {
@@ -1004,8 +1044,13 @@ test('a command in the report is one line that a terminal reads as it stands', t
       screen('01-shop', 'home', { status: 'different', words: [{ ...shop, words: 'Set\nsail', now: "It's\non" }] })
     ]),
     commands = [...page().matchAll(/<pre><code>([^]*?)<\/code><\/pre>/g)].map(([, text]) => text);
-  assert.equal(commands.length, 2);
+  assert.equal(commands.length, 3);
   for (const one of commands) assert.doesNotMatch(one, /\n/);
+  // What was kept already needs no command for that.
+  assert.match(commands.join(), /--keep/);
+  const later = page({ isKept: true });
+  assert.doesNotMatch(later, /--keep/);
+  assert.match(later, /这些都已经记下了，不用再记/);
   assert.match(commands.join(), /Set sail/);
 });
 
@@ -1062,15 +1107,17 @@ test('what is kept comes with its reasons, so that nobody changes it back', asyn
     ...{ status: 'kept', project, isNew: false, changes: [], stopped: [], unseen: [], errors: [] }
   });
   put(project, { 'src/home.ts': 'two\n' });
+  put(`${project}-web`, { 'index.html': '' });
   await seen();
   const done = await keepProject({ project, language: 'zh-CN' });
-  assert.deepEqual([done.isNew, done.changes.length], [true, 1]);
+  // The folder for players was made before the change.
+  assert.deepEqual([done.isNew, done.changes.length, done.web], [true, 1, `${project}-web`]);
   assert.equal(git('status', '--porcelain'), '');
   assert.equal(git('log', '-1', '--format=%s'), '记下游戏现在的样子：“Shop”变成了“商店”');
   assert.deepEqual(read(path.join(project, 'design/ledger.json')).differences, {
-    '01-shop: home': '标题换成了中文；按主人的意思改的：“Shop”变成了“商店”',
-    '01-shop: shop': '按主人的意思改的：“Shop”变成了“商店”',
-    coin_mp3: '按主人的意思改的：少了声音'
+    '01-shop: home': '标题换成了中文；你自己改的：“Shop”变成了“商店”',
+    '01-shop: shop': '你自己改的：“Shop”变成了“商店”',
+    coin_mp3: '你自己改的：少了声音'
   });
   // A name that changes twice is known by the last one, and nothing else is lost: `Go` stands in two places by now.
   assert.deepEqual(read(path.join(project, 'design/play.json')), {
@@ -1240,7 +1287,7 @@ test('a look under other conditions keeps the rest of them, and is written down 
   assert.equal(git('status', '--porcelain'), '');
   assert.equal(
     read(path.join(project, 'design/ledger.json')).differences.home,
-    [prize, whole, shopping].map(one => `按主人的意思改的：${one}`).join('；')
+    [prize, whole, shopping].map(one => `你自己改的：${one}`).join('；')
   );
   // Two looks are noted, and the token of the first one is in no file.
   const noted = read(path.join(project, '.git/egret-guard.json'));
@@ -1255,16 +1302,26 @@ test('a look further back finds things in each version by the names that they ha
     }),
     { dir, project, git, keep, options } = guarded(t, {
       ...version('Shop', []),
-      'design/steps/shop.mjs': `export default async player => {
+      'design/steps/shop.mjs': `// 逛一逛商店
+      export default async player => {
         await player.until('Shop', { within: 4 });
         await player.shot('shop');
       };\n`
-    });
+    }),
+    heard = [];
   for (const name of ['Store', 'Market']) keep(version(name, [['Shop', name]]));
-  const { changes, stopped, unseen, renamed } = await guardProject({
-    ...{ ...options, from: 'HEAD~1', language: 'zh-CN', out: path.join(dir, 'out') }
-  });
+  const { changes, stopped, unseen, renamed, review, isKept, unchanged } = await guardProject(
+    { ...options, from: 'HEAD~1', language: 'zh-CN', out: path.join(dir, 'out') },
+    { tell: (_, zh) => heard.push(zh) }
+  );
   assert.deepEqual([stopped, unseen, renamed], [[], [], []]);
+  // A way and a version go by what people know of them, and not by a file and a number alone.
+  assert.ok(heard.includes('两边同玩 逛一逛商店（第 1 条，共 1 条）'), heard.join('\n'));
+  assert.match(review.change.from[0], /^the version of [A-Z][a-z]+ \d+, \d\d:\d\d: “Next” \(HEAD~1\)$/);
+  assert.match(review.change.from[1], /^\d+ 月 \d+ 日 \d\d:\d\d 的版本：“Next”（HEAD~1）$/);
+  // Nobody is asked to write down what is written down.
+  assert.deepEqual([isKept, unchanged], [true, undefined]);
+  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'out/report.html'), 'utf8'), /--keep/);
   assert.equal(changes[0].text, '右下角的“Store”变成了“Market”');
   assert.equal(git('worktree', 'list').split('\n').length, 1);
   // Once the game is kept as it is now, the steps ask by the new name, and no longer by the one before it.
@@ -1288,6 +1345,11 @@ test('what a look cannot show is said before it begins', async t => {
       return ['和上次记下的一样', '带着一份存档', '带着 room'].filter(one => told.join('\n').includes(one));
     };
   assert.deepEqual(await heard(), ['和上次记下的一样']);
+  // The migration knows from when on the AI changed something for its owner.
+  put(dir, { 'moved/run.json': { since: '0123456789abcdef' } });
+  const words = [];
+  await guardProject(options, { tell: (_, zh) => words.push(zh) }).catch(() => {});
+  assert.match(words.join('\n'), /和上次记下的一样[^\n]*加上 --from 0123456。/);
   // The migration knows of a save, whose file is gone by now.
   const save = path.join(dir, 'save.json');
   put(dir, { 'moved/run.json': { options: { storage: save } } });

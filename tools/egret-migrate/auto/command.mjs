@@ -10,7 +10,7 @@ import { reviewSummary } from '../rewrite/review-report.mjs';
 import { readJson } from './gates.mjs';
 import { doAct } from './acts.mjs';
 import { guardProject, keepProject, languageOf } from './guard.mjs';
-import { autoMigrate } from './run.mjs';
+import { answerOf, autoMigrate } from './run.mjs';
 import { endOf, quotedPlace, refuseIn, speaksChinese } from './say.mjs';
 import { serveRun, showPage } from './server.mjs';
 import { openState } from './state.mjs';
@@ -278,10 +278,13 @@ async function showOnly(folder, { serve, open, stop, stopping }) {
       stop();
     }
   });
+  // The terminal in which it was made is closed by now, and with it went where everything is.
+  if (['finished', 'needs you'].includes(state.run.status))
+    lastLines('auto', answerOf(state), { chinese: inChinese(state.run) }).forEach(tell);
   tell(
     inChinese(state.run)
-      ? '这里只能看。要接着做，运行同一条命令，不带 --show。看完了按 Ctrl+C，或在网页上点“收工”。'
-      : 'This only shows it. To go on, run the same command without --show. Ctrl+C ends this, or “That is all” on the page.'
+      ? '这里只能看。想接着改，运行同一条命令，不带 --show。看完了按 Ctrl+C，或在网页上点“收工”。'
+      : 'This only shows it. To go on or to change something, run the same command without --show. Ctrl+C ends this, or “That is all” on the page.'
   );
   if (!stopping.aborted) await new Promise(resolve => stopping.addEventListener('abort', resolve, { once: true }));
   server.close();

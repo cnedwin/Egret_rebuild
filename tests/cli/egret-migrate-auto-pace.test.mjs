@@ -3,7 +3,14 @@
 // beginning, and it must not grow while one waits.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createClock, remember, timeToGo, usually, workToDo } from '../../tools/egret-migrate/auto/pace.mjs';
+import {
+  createClock,
+  createSteady,
+  remember,
+  timeToGo,
+  usually,
+  workToDo
+} from '../../tools/egret-migrate/auto/pace.mjs';
 import { roughly, toGo, wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
 
 const MINUTE = 60_000,
@@ -50,6 +57,20 @@ const MINUTE = 60_000,
     return { ...runOf([...pieces, ...ways, last], 68), study: { frames: 173_649 } };
   },
   minutes = (run, workers = 2) => timeToGo(run, workers) / MINUTE;
+
+// Break caught: for ten minutes a page said that it took a minute or two, while an agent was at something hard.
+test('what takes longer than usual is not said to be nearly over', () => {
+  const left = passed => {
+    const job = walk('wish', [], { status: 'mending', expect: 4 * MINUTE, since: Date.now() - passed * MINUTE });
+    return minutes({ ...runOf([job], 1), study: { frames: 0 } });
+  };
+  // The way is played after it, which takes some seconds.
+  const play = left(4) - 1;
+  assert.deepEqual(
+    [0, 2, 4, 9, 60].map(passed => Math.round(10 * (left(passed) - play)) / 10),
+    [4, 2, 1, 2.3, 4]
+  );
+});
 
 test('a small game is said to take about as long as one really took', () => {
   // It was 59 minutes with Codex, and two agents at a time.
@@ -140,13 +161,60 @@ test('the clock runs down, and says something else only when that is far from ri
   assert.ok(clock() < first / 2);
 });
 
+test('a time that was said only runs down, unless it is far from right', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const steady = createSteady(90_000, 0.5);
+  assert.equal(steady(600_000), 600_000);
+  t.mock.timers.tick(60_000);
+  assert.equal(steady(800_000), 540_000);
+  t.mock.timers.tick(30_000);
+  assert.equal(steady(420_000), 510_000);
+  // Now it is wrong by more than half.
+  assert.equal(steady(200_000), 200_000);
+  t.mock.timers.tick(150_000);
+  assert.equal(steady(120_000), 50_000, 'little is left, and a minute and a half more is no reason to jump');
+});
+
+// Break caught: four letters were changed in a finished game of 68 ways. It said that it takes an hour, then ten minutes,
+// then an hour again: the last look at all ways was reckoned as if they were played one after the other, and only once
+// it had begun.
+test('the last look at all ways is reckoned in as soon as something changes, and as they are played, together', () => {
+  const ways = Array.from({ length: 12 }, (_, n) => walk(n, [], { status: 'done' })),
+    last = walk('last', [], { whole: true, status: 'done', steps: ways.flatMap(one => one.steps) }),
+    wish = walk('wish', [], { status: 'waiting', asked: 'A blue boat' }),
+    run = runOf([...ways, last, wish]),
+    alone = minutes(runOf([...ways, wish])),
+    all = minutes(run);
+  assert.ok(all > alone + 1, `${all}`);
+  // One by one they would take twice as long, which nobody has measured yet.
+  const single = usually(run, ways[0], 'playing');
+  assert.equal(usually(run, last, 'playing'), 6 * single);
+  // What the many of them took says nothing of a single one, and the other way round.
+  for (let n = 0; n < 5; n++) remember(run, last, 'plays', 3 * single);
+  assert.equal(usually(run, ways[0], 'playing'), single);
+  assert.ok(usually(run, last, 'playing') < 4 * single);
+  // As soon as it goes on by itself it is reckoned once, and not twice.
+  const again = minutes(run);
+  Object.assign(wish, { status: 'done' });
+  Object.assign(last, { status: 'waiting' });
+  assert.ok(minutes(run) < again, `${minutes(run)} of ${again}`);
+  // A word that changed nothing brings nobody to look again.
+  Object.assign(last, { status: 'done' });
+  Object.assign(wish, { status: 'waiting', vain: true });
+  assert.ok(minutes(run) < all / 2);
+});
+
 test('how long it takes is said as people say it', () => {
   const spoken = [
     [20, '一两分钟', 'a minute or two'],
     [250, '4 分钟', '4 minutes'],
     [23 * 60, '25 分钟', '25 minutes'],
-    [57 * 60, '一个小时', 'an hour'],
-    [77 * 60, '一个半小时', 'an hour and a half'],
+    [57 * 60, '55 分钟', '55 minutes'],
+    [58 * 60, '一个小时', 'an hour'],
+    // Between one hour and two, ten minutes are still worth a word.
+    [68 * 60, '1 小时 10 分钟', 'an hour and 10 minutes'],
+    [77 * 60, '1 小时 20 分钟', 'an hour and 20 minutes'],
+    [89 * 60, '一个半小时', 'an hour and a half'],
     [137 * 60, '两个半小时', '2 and a half hours'],
     [4 * 3600, '四个小时', '4 hours'],
     [9.6 * 3600, '10 个小时', '10 hours']
@@ -154,7 +222,10 @@ test('how long it takes is said as people say it', () => {
   for (const [seconds, zh, en] of spoken) assert.deepEqual([roughly(seconds, true), roughly(seconds, false)], [zh, en]);
   assert.deepEqual(
     [toGo(20, true), toGo(250, true), toGo(4800, true)],
-    ['还要一两分钟', '大约还要 4 分钟', '大约还要一个半小时']
+    ['还要一两分钟', '大约还要 4 分钟', '大约还要 1 小时 20 分钟']
   );
-  assert.deepEqual([toGo(20, false), toGo(4800, false)], ['a minute or two to go', 'about an hour and a half to go']);
+  assert.deepEqual(
+    [toGo(20, false), toGo(4800, false)],
+    ['a minute or two to go', 'about an hour and 20 minutes to go']
+  );
 });

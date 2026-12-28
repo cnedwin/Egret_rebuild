@@ -4,7 +4,9 @@
 // what is kept, how it goes on after a stop, and what is looked at again.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -245,6 +247,53 @@ test('what stopped a migration is settled while its page stays, and the next run
   while (JSON.parse(fs.readFileSync(at('other-migration/run.json'), 'utf8')).status !== 'failed') await pause(20);
   assert.equal((await leave()).status, 200);
   await end;
+});
+
+// Break caught: the tools came first, and after 300 MB it said that there is nobody here to write the game.
+test('whoever has nobody who can write hears it before anything is fetched', async t => {
+  const { at, run, events } = await begin(t),
+    asked = [],
+    registry = http
+      .createServer((request, response) => {
+        asked.push(request.url);
+        response.writeHead(404).end();
+      })
+      .listen(0, '127.0.0.1');
+  await once(registry, 'listening');
+  const given = {
+      EGRET_MIGRATE_HOME: at('home'),
+      EGRET_MIGRATE_CODEX: at('codex'),
+      EGRET_MIGRATE_TYPESCRIPT: '',
+      npm_config_registry: `http://127.0.0.1:${registry.address().port}/`
+    },
+    before = Object.fromEntries(Object.keys(given).map(name => [name, process.env[name]]));
+  t.after(() => {
+    for (const [name, value] of Object.entries(before))
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    registry.close();
+  });
+  Object.assign(process.env, given);
+  await assert.rejects(run({ agent: ['codex'], typescript: undefined, engine: undefined }), { code: 'AUTO_AGENT' });
+  assert.deepEqual([events.includes('installing'), asked], [false, []]);
+});
+
+test('nobody reads once more what the owner is told when no second agent is wanted', async t => {
+  const { run, agent } = await begin(t),
+    work = agent.run,
+    read = [];
+  agent.run = task => {
+    if (path.basename(task.folder) === 'game') {
+      read.push(task.prompt);
+      return { text: '{}' };
+    }
+    return { text: `${work(task).text}\nDECISION: The boat waits where it waited before.` };
+  };
+  assert.equal((await run()).status, 'finished');
+  assert.deepEqual(read, []);
+  assert.equal((await run({ judge: true })).status, 'finished');
+  assert.equal(read.length, 1);
+  assert.match(read[0], /The boat waits where it waited before\./);
 });
 
 test('steps that an agent wrote badly are told to it, and end nothing', async t => {

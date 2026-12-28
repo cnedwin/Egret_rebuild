@@ -98,7 +98,7 @@ const OPTIONS = {
       ['--source <folder>', 'the Egret 5 project, if it is not the folder you are in', '旧工程，不写就是当前文件夹'],
       ['--out <folder>', 'where the new project goes', '新工程放在哪里，不写就放在旧工程旁边'],
       ['--show', 'only look at the page of a migration, and change nothing', '只看这次迁移的网页，什么也不改'],
-      ['--note <text>', 'a word for the agents, or something you want otherwise', '给 Agent 留话，或者提新的要求'],
+      ['--note <text>', 'a word for the AI, or something you want otherwise', '给写代码的 AI 留话，或者提新的要求'],
       [
         '--agent <name>',
         'use only this one: claude, codex or workbuddy. Repeat it for more',
@@ -122,9 +122,9 @@ const OPTIONS = {
     [
       ['How it works', '怎样做'],
       ['--explore <900>', 'seconds in which it plays the original by itself', '自己玩原作的秒数'],
-      ['--model <agent=model>', 'the model of an agent', '某个 Agent 用的模型'],
-      ['--effort <level>', 'how hard the agents think', 'Agent 的思考深度'],
-      ['--no-judge, --judge', 'without or with a second agent that compares', '要不要第二个 Agent 核对'],
+      ['--model <agent=model>', 'the model of an AI', '某个 AI 用的模型'],
+      ['--effort <level>', 'how hard the AI thinks', 'AI 的思考深度'],
+      ['--no-judge, --judge', 'without or with another AI that checks the code', '要不要另一个 AI 核对代码'],
       ['--no-scout, --scout', 'without or with an agent that looks for the rest', '要不要让 AI 去找漏掉的地方'],
       ['--turns <24>', 'the presses of the first way through the original', '第一条走法按多少下'],
       ['--view <720x1280>', 'the window', '窗口大小'],
@@ -342,7 +342,7 @@ function endOfAuto({ status, project, run, web, overwritten, since, pieces, ques
 const LINES = 8;
 
 /** What `guard` found, in a few lines: what is broken, what has changed, and what nobody has seen. */
-function endOfGuard({ status, report, isNew, ...told }, chinese) {
+function endOfGuard({ status, report, isNew, isKept, unchanged, web, ...told }, chinese) {
   const { changes = [], small = [], inner = [], after = [], stopped = [], unseen = [], errors = [] } = told,
     say = (en, zh) => (chinese ? zh : en),
     some = (list, line) => [
@@ -374,6 +374,14 @@ function endOfGuard({ status, report, isNew, ...told }, chinese) {
                 ),
                 ...halts
               ]
+            : []),
+          ...(web
+            ? [
+                say(
+                  `The folder for your web site, ${web}, holds the game as it was before. To make it anew: ${calledAs()} web`,
+                  `能放到网上的文件夹 ${web} 还是改之前的样子。要重做一份：${calledAs()} web`
+                )
+              ]
             : [])
         ].join('\n')
       : say('Nothing has changed since it was kept last.', '和上次记下的一样，没有新的改动。');
@@ -389,6 +397,23 @@ function endOfGuard({ status, report, isNew, ...told }, chinese) {
   if (['same', 'close'].includes(status))
     return [
       say('A player would notice no change.', '玩家不会注意到任何变化。'),
+      // Whoever has just had the AI change something wonders why nothing is said of it.
+      ...(unchanged
+        ? [
+            say(
+              'Nothing was changed since the game was kept last. What the AI changes for you is kept as soon as it is done.',
+              '从上次记下以后，工程里没有新的改动。AI 照你说的改的，一改好就已经记下了。'
+            ),
+            ...(unchanged.since
+              ? [
+                  say(
+                    `To see what it changed last: ${calledAs()} guard --from ${unchanged.since}`,
+                    `想看它上次改了什么：${calledAs()} guard --from ${unchanged.since}`
+                  )
+                ]
+              : [])
+          ]
+        : []),
       say(`The report: ${report}`, `报告：${report}`)
     ].join('\n');
   const isBroken = stopped.length || errors.length,
@@ -452,10 +477,12 @@ function endOfGuard({ status, report, isNew, ...told }, chinese) {
                 `Mend it and look again. Only if it is meant to be so: ${calledAs()} guard --keep`,
                 `先修好，再查一遍。如果本来就要这样，就记下来：${calledAs()} guard --keep`
               )
-            : say(
-                `If this is what you wanted, keep it: ${calledAs()} guard --keep. The next look counts from there.`,
-                `这正是你想要的，就记下来：${calledAs()} guard --keep，下一次从这里比起。`
-              )
+            : isKept
+              ? say('All of it is kept already, so there is nothing to write down.', '这些都已经记下了，不用再记。')
+              : say(
+                  `If this is what you wanted, keep it: ${calledAs()} guard --keep. The next look counts from there.`,
+                  `这正是你想要的，就记下来：${calledAs()} guard --keep，下一次从这里比起。`
+                )
         ])
   ].join('\n');
 }

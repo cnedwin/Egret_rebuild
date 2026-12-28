@@ -101,6 +101,7 @@ export function createTurns(state, { agents, rest, signal, effort }) {
       state.change(() => {
         const { usage } = run;
         for (const [name, count] of Object.entries(answer.usage ?? {})) usage[name] = (usage[name] ?? 0) + count;
+        usage.milliseconds = (usage.milliseconds ?? 0) + Date.now() - began;
         if (cause) return;
         usage.turns++;
         run.agents[n].turns = (run.agents[n].turns ?? 0) + 1;

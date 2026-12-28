@@ -8,8 +8,8 @@ import fs from 'node:fs';
 import { troublesOf } from '../rewrite/review.mjs';
 import { asChange, plainFindings, sizeOf, soundNote, whereOf } from '../rewrite/review-report.mjs';
 import { addressOf, html, listOf, pageWith, pairOf, sectionOf } from './report.mjs';
-import { calledAs, quoted, quotedPlace } from './say.mjs';
-import { nameWays, plainName, pressedIn, wayIn } from './ways.mjs';
+import { calledAs, quoted, quotedPlace, startsWing } from './say.mjs';
+import { plainName, pressedIn, waysBy } from './ways.mjs';
 import { nameOfScreen, nameOfWay, whyStopped } from './words.mjs';
 
 /** So many changes have pictures. The others are named. */
@@ -30,6 +30,53 @@ const isSameWord = (one, other) =>
   other !== undefined &&
   ['kind', 'words', 'now'].every(name => one[name] === other[name]) &&
   one.corner.every((at, n) => Math.abs(at - other.corner[n]) <= 24);
+
+/** So many values of one count are told. */
+const COUNTS = 3;
+/** What stands around the numbers of a text that says the same with others now. */
+function countOf(was, is) {
+  const [one, other] = [was, is].map(text => String(text).replace(/\d[\d.,:]*/g, '#'));
+  return one === other && one.includes('#') ? one : undefined;
+}
+/**
+ * One number that is another one from some moment on, such as the coins, reads otherwise on every screen after it. That
+ * is one change, whatever it says on each of them.
+ */
+function joinCounts(found) {
+  const isNear = (one, other) => one.every((at, n) => Math.abs(at - other[n]) <= 24),
+    groups = [];
+  for (const one of found) {
+    const { was, is, corner } = one.count ?? {},
+      count = one.count && countOf(was, is);
+    if (count === undefined) continue;
+    // Of what the steps alone looked for no place is known. The words around the number tell what it is.
+    const known = groups.find(
+      group =>
+        group.count === count &&
+        (corner && group.corner ? isNear(corner, group.corner) : !corner && /[^#\s]/.test(count))
+    );
+    if (known) known.all.push(one);
+    else groups.push({ count, corner, all: [one] });
+  }
+  for (const { all } of groups) {
+    if (all.length < 2) continue;
+    const [first, ...others] = all.toSorted((one, other) => other.keys.length - one.keys.length),
+      some = others.slice(0, COUNTS - 1),
+      more = others.length - some.length;
+    first.said = [
+      [first.said[0], ...some.map(({ count: { was, is } }) => `“${was}” says “${is}”`)].join(', ') +
+        (more ? `, and ${more} more` : ''),
+      [first.said[1], ...some.map(({ count: { was, is } }) => `“${was}”变成了“${is}”`)].join('，') +
+        (more ? `，另外还有 ${more} 个` : '')
+    ];
+    for (const { keys, at, isSure } of others) {
+      first.keys.push(...keys.filter(key => !first.keys.includes(key)));
+      first.at = { ...at, ...first.at };
+      first.isSure ||= isSure;
+    }
+    for (const one of others) found.splice(found.indexOf(one), 1);
+  }
+}
 
 /** The place around some others. */
 function around(places) {
@@ -136,20 +183,26 @@ function byReason(stops, side) {
  */
 export function changesIn(review, files) {
   const texts = new Map(files.map(file => [plainName(file).replace(/\.mjs$/, ''), fs.readFileSync(file, 'utf8')])),
-    ways = nameWays(Object.fromEntries([...texts].map(([name, text]) => [name, { ...wayIn(text), name }]))),
+    ways = waysBy(files),
     screens = {},
     found = [],
     stops = review.stops ?? [],
     small = [],
     halted = new Set(stops.filter(one => one.new.length).map(one => one.name));
-  const add = (said, { key, at, looks, word, way, name } = {}) => {
+  const add = (said, { key, at, looks, word, way, name, count } = {}) => {
     // Its words tell one change from another. Where nothing but the place is known, the place does.
     let thing = found.find(one =>
       looks
         ? one.looks === looks && shareOf(at, one.at[one.keys[0]]) > 0.6
         : one.said[0] === said[0] || isSameWord(one.word, word)
     );
-    if (!thing) found.push((thing = { said, looks, word, keys: [], at: {}, names: [], isSure: false }));
+    if (!thing)
+      found.push(
+        (thing = {
+          ...{ said, looks, word, keys: [], at: {}, names: [], isSure: false },
+          count: word?.kind === 'replaced' ? { was: word.words, is: word.now, corner: word.corner } : count
+        })
+      );
     // Where the whole of its place is known, so is the right name for it.
     if (word && at.length > 2 && Object.values(thing.at).every(one => one.length < 3)) thing.said = said;
     if (name) thing.names.push(name);
@@ -215,7 +268,8 @@ export function changesIn(review, files) {
   for (const { steps, names } of review.renamed ?? [])
     for (const [was, is] of names)
       if (!found.some(({ said }) => said[1].includes(`“${was}”`) && said[1].includes(`“${is}”`)))
-        add([`“${was}” is “${is}” now`, `“${was}”现在是“${is}”`], { way: steps });
+        add([`“${was}” is “${is}” now`, `“${was}”现在是“${is}”`], { way: steps, count: { was, is } });
+  joinCounts(found);
   for (const { name, old, new: now } of stops)
     if (old.length && !now.length) {
       const way = ways[name] ?? { name },
@@ -337,14 +391,14 @@ function closeUp(places, [x, y, width = 0, height = 0], [wide, high], titles, na
     box = `left:${x - left - 5}px;top:${y - top - 5}px;width:${width + 10}px;height:${height + 10}px`;
   return html`<figure class="near">${places.map(
     (one, n) =>
-      html`<div><a href="${addressOf(one)}" style="width:${w}px;height:${h}px"><img loading="lazy" src="${addressOf(one)}" alt="${titles[n]}" style="width:${wide}px;left:${-left}px;top:${-top}px">${
+      html`<div><a href="${addressOf(one)}" target="_blank" rel="noopener" style="width:${w}px;height:${h}px"><img loading="lazy" src="${addressOf(one)}" alt="${titles[n]}" style="width:${wide}px;left:${-left}px;top:${-top}px">${
         width && height ? html`<i style="${box}"></i>` : ''
       }</a><span>${titles[n]}</span></div>`
   )}<figcaption>${name}</figcaption></figure>`;
 }
 
 /** The page for the owner of the game. `canAsk` says whether the migration is there still, so that `auto` can go on. */
-export function changePage(review, changes, { title, project, migration, canAsk, chinese }) {
+export function changePage(review, changes, { title, project, migration, canAsk, isKept, chinese }) {
   const say = (en, zh) => (chinese ? zh : en),
     of = pair => pair[chinese ? 1 : 0],
     { ways, screens, things, small, beside, inner, after, stopped, unseen, errors } = changes,
@@ -414,11 +468,22 @@ export function changePage(review, changes, { title, project, migration, canAsk,
         : ''
     ];
   };
+  const run = rest => html`<pre><code>${calledAs()} ${rest}</code></pre>`,
+    ask = wish => run(`auto --run ${quotedPlace(migration)} --note ${quoted(wish.replace(/\s+/g, ' '))}`),
+    isBroken = stopped.length || errors.length,
+    /** One of them may be a slip where all the others are meant. */
+    undoOf = ({ said }) =>
+      canAsk && !isBroken
+        ? html`<details class="undo"><summary>${say(
+            'Not what you wanted? Have the AI change it back',
+            '这处不是你想要的？让 AI 改回去'
+          )}</summary>${ask(say(`${said[0]}. Change that back`, `${said[1]}，把这处改回原来的样子`))}</details>`
+        : '';
   const noticed = sectionOf(
     say('What has changed', '变了什么'),
     things.length
       ? [
-          html`<ol class="things">${things.slice(0, MOST).map(one => html`<li><p>${of(one.said)}</p>${shownOf(one)}</li>`)}</ol>`,
+          html`<ol class="things">${things.slice(0, MOST).map(one => html`<li><p>${of(one.said)}</p>${shownOf(one)}${undoOf(one)}</li>`)}</ol>`,
           listOf(
             say('And these', '另外还有'),
             things.slice(MOST).map(one => of(one.said))
@@ -530,37 +595,27 @@ export function changePage(review, changes, { title, project, migration, canAsk,
       )
     : '';
 
-  const run = rest => html`<pre><code>${calledAs()} ${rest}</code></pre>`,
-    isBroken = stopped.length || errors.length,
-    // Words that changed make an example of what to write.
-    [, was, is] = things.map(({ said }) => /“([^”]+)”(?:.* says |变成了)“([^”]+)”/.exec(of(said))).find(Boolean) ?? [],
-    wish = isBroken
-      ? errors.length
+  const wish = errors.length
+      ? say(`The game reports “${errors[0].slice(0, 80)}”. Mend it`, `游戏会报错“${errors[0].slice(0, 80)}”，把它修好`)
+      : stopped.length
         ? say(
-            `The game reports “${errors[0].slice(0, 80)}”. Mend it`,
-            `游戏会报错“${errors[0].slice(0, 80)}”，把它修好`
-          )
-        : say(
             `${of(stopped[0].why)}, and the game does not go on. Mend it`,
             `${of(stopped[0].why)}，玩不下去了，把它修好`
           )
-      : is
-        ? say(`Change “${is}” back to “${was}”`, `把“${is}”改回“${was}”`)
-        : say('What should be as it was', '哪里要改回原来的样子，写在这里'),
-    mend =
-      canAsk && (isBroken || things.length)
-        ? html`<li>${
-            isBroken
-              ? say(
-                  'Have the AI mend it, or do it yourself. Then look again:',
-                  '让 AI 修好，或者自己修，然后再查一遍：'
-                )
-              : say(
-                  'If something of it should not be so, have the AI change it back:',
-                  '有哪里不是你想要的，让 AI 改回去：'
-                )
-          }${run(`auto --run ${quotedPlace(migration)} --note ${quoted(wish.replace(/\s+/g, ' '))}`)}</li>`
         : '',
+    mend = !canAsk
+      ? ''
+      : isBroken
+        ? html`<li>${say(
+            'Have the AI mend it, or do it yourself. Then look again:',
+            '让 AI 修好，或者自己修，然后再查一遍：'
+          )}${ask(wish)}</li>`
+        : things.length
+          ? html`<li>${say(
+              'If something of it should not be so, open “Not what you wanted?” below it. The command there has the AI change it back.',
+              '有哪里不是你想要的，点开那一处下面的“这处不是你想要的？”，照那条命令运行，AI 就会改回去。'
+            )}</li>`
+          : '',
     // The steps are the other place where a mistake may be.
     steps =
       stopped.length || unseen.length
@@ -569,19 +624,27 @@ export function changePage(review, changes, { title, project, migration, canAsk,
             '步骤要找的东西挪了地方、换了样子，走法也会停下。如果游戏本身没有错，就让你的 AI 把 design/steps 里的步骤照现在的游戏改一改。'
           )}</li>`
         : '',
-    keep =
-      things.length || small.length || inner.length || isBroken || unseen.length
+    hasMore = things.length || small.length || inner.length || isBroken || unseen.length,
+    keep = !hasMore
+      ? ''
+      : isKept
         ? html`<li>${say(
+            'All of it is kept already, so there is nothing to write down. The next look counts from the game as it is now.',
+            '这些都已经记下了，不用再记。下一次就和现在的样子比。'
+          )}</li>`
+        : html`<li>${say(
             'When all of it is as you want it, keep the game as it is now. The next look counts from there:',
             '都是你想要的样子了，就把现在的游戏记下来，下一次从这里比起：'
-          )}${run(`guard --project ${quotedPlace(project)} --keep`)}</li>`
-        : '',
+          )}${run(`guard --project ${quotedPlace(project)} --keep`)}</li>`,
     next = sectionOf(
       say('How to go on', '接下来'),
       html`<ol class="steps">${isBroken ? [mend, steps, keep] : [keep, mend, steps]}${
         isBroken || unseen.length
           ? ''
-          : html`<li>${say('Go on with the game in Egret Wing, and look again after the next change.', '在 Egret Wing 里接着做，下次改完再查一遍。')}</li>`
+          : html`<li>${say(
+              'To go on with the game, start Egret Wing, in which games for Egret 7 are made, and open the folder of the project there. Look again after the next change:',
+              '接着做这款游戏：打开 Egret Wing（做白鹭 7 游戏的工具），在里面选这个工程的文件夹。下次改完再查一遍：'
+            )}<pre><code>${startsWing()}</code></pre></li>`
       }</ol>`
     );
 

@@ -103,8 +103,12 @@ class Element {
     this.open = false;
   }
   focus() {}
+  scrollIntoView() {}
   setAttribute(name, value) {
     this[name] = value;
+  }
+  removeAttribute(name) {
+    delete this[name];
   }
   *[Symbol.iterator]() {
     for (const one of this.children) {
@@ -230,6 +234,8 @@ async function openPage(
       stream.onmessage({ data: JSON.stringify(message) });
       await pause(160);
     },
+    /** Clicks anywhere on the page. */
+    press: () => heard.pointerdown({ target: document.body }),
     /** The program behind the page answers no more. */
     async lose() {
       stream.onerror();
@@ -324,8 +330,8 @@ test('until there is a picture, the page tells what is to come and how long it t
   assert.match(ahead.textContent, /^接下来它会自己做完这几步不用守着。/);
   assert.deepEqual(rows().slice(0, 3), [
     ['done', '准备工具', '好了'],
-    ['running', '研究原作', '5 到 20 分钟'],
-    ['waiting', '找漏掉的地方', '漏得少就跳过']
+    ['running', '研究原作', '1 到 15 分钟'],
+    ['waiting', '找漏掉的地方', '一般几分钟，漏得少就跳过']
   ]);
   assert.equal(rows().length, 6);
   // Once the old game is seen, it stands there itself.
@@ -455,7 +461,7 @@ test('what somebody types stays while other things turn up, and one cause is tol
   assert.equal(fields[0], input);
   assert.equal(input.parentNode.parentNode.taken, taken, 'the field was never taken out');
   assert.equal(fields.length, 3, 'two questions and the piece that others wait for');
-  assert.match(page.of('inbox').textContent, /代码里还有写错的地方.*Agent 的原话The old filter has no counterpart\./);
+  assert.match(page.of('inbox').textContent, /代码里还有写错的地方.*AI 的原话The old filter has no counterpart\./);
   assert.match(page.of('inbox').textContent, /另外有 1 处，要等上面的写好才能开始/);
   await page
     .of('inbox')
@@ -463,6 +469,7 @@ test('what somebody types stays while other things turn up, and one cause is tol
     .onclick.call(input.parentNode.querySelector('button'))
     .catch(() => {});
   assert.deepEqual(page.asked, [{ act: 'answer', question: 0, text: 'Yes, at mid' }]);
+  assert.equal(page.of('unsent').textContent, '收到，AI 会照你说的办。');
 });
 
 test('what was typed is still there after the connection broke', async t => {
@@ -553,7 +560,7 @@ test('a page that was told to stop says so, and shows nobody at work once it has
   for (const next of [page.lose, () => {}]) {
     assert.match(
       page.of('inbox').textContent,
-      /^已停下做好的都留着。想接着做，在终端里运行下面的命令.*：egret-migrate auto --run /
+      /^已停下做好的都留着。想接着做，在终端里再运行原来那条命令，或者下面这一条.*：egret-migrate auto --run /
     );
     await next();
   }
@@ -592,12 +599,12 @@ test('ways and screens go by names that people understand, before anything is wr
         .querySelectorAll('h3')
         .map(one => one.textContent);
   await page.show({ run, events: [] });
-  assert.deepEqual(names(), ['第 5 条走法等着', '出发返回等着', '输掉的一局等着']);
+  assert.deepEqual(names(), ['第 5 条走法等着', '按 出发 → 返回等着', '输掉的一局等着']);
   const titles = page
     .of('strips')
     .querySelectorAll('button')
     .map(one => one.title);
-  assert.deepEqual(titles, ['刚打开的样子', '按下“商店”以后', '按下“出发”以后', 'result']);
+  assert.deepEqual(titles, ['刚打开的样子', '按下“商店”以后', '按下“出发”以后', '“输掉的一局”的第 1 幅']);
   // Why something was set aside names the screen in the same words.
   const why = 'different: 05-more: home-scene-changed-2';
   await page.show({ run: { ...run, status: 'needs you', jobs: [piece('a', 'aside', { why })] } });
@@ -689,7 +696,7 @@ test('whoever opens a screen reads right away what differs on it, and programmer
   await page.show({ run, events: [] });
   // Outside it says no more than inside: some of it is otherwise, and meant so.
   const title = page.of('strips').querySelector('h3');
-  assert.equal(title.textContent, 'Shop没问题，其中 1 幅有意和原作不同');
+  assert.equal(title.textContent, '按 Shop没问题，其中 1 幅有意和原作不同');
   assert.equal(title.title, 'Start → Shop');
   page.of('strips').querySelector('button').onclick();
   await pause(20);
@@ -742,16 +749,18 @@ test('what waits because of another window leads to the pictures from there', as
   }
   assert.equal(await show({ names: ['390x844'], view: '390x844', steps: ['03.mjs'] }), undefined);
   // The way agreed in its own window, and says nevertheless that it is not right yet.
-  assert.equal(page.of('strips').querySelectorAll('h3')[1].textContent, 'Shop有 1 幅还不一样');
+  assert.equal(page.of('strips').querySelectorAll('h3')[1].textContent, '按 Shop有 1 幅还不一样');
 });
 
 test('what was decided for the owner stands together, and can be taken back', async t => {
   const page = await openPage(t),
     decided = page.of('decided'),
-    decisions = ['The back key closes windows.', 'A broken save begins anew.', 'c', 'd'].map(text => ({
-      job: 'a',
-      text
-    })),
+    decisions = [
+      ...['The back key closes windows.', 'A broken save begins anew.', 'c', 'd'].map(text => ({ job: 'a', text })),
+      // What somebody asked for themselves, and what holds no longer, is no decision of anybody else.
+      { job: 'a', text: 'The boat is blue, as you asked.', yours: true },
+      { job: 'a', text: 'The river has no fish yet.', hidden: true }
+    ],
     run = runOf('running', [piece('a', 'done'), piece('b', 'writing')], { decisions }),
     lines = () => decided.querySelectorAll('li').map(one => one.textContent);
   await page.show({ run: { ...run, decisions: [] }, events: [] });
@@ -809,6 +818,25 @@ test('whoever left for something else is called, with a sound where the browser 
   assert.equal(call.textContent, '做完叫我');
 });
 
+// Break caught: whoever had asked to be called and opened the page anew was called by nobody, as a browser plays nothing
+// on a page that no one has clicked on yet.
+test('a page that was opened anew says that it needs one click before it can call', async t => {
+  let made = 0;
+  const AudioContext = class {
+      constructor() {
+        made++;
+      }
+    },
+    localStorage = { getItem: name => (name === 'migrate-call' ? 'yes' : null), setItem() {} },
+    page = await openPage(t, 'zh-CN', { browser: { AudioContext, localStorage } }),
+    run = runOf('running', [piece('a', 'writing')]);
+  await page.show({ run, events: [] });
+  assert.equal(page.of('call').textContent, '点一下，到时才会响');
+  page.press();
+  await page.show({ run });
+  assert.deepEqual([made, page.of('call').textContent], [1, '到时会响一声']);
+});
+
 test('what another agent found can be read by whoever wants to know', async t => {
   const page = await openPage(t),
     event = { code: 'judged', at: '2026-01-01T13:05:00', job: 'a', findings: 1, grave: 1 };
@@ -856,13 +884,15 @@ test('whoever asks for something after all is done can say it there, and hears w
   await show([{ ...wish, id: 'wish-1', status: 'done' }]);
   assert.match(inbox.textContent, /^都写好了“按钮改成「出航」”看过了，不用改。/);
   await show([{ ...wish, id: 'wish-3', status: 'mending' }], 'running');
-  assert.match(page.of('headline').textContent, /^正在照你说的改。/);
+  assert.match(page.of('headline').textContent, /^正在照你说的改，改好以后还会把全部画面再核对一遍。/);
   await show([{ ...wish, id: 'wish-3', status: 'writing' }], 'running');
-  assert.match(talk.elements.text.placeholder, /^有话跟 Agent 说/);
+  assert.match(talk.elements.text.placeholder, /^有话对写代码的 AI 说/);
 });
 
 test('a page that only shows a migration offers nothing that nobody would do', async t => {
-  const page = await openPage(t),
+  let copied;
+  const clipboard = { writeText: async text => (copied = text) },
+    page = await openPage(t, 'zh-CN', { browser: { navigator: { language: 'zh-CN', clipboard } } }),
     run = runOf('needs you', [piece('a', 'aside', { why: 'Type errors (3):' })], {
       ...{ report: 'report.md', decisions: [{ job: 'a', text: '按返回键会关掉窗口。' }] }
     }),
@@ -885,8 +915,14 @@ test('a page that only shows a migration offers nothing that nobody would do', a
   );
   // A run that was cut off still stands there as running.
   await page.show({ run: runOf('running', [piece('a', 'writing')]), look: true });
-  assert.ok(page.of('pause').hidden && page.of('stop').hidden && page.of('talk').hidden && page.of('desks').hidden);
+  assert.ok(page.of('pause').hidden && page.of('stop').hidden && page.of('desks').hidden);
   assert.match(page.of('headline').textContent, /已经停下/);
+  // Whoever wants something changed has to know how, and cannot type it where nobody reads it.
+  const talk = page.of('talk');
+  assert.deepEqual([talk.hidden, talk.elements.text.disabled], [false, true]);
+  assert.match(talk.elements.text.placeholder, /^这里只能看。想改什么，点右边复制命令/);
+  await talk.onsubmit({ preventDefault() {}, target: talk });
+  assert.deepEqual([copied, page.asked], [AGAIN, []]);
 });
 
 test('the page tells in plain words what was not compared as it should have been', async t => {
@@ -911,7 +947,7 @@ test('the page tells in plain words what was not compared as it should have been
     events: []
   });
   assert.deepEqual(told(), [
-    '没有别的 Agent 核对过这些代码，对不对只看新旧两边的对照：Home',
+    '没有别的 AI 核对过这些代码，对不对只看新旧两边的对照：Home',
     '换成手机屏幕（390×844）时，有 1 条走法连原作也走不完，就跳过了：Shop → Buy',
     '画面特效 glow 画出来和原作不一样。',
     '画面特效 fog 没能对照。'
@@ -1165,6 +1201,155 @@ test('the page leads to a game as soon as it can be played', async t => {
   assert.equal(link('right').hidden, true, 'nobody serves it any more');
 });
 
+// Break caught: a wish was being done, and the way to play the new game was gone without a word.
+test('a game that is being changed says when it can be played again', async t => {
+  const page = await openPage(t),
+    link = () => page.of('right').querySelector('.play'),
+    more = { study: { place: 'study' }, report: 'report.html' },
+    wish = { kind: 'walk', id: 'wish-1', names: ['wish-1'], asked: 'A blue boat', lines: 0, turns: 0 };
+  await page.show({ run: runOf('running', [piece('a', 'done'), { ...wish, status: 'mending' }], more), events: [] });
+  assert.deepEqual([link().hidden, link().textContent, link().href], [false, '正在改，改好就能再玩', undefined]);
+  await page.show({ run: runOf('finished', [piece('a', 'done'), { ...wish, status: 'done', met: true }], more) });
+  assert.deepEqual([link().hidden, link().textContent, link().href], [false, '玩一玩新游戏', '/play#new']);
+});
+
+test('a bar goes on and never back, however many turns a job takes', async t => {
+  const page = await openPage(t),
+    MINUTE = 60_000,
+    seen = [];
+  await page.show({ run: runOf('running', [piece('b', 'waiting')]), events: [] });
+  for (const [status, since, more] of [
+    ['writing', 1, { turns: 0 }],
+    ['writing', 6, { turns: 0 }],
+    ['checking', 0, { turns: 1 }],
+    ['judged', 0, { turns: 1 }],
+    ['judged', 5, { turns: 1 }],
+    ['writing', 0, { turns: 1, looks: 1 }],
+    ['writing', 30, { turns: 1, looks: 1 }],
+    ['checking', 0, { turns: 2, looks: 1 }],
+    ['joining', 0, { turns: 2, looks: 2, confirms: 1 }]
+  ]) {
+    const job = piece('a', status, { looks: 0, ...more, since: Date.now() - since * MINUTE, expect: 10 * MINUTE });
+    await page.show({ run: runOf('running', [job, piece('b', 'waiting')]) });
+    seen.push(page.of('desks').querySelector('.meter')['aria-valuenow']);
+  }
+  assert.deepEqual(
+    seen,
+    seen.toSorted((one, other) => one - other)
+  );
+  assert.ok(seen[0] < seen[1] && seen[3] < seen[4] && seen.at(-1) < 100, seen.join(', '));
+});
+
+// Break caught: 48 of 535 screens had a small difference, and nobody could find them among the others.
+test('screens with a small difference, and those that are meant so, can be looked through by themselves', async t => {
+  const page = await openPage(t),
+    screen = (way, status) => [`${way}: ${status}`, { way, after: status, status, old: 'o.png', new: 'n.png' }],
+    walk = (name, marks) => ({
+      kind: 'walk',
+      id: `way-${name}`,
+      names: [name],
+      marks,
+      status: 'done',
+      lines: 0,
+      turns: 0
+    }),
+    screens = Object.fromEntries([
+      ...['same', 'close', 'explained'].map(status => screen('w', status)),
+      screen('v', 'same')
+    ]),
+    run = runOf('finished', [piece('a', 'done'), walk('w', ['Shop', 'Buy']), walk('v', ['Map'])], {
+      ...{ screens, report: 'report.html' }
+    }),
+    frames = () =>
+      page
+        .of('strips')
+        .querySelectorAll('button')
+        .map(one => [one.title, one.querySelector('.mark').textContent]),
+    tabs = () =>
+      page
+        .of('tabs')
+        .querySelectorAll('button')
+        .map(one => one.textContent);
+  await page.show({ run, events: [] });
+  assert.deepEqual(tabs(), ['全部', '很小的不同 1', '有意不同 1', '代码写到哪了']);
+  assert.deepEqual(frames(), [
+    ['按下“same”以后', '✓'],
+    ['按下“close”以后', '≈'],
+    // What is meant to differ and what agrees looked the same here.
+    ['按下“explained”以后', '≠'],
+    ['按下“same”以后', '✓']
+  ]);
+  assert.match(page.of('strips').querySelector('h3').textContent, /^按 Shop → Buy/);
+  assert.match(
+    page.of('album-count').textContent,
+    /标着 ≈ 的有很小的不同。标着 ≠ 的是有意和原作不同。每一排是一种玩法/
+  );
+  button(page.of('tabs'), '有意不同 1').onclick();
+  assert.deepEqual(frames(), [['按下“explained”以后', '≠']]);
+  // Whoever is told of them at the end gets there with one click.
+  button(page.of('inbox'), '看看有很小不同的那 1 幅').onclick();
+  assert.deepEqual(frames(), [['按下“close”以后', '≈']]);
+});
+
+test('whoever changed the game after it was compared is told of which day the pictures are', async t => {
+  const page = await openPage(t),
+    last = new Date(2026, 0, 2, 9, 3).getTime(),
+    whole = { ...{ kind: 'walk', id: 'window-last', whole: true, names: ['640x960'], status: 'done' }, since: last },
+    screens = { 'w: home': { way: 'w', after: '', status: 'same', old: 'o.png', new: 'n.png' } },
+    says = async outdated => {
+      const jobs = [piece('a', 'done'), { ...whole, lines: 0, turns: 0 }];
+      await page.show({ run: runOf('finished', jobs, { screens, report: 'report.html', outdated }), events: [] });
+      return page.of('album-old').hidden || page.of('album-old').textContent;
+    };
+  assert.equal(await says(), true);
+  assert.equal(
+    await says({ since: last + HOUR, version: 'abc' }),
+    '你后来自己改过游戏。这里的图和数字，还是 1 月 2 日 09:03 全部对照时的样子。'
+  );
+  assert.equal(await says({ since: last - HOUR, version: 'abc' }), true, 'it was compared again since');
+});
+
+// Break caught: the edge between both pictures lay in their middle, across the only thing that had changed.
+test('two pictures laid over each other show whole what differs, and long words are sent by one key', async t => {
+  const page = await openPage(t, 'zh-CN', { answer: { plain: [], notes: [] } }),
+    way = { kind: 'walk', names: ['w'], marks: ['Shop'], status: 'done', id: 'way-w', lines: 0, turns: 0 },
+    one = (name, more) => [`w: ${name}`, { way: 'w', status: 'different', old: 'o.png', new: 'n.png', ...more }],
+    screens = Object.fromEntries([
+      one('home', { edge: 0.21 }),
+      one('shop', { edge: 0.4, elsewhere: { old: 'o2.png', new: 'n2.png', view: '720x1560', edge: 0.7 } }),
+      one('map', {})
+    ]),
+    viewer = page.of('viewer'),
+    pair = viewer.querySelector('.pair');
+  await page.show({ run: runOf('running', [way], { screens }), events: [] });
+  page.of('strips').querySelector('button').onclick();
+  const edges = [pair.dataset.at];
+  for (const _ of [1, 2]) {
+    viewer.querySelector('.on').onclick();
+    edges.push(pair.dataset.at);
+  }
+  assert.deepEqual(edges, [0.21, 0.7, 0.5]);
+  await pause(20);
+
+  const talk = page.of('talk'),
+    field = talk.elements.text,
+    press = more => {
+      let isKept = true;
+      field.onkeydown({ key: 'Enter', preventDefault: () => (isKept = false), ...more });
+      return isKept;
+    };
+  let sent = 0;
+  talk.requestSubmit = () => sent++;
+  // The same key ends a word that is put together from its sounds, and begins a line together with Shift.
+  assert.deepEqual([{ isComposing: true }, { keyCode: 229 }, { shiftKey: true }, { key: 'a' }].map(press), [
+    ...[true, true, true, true]
+  ]);
+  assert.deepEqual([press(), sent], [false, 1]);
+  field.scrollHeight = 66;
+  field.oninput();
+  assert.equal(field.style.height, '68px');
+});
+
 test('one game or both are on the page, and one that is played goes on when the other comes', async t => {
   const answer = { title: 'Boats', engine: '7.6.0', view: [640, 960], games: ['old', 'new'] },
     page = await openPage(t, 'zh-CN', { ...{ page: 'play.html', code: 'play.mjs' }, answer }),
@@ -1197,9 +1382,11 @@ test('one game or both are on the page, and one that is played goes on when the 
 /* `--show`, and a window that goes away */
 
 const SHOWN = { schemaVersion: 1, ...runOf('finished', [piece('a', 'done')]), options: { language: 'en', out: 'x' } };
-/** Starts `auto --show` and gives the address that it tells. */
-async function showRun(t, dir) {
-  const child = spawn(process.execPath, [BIN, 'auto', '--show', '--no-open', '--run', dir], { stdio: 'pipe' }),
+/** Starts `auto --show`, in a terminal or for another program, and gives the address that it tells. */
+async function showRun(t, dir, { isTerminal = false } = {}) {
+  const node = isTerminal ? ['--import', 'data:text/javascript,process.stderr.isTTY = true'] : [],
+    command = [...node, BIN, 'auto', '--show', '--no-open', '--run', dir],
+    child = spawn(process.execPath, command, { stdio: 'pipe' }),
     ended = once(child, 'exit');
   t.after(() => child.kill('SIGKILL'));
   let told = '';
@@ -1218,6 +1405,16 @@ test('--show changes nothing, says so, and ends on the page', async t => {
   assert.equal(fs.existsSync(path.join(dir, 'running.json')), false);
   assert.equal((await act('again', { job: 'a' })).status, 400);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'run.json'), 'utf8')).jobs[0].status, 'aside');
+  assert.equal((await act('leave')).status, 200);
+  await ended;
+});
+
+test('--show of a finished migration says once more where everything is', async t => {
+  const dir = folder(t, { 'run.json': { ...SHOWN, report: 'report.html' } }),
+    { ended, told, url } = await showRun(t, dir, { isTerminal: true }),
+    { act } = await visit(url);
+  // The terminal in which it was made is long closed.
+  assert.match(told(), /report\.html[^]*egret\/wing[^]*--note[^]*This only shows it\./);
   assert.equal((await act('leave')).status, 200);
   await ended;
 });

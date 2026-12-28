@@ -19,7 +19,7 @@ Three rules come before all others.
 | Own controls in their old places | `createStarBar(ui, options)`, with the look of the old class | Write what they do |
 | `src/data/` | Tables, and lists of pictures, borders, groups, fonts, clips and skeletons | Nothing |
 | Rules that never touched the engine, `src/sdk/` | The old code as modules | Mend a file that begins with `// @ts-nocheck`; `design.md` says where |
-| `src/app/` | The interface, sounds, skeletons, leaving the game, editing in Wing | Nothing |
+| `src/app/` | The interface, how sharp it is drawn, sounds, skeletons, leaving the game, editing in Wing | Nothing |
 | `src/kit/` | Helpers for motion, pictures, effects and skeletons, yours to change | Nothing |
 | `src/scenes/` | The loading screen, and a gallery of all interfaces | Give the loading screen its old look. Remove the gallery at the end |
 | `assets/`, `slots.json`, `tables.json` | Files as slots under their old resource names, data as tables | Fill the empty slots that `design.md` names |
@@ -119,12 +119,14 @@ export const GM = {} as { game: PlayGame; wing: WingContext; ui: SkinUi };
 // src/main.ts
 import { wingPlay } from '@egret/wing/runtime';
 import { dressPage } from './app/page.ts';
+import { sharpness } from './app/sharpness.ts';
 import { openSound, playSound } from './app/sound.ts';
 import { engineIsReady, openUi } from './app/ui.ts';
 import { GM } from './core/GM.ts';
 import { SaveData } from './core/SaveData.ts';
 import { screen } from './core/SceneMgr.ts';
 import { registerHome } from './home/HomeScene.ts';
+import { spareFrame } from './kit/frames.ts';
 import { registerLoading } from './scenes/loading.ts';
 import { STAGE } from './stage.ts';
 
@@ -132,7 +134,8 @@ import { STAGE } from './stage.ts';
 dressPage();
 await wingPlay({
   ...STAGE,
-  pixelRatio: engineIsReady ? 'screen' : 1,
+  pixelRatio: engineIsReady ? sharpness() : 1,
+  beforeRender: spareFrame,
   pauseButton: false,
   // A game with the ranking of friends of WeChat keeps this line of the template too: onFrameTiming: drawSharedCanvas,
   async setup(game, wing) {
@@ -270,7 +273,6 @@ let covered = false;
 /** Every screen begins with this. */
 export function beginScreen(): ReturnType<typeof lay> {
   const made = (screen = lay());
-  GM.wing.pause.back(() => made.popups.back());
   if (covered) {
     covered = false;
     const cover = curtain(1);
@@ -435,7 +437,7 @@ void Promise.all([loadGroup('first', share => (part = share * 0.9)), prepareEffe
 | The save has a version, and steps from older ones | `wing.progress.configure({ version: 2, migrations: { 1: old => old } })` |
 | Volumes and language are Wing's, also when the window is yours. Write your words again when the language changes | `wing.settings.set({ language: 'en' })`, `wing.settings.onChange(draw, { signal: wing.scenes.scope.signal })` |
 | Music goes on from screen to screen. Effects are read ahead with their group; any other is heard as soon as it has come. No slot of music ends in `-bgm` when there are several | `playMusic('bgm_home_wav', 0.6)`, `playSound('sfx_coin_wav')`, `await loadSounds(GROUPS.first.sounds)` |
-| The back key and Escape close what is open | `wing.pause.back(() => popups.back())` |
+| Only where the original listens for the back key or Escape: they close what is open. Where it does not, write nothing, and they do nothing, as before | `wing.pause.back(() => popups.back())` |
 | Leaving the game is told by one function, on the web and in mini games | `whenAway(wing.scenes.scope, done, draw)` |
 | Wing and the tests read how the game stands | `wing.state({ scene: 'battle', wave: 3, outcome: 'playing' })` |
 | A view with a name can be changed in Wing's editor. The names of views and parts stay, for the changes are kept under them in `layout.json` | `ui.view(homeSkin, { name: 'Home' })` |
@@ -463,7 +465,7 @@ void Promise.all([loadGroup('first', share => (part = share * 0.9)), prepareEffe
 | `SpriteSheet`, `getTexture('coin')` | each part of a sheet has a name of its own: `ui.pictures.art('coin')`. A sheet of more than 1000 parts stays whole, and `design.md` names it. To cut a part from a picture: `const { x, y } = art.value.sourceRect; node.sourceRect = { x: x + 16, y, width: 16, height: 16 }` |
 | `RES.getRes('quests_json')` | `readConfig(wing).quests_json` |
 | `RES.getResByUrl(url)`, `egret.ImageLoader`, a picture from elsewhere | `await game.browser.loadTexture(url)` |
-| A file read while the game runs | `await (await fetch(wing.asset('notice_json')!)).json()` |
+| A file read while the game runs | `await readFile(wing.asset('notice_json')!, 'json')` of `src/kit/files.ts`. When the network of a phone is gone for a moment it asks three times more, as Egret 5 did for its resources. So do `loadSounds`, `loadRig`, `loadTiles`, and the engine for pictures: write no retry of your own |
 | `egret.localStorage` | `SaveData` of section 3; `wing.save.set('best', 12)` for one value |
 | `HttpRequest`, `URLLoader`, `URLRequest`, `URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`, then `await reply.json()`. JSON needs `headers: { 'Content-Type': 'application/json' }`. A 404 throws nothing: look at `reply.ok`. From Wing 1.8.0 the same in a mini game, whose domains you register on the console of the platform, and in a native package, which needs `"servers": ["https://…", "wss://…"]` in `release.json` |
 | `egret.WebSocket`, `TYPE_BINARY` | `const socket = new WebSocket(url)`, `socket.binaryType = 'arraybuffer'`, `socket.onmessage = ({ data }) => {}`, `socket.send(bytes)`. The same in a mini game and in a native package, by the rules of `fetch` |
@@ -728,7 +730,7 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 - Effects are measured on the stage. For a scaled node pass its `scale`.
 - `touchChildren = false` needs a `hitArea`. An error inside `pointer.observe` is told to the page, as one that nobody caught, and the touch goes on.
 - Words changed in `update` are drawn a frame later. Numbers that roll are `ui.digits`.
-- `pixelRatio: 'screen'` in `main.ts` stays. Without it a unit has two pixels at most, and in a window larger than the design words and pictures are blurred. Egret 5 drew every pixel of the screen.
+- `pixelRatio: sharpness()` and `beforeRender: spareFrame` in `main.ts` stay. Without the first a unit has two pixels at most, and in a window larger than the design words and pictures are blurred. With a fixed `'screen'` instead the game stops when a phone is turned: the engine settles the canvas once, and Egret 5 did it anew for every window. The second keeps the game in motion where a frame holds more than the engine draws.
 - `game.text` sits lower than an old label at the same `y`. `ui.label` sits where the old one did.
 - The old (0, 0) is the corner of the window, the new one that of the design. `ui.screen()` is as large as the window.
 - `wing.slot2d` lets a still picture breathe. Use `picture` or `ui.picture`.

@@ -22,6 +22,22 @@ const OF_PROJECT = [
   /** The quoted name of a module, from where the file itself lies or from the root of the site. */
   LINK = /(["'`])((?:\.{1,2})?\/[^"'`\s]*?\.mjs)\1/g;
 
+/**
+ * Whoever opens the page from the folder sees nothing else: a browser runs no modules there. The words stand in the page
+ * only then, and a player on a web site never meets them.
+ */
+const FROM_FOLDER = `<script>
+  if (location.protocol === 'file:') {
+    const words = document.createElement('p');
+    words.style.cssText = 'color:#cfe0de;font-size:18px;line-height:1.8;max-width:34em;margin:18vh auto;padding:0 24px';
+    words.textContent = /^zh/i.test(navigator.language)
+      ? '直接双击打不开这个游戏，浏览器不允许。把这个文件夹里的全部文件传到你的网站，再从网址打开就能玩。只想自己试玩，请用 Egret Wing 打开新工程。'
+      : 'A browser does not run this game from a folder. Put all files of this folder on your web site and open it from there. To play it only for yourself, open the new project in Egret Wing.';
+    document.body.append(words);
+  }
+</script>
+`;
+
 /** The files that go to a server, by their names there. `files` holds those of an export with their bytes. */
 export function siteOf(files) {
   const page = files.get('index.html')?.toString('utf8') ?? '',
@@ -44,9 +60,20 @@ export function siteOf(files) {
         })
       );
     };
-  return new Map(
+  const site = new Map(
     names.map(name => [as(name), /\.(?:mjs|js|html)$/.test(name) ? linked(files.get(name), name) : files.get(name)])
   );
+  if (page.includes('</body>'))
+    site.set(
+      'index.html',
+      Buffer.from(
+        site
+          .get('index.html')
+          .toString('utf8')
+          .replace('</body>', () => `${FROM_FOLDER}</body>`)
+      )
+    );
+  return site;
 }
 
 /** Writes the files of a game into a folder of its own, which is new. */

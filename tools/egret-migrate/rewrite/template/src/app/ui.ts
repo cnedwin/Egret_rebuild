@@ -7,6 +7,7 @@ import type { PlayGame, SkinUi } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
 import { FONTS } from '../data/fonts.ts';
 import { SLICES } from '../data/pictures.ts';
+import { watchFrames } from '../kit/frames.ts';
 import { moveWithScreen, throwLater } from '../kit/motion.ts';
 import { THEME } from '../skins/theme.ts';
 import { letWingEdit } from './editable.ts';
@@ -28,6 +29,7 @@ export function openUi(game: PlayGame, wing: WingContext): SkinUi {
     onError: throwLater
   });
   moveWithScreen(made);
+  watchFrames(game);
   return made;
 }
 /** The interface, wherever it is needed after the game has begun. */

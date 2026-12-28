@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isFile } from '../classic-project.mjs';
+import { isFile, isFolder } from '../classic-project.mjs';
 import { toolFolder } from '../doctor.mjs';
 import { rm } from '../files.mjs';
 import { hash, json } from '../inspect.mjs';
@@ -21,11 +21,12 @@ import { changePage, changesIn, toldOf } from './change.mjs';
 import { readJson } from './gates.mjs';
 import { git, keepOwn, ownEnvironment, treeOf } from './git.mjs';
 import { gatherTools } from './tools.mjs';
-import { waysIn } from './ways.mjs';
+import { waysBy, waysIn } from './ways.mjs';
+import { placeOfWeb } from './web.mjs';
 import { lend, projectAt, startWing } from './wing.mjs';
 import { refuseIn, speaksChinese } from './say.mjs';
 import { writeSite } from './site.mjs';
-import { withoutStop, wordsOf } from './words.mjs';
+import { nameOfWay, withoutStop, wordsOf } from './words.mjs';
 
 /** How a game may be played: what stands in its address, the save that it begins with, its chance, and its window. */
 const CONDITIONS = ['query', 'storage', 'seed', 'language', 'view', 'density', 'backend', 'online'];
@@ -53,6 +54,12 @@ function playedAs(project) {
   return { canAsk, known, lacks: canAsk ? (isLost ? ['storage'] : []) : (notes.lacks ?? []) };
 }
 
+/** The version before what the AI changed last for the owner of a project, as far as the migration knows it. */
+function sinceOf(project) {
+  const file = path.join(migrationOf(project), 'run.json');
+  return isFile(file) ? readJson(file).since?.slice(0, 7) : undefined;
+}
+
 /** The project that `options` name, with its file and the folder of its versions. */
 async function projectOf(options) {
   const project = projectAt(options, 'GUARD_INPUT'),
@@ -68,6 +75,26 @@ async function projectOf(options) {
 
 const headOf = async (project, from = 'HEAD') =>
   (await git(project, ['rev-parse', '-q', '--verify', `${from}^{commit}`], { quiet: true }))?.trim();
+
+/** Whether everything in the project belongs to a version of it. */
+const isKept = async project => !(await git(project, ['status', '--porcelain', '--', '.'])).trim();
+
+/** A version as whoever has the game knows it, in both languages: when it was kept, and with which words. */
+async function versionOf(project, commit, from) {
+  const told = await git(project, ['log', '-1', '--format=%ct %s', commit]),
+    [, seconds, words] = /^(\d+) (.*)/.exec(told),
+    at = new Date(seconds * 1000),
+    time = [at.getHours(), at.getMinutes()].map(one => String(one).padStart(2, '0')).join(':'),
+    day = [
+      `${at.toLocaleString('en', { month: 'short' })} ${at.getDate()}`,
+      `${at.getMonth() + 1} 月 ${at.getDate()} 日`
+    ],
+    // Whoever gave it a name of its own knows it by that.
+    name = commit.startsWith(from) || from === 'HEAD' ? commit.slice(0, 7) : from;
+  return from === 'HEAD'
+    ? [`the version that was kept last (${day[0]}, ${time}, ${name})`, `上次记下的样子（${day[1]} ${time}，${name}）`]
+    : [`the version of ${day[0]}, ${time}: “${words}” (${name})`, `${day[1]} ${time} 的版本：“${words}”（${name}）`];
+}
 
 /** The language of a report: that of the game, or that of the computer. */
 export const languageOf = options => options.language ?? playedAs(path.resolve(options.project ?? '.')).known.language;
@@ -112,8 +139,7 @@ export async function keepProject(options, { signal, tell } = {}) {
     chinese = speaksChinese(languageOf(options)),
     head = await headOf(project),
     nothing = { changes: [], stopped: [], unseen: [], errors: [] };
-  if (!(await git(project, ['status', '--porcelain', '--', '.'])).trim())
-    return { status: 'kept', project, isNew: false, ...nothing };
+  if (await isKept(project)) return { status: 'kept', project, isNew: false, ...nothing };
   if (!head) {
     // The first version of all has none to be compared with.
     await keepOwn(project, chinese ? '记下游戏现在的样子' : 'Keep the game as it is now');
@@ -146,7 +172,7 @@ export async function keepProject(options, { signal, tell } = {}) {
     for (const { text, screens, values = [] } of [...changes, ...after])
       for (const name of [...screens, ...values]) {
         const known = differences[name]?.note ?? differences[name],
-          reason = chinese ? `按主人的意思改的：${text}` : `Changed by the owner of the game: ${text}`;
+          reason = chinese ? `你自己改的：${text}` : `You changed this yourself: ${text}`;
         if (known?.includes(text)) continue;
         differences[name] = known ? `${withoutStop(known)}${chinese ? '；' : '; '}${reason}` : reason;
       }
@@ -162,7 +188,11 @@ export async function keepProject(options, { signal, tell } = {}) {
     project,
     chinese ? `记下游戏现在的样子${what && `：${what}`}` : `Keep the game as it is now${what && `: ${what}`}`
   );
-  return { status: 'kept', project, isNew: true, changes, stopped, unseen, errors };
+  return {
+    ...{ status: 'kept', project, isNew: true, changes, stopped, unseen, errors },
+    // What players get is made from the project, and was made before this.
+    ...(changes.length && isFolder(placeOfWeb(project)) && { web: placeOfWeb(project) })
+  };
 }
 
 /** Holds the project in `options.project` against its version `options.from`. */
@@ -195,10 +225,13 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
       `${out} 已经有东西了。用 --out 换一个新文件夹，或者不写 --out。`
     );
   tell(`The report goes to ${out}`, `报告会放在 ${out}`);
-  if (from === 'HEAD' && !(await git(project, ['status', '--porcelain', '--', '.'])).trim())
+  const kept = await isKept(project),
+    // What the AI changed for its owner was kept when it was done.
+    unchanged = from === 'HEAD' && kept && { since: sinceOf(project) };
+  if (unchanged)
     tell(
-      'Nothing has changed since the game was kept last, so both sides are the same game. To look further back, add --from <version>.',
-      '和上次记下的一样，没有新的改动，所以两边是同一份游戏。想和更早的样子比，加上 --from <版本号>。'
+      `Nothing has changed since the game was kept last, so both sides are the same game. To look further back, add --from ${unchanged.since ?? '<version>'}.`,
+      `和上次记下的一样，没有新的改动，所以两边是同一份游戏。想和更早的样子比，加上 --from ${unchanged.since ?? '<版本号>'}。`
     );
   const { known, lacks, canAsk } = playedAs(project),
     // What is given now joins what is known: a token that was missing takes nothing else away.
@@ -231,11 +264,10 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
     earlier = path.join(work, 'earlier'),
     giveBack = lend(project),
     { title = '', engine, engineVersion, width, height } = readJson(path.join(project, 'wing.project.json')),
-    short = commit.slice(0, 7),
-    about =
-      from === 'HEAD'
-        ? [`the version that was kept last (${short})`, `上次记下的样子（${short}）`]
-        : [`${from} (${short})`, `${from}（${short}）`];
+    about = await versionOf(project, commit, from),
+    called = Object.fromEntries(
+      Object.entries(waysBy(steps)).map(([name, way]) => [name, [false, true].map(isIn => nameOfWay(way, isIn))])
+    );
   /** Leaves nothing behind. The browser ends the whole process on a signal, so none of this may wait. */
   const tidy = () => {
     process.off('exit', tidy);
@@ -280,7 +312,7 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
     const pages = await exportBoth();
     signal?.throwIfAborted();
     const report = await reviewChange({
-        ...{ ...pages, ...given, project, out, steps, tell, confined: true, change: { from: about } },
+        ...{ ...pages, ...given, project, out, steps, called, tell, confined: true, change: { from: about } },
         earlier: path.join(earlier, within),
         ...{ seconds: options.seconds ?? 900, executable: options.executable, playwright: tools.playwright },
         page: { 'content-width': String(width ?? 720), 'content-height': String(height ?? 1280) }
@@ -299,14 +331,14 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
       page = path.join(out, 'report.html');
     fs.writeFileSync(
       page,
-      changePage(report, changes, { title, project, migration: migrationOf(project), canAsk, chinese })
+      changePage(report, changes, { title, project, migration: migrationOf(project), canAsk, isKept: kept, chinese })
     );
     if (isWhole) {
       const place = await placeOfLook(project),
         looks = { ...looksAt(place, tree, commit), [howPlayed(options)]: { ...told, renamed } };
       fs.writeFileSync(place, json({ tree, head: commit, looks }));
     }
-    return { review: report, page, renamed, ...told };
+    return { review: report, page, renamed, ...told, isKept: kept, ...(unchanged && { unchanged }) };
   } finally {
     tidy();
   }

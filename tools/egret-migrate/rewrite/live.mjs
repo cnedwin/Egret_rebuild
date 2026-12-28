@@ -90,7 +90,11 @@ export function createLive(folder) {
         /** A game has gone on to a frame. `devtools` takes its picture, when the last one is old enough. */
         async moved(name, done, devtools, { width, height }, density) {
           if (name !== 'again') {
-            shown ??= index;
+            if (shown === undefined) {
+              shown = index;
+              // What was pressed last belongs to another way, and to another picture.
+              if (now.did) say({ did: '' });
+            }
             games.add(name);
           }
           const own = since.get(name),

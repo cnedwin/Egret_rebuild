@@ -15,6 +15,7 @@ import {
   isFolder,
   isInside,
   readClassicProject,
+  summaryIn,
   titleIn
 } from '../classic-project.mjs';
 import { rm } from '../files.mjs';
@@ -463,7 +464,9 @@ async function begin(options, out) {
     .flatMap(unit => unit.words)
     .concat(ledger.skins.flatMap(skin => skin.words ?? []))
     .join('');
-  const chinese = options.language ? /^zh/.test(options.language) : /[\u4e00-\u9fff]/.test(words),
+  const isChineseGame = options.language ? /^zh/.test(options.language) : /[\u4e00-\u9fff]/.test(words),
+    // Whoever goes on with the game reads the notes, and need not speak its language.
+    chinese = options.notes ? /^zh/.test(options.notes) : isChineseGame,
     say = (en, zh) => (chinese ? zh : en);
   const title = options.title ?? titleIn(html, owner),
     projectId =
@@ -1110,7 +1113,9 @@ async function begin(options, out) {
   }
   const portrait = height >= width,
     now = new Date().toISOString();
-  const subtitle = say('A game of Egret 5, rewritten for Egret 7.', '由白鹭 5 重写为白鹭 7 的游戏。');
+  const subtitle = say('A game of Egret 5, rewritten for Egret 7.', '由白鹭 5 重写为白鹭 7 的游戏。'),
+    // Players see this when somebody shares or searches for the page. It is what the original said of itself, or nothing.
+    summary = summaryIn(html);
   write(
     'wing.project.json',
     json({
@@ -1148,8 +1153,8 @@ async function begin(options, out) {
       subtitle,
       controls: '',
       genre: 'casual',
-      summary: subtitle,
-      language: chinese ? 'zh' : 'en',
+      summary,
+      language: isChineseGame ? 'zh' : 'en',
       slots: assets.slots
     })
   );

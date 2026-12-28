@@ -56,7 +56,7 @@ const kit = folder({
     .map(entry => `export * from ${JSON.stringify(import.meta.resolve(entry))};\n`)
     .join(''),
   ...Object.fromEntries(
-    ['motion.ts', 'picture.ts', 'particles.ts', 'tilemap.ts'].map(name => [
+    ['motion.ts', 'picture.ts', 'particles.ts', 'tilemap.ts', 'files.ts'].map(name => [
       name,
       `import { performance } from './page-clock.mjs';\n${fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8')}`
     ])
@@ -802,7 +802,7 @@ test('rewrite: the kit has these parts for a game that has such things or asks f
       kit: fs.readdirSync(path.join(out, 'src/kit')).sort()
     };
   };
-  const plain = ['effects.ts', 'motion.ts', 'picture.ts', 'shading.ts'];
+  const plain = ['effects.ts', 'files.ts', 'frames.ts', 'motion.ts', 'picture.ts', 'shading.ts'];
   const bare = await begin('class Main extends egret.Sprite { }');
   assert.deepEqual(bare.kit, plain);
   assert.doesNotMatch(bare.read('design.md'), /ColorMatrixFilter/);
@@ -815,7 +815,7 @@ test('rewrite: the kit has these parts for a game that has such things or asks f
   assert.match(grey.read('design.md'), /^- `BlurFilter`.*`blurY`.* `src\/Main\.ts`$/m);
   assert.deepEqual(
     (await begin('class Main { run(): void { new particle.GravityParticleSystem(null, null).start(); } }')).kit,
-    ['effects.ts', 'motion.ts', 'particles.ts', 'picture.ts', 'shading.ts']
+    ['effects.ts', 'files.ts', 'frames.ts', 'motion.ts', 'particles.ts', 'picture.ts', 'shading.ts']
   );
   const { read, kit } = await begin('class Main extends egret.Sprite { }', {
     'resource/fx/fire.json': fire,
@@ -831,7 +831,16 @@ test('rewrite: the kit has these parts for a game that has such things or asks f
       ]
     }
   });
-  assert.deepEqual(kit, ['effects.ts', 'motion.ts', 'particles.ts', 'picture.ts', 'shading.ts', 'tilemap.ts']);
+  assert.deepEqual(kit, [
+    'effects.ts',
+    'files.ts',
+    'frames.ts',
+    'motion.ts',
+    'particles.ts',
+    'picture.ts',
+    'shading.ts',
+    'tilemap.ts'
+  ]);
   assert.match(
     read('src/data/particles.ts'),
     /export const PARTICLES = \{\n {2}fire_json: \{ picture: 'flame_png', maxP/
@@ -901,7 +910,7 @@ test('the lines that the skill gives for them pass a strict compiler, and so do 
   assert.ok(lines);
   assert.equal(chinese, lines);
   const files = Object.fromEntries(
-      ['motion', 'picture', 'particles', 'tilemap'].map(name => [
+      ['motion', 'picture', 'particles', 'tilemap', 'files'].map(name => [
         `src/kit/${name}.ts`,
         fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', `${name}.ts`), 'utf8')
       ])

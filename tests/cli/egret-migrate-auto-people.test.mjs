@@ -160,6 +160,8 @@ test('somebody at a terminal is told in words what is wrong, and a program in JS
 test('whoever has no Git, or an old one, hears where to get it and to try again in a new terminal', t => {
   const dir = folder(t, {
       'boats/egretProperties.json': '{}',
+      // Somebody can write the game: a computer has to have that as well, and it is looked for first.
+      'agent.mjs': 'export default () => ({ text: "" });\n',
       'none/x': '',
       'old/git': '#!/bin/sh\necho git version 2.30.1\n'
     }),
@@ -170,7 +172,7 @@ test('whoever has no Git, or an old one, hears where to get it and to try again 
     ['old', /这台电脑上的 Git 是 2\.30\.1，太旧了，要 2\.34 或更新的。.*装好后新开一个终端，再运行同一条命令。/]
   ].slice(0, process.platform === 'win32' ? 1 : 2)) {
     const given = { cwd: at('boats'), env: { PATH: at(place), EGRET_MIGRATE_HOME: at('home') } },
-      ask = more => run(['auto', '--no-open'], { ...given, ...more }),
+      ask = more => run(['auto', '--no-open', '--agent', at('agent.mjs')], { ...given, ...more }),
       program = ask({});
     assert.match(ask({ terminal: 'zh-CN' }).stderr, zh);
     // A program finds nothing in the output, and the reason in the last line beside it.
@@ -342,12 +344,12 @@ test('the last line tells the stage, how long it lasts and how far it is', () =>
 test('whoever begins hears who writes, on whose account, and how another one can join', () => {
   const both = event => [wordsOf(event), wordsOf(event, true)];
   assert.deepEqual(both({ code: 'writers', agents: ['Codex'], own: true }), [
-    'Codex writes the game, on your own account.',
-    '由 Codex 来写，用你自己的额度。'
+    'Codex writes the game, on your own account. A subscription pays with its allowance. Whoever pays by use should know that even a small game takes some dozens of dollars, and a large one many times that.',
+    '由 Codex 来写，用你自己的账号。包月的账号只占额度；按量付费的要留意：小游戏也要几十美元，大游戏还要多好多倍。'
   ]);
-  assert.equal(
+  assert.match(
     both({ code: 'writers', agents: ['Claude Code', 'Codex'], own: true })[1],
-    '由 Claude Code 和 Codex 来写，用你自己的额度。'
+    /^由 Claude Code 和 Codex 来写，用你自己的账号。/
   );
   assert.equal(both({ code: 'writers', agents: ['mine'], own: false })[0], 'mine writes the game.');
   const [, joins] = both({ code: 'signed-out', agent: 'Claude Code', remedy: 'claude auth login', others: ['Codex'] }),
@@ -417,6 +419,12 @@ test('the end tells where everything is, and what to do next', () => {
       '\n'
     );
   assert.equal(guard({ status: 'same' }), '玩家不会注意到任何变化。\n报告：/r/report.html');
+  // Whoever has just had the AI change two things wonders why nothing is said of them.
+  assert.match(
+    guard({ status: 'same', unchanged: { since: '33c5782' } }),
+    /^玩家不会注意到任何变化。\n[^\n]*一改好就已经记下了。\n[^\n]*guard --from 33c5782\n报告/
+  );
+  assert.doesNotMatch(guard({ status: 'same', unchanged: {} }), /--from/);
   const changes = Array.from({ length: 12 }, (_, n) => ({
     text: `第 ${n} 处`,
     screens: ['a', 'b'].slice(0, 1 + (n % 2))
@@ -426,12 +434,18 @@ test('the end tells where everything is, and what to do next', () => {
     /^玩家会注意到这些变化：\n {2}第 0 处\n {2}第 1 处（2 幅画面）\n[^]*……还有 4 处\n带图的报告/
   );
   assert.match(guard({ changes }), /这正是你想要的，就记下来：egret-migrate(?:\.cmd)? guard --keep/);
+  assert.match(guard({ changes, isKept: true }), /这些都已经记下了，不用再记。$/);
   const unseen = [{ why: '画面上找不到“Gold”', ways: ['a', 'b'] }];
   assert.equal(
     guard({ status: 'incomplete', unseen }),
     '看到的地方都和改动前一样。\n有 2 条走法没有查完，改动前后都停在同一处：画面上找不到“Gold”\n带图的报告：/r/report.html'
   );
   assert.equal(guard({ status: 'kept', isNew: false }), '和上次记下的一样，没有新的改动。');
+  // What goes to the web site was made before the change, and nothing said so.
+  assert.match(
+    guard({ status: 'kept', isNew: true, changes: changes.slice(0, 1), web }),
+    /\/games\/boats-egret7-web 还是改之前的样子。要重做一份：egret-migrate(?:\.cmd)? web$/
+  );
   assert.match(
     guard({ status: 'kept', isNew: true, changes: changes.slice(0, 1), stopped: unseen }),
     /^记下了[^]*\n {2}第 0 处\n有的走法现在走不完[^]*\n {2}画面上找不到“Gold”：“a”、“b”$/

@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-`egret-migrate` turns classic Egret 5 web games into games of **Egret Engine 7**. They look and play as before, and their code is that of Egret 7, so that you can go on developing them. It is a command for the terminal, and a skill for coding agents such as Codex, Claude Code and WorkBuddy.
+`egret-migrate` turns classic Egret 5 web games into games of **Egret Engine 7**. They look and play as before, and their code is that of Egret 7, so that you can go on developing them. You run one command, and it has the AI on your computer do the writing and the comparing.
 
 ## Rewrite a game
 
@@ -10,7 +10,7 @@ You need three things on your computer:
 
 - [Node.js](https://nodejs.org) 26 or newer. `node --version` tells which one you have. If it is older than 26, install a new one from their page;
 - [Git](https://git-scm.com) 2.34 or newer. `git --version` tells which one you have;
-- a coding agent, which is an AI that writes code by itself: Claude Code, Codex or WorkBuddy. The desktop app of ChatGPT or Claude is enough as well, because it brings Codex or Claude Code along.
+- a coding agent, which is an AI that writes code by itself: Claude Code, Codex or WorkBuddy. The desktop app of ChatGPT or Claude is enough as well, because it brings Codex or Claude Code along. The tool finds it by itself, and there is nothing to set up.
 
 Then one command does it. Run it in the folder of the old project, the one with `egretProperties.json`:
 
@@ -20,7 +20,9 @@ npx --yes @egret/migrate@1.7.0 auto
 
 If Windows says that running scripts is disabled, write `npx.cmd` in place of `npx`, or use the Command Prompt.
 
-It plays the original by itself and has the agent write it anew, until both games play the same. That takes about an hour for a small game and several hours for a large one, on the allowance of your own agent. The new project goes beside the old one, which is not changed. You can watch in the browser, and play both games there at the end. You also get a folder that goes on your web site as it is.
+It plays the original by itself and has the agent write it anew, until both games play the same. The new project goes beside the old one, which is not changed. You can watch in the browser, and play both games there at the end. You also get a folder that goes on your web site as it is.
+
+The first time it fetches tools of about 300 MB, and never again after that. Then a small game takes about an hour, and a large one several hours. It uses the allowance of your own agent: a subscription costs nothing more. For whoever pays by use, the part of Claude Code came to about $35 for a small game of 20 classes when it was measured, and to one or two dollars for a small wish afterwards. If you have several agents, it uses all of them. `--agent codex`, `--agent claude` or `--agent workbuddy` keeps it to one.
 
 **If you only want to rewrite a game, you need not read any further.** [Have a whole game rewritten](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/AUTO.md) says what happens on the way and where you can have a say.
 
@@ -30,7 +32,7 @@ It plays the original by itself and has the agent write it anew, until both game
 | --- | --- |
 | `auto` | The above: the whole rewrite in one command, compared with the original screen by screen |
 | `guard`, `web` | For a game that was rewritten. `guard` plays it as it was before a change and after it, and shows what a player would notice. `web` makes a folder of it that goes on your web site as it is |
-| `study`, `rewrite`, `review` | The same game of Egret 7, step by step and by your own hand: a project of [Egret Wing](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) that you go on developing. Pictures, sounds, data, interfaces, skeletons of DragonBones 2 to 5.6, particles and Tiled maps come over by rule, and the ranking of friends in WeChat keeps the program that draws it. What the game does, you or an agent write anew, with the original beside it |
+| `study`, `rewrite`, `review` | The same game of Egret 7, step by step and by your own hand: a project of [Egret Wing](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) that you go on developing. Egret Wing is where games of Egret 7 are made: you change them there, try them, and export them for each platform. Pictures, sounds, data, interfaces, skeletons of DragonBones 2 to 5.6, particles and Tiled maps come over by rule, and the ranking of friends in WeChat keeps the program that draws it. What the game does, you or an agent write anew, with the original beside it |
 | `port`, `compare` | The old game as it is, with its own Egret 5 modules, while Egret 7 draws the stage. It stays an Egret 5 project: to change it, edit the old sources and port them again |
 | `inspect`, `convert`, `verify` | A project that uses supported APIs only, moved by rule onto Egret 7 display objects |
 
@@ -59,6 +61,8 @@ npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared
 [Diagnostics](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/DIAGNOSTICS.md) explains every error code.
 
 ## Quick start for AI coding agents (Codex / Claude Code / WorkBuddy)
+
+`egret-migrate` is a skill for coding agents as well: once it is exported, they know how to use each of its commands.
 
 The CLI copies the three Bones 7.1.2 playback modules only when a rig qualifies. These files are byte-for-byte identical to 7.1.0 and 7.1.1. The portable skill ZIP contains instructions only.
 

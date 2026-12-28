@@ -13,6 +13,7 @@ import {
   createSharedGeometry2D, createSharedMaterial2D, Mesh2D, Sprite,
   type AssetLease, type DisplayObject, type PlayGame, type SharedGeometry2D, type SharedMaterial2D, type Texture
 } from '@egret/2d';
+import { readFile } from './files.ts';
 import { paceOf, type Moment, type Pace } from './motion.ts';
 
 /** A mark that an artist put into a clip. */
@@ -543,14 +544,9 @@ function lastKey(value: any): number {
 /** Reads a `.bones.json` with its sheet. `url` is what `wing.asset('actor-…')` gives. */
 export async function loadRig(game: PlayGame, url: string | null): Promise<Rig> {
   if (!url) throw Error('No skeleton file: is the slot filled?');
-  const get = async (address: string) => {
-    const reply = await fetch(address);
-    if (!reply.ok) throw Error(`${address} answers ${reply.status}`);
-    return reply;
-  };
-  const file = await (await get(url)).json(), meta = file._wingBonesMeta;
+  const file = await readFile(url, 'json'), meta = file._wingBonesMeta;
   if (file.format !== 'egret.bones/1' || !meta?.atlasUrl) throw Error(`${url} is not a skeleton of Wing`);
-  const atlas = readAtlas(await (await get(meta.atlasUrl)).text()), rig = new Rig(file, atlas);
+  const atlas = readAtlas(await readFile(meta.atlasUrl, 'text')), rig = new Rig(file, atlas);
   rig.pace = paceOf(game);
   const used = new Set([...rig.pictures.values()].map(p => p.page));
   await Promise.all(atlas.pages.map(async (page, i) => {

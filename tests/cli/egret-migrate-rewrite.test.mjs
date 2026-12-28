@@ -508,7 +508,7 @@ class Friends extends egret.Sprite {
       },
       alone
     );
-    assert.deepEqual(kitOf(out), ['effects.ts', 'motion.ts', 'picture.ts', 'shading.ts']);
+    assert.deepEqual(kitOf(out), ['effects.ts', 'files.ts', 'frames.ts', 'motion.ts', 'picture.ts', 'shading.ts']);
     assert.equal(read('src/main.ts'), template);
   }
 );
@@ -577,6 +577,28 @@ test('the plan speaks the language of the game', compiles, async () => {
     });
   assert.match(read('design.md'), /^# Lantern Stall：从白鹭 5\.4\.1 到白鹭 7$/m);
 });
+
+// Break caught: whoever shared the page of a game in Chinese sent along “A game of Egret 5, rewritten for Egret 7.”
+test(
+  'the notes speak the language of whoever goes on, and the game says of itself what it always did',
+  compiles,
+  async () => {
+    const files = small('5.4.1'),
+      begun = async (words, more) => {
+        const { read } = await begin(
+          { ...files, 'index.html': project['index.html'].replace('</title>', `</title>${words}`) },
+          { ...alone, ...more }
+        );
+        return [read('design.md').split('\n')[0], JSON.parse(read('wing.game.json'))];
+      };
+    const [title, game] = await begun('<meta name="description" content="Light every lamp.">', { notes: 'zh-CN' });
+    assert.match(title, /^# Lantern Stall：从白鹭/);
+    assert.deepEqual([game.summary, game.language], ['Light every lamp.', 'en']);
+    const [other, silent] = await begun('', { language: 'zh-CN', notes: 'en' });
+    assert.match(other, /^# Lantern Stall: from Egret/);
+    assert.deepEqual([silent.summary, silent.language], ['', 'zh']);
+  }
+);
 
 test(
   'rules that came over run, with the libraries they ask for, however those say what they are',

@@ -1511,10 +1511,10 @@ test('a course knows how far it is to its next place, and leaves out those to wh
   assert.equal(course.comes('find "Play" 1', 7), 3);
   assert.deepEqual(course.goesOn('find "Play" 1'), { rest: undefined, day: 1000.5, random: 7 });
   assert.equal(course.left(12), 18);
-  // The steps are longer than then: they do not go on at a place that the course did not have.
+  // At a place that the course did not have, the steps alone say how far to go.
   assert.equal(course.comes('find "Sell" 1', 30), 0);
   assert.equal(course.goesOn('find "Sell" 1'), undefined);
-  assert.equal(course.left(40), 0);
+  assert.equal(course.left(30), Infinity);
   // One that is left out says nothing of how far it is to the next.
   assert.equal(course.comes('find "Buy" 1', 50), 0);
   assert.equal(course.left(50), Infinity);
@@ -1526,6 +1526,30 @@ test('a course knows how far it is to its next place, and leaves out those to wh
     [Infinity, 0, 9]
   );
   assert.equal(createCourse().left(3), Infinity);
+});
+
+// Break caught: “Set sail” became “开船”, and the steps press whichever of them is there. Held against the version before
+// that, three ways of fourteen never ended: the course knew “开船” alone, held the game back at every place after it, and
+// the steps pressed a lantern before anybody could.
+test('a course goes on where a button had another name, and where only an earlier version has one more', () => {
+  const places = [
+      ['shows "开船" 1', 40, 1000, 7],
+      ['find "开船" 1', 4, 1100, 7],
+      ['find {"picture":"lamp"} 1', 120, 3000, 8],
+      ['shot end 1', 60, 4000, 9]
+    ],
+    was = createCourse({ places });
+  assert.equal(was.comes('shows "开船" 1', 40), 0);
+  assert.equal(was.comes('find "Set sail" 1', 43), 1);
+  assert.deepEqual(was.goesOn('find "Set sail" 1'), { rest: undefined, day: 1100, random: 7 });
+  assert.equal(was.left(100), 64);
+  assert.equal(was.comes('find {"picture":"lamp"} 1', 160), 4);
+  // One more thing to press, and then the place that it was taken for.
+  const more = createCourse({ places });
+  more.comes('shows "开船" 1', 40);
+  more.comes('find "Close" 1', 41);
+  assert.equal(more.comes('find "开船" 1', 42), 2);
+  assert.equal(more.left(44), 120);
 });
 
 test('a game that is further than the original goes less from there on', async t => {

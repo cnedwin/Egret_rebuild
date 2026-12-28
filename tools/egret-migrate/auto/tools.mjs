@@ -16,6 +16,7 @@ import { discoverEngineBundle, discoverModulePath, inspectEngineBundle, toolFold
 import { rm, writeWhole } from '../files.mjs';
 import { json } from '../inspect.mjs';
 import { git } from './git.mjs';
+import { createSteady } from './pace.mjs';
 import { refuseIn } from './say.mjs';
 import { isAlive } from './state.mjs';
 import { installTrouble } from './words.mjs';
@@ -96,6 +97,12 @@ export function secondsLeft(seen, all) {
  */
 async function weighed(folder, all, live, work) {
   const before = weightOf(folder) ?? 0,
+    // A line is never equally fast, and a time that goes up and down helps nobody.
+    steady = createSteady(90_000, 0.5),
+    leftNow = () => {
+      const left = secondsLeft(seen, all);
+      return left && Math.max(5, Math.round(steady(left * 1000) / 1000));
+    },
     seen = [[Date.now(), 0]],
     look = () => {
       const now = weightOf(folder) ?? 0;
@@ -103,7 +110,7 @@ async function weighed(folder, all, live, work) {
       while (seen.length > 2 && seen.at(-1)[0] - seen[0][0] > PACE_MS) seen.shift();
       return seen.at(-1)[1];
     },
-    timer = setInterval(() => live({ here: look(), all, left: secondsLeft(seen, all) }), WEIGH_MS);
+    timer = setInterval(() => live({ here: look(), all, left: leftNow() }), WEIGH_MS);
   try {
     return await work(look);
   } finally {

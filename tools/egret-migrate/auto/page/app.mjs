@@ -15,6 +15,7 @@ import {
   nameOfWay,
   onlyWaits,
   outcomeOf,
+  outdatedIn,
   RUN_WORDS,
   STAGE_PLANS,
   STAGE_WORDS,
@@ -70,6 +71,16 @@ function put(tag, kind, inside = [], more = {}) {
   return one;
 }
 const text = (node, words) => node.textContent !== words && (node.textContent = words);
+let told;
+/** Says for a moment that something has arrived. */
+function received(words) {
+  const line = $('unsent');
+  clearTimeout(told);
+  text(line, words);
+  line.classList.add('got');
+  line.hidden = false;
+  told = setTimeout(() => (line.hidden = true), 6000);
+}
 const act = async (what, more = {}) => {
   const answer = await fetch('/do', {
       method: 'POST',
@@ -80,6 +91,8 @@ const act = async (what, more = {}) => {
   // Whatever was pressed, one line says that nothing came of it. A picture that is open lies above everything else.
   unsent.hidden = answer.ok;
   if (!answer.ok) {
+    clearTimeout(told);
+    unsent.classList.remove('got');
     text(
       unsent,
       answer.status === 413
@@ -135,6 +148,23 @@ function partOf(job) {
   if (job.status !== 'writing') return byTime;
   return Math.max(byTime * 0.9, Math.min(0.94, (0.9 * (job.written ?? 0)) / Math.max(40, job.lines)));
 }
+/** How far each job was when it was drawn last, within the turn or the play that it is in. */
+const furthest = new Map();
+/**
+ * How much of a job is behind it, from 0 to 1. Each turn, look and play takes its share of what was left, as nobody
+ * knows how many there will be, so this never goes back.
+ */
+function progressOf(job) {
+  const { turns = 0, looks = 0, confirms = 0, plays = 0 } = job,
+    steps = turns + (isPiece(job) ? looks + confirms : plays),
+    after = count => (count ? 1 - 0.4 * 0.62 ** (count - 1) : 0),
+    known = furthest.get(job.id),
+    before = known?.steps === steps ? known.part : 0,
+    // The short steps between two long ones bring nothing further.
+    part = ['checking', 'joining', 'queued'].includes(job.status) ? before : Math.max(before, partOf(job));
+  furthest.set(job.id, { steps, part });
+  return after(steps) + (after(steps + 1) - after(steps)) * part;
+}
 function setPart(bar, part) {
   bar.style.setProperty('--part', part.toFixed(4));
   bar.setAttribute('aria-valuenow', Math.round(part * 100));
@@ -163,7 +193,10 @@ const /** Whether somebody works on it now, and hears what is said here. */
   fetched = () => now.get('tools')?.all && now.get('tools'),
   stageNow = () => run.stages.find(one => one.status === 'running'),
   screensOf = way => Object.entries(run.screens ?? {}).filter(([, one]) => one.way === way),
-  isWrong = one => one.status === 'different' || one.status === 'missing' || Boolean(one.elsewhere);
+  isWrong = one => one.status === 'different' || one.status === 'missing' || Boolean(one.elsewhere),
+  isClose = one => one.status === 'close' && !one.elsewhere,
+  isMeant = one => one.status === 'explained' && !one.elsewhere,
+  closeOnes = () => Object.values(run.screens ?? {}).filter(isClose);
 
 const weight = job => (isPiece(job) ? 40 + job.lines : 60);
 function writtenPart() {
@@ -172,16 +205,25 @@ function writtenPart() {
       (sum, job) =>
         sum +
         weight(job) *
-          (['done', 'aside'].includes(job.status) ? 1 : ACTIVE.includes(job.status) ? partOf(job) * 0.6 : 0),
+          (['done', 'aside'].includes(job.status) ? 1 : ACTIVE.includes(job.status) ? progressOf(job) * 0.95 : 0),
       0
     );
   return all ? done / all : 0;
 }
 const jobName = (job, most) => nameOfJob(job, chinese, most);
-const screenName = key => nameOfScreen(run.screens, key, chinese);
+const screenName = key => nameOfScreen(run.screens, key, chinese, run.ways ?? {});
 /** Words with room before letters of another script: “正在重写 HomeScene”. */
 const joined = (words, more) =>
   /^[\w“「]/.test(more) && /[\u4e00-\u9fff]$/.test(words) ? `${words} ${more}` : `${words}${more}`;
+
+const hourOf = at => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+/** The time of day, and the day too once it is over. */
+function clockOf(at) {
+  const day = new Date(at);
+  return day.toDateString() === new Date().toDateString()
+    ? hourOf(at)
+    : `${say(`${day.toLocaleString('en', { month: 'short' })} ${day.getDate()},`, `${day.getMonth() + 1} 月 ${day.getDate()} 日`)} ${hourOf(at)}`;
+}
 
 /** Where the bird is, from 0 to 1. What was set aside keeps it from the other bank. */
 function course() {
@@ -205,6 +247,8 @@ function timeLeft() {
   return say(` ${words[0].toUpperCase()}${words.slice(1)}.`, `${words}。`);
 }
 
+/** Whether something is otherwise by now because its owner asked for it. */
+const hasWishes = () => run.jobs.some(job => job.asked && job.met && !job.back);
 function headline() {
   const { waiting, paused } = run,
     status = statusNow();
@@ -219,8 +263,13 @@ function headline() {
       ? say(`It stopped at “${STAGE_WORDS[stage.id][0]}”.`, `停在「${STAGE_WORDS[stage.id][1]}」这一步了。`)
       : say('It stopped here.', '停在这里了。');
   }
-  if (status === 'stopped')
-    return say('Stopped. The same command goes on from here.', '已经停下。再运行同一条命令，就从这里接着走。');
+  if (status === 'stopped') {
+    const soFar = tally(run.jobs, chinese);
+    return say(
+      `Stopped${soFar && `, with ${soFar}`}. What is done is kept, and so is what is half written. The same command goes on from here.`,
+      `已经停下${soFar && `，${soFar}`}。做好的、写到一半的都留着，再运行同一条命令就接着走。`
+    );
+  }
   if (status === 'planned') return say('The plan is made. Nothing is written yet.', '计划排好了，还没有动笔。');
   if (status === 'finished') {
     const { same, ...rest } = outcomeOf(run),
@@ -250,7 +299,10 @@ function headline() {
   if (stage === 'study')
     return say('Playing the original by itself, to see all that is in it.', '正在自己玩原作，看看里面都有什么。');
   if (stage === 'scout')
-    return say('Looking for ways to what was not reached yet.', '正在找路，去那些还没走到的地方。');
+    return say(
+      'Playing did not show everything. An AI looks in the code for how to get to the rest.',
+      '刚才没玩到的地方，正让 AI 对着代码找怎么走过去。'
+    );
   if (stage === 'rewrite')
     return say('Carrying pictures, sounds and interfaces over.', '正在把图片、声音和界面搬过去。');
   if (stage === 'hand-over') return say('Writing down how to go on with the game.', '正在写怎样继续做这款游戏。');
@@ -280,8 +332,16 @@ function headline() {
   if (mending.length)
     return (
       (mending.every(job => job.asked)
-        ? say('Changing what you asked for.', '正在照你说的改。')
-        : say('Mending what differs.', '正在修正和原作不一样的地方。')) +
+        ? say(
+            'Changing what you asked for. After that it looks through all screens once more.',
+            '正在照你说的改，改好以后还会把全部画面再核对一遍。'
+          )
+        : hasWishes()
+          ? say(
+              'Looking through all screens once more. What you asked for stays, and the rest is made like the original.',
+              '正在把全部画面再核对一遍：你要的改动会留着，别的改得和原作一样。'
+            )
+          : say('Mending what differs.', '正在修正和原作不一样的地方。')) +
       say(` ${soFar}.`, `${soFar}。`) +
       timeLeft()
     );
@@ -295,9 +355,12 @@ function headline() {
 /* Somebody who does something else meanwhile */
 
 const canNote = () => 'Notification' in window && Notification.permission === 'granted',
-  isToCall = () => remember('migrate-call') === 'yes' && (canNote() || Boolean(bell));
+  /** Whether somebody wants to be called, and whether this page can. After it was loaded anew it takes a click first. */
+  wantsCall = () => remember('migrate-call') === 'yes',
+  isToCall = () => wantsCall() && (canNote() || Boolean(bell));
 /** Rings where the browser lets no page show a message. Only a click lets a page make a sound. */
 let bell;
+const makeBell = () => (bell ??= 'AudioContext' in window ? new AudioContext() : undefined);
 function ring() {
   [660, 880].forEach((tone, n) => {
     const at = bell.currentTime + n * 0.25,
@@ -350,15 +413,27 @@ function drawRiver() {
   $('pause').hidden = $('stop').hidden = !isLive();
   text($('pause'), run.paused ? say('Go on', '继续') : say('Pause', '歇一下'));
   text($('stop'), isSure() ? say('Click again to stop', '再点一次就停') : say('Stop', '停下'));
+  $('pause').title = run.paused
+    ? say('It goes on where it rested', '从歇着的地方接着做')
+    : say(
+        'What runs now still ends, and then it rests until you click “Go on”. Nothing is lost.',
+        '手上这一步做完就歇着，点“继续”再接着做，什么都不会丢。'
+      );
+  $('stop').title = say(
+    'Ends the command in the terminal. What is done is kept, and the same command goes on from here.',
+    '结束终端里的那条命令。做好的都留着，以后再运行同一条命令就接着做。'
+  );
   text($('language'), say('中文', 'English'));
   $('call').hidden = !isLive();
   text(
     $('call'),
-    !isToCall()
-      ? say('Notify me', '做完叫我')
-      : canNote()
+    isToCall()
+      ? canNote()
         ? say('You will be told', '到时会叫你')
         : say('It will ring', '到时会响一声')
+      : wantsCall()
+        ? say('Click here, or it cannot ring', '点一下，到时才会响')
+        : say('Notify me', '做完叫我')
   );
   $('wait').hidden = !run.waiting || !isLive();
   if (run.waiting) {
@@ -451,7 +526,7 @@ const percent = part => `${Math.round(part * 100)}%`;
 /** Every stage in a line of its own: what it does, how long it lasts, and how far the one is that runs. */
 function drawAhead() {
   const box = $('ahead'),
-    [title, words, list] = box.children;
+    [title, words, about, list] = box.children;
   text(title, say('What it does now, all by itself', '接下来它会自己做完这几步'));
   text(
     words,
@@ -462,6 +537,17 @@ function drawAhead() {
   );
   // The steps stand there all the same. Who does them says so only while somebody does.
   title.hidden = words.hidden = !isLive();
+  const { source, out } = run.options ?? {},
+    folderOf = place => place?.split(/[\\/]/).at(-1),
+    writers = comma(run.agents.map(one => one.name));
+  about.hidden = !source || !out;
+  text(
+    about,
+    say(
+      `The old game: ${folderOf(source)}. It is only read. The new one goes beside it, as ${folderOf(out)}${writers ? `, written by ${writers} on this computer` : ''}.`,
+      `旧工程：${folderOf(source)}，只看不改。新工程会放在它旁边：${folderOf(out)}${writers ? `，由这台电脑上的 ${writers} 来写` : ''}。`
+    )
+  );
   fill(
     list,
     run.stages.map(({ id }) => ({
@@ -544,19 +630,22 @@ function drawTheatre() {
       part: live.part ?? guess(Date.now() - stage.began, 300_000),
       counts: [
         ...(live.seen ? [[say('Screens so far', '已经看到的画面'), live.seen]] : []),
-        ...(run.study ? [[say('Things that ran', '碰到的功能点'), `${run.study.ran} / ${run.study.does}`]] : [])
+        ...(run.study
+          ? [[say('Of what it can do, seen so far', '它会做的事，已经见到'), `${run.study.ran} / ${run.study.does}`]]
+          : [])
       ]
     });
     return undefined;
   }
   press('');
   if (writing.length && !run.waiting) {
-    const job = writing[turn % writing.length],
+    // Each piece stays for a while. With another one every moment the picture would seem to go back.
+    const job = writing[Math.floor(turn / 4) % writing.length],
       own = job.screens ?? [],
       // What every screen uses is none of its own, so it colours none.
       screen = run.screens?.[own[turn % own.length]] ?? screens[turn % Math.max(1, screens.length)],
-      part = partOf(job),
-      drawn = own.length ? (job.status === 'writing' ? part * 0.9 : 0.9 + part * 0.1) : 0;
+      part = progressOf(job),
+      drawn = own.length ? part : 0;
     if (screen) {
       const old = file(screen.old);
       show(left.querySelector('img'), old);
@@ -570,7 +659,10 @@ function drawTheatre() {
       right,
       newGame,
       own.length
-        ? say('in the making, pale where nothing is written yet', '重做中，发白的地方还没写到')
+        ? say(
+            'for now a picture of the original, which gets its colours as the code grows',
+            '先用原作的画面占着，代码写到多少就上多少颜色'
+          )
         : say('first what all screens share', '先写各处都要用的部分，画面还没开始')
     );
     middle({ title: jobName(job), part, from: of(STATUS_WORDS[job.status]), to: percent(part) });
@@ -584,7 +676,11 @@ function drawTheatre() {
   if (one?.new) show(right.querySelector('.drawn'), file(one.new));
   else right.classList.add('empty');
   caption(left, oldGame);
-  caption(right, newGame, one?.new ? '' : say('not here yet', '还没做到这里'));
+  caption(
+    right,
+    newGame,
+    one?.new ? '' : say('Its pictures come once both games are compared', '写好以后新旧对照时，这里才有画面')
+  );
   if (run.waiting && isLive()) {
     const all = run.waiting.minutes * 60_000,
       spent = Math.min(all, Date.now() - run.waiting.since);
@@ -602,7 +698,9 @@ function drawTheatre() {
           part: across.length / screens.length,
           done: true
         }
-      : {}
+      : run.jobs.length
+        ? { title: tally(run.jobs, chinese), part: writtenPart() }
+        : {}
   );
 }
 
@@ -612,11 +710,16 @@ function drawPlay() {
     ['left', 'old', Boolean(run.study), say('Play the original', '玩一玩原作')],
     ['right', 'new', ['finished', 'needs you'].includes(run.status), say('Play the new game', '玩一玩新游戏')]
   ]) {
+    // It could be played already, and is being changed now.
+    const isBusy = !isThere && name === 'new' && Boolean(run.report) && isLive();
     let link = $(id).querySelector('.play');
     if (!link)
       $(id).append((link = put('a', 'play', [], { href: `/play#${name}`, target: '_blank', rel: 'noopener' })));
-    link.hidden = !isThere || gone;
-    text(link, words);
+    link.hidden = !(isThere || isBusy) || gone;
+    link.classList.toggle('busy', isBusy);
+    if (isBusy) link.removeAttribute('href');
+    else link.setAttribute('href', `/play#${name}`);
+    text(link, isBusy ? say('Being changed. Then it can be played again', '正在改，改好就能再玩') : words);
   }
 }
 
@@ -654,6 +757,9 @@ function doingOn(job) {
   if (act === 'runs') return of(ACTS.runs);
   // An answer for the tool is not for people.
   if (act === 'says' && /^[[{`]/.test(what)) return say('writing down what it found', '在写核对的结果');
+  // It ends its turn with that, as the tool runs everything for it. To others it sounds like a failure.
+  if (act === 'says' && /(?:不能|无法|没法|没有)运行|(?:can(?:no|')t|could not|unable to) run/i.test(what))
+    return say('done with this step, to be checked now', '这一步写完了，交给工具检查');
   return [of(ACTS[act]), nameOf(what), lines > 9 ? say(`line ${lines}`, `第 ${lines} 行`) : '']
     .filter(Boolean)
     .join(' ');
@@ -669,7 +775,7 @@ function dressDesk(desk, job) {
   const { act, what = '' } = now.get(job.id) ?? {};
   desk.querySelector('p').title = act === 'runs' ? what : '';
   desk.querySelector('.meter').hidden = desk.querySelector('.under').hidden = job.status === 'queued';
-  setPart(desk.querySelector('.meter'), partOf(job));
+  setPart(desk.querySelector('.meter'), progressOf(job));
   text(
     from,
     [
@@ -711,7 +817,7 @@ function drawDesks() {
 /** What the agents say of a job in their own words. */
 const quoteOf = job =>
   job?.reasons?.length
-    ? [put('blockquote', '', [put('small', '', say('The agent says', 'Agent 的原话')), job.reasons[0]])]
+    ? [put('blockquote', '', [put('small', '', say('The AI says', 'AI 的原话')), job.reasons[0]])]
     : [];
 
 /** Why a run could not go on, by its code. The message itself is shown with it. */
@@ -721,8 +827,8 @@ const FAILURES = {
     '原作自己几乎跑不起来，没有东西可以对照。它可能在等服务器、存档或网址参数。'
   ],
   AUTO_AGENT: [
-    'No agent on this computer can write the game.',
-    '这台电脑上没有能写游戏的 Agent。装好 Claude Code、Codex 或 WorkBuddy 的命令行就行。'
+    'No AI on this computer can write the game.',
+    '这台电脑上没有能写游戏的 AI。装好 Claude Code、Codex 或 WorkBuddy 的命令行就行。'
   ],
   AUTO_INSTALL: ['A tool could not be installed.', '有个工具没装上。'],
   AUTO_ENGINE: ['The engine could not be fetched.', '新引擎没有下载下来，多半是网络的问题。'],
@@ -769,9 +875,12 @@ const askedEntry = one =>
     put('p', '', one.text),
     ...(canAct()
       ? [
-          field(`question ${one.index}`, say('Your answer', '你的回答'), say('Answer', '回答'), words =>
-            act('answer', { question: one.index, text: words })
-          )
+          field(`question ${one.index}`, say('Your answer', '你的回答'), say('Answer', '回答'), async words => {
+            const answer = await act('answer', { question: one.index, text: words });
+            if (answer.ok) received(say('Got it. The AI does as you say.', '收到，AI 会照你说的办。'));
+            return answer;
+          }),
+          put('p', 'message', say('Without an answer it stays as in the original.', '不回答也行，那就和原作一样。'))
         ]
       : [])
   ]);
@@ -784,11 +893,8 @@ function asideEntry(job) {
     ...(wrong ? [button(say('Look at the pictures', '看画面'), () => openViewer(wrong[0]), 'quiet')] : []),
     ...(canAct()
       ? [
-          field(
-            job.id,
-            say('What to do (optional)', '告诉 Agent 怎么办，不写也行'),
-            say('Try again', '再试一次'),
-            words => act('again', { job: job.id, text: words })
+          field(job.id, say('What to do (optional)', '告诉 AI 怎么办，不写也行'), say('Try again', '再试一次'), words =>
+            act('again', { job: job.id, text: words })
           )
         ]
       : [])
@@ -850,13 +956,13 @@ function lastWords() {
         );
   if (statusNow() === 'stopped' && !look)
     return say(
-      'All that was done is kept. To go on from here, run this in a terminal. This page then goes on by itself:',
-      '做好的都留着。想接着做，在终端里运行下面的命令，这个网页会自己接上：'
+      'All that was done is kept. To go on from here, run the command of before once more in a terminal, or this one, which does the same. This page then goes on by itself:',
+      '做好的都留着。想接着做，在终端里再运行原来那条命令，或者下面这一条，两条都行，这个网页会自己接上：'
     );
   if (gone)
     return say(
-      'The program in the terminal does not answer any more. To go on, run this there. This page then goes on by itself:',
-      '和终端里的程序断开了。想接着做，在终端里运行下面的命令，这个网页会自己接上：'
+      'The program in the terminal does not answer any more. To go on, run the command of before once more there, or this one. This page then goes on by itself:',
+      '和终端里的程序断开了。想接着做，在终端里再运行原来那条命令，或者下面这一条，两条都行，这个网页会自己接上：'
     );
   if (look)
     return say(
@@ -879,7 +985,7 @@ const wishesDone = () =>
     .filter(job => job.asked && job.status === 'done' && (job.met || !job.maybe))
     .slice(-3)
     .reverse();
-const wishLine = ({ asked, met: isMet, screen }) =>
+const wishLine = ({ asked, met: isMet, look: place, screen = place }) =>
   put('p', 'wish', [
     `“${withoutStop(asked)}”${isMet ? say(' is done. ', '改好了。') : say(' needed no change. ', '看过了，不用改。')}`,
     ...(run.screens?.[screen] ? [button(say('Look at it', '看一眼'), () => openViewer(screen), 'quiet')] : [])
@@ -889,6 +995,22 @@ const lastEntry = () =>
     ...wishesDone().map(wishLine),
     put('p', '', lastWords()),
     ...(isIdle() && !canAct() && !(look && isLeft()) ? againEntry() : []),
+    ...(closeOnes().length
+      ? [
+          button(
+            say(
+              `Look at the ${closeOnes().length} with a small difference`,
+              `看看有很小不同的那 ${closeOnes().length} 幅`
+            ),
+            () => {
+              tab = 'close';
+              draw();
+              document.querySelector('.album').scrollIntoView({ behavior: 'smooth' });
+            },
+            'quiet'
+          )
+        ]
+      : []),
     ...(gone || isLeft() || (statusNow() === 'stopped' && !look)
       ? []
       : [
@@ -905,11 +1027,19 @@ const lastEntry = () =>
                   )
                 ]
               : []),
-            button(say('That is all', '收工'), async () => {
-              const { ok } = await act('leave');
-              if (ok) left = true;
-              draw();
-            })
+            Object.assign(
+              button(say('That is all', '收工'), async () => {
+                const { ok } = await act('leave');
+                if (ok) left = true;
+                draw();
+              }),
+              {
+                title: say(
+                  'Ends this page and the command in the terminal. All that was made stays.',
+                  '关掉这个网页和终端里的命令。做好的都留着。'
+                )
+              }
+            )
           ])
         ])
   ]);
@@ -1011,7 +1141,12 @@ function drawInbox() {
         ]
       : []),
     ...(hasLast
-      ? [entry(['last', run.report, lastWords(), wishesDone().map(job => [job.id, job.met])], lastEntry)]
+      ? [
+          entry(
+            ['last', run.report, lastWords(), closeOnes().length, wishesDone().map(job => [job.id, job.met])],
+            lastEntry
+          )
+        ]
       : [])
   ]);
 }
@@ -1037,7 +1172,7 @@ function drawKnown() {
         ? [
             say(
               `Nobody else read the code of ${some(unread.flatMap(job => job.names))}. Only the comparison of the games speaks for it.`,
-              `没有别的 Agent 核对过这些代码，对不对只看新旧两边的对照：${some(unread.flatMap(job => job.names))}`
+              `没有别的 AI 核对过这些代码，对不对只看新旧两边的对照：${some(unread.flatMap(job => job.names))}`
             )
           ]
         : []),
@@ -1074,7 +1209,11 @@ function drawKnown() {
 
 /** What the agents decided to do otherwise than the original, the last first, and how to have the original back. */
 function drawDecided() {
-  const list = (run.decisions ?? []).map((one, index) => ({ ...one, index })).reverse(),
+  const list = (run.decisions ?? [])
+      .map((one, index) => ({ ...one, index }))
+      // What its owner asked for is no decision of anybody else.
+      .filter(one => !one.yours && !one.hidden)
+      .reverse(),
     some = allDecided ? list : list.slice(0, 3),
     box = $('decided'),
     more = $('more-decided');
@@ -1089,8 +1228,8 @@ function drawDecided() {
   );
   fill(
     box.querySelector('ul'),
-    some.map(({ index, text: words, undone }) => ({
-      key: `${index} ${undone} ${chinese} ${canAct()}`,
+    some.map(({ index, text: told, words = told, undone }) => ({
+      key: `${index} ${undone} ${chinese} ${canAct()} ${words}`,
       make: () =>
         put('li', undone ? 'undone' : '', [
           put('span', '', words),
@@ -1134,11 +1273,7 @@ function drawStory() {
       make() {
         const job = run.jobs.find(one => one.id === event.job);
         return put('li', '', [
-          put(
-            'time',
-            '',
-            new Date(event.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-          ),
+          put('time', '', hourOf(event.at)),
           put('span', '', [
             job ? `${jobName(job, 2)}${say(': ', '：')}` : '',
             // All that is known about a failure stands above, where it can be settled.
@@ -1175,8 +1310,16 @@ const wayWords = job => {
     const meant = Object.values(run.screens).filter(
       one => one.way === job.names[0] && one.status === 'explained'
     ).length;
-    return meant
-      ? say(`as it should be, ${meant} of it different on purpose`, `没问题，其中 ${meant} 幅有意和原作不同`)
+    const near = screensOf(job.names[0]).filter(([, one]) => isClose(one)).length,
+      but = [
+        near && [`${near} with a small difference`, `${near} 幅有很小的不同`],
+        meant && [`${meant} different on purpose`, `${meant} 幅有意和原作不同`]
+      ].filter(Boolean);
+    return but.length
+      ? say(
+          `as it should be, ${but.map(([en]) => en).join(', ')}`,
+          `没问题，其中 ${but.map(([, zh]) => zh).join('，')}`
+        )
       : say('agrees with the original', '和原作一致');
   }
   if (job.status === 'aside') return say('waits for you', '等你看');
@@ -1195,7 +1338,15 @@ const frame = key =>
   );
 /** Shows how a screen stands now. The element stays, so that the grey picture is seen to turn into a coloured one. */
 function dressFrame(node, key, one) {
-  const kind = isWrong(one) ? 'wrong' : isRight(one) ? 'right' : '',
+  const kind = isWrong(one)
+      ? 'wrong'
+      : isClose(one)
+        ? 'right close'
+        : isMeant(one)
+          ? 'right meant'
+          : isRight(one)
+            ? 'right'
+            : '',
     picture = kind === '' ? one.old : (one.elsewhere?.new ?? one.new ?? one.old),
     img = node.querySelector('img');
   if (node.className !== `frame ${kind}`) node.className = `frame ${kind}`;
@@ -1205,13 +1356,18 @@ function dressFrame(node, key, one) {
   }
   img.hidden = !picture;
   img.alt = node.title = screenName(key);
-  text(node.querySelector('.mark'), kind === 'wrong' ? '!' : '✓');
+  text(node.querySelector('.mark'), { wrong: '!', 'right close': '≈', 'right meant': '≠' }[kind] ?? '✓');
 }
+/** Whether the album shows a screen now, by what was chosen above it. */
+const isShown = one => ({ wrong: isWrong, close: isClose, meant: isMeant })[tab]?.(one) ?? true;
 function drawAlbum() {
   const all = Object.entries(run.screens ?? {}),
     right = all.filter(([, one]) => isRight(one)).length,
     wrong = all.filter(([, one]) => isWrong(one)).length,
     left = all.length - right - wrong,
+    [close, meant] = [isClose, isMeant].map(test => all.filter(([, one]) => test(one)).length),
+    // Something that its owner wants otherwise shows on other screens too, until that is noted.
+    isFresh = wrong && isLive() && hasWishes(),
     ways = [...new Set(all.map(([, one]) => one.way))];
   const found = !all.length && (now.get('study')?.seen ?? 0);
   document.querySelector('.album').hidden = !all.length && !run.jobs.length && !found;
@@ -1220,14 +1376,26 @@ function drawAlbum() {
   text(
     $('album-count'),
     say(
-      `${right} of ${all.length} are across${wrong ? `, ${wrong} differ` : ''}.${left ? ' In grey: the original, not compared yet.' : ''}`,
-      `${all.length} 幅里 ${right} 幅已经过来${wrong ? `，${wrong} 幅还不一样` : ''}。${left ? '灰的是原作，还没对照。' : ''}`
+      `${right} of ${all.length} are across${wrong ? (isFresh ? `. ${wrong} look otherwise now, and it is being checked whether that is what you asked for` : `, ${wrong} differ`) : ''}.${close ? ' ≈ has a small difference.' : ''}${meant ? ' ≠ is different on purpose.' : ''}${left ? ' In grey: the original, not compared yet.' : ''} Each row is one way through the game, from its start. Above it stands some of what is pressed on the way.`,
+      `${all.length} 幅里 ${right} 幅已经过来${wrong ? (isFresh ? `，另外 ${wrong} 幅变了样，正在核对是不是你要的改动` : `，${wrong} 幅还不一样`) : ''}。${close ? '标着 ≈ 的有很小的不同。' : ''}${meant ? '标着 ≠ 的是有意和原作不同。' : ''}${left ? '灰的是原作，还没对照。' : ''}每一排是一种玩法，都从打开游戏开始，上面写的是一路上按过的几处。`
     )
   );
-  if (!wrong && tab === 'wrong') tab = 'all';
+  const outdated = !isLive() && outdatedIn(run);
+  $('album-old').hidden = !outdated;
+  if (outdated)
+    text(
+      $('album-old'),
+      say(
+        `You have changed the game yourself since. The pictures and numbers are those of ${clockOf(outdated.last)}, when all of it was compared last.`,
+        `你后来自己改过游戏。这里的图和数字，还是 ${clockOf(outdated.last)} 全部对照时的样子。`
+      )
+    );
+  if (!{ wrong, close, meant, all: 1, code: 1 }[tab]) tab = 'all';
   const tabs = [
     ['all', say('All', '全部')],
     ...(wrong ? [['wrong', say(`Differ ${wrong}`, `不一样 ${wrong}`)]] : []),
+    ...(close ? [['close', say(`Small differences ${close}`, `很小的不同 ${close}`)]] : []),
+    ...(meant ? [['meant', say(`On purpose ${meant}`, `有意不同 ${meant}`)]] : []),
     ['code', say('How far the code is', '代码写到哪了')]
   ];
   const tabKey = JSON.stringify([tabs, tab]);
@@ -1252,7 +1420,7 @@ function drawAlbum() {
     $('strips'),
     ways.flatMap(way => {
       const job = run.jobs.find(one => one.kind === 'walk' && !one.view && one.names[0] === way),
-        screens = screensOf(way).filter(([, one]) => tab !== 'wrong' || isWrong(one));
+        screens = screensOf(way).filter(([, one]) => isShown(one));
       if (!screens.length) return [];
       return {
         key: way,
@@ -1260,13 +1428,15 @@ function drawAlbum() {
         update(strip) {
           const [title, frames] = strip.children,
             known = { ...(run.ways?.[way] ?? job), name: way },
-            steps = known.about || !known.marks?.length ? [nameOfWay(known, chinese)] : known.marks,
+            isPressed = !known.about && Boolean(known.marks?.length),
+            steps = isPressed ? known.marks : [nameOfWay(known, chinese)],
             words = JSON.stringify([steps, wayWords(job), chinese]);
           strip.className = `strip ${job && !isIdle() && ACTIVE.includes(job.status) ? 'now' : ''}`;
           if (title.dataset.words !== words) {
             title.dataset.words = words;
             title.replaceChildren(
-              ...steps.map(one => put('span', '', one)),
+              ...(isPressed ? [say('Press ', '按 ')] : []),
+              put('b', '', steps.join(' → ')),
               ...(known.nth && !known.about ? [say(` (${known.nth})`, `（第 ${known.nth} 条）`)] : []),
               put('em', '', wayWords(job))
             );
@@ -1349,9 +1519,10 @@ const MODES = [
 ];
 function openViewer(key) {
   shown = Object.entries(run.screens)
-    .filter(([, one]) => tab !== 'wrong' || isWrong(one))
+    .filter(([, one]) => tab === 'code' || isShown(one))
     .map(([name]) => name);
   looked = key;
+  layEdge();
   said = new Map();
   if (!$('viewer').open) $('viewer').showModal();
   drawViewer();
@@ -1364,7 +1535,7 @@ async function drawViewer() {
     [one, two] = ['.one', '.two'].map(name => box.querySelector(name)),
     // On a picture that agrees there would be nothing to mark.
     modes = MODES.filter(([id]) =>
-      id === 'mark' ? pictures.mark && (isWrong(screen) || screen.status === 'explained') : pictures.new
+      id === 'mark' ? pictures.mark && (isWrong(screen) || isClose(screen) || isMeant(screen)) : pictures.new
     );
   if (!modes.some(([id]) => id === mode)) mode = 'wipe';
   stood = JSON.stringify(screen);
@@ -1426,11 +1597,13 @@ async function drawViewer() {
       `verdict ${right ? 'good' : wrong ? 'bad' : ''}`,
       screen.status === 'explained'
         ? say('Different on purpose', '有意和原作不同')
-        : right
-          ? say('Like the original', '和原作一致')
-          : wrong
-            ? say('Not like the original yet', '和原作还不一样')
-            : say('The original. The new one was not compared here yet', '这是原作，新的这里还没有对照')
+        : isClose(screen)
+          ? say('Like the original, but for a small difference', '和原作几乎一样，只有很小的不同')
+          : right
+            ? say('Like the original', '和原作一致')
+            : wrong
+              ? say('Not like the original yet', '和原作还不一样')
+              : say('The original. The new one was not compared here yet', '这是原作，新的这里还没有对照')
     ),
     put('ul', 'plain', [], { hidden: true }),
     ...(wrong ? quoteOf(worker) : []),
@@ -1459,10 +1632,7 @@ async function drawViewer() {
               onclick: () =>
                 send(
                   'change',
-                  say(
-                    'An agent takes it on. You will see it here when it is done.',
-                    '已经交给 Agent，改好会出现在这里。'
-                  )
+                  say('The AI takes it on. You will see it here when it is done.', '已经交给 AI，改好会出现在这里。')
                 )
             }),
             ...(wrong
@@ -1493,6 +1663,11 @@ async function drawViewer() {
     list.replaceChildren(...some.map(note => put('li', '', of(note))));
   }
 }
+/** Lays the edge between both pictures of another screen beside what differs there. */
+function layEdge() {
+  const { elsewhere, edge } = run.screens[looked];
+  $('viewer').querySelector('.pair').dataset.at = (elsewhere ?? { edge }).edge ?? 0.5;
+}
 /** Lays the handle over the edge between both pictures. */
 function placeHandle(at) {
   const pair = $('viewer').querySelector('.pair'),
@@ -1514,6 +1689,7 @@ function go(by) {
   const at = shown.indexOf(looked) + by;
   if (!shown[at]) return;
   looked = shown[at];
+  layEdge();
   drawViewer();
 }
 const canvas = $('viewer').querySelector('.pair');
@@ -1548,12 +1724,22 @@ function drawTalk() {
   if (!isLive()) {
     input.placeholder = say('What else is to be changed?', '还想改什么？写在这里，马上就动手');
     input.dataset.told = '';
-  } else if (!input.dataset.told) input.placeholder = say('Tell the agents something', '有话跟 Agent 说，写在这里');
-  text($('talk').querySelector('button'), say('Send', '告诉它们'));
-  $('talk').hidden = !canAct();
+  } else if (!input.dataset.told)
+    input.placeholder = say('Tell the AI that writes the game something', '有话对写代码的 AI 说，写在这里');
+  // Whoever only looks may want to change something all the same, and has to know how.
+  const isOnlyLook = look && !gone && !isLeft() && Boolean(again) && run.jobs.length > 0;
+  input.disabled = isOnlyLook;
+  if (isOnlyLook)
+    input.placeholder = say(
+      'This page only shows it. To change something, run the command on the right in a terminal',
+      '这里只能看。想改什么，点右边复制命令，到终端里运行'
+    );
+  text($('talk').querySelector('button'), isOnlyLook ? say('Copy the command', '复制命令') : say('Send', '发送'));
+  $('talk').hidden = !canAct() && !isOnlyLook;
 }
 function draw() {
   if (!run) return;
+  document.querySelector('main').hidden = document.querySelector('.controls').hidden = false;
   document.documentElement.lang = chinese ? 'zh-CN' : 'en';
   drawRiver();
   drawTheatre();
@@ -1590,7 +1776,7 @@ $('stop').onclick = async () => {
 $('call').onclick = async () => {
   const wanted = !isToCall();
   if (wanted) {
-    bell ??= 'AudioContext' in window ? new AudioContext() : undefined;
+    makeBell();
     if ('Notification' in window && Notification.permission !== 'denied') await Notification.requestPermission();
   }
   remember('migrate-call', wanted ? 'yes' : 'no');
@@ -1607,15 +1793,36 @@ $('language').onclick = () => {
   $('talk').elements.text.dataset.told = '';
   draw();
 };
+const talking = $('talk').elements.text;
+/** The field grows with what is written there. */
+const growTalk = () => {
+  talking.style.height = 'auto';
+  talking.style.height = `${talking.scrollHeight + 2}px`;
+};
+talking.oninput = growTalk;
+// While a word is put together from its sounds, the same key only takes the word.
+talking.onkeydown = event => {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  $('talk').requestSubmit();
+};
 $('talk').onsubmit = async event => {
   event.preventDefault();
   const { text: input } = event.target.elements;
+  if (input.disabled) {
+    await navigator.clipboard.writeText(again);
+    return received(say('Copied. Paste it into a terminal.', '复制好了，粘贴到终端里运行。'));
+  }
   if (!input.value.trim()) return;
   const { ok } = await act('note', { text: input.value });
   if (!ok) return;
   input.value = '';
+  growTalk();
   input.dataset.told = 'yes';
-  input.placeholder = say('Got it. They read it before their next turn', '收到。它们下一轮动手前就会看到');
+  input.placeholder = say(
+    'Got it. The AI reads it before its next step, mostly within some minutes',
+    '收到。AI 做下一步之前会看到，通常就在几分钟内'
+  );
 };
 
 function hear({ data }) {
@@ -1646,6 +1853,9 @@ function listen() {
     if (live.readyState === EventSource.CLOSED) setTimeout(listen, 3000);
   };
 }
+text($('headline'), say('Opening …', '正在打开……'));
+// A browser lets a page make a sound only after a click. One is enough, wherever it falls.
+addEventListener('pointerdown', ({ target }) => target !== $('call') && wantsCall() && !canNote() && makeBell());
 listen();
 setInterval(() => run && (drawRiver(), drawDesks(), isLive() && drawTheatre()), 1000);
 setInterval(() => {

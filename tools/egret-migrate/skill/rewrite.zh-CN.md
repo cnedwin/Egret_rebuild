@@ -19,7 +19,7 @@
 | 旧位置上的自定义控件 | `createStarBar(ui, options)`，已经有旧类的样子 | 写上它的行为 |
 | `src/data/` | 数据表，以及图片、九宫边、分组、字体、序列帧、骨骼的清单 | 不用动 |
 | 与引擎无关的规则、`src/sdk/` | 改成模块的旧代码 | 第一行是 `// @ts-nocheck` 的文件要修，`design.md` 写着修哪里 |
-| `src/app/` | 界面、声音、骨骼、离开游戏、在 Wing 里编辑 | 不用动 |
+| `src/app/` | 界面、画面多清晰、声音、骨骼、离开游戏、在 Wing 里编辑 | 不用动 |
 | `src/kit/` | 动画、图片、效果、骨骼的帮手，可以随意改 | 不用动 |
 | `src/scenes/` | 加载画面，以及全部界面的图廊 | 加载画面换成原来的样子，图廊最后删掉 |
 | `assets/`、`slots.json`、`tables.json` | 文件都是槽位，名字就是原来的资源名；数据都是表 | 把 `design.md` 里点名的空槽位填上 |
@@ -119,12 +119,14 @@ export const GM = {} as { game: PlayGame; wing: WingContext; ui: SkinUi };
 // src/main.ts
 import { wingPlay } from '@egret/wing/runtime';
 import { dressPage } from './app/page.ts';
+import { sharpness } from './app/sharpness.ts';
 import { openSound, playSound } from './app/sound.ts';
 import { engineIsReady, openUi } from './app/ui.ts';
 import { GM } from './core/GM.ts';
 import { SaveData } from './core/SaveData.ts';
 import { screen } from './core/SceneMgr.ts';
 import { registerHome } from './home/HomeScene.ts';
+import { spareFrame } from './kit/frames.ts';
 import { registerLoading } from './scenes/loading.ts';
 import { STAGE } from './stage.ts';
 
@@ -132,7 +134,8 @@ import { STAGE } from './stage.ts';
 dressPage();
 await wingPlay({
   ...STAGE,
-  pixelRatio: engineIsReady ? 'screen' : 1,
+  pixelRatio: engineIsReady ? sharpness() : 1,
+  beforeRender: spareFrame,
   pauseButton: false,
   // A game with the ranking of friends of WeChat keeps this line of the template too: onFrameTiming: drawSharedCanvas,
   async setup(game, wing) {
@@ -270,7 +273,6 @@ let covered = false;
 /** Every screen begins with this. */
 export function beginScreen(): ReturnType<typeof lay> {
   const made = (screen = lay());
-  GM.wing.pause.back(() => made.popups.back());
   if (covered) {
     covered = false;
     const cover = curtain(1);
@@ -435,7 +437,7 @@ void Promise.all([loadGroup('first', share => (part = share * 0.9)), prepareEffe
 | 存档有版本号，旧版本一级一级升上来 | `wing.progress.configure({ version: 2, migrations: { 1: old => old } })` |
 | 音量和语言归 Wing 管，窗口是你自己画的也一样。语言变了，自己把文字重写一遍 | `wing.settings.set({ language: 'en' })`、`wing.settings.onChange(draw, { signal: wing.scenes.scope.signal })` |
 | 音乐跨画面接着放。音效跟着它那一组提前读，没有提前读的，读到了才响。音乐不止一首时，槽位名不要以 `-bgm` 结尾 | `playMusic('bgm_home_wav', 0.6)`、`playSound('sfx_coin_wav')`、`await loadSounds(GROUPS.first.sounds)` |
-| 返回键和 Esc 关掉打开着的东西 | `wing.pause.back(() => popups.back())` |
+| 原作自己监听返回键或 Esc 时才写：按下时关掉打开着的东西。原作没有监听就什么都不写，按了也没有反应，和原来一样 | `wing.pause.back(() => popups.back())` |
 | 离开游戏由一个函数告诉你，网页和小游戏都一样 | `whenAway(wing.scenes.scope, done, draw)` |
 | Wing 和测试靠它知道游戏进行到哪里 | `wing.state({ scene: 'battle', wave: 3, outcome: 'playing' })` |
 | 有名字的界面能在 Wing 的编辑器里改。界面和部件的名字不要改，修改就是按名字记在 `layout.json` 里的 | `ui.view(homeSkin, { name: 'Home' })` |
@@ -463,7 +465,7 @@ void Promise.all([loadGroup('first', share => (part = share * 0.9)), prepareEffe
 | `SpriteSheet`、`getTexture('coin')` | 图集里的每张小图都有自己的名字：`ui.pictures.art('coin')`。超过 1000 张小图的图集保留整张，`design.md` 里点了名。要从一张图里切一块：`const { x, y } = art.value.sourceRect; node.sourceRect = { x: x + 16, y, width: 16, height: 16 }` |
 | `RES.getRes('quests_json')` | `readConfig(wing).quests_json` |
 | `RES.getResByUrl(url)`、`egret.ImageLoader`、别处的图片 | `await game.browser.loadTexture(url)` |
-| 游戏运行时才读的文件 | `await (await fetch(wing.asset('notice_json')!)).json()` |
+| 游戏运行时才读的文件 | `await readFile(wing.asset('notice_json')!, 'json')`，在 `src/kit/files.ts` 里。手机断线时它会再试三次，和白鹭 5 读资源时一样；`loadSounds`、`loadRig`、`loadTiles` 和引擎读图片也都这样，不用自己再写重试 |
 | `egret.localStorage` | 第 3 节的 `SaveData`；单个的值用 `wing.save.set('best', 12)` |
 | `HttpRequest`、`URLLoader`、`URLRequest`、`URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`，再 `await reply.json()`。发送 JSON 要加 `headers: { 'Content-Type': 'application/json' }`。遇到 404 不会抛错，要看 `reply.ok`。Wing 1.8.0 起，小游戏和安装包里也这样用：小游戏要在平台后台登记域名，安装包要在 `release.json` 里写 `"servers": ["https://…", "wss://…"]` |
 | `egret.WebSocket`、`TYPE_BINARY` | `const socket = new WebSocket(url)`、`socket.binaryType = 'arraybuffer'`、`socket.onmessage = ({ data }) => {}`、`socket.send(bytes)`。小游戏和安装包里也这样用，规则和 `fetch` 一样 |
@@ -728,7 +730,7 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 - 效果的大小按舞台算。节点缩放过，就把它的 `scale` 传进去。
 - `touchChildren = false` 要配 `hitArea`。`pointer.observe` 里抛的错会像没人接住的错误一样报在页面上，触摸照常。
 - 在 `update` 里改的文字晚一帧才画出来。滚动的数字用 `ui.digits`。
-- `main.ts` 里的 `pixelRatio: 'screen'` 要留着。没有它，一个单位最多画两个像素，窗口比设计稿大时，字和图都会发虚。白鹭 5 按屏幕的像素来画。
+- `main.ts` 里的 `pixelRatio: sharpness()` 和 `beforeRender: spareFrame` 要留着。没有前一行，一个单位最多画两个像素，窗口比设计稿大时，字和图都会发虚；写死成 `'screen'`，手机一转屏游戏就会停住，因为引擎只在开始时定一次画布，白鹭 5 每次窗口变化都重新定。有后一行，一帧放不下时游戏照常走，只少画最大的那层效果。
 - 同样的 `y`，`game.text` 比旧文字低一些，`ui.label` 和旧的一样。
 - 旧的 (0, 0) 是窗口的角，新的是设计稿的角。`ui.screen()` 和窗口一样大。
 - `wing.slot2d` 会让静止的图轻轻起伏。用 `picture` 或 `ui.picture`。

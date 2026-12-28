@@ -90,6 +90,17 @@ export function pressedIn(text) {
   return pressed;
 }
 
+/** The ways that some files play, by the names of those, each with what tells it from the others. */
+export const waysBy = files =>
+  nameWays(
+    Object.fromEntries(
+      files.map(file => {
+        const name = plainName(file).replace(/\.mjs$/, '');
+        return [name, { ...wayIn(fs.readFileSync(file, 'utf8')), name }];
+      })
+    )
+  );
+
 /** The files in a folder that play a way, by their names. */
 export const waysIn = folder =>
   isFolder(folder)

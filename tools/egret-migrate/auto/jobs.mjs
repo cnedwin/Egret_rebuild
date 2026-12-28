@@ -10,6 +10,7 @@ import path from 'node:path';
 import { rm } from '../files.mjs';
 import { json } from '../inspect.mjs';
 import { checkLedger, COURSES, coursesIn, keepCourses } from '../rewrite/review.mjs';
+import { shared, wantedOf, wishIn, wordsIn } from './alike.mjs';
 import { checkPiece, joinPart, LEDGER, lookAtPart, partPlace, readJson, textIn, writePart } from './gates.mjs';
 import {
   changedByHand,
@@ -27,6 +28,7 @@ import {
 import { remember, usually } from './pace.mjs';
 import {
   againText,
+  confirmText,
   findingsText,
   jsonIn,
   judgeText,
@@ -37,7 +39,7 @@ import {
   walkText
 } from './prompts.mjs';
 import { createTurns } from './turns.mjs';
-import { isPiece, mendedOf, NO_WAY, versionOf } from './words.mjs';
+import { isPiece, mendedOf, NO_WAY, outdatedIn, toOwner, versionOf } from './words.mjs';
 
 /** So many turns without any progress: then the agent begins anew, another one tries, and the piece is set aside. */
 const FRESH = 2,
@@ -53,8 +55,11 @@ const FRESH = 2,
   MOST_SEEN = 12,
   /** So long may the sentence be that tells what was mended. */
   MOST_DID = 200,
-  /** How often another agent looks at one piece. */
+  /** How often another agent looks at one piece, and then at whether what it found last is mended. */
   LOOKS = 2,
+  CONFIRMS = 2,
+  /** How much of what an agent decided has to be in an earlier line, so that it is the same once more. */
+  SAID = 0.75,
   /** What is left when only the owner has said something. */
   ONLY_SAID =
     'Nothing: every check passed. But the owner of the game said something meanwhile, which stands below. Do what it asks of your files. When it has nothing to do with them, change nothing.',
@@ -87,7 +92,16 @@ const isIn = job => job.status === 'done' || job.joined === true,
   /** What a window lacks when no way through the game agrees. */
   ANY_WAY = '*',
   /** What makes a difference to a player, among the files of a project. */
-  isOfGame = file => !/^(?:docs|tests|design(?!\/steps\/))\/|^[^/]+\.md$/.test(file);
+  isOfGame = file => !/^(?:docs|tests|design(?!\/steps\/))\/|^[^/]+\.md$/.test(file),
+  /** What was changed when the game itself is as it was: the steps that play it, or only what is noted of it. */
+  onlyIn = files =>
+    files.some(file => isOfGame(file) && !file.startsWith('design/'))
+      ? undefined
+      : files.some(file => file.startsWith('design/steps/'))
+        ? 'steps'
+        : 'notes',
+  /** Findings as whoever watches reads them. */
+  toldOf = findings => findings.slice(0, MOST_SEEN).map(one => toOwner(one.player || one.what).slice(0, 300));
 
 /** The files of the game itself that are otherwise than in an earlier version, or nothing where that is not known. */
 export async function gameFilesSince(project, version) {
@@ -102,10 +116,15 @@ export async function gameFilesSince(project, version) {
 export async function takeByHand(state, project, chinese) {
   const { run } = state,
     isLoose = (await changedByHand(project)) && (await keep(project, versionOf('by-hand', chinese))),
-    files = (await gameFilesSince(project, run.keptAt ?? (isLoose ? 'HEAD~1' : undefined))) ?? [];
+    before = run.keptAt,
+    files = (await gameFilesSince(project, before ?? (isLoose ? 'HEAD~1' : undefined))) ?? [];
   await noteKept(state, project);
   if (!isLoose && !files.length) return;
-  state.change(() => (run.byHand = [...new Set([...(run.byHand ?? []), ...files])]));
+  state.change(() => {
+    // Nobody has compared the game since. What is told of its screens is of the version before.
+    if (files.length) run.outdated = { since: Date.now(), version: outdatedIn(run)?.version ?? before };
+    run.byHand = [...new Set([...(run.byHand ?? []), ...files])];
+  });
   state.note('by-hand');
 }
 
@@ -115,11 +134,26 @@ export async function noteKept(state, project) {
   state.change(() => (state.run.keptAt = head));
 }
 
+/**
+ * Where the edge between both pictures of a screen lies when somebody lays one over the other, as a part of its width:
+ * just before what differs most, so that it is seen whole. Across a change it would show half of each.
+ */
+export function edgeOf({ regions = [], words = [] }, view = '') {
+  const width = Number.parseInt(view, 10),
+    told = regions.filter(one => one.at && one.status === 'different'),
+    [most] = (told.length ? told : regions.filter(one => one.at)).toSorted(
+      (one, other) => other.at[2] * other.at[3] - one.at[2] * one.at[3]
+    ),
+    [left, , wide = 0] = most?.at ?? words[0]?.at ?? [];
+  if (!width || left === undefined || wide > 0.8 * width) return undefined;
+  return Math.min(0.9, Math.max(0.06, left / width - 0.04));
+}
+
 /** What a job begins anew with once it was set aside. The turns that it took stay counted. */
 export const afresh = job => ({
   ...{ status: 'waiting', again: true, why: undefined, idle: 0, best: undefined, looks: 0 },
   ...{ now: undefined, agreed: undefined, next: undefined, session: undefined, reasons: undefined },
-  isSecond: undefined,
+  ...{ isSecond: undefined, checks: undefined, confirms: undefined },
   ...{ lost: undefined, tried: undefined, unchecked: undefined, lacks: undefined },
   most: (job.turns ?? 0) + MOST_TURNS
 });
@@ -246,7 +280,7 @@ export async function workThrough(state, kit) {
       .map(one => one.text);
 
   /** One turn on a job. Whoever takes it goes on with the job, unless it only looks. */
-  async function turn(job, text, { whole, readOnly = false, agent = job.agent } = {}) {
+  async function turn(job, text, { whole, readOnly = false, isShort = false, agent = job.agent } = {}) {
     // The owner may have said something since these words were put together.
     const late = readOnly ? [] : unheard(job).filter(one => !text.includes(one)),
       prompt = late.length ? `${text}\n${notesText(late)}` : text;
@@ -256,6 +290,7 @@ export async function workThrough(state, kit) {
       session: readOnly ? undefined : job.session,
       tell: ({ act, what, lines }) => state.live({ job: job.id, act, what, lines })
     });
+    if (isShort) return answer;
     if (readOnly) took(job, 'looks', spent);
     else {
       if (!isPiece(job)) took(job, 'mends', spent);
@@ -265,19 +300,29 @@ export async function workThrough(state, kit) {
     return answer;
   }
 
+  /** Whether what an agent says that it decided is what the owner had asked for. */
+  const isYours = (job, line) => Boolean(job.asked && !job.back) || wishIn(line, wantedOf(run)).yours;
+
   /** Notes what an agent asks of the owner or decided, once for each, and the name that the game is to have. */
   function hear(job, text) {
     const title = linesOf('TITLE', text).at(-1);
     if (title) state.change(() => (run.title = run.renamed = title.slice(0, 80)));
-    for (const [word, name] of [
-      ['QUESTION', 'questions'],
-      ['DECISION', 'decisions']
-    ])
-      for (const line of linesOf(word, text))
-        if (!run[name].some(one => one.text === line)) {
-          state.change(() => run[name].push({ job: job.id, text: line }));
-          state.note(name === 'questions' ? 'question' : 'decision', { job: job.id, text: line });
-        }
+    for (const line of linesOf('QUESTION', text).map(toOwner))
+      if (!run.questions.some(one => one.text === line)) {
+        state.change(() => run.questions.push({ job: job.id, text: line }));
+        state.note('question', { job: job.id, text: line });
+      }
+    for (const line of linesOf('DECISION', text).map(toOwner)) {
+      // Two of them may tell of the same thing, each in its own words. One that held no longer may hold again.
+      const isGone = one => one.undone || run.told?.[one.text]?.gone;
+      if (run.decisions.some(one => !isGone(one) && shared(wordsIn(one.text), wordsIn(line)) >= SAID)) continue;
+      const yours = isYours(job, line);
+      state.change(() => {
+        if (run.told) delete run.told[line];
+        run.decisions.push({ job: job.id, text: line, ...(yours && { yours }) });
+      });
+      if (!yours) state.note('decision', { job: job.id, text: line });
+    }
     for (const line of job.maybe ? linesOf('ANSWERED', text) : []) {
       const question = run.questions[Number.parseInt(line, 10) - 1];
       if (question && !question.answer) state.change(() => (question.answer = job.asked));
@@ -378,6 +423,21 @@ export async function workThrough(state, kit) {
     return undefined;
   }
 
+  /** What of the findings that another agent told last is still so. Nothing when it gives no answer to go by. */
+  async function stillSo(job) {
+    const { text, failure } = await turn(job, confirmText(job, job.checks), {
+        ...{ readOnly: true, isShort: true },
+        agent: agents.length > 1 ? (job.agent ?? 0) + 1 : undefined
+      }),
+      still = failure ? undefined : jsonIn(text)?.still;
+    return Array.isArray(still)
+      ? job.checks.flatMap((one, n) => {
+          const told = still.find(other => Number(other?.number ?? other) === n + 1);
+          return told ? { ...one, ...(told.why && { why: String(told.why) }) } : [];
+        })
+      : undefined;
+  }
+
   /** Takes the gallery out once the game no longer opens it. Not every agent can delete a file. */
   function dropGallery(folder) {
     const code = fs
@@ -436,22 +496,38 @@ export async function workThrough(state, kit) {
           before = job.found;
         set(job, {
           ...{ looks: job.looks + 1, unread: job.unread !== false && !findings },
-          // Nobody looks at what becomes of the last findings.
-          doubts:
-            grave.length && job.looks + 1 === LOOKS
-              ? grave.slice(0, MOST_SEEN).map(one => String(one.player || one.what).slice(0, 300))
-              : undefined
+          // Nobody looks at all of it once more, but at what became of these.
+          ...(grave.length && job.looks + 1 === LOOKS
+            ? { doubts: toldOf(grave), checks: grave, confirms: undefined }
+            : { doubts: undefined, checks: undefined })
         });
         if (findings) {
           set(job, { found: findings.map(one => String(one.what)), reply: undefined });
           state.note('judged', {
             ...{ job: job.id, grave: grave.length, findings: findings.length },
             ...(before?.length && { still: findings.filter(one => one.again === true).length }),
-            seen: findings.slice(0, MOST_SEEN).map(one => String(one.player || one.what).slice(0, 300))
+            seen: toldOf(findings)
           });
         } else state.note('not-judged', { job: job.id });
         if (grave.length) {
           const next = findingsText(findings, { notes: notesFor(job) });
+          set(job, { best: undefined, idle: 0, next: job.session ? next : `${whole(true)}\n\n${next}` });
+          continue;
+        }
+      } else if (job.checks?.length && kit.judge) {
+        set(job, { status: 'judged' });
+        const all = job.checks,
+          left = await stillSo(job),
+          confirms = (job.confirms ?? 0) + 1,
+          isLast = !left?.length || confirms === CONFIRMS;
+        set(job, {
+          ...{ confirms, checks: isLast ? undefined : left },
+          doubts: left ? (left.length ? toldOf(left) : undefined) : job.doubts
+        });
+        if (left)
+          state.note('confirmed', { job: job.id, findings: all.length, still: left.length, seen: toldOf(left) });
+        if (!isLast) {
+          const next = findingsText(left, { notes: notesFor(job) });
           set(job, { best: undefined, idle: 0, next: job.session ? next : `${whole(true)}\n\n${next}` });
           continue;
         }
@@ -514,7 +590,7 @@ export async function workThrough(state, kit) {
    * Takes what the owner has accepted out of a report, and puts its pictures into the album: each screen of the original
    * beside what became of it.
    */
-  function settle(job, { screens, out, starts = [] }, late) {
+  function settle(job, { screens, out, view, starts = [] }, late) {
     const folder = path.relative(state.folder, out).split(path.sep).join('/'),
       accepted = (run.accepted ??= {});
     // A game may take its chance from the time of day. `guard` has no original to ask for it.
@@ -541,7 +617,7 @@ export async function workThrough(state, kit) {
           ...{ status: one.status, share: one.share, job: job.id, report: folder, at: Date.now() },
           ...(one.on !== 'new' && { old: `${folder}/old-${one.file}.png` }),
           ...(one.on !== 'old' && { new: `${folder}/new-${one.file}.png` }),
-          mark: one.mark && `${folder}/${one.mark}`
+          ...{ mark: one.mark && `${folder}/${one.mark}`, edge: edgeOf(one, view) }
         };
         // Another window has pictures of another size. Only what is wrong there is shown.
         if (!job.view) Object.assign(known, seen);
@@ -620,7 +696,11 @@ export async function workThrough(state, kit) {
         set(job, clear ? { now: less, agreed: agreedWith(job, steps, less) } : { now: undefined, agreed: undefined });
         continue;
       }
-      state.note('played', { job: job.id, same: same + close, open: troubles.length, different, missing });
+      // What the owner wants is no difference that both games showed.
+      state.note('played', {
+        ...{ job: job.id, open: troubles.length - wishOf(job).length },
+        ...{ same, close, meant: explained, different, missing }
+      });
       // A busy computer can keep a page from opening in time. Before an agent looks for a reason, it gets another try.
       if (
         !job.tried &&
@@ -785,7 +865,7 @@ export async function workThrough(state, kit) {
       still = 0;
       if (reasons.length) set(job, { reasons });
       const did = linesOf('MENDED', answer.text).at(-1);
-      if (did) set(job, { did: did.slice(0, MOST_DID) });
+      if (did) set(job, { did: toOwner(did).slice(0, MOST_DID) });
       let found = await check(job);
       if (await isLeft()) return true;
       // The ledger may have had open entries before. They are no reason to keep this out.
@@ -806,7 +886,7 @@ export async function workThrough(state, kit) {
           }
           // What agreed counts no longer once the game is another one. The ledger alone changes nothing in it.
           const isSame = (await gameFilesSince(project, seen))?.length === 0;
-          state.note('mended', { job: job.id, text: job.did });
+          state.note('mended', { job: job.id, text: job.did, only: onlyIn(own) });
           set(job, { next: undefined, did: undefined, ...(isSame ? { playedAt: job.commit } : { agreed: undefined }) });
           return true;
         }
@@ -845,8 +925,10 @@ export async function workThrough(state, kit) {
     // What the owner wanted otherwise does not look like the original any more.
     const ways = waysOf(job).map(one => one.replace(/\.mjs$/, '')),
       seen = Object.values(run.screens ?? {}).filter(one => ways.includes(one.way)),
-      meant = seen.filter(one => one.status === 'explained').length;
-    state.note(job.met ? 'met' : job.asked ? 'as-it-is' : 'agrees', { job: job.id, same: seen.length - meant, meant });
+      [meant, close] = ['explained', 'close'].map(status => seen.filter(one => one.status === status).length);
+    state.note(job.met ? 'met' : job.asked ? 'as-it-is' : 'agrees', {
+      ...{ job: job.id, same: seen.length - meant - close, close, meant }
+    });
     if (!isWindow(job)) callBack(job.id);
     await inProject(() => closeFolder(project, folderOf(job)));
   }

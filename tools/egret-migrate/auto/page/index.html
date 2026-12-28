@@ -13,7 +13,7 @@
   <svg class="ripples" viewBox="0 0 1200 42" preserveAspectRatio="none" aria-hidden="true"><path class="ripple" d="M0 4h1200M0 38h1200"/></svg>
   <div class="head">
     <div class="names"><h1 id="title">Egret Migrate</h1><p id="headline" aria-live="polite"></p></div>
-    <div class="controls"><button id="asks" class="asks" hidden></button><button id="call" hidden></button><button id="pause"></button><button id="stop"></button><button id="language"></button></div>
+    <div class="controls" hidden><button id="asks" class="asks" hidden></button><button id="call" hidden></button><button id="pause"></button><button id="stop"></button><button id="language"></button></div>
   </div>
   <div class="course">
     <ol id="stones"></ol>
@@ -38,13 +38,13 @@
     </div>
   </div>
 </header>
-<main>
+<main hidden>
   <div id="theatre"><section class="theatre">
     <figure class="phone" id="left"><div class="glass"><img alt=""></div><figcaption></figcaption></figure>
     <div class="between"><p id="press" class="press"></p><div id="act"></div></div>
     <figure class="phone" id="right"><div class="glass"><img class="plan" alt=""><img class="drawn" alt=""><i class="edge"></i></div><figcaption></figcaption></figure>
   </section></div>
-  <section id="ahead" class="ahead" hidden><h2></h2><p></p><ol></ol></section>
+  <section id="ahead" class="ahead" hidden><h2></h2><p></p><p></p><ol></ol></section>
   <aside>
     <section id="inbox" class="inbox" hidden><h2></h2><ol></ol></section>
     <section id="desks" class="desks"></section>
@@ -53,7 +53,7 @@
     <section class="story"><div class="story-head"><h2 id="story-title"></h2><button id="more" class="quiet"></button></div><ol id="story"></ol></section>
   </aside>
   <section class="album">
-    <div class="album-head"><h2 id="album-title"></h2><p id="album-count"></p><div id="tabs" class="tabs" role="tablist"></div></div>
+    <div class="album-head"><h2 id="album-title"></h2><p id="album-count"></p><p id="album-old" class="old" hidden></p><div id="tabs" class="tabs" role="tablist"></div></div>
     <div id="strips" class="strips"></div>
     <div id="pieces" class="pieces" hidden></div>
   </section>
@@ -66,6 +66,6 @@
   </div>
 </dialog>
 <p id="unsent" class="unsent" role="alert" hidden></p>
-<form id="talk" class="talk"><input name="text" autocomplete="off"><button></button></form>
+<form id="talk" class="talk" hidden><textarea name="text" rows="1" autocomplete="off"></textarea><button></button></form>
 <script type="module" src="/app.mjs"></script>
 </html>

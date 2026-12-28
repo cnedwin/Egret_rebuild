@@ -12,7 +12,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { PNG } from 'pngjs';
-import { awaitDevice } from '../../tools/egret-migrate/rewrite/game-page.mjs';
+import { awaitDevice, hearRefusals } from '../../tools/egret-migrate/rewrite/game-page.mjs';
 import {
   compareScreens,
   compareSounds,
@@ -1047,7 +1047,11 @@ test('every finding is told in English and in Chinese', () => {
     ...[{ alone: 'old' }, { alone: 'new' }, { large: true }, { status: 'different' }, {}].map(more =>
       placeNote({ ...place, kind: 'moves', status: 'close', ...more })
     ),
-    ...['silent', 'uncalled', 'twice'].map(kind => soundNote({ kind, sound: 'tap_mp3', presses })),
+    ...['silent', 'uncalled', 'twice'].flatMap(kind =>
+      [presses, [{ press: 'btn_png Silk paper' }], [{ press: 'a place' }]].map(list =>
+        soundNote({ kind, sound: 'tap_mp3', presses: list })
+      )
+    ),
     ...['never', 'own', 'replaced'].map(kind => soundNote({ kind, sound: 'tap_mp3', times: 1, seconds: 0.5 })),
     ...[{}, { at: 'shop', more: 0 }, { at: 'shop', more: 2 }].map(where =>
       soundNote({ kind: 'volume', sound: 'tap_mp3', decibels: -6, old: 1, new: 0.5, ...where })
@@ -1061,6 +1065,10 @@ test('every finding is told in English and in Chinese', () => {
     assert.doesNotMatch(zh, /undefined|NaN/);
   }
   assert.equal(new Set(notes.map(([en]) => en)).size, notes.length);
+  assert.deepEqual(soundNote({ kind: 'uncalled', sound: 'coin.wav', presses: [{ press: 'btn_png Silk paper' }] }), [
+    'coin.wav comes when btn_png beside “Silk paper” is pressed, where the original is silent',
+    '按“Silk paper”旁边的 btn_png 时多了声音 coin.wav，原版没有'
+  ]);
 });
 
 test('somebody who only plays the game reads what differs without any names of the code', () => {
@@ -1078,6 +1086,8 @@ test('somebody who only plays the game reads what differs without any names of t
       regions: [
         // The words above stand in this place, so it is told already.
         { ...place, kind: 'looks', at: [290, 30, 80, 40] },
+        // So does the end of them, where they are too long for it to begin at their corner.
+        { ...place, kind: 'looks', at: [420, 44, 30, 20] },
         { ...place, kind: 'looks', at: [0, 900, 60, 60] },
         { ...place, kind: 'chance', at: [0, 0, 60, 60], status: 'close' }
       ],
@@ -1402,6 +1412,30 @@ test('how the new game drew is told, and so is each steps file when it begins', 
   });
 });
 
+test('a report says how many frames the engine did not draw, and what was too much', async t => {
+  const steps = { first: shots('home', 'shop'), second: shots('home') },
+    held = { gameState: { ready: true, undrawn: 3, refusals: ['color'] } },
+    result = await playedWith(t, steps, { next: held });
+  // Each steps file has a page of its own, whose count goes on from one screen to the next.
+  assert.deepEqual(result.undrawn, { frames: 6, why: ['color'] });
+  assert.match(
+    reviewText(result),
+    /^The engine did not draw 6 frames of the new game: the canvas and the effects took more than 64 MiB\. .*`src\/kit\/frames\.ts`/m
+  );
+  assert.match(reviewPage(result), /重写版有 6 帧引擎没有画出来：画布和效果一共超过了 64 MiB。/);
+  const whole = await playedWith(t, steps);
+  assert.equal(whole.undrawn, undefined);
+  assert.doesNotMatch(reviewText(whole), /did not draw/);
+
+  const window = {};
+  vm.runInNewContext(`(${hearRefusals})()`, { window });
+  const { warning } = window.__egretAgent;
+  warning({ code: 'FRAME_BUDGET_EXCEEDED', cause: { cause: { cause: { details: { reason: 'color' } } } } });
+  warning({ code: 'FRAME_EFFECT_BUDGET', cause: {} });
+  for (const code of ['FRAME_IMAGES_NEAR_LIMIT', 'LABEL_NOT_DRAWN', 'PLAY_MADE_EVERY_FRAME']) warning({ code });
+  assert.deepEqual([...window.__refusals], ['color', 'FRAME_EFFECT_BUDGET']);
+});
+
 test('a report says how each steps file began, and what blurs or shifts all pictures', async t => {
   const steps = {
       first: shots('home'),
@@ -1417,7 +1451,7 @@ test('a report says how each steps file began, and what blurs or shifts all pict
   const text = reviewText(coarse);
   assert.match(text, /^The steps began so: first without a save and key in the address; veteran with 2 saved values/m);
   assert.doesNotMatch(text, /secret/);
-  assert.match(text, /^The new game draws 50% of the pixels .*`pixelRatio: 'screen'`/m);
+  assert.match(text, /^The new game draws 50% of the pixels .*`pixelRatio: sharpness\(\)`/m);
   assert.match(text, /^The window has an odd width or height\./m);
   assert.match(reviewPage(coarse), /veteran 带 2 项存档，网址里有 seed、key。/);
   // A game may draw finer than the screen, and nothing is wrong with an even window.

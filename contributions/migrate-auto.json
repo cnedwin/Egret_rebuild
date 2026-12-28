@@ -286,6 +286,36 @@
       "path": "tests/fixtures/migrate-auto/zip.mjs",
       "originRole": "First-party test helper that packs files as the export of Egret Wing does. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/alike.mjs",
+      "originRole": "First-party comparison of two short texts by the words that they share, so that what several agents say of one thing is told once. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/auto/told.mjs",
+      "originRole": "First-party last reading of what the owner of a game is told: an agent says which lines still hold and which say the same. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit/files.ts",
+      "originRole": "First-party reader of the files of a rewritten game, which asks again after a short break in the connection. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit/frames.ts",
+      "originRole": "First-party guard of a rewritten game against frames that the engine is too full to draw: it leaves out the largest effects first. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template/src/app/sharpness.ts",
+      "originRole": "First-party choice of the pixel ratio of a rewritten game for every shape that its window may take. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-auto-told.test.mjs",
+      "originRole": "First-party tests of what the owner of a game reads at the end of a migration, once every line was read again. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": [

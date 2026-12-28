@@ -15,7 +15,7 @@ import { framesIn } from '../rewrite/live.mjs';
 import { findAgents } from './agents.mjs';
 import { readJson, textIn } from './gates.mjs';
 import { beginVersions, closeFolder, dropLocks, git, keep, readyGit, standStill } from './git.mjs';
-import { handOver } from './handover.mjs';
+import { describeFolder, handOver } from './handover.mjs';
 import {
   afresh,
   gameFilesSince,
@@ -35,6 +35,7 @@ import { planWork } from './plan.mjs';
 import { linesOf, scoutText } from './prompts.mjs';
 import { openState } from './state.mjs';
 import { COMMAND, gatherTools } from './tools.mjs';
+import { checkTold } from './told.mjs';
 import { createTurns } from './turns.mjs';
 import { copyWays, nameWays, plainName, pressedIn, wayIn, waysIn } from './ways.mjs';
 import { startWing } from './wing.mjs';
@@ -455,14 +456,12 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
 
   try {
     await begun(state, wake);
+    describeFolder(state, speaksChinese(given.language));
     if (state.restored) state.note('restored');
     await stage(
       'tools',
       async () => {
-        tools = await gatherTools(given, {
-          ...{ signal, tell: (code, detail) => state.note(code, detail) },
-          live: detail => state.live({ stage: 'tools', ...detail })
-        });
+        // Whoever has nobody who can write hears it before anything is fetched.
         const { found, missing } = await findAgents({
             ...{ agents: given.agent, models: given.models, sandbox: given['codex-sandbox'] }
           }),
@@ -490,9 +489,13 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         if (!found.length)
           refuseIn(
             'AUTO_AGENT',
-            'No agent on this computer can write the game. Install the command line of Claude Code, Codex or WorkBuddy, and run the same command again.',
-            '这台电脑上没有能写代码的 Agent。装好 Claude Code、Codex 或 WorkBuddy 的命令行，有一个就行，然后再运行同一条命令。'
+            'No AI on this computer can write the game. Install the command line of Claude Code, Codex or WorkBuddy, and run the same command again.',
+            '这台电脑上没有能写代码的 AI。装好 Claude Code、Codex 或 WorkBuddy 的命令行，有一个就行，然后再运行同一条命令。'
           );
+        tools = await gatherTools(given, {
+          ...{ signal, tell: (code, detail) => state.note(code, detail) },
+          live: detail => state.live({ stage: 'tools', ...detail })
+        });
       },
       { always: true }
     );
@@ -634,6 +637,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         [
           ...['rewrite', '--source', source, '--study', own(run.study.place), '--out', out],
           ...flags(given, ['id', 'title', 'language', 'open-data-context']),
+          ...['--notes', speaksChinese(given.language) ? 'zh-CN' : 'en'],
           ...toolFlags(['engine', 'esbuild', 'online'])
         ],
         { signal, command, tell: live('rewrite') }
@@ -765,7 +769,16 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
         'hand-over',
         async () => {
           await takeByHand(state, out, speaksChinese(given.language));
-          await handOver(state, { project: out, blank, language: given.language, web: forServers });
+          const { turn } = createTurns(state, { agents, rest, signal, effort: given.effort }),
+            read = prompt =>
+              turn({ folder: out, agent: agents.length > 1 ? 1 : 0, prompt, readOnly: true, tell: () => {} });
+          await handOver(state, {
+            ...{ project: out, blank, language: given.language, web: forServers },
+            check:
+              given.judge === false
+                ? undefined
+                : account => checkTold(state, { account, language: languageOf(given), turn: read })
+          });
           await keep(out, versionOf('hand-over', speaksChinese(given.language)));
           await noteKept(state, out);
           // Whoever asked for something may want to see what else is otherwise than when all of it was done last.
@@ -930,7 +943,7 @@ function layOutScout(place, { source, study, steps }) {
 }
 
 /** What the command prints at its end. */
-function answerOf({ run, folder }) {
+export function answerOf({ run, folder }) {
   const pieces = run.jobs.filter(isPiece),
     walks = run.jobs.filter(one => !isPiece(one)),
     count = (jobs, status) => jobs.filter(one => one.status === status).length;

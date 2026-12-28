@@ -1,5 +1,6 @@
 // Light, shadow, blur and colour on a part of the stage, pictures painted once by code, and photographs of the stage.
 import { Matrix, Sprite, copyImageData2DPixels, type DisplayObject, type Graphics, type PlayGame, type RenderEffect2D } from '@egret/2d';
+import { sparing } from './frames.ts';
 import { look, type Art } from './picture.ts';
 import { coloursOf, dress } from './shading.ts';
 export { prepareEffects } from './shading.ts';
@@ -353,13 +354,13 @@ async function take(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HT
           check();
           try {
             isDrawn = alone(across, down, () => {
-              if (browser.drawFrame({ ...browser.frame, clearAlpha: 0 }) === undefined) return false;
+              if (sparing(() => browser.drawFrame({ ...browser.frame, clearAlpha: 0 })) === undefined) return false;
               pen.drawImage(canvas, across, down);
               return true;
             });
           } finally {
             // In `setup` the player sees nothing yet, so what is half made stays unseen.
-            if (running || game.time > 0) browser.drawFrame(browser.frame);
+            if (running || game.time > 0) sparing(() => browser.drawFrame(browser.frame));
             else drawBlank(game);
           }
           if (isDrawn) break;

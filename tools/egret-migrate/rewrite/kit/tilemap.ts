@@ -2,6 +2,7 @@
 // move, objects and pictures. A map is a file in the JSON form of Tiled, and what is changed there is changed in the game.
 // What has a picture tells its slot in the property `slot`. Without one it is the name of the file, as `cave_png`.
 import { Mesh2D, Sprite, createTexturedGeometry2D, type DisplayObject, type PlayGame } from '@egret/2d';
+import { readFile } from './files.ts';
 import { repeat } from './motion.ts';
 import { look, type Art } from './picture.ts';
 
@@ -90,9 +91,8 @@ export async function loadTiles(
   ui: { load(names: readonly string[]): Promise<unknown>; readonly pictures: { art(name: string): Art | undefined } },
   url: string | null
 ): Promise<Tiles> {
-  const response = url === null ? undefined : await fetch(url);
-  if (!response?.ok) throw new Error(`The map ${url} was not loaded: ${response?.status ?? 'is its slot filled?'}`);
-  const file = (await response.json()) as MapFile,
+  if (url === null) throw new Error('No map: is its slot filled?');
+  const file: MapFile = await readFile(url, 'json'),
     pictured = [...file.tilesets.flatMap(set => [set, ...(set.tiles ?? [])]), ...file.layers],
     names = [...new Set(pictured.flatMap(one => slotOf(one) ?? []))];
   await ui.load(names);

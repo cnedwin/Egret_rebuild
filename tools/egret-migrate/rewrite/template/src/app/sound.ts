@@ -7,6 +7,7 @@
  */
 import { createBrowserAudio, type AudioMixer, type AudioSound, type PlayGame } from '@egret/2d';
 import type { WingContext } from '@egret/wing/runtime';
+import { readFile } from '../kit/files.ts';
 import { whenAway } from './away.ts';
 
 /** A sound that plays: a voice of the engine, or an element. */
@@ -56,7 +57,7 @@ export function openSound(game: PlayGame, wing: WingContext): void {
 
 /** Decodes a file. What takes more memory than the engine keeps for sounds is played as it is read. */
 const decode = async (mixer: AudioMixer, file: string): Promise<AudioSound> =>
-  mixer.decode(await (await fetch(file)).arrayBuffer()).catch(() => mixer.stream(file));
+  mixer.decode(await readFile(file, 'arrayBuffer')).catch(() => mixer.stream(file));
 async function openMusic(mixer: AudioMixer, file: string): Promise<AudioSound> {
   // In a page of a single file, the address is the whole piece.
   if (!file.startsWith('data:')) {

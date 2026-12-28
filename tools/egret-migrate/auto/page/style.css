@@ -42,7 +42,7 @@ h2 { font-size: 16px; font-weight: 600; }
 .head { position: relative; display: flex; gap: 24px; align-items: start; padding: 20px 32px 10px; }
 .names { flex: 1; min-width: 0; }
 h1 { font: 600 30px/1.25 'Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', Georgia, serif; }
-#headline { color: #cfe0de; margin-top: 4px; min-height: 1.6em; max-width: 68em; overflow-wrap: anywhere; }
+#headline { color: #cfe0de; margin-top: 4px; min-height: 1.6em; max-width: 68em; overflow-wrap: anywhere; text-wrap: balance; }
 .controls { display: flex; gap: 4px; }
 .controls button { background: none; color: #cfe0de; }
 .controls button:hover { background: #ffffff1f; color: #fff; }
@@ -99,6 +99,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px 32p
 .phone figcaption span { display: block; }
 .play { display: block; width: fit-content; margin: 10px auto 0; padding: 6px 18px; border-radius: 18px; text-decoration: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
 .play:hover { background: var(--plume); }
+#right .play.busy, #right .play.busy:hover { background: none; color: var(--soft); box-shadow: inset 0 0 0 1px var(--line); cursor: default; }
 #right .play { background: var(--water); color: #fff; box-shadow: none; }
 #right .play:hover { background: #20565f; }
 #right .plan, #right .drawn { position: absolute; inset: 0; }
@@ -128,7 +129,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px 32p
 
 /* What is to come, until there is a picture */
 .ahead h2 { font: 600 22px/1.35 'Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', Georgia, serif; }
-.ahead > p { color: var(--soft); margin: 6px 0 22px; max-width: 46em; }
+.ahead > p { color: var(--soft); margin: 6px 0 0; max-width: 46em; overflow-wrap: anywhere; }
+.ahead ol { margin-top: 22px; }
 .ahead li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 20px; padding: 0 0 22px 30px; }
 .ahead li::before { content: ''; position: absolute; left: 0; top: 8px; width: 16px; height: 8px; border-radius: 50%; background: var(--line); }
 .ahead li::after { content: ''; position: absolute; left: 7.5px; top: 22px; bottom: -4px; width: 1px; background: var(--line); }
@@ -193,6 +195,7 @@ blockquote small { display: block; font-size: 12px; }
 .album-head { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; margin-bottom: 14px; }
 .album-head h2 { font-size: 20px; }
 #album-count { color: var(--soft); flex: 1; }
+#album-old { flex-basis: 100%; order: 1; padding-left: 12px; border-left: 3px solid var(--lore); }
 .tabs { display: flex; gap: 2px; }
 .tabs button { background: none; color: var(--soft); padding: 5px 12px; }
 .tabs button[aria-selected=true] { background: var(--plume); color: var(--ink); font-weight: 600; }
@@ -200,7 +203,7 @@ blockquote small { display: block; font-size: 12px; }
 .strip { min-width: min(260px, 100%); max-width: 100%; }
 .strip h3 { contain: inline-size; }
 .strip h3 { font-size: 14px; font-weight: 500; color: var(--soft); margin-bottom: 8px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.strip h3 span { background: var(--plume); color: var(--ink); border-radius: 12px; padding: 1px 10px; }
+.strip h3 b { color: var(--ink); font-weight: 600; }
 .strip h3 em { font-style: normal; }
 .strip.now h3 em { color: light-dark(#9a6a00, var(--lore)); font-weight: 600; }
 .frames { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -210,6 +213,8 @@ blockquote small { display: block; font-size: 12px; }
 .frame.right img { filter: none; opacity: 1; }
 .frame .mark { position: absolute; right: 5px; bottom: 5px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 13px; line-height: 1; }
 .frame.right .mark { background: #3f7a4a; }
+.frame.close .mark { background: #9a6a00; font-size: 16px; }
+.frame.meant .mark { background: #2d6a86; font-size: 15px; }
 .frame.wrong { outline: 3px solid #c8502b; }
 .frame.wrong img { filter: none; opacity: 1; }
 .frame.wrong .mark { background: #c8502b; }
@@ -259,10 +264,10 @@ blockquote small { display: block; font-size: 12px; }
 .verdict.bad { color: var(--call); }
 
 .talk { position: fixed; inset: auto 0 0; display: flex; gap: 8px; padding: 12px 32px; background: var(--mist); border-top: 1px solid var(--line); justify-content: center; }
+.unsent.got { background: var(--reed); }
 .unsent { position: fixed; inset: auto 0 64px; z-index: 2; margin: 0 auto; width: fit-content; max-width: 90%; padding: 8px 16px; border-radius: 10px; background: var(--call); color: #fff; }
-.talk input::placeholder { text-overflow: ellipsis; }
-.talk input { flex: 0 1 720px; min-width: 0; padding: 9px 16px; border-radius: 20px; border: 1px solid var(--line); background: var(--plume); }
-.talk button { border-radius: 20px; white-space: nowrap; }
+.talk textarea { flex: 0 1 720px; min-width: 0; max-height: 9.4em; padding: 9px 16px; border-radius: 20px; border: 1px solid var(--line); background: var(--plume); color: inherit; font: inherit; line-height: 1.5; resize: none; }
+.talk button { border-radius: 20px; white-space: nowrap; align-self: end; }
 .do button { white-space: nowrap; }
 
 @keyframes blink { 50% { opacity: 0; } }

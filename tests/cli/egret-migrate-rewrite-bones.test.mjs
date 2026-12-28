@@ -41,7 +41,7 @@ for (const [name, text] of Object.entries({
     .join(''),
   'page-clock.mjs': 'export const page = { now: 0 };\nexport const performance = { now: () => page.now };\n',
   ...Object.fromEntries(
-    ['actor.ts', 'motion.ts', 'picture.ts'].map(name => [
+    ['actor.ts', 'files.ts', 'motion.ts', 'picture.ts'].map(name => [
       name,
       `import { performance } from './page-clock.mjs';\n${fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8')}`
     ])

@@ -161,18 +161,32 @@ export function wayTo(first, other) {
  * it has no original beside it, and goes the noted course once more: otherwise chance would bring something else to where
  * the steps press. Steps that are not `isSame` as then may ask for more frames than the course had. They keep to its time
  * and chance alone.
+ *
+ * A button may have got another name since. The steps press it by the name that it has in each version, so where the
+ * course has the same act at its next place, an earlier version is at that place.
  */
 export function createCourse({ places = [], isSame = true } = {}) {
-  const known = new Map(places.map((one, n) => [one[0], n]));
+  const known = new Map(places.map((one, n) => [one[0], n])),
+    actOf = at => at.split(' ', 1)[0];
   let next = 0,
-    from = 0;
+    from = 0,
+    /** Where the course stood before something of another name was taken for its next place. */
+    taken,
+    /** Whether the game came to where the course never was. Nothing tells how far it is from there to the next place. */
+    isAstray = false;
   const wayTo = (n, frames) => (isSame && places[n] ? Math.max(0, from + places[n][1] - frames) : undefined);
   return {
     /** How many frames there are to go until the next place for one that has gone `frames` in all. */
-    left: frames => wayTo(next, frames) ?? Infinity,
+    left: frames => (isAstray ? undefined : wayTo(next, frames)) ?? Infinity,
     /** Comes to a place after `frames` in all. Answers with the frames that it still has to go there. */
     comes(at, frames) {
+      if (!known.has(at) && places[next] && actOf(places[next][0]) === actOf(at)) {
+        known.set(at, next);
+        taken = { next, from };
+        // It was something that only this version has: here comes the place itself.
+      } else if (taken && at === places[taken.next][0]) ({ next, from } = taken);
       const n = known.get(at) ?? -1;
+      isAstray = n < 0;
       if (n < next) return 0;
       const lacks = (n === next && wayTo(n, frames)) || 0;
       next = n + 1;

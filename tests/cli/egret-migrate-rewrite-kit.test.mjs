@@ -5,12 +5,14 @@
 // is changed.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as egret from '@egret/engine';
 import { createPointerInput } from '@egret/engine/input';
+import { planScreen } from '@egret/engine/web/screen';
 import { createSkinUi } from '@egret/engine/web/skin';
 import { host } from '../helpers/engine.mjs';
 
@@ -54,8 +56,15 @@ for (const name of ['motion.ts', 'picture.ts'])
     name,
     `import { performance, requestAnimationFrame, setTimeout } from './page-clock.mjs';\n${fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8')}`
   );
-for (const name of ['effects.ts', 'shading.ts'])
+for (const name of ['effects.ts', 'files.ts', 'frames.ts', 'shading.ts'])
   put(name, fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8'));
+put('stage.ts', "export const STAGE = { width: 750, height: 1334, fit: 'fixedWidth' };");
+put(
+  'app/sharpness.ts',
+  fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/template/src/app/sharpness.ts'), 'utf8')
+);
+const { sharpness, sharpnessIn } = await import(pathToFileURL(path.join(project, 'app/sharpness.ts')).href),
+  { watchFrames, spareFrame, sparing } = await import(pathToFileURL(path.join(project, 'frames.ts')).href);
 const { haloed, setEffect, prepareEffects, GRAY, tinted, filled } = await import(
   pathToFileURL(path.join(project, 'effects.ts')).href
 );
@@ -938,4 +947,196 @@ test('RK15 a list is thrown as far in a game of 30 frames a second as in one of 
   }
   const [slow, usual] = [await thrown({ frameRate: 30, withScreen: false }), await thrown({})].map(one => one.at(-1));
   assert.ok(slow < 0.8 * usual, 'the engine by itself reads another speed');
+});
+
+// Break caught: the engine settles once how fine its canvas is. A game that was opened on a phone held sideways stopped as
+// the phone was turned, and so did one that was opened on a desk and then given the shape of a phone.
+test('RK16 the canvas is made so that every shape its window may take can be drawn with an effect on all of it', () => {
+  const tall = { width: 750, height: 1334, fit: 'fixedWidth' },
+    wide = { width: 1136, height: 640, fit: 'fixedHeight' },
+    phone = { width: 390, height: 844 },
+    turned = { width: 844, height: 390 },
+    held = (window, screen, ratio) => ({ window, screen, ratio, isHeld: true }),
+    desk = (window, ratio) => ({ window, screen: { width: 1512, height: 982 }, ratio, isHeld: false }),
+    /** The pixels of the canvas in a window, where the stage is fitted by the engine itself. */
+    pixels = (window, stage, ratio) => {
+      const { width, height } = planScreen({ box: window, design: stage, fit: stage.fit });
+      return width * height * ratio ** 2;
+    };
+  for (const [name, stage, place, ...later] of [
+    ['a phone held sideways', tall, held(turned, phone, 3), phone],
+    ['the same where the screen turns with it', tall, held(turned, turned, 3), phone],
+    ['a page that is told of no other screen', tall, held(turned, { width: 844, height: 844 }, 3), phone],
+    [
+      'a tablet whose browser takes its bars away',
+      tall,
+      held({ width: 1024, height: 1292 }, { width: 1024, height: 1366 }, 2),
+      { width: 1024, height: 1366 }
+    ],
+    [
+      'a window on a desk',
+      tall,
+      desk({ width: 1512, height: 860 }, 2),
+      phone,
+      { width: 500, height: 860 },
+      { width: 360, height: 840 }
+    ],
+    ['a game that lies, on a phone that stands', wide, held(phone, phone, 3), turned],
+    ['a game that lies, on a desk', wide, desk({ width: 1512, height: 860 }, 2), turned]
+  ]) {
+    const ratio = sharpnessIn(place, stage);
+    assert.equal(typeof ratio, 'number', name);
+    for (const window of [place.window, ...later]) {
+      const all = pixels(window, stage, ratio);
+      // Twelve bytes for each pixel, and 64 MiB for a frame.
+      assert.ok(all * 12 <= 67108864, `${name}: ${Math.round(all)} pixels at ${window.width}x${window.height}`);
+    }
+    const least = Math.min(...later.map(window => planScreen({ box: window, design: stage, fit: stage.fit }).scale));
+    assert.ok(ratio >= Math.min(2, least * place.ratio), `${name}: no word is blurred for it where the game is played`);
+  }
+  // Where nothing of that is to be feared the engine goes by the screen itself, as it did before.
+  for (const [stage, place] of [
+    [tall, held(phone, phone, 3)],
+    [tall, desk({ width: 750, height: 1334 }, 1)],
+    [{ ...tall, fit: 'contain' }, desk({ width: 1512, height: 860 }, 2)],
+    [{ ...tall, fit: 'contain' }, desk({ width: 3000, height: 4000 }, 2)],
+    [{ ...tall, orientation: 'portrait' }, held(turned, phone, 3)],
+    [{ ...tall, orientation: 'portrait' }, desk({ width: 1512, height: 860 }, 1)],
+    [{ ...wide, orientation: 'landscape' }, held(turned, phone, 3)]
+  ])
+    assert.equal(sharpnessIn(place, stage), 'screen', JSON.stringify([stage, place]));
+  assert.equal(sharpness(), 'screen', 'an installed game is no page');
+  // A mini game has some of what a page has, and asking for the rest would end it before its first picture.
+  const page = {
+      ...{ innerWidth: 1512, innerHeight: 860, devicePixelRatio: 2, matchMedia: () => ({ matches: false }) },
+      ...{ getComputedStyle: () => ({}), screen: { width: 1512, height: 982 } }
+    },
+    { screen: _, ...mini } = page,
+    before = Object.fromEntries(
+      Object.keys(page).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
+    );
+  try {
+    for (const [name, value] of Object.entries(mini))
+      Object.defineProperty(globalThis, name, { value, configurable: true });
+    assert.equal(sharpness(), 'screen');
+    Object.defineProperty(globalThis, 'screen', { value: page.screen, configurable: true });
+    assert.equal(typeof sharpness(), 'number', 'the window of a page may take another shape');
+  } finally {
+    for (const [name, known] of Object.entries(before))
+      if (known) Object.defineProperty(globalThis, name, known);
+      else delete globalThis[name];
+  }
+});
+
+// Break caught: a battle was won, and its last picture stayed on the screen. The window with the result was there, and its
+// blurred ground made every frame larger than the engine draws.
+// Break caught: a phone lost its network for a moment, one sound did not come, and the game stood at 1% for ever. Egret 5
+// asked three times more for every file.
+test('RK18 a file that does not come is asked for three times more, and one that is not there is told at once', async t => {
+  const { readFile } = await import(pathToFileURL(path.join(project, 'files.ts')).href),
+    asked = [],
+    /** What each address answers, one time after the other: a status, or nothing at all when the line breaks. */
+    answers = {
+      '/waves.json': [503, undefined, 200],
+      '/rope.txt': [undefined, 429, 408, 200],
+      '/gone.json': [404],
+      '/down.json': [500, 502, 503, 504, 200],
+      '/broken.json': [200]
+    },
+    server = http.createServer(({ url }, response) => {
+      const status = answers[url][asked.filter(one => one === url).length];
+      asked.push(url);
+      if (!status) return response.destroy();
+      return response.writeHead(status).end(url === '/broken.json' ? '{' : '{"waves":7}');
+    });
+  await new Promise(ready => server.listen(0, '127.0.0.1', ready));
+  t.after(() => server.close());
+  const at = name => `http://127.0.0.1:${server.address().port}${name}`,
+    times = name => asked.filter(one => one === name).length,
+    [json, text, down, gone, broken] = await Promise.allSettled([
+      readFile(at('/waves.json'), 'json'),
+      readFile(at('/rope.txt'), 'text'),
+      readFile(at('/down.json'), 'json'),
+      readFile(at('/gone.json'), 'arrayBuffer'),
+      readFile(at('/broken.json'), 'json')
+    ]);
+  assert.deepEqual([json.value, text.value], [{ waves: 7 }, '{"waves":7}']);
+  assert.match(down.reason.message, /\/down\.json answers 504$/);
+  assert.match(gone.reason.message, /\/gone\.json answers 404$/);
+  assert.deepEqual(['/down.json', '/gone.json'].map(times), [4, 1]);
+  assert.equal(broken.status, 'rejected');
+});
+
+test('RK17 a frame that holds too much goes without its largest effects, and only while it is drawn', async () => {
+  await shaded(async ({ game, picture, show, compile }) => {
+    await compile();
+    let refusedFrames = 0,
+      isFull = false;
+    const size = { width: 240, height: 80 };
+    Object.assign(game.browser, { stage: game.engine.stage, frame: size, getFrameUsage: () => ({ refusedFrames }) });
+    watchFrames(game);
+    const all = { width: 24, height: 8 },
+      part = share => ({ scaleX: size.width / all.width, scaleY: (size.height / all.height) * share }),
+      hole = show(new egret.Sprite()),
+      things = {
+        veil: show(picture(part(1))),
+        haze: show(picture(part(1))),
+        curtain: show(picture(part(1))),
+        lamp: show(picture(part(0.2)))
+      },
+      of = name => things[name].scaleY / (size.height / all.height);
+    setEffect(things.veil, { blur: 4 });
+    setEffect(things.haze, { blur: 20 });
+    things.curtain.mask = hole;
+    setEffect(things.lamp, { halo: { color: 0xffcc66 } });
+    const before = Object.values(things).map(wayOf);
+    assert.deepEqual(before, ['blurRadius', 'filters 2', 'shapeMask', 'colorMatrix glow']);
+    /** One frame of the loop: what was drawn with an effect, or nothing at all where it held too much. */
+    const frame = async (...names) => {
+      for (const [name, one] of Object.entries(things)) one.visible = names.includes(name);
+      hole.visible = true;
+      spareFrame();
+      const worn = names.filter(name => wayOf(things[name]) !== '');
+      let seen;
+      if (isFull || worn.some(name => of(name) > 0.5)) refusedFrames++;
+      else seen = [...worn, ...(things.curtain.mask === hole || !hole.visible ? [] : ['the hole'])];
+      await null;
+      assert.deepEqual(Object.values(things).map(wayOf), before, 'The game finds everything as it left it.');
+      assert.equal(hole.visible, true);
+      return seen;
+    };
+    assert.deepEqual(await frame('veil', 'lamp'), undefined, 'the first one stands still');
+    assert.deepEqual(await frame('veil', 'lamp'), ['lamp']);
+    assert.deepEqual(await frame('veil', 'haze', 'lamp'), ['lamp']);
+    // Without a large one all is drawn, and nothing is remembered.
+    assert.deepEqual(await frame('lamp'), ['lamp']);
+    assert.deepEqual(await frame('haze', 'lamp'), undefined);
+    assert.deepEqual(await frame('haze', 'lamp'), ['lamp']);
+    assert.deepEqual(await frame('lamp'), ['lamp']);
+    // A mask goes only when nothing else helps, and is not seen itself then.
+    assert.deepEqual(await frame('curtain', 'lamp'), undefined);
+    assert.deepEqual(await frame('curtain', 'lamp'), ['lamp']);
+    // What holds too much for another reason is left as it is, and drawn as soon as it can be.
+    isFull = true;
+    for (let i = 0; i < 12; i++) assert.equal(await frame('lamp'), undefined);
+    isFull = false;
+    for (let i = 0; i < 2; i++) await frame('lamp');
+    assert.deepEqual(await frame('lamp'), ['lamp']);
+
+    // A photograph is drawn outside of the loop.
+    assert.equal(await frame('veil'), undefined);
+    assert.equal(
+      sparing(() => wayOf(things.veil)),
+      ''
+    );
+    assert.equal(wayOf(things.veil), 'blurRadius');
+    assert.throws(
+      () =>
+        sparing(() => {
+          throw new Error('The canvas is gone.');
+        }),
+      /canvas is gone/
+    );
+    assert.deepEqual(Object.values(things).map(wayOf), before);
+  });
 });

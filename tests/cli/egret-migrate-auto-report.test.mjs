@@ -59,7 +59,21 @@ test('a difference with many reasons is told once, with every screen that shows 
   assert.equal(gather({ decisions: two }, { ledger: { reasons: [] }, differences: [] }).length, 2);
   // Only what most of the screens differ by is their reason.
   assert.equal(mainReason(things, 3), undefined);
-  assert.equal(mainReason(things.slice(0, 2), 2), '首页的大标题从“Lantern Quay”改成了「灯笼码头」，这是游戏主人的要求');
+  assert.equal(
+    mainReason(
+      [
+        { text: 'A. B', screens: ['x', 'y'] },
+        { text: 'C', screens: ['y'] }
+      ],
+      2
+    ),
+    'A'
+  );
+  // What the owner asked for is no surprise, whoever tells of it and however.
+  assert.deepEqual(
+    [true, false].map(chinese => mainReason(things.slice(0, 2), 2, chinese)),
+    ['是你要的改动', 'as you asked']
+  );
   assert.equal(mainReason([], 0), undefined);
   assert.equal(mainReason([{ text: 'A. B', screens: ['x'] }], 1), 'A');
 });
@@ -81,11 +95,10 @@ test('reasons that only begin or end alike stay apart, and one that was joined c
       '签到的服务器已经不在了，这里按手机日期来算',
       '邮件的服务器已经不在了，这里不再显示红点'
     ],
-    // `guard --keep` begins every reason with the same words.
-    kept = ['中间的「开始游戏」变成了「马上出航」', '右上角的「¥6」变成了「¥12」', '左上角少了文字「好友排行」'].map(
-      one => `按主人的意思改的：${one}`
-    );
-  for (const reasons of [servers, kept]) {
+    // `guard --keep` begins every reason with the same words, and with others in earlier versions.
+    kept = ['中间的「开始游戏」变成了「马上出航」', '右上角的「¥6」变成了「¥12」', '左上角少了文字「好友排行」'],
+    [now, before] = ['你自己改的：', '按你的意思改的：'].map(begin => kept.map(one => begin + one));
+  for (const reasons of [servers, now, before]) {
     const { things, words } = told(reasons);
     assert.deepEqual(
       things.map(one => [one.text, one.screens]),
@@ -119,7 +132,10 @@ function ended(more = {}, known = {}) {
       ],
       questions: [{ text: 'Keep the <old> music?' }, { text: 'And the font?', answer: 'Yes' }],
       notes: [{ text: '背景再亮一点？' }, { text: '别加新的声音' }],
-      ...{ usage: { turns: 9, input: 1_234_567, cached: 9_000_000, output: 45_600, dollars: 12.3 } },
+      usage: {
+        ...{ turns: 9, input: 1_234_567, cached: 9_000_000, output: 45_600, dollars: 12.3 },
+        milliseconds: 90 * 60_000
+      },
       agents: [{ name: 'Claude Code', turns: 8 }, { name: 'Codex', turns: 1 }, { name: 'WorkBuddy' }],
       began: '2026-12-27T15:00:00.000Z',
       ...more
@@ -152,10 +168,13 @@ test('the page of the report speaks to the owner of the game, and runs nothing',
   assert.match(told, /已经是白鹭 7\.6\.0 的游戏了，可以接着往下做。/);
   assert.match(told, /比了 4 幅画面：1 幅一致，3 幅画面有意和原作不同/);
   assert.match(told, /走了 2 条走法，每一条都是从打开游戏开始的一串点击；换成 390×844 的屏幕，又走了其中 1 条。/);
-  assert.match(told, /数出 4 个功能点，新作里都有了着落；试玩时见过其中 3 个运行。/);
+  assert.match(
+    told,
+    /一共会做 4 件事，新作里都有了着落。试玩时见到了其中 3 件，另外 1 件没碰到，上线前最好自己试一试（列在最下面「给懂代码的人」里）。/
+  );
   // Whoever was never asked to do anything did nothing.
-  assert.match(told, /Claude Code 干了 8 次活，Codex 干了 1 次活。/);
-  assert.match(told, /约合 13 美元；用包月账号的话只占额度，不另外收钱。/);
+  assert.match(told, /Claude Code 干了 8 次活，Codex 干了 1 次活，加起来相当于让一个 AI 连续写了 ?一个半小时。/);
+  assert.match(told, /包月的账号只占额度，不另外收钱；按量付费的话，照 API 的价目，Claude Code 那部分约合 13 美元。/);
   // Only what nobody answered waits for a word.
   assert.match(told, /想请你看一眼 Keep the &lt;old&gt; music\?/);
   assert.doesNotMatch(told, /And the font/);
@@ -174,7 +193,7 @@ test('the page of the report speaks to the owner of the game, and runs nothing',
   const web = { folder: '/games/boats 7-web', files: 35, bytes: 2_297_815 };
   assert.match(
     plain(ended({ web }).page(true)),
-    /一共 35 个文件，2\.3 MB： \/games\/boats 7-web 把里面的全部文件传到你的网站上.*老玩家的存档.*以后改了游戏，重新做一份： egret-migrate(?:\.cmd)? web --project /
+    /到现在为止的改动都在里面，一共 35 个文件，2\.3 MB： \/games\/boats 7-web 把里面的全部文件传到你的网站上.*老玩家的存档.*以后改了游戏，重新做一份： egret-migrate(?:\.cmd)? web --project /
   );
   assert.match(told, /全部截图和工作进度都在下面这个文件夹里.*就可以删掉它，不影响游戏。 \/games\/boats 7-migration /);
   // Pictures lie beside the page, under whatever name.
@@ -263,7 +282,7 @@ test('the report says that both games agree only where all that was compared doe
     isOpen = '还有 2 幅画面没有改好，和原作不一样，见上面的「想请你看一眼」。';
   for (const [statuses, count, rest] of [
     [[same, same], '2 幅一致', agrees],
-    [[same, close], '1 幅一致，1 幅画面有很小的不同', '没有大的不同。很小的不同可以在上面逐幅对照的画面里看到。'],
+    [[same, close], '1 幅一致，1 幅画面有很小的不同', '没有大的不同。 很小的不同：1 幅'],
     [[same, close, different, missing], '1 幅一致，1 幅画面有很小的不同，2 幅还和原作不一样', isOpen],
     // What agrees here differs in another window.
     [[same, different, { ...same, elsewhere: different }], '1 幅一致，2 幅还和原作不一样', isOpen]
@@ -345,7 +364,7 @@ test('what is left to do or was never seen is counted thing by thing, and the te
     { page, text } = ended({ decisions: [] }, known),
     words = plain(page(true)),
     count = (all, pattern) => all.match(pattern).length;
-  assert.match(words, /数出 10 个功能点，还有 7 条没有着落；试玩时见过其中 4 个运行。/);
+  assert.match(words, /一共会做 10 件事，还有 7 件没有着落。试玩时见到了其中 4 件，另外 6 件没碰到，/);
   assert.equal(count(words, /Pay\.ts:\d+ pay/g), 60);
   assert.match(words, /59 pay sells ……还有 40 条，在 report\.md 里/);
   const all = text(true);
@@ -363,7 +382,7 @@ test('the text of the report keeps every reason, for programmers and agents', ()
     text,
     /## Questions for you\n\n- Keep the <old> music\?\n\n## What you answered\n\n- And the font\? — Yes\n/
   );
-  assert.match(text, /- 首页的大标题[^\n]*\n {2}- home: 主人要求[^\n]*\n {2}- 02: home: 首页大标题/);
+  assert.match(text, /- 首页的大标题[^\n]*\n {2}- home: 你要求[^\n]*\n {2}- 02: home: 首页大标题/);
   assert.match(text, /## Different in the code only\n\n- .*src\/Toast\.ts.*One timer of the engine counts for all\./);
   assert.doesNotMatch(text, /存档坏了|undefined/);
 });
@@ -374,7 +393,7 @@ test('why something was set aside is told in the language of its reader, whateve
     noted = ['jobs', 'gates'].map(name => fs.readFileSync(new URL(`${name}.mjs`, AUTO), 'utf8')).join('\n');
   for (const [begin, end, ...words] of [
     ['the owner asks: ', '按钮改成红色', 'Not done as you asked yet: 按钮改成红色', '你要的还没有改成：按钮改成红色'],
-    ['No turn changed anything.', '', 'The agents changed nothing', 'Agent 试了几次，都没有动手改'],
+    ['No turn changed anything.', '', 'The AI changed nothing', 'AI 试了几次，都没有动手改'],
     [
       ...['In this window the original itself does not get to the end of any way: ', '01: Error: No "Shop".'],
       'The original itself cannot be played to its end in this window',
@@ -394,7 +413,7 @@ test('why something was set aside is told in the language of its reader, whateve
     ]),
     [
       ...['ledger: ', 'src/Rank.ts > 7 pay'],
-      ...['Some things of the original are not done yet', '原作里还有几个功能点没做完']
+      ...['Some things of the original are not done yet', '原作会做的事，还有几件没做完']
     ],
     ['value: ', 'score', 'The value “score” is not as in the original', '数值「score」和原作不一样'],
     ['shader: ', 'glow', 'The effect “glow” is not drawn alike', '特效「glow」和原作画得不一样'],
@@ -489,12 +508,13 @@ test('the commands of both reports run as they stand, whatever the game says and
   assert.deepEqual(arrives(ended().page(true, { folder: migration, project })), [
     ['web', '--project', project],
     ['auto', '--run', migration, '--note', '想改什么，写在这里'],
-    ['guard', '--project', project]
+    ['guard', '--project', project],
+    ['auto', '--run', migration, '--show']
   ]);
   const options = { title: 'Boats', project, migration, canAsk: true, chinese: true };
   assert.deepEqual(arrives(changePage(review, changesIn(review, [path.join(dir, '01.mjs')]), options)), [
-    ['guard', '--project', project, '--keep'],
-    ['auto', '--run', migration, '--note', `把“${is}”改回“${was}”`]
+    ['auto', '--run', migration, '--note', `下方的“${was}”变成了“${is}”，把这处改回原来的样子`],
+    ['guard', '--project', project, '--keep']
   ]);
 });
 

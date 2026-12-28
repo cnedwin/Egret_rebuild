@@ -25,14 +25,14 @@ export const STAGE_PLANS = {
       'Opens the old game by itself, presses whatever can be pressed and keeps every screen that it sees.',
       '自己打开原来的游戏，把能按的都按一遍，记下看到的每一幅画面。'
     ],
-    takes: ['5 to 20 minutes', '5 到 20 分钟']
+    takes: ['1 to 15 minutes', '1 到 15 分钟']
   },
   scout: {
     does: [
       'An AI reads the code for what was not reached, and finds a way there.',
       '让 AI 对着代码看还有哪里没走到，再想办法走过去。'
     ],
-    takes: ['skipped when little is missing', '漏得少就跳过']
+    takes: ['some minutes, or skipped when little is missing', '一般几分钟，漏得少就跳过']
   },
   rewrite: {
     does: [
@@ -64,7 +64,7 @@ export const STATUS_WORDS = {
   waiting: ['Waiting', '等待'],
   writing: ['Being written', '正在写'],
   checking: ['Being checked', '正在检查'],
-  judged: ['Read by another agent', '另一个 Agent 在核对'],
+  judged: ['Read by another AI', '另一个 AI 在核对'],
   joining: ['Joining the game', '正在并入'],
   queued: ['Waits for its turn to be played', '排队等着对照'],
   playing: ['Both games play', '新旧同步对照中'],
@@ -86,10 +86,21 @@ export const RUN_WORDS = {
 const lookedAgain = (findings, still) => {
   const fresh = findings - still;
   return [
-    `Compared once more: ${still ? `${many(still, 'thing')} found before ${still === 1 ? 'is' : 'are'} still so` : 'all that was found before is mended'}${fresh ? `, and ${many(fresh, 'more', 'more')} came up` : ''}${findings ? '. It goes on mending, and you need not do anything' : ''}`,
-    `又核对了一遍：${still ? `上次挑出的还有 ${still} 处没改好` : '上次挑出的都改好了'}${fresh ? `，另外找到 ${fresh} 处` : ''}${findings ? '。这就去改，你不用管' : ''}`
+    `Compared once more: ${still ? `${many(still, 'thing')} found before ${still === 1 ? 'is' : 'are'} still so` : 'all that was found before is mended'}${fresh ? `, and ${many(fresh, 'more', 'more')} came up. The second look goes deeper, so most of it is what seldom happens` : ''}${findings ? '. It goes on mending, and you need not do anything' : ''}`,
+    `又核对了一遍：${still ? `上次挑出的还有 ${still} 处没改好` : '上次挑出的都改好了'}${fresh ? `，另外找到 ${fresh} 处。第二遍看得更细，多半是很少见的情形` : ''}${findings ? '。这就去改，你不用管' : ''}`
   ];
 };
+/** Whether what the last look had found is mended. */
+const lookedLast = (findings, still) =>
+  still
+    ? [
+        `Looked once more at the ${many(findings, 'thing')} found last: ${still} ${still === 1 ? 'is' : 'are'} still so. It goes on mending`,
+        `回头看了上次挑出的 ${findings} 处：还有 ${still} 处没改好，接着改`
+      ]
+    : [
+        `Looked once more at the ${many(findings, 'thing')} found last: all of it is mended`,
+        `回头看了上次挑出的 ${findings} 处，都改好了`
+      ];
 
 /** Whether a job writes a part of the game. The others play both games on a way through them. */
 export const isPiece = job => job.kind !== 'walk';
@@ -103,16 +114,36 @@ export function nameOfWay({ name = '', about, taps, marks, nth }, chinese) {
   return number ? (chinese ? `第 ${number} 条走法` : `Way ${number}`) : name;
 }
 
+/** As much of a text as fits into so many columns. A Chinese character takes two of them. */
+function shorten(text, columns) {
+  let width = 0,
+    kept = '';
+  for (const one of text) {
+    width += /[\u2e80-\uffef]/.test(one) ? 2 : 1;
+    if (width > columns) return `${kept.trimEnd()}…`;
+    kept += one;
+  }
+  return kept;
+}
+
 /** What somebody said, without the stop at its end, for a sentence that goes on behind it. */
 export const withoutStop = text =>
   String(text)
     .trim()
     .replace(/[\s.。．;；,，]+$/, '');
 
+/** The owner of the game reads what the agents say to each other of “the owner”. */
+export const toOwner = text =>
+  String(text)
+    .replace(/游戏的?主人/g, '你')
+    .replace(/按您的/g, '按你的')
+    .replace(/主人(?=要求|要的|想要|说|决定|的要求|的意思)/g, '你');
+
 /** What people call a job: the files that are written, what a way is about, or the window of a comparison. */
 export function nameOfJob(job, chinese, most = 4) {
   const say = (en, zh) => (chinese ? zh : en);
-  if (job.asked) return withoutStop(job.asked);
+  // Whoever reads line after line about the same wish needs no more than its beginning.
+  if (job.asked) return most > 2 ? withoutStop(job.asked) : `“${shorten(withoutStop(job.asked), 30)}”`;
   if (isPiece(job)) {
     const some = job.names.slice(0, most).join(say(', ', '、')),
       all = job.names.length,
@@ -129,20 +160,27 @@ export function nameOfJob(job, chinese, most = 4) {
   return nameOfWay({ ...job, name: job.names[0] }, chinese);
 }
 
+/** A name such as `home-with-dot`. Whoever wrote the steps knows what it means, and nobody else does. */
+const isCodeName = name => /^[\w.-]+$/.test(name);
 /**
  * What people call a screen: what was pressed to come to it, or the name that somebody gave its picture. Those that the
- * tool found by itself are counted.
+ * tool found by itself, and those with names of the code, are counted. With `ways` the way is named that they lie on.
  */
-export function nameOfScreen(screens = {}, key, chinese) {
+export function nameOfScreen(screens = {}, key, chinese, ways) {
   const say = (en, zh) => (chinese ? zh : en),
     { way = '', after } = screens[key] ?? {};
   if (after) return say(`After “${after}”`, `按下“${after}”以后`);
   if (after === '') return say('As the game opens', '刚打开的样子');
-  if (after === undefined || !way) return key.replace(`${way}: `, '').replace(/^.*: /, '');
-  const nth = Object.keys(screens)
-    .filter(one => screens[one].way === way)
-    .indexOf(key);
-  return say(`Screen ${nth + 1} of this way`, `这条走法的第 ${nth + 1} 幅`);
+  const name = key.replace(`${way}: `, '').replace(/^.*: /, '');
+  if (!way || (after === undefined && !isCodeName(name))) return name;
+  const nth =
+      Object.keys(screens)
+        .filter(one => screens[one].way === way)
+        .indexOf(key) + 1,
+    whole = ways && nameOfWay({ ...ways[way], name: way }, chinese);
+  return whole
+    ? say(`Picture ${nth} of “${whole}”`, `“${whole}”的第 ${nth} 幅`)
+    : say(`Picture ${nth}`, `第 ${nth} 幅`);
 }
 
 /** Whether a screen lies on a way that this comparison goes. One in another window has the size of it for a name. */
@@ -150,6 +188,15 @@ export const isOnWayOf = (job, { way }) =>
   job.view || job.whole ? [...(job.steps ?? []), ...(job.all ?? [])].includes(`${way}.mjs`) : way === job.names?.[0];
 /** Whether a screen of the album is as it should be, in every window that it was seen in. */
 export const isRight = one => ['same', 'close', 'explained'].includes(one.status) && !one.elsewhere;
+
+/**
+ * What its owner has changed in the game since all of it was compared, as when that was and the version before it. The
+ * pictures and the numbers of the screens show nothing of that.
+ */
+export function outdatedIn({ outdated, jobs = [] }) {
+  const last = Math.max(0, ...jobs.filter(one => one.whole && one.status === 'done').map(one => one.since ?? 0));
+  return outdated && last && last < outdated.since ? { version: outdated.version, last } : undefined;
+}
 
 /** What became of the screens and the work, for the end of a run. */
 export function outcomeOf({ screens = {}, jobs, account, questions = [] }) {
@@ -240,10 +287,10 @@ const REASONS = [
   [/steps stop in the original/i, () => ['These steps no longer work in the original', '这条走法在原作里也走不通了']],
   [/^Type errors/, () => ['There are still mistakes in its code', '代码里还有写错的地方没改好']],
   [/^Tests that fail/, () => ['Some of its tests still fail', '还有测试没有通过']],
-  [/^Open in /, () => ['Some things of the original are not done yet', '原作里还有几个功能点没做完']],
+  [/^Open in /, () => ['Some things of the original are not done yet', '原作会做的事，还有几件没做完']],
   [LACKS, (_, id, job) => [`It waits for ${job(id, 0)}`, `要等 ${job(id, 1)} 先写好`]],
   [/^the owner asks: (.+)$/, (_, asked) => [`Not done as you asked yet: ${asked}`, `你要的还没有改成：${asked}`]],
-  [/^No turn changed anything/, () => ['The agents changed nothing', 'Agent 试了几次，都没有动手改']],
+  [/^No turn changed anything/, () => ['The AI changed nothing', 'AI 试了几次，都没有动手改']],
   [
     /^In this window the original itself/,
     () => [
@@ -260,11 +307,11 @@ const REASONS = [
     /^(?:These files still hold both|What you wrote and what others|Someone else changed or deleted)/,
     () => ['It still collides with what others wrote', '和别处的改动撞在一起，还没有理顺']
   ],
-  [/^ledger: /, () => ['Some things of the original are not done yet', '原作里还有几个功能点没做完']],
+  [/^ledger: /, () => ['Some things of the original are not done yet', '原作会做的事，还有几件没做完']],
   [/^value: (.+)$/, (_, name) => [`The value “${name}” is not as in the original`, `数值「${name}」和原作不一样`]],
   [/^shader: (.+)$/, (_, name) => [`The effect “${name}” is not drawn alike`, `特效「${name}」和原作画得不一样`]]
 ];
-export function whyAside({ why = '', reasons }, { screens, jobs }, chinese) {
+export function whyAside({ why = '', reasons }, { screens, jobs, ways }, chinese) {
   const lines = why.split('\n').filter(line => line && !reasons?.includes(line)),
     jobName = (id, n) => {
       const lacking = jobs.find(one => one.id === id);
@@ -273,10 +320,10 @@ export function whyAside({ why = '', reasons }, { screens, jobs }, chinese) {
   for (const line of lines)
     for (const [pattern, words] of REASONS) {
       const found = pattern.exec(line);
-      if (found) return words(n => nameOfScreen(screens, found[1], n === 1), found[1], jobName)[chinese ? 1 : 0];
+      if (found) return words(n => nameOfScreen(screens, found[1], n === 1, ways), found[1], jobName)[chinese ? 1 : 0];
     }
   if (!lines.length && reasons?.length)
-    return chinese ? 'Agent 试过了，说没办法做得一样' : 'The agents see no way to make it the same';
+    return chinese ? 'AI 试过了，说没办法做得一样' : 'The AI sees no way to make it the same';
   const [first = ''] = lines;
   const words = first.length > 160 ? `${first.slice(0, 160)}…` : first;
   return chinese && words && !/[\u4e00-\u9fff]/.test(words) ? `没有改好。工具记下的原话：${words}` : words;
@@ -292,7 +339,10 @@ export function roughly(seconds, chinese) {
     minutes = seconds / 60;
   if (minutes < 2) return say('a minute or two', '一两分钟');
   if (minutes < 10) return say(`${Math.round(minutes)} minutes`, `${Math.round(minutes)} 分钟`);
-  if (minutes < 53) return say(`${Math.round(minutes / 5) * 5} minutes`, `${Math.round(minutes / 5) * 5} 分钟`);
+  if (minutes < 57.5) return say(`${Math.round(minutes / 5) * 5} minutes`, `${Math.round(minutes / 5) * 5} 分钟`);
+  const tens = Math.round(minutes / 10) * 10 - 60;
+  // Up to two hours somebody still sees it move from one look to the next.
+  if (tens > 0 && tens < 60 && tens !== 30) return say(`an hour and ${tens} minutes`, `1 小时 ${tens} 分钟`);
   if (minutes >= 300) return say(`${Math.round(minutes / 60)} hours`, `${Math.round(minutes / 60)} 个小时`);
   const halves = Math.max(2, Math.round(minutes / 30)),
     hours = Math.floor(halves / 2),
@@ -370,7 +420,7 @@ const left = event =>
     ['types', 'mistake in the code', 'mistakes in the code', '处代码写错'],
     ['tests', 'failing test', 'failing tests', '个测试没过'],
     ['habits', 'line against the rules', 'lines against the rules', '处写法不合规范'],
-    ['ledger', 'thing of the original not done yet', 'things of the original not done yet', '个原作的功能点还没做']
+    ['ledger', 'thing of the original not done yet', 'things of the original not done yet', '件原作会做的事还没做']
   ].filter(([name]) => event[name] > 0);
 
 /** What the history of the new project says of each version, to whoever has the game. */
@@ -448,8 +498,8 @@ const EVENTS = {
   stage: ({ stage, minutes }) =>
     minutes
       ? [
-          `${STAGE_WORDS[stage][0]}: it plays the game by itself, for ${many(minutes, 'minute')} at most`,
-          `${STAGE_WORDS[stage][1]}：先自己玩一遍，最多 ${minutes} 分钟`
+          `${STAGE_WORDS[stage][0]}: it plays the game by itself. A small one takes a minute or two, and any at most ${many(minutes, 'minute')}`,
+          `${STAGE_WORDS[stage][1]}：先自己玩一遍。小游戏一两分钟就够，最多 ${minutes} 分钟`
         ]
       : STAGE_WORDS[stage],
   restored: () => [
@@ -480,8 +530,8 @@ const EVENTS = {
           ]
         : [`${name} is not on this computer.`, `这台电脑上没有 ${name}。`],
   writers: ({ agents, own, kinds = [] }) => [
-    `${agents.join(' and ')} ${agents.length === 1 ? 'writes' : 'write'} the game${own ? ', on your own account' : ''}.${kinds.length ? ` To have only one of them, stop with Ctrl+C and add --agent ${kinds.join(' or --agent ')} to the command.` : ''}`,
-    `由 ${agents.join(' 和 ')} 来写${own ? '，用你自己的额度' : ''}。${kinds.length ? `只想用其中一个，就按 Ctrl+C 停下，在命令后面加上 --agent ${kinds.join(' 或 --agent ')} 再运行。` : ''}`
+    `${agents.join(' and ')} ${agents.length === 1 ? 'writes' : 'write'} the game${own ? ', on your own account. A subscription pays with its allowance. Whoever pays by use should know that even a small game takes some dozens of dollars, and a large one many times that' : ''}.${kinds.length ? ` To have only one of them, stop with Ctrl+C and add --agent ${kinds.join(' or --agent ')} to the command.` : ''}`,
+    `由 ${agents.join(' 和 ')} 来写${own ? '，用你自己的账号。包月的账号只占额度；按量付费的要留意：小游戏也要几十美元，大游戏还要多好多倍' : ''}。${kinds.length ? `只想用其中一个，就按 Ctrl+C 停下，在命令后面加上 --agent ${kinds.join(' 或 --agent ')} 再运行。` : ''}`
   ],
   'signed-out': ({ agent, remedy, others = [] }) =>
     others.length
@@ -494,8 +544,8 @@ const EVENTS = {
           `${agent} 还不能开始。另开一个终端，运行一次下面的命令，照它说的做完，这里会自动接着做：${remedy}`
         ],
   studied: ({ does, ran, skins, skinsSeen }) => [
-    `The code of the original holds ${does} things that it does. ${ran} of them ran while it was played, and ${skinsSeen} of ${skins} interfaces were seen.`,
-    `原作的代码里数出 ${does} 个功能点，玩的时候碰到了 ${ran} 个；${skins} 份界面看到了 ${skinsSeen} 份。`
+    `By its code the original does ${does} things. ${ran} of them were seen while it was played, and ${skinsSeen} of ${skins} interfaces. The others are written after the code as well.`,
+    `照代码数，原作一共会做 ${does} 件事，玩的时候见到了 ${ran} 件；界面有 ${skins} 份，见到了 ${skinsSeen} 份。没见到的也会照着代码写。`
   ],
   'scout-late': () => [
     'The work is divided already, so nobody looks for more ways now. Write one yourself and add it with --steps.',
@@ -503,7 +553,7 @@ const EVENTS = {
   ],
   scouted: ({ gained, failures }) => [
     `${gained > 0 ? `New ways reached ${many(gained, 'more thing')}` : 'New ways reached nothing more'}${failures ? `, and ${failures} of them stopped halfway` : ''}.`,
-    `${gained > 0 ? `AI 想出的新走法又碰到了 ${gained} 个功能点` : 'AI 又找了一遍，没有碰到新的功能点'}${failures ? `，有 ${failures} 条没走通` : ''}。`
+    `${gained > 0 ? `AI 想出了新的走法，又见到了原作会做的 ${gained} 件事` : 'AI 又找了一遍，没有见到新的东西'}${failures ? `，有 ${failures} 条没走通` : ''}。`
   ],
   planned: ({ pieces, walks, seconds, work }) => [
     `The work is in ${many(pieces, 'piece')}, and ${many(walks, 'comparison')} will follow.${seconds ? ` That takes about ${roughly(seconds, false)} in all.` : ''}${work ? ` It uses about as much of your allowance as one agent that writes code for ${roughly(work, false)} without a break.` : ''}`,
@@ -526,10 +576,10 @@ const EVENTS = {
       ? lookedAgain(findings, still)
       : findings
         ? [
-            `Another agent compared it with the original and found ${many(findings, 'difference')}${grave ? ', which are mended now. You need not do anything' : ' that nobody would notice'}`,
-            `另一个 Agent 拿原代码核对，挑出 ${findings} 处不一样${grave ? '，这就改好，你不用管' : '，玩家都看不出来'}`
+            `Another AI compared it with the original and found ${many(findings, 'difference')}${grave ? `, which ${findings === 1 ? 'is' : 'are'} mended now. You need not do anything` : ' that nobody would notice'}`,
+            `另一个 AI 拿原代码核对，挑出 ${findings} 处不一样${grave ? '，这就改好，你不用管' : '，玩家都看不出来'}`
           ]
-        : ['Another agent compared it with the original and found nothing', '另一个 Agent 拿原代码核对，没有挑出问题'],
+        : ['Another AI compared it with the original and found nothing', '另一个 AI 拿原代码核对，没有挑出问题'],
   'steps-added': ({ names }) => [
     `New ways through the game, to be compared too: ${names.join(', ')}`,
     `新加的走法，也会参加对照：${names.join('、')}`
@@ -539,9 +589,18 @@ const EVENTS = {
     '游戏在最后一遍对照之后又改过，所以全部走法再走一遍'
   ],
   'wing-again': () => ['Egret Wing had ended, and was started again.', 'Egret Wing 中途退出了，已经重新启动'],
+  confirmed: ({ findings, still }) => lookedLast(findings, still),
+  'checks-told': () => [
+    'Reads once more what you will be told, against the game as it is now. That takes some minutes',
+    '写报告之前，把要告诉你的话对着现在的游戏再核对一遍，要几分钟'
+  ],
+  'told-checked': ({ gone, mended, left }) => [
+    `What you will be told is checked.${gone ? ` ${many(gone, 'line')} held no longer and ${gone === 1 ? 'is' : 'are'} left out.` : ''}${mended ? ` ${many(mended, 'thing')} found before ${mended === 1 ? 'is' : 'are'} mended.` : ''}${left ? ` ${left} ${left === 1 ? 'is' : 'are'} not, and the report tells of ${left === 1 ? 'it' : 'them'}.` : ''}`,
+    `要告诉你的话核对完了。${gone ? `有 ${gone} 条现在已经不是那样，去掉了。` : ''}${mended ? `以前挑出的毛病，${mended} 处已经改好。` : ''}${left ? `还有 ${left} 处没改好，报告里写着。` : ''}`
+  ],
   'not-judged': () => [
-    'No other agent gave an answer when it was to be compared with the original. The games will show it.',
-    '另一个 Agent 没有给出核对结果，留到新旧对照时再看'
+    'No other AI gave an answer when it was to be compared with the original. The games will show it.',
+    '另一个 AI 没有给出核对结果，留到新旧对照时再看'
   ],
   unchanged: ({ turn }) => [`turn ${turn}: nothing was changed`, `第 ${turn} 轮：没有改动`],
   'left-out': ({ ways }) => [
@@ -558,23 +617,40 @@ const EVENTS = {
   ],
   collides: () => ['collides with what others wrote, and is settled now', '和别处的改动撞上了，正在理顺'],
   written: ({ turns }) => [`is part of the game after ${many(turns, 'turn')}`, `用了 ${turns} 轮，已经并入游戏`],
-  played: ({ open, same, different, missing }) =>
-    open
-      ? [
-          `both games played: ${same} screens agree, ${different} differ, ${missing} were not reached`,
-          `新旧各玩一遍：${same} 幅画面一致，${different} 幅不同，${missing} 幅没走到`
-        ]
-      : ['both games played, and nothing differs', '新旧各玩一遍，没有发现不同'],
+  played: ({ open, same, close = 0, meant = 0, different, missing }) => {
+    if (!open) return ['both games played, and nothing differs', '新旧各玩一遍，没有发现不同'];
+    const more = [
+      close && [`${close} nearly agree`, `${close} 幅有很小的不同`],
+      meant && [`${meant} differ on purpose`, `${meant} 幅有意不同`],
+      different && [`${different} differ`, `${different} 幅不同`],
+      missing && [`the new game did not get to ${missing}`, `${missing} 幅新游戏还没走到`]
+    ].filter(Boolean);
+    return [
+      `both games played: ${[`${many(same, 'screen')} agree`, ...more.map(([en]) => en)].join(', ')}`,
+      `新旧各玩一遍：${[`${same} 幅画面一致`, ...more.map(([, zh]) => zh)].join('，')}`
+    ];
+  },
   slow: ({ ways }) => [
     `This computer draws slowly. ${ways} ${ways === 1 ? 'way gets' : 'ways get'} more time.`,
     `这台电脑画得有点慢，有 ${ways} 条走法没玩完，多留些时间再走一遍`
   ],
-  mended: ({ text }) =>
-    text
-      ? [`mended: ${text}`, `改好了：${text}`]
-      : ['mended. Both games are played once more', '改好了，两边再玩一遍看看'],
-  agrees: ({ same, meant }) => {
-    const but = meant ? [`, and ${meant} differ on purpose`, `，另有 ${meant} 幅有意不同`] : ['', ''];
+  mended: ({ text, only }) => {
+    const [en, zh] = {
+      steps: ['the game is right, only the steps that play it were changed', '游戏没有毛病，调整的是试玩的步骤'],
+      notes: ['the game stays as it is, and why is noted', '游戏不用改，原因记下来了']
+    }[only] ?? ['mended', '改好了'];
+    return text
+      ? [`${en}: ${text}`, `${zh}：${text}`]
+      : [`${en}. Both games are played once more`, `${zh}，两边再玩一遍看看`];
+  },
+  agrees: ({ same, close, meant }) => {
+    const more = [
+        close && [`${close} nearly agree`, `${close} 幅有很小的不同`],
+        meant && [`${meant} differ on purpose`, `${meant} 幅有意不同`]
+      ].filter(Boolean),
+      but = more.length
+        ? [`, ${more.map(([en]) => en).join(', ')}`, `，另有 ${more.map(([, zh]) => zh).join('，')}`]
+        : ['', ''];
     return same
       ? [
           `${many(same, 'screen')} and all sounds are like the original${but[0]}`,
@@ -625,7 +701,10 @@ const EVENTS = {
   wish: ({ text }) => [`You want it changed: ${text}`, `你想改：${text}`],
   paused: () => ['Paused. What runs now ends first.', '已暂停，正在进行的这一步做完就停。'],
   continued: () => ['Goes on', '继续'],
-  stopped: () => ['Stopped. The same command goes on from here.', '已停下。再运行同一条命令就从这里继续。'],
+  stopped: () => [
+    'Stopped. What is done is kept. The same command goes on from here.',
+    '已停下，做好的都留着。再运行同一条命令就从这里继续。'
+  ],
   failed: ({ message, chinese }) => [`Failed: ${message}`, `出错了：${chinese ?? message}`],
   finished: event => {
     const but = exceptions(event);

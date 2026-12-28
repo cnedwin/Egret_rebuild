@@ -238,7 +238,7 @@ export async function findAgents({ agents = [], models = {}, sandbox } = {}) {
       refuseIn(
         'AUTO_AGENT',
         `${word} is no agent. Give claude, codex or workbuddy.`,
-        `没有叫 ${word} 的 Agent。可以写 claude、codex 或 workbuddy。`
+        `没有叫 ${word} 的 AI。可以写 claude、codex 或 workbuddy。`
       );
     const { name, least, status, nobody, signIn } = PROGRAMS[kind],
       file = process.env[`EGRET_MIGRATE_${kind.toUpperCase()}`] || findCommand(kind),

@@ -11,8 +11,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { isFile } from '../classic-project.mjs';
 import { serve } from '../compare.mjs';
-import { plainNotes, screenNotes } from '../rewrite/review-report.mjs';
-import { screenKey } from './jobs.mjs';
+import { saidOf } from './report.mjs';
 import { calledAs, pageOf, quotedPlace } from './say.mjs';
 
 const HOST = '127.0.0.1',
@@ -30,16 +29,6 @@ const HOST = '127.0.0.1',
 
 /** What goes on with a migration from anywhere, once nothing works on it any more. */
 const againIn = ({ folder }) => `${calledAs()} auto --run ${quotedPlace(folder)}`;
-
-/** What a comparison says of one screen of the album, each in both languages: `plain` for everybody, `notes` for programmers. */
-function notesOf({ run, folder }, key) {
-  const screen = run.screens?.[key],
-    { report } = screen?.elsewhere ?? screen ?? {};
-  if (!report) return { plain: [], notes: [] };
-  const { screens, view } = JSON.parse(fs.readFileSync(path.join(folder, report, 'review.json'), 'utf8')),
-    one = screens.list.find(other => screenKey(other) === key);
-  return one ? { plain: plainNotes(one, view), notes: screenNotes(one) } : { plain: [], notes: [] };
-}
 
 /**
  * The folder of a game that can be played by hand: the original once it was studied, and the new one once every piece of
@@ -108,12 +97,7 @@ export async function serveRun(
         return answer(response, 403, 'text/plain', 'Open the address that the terminal shows.');
       if (file) return page();
       if (url.pathname === '/notes')
-        return answer(
-          response,
-          200,
-          'application/json',
-          JSON.stringify(notesOf(state, url.searchParams.get('screen')))
-        );
+        return answer(response, 200, 'application/json', JSON.stringify(saidOf(state, url.searchParams.get('screen'))));
       if (url.pathname === '/live') {
         response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
         // A page that sleeps reads nothing. What it misses is not kept for it: it gets all of it anew once it reads on.
