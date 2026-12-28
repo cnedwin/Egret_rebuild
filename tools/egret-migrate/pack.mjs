@@ -104,7 +104,8 @@ export async function packMigrate(options) {
       for (const name of fs.readdirSync(path.join(here, 'skill')).filter(one => one.endsWith('.md')))
         fs.copyFileSync(path.join(here, 'skill', name), path.join(stage, 'skill', name));
       // What `rewrite` puts into the project it begins.
-      for (const name of ['template', 'template-actors', 'template-friends', 'template-cocos', 'kit', 'kit-cocos'])
+      const templates = ['template', 'template-actors', 'template-friends', 'template-cocos', 'template-maps'];
+      for (const name of [...templates, 'kit', 'kit-cocos'])
         fs.cpSync(path.join(here, 'rewrite', name), path.join(stage, 'rewrite', name), { recursive: true });
       // What the scripts of a Cocos project are read against.
       fs.mkdirSync(path.join(stage, 'origins/cocos3'), { recursive: true });

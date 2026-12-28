@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isFile } from '../../classic-project.mjs';
 import { borderNote, readPicture, takeAssets } from '../../rewrite/assets.mjs';
+import { mapText, readMap, sizesIn } from '../../rewrite/maps.mjs';
 import { checkPicture } from '../../rewrite/pictures.mjs';
 import { cutPicture, encodePng } from '../../rewrite/png.mjs';
 import { pictureKind, pictureSize } from '../../rewrite/resources.mjs';
@@ -22,6 +23,8 @@ const isPicture = one => /^(?:picture|frame)$/.test(one.kind),
   isLetters = one => /^(?:bitmapFont|labelAtlas)$/.test(one.kind) && !isBuiltIn(one),
   /** A list of small pictures: those of one large picture, or those that a build puts together from a folder. */
   isSheet = one => one.kind === 'other' && /\.(?:plist|pac)$/.test(one.file),
+  /** A map of Tiled that the project has. */
+  isMap = one => one.kind === 'map' && !isBuiltIn(one),
   isSprite = one => 'isTrimmedMode' in one.props,
   isArmature = one => one.type === 'dragonBones.ArmatureDisplay';
 
@@ -93,10 +96,42 @@ function lettersOf(owner, assets, one) {
 }
 
 /**
+ * Makes a map of Tiled out of the file that an asset is, as Cocos Creator of that version reads it. `slotOf` gives the slot of
+ * a picture that it is made of, its address and its size. `files` are the files that it is in.
+ */
+function mapIn({ owner, assets, version, say }, one, slotOf) {
+  const files = new Set([one.file]),
+    lost = new Set(),
+    textOf = file => fs.readFileSync(path.join(owner, file), 'utf8').replace(/^\uFEFF/, ''),
+    { map, notes } = readMap(textOf(one.file), {
+      ...{ file: one.file, say, ofCocos: true, inset: Number.parseInt(version.split('.')[2], 10) < 6 ? 0.5 : 0 },
+      read(file) {
+        if (!isFile(path.join(owner, file))) return undefined;
+        files.add(file);
+        return textOf(file);
+      },
+      picture(file) {
+        const found = assets.all.find(other => other.kind === 'picture' && other.file === file);
+        if (!found) lost.add(file);
+        return found && slotOf(found);
+      }
+    });
+  for (const file of lost)
+    notes.push(
+      say(
+        `it asks for the picture ${file}, which the project does not have, so nothing is seen of what goes by that`,
+        `它要用的图 ${file} 不在工程里，用这张图的都看不见`
+      )
+    );
+  return { map, notes, files };
+}
+
+/**
  * The assets that something asks for, and in which ways each picture is shown. A script may put its pictures on every
  * sprite that it has at hand, its own and those that were filled in for it, so they are shown in all ways of these.
+ * `picturesIn` gives the pictures of a map.
  */
-function usesOf({ owner, assets, trees }) {
+function usesOf({ owner, assets, trees, picturesIn }) {
   const { all } = assets,
     find = createFinder(all),
     read = one => fs.readFileSync(path.join(owner, one.file), 'utf8'),
@@ -124,6 +159,8 @@ function usesOf({ owner, assets, trees }) {
     used.add(one);
     // Characters are measured on the whole picture.
     if (isLetters(one)) use(lettersOf(owner, assets, one).picture ?? one, ['whole']);
+    // The tiles of a map are cut by the whole picture.
+    if (isMap(one)) for (const picture of picturesIn(one)) use(picture, ['whole']);
     // Data may name other files.
     if (one.kind === 'json') ask(read(one));
     if (one.kind === 'text') ask(`"${read(one).replace(/[,;\t\r\n]+/g, '""')}"`);
@@ -314,10 +351,24 @@ const placesOf = (trees, id) =>
 /**
  * `web` is a build of the game for the web, if there is one: only that has the pictures and fonts that the editor brings
  * itself. `browser` opens one when a picture is met that is no PNG and has to be cut. `hard` are the slots of the pictures
- * that keep their hard edges where they are shown larger.
+ * that keep their hard edges where they are shown larger, and `version` is that of Cocos Creator.
  */
-export async function takeCocosAssets({ ts, owner, web, assets, trees, out, projectId, say, browser }) {
-  const { used, shown, grains } = usesOf({ owner, assets, trees }),
+export async function takeCocosAssets({ ts, owner, web, assets, trees, out, projectId, say, browser, version }) {
+  const readsMap = { owner, assets, version, say },
+    /** Of a map that cannot be read, which is told of later, no picture is of use. */
+    picturesIn = one => {
+      const found = new Set();
+      try {
+        mapIn(readsMap, one, picture => {
+          found.add(picture);
+          return {};
+        });
+      } catch {
+        return [];
+      }
+      return found;
+    },
+    { used, shown, grains } = usesOf({ owner, assets, trees, picturesIn }),
     problems = [],
     values = new Map(),
     refused = new Set();
@@ -447,7 +498,9 @@ export async function takeCocosAssets({ ts, owner, web, assets, trees, out, proj
       place = web && fs.globSync([at, `${at}/*`], { cwd: web }).find(one => isFile(path.join(web, one)));
     return place && path.join(web, place);
   };
-  const pictures = new Map();
+  const pictures = new Map(),
+    /** Pictures get their addresses after the maps: the short one is that of the map where both have the same name. */
+    late = [];
   let open = {};
   /** The dots of a picture. The parts of a large one come one after the other. */
   const dotsOf = async file => {
@@ -527,8 +580,47 @@ export async function takeCocosAssets({ ts, owner, web, assets, trees, out, proj
     };
     pictures.set(one.id, picture);
     if (isAlone) pictures.set(source.id, picture);
-    addAddress(one, picture.id);
+    late.push([one, picture.id]);
   }
+
+  /** The maps by the ids of their assets: each with its slot, its size and the names, kinds and sizes of its layers. */
+  const maps = new Map();
+  for (const one of [...used].filter(isMap)) {
+    const place = names(homeOf(one.file), one.name, '.json');
+    try {
+      const { map, notes, files } = mapIn(readsMap, one, picture => {
+          const { whole, ...own } = pictures.get(picture.id),
+            { id, width, height } = whole ?? own,
+            { file } = slots.find(slot => slot.id === id);
+          return { slot: id, address: path.posix.relative(path.posix.dirname(`assets/${place}`), file), width, height };
+        }),
+        layers = map.layers.filter(({ type }) => type !== 'group'),
+        sizes = sizesIn(map),
+        listed = layers.map(({ name }) => `\`${name}\``).join(say(', ', '、'));
+      fs.mkdirSync(path.dirname(path.join(folder, place)), { recursive: true });
+      fs.writeFileSync(path.join(folder, place), mapText(map));
+      const id = addSlot({
+        ...{ name: inShown.has(one.name) ? `${one.name}-map` : one.name, kind: 'sprite2d', file: place },
+        ...{ from: one.file, made: 'converted' },
+        prompt: say(
+          `${map.width}x${map.height} cells. ${one.file} of the original, as Tiled exports it to JSON. Its layers from the lowest to the highest: ${listed}.`,
+          `${map.width}x${map.height} 格。原作的 ${one.file}，转成了 Tiled 导出的 JSON 格式。图层从下到上：${listed}。`
+        )
+      });
+      maps.set(one.id, {
+        ...{ id, from: one.file, size: sizes.map },
+        layers: layers.map(({ name, type, visible }, i) => ({ name, type, visible, size: sizes.layers[i] }))
+      });
+      for (const file of files) carried.add(file);
+      problems.push(...notes.map(note => `${one.file}: ${note}`));
+      addAddress(one, id);
+    } catch (error) {
+      problems.push(
+        say(`${one.file} was not turned into a map: ${error.message}`, `${one.file} 没有转成地图：${error.message}`)
+      );
+    }
+  }
+  for (const [one, id] of late) addAddress(one, id);
 
   const fonts = {};
   for (const one of [...used].filter(isLetters)) {
@@ -629,7 +721,8 @@ export async function takeCocosAssets({ ts, owner, web, assets, trees, out, proj
       hard: [...new Set(hard)].sort(),
       fonts,
       faces,
-      actors
+      actors,
+      maps
     },
     sounds: new Map(slotsOf('sound').map(([one, id]) => [one.id, id])),
     // What the file of a particle system is called in `texts`, and the id of its picture.

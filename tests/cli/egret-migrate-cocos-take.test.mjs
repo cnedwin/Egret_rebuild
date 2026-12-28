@@ -123,7 +123,8 @@ const swapping = (...files) =>
 async function bring(t, files, web) {
   const { old, out } = folders(t, { ...files, ...web }),
     found = openCocos(old, undefined, 'TEST'),
-    taken = await takeCocosAssets({ ts, ...found, out, projectId: 'small', say: en => en });
+    { version } = found.project,
+    taken = await takeCocosAssets({ ts, ...found, out, projectId: 'small', say: en => en, version });
   return {
     ...taken,
     ids: taken.slots.map(one => one.id).sort(),
@@ -626,7 +627,12 @@ test('a font that the editor brings comes out of a build for the web, or all wor
 
 test('what a map or a material is made of is told with it, and not as something that nothing asks for', async t => {
   const { left, problems } = await bring(t, {
-    ...fileOf('assets/maps/town.tmx', 'tiled-map', '<map><tileset firstgid="1" source="town.tsx"/></map>'),
+    // Nothing here can show such a map, as Cocos Creator itself cannot.
+    ...fileOf(
+      'assets/maps/town.tmx',
+      'tiled-map',
+      '<map orientation="staggered"><tileset firstgid="1" source="town.tsx"/></map>'
+    ),
     ...fileOf('assets/maps/town.tsx', '*', '<tileset><image source="../tiles/town.png" width="2"/></tileset>'),
     ...plain('assets/tiles/town.png'),
     ...fileOf(
@@ -648,8 +654,49 @@ test('what a map or a material is made of is told with it, and not as something 
   });
   assert.deepEqual(left, ['assets/nobody.png']);
   assert.deepEqual(problems, [
+    'assets/maps/town.tmx was not turned into a map: Its cells are `staggered`.',
     'The game uses these, and nothing here takes them over. They have to be made anew: assets/glow.mtl, assets/maps/town.tmx. They are made of these, which stayed behind as well: assets/noise.png, assets/wave.effect, assets/maps/town.tsx, assets/tiles/town.png'
   ]);
+});
+
+test('a map comes with its pictures as they are, and has another name where a picture that is shown has its own', async t => {
+  const layer = '<layer name="ground" width="2" height="1"><data encoding="csv">1,1</data></layer>',
+    map = `<map orientation="orthogonal" width="2" height="1" tilewidth="2" tileheight="2"><tileset firstgid="1" source="tiles.tsx"/>${layer}</map>`,
+    { maps, slots, origins, problems, left, bytesOf } = await bring(t, {
+      ...fileOf('assets/maps/town.tmx', 'tiled-map', map),
+      ...fileOf('assets/maps/wood.tmx', 'tiled-map', map),
+      ...fileOf(
+        'assets/maps/tiles.tsx',
+        '*',
+        '<tileset tilewidth="2" tileheight="2"><image source="../art/tiles.png"/></tileset>'
+      ),
+      ...drawn('assets/art/tiles.png', ['....', '.ab.']),
+      ...plain('assets/art/town.png'),
+      ...scene(
+        sprite('assets/art/town.png'),
+        ...['town', 'wood'].map(name => part('cc.TiledMap', { _tmxFile: ref(idOf(`assets/maps/${name}.tmx`)) }))
+      )
+    });
+  assert.deepEqual([left, problems], [[], []]);
+  assert.deepEqual(
+    [...maps].map(([id, { id: slot, from, size, layers }]) => [id, slot, from, size, layers]),
+    ['town', 'wood'].map((name, i) => [
+      ...[idOf(`assets/maps/${name}.tmx`), ['town-map', 'wood'][i], `assets/maps/${name}.tmx`, [4, 2]],
+      [{ name: 'ground', type: 'tilelayer', visible: true, size: [4, 2] }]
+    ])
+  );
+  assert.deepEqual([origins.town.from, origins['town-map'].from], ['assets/art/town.png', 'assets/maps/town.tmx']);
+  // The blank sides of a sheet belong to its tiles.
+  assert.deepEqual(rowsOf(bytesOf('tiles')), ['....', '.ab.']);
+  const { tilesets } = JSON.parse(bytesOf('town-map')),
+    folderOf = id => path.posix.dirname(slots.find(one => one.id === id).file);
+  assert.deepEqual(tilesets, [
+    {
+      ...{ firstgid: 1, tilewidth: 2, tileheight: 2, image: '../art/tiles.png', imagewidth: 4, imageheight: 2 },
+      ...{ properties: [{ name: 'slot', type: 'string', value: 'tiles' }], columns: 2, tilecount: 2 }
+    }
+  ]);
+  assert.equal(path.posix.join(folderOf('town-map'), tilesets[0].image), slots.find(one => one.id === 'tiles').file);
 });
 
 // Break caught: what a particle system names by its file was left behind, and with it the picture that only the file names.

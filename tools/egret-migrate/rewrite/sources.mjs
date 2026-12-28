@@ -987,6 +987,17 @@ export function readSources({
             }
           ts.forEachChild(inside, find);
         })(functionAround(at)?.body ?? at);
+      /** Whether what a call gives is asked at once for more of its kind, as in `map.getLayer('sea').getTileGIDAt(1, 2)`. */
+      const isInAnother = (at, kind) => {
+        let up = at.parent;
+        while (ts.isNonNullExpression(up) || ts.isParenthesizedExpression(up)) up = up.parent;
+        return (
+          ts.isPropertyAccessExpression(up) &&
+          ts.isCallExpression(up.parent) &&
+          up.parent.expression === up &&
+          kindIn(vocabulary.called, outerName(up)) === kind
+        );
+      };
       const call = (at, method) => {
         const called = bare(at.expression),
           held = ts.isPropertyAccessExpression(called) && index.holders.get(madeOf(bare(called.expression))),
@@ -998,6 +1009,7 @@ export function readSources({
         } else if (one && held && kindIn(vocabulary.made, outerName(bare(held.expression))) === one)
           told.push({ held, what: `${called.name.text}(${flat(at.arguments.map(textOf).join(', '), 160)})` });
         else if (one && !PAGE_LISTENER.test(outer)) {
+          if (isInAnother(at, one)) return;
           const whole = one === 'save' ? index.withKeys(at) : flat(textOf(at));
           note(one, at, one === 'drawing' ? 'draws with graphics' : whole, method);
         } else if (kindIn(vocabulary.innerCalled, outer))

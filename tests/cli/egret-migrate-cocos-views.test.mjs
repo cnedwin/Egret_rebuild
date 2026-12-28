@@ -409,7 +409,7 @@ test('a prefab becomes a function that reads as if somebody had written it', () 
   assert.deepEqual([...names], [['assets/ui/Buy.prefab', { name: 'buySkin', file: 'src/skins/ui/Buy' }]]);
   assert.deepEqual(about, {
     ...{ path: 'src/skins/ui/Buy.ts', name: 'buySkin', skin: 'assets/ui/Buy.prefab' },
-    ...{ pictures: ['panel', 'star', 'leaf'], fonts: [], actors: [] }
+    ...{ pictures: ['panel', 'star', 'leaf'], fonts: [], actors: [], maps: [] }
   });
   assert.equal(
     text,

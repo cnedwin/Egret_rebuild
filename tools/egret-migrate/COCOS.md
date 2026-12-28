@@ -45,15 +45,16 @@ The new project goes beside the old one, as `boats-egret7`. Neither the old proj
 | CSV, the `.plist` of 2D particles and other text | The same text, in `src/data/texts.ts` |
 | Animation clips | Data in `src/data/clips`, with the same curves and the same calls on the way |
 | Characters with bones, made with DragonBones | The same characters and clips, on bones that you can edit in Wing. Armatures within one another, colours, blends, the events of a clip and what hangs on a bone are all kept |
+| Maps of Tiled | The same maps, in the JSON form of Tiled, so that you can go on with them there. Cells that are squares, diamonds or hexagons, tiles that are turned over or that move, objects with what was written on them, and pictures are all kept. Maps without an end, staggered ones and those packed with zstd are not read: Cocos Creator does not read them either |
 | Scripts that never touch the engine | The same scripts, in the same folders |
 | Sounds that the code makes with an `AudioContext` | The same calls, drawn once into a sound that is then played like any other |
 
-Everything else is code, and the agents write it anew. `src/kit` has what they need for it to go as in Cocos Creator: the order of a frame, timers, tweens, buttons, lists that glide, words in their boxes, masks and 2D particles. All of that was held against the engine of Cocos Creator 3.8.8 number by number, and the characters against that of 3.8.0 picture by picture.
+Everything else is code, and the agents write it anew. `src/kit` has what they need for it to go as in Cocos Creator: the order of a frame, timers, tweens, buttons, lists that glide, words in their boxes, masks and 2D particles. All of that was held against the engine of Cocos Creator 3.8.8 number by number, the characters against that of 3.8.0 picture by picture, and the maps against both tile by tile.
 
 ## What it does not take
 
 - **3D.** Scenes with models, lights and cameras of their own do not come over.
-- **Spine, tiled maps, videos and trails.** An empty box stands in their place, and an agent or you put them in. Egret 7 plays all of these, two of them under conditions: animations of Spine have to be exported again with Spine 4.3, and maps have to be orthogonal.
+- **Spine, videos and trails.** An empty box stands in their place, and an agent or you put them in. Egret 7 plays all of these, but animations of Spine have to be exported again with Spine 4.3.
 - **Web pages inside the game.** Egret 7 has no part for them. In a game that only runs in browsers, a frame laid over the canvas can show one.
 - **Shaders and materials of your own.** They have to be written anew.
 - **Data files with addresses of servers or keys.** A JSON, CSV or text file in which the tool finds one stays behind, its name is told to you, and no agent gets it. Scripts are what the agents rewrite, so they read them as they are: take keys and passwords out of the code before you begin.

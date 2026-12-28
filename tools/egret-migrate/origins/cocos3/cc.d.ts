@@ -689,17 +689,75 @@ declare module 'cc' {
       [name: string]: any;
     }
   }
-  export class TiledMap extends Component {
-    tmxAsset: any;
-    getLayer(name: string): TiledLayer | null;
-    getObjectGroup(name: string): any;
-    getProperties(): any;
+  type TiledProperties = Record<string, string | number>;
+  interface TiledObject {
+    id: number | string;
+    name: string;
+    type: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    offset: Vec2;
+    rotation: number;
+    visible: boolean;
+    gid: number;
+    text: string;
+    points: { x: number; y: number }[];
+    polylinePoints: { x: number; y: number }[] | null;
+    properties: TiledProperties;
+    [name: string]: any;
   }
-  export class TiledLayer extends Component {
-    getTileGIDAt(x: number, y: number): number | null;
-    setTileGIDAt(gid: number, x: number, y: number, flags?: number): any;
-    getTiledTileAt(x: number, y: number, create?: boolean): any;
+  export class TiledMap extends Component {
+    tmxAsset: TiledMapAsset | null;
+    enableCulling: boolean;
+    getMapSize(): Size;
+    getTileSize(): Size;
+    getMapOrientation(): number;
+    getLayers(): TiledLayer[];
+    getLayer(name: string): TiledLayer | null;
+    getObjectGroups(): TiledObjectGroup[];
+    getObjectGroup(name: string): TiledObjectGroup | null;
+    getProperties(): TiledProperties;
+    getProperty(name: string): string | number;
+    getPropertiesForGID(gid: number): TiledProperties | undefined;
+    enableTexelOffset(enable: boolean): void;
+  }
+  export class TiledLayer extends UIRenderer {
+    enableCulling: boolean;
+    getLayerName(): string;
+    setLayerName(name: string): void;
+    getLayerSize(): Size;
+    getMapTileSize(): Size;
+    getLayerOrientation(): number | null;
+    getProperties(): TiledProperties | undefined;
+    getProperty(name: string): string | number;
     getPositionAt(x: any, y?: number): Vec2 | null;
+    getTileGIDAt(x: number, y: number): number | null;
+    getTileFlagsAt(x: number, y: number): number | null;
+    setTileGIDAt(gid: number, x: number, y: number, flags?: number): void;
+    setTilesGIDAt(gids: number[], column: number, row: number, columns: number): void;
+    getTiledTileAt(x: number, y: number, create?: boolean): TiledTile | null;
+    setTiledTileAt(x: number, y: number, tile: TiledTile | null): TiledTile | null;
+    addUserNode(node: Node): boolean;
+    removeUserNode(node: Node): boolean;
+    destroyUserNode(node: Node): void;
+    updateViewPort(x: number, y: number, width: number, height: number): void;
+  }
+  export class TiledObjectGroup extends Component {
+    readonly offset: Vec2;
+    getGroupName(): string | undefined;
+    getPositionOffset(): Vec2 | undefined;
+    getObjects(): TiledObject[];
+    getObject(name: string): TiledObject | null;
+    getProperties(): TiledProperties | undefined;
+    getProperty(name: string): string | number;
+  }
+  export class TiledTile extends Component {
+    x: number;
+    y: number;
+    grid: number;
+    updateInfo(): void;
   }
   export class TiledMapAsset extends Asset {}
 

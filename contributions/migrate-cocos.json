@@ -22,6 +22,11 @@
       "criticalComment": true
     },
     {
+      "path": "tests/cli/egret-migrate-cocos-maps.test.mjs",
+      "originRole": "First-party checks of the maps of a rewritten Cocos Creator game against what its engine drew of them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "tests/cli/egret-migrate-cocos-nodes.test.mjs",
       "originRole": "First-party checks of the reader of Cocos Creator scenes and prefabs. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
@@ -92,6 +97,10 @@
     {
       "path": "tests/fixtures/migrate-cocos/look.json",
       "originRole": "First-party measurements: where pictures and words written for these tests lie in the engine of Cocos Creator 3.8.8. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/fixtures/migrate-cocos/maps.json",
+      "originRole": "First-party maps made for the checks, with what the engines of Cocos Creator 3.8.0 and 3.8.8 drew of them, tile by tile. Independently authored with AI assistance. Apache-2.0."
     },
     {
       "path": "tests/fixtures/migrate-cocos/parts.json",
@@ -254,6 +263,11 @@
       "criticalComment": true
     },
     {
+      "path": "tools/egret-migrate/rewrite/kit-cocos/tilemap.ts",
+      "originRole": "First-party part of a rewritten game: maps of Tiled with squares, diamonds or hexagons, whose tiles lie and move as in Cocos Creator 3.8. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "tools/egret-migrate/rewrite/kit-cocos/timer.ts",
       "originRole": "First-party part of a rewritten game: timers that ring in the same frames as those of Cocos Creator 3.8. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
@@ -291,6 +305,11 @@
     {
       "path": "tools/egret-migrate/rewrite/template-cocos/src/app/window.ts",
       "originRole": "First-party template of a rewritten Cocos Creator game: lays its stage into the window on the same pixels as the original. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template-maps/src/app/maps.ts",
+      "originRole": "First-party template of a rewritten game with maps of Tiled: loads them, and gives them by the names of their slots. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true
     },
     {

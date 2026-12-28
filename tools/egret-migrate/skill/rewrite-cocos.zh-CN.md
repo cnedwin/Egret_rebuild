@@ -189,7 +189,7 @@ export async function goTo(name: string): Promise<void> {
 }
 ```
 
-游戏带字体文件时，每一组里还有 `faces`。这时 `loadGroup` 也要等 `src/kit/faces.ts` 的 `loadFaces(faces, one => GM.wing.asset(one))`，和加载画面一样：字只画一次，字体来晚了不会重画。有骨骼角色的游戏，每一组里还有 `actors`：同样先等 `src/app/actors.ts` 的 `await loadRigs(GM.game, GM.wing, actors)`，没装好就去造带角色的界面会抛出错误。
+游戏带字体文件时，每一组里还有 `faces`。这时 `loadGroup` 也要等 `src/kit/faces.ts` 的 `loadFaces(faces, one => GM.wing.asset(one))`，和加载画面一样：字只画一次，字体来晚了不会重画。有骨骼角色的游戏，每一组里还有 `actors`：同样先等 `src/app/actors.ts` 的 `await loadRigs(GM.game, GM.wing, actors)`。有 Tiled 地图的游戏还有 `maps`，要等 `src/app/maps.ts` 的 `await loadMaps(GM.ui, GM.wing, maps)`。没装好就去造要用它们的界面，会抛出错误。
 
 ```ts
 // src/core/events.ts
@@ -569,7 +569,6 @@ Cocos Creator 的位置从父节点的中心算起，`y` 向上，角度逆时�
 | `RenderTexture`、小地图、刮刮卡 | `const map = await game.browser.createWritableTexture(256, 256)`，当图片显示，变了的地方用 `map.value.write({ x, y, width: 16, height: 16 }, pixels)` 改 |
 | `Collider2D`、`BEGIN_CONTACT`，只关心有没有碰到 | 在 `lateUpdate` 里比圆或矩形，`order` 写得比别的都大：原作在所有 `lateUpdate` 之后才比。`BEGIN_CONTACT` 只在刚碰上时来一次，所以要记住哪些已经碰着。两组东西要互相在对方的 `mask` 里有自己的 `layer` 才算碰到：`src/data/physics.ts` 的 `GROUPS_2D`。用 Box2D 的工程里，两个都是 `Static` 或两个都是 `Animated` 的碰不到，自己的刚体没勾 `enabledContactListener` 的听不到，看皮肤上面的常量。一帧里碰到好几个时，原作没有固定的先后：先后要紧的就自己定一个，写进台账 |
 | 会下落、会弹、会被推开的 `RigidBody2D` | `createPhysicsWorld({ gravity: GRAVITY })` 和 `world.addBody({ ...GROUPS_2D.enemy, … })`，两样都在 `src/data/physics.ts` 里：圆、矩形、没有凹角的多边形、感应区，距离和绳子两种关节。脚本给的速度以米计时，Cocos 的 32 个单位是一米。这里的刚体不会自己转：要翻倒的箱子做不到，在台账里写明 |
-| `TiledMap` | `createTileMap` 配 `importTiledMap`，读 Tiled 的 JSON 格式 |
 | `WebView` | 白鹭 7 没有。只在浏览器里玩的游戏，在画布上叠一个 `iframe`；别的地方去掉它，在台账里写明 |
 | `VideoPlayer` | `const film = game.scope.use(createBrowserVideo({ assets: game.engine.assets, src: wing.asset('intro')! }))`、`box.addChild(film.display)`、`void film.play()`，在 `update` 里写 `void film.update()`。小游戏和安装包里没有视频 |
 
@@ -590,6 +589,25 @@ Cocos Creator 的位置从父节点的中心算起，`y` 向上，角度逆时�
 | `color` | `hero.actor.paint(0xff8080)` |
 | `armatureName = 'boss'`、`dragonAsset = asset` | 在原处换一个 `armature(ui, cast, { … })`，写 `rigOf('actor-boss')`，之前先用 `loadRigs` 装好 |
 | `sp.Skeleton` | 没有带来，`design.md` 里点了文件名。Spine 要用它的 4.3 版重新导出，或者用 Wing 的骨骼重做 |
+
+### Tiled 地图
+
+`TiledMap` 的地图连同图片都带来了。皮肤里是这样一句：`const yard = tilemap(ui, frame, { in: root, centerX: 0, centerY: 0, map: mapOf('yard') })`，`tilemap` 从 `src/kit/tilemap.ts` 来。它是一个和地图一样大的盒子，里面每个图层又是一个盒子。`src/app/maps.ts` 的 `mapOf` 给出先前用 `loadMaps(ui, wing, ['yard'])` 装好的地图。地图是 Tiled 的 JSON 格式文件，用 Tiled 打开就能改。位置都从左上角算起，向下为正；第几列、第几行和原作一样数。
+
+| Cocos Creator 3.8 | 白鹭 7 |
+| --- | --- |
+| `map.getLayer('ground')`、`map.getObjectGroup('spawns')` | `yard.layer('ground')`、`yard.layer('spawns')`。地图里没有这个名字的图层时会报错 |
+| `layer.node.active = true`、`layer.color = c`、`layer.node.setPosition(x, y)` | `layer.visible = true`；`layer.tint = 0x8080a0`，颜色里的 `a` 写成 `layer.alpha = 0.5`；`layer.set({ x, y })`。`UIOpacity` 对图块不起作用 |
+| `layer.getTileGIDAt(3, 4)`、`layer.setTileGIDAt(17, 3, 4, flags)` | `layer.at(3, 4)`、`layer.put(3, 4, 17 + flags)`，立刻就看得见。`0x80000000` 是左右翻过来，`0x40000000` 是上下翻过来。地图外面的格子一律是 0，原作会报错 |
+| `layer.getTiledTileAt(3, 4, true)`、`tile.grid = 5`、继承 `TiledTile` 的类 | `layer.put(3, 4, 5)`。这里的格子没有自己的部件，那种类记着的东西放进一个数组。自己会转、会动的那一块，用 `layer.put(3, 4, 0)` 拿掉，在原处放一张图 |
+| `map.getMapSize()`、`map.getTileSize()`、`map.getMapOrientation()` | `yard.file.width`、`yard.file.height`、`yard.file.tilewidth`、`yard.file.tileheight`、`yard.file.orientation === 'isometric'` |
+| `layer.getPositionAt(3, 4)` | `yard.placeOf(3, 4)`，是那一格的左上角。原作给的是左下角，从地图的底边往上量 |
+| `group.getObjects()`、`group.getObject('door')` | `yard.layer('spawns').objects`、`yard.layer('spawns').objects.find(one => one.name === 'door')` |
+| 对象的 `x`、`y`、`points`、`polylinePoints` | `x`、`y` 和 `points`，折线也写在 `points` 里。原作的 `y` 从图层的底边往上量，角点的 `y` 又从对象往上量。这里两样都向下：角点在 `{ x: object.x + point.x, y: object.y + point.y }`。`object.view` 是它看得见的部分，看不见的就没有 |
+| `object.price`、`map.getProperty('price')`、`map.getPropertiesForGID(17)` | `object.properties.price`、`yard.properties.price`、`yard.tileOf(17).properties.price`，还有 `layer.properties.price`。在 Tiled 里给对象加的属性，原作到 3.8.4 为止直接挂在对象上，之后才放进 `properties` |
+| `layer.addUserNode(node)`、`layer.removeUserNode(node)` | 不在图层里的先 `layer.addChild(hero)`，再 `layer.among.add(hero)`；拿出来用 `layer.among.delete(hero)`。它的 `anchor` 落在哪一格，比那一格后画的图块就盖在它上面，走动时也跟着变。放在图层里、没有加进 `among` 的，盖在所有图块上面；原作根本不显示这样的东西，所以皮肤里先把它们藏着 |
+| `layer.updateViewPort(x, y, w, h)`、`enableCulling` | 不用写：大地图只画屏幕附近的部分 |
+| `map.tmxAsset = asset` | 先 `await loadMaps(ui, wing, ['cave'])`，再 `yard.dispose()`，用 `mapOf('cave')` 另做一个 `tilemap(ui, frame, { … })` |
 
 ### 时间、动画、触摸
 

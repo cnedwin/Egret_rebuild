@@ -189,7 +189,7 @@ export async function goTo(name: string): Promise<void> {
 }
 ```
 
-The groups of a game with font files name those as `faces`. Then `loadGroup` also waits for `loadFaces(faces, one => GM.wing.asset(one))` of `src/kit/faces.ts`, as the loading screen does: words are drawn once, and not again when their font comes late. Those of a game with characters name them as `actors`, for `await loadRigs(GM.game, GM.wing, actors)` of `src/app/actors.ts`. A skin that shows one that is not loaded throws an error.
+The groups of a game with font files name those as `faces`. Then `loadGroup` also waits for `loadFaces(faces, one => GM.wing.asset(one))` of `src/kit/faces.ts`, as the loading screen does: words are drawn once, and not again when their font comes late. Those of a game with characters name them as `actors`, for `await loadRigs(GM.game, GM.wing, actors)` of `src/app/actors.ts`, and those of a game with maps of Tiled have `maps`, for `await loadMaps(GM.ui, GM.wing, maps)` of `src/app/maps.ts`. A skin that shows one that is not loaded throws an error.
 
 ```ts
 // src/core/events.ts
@@ -569,7 +569,6 @@ The scenes and prefabs are converted. This is for the code that works with their
 | `RenderTexture`, a small map, a scratch card | `const map = await game.browser.createWritableTexture(256, 256)`, shown as a picture, and `map.value.write({ x, y, width: 16, height: 16 }, pixels)` for what changed |
 | `Collider2D`, `BEGIN_CONTACT`, where only touching counts | compare circles or rectangles in `lateUpdate`, with an `order` above all others: the original does so after every `lateUpdate`. `BEGIN_CONTACT` comes once, as two begin to touch, so remember which do already. Two groups meet if each has the `layer` of the other in its `mask`: `GROUPS_2D` of `src/data/physics.ts`. In a project with Box2D two `Static` bodies never meet, nor do two that are `Animated`, and a collider hears nothing unless its own body has `enabledContactListener`: see the constants above the skin. Several that are met in one frame come in no fixed order there: where that matters choose one, and say so in the ledger |
 | `RigidBody2D` that falls, bounces and is pushed | `createPhysicsWorld({ gravity: GRAVITY })` and `world.addBody({ ...GROUPS_2D.enemy, … })`, both of `src/data/physics.ts`: circles, boxes, polygons without a dent, sensors, and distance and rope joints. 32 units of Cocos are one metre, for a speed that a script gives. Bodies do not turn by themselves there. Where a box has to topple, say so in the ledger |
-| `TiledMap` | `createTileMap` with `importTiledMap`, from the JSON form of Tiled |
 | `WebView` | Nothing in Egret 7. In a game that only runs in browsers, lay an `iframe` over the canvas. Elsewhere leave it out, and say so in the ledger |
 | `VideoPlayer` | `const film = game.scope.use(createBrowserVideo({ assets: game.engine.assets, src: wing.asset('intro')! }))`, `box.addChild(film.display)`, `void film.play()`, and in `update`: `void film.update()`. A mini game and a native package have no video |
 
@@ -590,6 +589,25 @@ Those of `dragonBones.ArmatureDisplay` came over with their clips. `ACTORS` in `
 | `color` | `hero.actor.paint(0xff8080)` |
 | `armatureName = 'boss'`, `dragonAsset = asset` | another `armature(ui, cast, { … })` in its place, with `rigOf('actor-boss')`, once `loadRigs` has that |
 | `sp.Skeleton` | not brought over: `design.md` names the files. Spine needs an export of its version 4.3, or a figure of the bones of Wing |
+
+### Maps of Tiled
+
+Those of `TiledMap` came over with their pictures. A skin has `const yard = tilemap(ui, frame, { in: root, centerX: 0, centerY: 0, map: mapOf('yard') })` of `src/kit/tilemap.ts`: a box as large as the map, and in it a box for each layer. `mapOf` of `src/app/maps.ts` gives what `loadMaps(ui, wing, ['yard'])` has loaded before. The map is a file in the JSON form of Tiled, which opens there and may be changed. Places are counted from the upper left and downwards, cells as in the original.
+
+| Cocos Creator 3.8 | Egret 7 |
+| --- | --- |
+| `map.getLayer('ground')`, `map.getObjectGroup('spawns')` | `yard.layer('ground')`, `yard.layer('spawns')`. It throws an error where the map has none of that name |
+| `layer.node.active = true`, `layer.color = c`, `layer.node.setPosition(x, y)` | `layer.visible = true`; `layer.tint = 0x8080a0`, with `layer.alpha = 0.5` for the `a` of the colour; `layer.set({ x, y })`. A `UIOpacity` did nothing to tiles |
+| `layer.getTileGIDAt(3, 4)`, `layer.setTileGIDAt(17, 3, 4, flags)` | `layer.at(3, 4)`, `layer.put(3, 4, 17 + flags)`, seen at once. `0x80000000` turns a tile over from side to side, and `0x40000000` upside down. A cell that is not there has 0, where the original throws an error |
+| `layer.getTiledTileAt(3, 4, true)`, `tile.grid = 5`, a class that extends `TiledTile` | `layer.put(3, 4, 5)`. A cell has no part of its own: what such a class remembers goes into an array. For a tile that turns or moves by itself, `layer.put(3, 4, 0)` and a picture in that place |
+| `map.getMapSize()`, `map.getTileSize()`, `map.getMapOrientation()` | `yard.file.width`, `yard.file.height`, `yard.file.tilewidth`, `yard.file.tileheight`, `yard.file.orientation === 'isometric'` |
+| `layer.getPositionAt(3, 4)` | `yard.placeOf(3, 4)`, the upper left corner of the cell. The original gives the lower left one, counted upwards from the foot of the map |
+| `group.getObjects()`, `group.getObject('door')` | `yard.layer('spawns').objects`, `yard.layer('spawns').objects.find(one => one.name === 'door')` |
+| `x`, `y`, `points`, `polylinePoints` of an object | `x`, `y` and `points`, for a line as well. The original counts `y` upwards from the foot of the layer, and that of a corner upwards from the object. Here a corner is at `{ x: object.x + point.x, y: object.y + point.y }`, both downwards. `object.view` is what is seen of it, if anything is |
+| `object.price`, `map.getProperty('price')`, `map.getPropertiesForGID(17)` | `object.properties.price`, `yard.properties.price`, `yard.tileOf(17).properties.price`, and `layer.properties.price`. Until 3.8.4 the original has what somebody added in Tiled on the object itself, and then in `properties` |
+| `layer.addUserNode(node)`, `layer.removeUserNode(node)` | `layer.addChild(hero)` unless it lies there already, then `layer.among.add(hero)`, and `layer.among.delete(hero)`. Tiles that are drawn later than the one at its `anchor` lie over it, also while it walks. What is in the layer, but not in `among`, lies over all tiles. The original does not show that at all, so the skin has it hidden |
+| `layer.updateViewPort(x, y, w, h)`, `enableCulling` | nothing: of a large map only what is near the screen is drawn |
+| `map.tmxAsset = asset` | `yard.dispose()`, and another `tilemap(ui, frame, { … })` with `mapOf('cave')`, after `await loadMaps(ui, wing, ['cave'])` |
 
 ### Time, motion, touch
 

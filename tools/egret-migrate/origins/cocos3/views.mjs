@@ -24,6 +24,8 @@ import { below } from './nodes.mjs';
  *   particles(ui, frame, { …place, picture, blend, …what is filled in for a `ParticleSystem2D`, under its names })
  *   armature(ui, cast, { …place, rig, clip, times, speed, tint, origin })     for an `ArmatureDisplay`: `.socket(bone)` holds
  *                                                                             what hangs on a bone
+ *   tilemap(ui, frame, { …place, map, pivot })     for a `TiledMap`: `.layer(name)` has the tiles, the objects or the picture
+ *                                                  of a layer, and holds what lies in it
  *   scroll(ui, frame, { …place, horizontal, vertical, inertia, brake, bounce, bounceSeconds, takes })     has `.content` to fill
  *   pages(ui, frame, { …place, vertical, seconds, threshold, flick, brake, bounce, bounceSeconds, takes })     for a `PageView`
  *
@@ -37,10 +39,10 @@ import { below } from './nodes.mjs';
  *   playClip(clips, clip, parts, options)
  */
 const TOOLS = Object.entries({
-  ...{ 'app/actors': 'rigOf', 'app/frame': 'cast clips frame', 'kit/armature': 'armature' },
+  ...{ 'app/actors': 'rigOf', 'app/frame': 'cast clips frame', 'app/maps': 'mapOf', 'kit/armature': 'armature' },
   ...{ 'kit/clip': 'playClip ClipOptions', 'kit/label': 'label rich', 'kit/mask': 'mask' },
   ...{ 'kit/particles': 'fromPlist particles', 'kit/picture': 'picture', 'kit/scroll': 'scroll pages scrollBar' },
-  ...{ 'kit/touch': 'face meetTouches press', 'data/texts': 'TEXTS' }
+  ...{ 'kit/tilemap': 'tilemap', 'kit/touch': 'face meetTouches press', 'data/texts': 'TEXTS' }
 }).flatMap(([file, names]) => names.split(' ').map(name => [name, `src/${file}`]));
 
 /** What is filled in for the parts of the engine that a script may be built on. The first two tell which one it is. */
@@ -63,13 +65,16 @@ const engineTypeOf = ({ type, script, props }) =>
   script ? Object.keys(BUILT_ON).find(one => BUILT_ON[one].slice(0, 2).every(name => name in props)) : type;
 /** What the skins read, by itself or along with something else. */
 const READ =
-  /^cc\.(?:UITransform|UIOpacity|UISkew|Widget|Layout|Canvas|BlockInputEvents|Label(?:Outline|Shadow)?|PrefabLink|UIMeshRenderer|Animation|Mask|Graphics|Toggle(?:Container)?|Button|Slider|EditBox|ProgressBar|ScrollView|ScrollBar|PageView|Sprite|RichText|ParticleSystem2D)$/;
-const ARMATURE = 'dragonBones.ArmatureDisplay';
-/** What nothing here does yet. An armature is in it for those whose files could not be taken over. */
+  /^cc\.(?:UITransform|UIOpacity|UISkew|Widget|Layout|Canvas|BlockInputEvents|Label(?:Outline|Shadow)?|PrefabLink|UIMeshRenderer|Animation|Mask|Graphics|Toggle(?:Container)?|Button|Slider|EditBox|ProgressBar|ScrollView|ScrollBar|PageView|Sprite|RichText|ParticleSystem2D|Tiled(?:Layer|ObjectGroup))$/;
+const ARMATURE = 'dragonBones.ArmatureDisplay',
+  MAP = 'cc.TiledMap',
+  /** What shows the tiles of a layer. */
+  TILES = 'cc.TiledLayer';
+/** What nothing here does yet. Armatures and maps are in it for those whose files could not be taken over. */
 const MISSING = {
   'sp.Skeleton': ['A Spine animation', '一段 Spine 动画'],
   [ARMATURE]: ['An animation of DragonBones', '一段龙骨动画'],
-  'cc.TiledMap': ['A tiled map', '一张瓦片地图'],
+  [MAP]: ['A tiled map', '一张瓦片地图'],
   'cc.VideoPlayer': ['A video', '一段视频'],
   'cc.WebView': ['A web page', '一个网页'],
   'cc.MotionStreak': ['A trail', '一条拖尾'],
@@ -237,7 +242,8 @@ const bare = node => ({
     .map(bare)
 });
 /** What is drawn, by the cameras that see the layer of its node. */
-const DRAWN = /^(?:cc\.(?:Sprite|Label|RichText|ParticleSystem2D)|sp\.Skeleton|dragonBones\.ArmatureDisplay)$/;
+const DRAWN =
+  /^(?:cc\.(?:Sprite|Label|RichText|ParticleSystem2D|TiledLayer)|sp\.Skeleton|dragonBones\.ArmatureDisplay)$/;
 /** The cameras that show a scene as it begins, from the first to the one that draws over all others. */
 function camerasIn(node) {
   if (!node.active) return [];
@@ -301,6 +307,38 @@ function setCanvases(root, cameras, tell) {
   const levels = new Map(canvases.map(one => [one, priorityOf(one)]));
   root.children.unshift(...canvases.sort((one, other) => levels.get(one) - levels.get(other)));
   if (canvases.length > 1) Object.assign(root, { size: canvases[0].size, anchor: [0.5, 0.5] });
+}
+/** The nodes that a map has for the layers of its file, each with what is known of the layer. */
+const layersIn = (node, { layers }) =>
+  layers.flatMap(layer => {
+    const child = node.children.find(one => one.name === layer.name);
+    return child ? [[child, layer]] : [];
+  });
+/**
+ * Has a map and its layers stand as Cocos has them once the map is read, whatever they were saved with: how large they are,
+ * and which are seen, is in the file, and what groups of objects show is made anew. `map` is what is known of the file. In
+ * Cocos no `UIOpacity` reaches tiles, so that of the map goes to all else in it.
+ */
+function setMap(node, map, tell) {
+  const layers = layersIn(node, map),
+    tiles = new Set(layers.filter(([, { type }]) => type === 'tilelayer').map(([child]) => child));
+  if ([node, ...tiles].some(one => one.opacity !== 255) && map.layers.some(({ type }) => type === 'tilelayer'))
+    tell(
+      node,
+      'In Cocos a `UIOpacity` on a map or on one of its layers leaves the tiles as they are, and so it does here',
+      'Cocos 里，加在地图或图层上的 `UIOpacity` 对图块不起作用，这里也一样，图块照常显示'
+    );
+  for (const child of node.children) child.opacity = tiles.has(child) ? 255 : (child.opacity * node.opacity) / 255;
+  for (const [child, { type, visible, size }] of layers) {
+    const isTiles = type === 'tilelayer';
+    Object.assign(child, { active: visible !== false, size, anchor: isTiles ? node.anchor : [0.5, 0.5] });
+    if (isTiles && !child.parts.some(part => part.type === TILES))
+      child.parts = [...child.parts, { type: TILES, enabled: true, props: {} }];
+    if (type === 'objectgroup') child.children = child.children.filter(one => !/^(?:img|text)\d+$/.test(one.name));
+  }
+  // It reads its file even while it is switched off.
+  const parts = node.parts.map(part => (part.type === MAP ? { ...part, enabled: true } : part));
+  Object.assign(node, { size: map.size, opacity: 255, parts });
 }
 /**
  * Gives the picture of a `ProgressBar` the length that it has as soon as the bar is there, whatever it was saved with: it grows
@@ -728,7 +766,10 @@ function changesBetween(then, now) {
       ]),
     faceIn = options => /^\W?face\(('(?:[^'\\]|\\.)*')(.*)$/.exec(options.skin) ?? [],
     canSet = (make, name) =>
-      PLACE.has(name) || (/^\W?(?:picture|label|rich|ui\.(?:digits|button|toggle))\(/.test(make) && name !== 'skin'),
+      /^\W?tilemap\(/.test(make)
+        ? PLACE.has(name) && name !== 'pivot'
+        : PLACE.has(name) ||
+          (/^\W?(?:picture|label|rich|ui\.(?:digits|button|toggle))\(/.test(make) && name !== 'skin'),
     changes = [];
   if (rest(then, before) !== rest(now, after)) return undefined;
   for (const [i, { key, make, options }] of after.entries()) {
@@ -749,21 +790,27 @@ function changesBetween(then, now) {
 }
 
 /**
- * `trees` are what `readTree` gives, each with the name of its asset. `pictures`, `fonts`, `faces`, `sounds` and `actors` are
- * what became of the assets, and `clips` the animations by their ids, with the file that each went to. `names` tells for the
- * file of a scene or a prefab which function shows it, and where that is. With `trace` a skin tells of every part that it
- * makes, by the path of its node, and writes none of them as a loop.
+ * `trees` are what `readTree` gives, each with the name of its asset. `pictures`, `fonts`, `faces`, `sounds`, `actors` and
+ * `maps` are what became of the assets, and `clips` the animations by their ids, with the file that each went to. `names`
+ * tells for the file of a scene or a prefab which function shows it, and where that is. With `trace` a skin tells of every
+ * part that it makes, by the path of its node, and writes none of them as a loop.
  */
 export function createCocosViews(options) {
-  const { assets, pictures, fonts, faces, sounds, particles, actors = [] } = options,
+  const { assets, pictures, fonts, faces, sounds, particles, actors = [], maps = new Map() } = options,
     { clips, say, freePlace, trace = false } = options,
     /** Keeps what has no counterpart here, with the nodes that it is about. */
     teller = told => (node, en, zh) => {
       const text = say(en, zh);
       told.set(text, (told.get(text) ?? new Set()).add(node.path || node.name));
     },
+    /** What is known of the map that a part shows, or nothing if its file could not be taken over. */
+    mapOf = props => maps.get(props?.tmxFile?.asset),
     trees = options.trees.map(tree => {
       const own = { ...tree, root: bare(tree.root), told: new Map() };
+      everyNode(own.root, node => {
+        const map = mapOf(node.parts.find(part => part.type === MAP)?.props);
+        if (map) setMap(node, map, teller(own.told));
+      });
       if (tree.kind === 'scene') setCanvases(own.root, camerasIn(tree.root), teller(own.told));
       return own;
     }),
@@ -884,18 +931,21 @@ export function createCocosViews(options) {
       );
     },
     /** What a part shows that nothing here makes, in both languages. */
-    missingIn = ({ type, props }) => (type === ARMATURE && actorOf(props) ? undefined : MISSING[type]);
+    missingIn = ({ type, props }) =>
+      (type === ARMATURE && actorOf(props)) || (type === MAP && mapOf(props)) ? undefined : MISSING[type];
 
-  /** An asset as code has it. `shown` keeps which pictures and characters a skin names. */
+  /** An asset as code has it. `shown` keeps which pictures, characters and maps a skin names. */
   function assetIn(id, shown) {
     const one = assets.at(id),
       found = pictures.get(id),
-      actor = actors.find(({ from }) => from === one?.file);
+      actor = actors.find(({ from }) => from === one?.file),
+      map = maps.get(id);
     if (found) shown?.pictures.add(found.id);
     if (actor) shown?.actors.add(actor.id);
+    if (map) shown?.maps.add(map.id);
     if (clipWords.has(id)) return use(clipWords.get(id));
     if (names.has(one?.file)) return use(names.get(one.file).name);
-    return quote((found ?? actor)?.id ?? sounds.get(id) ?? one?.name ?? id);
+    return quote((found ?? actor ?? map)?.id ?? sounds.get(id) ?? one?.name ?? id);
   }
   /** Something that was filled in, as code, or nothing if nothing was. `keyOf` has the part that a node is in a skin. */
   function valueOf(value, { keyOf, shown } = {}) {
@@ -948,7 +998,7 @@ export function createCocosViews(options) {
       ways = new Set([...asked.get(tree.file)].map(one => one.replace(/\|[^|]*$/, ''))),
       refs = [...nodes.values()].flatMap(scriptsOf).flatMap(one => refsIn(one.props)),
       given = new Set(refs.map(one => one.node)),
-      shown = { pictures: new Set(), fonts: new Set(), actors: new Set() },
+      shown = { pictures: new Set(), fonts: new Set(), actors: new Set(), maps: new Set() },
       told = new Map(tree.told),
       tell = teller(told),
       /** The keys of what shows a node and is not the part that the node is, and those of its looks by its path. */
@@ -1272,17 +1322,28 @@ export function createCocosViews(options) {
             ...(hasClip && { clip: quote(clip), times: number(playTimes) }),
             speed: number(timeScale),
             tint: color(tint),
-            origin: isMiddle(node)
-              ? undefined
-              : `[${[node.anchor[0], 1 - node.anchor[1]].map(one => number(one)).join(', ')}]`
+            origin: isMiddle(node) ? undefined : pointIn(node)
           },
           { times: '-1', speed: '1', tint: '0xffffff' }
         )
       };
     }
+    function mapLook(node, { props }) {
+      const map = mapOf(props);
+      if (!map) return undefined;
+      shown.maps.add(map.id);
+      return {
+        ...{ make: `${use('tilemap')}(ui, ${use('frame')}, `, tint: '#ffffff', size: node.size, grows: [false, false] },
+        ...{ isOwnSize: true, isPinned: !isMiddle(node) },
+        options: said({
+          map: `${use('mapOf')}(${quote(map.id)})`,
+          pivot: isMiddle(node) ? undefined : pointIn(node)
+        })
+      };
+    }
     const LOOKS = {
       ...{ 'cc.Sprite': spriteLook, 'cc.Label': labelLook, 'cc.RichText': richLook },
-      ...{ 'cc.ParticleSystem2D': particleLook, [ARMATURE]: armatureLook }
+      ...{ 'cc.ParticleSystem2D': particleLook, [ARMATURE]: armatureLook, [MAP]: mapLook }
     };
     function lookOf(node) {
       const part = node.parts.find(one => LOOKS[engineTypeOf(one)]),
@@ -1416,8 +1477,10 @@ export function createCocosViews(options) {
       };
     }
     const isMiddle = node => node.anchor.every(one => one === 0.5),
+      /** Its point as shares of its size, from the top left, as code. */
+      pointIn = ({ anchor: [across, up] }) => `[${[across, 1 - up].map(one => number(one)).join(', ')}]`,
       /** Whether its point can be a share of its size, and so stay where it is in another picture or in other words. */
-      hasShares = look => look.isPicture || look.isWords;
+      hasShares = look => look.isPicture || look.isWords || 'pivot' in (look.options ?? {});
     /** Whether a node has to stand by its point: code and clips put that somewhere, and it turns and grows around it. */
     function needsPoint(node, look, box) {
       if (isMiddle(node) || scrolled.has(node.path)) return false;
@@ -1853,6 +1916,80 @@ export function createCocosViews(options) {
           under: `${at(key)}.socket(${quote(bone)})`
         };
       });
+    /**
+     * What a map has that is none of its layers, what of these is not as in the file, as code, and what lies in them. `key` is
+     * that of the map. A layer is no part of the skin: the map gives it by its name.
+     */
+    function layersOf(node, key) {
+      const map = mapOf(partOf(node, MAP)?.props),
+        layers = map ? layersIn(node, map) : [],
+        known = new Set(layers.map(([child]) => child)),
+        /** What the file has no layer for shows nothing, so only code has a use for it. */
+        lost = map
+          ? node.children.filter(
+              one => !known.has(one) && one.parts.some(({ type }) => /^cc\.Tiled(?:Layer|ObjectGroup)$/.test(type))
+            )
+          : [],
+        room = child => ({ size: child.size, anchor: child.anchor, isElastic: [false, false] });
+      for (const child of lost)
+        tell(
+          child,
+          'The file of the map has no layer of that name, so the original shows none either',
+          '地图文件里没有叫这个名字的图层，原作里也看不见这一层'
+        );
+      for (const [child, { name }] of layers) {
+        special.set(child.path, `${at(key)}.layer(${quote(name)})`);
+        noteRest(child);
+      }
+      return {
+        kids: node.children.filter(
+          one => !known.has(one) && !(lost.includes(one) && !one.children.length && !isAsked(one))
+        ),
+        lines: layers.flatMap(([child, layer]) => layerLines(node, child, layer)),
+        parts: layers.flatMap(([child, { type }]) =>
+          child.children.map(one => {
+            if (type !== 'tilelayer') return { ...itemOf(one, room(child)), under: at(child.path) };
+            const inner = { ...one, active: false };
+            above.set(inner, child);
+            tell(
+              one,
+              'In Cocos nothing is seen of what lies in a layer of tiles until `addUserNode` is called for it, so it is hidden. Show it once it is in `among` of the layer',
+              '放在瓦片图层里的东西，在 Cocos 里要调用过 `addUserNode` 才看得见，所以先藏起来。把它加进图层的 `among` 以后再显示'
+            );
+            return { ...itemOf(inner, room(child)), under: at(child.path) };
+          })
+        )
+      };
+    }
+    /** What a layer of a map has that is not in the file, as code. */
+    function layerLines(node, child, { type, visible }) {
+      const isTiles = type === 'tilelayer',
+        shows = partOf(child, isTiles ? TILES : 'cc.Sprite'),
+        { color: tint = '#ffffff' } = shows?.props ?? {},
+        scale = scaleOf(child),
+        turn = (child.euler[2] * Math.PI) / 180,
+        [cos, sin] = [Math.cos(turn), Math.sin(turn)],
+        // Cocos brings tiles to the point of their layer as if that were as large as it is once it is scaled.
+        [right, up] = child.size.map((one, i) => one * child.anchor[i] * scale[i] * (1 - scale[i])),
+        // Groups of objects and pictures stand where the file has them, wherever they were saved.
+        [x, y] = isTiles ? [child.pos[0] + right * cos - up * sin, -child.pos[1] - right * sin - up * cos] : [0, 0],
+        point = [node.anchor[0], 1 - node.anchor[1]].map((one, i) => one * node.size[i]),
+        isHidden = visible !== false && (!child.active || (type !== 'objectgroup' && !shows)),
+        options = said(
+          {
+            x: isNear(x, 0) ? undefined : number(point[0] + x),
+            y: isNear(y, 0) ? undefined : number(point[1] + y),
+            ...turnOf(child),
+            alpha: seen(child.opacity, tint),
+            visible: isHidden ? 'false' : undefined
+          },
+          UNSAID
+        );
+      return [
+        ...(Object.keys(options).length ? [`${at(child.path)}.set(${object(options)});`] : []),
+        ...(color(tint) === UNSAID.tint ? [] : [`${at(child.path)}.tint = ${color(tint)};`])
+      ];
+    }
     /** What a node is here, with all that stands in it. */
     function itemOf(node, box) {
       if (needsCell(node, box)) return cellOf(node, box);
@@ -1881,11 +2018,12 @@ export function createCocosViews(options) {
           child.path === slider?.props.handle?.node
             ? { ...child, parts: child.parts.filter(one => engineTypeOf(one) !== 'cc.Button') }
             : child,
-        children = itemsIn(
-          node.children.filter(child => !gone.includes(child.path)).map(plain),
-          inner,
-          isBox && look ? `${node.path}|${look.type}` : node.path
-        ),
+        shows = isBox && look ? `${node.path}|${look.type}` : node.path,
+        mapped = layersOf(node, shows),
+        children = [
+          ...itemsIn(mapped.kids.filter(child => !gone.includes(child.path)).map(plain), inner, shows),
+          ...mapped.parts
+        ],
         boxLook = isSplit
           ? { size: look.size, grows: look.grows }
           : { size: button && look?.isWords ? look.size : inner.size, grows: flow?.grows ?? [false, false] };
@@ -1937,6 +2075,7 @@ export function createCocosViews(options) {
       if (missing)
         item.note = say(`${missing[0]} stood here, and has to be made anew.`, `这里原来是${missing[1]}，要另外做。`);
       item.aside = asideOf(node, box, shape, item.options);
+      (isBox ? item.parts.find(one => one.key === shows) : item)?.first.push(...mapped.lines);
       cut(node, item, isBox);
       return item;
     }
@@ -2006,7 +2145,7 @@ export function createCocosViews(options) {
       for (const part of node.parts) {
         const { type, script, enabled } = part,
           [en, zh] = missingIn(part) ?? [];
-        if (!enabled || script || READ.test(type) || FOR_SCRIPTS.test(type) || (type === ARMATURE && !en)) continue;
+        if (!enabled || script || READ.test(type) || FOR_SCRIPTS.test(type) || (type in MISSING && !en)) continue;
         if (en)
           tell(
             node,
@@ -2038,7 +2177,7 @@ export function createCocosViews(options) {
         };
       if (!changes || changes.some(one => !partAt(one.key))) return undefined;
       views.set(node.path, source);
-      for (const kind of ['pictures', 'fonts', 'actors'])
+      for (const kind of ['pictures', 'fonts', 'actors', 'maps'])
         for (const one of now.shown[kind].difference(then.shown[kind])) shown[kind].add(one);
       for (const [text, all] of now.told)
         if (!then.told.has(text))
@@ -2109,12 +2248,19 @@ export function createCocosViews(options) {
       }
     } else {
       const own = { key: top.path, options: {}, after: [] },
-        children = itemsIn(
-          top.children.filter(child => !beside.includes(child)),
-          box,
-          `${top.path}|${look?.type}`
-        );
-      items.push(...(look ? holding(layerOf(top, look, box.flow), look, children) : children));
+        key = `${top.path}|${look?.type}`,
+        { kids, lines, parts } = layersOf(top, key),
+        children = [
+          ...itemsIn(
+            kids.filter(child => !beside.includes(child)),
+            box,
+            key
+          ),
+          ...parts
+        ],
+        shows = look && layerOf(top, look, box.flow);
+      shows?.first.push(...lines);
+      items.push(...(shows ? holding(shows, look, children) : children));
       noteRest(top);
       cut(top, own, true);
       tail.push(...own.after);
@@ -2259,7 +2405,9 @@ export function createCocosViews(options) {
       leading = groups.filter(one => groups.every(other => isIn(other.node, one.node))),
       back = [],
       isGiven = key => back.some(({ text }) => meantIn(text).some(one => one.keys.includes(key))),
-      give = (key, name) => isGiven(key) || back.push({ name, text: at(key) });
+      // A layer of a map has no name in the code, so it goes by that of its node.
+      nameOf = key => (special.has(key) && nodes.has(key) ? wordOf(nodes.get(key).name) : undefined),
+      give = (key, name = nameOf(key)) => isGiven(key) || back.push({ name, text: at(key) });
     for (const { node, entries } of leading) {
       if (node !== top && node !== tree.root) give(keyOf({ node: node.path }));
       for (const [name, text] of entries) back.push({ name, text });
@@ -2272,9 +2420,10 @@ export function createCocosViews(options) {
         });
     for (const node of here) {
       const control = node.parts.find(part => part.enabled && CONTROL.test(engineTypeOf(part))),
-        key = control ? keyOf({ node: node.path, part: control.type }) : node.path,
-        figure = partOf(node, ARMATURE);
-      if (figure && actorOf(figure.props)) give(keyOf({ node: node.path, part: ARMATURE }));
+        key = control ? keyOf({ node: node.path, part: control.type }) : node.path;
+      // Characters and maps are of no use without code.
+      for (const part of [ARMATURE, MAP].flatMap(type => partOf(node, type) ?? []))
+        if (!missingIn(part)) give(keyOf({ node: node.path, part: part.type }));
       // The box itself is known to who asks for it.
       if (key === top.path || within.has(key)) continue;
       if (control || node.parts.some(part => part.script) || (partOf(node, 'cc.Graphics') && !partOf(node, 'cc.Mask')))
@@ -2426,7 +2575,7 @@ export function createCocosViews(options) {
     return {
       ...{ returned, isGiving: entries.size > 0 },
       ...{ path: `${own.file}.ts`, name: own.name, skin: tree.file },
-      ...{ pictures: [...shown.pictures], fonts: [...shown.fonts], actors: [...shown.actors] },
+      ...{ pictures: [...shown.pictures], fonts: [...shown.fonts], actors: [...shown.actors], maps: [...shown.maps] },
       text: [
         `// ${say(`Made from ${tree.file}.`, `由 ${tree.file} 生成。`)}`,
         "import type { SkinBox, SkinUi } from '@egret/2d';",

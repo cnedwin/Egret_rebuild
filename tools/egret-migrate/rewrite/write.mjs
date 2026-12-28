@@ -185,12 +185,12 @@ const key = name => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : `'${name.replace(/
 
 /**
  * The pictures: the borders of those that are stretched, those that the first screen shows, and what the original loads
- * together. Each of `groups` is `{ name, pictures, fonts, actors, sounds }`, the first being what it has before anything is
- * seen. The dots of some may be `hard`.
+ * together. Each of `groups` is `{ name, pictures, fonts, actors, sounds }`, some with `faces` and `maps` as well, the first
+ * being what it has before anything is seen. The dots of some may be `hard`.
  */
 export function writePictures({ write }, { slices, hard = [], opening, groups }) {
   const groupText = one =>
-      `{\n${['pictures', 'fonts', 'faces', 'actors', 'sounds']
+      `{\n${['pictures', 'fonts', 'faces', 'actors', 'maps', 'sounds']
         .filter(kind => one[kind])
         .map(kind => `    ${kind}: ${listText(one[kind], '      ')}`)
         .join(',\n')}\n  }`,

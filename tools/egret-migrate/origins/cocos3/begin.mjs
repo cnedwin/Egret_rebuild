@@ -88,12 +88,17 @@ const physicsText = ({ gravity: [x, y], groups, meets }) =>
 
 /**
  * Fits the entry, the interface and the first screen of the template to a game that goes on and is drawn as in Cocos. It may
- * have font files, masks, characters with bones and pictures whose dots stay hard, and code that makes sounds itself.
+ * have font files, masks, characters with bones and pictures whose dots stay hard, and code that makes sounds itself. `maps`
+ * are the slots of its maps.
  */
 const inItsOrder =
-  ({ hasFaces, hasMasks, hasActors, hasHard, hasTones }) =>
+  ({ hasFaces, hasMasks, hasActors, hasHard, hasTones, maps }) =>
   (name, text) => {
-    const loaded = ['pictures', 'fonts', ...(hasFaces ? ['faces'] : []), ...(hasActors ? ['actors'] : []), 'sounds'];
+    const hasMaps = maps.length > 0,
+      loaded = [
+        ...['pictures', 'fonts', ...(hasFaces ? ['faces'] : []), ...(hasActors ? ['actors'] : [])],
+        ...[...(hasMaps ? ['maps'] : []), 'sounds']
+      ];
     const changes = {
       'src/main.ts': [
         ["import { dressPage } from './app/page.ts';\n", "import { frame, secondsPassed } from './app/frame.ts';\n$&"],
@@ -136,8 +141,37 @@ const inItsOrder =
                 '        await loadRigs(game, wing, actors).catch(error => console.error(error));\n$&'
               ]
             ]
+          : []),
+        ...(hasMaps
+          ? [
+              ['import { loadSounds }', "import { loadMaps } from '../app/maps.ts';\n$&"],
+              [
+                '        await Promise.all([loadSounds(sounds), ',
+                '        await loadMaps(ui, wing, maps).catch(error => console.error(error));\n$&'
+              ]
+            ]
           : [])
       ],
+      ...((hasActors || hasMaps) && {
+        'src/scenes/gallery.ts': [
+          [
+            "import { theUi } from '../app/ui.ts';\n",
+            [
+              ...(hasActors ? ["import { loadRigs } from '../app/actors.ts';\n"] : []),
+              ...(hasMaps ? ["import { loadMaps } from '../app/maps.ts';\n"] : []),
+              ...['$&', ...(hasActors ? ["import { ACTORS } from '../data/actors.ts';\n"] : [])]
+            ].join('')
+          ],
+          [
+            '    setup() {\n',
+            [
+              `    async setup(${hasActors ? 'game' : ''}) {\n`,
+              ...(hasActors ? ['      await loadRigs(game, wing, Object.values(ACTORS).map(one => one.slot));\n'] : []),
+              ...(hasMaps ? [`      await loadMaps(theUi(), wing, ${valueText(maps)});\n`] : [])
+            ].join('')
+          ]
+        ]
+      }),
       ...(hasActors && {
         // The figures move after every `update` and before the timers, and what hangs on their bones follows at last.
         'src/app/frame.ts': [
@@ -147,16 +181,6 @@ const inItsOrder =
           ],
           ["import { Clips } from '../kit/clip.ts';\n", "import { Armatures } from '../kit/armature.ts';\n$&"],
           ['  frame = new Frame([timers, clips, tweens]);\n', '  cast = new Armatures(),\n$&frame.add(cast);\n']
-        ],
-        'src/scenes/gallery.ts': [
-          [
-            "import { theUi } from '../app/ui.ts';\n",
-            "import { loadRigs } from '../app/actors.ts';\n$&import { ACTORS } from '../data/actors.ts';\n"
-          ],
-          [
-            '    setup() {\n',
-            '    async setup(game) {\n      await loadRigs(game, wing, Object.values(ACTORS).map(one => one.slot));\n'
-          ]
         ],
         // It goes by whole frames, as all does in Cocos.
         'src/kit/actor.ts': [
@@ -246,7 +270,7 @@ export async function beginCocos3({ options, out, study, ledger }) {
   problems.push(...read.problems.map(inWords));
 
   const taken = await takeCocosAssets({
-    ...{ ts, owner, web, assets, trees, out, projectId, say, browser: options.browser }
+    ...{ ts, owner, web, assets, trees, out, projectId, say, browser: options.browser, version: project.version }
   });
   problems.push(...taken.problems);
 
@@ -271,16 +295,24 @@ export async function beginCocos3({ options, out, study, ledger }) {
       )
     );
   const { actors } = taken,
-    hasActors = actors.length > 0;
+    hasActors = actors.length > 0,
+    maps = [...taken.maps.values()];
   writeTemplate(made, {
     ...{
-      templates: ['template', 'template-cocos', ...(hasActors ? ['template-actors'] : [])],
+      templates: [
+        ...['template', 'template-cocos', ...(hasActors ? ['template-actors'] : [])],
+        ...(maps.length ? ['template-maps'] : [])
+      ],
       kits: ['kit', 'kit-cocos'],
-      fit: inItsOrder({ hasFaces, hasActors, hasHard, hasMasks: isAsked('mask'), hasTones: isAsked('tone') })
+      fit: inItsOrder({
+        ...{ hasFaces, hasActors, hasHard, hasMasks: isAsked('mask'), hasTones: isAsked('tone') },
+        maps: maps.map(one => one.id)
+      })
     },
     unused: [
       ...['motion', 'particles', 'tilemap', 'shared-canvas'].map(one => `kit/${one}.ts`),
       ...(hasActors ? [] : ['kit/actor.ts', 'kit-cocos/armature.ts']),
+      ...(maps.length ? [] : ['kit-cocos/tilemap.ts']),
       ...Object.keys(ASKED_FOR)
         .filter(one => !isAsked(one))
         .map(one => `kit-cocos/${one}.ts`),
@@ -331,6 +363,7 @@ export async function beginCocos3({ options, out, study, ledger }) {
         fonts: each(one => viewOf(one)?.fonts ?? []),
         actors: each(one => viewOf(one)?.actors ?? []),
         ...(hasFaces && { faces: each(one => one.assets.map(id => taken.faces[assets.at(id)?.name]).filter(Boolean)) }),
+        ...(maps.length && { maps: each(one => viewOf(one)?.maps ?? []) }),
         sounds: each(one => one.assets.map(id => taken.sounds.get(id)).filter(one => one && !music.has(one)))
       };
     },
@@ -419,7 +452,8 @@ export async function beginCocos3({ options, out, study, ledger }) {
       `Each scene is a screen of Wing, and the class that leads it registers that. The first scene is \`${first.name}\`, of \`${first.file}\`: \`NEXT\` in \`src/scenes/loading.ts\` has to name it.`,
       `每个场景是 Wing 的一个画面，由带头的那个类登记；最先打开的场景是 \`${first.name}\`（\`${first.file}\`），要写进 \`src/scenes/loading.ts\` 的 \`NEXT\`。`
     ],
-    ...{ assets: { slots: taken.slots, particles: {}, maps: {} }, tables, config: dataFiles.at(-1).path },
+    assets: { slots: taken.slots, particles: {}, maps: Object.fromEntries(maps.map(one => [one.from, one.id])) },
+    ...{ tables, config: dataFiles.at(-1).path },
     ...{ actors, figure: 'src/kit/armature.ts', libraries: code.libraries, shaders, left: taken.left, different: [] },
     more: [
       [['Animation clips', '动画剪辑'], clips.size, '`src/data/clips/`, `src/kit/clip.ts`'],
@@ -444,6 +478,7 @@ export async function beginCocos3({ options, out, study, ledger }) {
     ...{ id: projectId, title, stage: [width, height, fit] },
     ...{ slots: taken.slots.length, skins: views.files.length, clips: clips.size, tables: Object.keys(tables).length },
     ...(hasActors && { actors: actors.map(({ id, sums, notes }) => ({ id, clips: Object.keys(sums.clips), notes })) }),
+    ...(maps.length && { maps: maps.map(({ id, layers }) => ({ id, layers: layers.map(one => one.name) })) }),
     ...(shaders.length && { shaders: shaders.map(({ name, status, file }) => ({ name, status, file })) }),
     modules: { kept: code.kept, anew: code.modules.map(one => `${one.file}.ts`) },
     ...{ libraries: code.libraries, left: taken.left, problems }
