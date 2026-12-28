@@ -33,7 +33,8 @@ let player: { readonly game: PlayGame; readonly wing: WingContext; readonly mixe
   held = false,
   away = false;
 
-const loudness = (volume: number, of: 'music' | 'sfx'): number =>
+const fileOf = (slot: string): string | null | undefined => player?.wing.asset(slot),
+  loudness = (volume: number, of: 'music' | 'sfx'): number =>
     Math.max(0, Math.min(1, volume * (player?.wing.settings.values[of] ?? 0))),
   mix = (): void => music?.setVolume(loudness(level, 'music')),
   follow = (): void => (held || away ? music?.pause() : music?.resume());
@@ -70,7 +71,7 @@ async function openMusic(mixer: AudioMixer, file: string): Promise<AudioSound> {
 /** The sound of a slot, read once; undefined where it cannot be. One that failed is read again the next time. */
 function soundOf(slot: string, read = decode): Promise<AudioSound | undefined> {
   const known = sounds.get(slot),
-    file = player?.wing.asset(slot);
+    file = fileOf(slot);
   if (known !== undefined || player?.mixer === undefined || !file) return known ?? Promise.resolve(undefined);
   const sound = read(player.mixer, file).catch(() => {
     sounds.delete(slot);
@@ -107,7 +108,7 @@ export async function loadSounds(slots: readonly string[]): Promise<void> {
 /** Plays an effect once. */
 export function playSound(slot: string, volume = 1): void {
   const loud = loudness(volume, 'sfx'),
-    file = player?.wing.asset(slot);
+    file = fileOf(slot);
   if (player === undefined || !file || loud === 0 || player.game.sfx.muted) return;
   const { mixer } = player;
   if (mixer === undefined) {
@@ -132,7 +133,7 @@ export function playMusic(slot: string, volume = 1, from = 0): void {
   void beginMusic(slot, ++asked).catch(() => {});
 }
 async function beginMusic(slot: string, turn: number): Promise<void> {
-  const file = player?.wing.asset(slot),
+  const file = fileOf(slot),
     sound = await soundOf(slot, openMusic);
   // Another piece may have been asked for since, or none.
   if (!file || player === undefined || turn !== asked) return;

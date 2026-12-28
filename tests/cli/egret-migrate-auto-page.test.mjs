@@ -1146,7 +1146,10 @@ test('a game is played by hand once it is there, and only by whoever has the pag
   const { get, placeOf } = await visit(server.url),
     about = async () => (await get('/play/about')).json();
   assert.equal((await get('/play')).status, 200);
-  assert.deepEqual(await about(), { title: 'Boats', engine: '7.6.0', view: [640, 960], games: ['old'] });
+  assert.deepEqual(await about(), {
+    ...{ title: 'Boats', engine: '7.6.0', from: ['Egret 5', '白鹭 5'], view: [640, 960] },
+    games: ['old']
+  });
   // The new game is not there before all of it is.
   assert.equal((await get('/play/new')).status, 404);
   assert.equal((await get('/play/other')).status, 404);
@@ -1355,7 +1358,8 @@ test('two pictures laid over each other show whole what differs, and long words 
 });
 
 test('one game or both are on the page, and one that is played goes on when the other comes', async t => {
-  const answer = { title: 'Boats', engine: '7.6.0', view: [640, 960], games: ['old', 'new'] },
+  const from = ['Cocos Creator 3.8', 'Cocos Creator 3.8'],
+    answer = { title: 'Boats', engine: '7.6.0', from, view: [640, 960], games: ['old', 'new'] },
     page = await openPage(t, 'zh-CN', { ...{ page: 'play.html', code: 'play.mjs' }, answer }),
     shown = () => page.of('games').children.map(one => one.id),
     frame = id =>
@@ -1376,7 +1380,7 @@ test('one game or both are on the page, and one that is played goes on when the 
   assert.deepEqual(
     page.of('tabs').children.map(one => [one.textContent, one.ariaSelected]),
     [
-      ['白鹭 5 原作', 'true'],
+      ['Cocos Creator 3.8 原作', 'true'],
       ['白鹭 7.6.0 新作', 'false'],
       ['并排', 'false']
     ]
@@ -1565,6 +1569,31 @@ test('a Wing that is gone says so', { skip: !posix }, async t => {
   await fetch(`http://127.0.0.1:${wing.port}/quit`).catch(() => {});
   for (let turn = 0; turn < 100 && !wing.ended; turn++) await pause(20);
   assert.equal(wing.ended, true);
+});
+
+test('a list of engines that did not arrive is asked for again', { skip: !posix }, async t => {
+  // As Wing does it: it answers all the same, says why it has no list, and then knows of no release.
+  const once = `let isFirst = true;
+http.createServer(async (request, response) => {
+  if (request.url.includes('/engines?')) return response.end(JSON.stringify({ list: { error: process.env.WING_LACKS } }));
+  if (request.url.endsWith('/engine') && isFirst) {
+    isFirst = false;
+    response.statusCode = 404;
+    return response.end(JSON.stringify({ code: 'ENGINE_UNKNOWN', error: 'It is not on the list.' }));
+  }`,
+    dir = folder(t, {
+      'wing.mjs': WING.replace('http.createServer(async (request, response) => {', once),
+      'game/wing.project.json': '{ "id": "boats" }'
+    }),
+    open = async why => {
+      process.env.WING_LACKS = why;
+      const wing = await startWing({ bin: path.join(dir, 'wing.mjs'), home: path.join(dir, 'home') });
+      t.after(() => wing.stop());
+      return wing.open(path.join(dir, 'game'), '7.6.0');
+    };
+  t.after(() => delete process.env.WING_LACKS);
+  assert.equal(await open('npm: offline'), 'boats');
+  await assert.rejects(open(''), { code: 'AUTO_WING', message: 'It is not on the list.' });
 });
 
 test('a Wing that does not come up is not left running', async t => {

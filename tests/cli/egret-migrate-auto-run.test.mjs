@@ -15,6 +15,7 @@ import { doAct } from '../../tools/egret-migrate/auto/acts.mjs';
 import { runAuto } from '../../tools/egret-migrate/auto/command.mjs';
 import { autoMigrate } from '../../tools/egret-migrate/auto/run.mjs';
 import { rm } from '../../tools/egret-migrate/files.mjs';
+import { build, made } from '../fixtures/migrate-cocos/editor.mjs';
 
 const file = (name, { kinds = ['view'], things = 4, uses = [], steps = [] } = {}) => ({
     ...{ source: `src/${name}.ts`, original: `design/original/src/${name}.ts`, place: `src/${name}.ts` },
@@ -209,6 +210,69 @@ test('a command that stops says why and what to do, and the same command goes on
   assert.equal(held.state.run.failure.code, 'AUTO_STEP');
   put({ 'world.json': WORLD });
   assert.equal((await run({ until: 'plan' })).status, 'planned');
+});
+
+// Break caught: only the papers of the study said that the build was an old one, and the new game was held to it.
+test('a build that was made from other sources is no measure, unless it was named', async t => {
+  const { at, put, run, held, events } = await begin(t),
+    notes = [{ path: 'assets/scripts/Shop.ts', message: 'The build does not have this script.' }],
+    given = { source: at('shop'), until: 'plan', scout: false };
+  put(
+    Object.fromEntries(
+      Object.entries({ ...made('3.8.8'), ...build('dist', {}) }).map(([name, content]) => [`shop/${name}`, content])
+    )
+  );
+  put({ 'world.json': { ...WORLD, notes, build: 'dist', absent: ['/assets/shop.png'] } });
+  await assert.rejects(run(given), ({ code, message, chinese }) => {
+    assert.equal(code, 'AUTO_ORIGINAL');
+    assert.match(
+      message,
+      /lies in dist was made from other sources than the project has now: 1 scripts? differs?\..*--old/
+    );
+    assert.match(chinese, /工程里 dist 这份网页版.*有 1 份脚本对不上.*--old/);
+    return true;
+  });
+  assert.equal(held.state.run.origin.id, 'cocos3');
+  // Nor is one in which nobody can tell what ran.
+  put({ 'world.json': { ...WORLD, build: 'dist', isScrambled: true } });
+  await assert.rejects(run(given), ({ code, message, chinese }) => {
+    assert.equal(code, 'AUTO_ORIGINAL');
+    assert.match(message, /lies in dist was scrambled after it was made.*--old/);
+    assert.match(chinese, /dist 这份网页版混淆过.*--old/);
+    return true;
+  });
+  put({ 'world.json': { ...WORLD, notes, absent: ['/assets/shop.png'], isScrambled: true } });
+  assert.equal((await run({ ...given, old: at('shop/dist') })).status, 'planned');
+  for (const code of ['other-sources', 'files-absent', 'scrambled'])
+    assert.equal(events.filter(one => one === code).length, 1, code);
+});
+
+// Break caught: a list of servers stayed out of the new project, and lay before the agent that looked for ways all the same.
+test('an agent that looks for ways gets the scripts and the data of a game, and no file that names a server', async t => {
+  const { at, put, run, agent } = await begin(t),
+    work = agent.run,
+    files = {
+      ...{ ...made('3.8.8'), ...build('dist', {}) },
+      'assets/scripts/Shop.ts': 'export const price = 5;\n',
+      'assets/data/levels.json': { levels: [{ moves: 20 }] },
+      'assets/data/servers.json': { servers: [{ name: 'east', url: 'https://game.example.com:9000' }] },
+      'assets/data/net.txt': 'host = https://game.example.com\n'
+    };
+  let given;
+  put(Object.fromEntries(Object.entries(files).map(([name, content]) => [`shop/${name}`, content])));
+  agent.run = task => {
+    if (path.basename(task.folder) === 'scout')
+      given ??= fs.readdirSync(path.join(task.folder, 'original/assets'), { recursive: true });
+    return work(task);
+  };
+  assert.equal((await run({ source: at('shop'), until: 'plan' })).status, 'planned');
+  assert.deepEqual(
+    given
+      .filter(one => /\.\w+$/.test(one) && !/\.meta$/.test(one))
+      .map(one => path.basename(one))
+      .sort(),
+    ['Shop.ts', 'levels.json']
+  );
 });
 
 test('what stopped a migration is settled while its page stays, and the next run has the same address', async t => {

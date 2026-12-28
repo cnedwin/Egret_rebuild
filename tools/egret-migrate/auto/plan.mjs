@@ -15,8 +15,14 @@ const MOST_LINES = 900,
 const posix = path.posix,
   byName = (one, other) => (one < other ? -1 : one > other ? 1 : 0);
 
-/** Who shows a new thing itself. Any other function that is given one, such as `open(new Shop())`, opens a screen. */
-const SHOWS = new Set(['addChild', 'addChildAt', 'push', 'unshift', 'if', 'return', 'switch']);
+/**
+ * Who shows a new thing itself, or finds one that stands in it. Any other function that is given one, such as
+ * `open(new Shop())`, opens a screen.
+ */
+const SHOWS = new Set([
+  ...['addChild', 'addChildAt', 'push', 'unshift', 'if', 'return', 'switch'],
+  ...['addComponent', 'getComponent', 'getComponentInChildren', 'getComponents', 'getComponentsInChildren', 'property']
+]);
 
 /**
  * Whether code makes or calls `name` itself, as with a control. A class that is only handed on, as in `open(Shop)` or
@@ -34,7 +40,9 @@ function handles(code, name) {
     }
   );
   if (new RegExp(`(?:\\bnew\\s+|\\bitemRenderer\\s*=\\s*)${own}(?![\\w$])|${own}\\s*\\.`).test(rest)) return true;
-  const kept = `\\b(?:private|protected|public|readonly|static|let|const|var)\\s+[\\w$]+\\s*[?!]?\\s*:\\s*|\\bas\\s+|<\\s*`;
+  // The editor of Cocos Creator puts into such a field what stands in the same scene.
+  const modifier = `\\b(?:private|protected|public|readonly|static|let|const|var)\\s+|@property\\b(?:\\([^)]*\\))?\\s*`,
+    kept = `(?:${modifier})[\\w$]+\\s*[?!]?\\s*:\\s*|\\bas\\s+|<\\s*`;
   return !opened && new RegExp(`(?:${kept})${own}(?![\\w$])`).test(rest);
 }
 
@@ -330,8 +338,10 @@ export function planWork(plan, { lines = MOST_LINES, things = MOST_THINGS, textO
   // What only a large screen uses is written before it, like a common layer of its own.
   for (const group of features)
     for (const chunk of parted(group)) {
-      const lead = chunk.find(one => isLead.has(one));
-      pieces.push({ id: named(lead ?? mainOf(chunk)), kind: lead ? 'feature' : 'common', chunk });
+      const lead = chunk.find(one => isLead.has(one)),
+        // Where nothing is common, as in a small game without an entry, all others stand on the first piece.
+        isFeature = lead && pieces.length > 0;
+      pieces.push({ id: named(lead ?? mainOf(chunk)), kind: isFeature ? 'feature' : 'common', chunk });
     }
 
   const pieceOf = new Map(pieces.flatMap((piece, n) => piece.chunk.map(one => [one, n])));

@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { rm } from '../files.mjs';
 import { json } from '../inspect.mjs';
+import { originOf } from '../origins/index.mjs';
 import { checkLedger, COURSES, coursesIn, keepCourses } from '../rewrite/review.mjs';
 import { saysAll, wantedOf, wishIn } from './alike.mjs';
 import { checkPiece, joinPart, LEDGER, lookAtPart, partPlace, readJson, textIn, writePart } from './gates.mjs';
@@ -253,6 +254,7 @@ export async function workThrough(state, kit) {
   const { run } = state,
     { project, work, blank, agents, workers, typescript, signal, language } = kit,
     chinese = language === 'Chinese',
+    origin = originOf(run),
     turns = createTurns(state, kit),
     inProject = createLock(),
     inBrowser = createLock(),
@@ -372,7 +374,10 @@ export async function workThrough(state, kit) {
   }
 
   const check = job =>
-    checkPiece({ ...{ project, folder: folderOf(job), piece: job, pieces, blank, typescript, signal } });
+    checkPiece({
+      ...{ project, folder: folderOf(job), piece: job, pieces, blank, typescript, signal },
+      habits: origin.habits
+    });
 
   /** Brings what a piece holds into the project, or says what keeps it out. */
   const join = (job, message) =>
@@ -437,7 +442,7 @@ export async function workThrough(state, kit) {
   /** What another agent finds when it compares a piece with the original. Nothing when it gives no answer to go by. */
   async function lookedAt(job) {
     for (let tries = 0; tries < 2; tries++) {
-      const { text, failure } = await turn(job, judgeText(job, { language }), {
+      const { text, failure } = await turn(job, judgeText(job, { language, origin }), {
           readOnly: true,
           agent: agents.length > 1 ? (job.agent ?? 0) + 1 : undefined
         }),
@@ -449,7 +454,7 @@ export async function workThrough(state, kit) {
 
   /** What of the findings that another agent told last is still so. Nothing when it gives no answer to go by. */
   async function stillSo(job) {
-    const { text, failure } = await turn(job, confirmText(job, job.checks), {
+    const { text, failure } = await turn(job, confirmText(job, job.checks, origin), {
         ...{ readOnly: true, isShort: true },
         agent: agents.length > 1 ? (job.agent ?? 0) + 1 : undefined
       }),
@@ -484,7 +489,15 @@ export async function workThrough(state, kit) {
     writePart(project, folder, job);
     const lean = await isLean(folder),
       whole = begun =>
-        pieceText(job, { language, begun, lean, screens: kit.screensOf(job), notes: notesFor(job), mend: job.mend });
+        pieceText(job, {
+          language,
+          origin,
+          begun,
+          lean,
+          screens: kit.screensOf(job),
+          notes: notesFor(job),
+          ...{ mend: job.mend, change: job.change }
+        });
     if (!job.next) set(job, { next: whole(job.turns > 0 || job.again) });
     for (;;) {
       let answer = {};
@@ -815,7 +828,7 @@ export async function workThrough(state, kit) {
             }),
           steps: steps.map(one => `design/steps/${one}`)
         },
-        { language, notes: notesFor(job), begun: job.turns > 0, lean: await isLean(folder) }
+        { language, origin, notes: notesFor(job), begun: job.turns > 0, lean: await isLean(folder) }
       ),
       far =
         report?.screens.list.reduce((sum, one) => sum + (one.status === 'different' ? (one.share ?? 0) : 0), 0) ?? 0;

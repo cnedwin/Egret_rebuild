@@ -19,10 +19,11 @@ import { countsOf, createRunCheck } from '../../tools/egret-migrate/rewrite/cove
 import { exploreGame, nameOnStage } from '../../tools/egret-migrate/rewrite/explore.mjs';
 import { boxOf, drawn, findOnStage, inPage, middleOf } from '../../tools/egret-migrate/rewrite/find.mjs';
 import { describeStage, outline } from '../../tools/egret-migrate/rewrite/scene-page.mjs';
+import { blankLedger, settingsOf } from '../../tools/egret-migrate/rewrite/ledger.mjs';
+import { EGRET5_WORDS } from '../../tools/egret-migrate/origins/egret5/vocabulary.mjs';
 import { readSources } from '../../tools/egret-migrate/rewrite/sources.mjs';
 import {
   abreast,
-  blankLedger,
   controlOf,
   lanesFor,
   loadSteps,
@@ -31,7 +32,6 @@ import {
   playSide,
   queryOf,
   readme,
-  settingsOf,
   stopsOf,
   studyProject
 } from '../../tools/egret-migrate/rewrite/study.mjs';
@@ -399,7 +399,7 @@ function smallGame(
           }
         };
       },
-      evaluate: async () => shown().map((_, index) => ({ kind: 'tap', n: index + 2 })),
+      pressable: async () => shown().map((_, index) => ({ kind: 'tap', n: index + 2 })),
       async until(what) {
         for (; !findOnStage(await side.scene(), what); frames += 2) assert.ok(frames < 1800, `${what} never came`);
       },
@@ -447,7 +447,7 @@ test('the exploration drags a list from where the finger stays on it, and so do 
     open = async () => {
       const game = smallGame({ Title: ['Silk', 'Lamp oil', 'Rope'] });
       return Object.assign(game, {
-        evaluate: async () => (game.frames < 76 ? [] : [{ kind: 'drag', n: 1, by: [0, -140] }]),
+        pressable: async () => (game.frames < 76 ? [] : [{ kind: 'drag', n: 1, by: [0, -140] }]),
         dragOn: async (what, by) => void drags.push([what, ...by])
       });
     },
@@ -576,7 +576,7 @@ test('a talk is pressed on until it ends, and what only looks different is not p
           const holder = node(1, { class: said < lines.length ? 'Talk' : 'Home', children });
           return { stage: [720, 1280], tree: node(0, { class: 'egret.Stage', children: [holder] }) };
         },
-        evaluate: async () => [{ kind: 'tap', n: 2 }],
+        pressable: async () => [{ kind: 'tap', n: 2 }],
         until: async () => {},
         tapOn: async () => void said++,
         close: async () => {}
@@ -605,14 +605,14 @@ test('of too many ways those that show the most are kept, and how many were left
 
 test('what can be pressed and has no name is told with its place', async () => {
   const game = smallGame({ Title: ['Shop'], Shop: [] }),
-    { scene, evaluate } = game;
+    { scene, pressable } = game;
   Object.assign(game, {
     async scene() {
       const told = await scene();
       told.tree.children.push({ n: 9, class: 'Boat', at: [300, 800, 100, 60] });
       return told;
     },
-    evaluate: async () => [...(await evaluate()), { kind: 'tap', n: 9 }]
+    pressable: async () => [...(await pressable()), { kind: 'tap', n: 9 }]
   });
   const { left } = await exploreGame({ open: async () => game, milliseconds: 60000, pause: 42 });
   assert.ok(left.includes('title: tap Boat at 350,830, without words or a picture'));
@@ -680,6 +680,8 @@ test('a page in which no game came up is told, and not taken for a game that was
     'logged exception: TypeError: no user: 7 |     at Main.start (/js/main.js:1:9)'
   ];
   says({ scenes: [page], errors }, /It threw `TypeError: no user: 7`/);
+  // Without its files a game stays black, and says so to nobody.
+  says({ scenes: [page], errors: errors.slice(0, 1) }, /came up in it\. Its folder has no \/a\.png\. .*build it again/);
   says(
     { scenes: [page], failures: ['Error: The time ran out. |     at'] },
     /came up in it\. Error: The time ran out\. /
@@ -744,6 +746,7 @@ function read(t, files, { declared = '', sounds = [] } = {}) {
   const { 'src/Main.ts': _, 'src/Score.ts': __, ...rest } = project,
     owner = folder(t, { ...rest, 'src/Main.ts': '', 'libs/modules/egret/egret.d.ts': declared, ...files });
   return readSources({
+    words: EGRET5_WORDS,
     ...{ compiler: findCompiler(compiler, owner).compiler, project: readClassicProject(owner, {}), entry: 'Main' },
     resources: new Map(sounds.map(name => [name, { name, type: 'sound' }]))
   });

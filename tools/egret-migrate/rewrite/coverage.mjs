@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Tells which places of a game's TypeScript ran while it was played, from what the browser counted in its scripts. */
+import fs from 'node:fs';
+import path from 'node:path';
 
 const digits = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
@@ -93,12 +95,12 @@ const smallest = (ranges, place) =>
     );
 
 /**
- * `script` is one compiled source with its map, `source` the text it was compiled from, and `runs` what the browser
- * counted for it, once for each time a page was loaded. The answer takes an offset in the source and says whether that
+ * `script` is one compiled source with its map, or with the `mappings` that would stand in one. `source` is the text it
+ * was compiled from, and `runs` what the browser counted for it, once for each time a page was loaded. The answer takes an offset in the source and says whether that
  * place ran, or nothing when no count speaks of it. Its `by` says in which of the runs it did, by their `names`.
  */
 export function createRunCheck({ ts, script, source, runs, names = [] }) {
-  const mappings = readMappings(script.map),
+  const mappings = script.mappings ?? readMappings(script.map),
     lines = starts(source),
     scriptLines = starts(script.text),
     functions = functionsOf(ts, script.text),
@@ -145,3 +147,20 @@ export const countsOf = (counted, text) =>
     const move = range => ({ ...range, startOffset: range.startOffset - shift, endOffset: range.endOffset - shift });
     return [functions.map(one => ({ ranges: one.ranges.map(move) }))];
   });
+
+/**
+ * What ran of each script of a game, by the file of its source. A script has its compiled `text`, and `mappingsOf` leads
+ * its source to that, if anything does. `counted` is what the browser counted for each of the steps files.
+ */
+export function checkRuns({ ts, owner, scripts }, counted) {
+  const checks = new Map();
+  for (const { file, text, mappingsOf } of scripts) {
+    const told = text.trim() ? counted.map(one => ({ steps: one.steps, runs: countsOf(one.counted, text) })) : [],
+      runs = told.flatMap(one => one.runs),
+      source = runs.length ? fs.readFileSync(path.join(owner, file), 'utf8') : '',
+      mappings = source && mappingsOf(source),
+      names = told.flatMap(one => one.runs.map(() => one.steps));
+    if (mappings) checks.set(file, createRunCheck({ ts, script: { text, mappings }, source, runs, names }));
+  }
+  return checks;
+}

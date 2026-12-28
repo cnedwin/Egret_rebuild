@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Reads the TypeScript of a classic Egret project and lists what the game does: its classes, and inside each of them the
+ * Reads the TypeScript of a game and lists what it does: its classes, and inside each of them the
  * presses it answers, its rules, motions, timers, sounds, saves, requests, effects, texts and calls to other companies'
  * scripts. Every entry names its file and line. A rewrite settles them one by one, so that nothing of the game gets lost.
  *
@@ -10,41 +10,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { isWithin } from '../classic-project.mjs';
-import { findFilters } from '../shaders/find.mjs';
 import { resourceReader } from '../shaders/project.mjs';
 
 const flat = (text, most = 240) => {
   const line = text.replace(/\s+/g, ' ').trim();
   return line.length > most ? line.slice(0, most - 1) + '…' : line;
 };
-const byName = table =>
-  new Map(Object.entries(table).flatMap(([kind, names]) => names.split(' ').map(name => [name, kind])));
 const kindIn = (table, name) => name && table.find(([pattern]) => pattern.test(name))?.[1];
 const add = (map, key, value) => (map.has(key) ? map.get(key).push(value) : map.set(key, [value]));
 
-/** What an event of the engine stands for in the game. */
-const EVENTS = byName({
-  press: 'TOUCH_TAP LINK CLOSING',
-  touch: 'TOUCH_BEGIN TOUCH_MOVE TOUCH_END TOUCH_CANCEL TOUCH_RELEASE_OUTSIDE',
-  choose: 'ITEM_TAP',
-  change: 'CHANGE CHANGING CHANGE_START CHANGE_END THROW',
-  input: 'FOCUS_IN FOCUS_OUT',
-  mouse: 'MOUSE_MOVE MOUSE_OVER MOUSE_OUT ROLL_OVER ROLL_OUT MOUSE_WHEEL',
-  frame: 'ENTER_FRAME',
-  timer: 'TIMER TIMER_COMPLETE',
-  screen: 'ORIENTATION_CHANGE',
-  background: 'ACTIVATE DEACTIVATE',
-  sound: 'SOUND_COMPLETE',
-  frames: 'FRAME_LABEL',
-  bones: 'FRAME_EVENT SOUND_EVENT ANIMATION_FRAME_EVENT BONE_FRAME_EVENT SOUND'
-});
-const INNER_EVENTS = byName({
-  lifecycle:
-    'ADDED_TO_STAGE REMOVED_FROM_STAGE ADDED REMOVED RENDER RESIZE MOVE LEAVE_STAGE CREATION_COMPLETE COLLECTION_CHANGE PROPERTY_CHANGE',
-  loading:
-    'COMPLETE CONFIG_COMPLETE CONFIG_LOAD_ERROR GROUP_COMPLETE GROUP_LOAD_ERROR GROUP_PROGRESS ITEM_LOAD_ERROR IO_ERROR PROGRESS HTTP_STATUS CONNECT CLOSE SOCKET_DATA',
-  end: 'LOOP_COMPLETE ENDED START FADE_IN FADE_IN_COMPLETE FADE_OUT FADE_OUT_COMPLETE MOVEMENT_FRAME_EVENT'
-});
 /** Events of the page, by the start of their names. */
 const PAGE_EVENTS = [
   [/^key/, 'key'],
@@ -56,79 +30,38 @@ const PAGE_EVENTS = [
   [/^device/, 'sensor']
 ];
 const INNER_PAGE_EVENT = /^(?:load|error|DOMContentLoaded|unhandledrejection|readystatechange)$/;
-/** What a `new` of an engine class says about the game. */
-const MADE = [
-  [/^egret\.(?:Glow|DropShadow|Blur|ColorMatrix)Filter$/, 'filter'],
-  [/^egret\.CustomFilter$/, 'shader'],
-  [/^egret\.(?:HttpRequest|WebSocket|URLLoader|ImageLoader)$|^(?:XMLHttpRequest|WebSocket)$/, 'request'],
-  [/^egret\.Timer$/, 'timer'],
-  [/^egret\.RenderTexture$/, 'capture'],
-  [/^egret\.Video$/, 'video'],
-  [/^(?:egret\.Sound|Audio|AudioContext)$/, 'sound'],
-  [/^egret\.(?:MovieClip|MovieClipDataFactory)$/, 'frames'],
-  [/^egret\.(?:Geolocation|DeviceOrientation|Motion)$/, 'sensor'],
-  [/^eui\.(?:TextInput|EditableText)$/, 'input'],
-  [/^particle\.\w*System$/, 'particles'],
-  [/^tiled\.TMXTilemap$/, 'map'],
-  [/^(?:Image|Worker|FileReader)$/, 'page']
-];
-/** What a call of an engine function says about the game. */
-const CALLED = [
-  [/^egret\.tween\.TweenGroup\.play$/, 'motion'],
-  [/^egret\.Graphics\.(?:begin|draw|line|curve|cubic|moveTo|arc)/, 'drawing'],
-  [/^egret\.RenderTexture\.drawToTexture$/, 'capture'],
-  [/^egret\.(?:Sound\.(?:play|load)|SoundChannel\.stop)$/, 'sound'],
-  [/^egret\.Video\.(?:play|load)$/, 'video'],
-  [/^egret\.MovieClip\.(?:play|gotoAndPlay|gotoAndStop)$/, 'frames'],
-  [/^dragonBones\.\w+\.(?:play\w*|fadeIn\w*|gotoAnd\w+)$/, 'bones'],
-  [/^particle\.\w+\.start$/, 'particles'],
-  [/^tiled\.TMXUtils\.create$/, 'map'],
-  [/^egret\.localStorage\.|^Storage\./, 'save'],
-  [/^(?:egret\.)?set(?:Timeout|Interval)$/, 'timer'],
-  [/^egret\.startTick$|^requestAnimationFrame$/, 'frame'],
-  [/^(?:egret\.)?ExternalInterface\./, 'sdk'],
-  [
-    /^fetch$|^RES\.getResByUrl$|^egret\.(?:HttpRequest|URLLoader|ImageLoader|WebSocket)\.(?:open|load|connect\w*)$/,
-    'request'
+/** What a `new` of a class of the browser says about the game, and what a call, a value that is read and one that is set. */
+const PAGE = {
+  made: [
+    [/^(?:XMLHttpRequest|WebSocket)$/, 'request'],
+    [/^(?:Audio|AudioContext)$/, 'sound'],
+    [/^(?:Image|Worker|FileReader)$/, 'page']
   ],
-  [/^XMLHttpRequest\.open$/, 'request'],
-  [/^egret\.(?:web\.)?getOption$/, 'option'],
-  [/^egret\.registerFontMapping$/, 'font'],
-  [/^egret\.Stage\.setContentSize$/, 'screen'],
-  [/^Navigator\.vibrate$/, 'vibrate'],
-  [/^(?:Document|Window|Location|History|Element|HTML\w+|Node|Navigator)\.|^(?:open|alert|confirm|prompt)$/, 'page']
-];
-const INNER_CALLED = [
-  [/\.callLater$/, 'later'],
-  [/^RES\.(?:loadConfig|loadGroup|createGroup|loadTheme|getResAsync|destroyRes|registerAnalyzer)$/, 'loading'],
-  [/^dragonBones\.\w+\.(?:parse|build|add)\w+$/, 'loading'],
-  [/^egret\.(?:getDefinitionByName|getQualified\w+|is|hasDefinition)$|^eval$/, 'reflection']
-];
-/** What is read from the engine or the browser and changes how the game behaves. */
-const READ = [
-  [/^(?:egret\.Capabilities|Navigator)\.languages?$/, 'language'],
-  [/^egret\.Capabilities\.|^Navigator\.(?:userAgent|platform|vendor)$/, 'platform'],
-  [/^Location\.(?:search|hash|href)$/, 'option']
-];
-const READ_NAMES =
-  /^(?:languages?|os|isMobile|runtimeType|engineVersion|supportVersion|renderMode|userAgent|platform|vendor|search|hash|href)$/;
-/** What is set and says something about the game: by the name of the property, or by its name in the engine. */
-const SET = byName({
-  mask: 'mask scrollRect',
-  blend: 'blendMode',
-  capture: 'cacheAsBitmap',
-  screen: 'orientation scaleMode',
-  filter: 'filters',
-  input: 'maxChars restrict inputType displayAsPassword',
-  rule: 'labelFunction'
+  called: [
+    [/^Storage\./, 'save'],
+    [/^set(?:Timeout|Interval)$/, 'timer'],
+    [/^requestAnimationFrame$/, 'frame'],
+    [/^fetch$|^XMLHttpRequest\.open$/, 'request'],
+    [/^Navigator\.vibrate$/, 'vibrate'],
+    [/^\w*AudioContext\.create(?:Oscillator|BufferSource)$/, 'sound'],
+    [/^(?:Document|Window|Location|History|Element|HTML\w+|Node|Navigator)\.|^(?:open|alert|confirm|prompt)$/, 'page']
+  ],
+  innerCalled: [[/^eval$/, 'reflection']],
+  read: [
+    [/^Navigator\.languages?$/, 'language'],
+    [/^Navigator\.(?:userAgent|platform|vendor)$/, 'platform'],
+    [/^Location\.(?:search|hash|href)$/, 'option']
+  ],
+  readNames: /^(?:languages?|userAgent|platform|vendor|search|hash|href)$/,
+  setIn: [[/^Document\.title$|^(?:Window\.location|location)$|^Location\./, 'page']]
+};
+const withPage = words => ({
+  ...words,
+  ...Object.fromEntries(
+    ['made', 'called', 'innerCalled', 'read', 'setIn'].map(name => [name, [...words[name], ...PAGE[name]]])
+  ),
+  isRead: name => PAGE.readNames.test(name) || words.readNames.test(name)
 });
-const SET_IN = [
-  [/^egret\.SoundChannel\.volume$/, 'sound'],
-  [/^egret\.Stage\.(?:frameRate|maxTouches)$/, 'screen'],
-  [/^egret\.lifecycle\.on(?:Pause|Resume)$/, 'background'],
-  [/^dragonBones\.(?:Slot|Animation|Armature)\.\w+$/, 'bones'],
-  [/^Document\.title$|^(?:Window\.location|location)$|^Location\./, 'page']
-];
 /** Things that one function does several times over, and that are one thing to do. */
 const ONCE = new Set(['drawing', 'capture', 'frames']);
 /** Things whose name or address may come from a caller, which then is the one that saves or asks. */
@@ -136,70 +69,24 @@ const PASSED_ON = new Set(['save', 'request', 'vibrate']);
 const PAGE_LISTENER = /^(?:(?:Document|Window|HTML\w*Element|Element|EventTarget|Node)\.)?addEventListener$/;
 const PAGE_ANSWER = /^(?:Window|Document|GlobalEventHandlers|WindowEventHandlers|HTML\w*Element|Element)\.on(\w+)$/;
 const SOUND_FILE = /[._](?:mp3|ogg|wav|m4a)$/i;
-/** Bones that the game keeps without saying what they are. */
-const BONES_PLAY = /\.animation\.(?:play|fadeIn|gotoAnd\w+)$/;
 const DATA_NAME = /_(?:json|txt|xml|csv)$/;
 const WORDS_NAME = /(?:^|[_-])(?:lang|language|locale|i18n)(?:[_-]|$)/i;
-/** The names of the engine, and one that its tools put on the page. */
-const ENGINE = /^(?:egret|eui|RES|dragonBones|particle|tiled|JSONParseClass)$/;
-/** The modules that came with Egret 5. Every other one is a library of somebody else. */
-const ENGINE_MODULES = new Set([
-  'egret',
-  'eui',
-  'gui',
-  'res',
-  'assetsmanager',
-  'tween',
-  'game',
-  'socket',
-  'dragonbones',
-  'particle',
-  'tiled',
-  'promise',
-  'mouse'
-]);
 /** Names that TypeScript knows without a declaration. */
 const BUILT_IN = new Set(['arguments', 'undefined', 'globalThis']);
 
-/** The kind of a class, from the engine class it goes back to. */
-function kindOf(bases, isEntry) {
-  if (isEntry) return 'entry';
-  const engine = bases.find(name => ENGINE.test(name.split('.')[0])) ?? '';
-  if (engine === 'eui.ItemRenderer') return 'row';
-  if (/^eui\.(?:Component|Group|Panel|UILayer|Scroller|ViewStack)$/.test(engine)) return 'view';
-  if (engine.startsWith('eui.')) return 'control';
-  if (/^egret\.(?:DisplayObjectContainer|Sprite|Shape|Bitmap|TextField|DisplayObject|MovieClip)$/.test(engine))
-    return 'view';
-  return 'code';
-}
-
 /** The sources of a project with the names that TypeScript knows in them. */
-function openProgram({ ts }, project) {
+function openProgram({ ts }, project, { engine, modules, decorators, filesOf }) {
   const { owner } = project,
     { SyntaxKind } = ts,
-    key = file => path.relative(owner, file).split(path.sep).join('/');
-  const config = ts.sys.fileExists(path.join(owner, 'tsconfig.json'))
-    ? ts.readConfigFile(path.join(owner, 'tsconfig.json'), ts.sys.readFile).config
-    : { include: ['src', 'libs'] };
-  const parsed = ts.parseJsonConfigFileContent(config ?? {}, ts.sys, owner);
-  const declarations = isWanted =>
-    project.modules
-      .filter(one => one.from && isWanted(ENGINE_MODULES.has(one.module.toLowerCase())))
-      .map(one => path.resolve(one.from.replace(/(?:\.web)?(?:\.min)?\.js$/, '.d.ts')))
-      .filter(file => ts.sys.fileExists(file));
-  const program = ts.createProgram([...new Set([...parsed.fileNames, ...declarations(() => true)])], {
-    ...parsed.options,
+    key = file => path.relative(owner, file).split(path.sep).join('/'),
+    { files, options, isOfficial: official, isBeside } = filesOf(ts, project);
+  const program = ts.createProgram(files, {
+    ...options,
     ...{ noEmit: true, skipLibCheck: true, allowJs: true, types: [], outDir: undefined, outFile: undefined }
   });
-  const checker = program.getTypeChecker(),
-    engine = new Set(declarations(isEngine => isEngine));
-  const official = file =>
-    engine.has(path.resolve(file)) || ENGINE_MODULES.has(/\/libs\/modules\/([^/]+)\//.exec(file)?.[1].toLowerCase());
+  const checker = program.getTypeChecker();
   const isOwn = source =>
-    !source.isDeclarationFile &&
-    isWithin(owner, source.fileName) &&
-    // The project has these folders beside its sources. One of the same name among them holds sources too.
-    !/^(?:libs|bin-debug|bin-release|scripts|template)\/|(?:^|\/)node_modules\//.test(key(source.fileName));
+    !source.isDeclarationFile && isWithin(owner, source.fileName) && !isBeside(key(source.fileName));
   const own = program.getSourceFiles().filter(isOwn),
     ownFiles = new Set(own);
 
@@ -225,13 +112,27 @@ function openProgram({ ts }, project) {
     const symbol = ts.isShorthandPropertyAssignment(name.parent)
       ? checker.getShorthandAssignmentValueSymbol(name.parent)
       : checker.getSymbolAtLocation(name);
-    return symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+    return behind(symbol);
+  }
+  /** A name that is imported stands for what the other file calls so. */
+  const behind = symbol => (symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol);
+  /** The module that a name is imported from, unless that is a file of the game. */
+  function moduleOf(symbol) {
+    let at = symbol?.declarations?.find(
+      one => ts.isImportSpecifier(one) || ts.isNamespaceImport(one) || ts.isImportClause(one)
+    );
+    while (at && !ts.isImportDeclaration(at)) at = at.parent;
+    return at && !at.moduleSpecifier.text.startsWith('.') ? at.moduleSpecifier.text : undefined;
   }
   /** Where a symbol is declared. TypeScript may know one property by several symbols, but by a single place. */
   const placeOf = symbol =>
     symbol?.declarations?.find(one => one.body) ?? symbol?.valueDeclaration ?? symbol?.declarations?.[0];
   const madeOf = node => placeOf(symbolOf(node)),
-    fullName = symbol => checker.getFullyQualifiedName(symbol).replace(/^"[^"]*"\./, ''),
+    /** What the modules of the engine export is called as in `cc.Node`, and what the game does by its bare name. */
+    fullName = symbol =>
+      checker
+        .getFullyQualifiedName(symbol)
+        .replace(/^"([^"]*)"\./, (_, module) => (modules.has(module) ? `${modules.get(module)}.` : '')),
     isGames = made => made !== undefined && ownFiles.has(made.getSourceFile());
 
   /**
@@ -245,8 +146,13 @@ function openProgram({ ts }, project) {
     const text = textOf(node)
       .replace(/\s+/g, '')
       .replace(/^window\./, '');
-    return ENGINE.test(text.split('.')[0]) && /^[\w.]+$/.test(text) ? text : undefined;
+    return engine.test(text.split('.')[0]) && /^[\w.]+$/.test(text) ? text : undefined;
   }
+
+  /** Whether a decorator only tells the editor of the engine something. */
+  const isForEditor = node =>
+    ts.isDecorator(node) &&
+    decorators.test(textOf(ts.isCallExpression(node.expression) ? node.expression.expression : node.expression));
 
   const isFunction = node =>
     ts.isArrowFunction(node) ||
@@ -318,14 +224,17 @@ function openProgram({ ts }, project) {
       name = asked ?? root.text,
       { end } = asked ? first : root;
     if (asked && hung.has(name)) return { name, end, from: 'game' };
-    if (asked && ENGINE.test(name)) return { name, end, from: 'engine' };
+    if (asked && engine.test(name)) return { name, end, from: 'engine' };
     const symbol = asked
         ? (checker.getTypeAtLocation(root).getProperty(name) ??
           checker.getSymbolsInScope(root, ts.SymbolFlags.Class).find(one => one.name === name))
         : checker.getSymbolAtLocation(root),
-      places = symbol?.declarations ?? [],
+      module = moduleOf(symbol),
+      places = behind(symbol)?.declarations ?? [],
       files = places.map(one => one.getSourceFile());
-    if (!files.length) return { name, end, from: ENGINE.test(name) ? 'engine' : 'undeclared' };
+    if (modules.has(module)) return { name, end, from: 'engine' };
+    if (module && !files.some(one => ownFiles.has(one))) return { name, end, from: 'other', file: module };
+    if (!files.length) return { name, end, from: engine.test(name) ? 'engine' : 'undeclared' };
     if (files.some(one => official(one.fileName))) return { name, end, from: 'engine' };
     if (files.some(one => program.isSourceFileDefaultLibrary(one))) return { name, end, from: 'page' };
     // `interface Window { wx: any }` declares one too.
@@ -341,7 +250,7 @@ function openProgram({ ts }, project) {
   return {
     ...{ ts, SyntaxKind, checker, own, key, textOf, lineOf, bare, symbolOf, placeOf, madeOf, fullName, isGames },
     ...{ outerName, isFunction, functionAround, nameOf, placeIn, bodyOf, baseOf, basesOf, typeName },
-    ...{ onWindow, originOf },
+    ...{ onWindow, originOf, isForEditor },
     problems: program
       .getSyntacticDiagnostics()
       .filter(one => ownFiles.has(one.file))
@@ -353,8 +262,9 @@ function openProgram({ ts }, project) {
 }
 
 /** Every place where the game calls, makes, sets and names something of its own, by where that thing is declared. */
-function indexProgram(program, isKnown) {
-  const { ts, SyntaxKind, own, textOf, bare, madeOf, isGames, outerName, isFunction, baseOf, onWindow } = program;
+function indexProgram(program, vocabulary, isKnown) {
+  const { ts, SyntaxKind, own, textOf, bare, madeOf, isGames, outerName, baseOf, onWindow, isForEditor } = program,
+    { isFunction, functionAround } = program;
   const index = {
     ...{ calls: new Map(), makes: new Map(), sets: new Map(), literals: new Map() },
     /** Answered events, and calls whose name or address a caller may have given. */
@@ -422,21 +332,32 @@ function indexProgram(program, isKnown) {
       : true;
   }
 
+  /** The names that whoever calls a function gives to it, and to those that it stands in. */
+  function givenAround(node) {
+    const given = [];
+    for (let at = functionAround(node); at; at = functionAround(at))
+      given.push(...at.parameters.filter(one => !one.type || one.type.kind === SyntaxKind.StringKeyword));
+    return given.map(one => one.name);
+  }
+
   for (const source of own)
     (function walk(node, inside) {
+      if (isForEditor(node)) return;
       if (ts.isClassDeclaration(node)) inside = node;
       if (ts.isCallExpression(node)) {
         const called = bare(node.expression),
           isSuper = called.kind === SyntaxKind.SuperKeyword,
           made = isSuper ? baseOf(inside) && madeOf(baseOf(inside)) : madeOf(called);
         if (isGames(made)) add(isSuper ? index.makes : index.calls, made, node);
-        if (/^(?:addEventListener|once)$/.test((called.name ?? called).text) && node.arguments.length >= 2)
+        if (vocabulary.listens.test((called.name ?? called).text) && node.arguments.length >= 2)
           index.listeners.push(node);
-        const kind = kindIn(CALLED, outerName(called));
+        const outer = outerName(called),
+          kind = kindIn(vocabulary.called, outer);
         if (PASSED_ON.has(kind)) index.passed.push({ given: node.arguments, kind });
+        else if (vocabulary.plays.test(outer ?? '')) index.passed.push({ given: givenAround(node), kind });
       } else if (ts.isNewExpression(node)) {
         const made = madeOf(bare(node.expression)),
-          holder = kindIn(MADE, outerName(bare(node.expression))) && holderOf(node);
+          holder = kindIn(vocabulary.made, outerName(bare(node.expression))) && holderOf(node);
         if (isGames(made)) add(index.makes, made, node);
         if (holder) index.holders.set(holder, node);
       } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.EqualsToken) {
@@ -479,7 +400,7 @@ function indexProgram(program, isKnown) {
  * helpers such as `this.addTap(this.btnBuy, this.onBuy)` or with lists of `{ ui, callback }`, and the button and its
  * answer stand there. The same goes for the keys of a save and the addresses of requests.
  */
-function followAnswers(program, index) {
+function followAnswers(program, vocabulary, index) {
   const { ts, SyntaxKind, checker, textOf, bare, placeOf, madeOf, fullName, isGames, outerName } = program,
     { isFunction, placeIn, basesOf, typeName } = program,
     { calls, makes, sets, literals, holderOf } = index;
@@ -572,9 +493,7 @@ function followAnswers(program, index) {
   function eventOf(expression, depth = 0) {
     const node = expression && bare(expression);
     if (!node) return {};
-    // The engine writes its event TOUCH_TAP as `touchTap`.
-    if (ts.isStringLiteralLike(node))
-      return { name: node.text.replace(/([a-z\d])([A-Z])/g, '$1_$2').toUpperCase(), text: node.text };
+    if (ts.isStringLiteralLike(node)) return { name: vocabulary.eventName(node.text), text: node.text };
     if (ts.isConditionalExpression(node)) return eventOf(node.whenTrue, depth);
     if (ts.isBinaryExpression(node)) return eventOf(node.left, depth);
     const outer = outerName(node);
@@ -591,25 +510,12 @@ function followAnswers(program, index) {
       return { kind: kindIn(PAGE_EVENTS, event.text) ?? 'page', inner: INNER_PAGE_EVENT.test(event.text ?? '') };
     if (!event.name || event.games) return { kind: 'message', inner: true };
     const type = target && typeName(target),
-      kind = EVENTS.get(event.name);
-    if (kind === 'change' && type === 'eui.Scroller') return { kind: 'scroll' };
-    // A model of the game that tells of a change is no control that the player moves.
-    if (kind === 'change' && type && !isControl(target)) return { kind: 'message', inner: true };
-    if (kind) return { kind };
-    if (event.name === 'RESIZE' && target && (type === 'egret.Stage' || /\bstage$/i.test(textOf(target))))
-      return { kind: 'screen' };
-    if (event.name === 'COMPLETE' && /^dragonBones\.|\.(?:Tween\w+|MovieClip)$/.test(`${type} ${event.of}`))
-      return { kind: 'end', inner: true };
-    if (INNER_EVENTS.has(event.name)) return { kind: INNER_EVENTS.get(event.name), inner: true };
-    return event.of ? { kind: 'event' } : { kind: 'message', inner: true };
+      told = vocabulary.meaningOf(event, { type, on: target && textOf(target), isControl: () => isControl(target) });
+    return told ?? (event.of ? { kind: 'event' } : { kind: 'message', inner: true });
   }
   function isControl(node) {
-    const { symbol } = checker.getTypeAtLocation(node),
-      names = [fullName(symbol), ...basesOf(symbol.declarations?.find(one => one.heritageClauses))];
-    return (
-      !names.some(name => ENGINE.test(name.split('.')[0])) ||
-      names.some(name => /^(?:eui\.|egret\.(?!EventDispatcher|HashObject))/.test(name))
-    );
+    const { symbol } = checker.getTypeAtLocation(node);
+    return vocabulary.isControl([fullName(symbol), ...basesOf(symbol.declarations?.find(one => one.heritageClauses))]);
   }
 
   /**
@@ -694,7 +600,7 @@ function followAnswers(program, index) {
       for (const { node, value, given: all } of givenTo(made)) {
         // A game gives an empty name where it wants no sound.
         if (!all || (kind === 'sound' && bare(value).text === '')) continue;
-        place(node, { kind, told: kind === 'save' ? index.withKeys(node) : flat(textOf(node)) });
+        place(node, { kind, told: kind === 'save' || kind === 'sound' ? index.withKeys(node) : flat(textOf(node)) });
         passOn([value], kind, seen);
       }
     }
@@ -704,7 +610,7 @@ function followAnswers(program, index) {
 }
 
 /** Tells the functions that hold rules of the game from the ones that only move things around. */
-function createRuleReader({ ts, SyntaxKind, checker, textOf, bare }) {
+function createRuleReader({ ts, SyntaxKind, checker, textOf, bare, outerName }, { chance, clock }) {
   const { NumberLike, StringLike, BooleanLike } = ts.TypeFlags;
   const isTyped = (node, flags) => {
     const type = checker.getNonNullableType(checker.getTypeAtLocation(node));
@@ -743,8 +649,10 @@ function createRuleReader({ ts, SyntaxKind, checker, textOf, bare }) {
       } else if (ts.isPostfixUnaryExpression(node) || ts.isPrefixUnaryExpression(node))
         found.computes ||= /^(?:\+\+|--)/.test(ts.tokenToString(node.operator)) && isKept(bare(node.operand));
       else if (ts.isCallExpression(node)) {
-        found.chance ||= textOf(node.expression) === 'Math.random';
-        found.clock ||= textOf(node.expression) === 'Date.now';
+        const called = textOf(node.expression),
+          outer = outerName(bare(node.expression)) ?? '';
+        found.chance ||= called === 'Math.random' || chance.test(outer);
+        found.clock ||= called === 'Date.now' || clock.test(outer);
       } else if (ts.isNewExpression(node))
         found.clock ||= textOf(node.expression) === 'Date' && !node.arguments?.length;
       ts.forEachChild(node, walk);
@@ -815,10 +723,35 @@ function readWords(owner, resources) {
   return words;
 }
 
-export function readSources({ compiler, project, entry, resources = new Map(), parts = new Map(), skins = [] }) {
-  const program = openProgram(compiler, project),
+/** The classes of a file that have a name. */
+function classesIn(ts, source) {
+  const classes = [];
+  (function find(node) {
+    if (ts.isClassDeclaration(node) && node.name) classes.push(node);
+    else ts.forEachChild(node, find);
+  })(source);
+  return classes;
+}
+
+/**
+ * `words` is what the names of the engine mean: which calls, events and values tell of something that a player notices.
+ * See `origins/egret5/vocabulary.mjs`. `wired` is what the interfaces themselves tie to a class of the game: a method that
+ * a button calls, as `{ file, class, method, kind, what }`, or the `values` that somebody filled in for its fields.
+ */
+export function readSources({
+  words: engineWords,
+  compiler,
+  project,
+  entry,
+  resources = new Map(),
+  parts = new Map(),
+  skins = [],
+  wired = []
+}) {
+  const vocabulary = withPage(engineWords),
+    program = openProgram(compiler, project, vocabulary),
     { ts, SyntaxKind, checker, own, key, textOf, lineOf, bare, placeOf, madeOf, fullName, isGames } = program,
-    { outerName, isFunction, functionAround, nameOf, placeIn, bodyOf, basesOf, originOf } = program;
+    { outerName, isFunction, functionAround, nameOf, placeIn, bodyOf, basesOf, originOf, isForEditor } = program;
   const skinNames = new Set(
       skins.flatMap(one => [one.class, one.class && `skins.${one.class}`, one.file]).filter(Boolean)
     ),
@@ -829,9 +762,37 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
     isSound = name => resources.get(name)?.type === 'sound' || name.search(SOUND_FILE) > 0,
     skinIn = text => [text.replace(/^\.\//, '')].find(name => skinNames.has(name)),
     isKnown = text => resources.has(text) || parts.has(text) || isSound(text) || skinIn(text) !== undefined;
-  const index = indexProgram(program, isKnown),
-    { placed, answered, answersOf, meaningOf } = followAnswers(program, index),
-    rulesOf = createRuleReader(program);
+  const index = indexProgram(program, vocabulary, isKnown),
+    { placed, answered, answersOf, meaningOf } = followAnswers(program, vocabulary, index),
+    rulesOf = createRuleReader(program, vocabulary),
+    problems = [...program.problems];
+  for (const { file, class: name, method, kind, what, values } of wired) {
+    const node = own
+        .filter(source => key(source.fileName) === file)
+        .flatMap(source => classesIn(ts, source))
+        .find(one => one.name.text === name),
+      memberOf = member => placeOf(checker.getTypeAtLocation(node).getProperty(member)),
+      made = node && method ? memberOf(method) : node,
+      run = made && [made, made.initializer].find(one => one && isFunction(one)),
+      asked = `${name}${method ? `.${method}` : ''}`;
+    if (!isGames(made))
+      problems.push([
+        `${what}: ${asked} is not in ${file}, so nothing comes of it in the original.`,
+        `${what}：${file} 里没有 ${asked}，所以在原作里不起作用。`
+      ]);
+    else if (values) {
+      // What the class says as well, and what belongs to the engine class that it is built upon, tells nothing new.
+      const told = Object.entries(values).flatMap(([field, value]) => {
+        const place = memberOf(field) ?? memberOf(`_${field}`),
+          text = JSON.stringify(value);
+        if (!isGames(place) || (place.initializer && textOf(place.initializer).replace(/^'(.*)'$/, '"$1"') === text))
+          return [];
+        return [`${field} = ${text}`];
+      });
+      if (told.length) add(placed, made, { kind, told: flat(`${told.join(', ')} · ${what}`, 600) });
+    } else add(placed, made, { kind, told: what, answer: run?.body && placeIn(run.body) });
+    if (run) answered.add(run);
+  }
   /** Whether nothing in the game names a function, and nothing outside of it expects one of that name. */
   function isForgotten(at, method) {
     const name = method.split('.').at(-1);
@@ -875,19 +836,31 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
     });
   }
 
+  /** The whole chain of steps that begins with a call, such as `tween(node).to(1, { angle: 90 }).start()`. */
+  function chainOf(at) {
+    while (ts.isPropertyAccessExpression(at.parent) && ts.isCallExpression(at.parent.parent)) at = at.parent.parent;
+    return at;
+  }
+  /** Whether a motion is a step of another one, as in `tween(node).sequence(tween().by(…), tween().by(…))`. */
+  function isStep(at) {
+    let up = chainOf(at).parent;
+    while (up && !ts.isCallExpression(up) && !isFunction(up) && !ts.isStatement(up)) up = up.parent;
+    if (!up || !ts.isCallExpression(up)) return false;
+    let first = up;
+    while (ts.isPropertyAccessExpression(first.expression) && ts.isCallExpression(bare(first.expression.expression)))
+      first = bare(first.expression.expression);
+    return vocabulary.motion.test(outerName(bare(first.expression)) ?? '');
+  }
+
   for (const source of own) {
     const file = key(source.fileName),
-      classes = [];
-    (function find(node) {
-      if (ts.isClassDeclaration(node) && node.name) classes.push(node);
-      else ts.forEachChild(node, find);
-    })(source);
+      classes = classesIn(ts, source);
     for (const node of [...classes, source]) {
       const isLoose = node === source,
         name = isLoose ? undefined : fullName(checker.getSymbolAtLocation(node.name)),
         bases = isLoose ? [] : basesOf(node),
-        isAdapter = node.heritageClauses?.some(one => /\beui\.I(?:Asset|Theme)Adapter\b/.test(textOf(one))),
-        kind = isAdapter ? 'adapter' : isLoose ? 'code' : kindOf(bases, name === entry),
+        isAdapter = node.heritageClauses?.some(one => vocabulary.adapters.test(textOf(one))),
+        kind = isAdapter ? 'adapter' : isLoose ? 'code' : name === entry ? 'entry' : vocabulary.kindOf(bases),
         does = [],
         inner = [],
         words = new Set(),
@@ -951,7 +924,7 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
         const isShown =
           ts.isBinaryExpression(parent) &&
           ts.isPropertyAccessExpression(parent.left) &&
-          /^(?:text|label|prompt)$/.test(parent.left.name.text);
+          vocabulary.shown.test(parent.left.name.text);
         if (/[^\x00-\xff]/.test(value) || (isShown && value.trim())) words.add(flat(value, 120));
         else if (ts.isCallExpression(parent) && dictionary.has(value))
           words.add(
@@ -971,8 +944,8 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
           what = flat(textOf(at)),
           to = at.left.name.text,
           outer = outerName(at.left),
-          one = SET.get(to),
-          other = kindIn(SET_IN, outer);
+          one = vocabulary.set.get(to),
+          other = kindIn(vocabulary.setIn, outer) ?? kindIn(vocabulary.setTo, `${outer} = ${textOf(at.right)}`);
         const isEmpty =
           [SyntaxKind.NullKeyword, SyntaxKind.FalseKeyword].includes(value.kind) ||
           (ts.isIdentifier(value) && value.text === 'undefined') ||
@@ -981,7 +954,6 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
         // A filter that is made on the spot has a line of its own.
         else if (one && !isEmpty && !(one === 'filter' && /\bnew\s/.test(what)))
           note(one, at, what, method, { answer: one === 'rule' ? answerOf(at.right) : undefined });
-        else if (outer === 'egret.TextField.type' && /input/i.test(textOf(at.right))) note('input', at, what, method);
         else if (other)
           note(other, at, what, method, { answer: other === 'background' ? answerOf(at.right) : undefined });
         else if (PAGE_ANSWER.test(outer ?? '')) {
@@ -1020,21 +992,17 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
           held = ts.isPropertyAccessExpression(called) && index.holders.get(madeOf(bare(called.expression))),
           // Without the declarations of the engine, only the `new` tells what a kept request or sound is.
           outer = outerName(called) ?? (held ? `${outerName(bare(held.expression))}.${called.name.text}` : undefined),
-          one = kindIn(CALLED, outer) ?? (!outer && BONES_PLAY.test(textOf(called)) ? 'bones' : undefined);
-        if (outer === 'egret.Tween.get') {
-          // The whole chain of steps belongs to one motion.
-          let whole = at;
-          while (ts.isPropertyAccessExpression(whole.parent) && ts.isCallExpression(whole.parent.parent))
-            whole = whole.parent.parent;
-          note('motion', at, flat(textOf(whole), 600), method);
-        } else if (one && held && kindIn(MADE, outerName(bare(held.expression))) === one)
+          one = kindIn(vocabulary.called, outer) ?? (outer ? undefined : kindIn(vocabulary.untyped, textOf(called)));
+        if (vocabulary.motion.test(outer ?? '')) {
+          if (!isStep(at)) note('motion', at, flat(textOf(chainOf(at)), 600), method);
+        } else if (one && held && kindIn(vocabulary.made, outerName(bare(held.expression))) === one)
           told.push({ held, what: `${called.name.text}(${flat(at.arguments.map(textOf).join(', '), 160)})` });
         else if (one && !PAGE_LISTENER.test(outer)) {
           const whole = one === 'save' ? index.withKeys(at) : flat(textOf(at));
           note(one, at, one === 'drawing' ? 'draws with graphics' : whole, method);
-        } else if (kindIn(INNER_CALLED, outer))
-          note(kindIn(INNER_CALLED, outer), at, flat(textOf(at)), method, { list: inner });
-        if (/^RES\.getRes/.test(outer ?? '')) table(at, method);
+        } else if (kindIn(vocabulary.innerCalled, outer))
+          note(kindIn(vocabulary.innerCalled, outer), at, flat(textOf(at)), method, { list: inner });
+        if (vocabulary.table.test(outer ?? '')) table(at, method);
         if (one === 'save' && /setItem$/.test(outer)) fields(at, method);
         const origin = originOf(at.expression, index.hung);
         if (origin && (origin.from === 'other' || origin.from === 'undeclared')) {
@@ -1093,7 +1061,7 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
       };
 
       const visit = (at, method) => {
-        if (isLoose && ts.isClassDeclaration(at) && at.name) return;
+        if ((isLoose && ts.isClassDeclaration(at) && at.name) || isForEditor(at)) return;
         if (isFunction(at) && at.body && !functionAround(at)) {
           method = nameOf(at) ?? method;
           if (method && at.body.statements?.length !== 0)
@@ -1104,27 +1072,35 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
               isSaid: answered.has(at) || isPlain(ts, at),
               isIdle: isForgotten(at, method)
             });
+          const called = at.parent === node && vocabulary.calledByEngine(method, bases);
+          if (called) answer(at.name, { ...called, told: `${method}()`, answer: placeIn(at.body) }, method);
+          if (called && !called.inner) answered.add(at);
           rule(at, method);
         }
         for (const one of placed.get(at) ?? []) answer(at, one, method);
         if (ts.isCallExpression(at)) call(at, method);
         else if (ts.isNewExpression(at)) {
-          const one = kindIn(MADE, outerName(bare(at.expression))),
-            thing = one && note(one, at, flat(textOf(at)), method);
+          const one = kindIn(vocabulary.made, outerName(bare(at.expression))),
+            what = one === 'motion' ? flat(textOf(chainOf(at)), 600) : flat(textOf(at)),
+            thing = one && note(one, at, what, method);
           if (thing) thingOf.set(at, thing);
         } else if (ts.isBinaryExpression(at)) {
           if (at.operatorToken.kind === SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(at.left))
             set(at, method);
         } else if (ts.isPropertyAccessExpression(at)) {
           const isWritten = ts.isBinaryExpression(at.parent) && at.parent.left === at,
-            outer = !isWritten && READ_NAMES.test(at.name.text) ? outerName(at) : undefined,
+            outer = !isWritten && vocabulary.isRead(at.name.text) ? outerName(at) : undefined,
             isWindow = !isWritten && textOf(at.expression) === 'window';
-          if (kindIn(READ, outer)) note(kindIn(READ, outer), at, outer, method);
+          if (kindIn(vocabulary.read, outer)) note(kindIn(vocabulary.read, outer), at, outer, method);
           if (isWindow && !checker.getTypeAtLocation(at.expression).getProperty(at.name.text))
             foreign({ name: 'window.' + at.name.text, from: 'undeclared' }, at, at.name.text);
         } else if (ts.isIdentifier(at)) {
           const behind = index.knownBehind(at);
           if (behind !== undefined) known(behind, at, method);
+          else if (vocabulary.flags.test(at.text) && !ts.isImportSpecifier(at.parent)) {
+            const one = kindIn(vocabulary.read, outerName(at));
+            if (one) note(one, at, at.text, method);
+          }
         } else if (ts.isStringLiteralLike(at) || ts.isTemplateExpression(at)) text(at, method);
         else if (
           ts.isPropertyDeclaration(at) ||
@@ -1135,9 +1111,9 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
           content(at, method);
         ts.forEachChild(at, child => visit(child, method));
       };
-      if (bases.includes('eui.Panel'))
-        note('touch', node.name, 'eui.Panel: the player drags it by its moveArea and closes it with its closeButton');
+      for (const [one, what] of isLoose ? [] : vocabulary.ofClass(bases)) note(one, node.name, what);
       ts.forEachChild(node, child => visit(child, undefined));
+      if (!isLoose) for (const one of placed.get(node) ?? []) answer(node.name, one);
       if (numbers.length) {
         const listed = numbers.map(one => `${textOf(one.name)} = ${textOf(one.initializer)}`).join(', ');
         note('numbers', numbers[0], flat(listed, 600), undefined, { probe: numbers[0].initializer.getStart(source) });
@@ -1181,8 +1157,8 @@ export function readSources({ compiler, project, entry, resources = new Map(), p
     }
   }
   return {
-    ...{ units, uses, problems: program.problems },
-    shaders: findFilters({
+    ...{ units, uses, problems },
+    shaders: vocabulary.findShaders({
       ...{ ts, checker, sources: own, fileOf: one => key(one.fileName) },
       read: resourceReader(project.owner, resources)
     }),

@@ -28,6 +28,7 @@ import { planWork } from '../../tools/egret-migrate/auto/plan.mjs';
 import { pieceText } from '../../tools/egret-migrate/auto/prompts.mjs';
 import { openState, readRun } from '../../tools/egret-migrate/auto/state.mjs';
 import { rm } from '../../tools/egret-migrate/files.mjs';
+import { ORIGINS } from '../../tools/egret-migrate/origins/index.mjs';
 
 function put(dir, files) {
   for (const [name, content] of Object.entries(files)) {
@@ -170,7 +171,7 @@ test('only the first part of the common layer begins the game, and the others go
     told = name =>
       pieceText(
         work.find(one => one.files.includes(`src/${name}.ts`)),
-        { language: 'English' }
+        { language: 'English', origin: ORIGINS.egret5 }
       ),
     [first, later, screen] = [told('Main'), told('Mail'), told('Home')];
   assert.match(first, /no longer shows the gallery, `src\/scenes\/gallery\.ts`, and the tool then takes that file out/);
@@ -181,6 +182,45 @@ test('only the first part of the common layer begins the game, and the others go
   assert.match(later, /written before yours[^:]*: `src\/Save\.ts`/);
   assert.match(screen, /`src\/parts\/home\.ts` is yours/);
   assert.doesNotMatch(screen, /gallery|chapter/);
+});
+
+test('a game in which no class starts has a first part all the same, which is told how to begin', () => {
+  const told = (work, origin, more) => pieceText(work[0], { language: 'English', origin, ...more }),
+    small = gameOf({ Room: { skin: '', code: 'Rules.next();' }, Rules: { kinds: ['code'] } }),
+    [only, ...none] = planWork(small.plan, { textOf: small.textOf });
+  assert.deepEqual([only.kind, only.files.toSorted(), none], ['common', ['src/Room.ts', 'src/Rules.ts'], []]);
+  assert.match(
+    told([only], ORIGINS.cocos3),
+    /`src\/scenes\/loading\.ts` stays\. It loads what that scene shows at once/
+  );
+  assert.doesNotMatch(told([only], ORIGINS.egret5), /loading\.ts|has to change/);
+  // Files that came over as they were belong to no part, so what is wrong with them is told here.
+  assert.match(
+    told([only], ORIGINS.cocos3, { change: ['These beep by themselves: `src/beep.ts`'] }),
+    /has to change in these modules .*:\n {2}- These beep by themselves: `src\/beep\.ts`\.\n/
+  );
+  // What the editor put into two screens is a control of both, and so is what they find in themselves.
+  const { plan, textOf } = gameOf({
+      Login: { skin: '', code: '@property(Bar) bar: Bar = null; start() { director.loadScene("fight"); }' },
+      Fight: {
+        skin: '',
+        lines: 500,
+        code: '@property(Bar) bar: Bar = null; private row: Row = this.node.getComponentInChildren(Row); Windows.open(Shop);'
+      },
+      Shop: { skin: '', lines: 500, code: 'private row: Row; onLoad() { this.row = this.node.addComponent(Row); }' },
+      Bar: { skin: '' },
+      Row: { skin: '' }
+    }),
+    work = planWork(plan, { textOf });
+  assert.deepEqual(
+    work.map(one => [one.id, one.kind, one.files.map(name => name.slice(4, -3)).toSorted()]),
+    [
+      ['common', 'common', ['Bar', 'Row']],
+      ['login', 'feature', ['Login']],
+      ['shop', 'feature', ['Shop']],
+      ['fight', 'feature', ['Fight']]
+    ]
+  );
 });
 
 const COMPILER = `const fs = require('fs'), path = require('path');
@@ -220,7 +260,10 @@ async function begun(t, { place = 'work/a' } = {}) {
   });
   await beginVersions(project, 'Begin');
   const work = await openFolder(project, path.join(dir, place), 'a'),
-    given = { project, folder: work, pieces: planned, blank, typescript: path.join(dir, 'ts/typescript.js') };
+    given = {
+      ...{ project, folder: work, pieces: planned, blank, typescript: path.join(dir, 'ts/typescript.js') },
+      habits: ORIGINS.egret5.habits
+    };
   return { dir, work, project, pieces, check: more => checkPiece({ ...given, piece: pieces[1], ...more }) };
 }
 /** Says in the ledger of a piece that all of it is there. */

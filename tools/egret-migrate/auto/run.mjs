@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * `egret-migrate auto`: takes an Egret 5 game to an Egret 7 one from beginning to end. It gathers the tools, studies and
+ * `egret-migrate auto`: takes a game of an older engine to Egret 7 from beginning to end. It gathers the tools, studies and
  * explores the original, begins the new project, has agents write it piece by piece, plays both games side by side
  * until they agree, and hands the project over with what is needed to go on working on it. Everything it knows stands
  * in one folder, so the same command goes on wherever the last one ended.
@@ -8,9 +8,10 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { isFile, isFolder, titleIn } from '../classic-project.mjs';
+import { isFile, isFolder } from '../classic-project.mjs';
 import { MIGRATE_VERSION, TARGET_ENGINE_VERSION } from '../compat/versions.mjs';
 import { freeName, move, rm } from '../files.mjs';
+import { noProject, ORIGINS, originIn, originOf } from '../origins/index.mjs';
 import { framesIn } from '../rewrite/live.mjs';
 import { findAgents } from './agents.mjs';
 import { readJson, textIn } from './gates.mjs';
@@ -59,7 +60,7 @@ const EXPLORE_SECONDS = 900,
   /** With so few things left there is no use in looking for more. */
   FEW = 0.03,
   /** Which options of a migration go to which command. */
-  FOR_STUDY = ['old', 'turns', 'view', 'density', 'language', 'query', 'storage', 'seed', 'page', 'classic-modules'],
+  FOR_STUDY = ['old', 'turns', 'view', 'density', 'language', 'query', 'storage', 'seed'],
   FOR_REVIEW = ['old', 'density', 'language', 'query', 'storage', 'seed', 'backend'];
 
 const posix = file => file.split(path.sep).join('/'),
@@ -170,7 +171,8 @@ function whyNotPlayed(summary, ledger) {
     return [told, `原作没有跑起来。${chinese}`];
   }
   const thrown = (ledger.play?.errors ?? []).filter(one => /exception: /.test(one));
-  if (summary.does > 10 && summary.ran / summary.does < 0.04)
+  // Nothing is known where the files of the running original do not tell which of its code they hold.
+  if (summary.does > 10 && summary.ran + summary.notRun > 0 && summary.ran / summary.does < 0.04)
     return [
       `Hardly anything of the original ran while it was played. ${thrown[0] ?? 'Give it what it waits for: `--query`, `--storage`, or `--steps`.'}`,
       `原作几乎没有运行起来。${thrown[0] ?? '它可能在等网址参数、存档或特别的操作，可以用 --query、--storage 或 --steps 给它。'}`
@@ -204,14 +206,11 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     folder = path.resolve(options.run ?? `${out}-migration`),
     known = isFile(path.join(folder, 'run.json'));
   if (!known) {
-    if (!options.source)
-      refuseIn('AUTO_ARGUMENTS', 'Name the Egret 5 project with --source.', '用 --source 指出白鹭 5 的旧工程。');
-    if (!isFile(path.join(options.source, 'egretProperties.json')))
-      refuseIn(
-        'AUTO_ARGUMENTS',
-        `There is no egretProperties.json in ${options.source}, so it is no Egret 5 project.`,
-        `${options.source} 里没有 egretProperties.json，它不是白鹭 5 的工程。`
-      );
+    if (!options.source) refuseIn('AUTO_ARGUMENTS', 'Name the old project with --source.', '用 --source 指出旧工程。');
+    const id = originIn(options.source);
+    if (!id) refuseIn('AUTO_ARGUMENTS', ...noProject(options.source));
+    const trouble = ORIGINS[id].trouble?.(options);
+    if (trouble) refuseIn('AUTO_ORIGINAL', ...trouble);
     // Both are folders of this run alone, which may clear them. The old project is only read.
     for (const [place, option] of [
       [out, '--out'],
@@ -246,6 +245,10 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
   });
   const { run } = state,
     isProject = place => isFile(path.join(place, 'wing.project.json'));
+  if (!known) {
+    const id = originIn(options.source);
+    run.origin = { id, name: ORIGINS[id].name };
+  }
   // Somebody may have moved the folders since, or have given them another name.
   if (run.options.out !== out && run.jobs.length && !fs.existsSync(run.options.out) && isProject(out)) {
     const work = path.join(folder, 'work'),
@@ -299,7 +302,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
   Object.assign(run, { failure: undefined, ended: undefined });
   delete run.waiting;
   // Whoever looks sees from the first moment on which game it is.
-  run.title ??= run.options.title ?? nameOfGame(run.options.source);
+  run.title ??= run.options.title ?? originOf(run).title(run.options);
   for (const job of run.jobs) Object.assign(job, takeUp(job));
 
   /** Whatever rests now, by what ends it. */
@@ -376,7 +379,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     const summary = await runCommand(
       [
         ...['study', '--source', source, '--out', place, '--live', show.folder, '--seconds', String(STUDY_SECONDS)],
-        ...flags(given, FOR_STUDY),
+        ...flags(given, [...FOR_STUDY, ...originOf(run).options]),
         ...common(),
         ...more
       ],
@@ -543,8 +546,15 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
           ...copies.flatMap(one => ['--steps', one]),
           ...['--explore', String(given.explore ?? EXPLORE_SECONDS), '--confined']
         ]);
-        const why = whyNotPlayed(found.summary, readJson(path.join(own('study'), 'ledger.json')));
+        const { doubt } = originOf(run),
+          why =
+            whyNotPlayed(found.summary, readJson(path.join(own('study'), 'ledger.json'))) ??
+            doubt?.(given, found.summary);
         if (why) refuseIn('AUTO_ORIGINAL', ...why);
+        if (doubt && found.summary.notes.length)
+          state.note('other-sources', { names: found.summary.notes.map(one => one.path) });
+        if (found.summary.isScrambled) state.note('scrambled');
+        if (found.summary.absent?.length) state.note('files-absent', { names: found.summary.absent });
         rm(own('steps'));
         const all = [...waysIn(path.join(own('study'), 'steps')), ...copies],
           good = thatEnd(all, found.summary.failures),
@@ -573,7 +583,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       if (given.scout === false || lost().length <= Math.max(2, run.study.does * FEW)) return false;
       const place = own('scout');
       rm(place);
-      layOutScout(place, { source, study: own(run.study.place), steps: own('steps') });
+      layOutScout(place, { source, study: own(run.study.place), steps: own('steps'), origin: originOf(run) });
       const { turn } = createTurns(state, { agents, rest, signal, effort: given.effort });
       const { play, explored } = readJson(path.join(own(run.study.place), 'ledger.json')),
         // What was seen and not pressed: once is enough, whatever becomes of it.
@@ -587,6 +597,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
             ...{ folder: place, agent, session },
             prompt: scoutText({
               ...{ missing: missing.slice(0, 300).join('\n'), failures, language: languageOf(given) },
+              origin: originOf(run),
               ...(round === 1 && { left })
             }),
             tell: detail => state.live({ stage: 'scout', ...detail })
@@ -649,7 +660,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       const begunWith = await runCommand(
         [
           ...['rewrite', '--source', source, '--study', own(run.study.place), '--out', out],
-          ...flags(given, ['id', 'title', 'language', 'open-data-context']),
+          ...flags(given, ['id', 'title', 'language', 'old', 'open-data-context']),
           ...['--notes', speaksChinese(given.language) ? 'zh-CN' : 'en'],
           ...toolFlags(['engine', 'esbuild', 'online'])
         ],
@@ -667,7 +678,8 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       const loose = plan.kept.filter(file =>
         /^\s*\/\/ @ts-nocheck/.test(fs.readFileSync(path.join(out, file), 'utf8'))
       );
-      if (loose.length && pieces[0]) pieces[0].mend = loose;
+      if (pieces[0])
+        Object.assign(pieces[0], { ...(loose.length && { mend: loose }), ...(plan.change && { change: plan.change }) });
       writeParts(out, pieces);
       await beginVersions(
         out,
@@ -864,11 +876,6 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
   }
 }
 
-/** What the old project calls its game. */
-function nameOfGame(source) {
-  const page = ['index.html', 'template/web/index.html'].map(name => path.join(source, name)).find(isFile);
-  return titleIn(page ? fs.readFileSync(page, 'utf8') : '', source);
-}
 /** The language in which the agents talk to whoever has the game. */
 const languageOf = ({ language }) => (speaksChinese(language) ? 'Chinese' : 'English');
 const readView = view =>
@@ -960,21 +967,21 @@ function screensOf(piece, ledger) {
 }
 
 /** What an agent needs to find ways through the original: its texts, what was seen of it, and the steps so far. */
-function layOutScout(place, { source, study, steps }) {
+function layOutScout(place, { source, study, steps, origin }) {
   const most = 2 * 1024 * 1024;
   fs.mkdirSync(place, { recursive: true });
   for (const entry of fs.readdirSync(source, { recursive: true, withFileTypes: true })) {
     const file = path.join(entry.parentPath, entry.name),
       key = posix(path.relative(source, file));
-    if (!entry.isFile() || !/^(?:src|resource|libs\/[^/]+\.d)\b.*\.(?:ts|exml|json|csv|xml|txt)$/.test(key)) continue;
-    if (/(?:^|\/)node_modules\//.test(key) || fs.statSync(file).size > most) continue;
+    if (!entry.isFile() || !origin.isRead(key)) continue;
+    if (/(?:^|\/)node_modules\//.test(key) || fs.statSync(file).size > most || origin.isSecret?.(file)) continue;
     fs.mkdirSync(path.dirname(path.join(place, 'original', key)), { recursive: true });
     fs.copyFileSync(file, path.join(place, 'original', key));
   }
   if (isFolder(path.join(study, 'pictures')))
     fs.cpSync(path.join(study, 'pictures'), path.join(place, 'screens'), { recursive: true });
   fs.cpSync(steps, path.join(place, 'steps'), { recursive: true });
-  fs.copyFileSync(path.join(path.dirname(COMMAND), 'skill/rewrite.md'), path.join(place, 'how.md'));
+  fs.copyFileSync(path.join(path.dirname(COMMAND), 'skill', `${origin.guide}.md`), path.join(place, 'how.md'));
 }
 
 /** What the command prints at its end. */

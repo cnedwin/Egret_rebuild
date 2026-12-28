@@ -6,11 +6,12 @@ import { pipeline } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { external, inputHashes, isFile, isFolder, readPage, withoutQuery } from './classic-project.mjs';
 import { conclude, consoleTrouble, errorKey, judgePictures, markUnsteady } from './compare-judge.mjs';
-import { centerOf, controlPage, findTargets, stageState } from './compare-page.mjs';
+import { controlPage } from './compare-page.mjs';
 import { reportPage } from './compare-report.mjs';
 import { combineDiagnostics } from './compat/render-diagnostics.mjs';
 import { discoverModulePath, discoverPlaywright, toolFolder } from './doctor.mjs';
 import { hash, json, refuse } from './inspect.mjs';
+import { EGRET5, EGRET7 } from './origins/looks.mjs';
 import {
   askedAnew,
   drawn,
@@ -22,8 +23,6 @@ import {
   standIn,
   wasSeen
 } from './rewrite/find.mjs';
-import { describeGame, whatCovers, wholeUnits } from './rewrite/game-page.mjs';
-import { describeStage } from './rewrite/scene-page.mjs';
 
 /**
  * Runs a ported project twice at once, on the classic renderer and on Egret 7, and compares what both show. Time,
@@ -271,14 +270,45 @@ export function createTrail() {
   };
 }
 
-/** One side of a comparison: a page with the game, and what a script or the tour does with it. */
+/** A finger on the glass, with the calls of a mouse. What a game shows under a resting mouse never comes up for it. */
+function fingerOf(devtools) {
+  let place,
+    isDown = false;
+  const send = (type, touchPoints) => devtools.send('Input.dispatchTouchEvent', { type, touchPoints });
+  return {
+    async move(x, y) {
+      place = { x, y };
+      if (isDown) await send('touchMove', [place]);
+    },
+    async down() {
+      isDown = true;
+      await send('touchStart', [place]);
+    },
+    async up() {
+      isDown = false;
+      await send('touchEnd', []);
+    }
+  };
+}
+
+/** How the engine of a game is looked at: as Egret 5 for the original, unless it was made with another one. */
+export const lookOf = ({ look, classic }) => look ?? (classic ? EGRET5 : EGRET7);
+
+/**
+ * One side of a comparison: a page with the game, and what a script or the tour does with it.
+ */
 export async function openSide(browser, name, shared) {
-  const { root, classic, view, density, language, query, control, out, servers, fileOf, milliseconds } = shared;
+  const { root, classic, view, density, language, query, control, out, servers, fileOf, milliseconds } = shared,
+    look = lookOf(shared);
   // `serve` answers the page with other files than those of `root`, for a tool that swaps the engine of a game.
   const opening = (shared.serve ?? serve)(root, classic);
   servers.push(opening);
   const server = await opening,
-    context = await browser.newContext({ viewport: view, deviceScaleFactor: density, locale: language }),
+    context = await browser.newContext({
+      ...{ viewport: view, deviceScaleFactor: density, locale: language },
+      // A phone tells of a screen that its window lies on.
+      ...(look.isTouched && { hasTouch: true, screen: view })
+    }),
     page = await context.newPage(),
     side = {
       ...{ name: classic ? 'old' : 'new', page, frames: 0, failures: [], sounds: [] },
@@ -315,8 +345,10 @@ export async function openSide(browser, name, shared) {
     if (request.failure()?.errorText !== 'net::ERR_ABORTED') inVain(request.url());
   });
   page.on('websocket', socket => socket.on('socketerror', () => inVain(socket.url())));
-  await page.addInitScript(controlPage, control);
-  const devtools = await context.newCDPSession(page);
+  await page.addInitScript(controlPage, look.isFine ? { ...control, isFine: true } : control);
+  for (const script of look.before ?? []) await page.addInitScript(script);
+  const devtools = await context.newCDPSession(page),
+    hand = look.isTouched ? fingerOf(devtools) : page.mouse;
   let screen = view;
   // The browser takes a picture in the pixels of the screen only for a session that names the screen.
   const nameScreen = () =>
@@ -349,7 +381,7 @@ export async function openSide(browser, name, shared) {
       })
     );
     if (!told) return;
-    side.egret = told.egret;
+    side.egret = told.egret ?? (look.version ? ((await within(3000, page.evaluate(look.version))) ?? null) : null);
     side.sounds.push(...told.sounds);
     side.renderer = addUp(side.renderer, told.renderer);
   };
@@ -470,7 +502,7 @@ export async function openSide(browser, name, shared) {
       fs.writeFileSync(file, png);
       side.pictures.set(label, file);
       if (await page.evaluate(() => window.egret7?.status?.shown === 'classic')) side.covered.add(label);
-      if ((await page.evaluate(stageState)) !== 'draws') side.blank.add(label);
+      if ((await page.evaluate(look.state)) !== 'draws') side.blank.add(label);
     },
     evaluate: (run, argument) => page.evaluate(run, argument),
     async state(given, read, argument) {
@@ -481,16 +513,16 @@ export async function openSide(browser, name, shared) {
     async down(x, y) {
       shared.live?.touched(name, [x / screen.width, y / screen.height]);
       await side.move(x, y);
-      await page.mouse.down();
+      await hand.down();
     },
     /** `aim` is the frame of the original, once both games have met. A place in the page is always one of its page. */
     move: async (...place) =>
-      page.mouse.move(...(classic ? place : await page.evaluate(wholeUnits, { place, frame: side.aim }))),
-    up: () => page.mouse.up(),
+      hand.move(...(look.place ? await page.evaluate(look.place, { place, frame: side.aim }) : place)),
+    up: () => hand.up(),
     async tap(x, y, frames = 3) {
       await side.down(x, y);
       await side.step(frames);
-      await page.mouse.up();
+      await hand.up();
       await side.step(2);
     },
     async drag(x, y, toX, toY, frames = 12) {
@@ -500,11 +532,11 @@ export async function openSide(browser, name, shared) {
         await side.move(x + ((toX - x) * i) / frames, y + ((toY - y) * i) / frames);
         await side.step();
       }
-      await page.mouse.up();
+      await hand.up();
       await side.step();
     },
     async press(find, frames) {
-      const { x, y } = await page.evaluate(centerOf, String(find));
+      const { x, y } = await page.evaluate(look.center, String(find));
       await side.tap(x, y, frames);
     },
     /** Gives the window another size, as when a phone is turned. A page hears of it in real time, so this waits. */
@@ -529,9 +561,20 @@ export async function openSide(browser, name, shared) {
       await (to === page.url() ? page.reload(loaded) : page.goto(to, loaded));
       await shared.ready?.(page);
     },
-    targets: () => page.evaluate(findTargets),
+    /** What the tour may press now. A page that does not tell that says what it shows, and what of that hears a finger. */
+    async targets() {
+      if (look.targets) return page.evaluate(look.targets);
+      const told = await side.scene();
+      return told ? targetsIn(told, await side.pressable()) : [];
+    },
+    /** What of the stage a finger can press or drag now. `scene` has to be asked first. */
+    pressable: () => page.evaluate(look.pressable),
+    /** The size that the game was made for, and how it fits a window. */
+    settings: () => page.evaluate(look.settings),
+    /** The pictures that the game paints while it runs, of those that have one of these names. */
+    drawnPictures: words => page.evaluate(look.drawn, words),
     /** What the stage shows, object by object. */
-    scene: () => page.evaluate(classic ? describeStage : describeGame, shared.keys ?? []),
+    scene: () => page.evaluate(look.describe, shared.keys ?? look.names),
     /** Whether the stage shows these words, or `{ picture }`, `{ id }` and the like, now. */
     shows: what => lookFor('shows', what, ({ found }) => Boolean(found)),
     /** Takes steps until the stage shows it, and says how many. */
@@ -582,7 +625,7 @@ export async function openSide(browser, name, shared) {
           let why = `Nothing on the stage shows ${JSON.stringify(what)}.`;
           if (found) {
             const place = placeOf(found),
-              over = await page.evaluate(whatCovers, { n: found.n, x: place[0], y: place[1] });
+              over = await page.evaluate(look.covers, { n: found.n, x: place[0], y: place[1] });
             isClear = !over;
             if (over) why = `${JSON.stringify(what)} lies behind ${over}.`;
             else if (++looks === 3 || frames >= within) return [told, place];
@@ -947,6 +990,40 @@ export async function comparePort(options) {
     for (const server of await Promise.all(shared.servers)) server.close();
     await browser?.close().catch(() => {});
   }
+}
+
+/** What the tour may press, in the words of `findTargets`. A field to write in is left to a steps file. */
+function targetsIn(told, pressable) {
+  const ways = new Map(),
+    wordsIn = node =>
+      (typeof node.text === 'string' && node.text.replace(/\s+/g, ' ').trim()) ||
+      (node.children ?? []).map(wordsIn).find(Boolean) ||
+      '';
+  (function walk(node, way) {
+    ways.set(node.n, { node, way });
+    node.children?.forEach(child => walk(child, `${way}/${child.id ?? child.class}`));
+  })(told.tree, '');
+  return pressable
+    .filter(one => one.kind !== 'input')
+    .map(({ n, kind, by: [across, down] = [0, 0], x, y }) => {
+      const { node, way } = ways.get(n),
+        words = wordsIn(node).slice(0, 12),
+        [at, to] = [
+          [x, y],
+          [x + across, y + down]
+        ].map(place => inPage(told, place));
+      return {
+        ...{
+          kind,
+          words,
+          name: `${way}:${words}`,
+          label: `${node.id ?? node.class} ${words}`.trim(),
+          x: at[0],
+          y: at[1]
+        },
+        ...(kind === 'drag' && { reach: { x: to[0] - at[0], y: to[1] - at[1] } })
+      };
+    });
 }
 
 /** Where things are and what they say. The names of their classes depend on the compiler of each build. */

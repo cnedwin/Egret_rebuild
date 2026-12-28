@@ -400,10 +400,13 @@ function call() {
 
 /* The river */
 
+/** What the game was made with. A migration that was begun by an earlier tool moves Egret 5. */
+const fromName = n => (run.origin?.name ?? ['Egret 5', '白鹭 5'])[n];
+
 function drawRiver() {
   const going = isLive() && !run.paused && !run.waiting,
     at = course();
-  text($('title'), run.title ?? say('Egret 5 to Egret 7', '白鹭 5 到白鹭 7'));
+  text($('title'), run.title ?? say(`${fromName(0)} to Egret 7`, `${fromName(1)} 到白鹭 7`));
   text($('headline'), headline());
   document.title = `${run.title ?? 'Egret Migrate'} · ${of(RUN_WORDS[statusNow()])}`;
   document.body.classList.toggle('going', going);
@@ -579,7 +582,7 @@ function drawAhead() {
 let turn = 0;
 function drawTheatre() {
   const [left, right] = [$('left'), $('right')],
-    oldGame = say('Egret 5, the original', '白鹭 5 原作'),
+    oldGame = say(`${fromName(0)}, the original`, `${fromName(1)} 原作`),
     newGame = say(`Egret ${run.engine}, written anew`, `白鹭 ${run.engine} 新作`),
     stage = stageNow(),
     isStill = isIdle(),

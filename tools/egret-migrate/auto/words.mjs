@@ -622,6 +622,22 @@ const EVENTS = {
     `${many(ways, 'way')} cannot be played to the end in this window, not even in the original, and ${ways === 1 ? 'is' : 'are'} left out`,
     `有 ${ways} 条走法在这个窗口里连原作也走不完，跳过`
   ],
+  'other-sources': ({ names }) => [
+    `The build that was played was made from other sources in ${many(names.length, 'place')}: ${names.join(', ')}. Where it differs from the code, what was seen counts.`,
+    `拿来试玩的网页版有 ${names.length} 份脚本和现在的源码对不上：${names.join('、')}。两边不一样的地方，以玩到的为准。`
+  ],
+  scrambled: () => [
+    'The code of the build that was played is scrambled, so nothing tells which parts of it ran. The AI goes by the sources, and by what was seen',
+    '拿来试玩的网页版混淆过代码，看不出哪些功能走到过。AI 会照着源码和玩到的画面来做'
+  ],
+  'files-absent': ({ names }) => {
+    const few = names.slice(0, 5),
+      rest = names.length - few.length;
+    return [
+      `The game asked for ${many(names.length, 'file')} that its folder does not have: ${few.join(', ')}${rest ? ` and ${rest} more` : ''}. If something is missing from its pictures, build the original again and begin anew.`,
+      `玩原作时，有 ${names.length} 个文件在它的文件夹里找不到：${few.join('、')}${rest ? ` 等` : ''}。如果画面上因此缺了东西，请把原作重新构建一次，再从头来。`
+    ];
+  },
   'ways-dropped': ({ count }) => [
     `It found more ways than can be compared, and left out the ${count === 1 ? 'one' : count} that showed the least.`,
     `找到的走法太多，去掉了内容最少的 ${count} 条。`

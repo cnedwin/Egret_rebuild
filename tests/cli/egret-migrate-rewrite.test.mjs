@@ -417,12 +417,73 @@ test('the new project passes the test that it comes with', compiles, async () =>
 test('the lines that the skill gives for the loading screen move the bar that the screen has', () => {
   const read = name => fs.readFileSync(path.join(root, 'tools/egret-migrate', name), 'utf8');
   assert.match(read('rewrite/template/src/scenes/loading.ts'), /^ +let [^;]*\bpart = 0,/m);
-  for (const name of ['skill/rewrite.md', 'skill/rewrite.zh-CN.md']) {
+  for (const name of ['rewrite', 'rewrite-cocos'].flatMap(one => [`skill/${one}.md`, `skill/${one}.zh-CN.md`])) {
     const [, lines] = /```ts\n([^`]*loadGroup\('first', [^`]*)```/.exec(read(name));
     // The bar follows the `part` of the file, and never moves when these lines have one of their own.
     assert.match(lines, /^part = 0;$/m, name);
     assert.doesNotMatch(lines, /\b(?:let|const|var)\b/, name);
   }
+});
+
+/** The parts of a guide: pieces of code and tables, headings, and what stands between empty lines. */
+const partsOf = text => text.match(/^```\w*\n[^]*?^```$|^(?!```)[^\n][^]*?(?=\n\n|\n*$(?![^]))/gm) ?? [];
+
+test('the two guides say the same of what is the same whichever engine the original has', () => {
+  // Each stands by itself, for an Agent reads one of them. These parts are changed in both, or in none.
+  for (const [ending, ...common] of [
+    [
+      '.md',
+      ...['```sh\n# Wing runs on this computer', "In Wing's window, the pages are under", '```js\n// steps/quests.mjs'],
+      ...['| Step | What it does |', '**What only a platform gives**', '**Rules with chance in them**'],
+      ...['**Several Agents.**', '```ts\n// src/core/events.ts', '```ts\n// src/core/SaveData.ts'],
+      ...['```ts\n// src/core/questRules.ts', '```ts\n// tests/quests.test.ts', '| Rule | Code |'],
+      ...['| Limit of Egret 7 in 2D |', '```json\n{\n  "units"', 'A thing goes by the line of the old file'],
+      'A difference on purpose is written in three places'
+    ],
+    [
+      '.zh-CN.md',
+      ...['```sh\n# Wing runs on this computer', '在 Wing 的窗口里，网页版在', '```js\n// steps/quests.mjs'],
+      ...['| 步骤 | 作用 |', '**只有平台才给的东西**', '**带随机数的规则**'],
+      ...['**分给几个 Agent 做。**', '```ts\n// src/core/events.ts', '```ts\n// src/core/SaveData.ts'],
+      ...['```ts\n// src/core/questRules.ts', '```ts\n// tests/quests.test.ts', '| 规则 | 代码 |'],
+      ...['| 白鹭 7 二维的上限 |', '```json\n{\n  "units"', '每件事的编号是旧文件里的行号加种类'],
+      '有意不同的地方写在三处'
+    ]
+  ]) {
+    const [egret, cocos] = ['rewrite', 'rewrite-cocos'].map(name =>
+      partsOf(fs.readFileSync(path.join(root, `tools/egret-migrate/skill/${name}${ending}`), 'utf8'))
+    );
+    for (const start of common) {
+      const [one, other] = [egret, cocos].map(parts => parts.filter(part => part.startsWith(start)));
+      assert.deepEqual([one.length, other.length], [1, 1], start);
+      // A slot has the name of its resource, and those of Egret 5 end as their files do.
+      assert.equal(
+        other[0],
+        one[0].replace(/`[^`]*`/g, code => code.replace(/([a-z])_(?:json|wav)\b/g, '$1'))
+      );
+    }
+  }
+});
+
+test('both editions of the guide to a game of Cocos Creator have the same code and the same tables', () => {
+  const [english, chinese] = ['', '.zh-CN'].map(edition =>
+      partsOf(fs.readFileSync(path.join(root, `tools/egret-migrate/skill/rewrite-cocos${edition}.md`), 'utf8'))
+    ),
+    /** The code in a row, but for words that a reader sees. One of the languages may name something twice. */
+    codeIn = row =>
+      new Set(
+        [...row.matchAll(/`` (.+?) ``|`([^`]+)`/g)]
+          .map(([, one, other]) => one ?? other)
+          .filter(one => !/[\u4e00-\u9fff]|"label"|left, top, right/.test(one))
+      );
+  assert.equal(chinese.length, english.length);
+  for (const [i, part] of english.entries())
+    if (part.startsWith('```')) assert.equal(chinese[i], part);
+    else if (part.startsWith('|')) {
+      const [rows, others] = [part, chinese[i]].map(one => one.split('\n'));
+      assert.equal(others.length, rows.length, part.slice(0, 80));
+      for (const [n, row] of rows.entries()) assert.deepEqual(codeIn(others[n]), codeIn(row));
+    }
 });
 
 /** What a compiler that knows the engine says of a new project: nothing, or its complaints. */
@@ -527,15 +588,15 @@ test('the plan says what is written anew and in which order, and what will look 
   // What the kept files do is not written anew, and a file may ask for one that comes after it.
   assert.match(plan, /^## What is written anew: 4 files, 3 things$/m);
   assert.match(plan, /^In this order, a file stands on those above it as far as the original lets it: /m);
-  const rows = [...plan.matchAll(/^\| `src\/(\w+)\.ts` \| (\w+) \| (\d+) \| (.*) \|$/gm)].map(([, file, , things]) => [
-    file,
-    Number(things)
-  ]);
-  // A control before the view that holds it, and the entry last.
+  const rows = [...plan.matchAll(/^\| `src\/(\w+)\.ts` \| (\w+)(?: \(`.*`\))? \| (\d+) \| (.*) \|$/gm)].map(
+    ([, file, , things]) => [file, Number(things)]
+  );
+  // A control before the view that holds it, and the entry last. What that did goes on in the file of the template.
   assert.deepEqual(
     rows.map(([file]) => file),
-    ['CoinBar', 'LampRow', 'StallView', 'Main']
+    ['CoinBar', 'LampRow', 'StallView', 'main']
   );
+  assert.match(plan, /^\| `src\/main\.ts` \| Main \(`design\/original\/src\/Main\.ts`\) \|/m);
   assert.equal(new Map(rows).get('StallView'), 3);
   // Egret 5 did not move numbers that its editor had written as words.
   const different = plan.slice(plan.indexOf('## Different from the original on purpose'));

@@ -53,7 +53,9 @@ export async function packMigrate(options) {
       'REWRITE.md',
       'REWRITE.zh-CN.md',
       'AUTO.md',
-      'AUTO.zh-CN.md'
+      'AUTO.zh-CN.md',
+      'COCOS.md',
+      'COCOS.zh-CN.md'
     ])
   ];
   fs.mkdirSync(out);
@@ -99,11 +101,14 @@ export async function packMigrate(options) {
         fs.writeFileSync(file, bytes);
       }
       fs.mkdirSync(path.join(stage, 'skill'));
-      for (const name of ['SKILL.md', 'SKILL.zh-CN.md', 'rewrite.md', 'rewrite.zh-CN.md'])
+      for (const name of fs.readdirSync(path.join(here, 'skill')).filter(one => one.endsWith('.md')))
         fs.copyFileSync(path.join(here, 'skill', name), path.join(stage, 'skill', name));
       // What `rewrite` puts into the project it begins.
-      for (const name of ['template', 'template-actors', 'template-friends', 'kit'])
+      for (const name of ['template', 'template-actors', 'template-friends', 'template-cocos', 'kit', 'kit-cocos'])
         fs.cpSync(path.join(here, 'rewrite', name), path.join(stage, 'rewrite', name), { recursive: true });
+      // What the scripts of a Cocos project are read against.
+      fs.mkdirSync(path.join(stage, 'origins/cocos3'), { recursive: true });
+      fs.copyFileSync(path.join(here, 'origins/cocos3/cc.d.ts'), path.join(stage, 'origins/cocos3/cc.d.ts'));
       // The process in which steps run that nobody has read, and the page of a migration.
       fs.copyFileSync(path.join(here, 'rewrite/steps-child.mjs'), path.join(stage, 'rewrite/steps-child.mjs'));
       fs.cpSync(path.join(here, 'auto/page'), path.join(stage, 'auto/page'), { recursive: true });
@@ -119,7 +124,7 @@ export async function packMigrate(options) {
         name: scope === 'github' ? '@cnedwin/egret-migrate' : '@egret/migrate',
         version,
         description:
-          'CLI, AI coding-agent skill and runtime compatibility bridges for migrating Egret 5 games to Egret 7',
+          'CLI, AI coding-agent skill and runtime compatibility bridges for bringing Egret 5 and Cocos Creator 3.8 games to Egret 7',
         license: 'Apache-2.0',
         repository: { type: 'git', url: 'git+https://github.com/cnedwin/Egret_rebuild.git' },
         homepage: 'https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v' + version,
@@ -138,6 +143,8 @@ export async function packMigrate(options) {
           './skill/zh-CN': './skill/SKILL.zh-CN.md',
           './skill/rewrite': './skill/rewrite.md',
           './skill/rewrite/zh-CN': './skill/rewrite.zh-CN.md',
+          './skill/rewrite-cocos': './skill/rewrite-cocos.md',
+          './skill/rewrite-cocos/zh-CN': './skill/rewrite-cocos.zh-CN.md',
           './package.json': './package.json'
         },
         engines: { node: '>=26.0.0' },
@@ -149,6 +156,7 @@ export async function packMigrate(options) {
           'classic',
           'rewrite',
           'auto',
+          'origins',
           'skill',
           'LICENSE',
           'NOTICE',

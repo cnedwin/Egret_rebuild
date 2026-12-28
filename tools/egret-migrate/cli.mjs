@@ -38,11 +38,11 @@ import { buildUpgradeProfile, upgradeConvertedProject } from './upgrade.mjs';
 export { MIGRATE_CLI_VERSION };
 const skillSourceDir = fileURLToPath(new URL('./skill', import.meta.url));
 const requiredChecks = ['first-action', 'round-finished', 'restart', 'first-action-after-restart', 'save-restored'];
-const usage = `egret-migrate auto [--source <Egret 5 project>] [--out <new project>] [--run <folder of the migration>] [--agent claude|codex|codebuddy|<trusted mjs>]... [--model <agent>=<model>]... [--effort <level>] [--codex-sandbox unelevated|elevated] [--workers <2>] [--explore <900>] [--steps <mjs>]... [--note <text>]... [--until plan] [--show] [--stay] [--no-judge | --judge] [--no-scout | --scout] [--no-open] [--port <number>] [--id <project-id>] [--title <name>] [--language zh-CN] [--view 720x1280] [--density 1] [--storage <json>] [--query <a=b>] [--seed 7] [--turns <24>] [--page <index.html>] [--old <folder of a running build>] [--backend webgpu|webgl2] [--open-data-context <folder of the ranking of friends>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--wing <folder of Egret Wing>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--online]
+const usage = `egret-migrate auto [--source <Egret 5 or Cocos Creator 3.8 project>] [--out <new project>] [--run <folder of the migration>] [--agent claude|codex|codebuddy|<trusted mjs>]... [--model <agent>=<model>]... [--effort <level>] [--codex-sandbox unelevated|elevated] [--workers <2>] [--explore <900>] [--steps <mjs>]... [--note <text>]... [--until plan] [--show] [--stay] [--no-judge | --judge] [--no-scout | --scout] [--no-open] [--port <number>] [--id <project-id>] [--title <name>] [--language zh-CN] [--view 720x1280] [--density 1] [--storage <json>] [--query <a=b>] [--seed 7] [--turns <24>] [--page <index.html>] [--old <folder of a running build>] [--backend webgpu|webgl2] [--open-data-context <folder of the ranking of friends>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--wing <folder of Egret Wing>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--online]
 egret-migrate guard [--project <project of the rewrite>] [--keep] [--from <version in Git>] [--out <new directory>] [--steps <mjs>]... [--query <a=b>] [--storage <json>] [--seed 7] [--view 720x1280] [--density 1] [--language zh-CN] [--backend webgpu|webgl2] [--seconds 900] [--no-open] [--online] [--wing <folder of Egret Wing>] [--playwright <module>] [--executable <browser>]
 egret-migrate web [--project <project of the rewrite>] [--out <folder>] [--wing <folder of Egret Wing>]
-egret-migrate study --source <Egret 5 project> --out <new directory> [--steps <trusted mjs>]... [--explore <seconds>] [--turns <24>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined] [--live <directory>]
-egret-migrate rewrite --source <Egret 5 project> --study <directory of study> --out <new directory> [--id <project-id>] [--title <name>] [--language zh-CN] [--notes zh-CN] [--open-data-context <folder of the ranking of friends>] [--typescript <5.x module>] [--playwright <module>] [--executable <browser>]
+egret-migrate study --source <Egret 5 or Cocos Creator 3.8 project> --out <new directory> [--steps <trusted mjs>]... [--explore <seconds>] [--turns <24>] [--old <folder of a running build>] [--view 720x1280] [--density 1] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--typescript <5.x module>] [--esbuild <module>] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined] [--live <directory>]
+egret-migrate rewrite --source <Egret 5 or Cocos Creator 3.8 project> --study <directory of study> --out <new directory> [--id <project-id>] [--title <name>] [--language zh-CN] [--notes zh-CN] [--old <folder of a running build>] [--open-data-context <folder of the ranking of friends>] [--typescript <5.x module>] [--playwright <module>] [--executable <browser>]
 egret-migrate review --study <directory of study> --game <web pages of the rewrite, or its project> --out <new directory> [--steps <trusted mjs>]... [--project <project of the rewrite>] [--engine <egret2d.mjs>] [--old <folder of a running build>] [--view 720x1280] [--turned] [--density 1] [--backend webgpu|webgl2] [--language zh-CN] [--storage <json>] [--query <a=b>] [--seed 7] [--seconds 300] [--no-shaders] [--playwright <module>] [--executable <browser>] [--headed] [--online] [--confined] [--live <directory>]
 egret-migrate port --source <Egret 5 project or its published web build> --out <new directory> [--release] [--page <index.html>] [--classic-modules <folder of an Egret 5 release>] [--engine <egret2d.mjs>] [--backend webgl2|webgpu|auto] [--typescript <5.x module>] [--esbuild <module>]
 egret-migrate compare --ported <directory of port> --out <new directory> [--old <folder of the running Egret 5 build>] [--steps <trusted mjs>] [--turns <24>] [--view 720x1280] [--density 1] [--language zh-CN] [--query <a=b>] [--storage <json>] [--backend webgpu|webgl2] [--seed 7] [--seconds 300] [--raster gpu|cpu] [--playwright <module>] [--executable <browser>] [--headed] [--online]
@@ -65,8 +65,11 @@ For the original EraserSanGuoSha repository, pass --profile eraser-lobby or --pr
 For matched Egret 5.3.x declarations, inspect reports ordered sources, module adapters, RES manifests and theme delivery. Review conversion.status and reasons before converting.\n\nFor a missing classic manifest, --auto-source-order requires --typescript. Review the inferred order before use. Classic project inspection and conversion accept --source-order, --resources, --merge-manifests, --extra-assets, --theme, --bones (or --auto-bones), and --max-sources. Convert also accepts --preset, --transaction and --project-id. Verify accepts --executable and runs converted-only checkpoint verification when --old is omitted.
 `;
 
-/** The names of the skill's files: how to convert or port a game, and how to rewrite one. */
-const skillFiles = ['SKILL.md', 'SKILL.zh-CN.md', 'rewrite.md', 'rewrite.zh-CN.md'];
+/** The names of the skill's files: how to convert or port a game, and how to write one anew, for each kind of game. */
+const skillFiles = fs
+  .readdirSync(skillSourceDir)
+  .filter(name => name.endsWith('.md'))
+  .sort();
 
 /** Begins a rewrite. A browser opens only for pictures that are no PNG and for the screens of the original. */
 async function rewriteProject(values) {
@@ -75,7 +78,7 @@ async function rewriteProject(values) {
     return await beginRewrite({
       ...values,
       engineVersion: TARGET_ENGINE_VERSION,
-      guide: chinese => path.join(skillSourceDir, chinese ? 'rewrite.zh-CN.md' : 'rewrite.md'),
+      guide: name => path.join(skillSourceDir, name),
       browser: () => (opened ??= openBrowser(values, 'gpu'))
     });
   } finally {
@@ -540,7 +543,7 @@ const commands = {
   },
   rewrite: {
     need: ['source', 'study', 'out'],
-    extra: ['id', 'title', 'language', 'notes', 'open-data-context', 'typescript', 'playwright', 'executable']
+    extra: ['id', 'title', 'language', 'notes', 'old', 'open-data-context', 'typescript', 'playwright', 'executable']
   },
   review: {
     need: ['study', 'game', 'out'],
@@ -642,14 +645,14 @@ const commands = {
 /** What most people need, before the list of all commands. */
 const inShort = chinese =>
   chinese
-    ? `把白鹭 5 的游戏带到白鹭 7。
+    ? `把白鹭 5 和 Cocos Creator 3.8 的游戏带到白鹭 7。
 
 多数游戏只要一条命令。在旧工程的文件夹里运行：
   ${calledAs()} auto
 
 它的选项用 \`${calledAs()} auto --help\` 查看。下面是全部命令：
 `
-    : `Brings Egret 5 games to Egret 7.
+    : `Brings games of Egret 5 and of Cocos Creator 3.8 to Egret 7.
 
 Most games need one command, run in the folder of the old project:
   ${calledAs()} auto

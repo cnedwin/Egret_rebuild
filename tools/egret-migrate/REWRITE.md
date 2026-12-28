@@ -8,6 +8,8 @@ Pictures, sounds, data, interfaces and skeletons come over by rule. What the gam
 
 [`auto`](AUTO.md) goes the way below by itself, with the coding agents on your computer. This guide is for doing it step by step, and for finishing by hand what `auto` set aside.
 
+A 2D game of Cocos Creator 3.8 goes through the same steps. [Its own page](COCOS.md) tells what it needs before the first of them, and what is different.
+
 This is programming work. If your game only has to run again and will hardly change, take [`port`](PORT.md): it is much quicker, but the result stays an Egret 5 project.
 
 Migrate 1.7.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to check which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.

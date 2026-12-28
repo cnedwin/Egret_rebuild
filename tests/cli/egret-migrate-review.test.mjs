@@ -48,7 +48,7 @@ import {
   onItsSide
 } from '../../tools/egret-migrate/rewrite/review.mjs';
 import { createForecast, createLive } from '../../tools/egret-migrate/rewrite/live.mjs';
-import { blankLedger } from '../../tools/egret-migrate/rewrite/study.mjs';
+import { blankLedger } from '../../tools/egret-migrate/rewrite/ledger.mjs';
 
 const command = fileURLToPath(new URL('../../tools/egret-migrate/bin.mjs', import.meta.url));
 
@@ -1207,8 +1207,11 @@ const newContext = async ({ viewport }) => {
 export const chromium = { launch: async () => ({ newContext, close: async () => {} }) };
 `;
 };
-/** Plays steps files in two games whose pages answer what is given, and returns what the review found. */
-async function playedWith(t, steps, { old, next, ...options } = {}) {
+/**
+ * Plays steps files in two games whose pages answer what is given, and returns what the review found. `files` are more of
+ * those that lie there.
+ */
+async function playedWith(t, steps, { old, next, files: more, ...options } = {}) {
   const page = { gameState: { ready: true }, stageState: 'draws' },
     dir = folder(t, {
       'playwright.mjs': standInBrowser(),
@@ -1216,7 +1219,8 @@ async function playedWith(t, steps, { old, next, ...options } = {}) {
       'study/original/web/index.html': { ...page, ...old },
       'game/wing.project.json': {},
       'game/index.html': { ...page, ...next },
-      ...Object.fromEntries(Object.entries(steps).map(([name, text]) => [`steps/${name}.mjs`, text]))
+      ...Object.fromEntries(Object.entries(steps).map(([name, text]) => [`steps/${name}.mjs`, text])),
+      ...more
     }),
     [playwright, study, game, out] = ['playwright.mjs', 'study', 'game', 'out'].map(name => path.join(dir, name)),
     files = Object.keys(steps).map(name => path.join(dir, 'steps', `${name}.mjs`));
@@ -1262,6 +1266,31 @@ test('a game that does not start and steps that stop are told, and what else was
   assert.match(text, /stopped in the new game: back: The game did not start/);
   assert.match(text, /stopped in the second run of the original, .*: cards: Error: No card/);
   assert.match(reviewPage(result), /原版的第二遍/);
+});
+
+// Break caught: the original was asked as one of Egret 5, whose stage it has not, and its sounds were called by numbers.
+test('an original of Cocos is asked in its own way, and its sounds have the names of its project', async t => {
+  const id = '0f0b2c6e-1a2b-4c3d-8e4f-5a6b7c8d9e0f',
+    file = `assets/resources/native/0f/${id}.mp3`,
+    sha256 = createHash('sha256').update('the coin').digest('hex'),
+    coin = { index: 0, at: 500, name: file, loop: false, volume: 1, since: 500, seconds: 0.4, sha256 };
+  const { status, failures, sounds } = await playedWith(
+    t,
+    { home: shots('home') },
+    {
+      old: { stageState: null, stateOfCocos: 'draws', playedSounds: { sounds: [coin], on: [] } },
+      files: {
+        'study/ledger.json': { schemaVersion: 1, origin: 'cocos3', page: {}, units: [], resources: [] },
+        'study/names.json': { [id]: 'coin' },
+        [`study/original/web/${file}`]: 'the coin'
+      }
+    }
+  );
+  assert.deepEqual([status, failures], ['different', { old: [], new: [], again: [] }]);
+  assert.deepEqual(
+    sounds.notes.map(one => one.sound),
+    ['coin']
+  );
 });
 
 test('a page that does not open costs its own steps, and none of the others', async t => {
@@ -1748,7 +1777,8 @@ test('a window lies on its side in the size that lets a game draw as finely as i
     [tall, page('fixedHeight', 640, 1136), ([, y]) => y],
     [tall, page('showAll', 640, 1136), units => Math.min(...units)],
     [tall, page('fixedNarrow', 640, 1136), units => Math.min(...units)],
-    [wide, page('fixedWide', 1136, 640), units => Math.max(...units)]
+    [wide, page('fixedWide', 1136, 640), units => Math.max(...units)],
+    [wide, page('noBorder', 1136, 640), units => Math.max(...units)]
   ]) {
     const turned = onItsSide(view, given),
       [now, later] = [turned, view].map(window => unit(unitsOf(window, given)));

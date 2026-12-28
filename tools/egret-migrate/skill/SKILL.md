@@ -1,6 +1,6 @@
 ---
 name: egret-migrate
-description: Turn classic Egret 5 web games into genuine Egret 7 games with the local Egret Migrate CLI. Read and play the original, begin a Wing project from it, write its behaviour anew and compare both screen by screen. Use for Egret 5 migration, rewriting, porting, upgrade and migration reports.
+description: Turn classic Egret 5 web games and 2D games of Cocos Creator 3.8 into genuine Egret 7 games with the local Egret Migrate CLI. Read and play the original, begin a Wing project from it, write its behaviour anew and compare both screen by screen. Use for Egret 5 migration, rewriting, porting, upgrade and migration reports, and for bringing a Cocos Creator game to Egret 7.
 ---
 
 # Turn an Egret 5 game into an Egret 7 game
@@ -13,9 +13,11 @@ description: Turn classic Egret 5 web games into genuine Egret 7 games with the 
 
 - **`auto`** does the whole rewrite by itself, with Claude Code, Codex or WorkBuddy as the writers, and the user watches it on a page. Offer it when the user wants the game done rather than to work on it with you. It uses up the allowance of the agents and runs for hours, so let the user decide, and have them start it in their own terminal: `npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game`. `AUTO.md` of the package describes it. When it ended with `needs you`, go on by hand from `report.md` in the folder of the migration, with the steps below.
 
+A game of **Cocos Creator 3.8** in 2D takes `rewrite` or `auto`, by the same commands. `port` and `convert` are for Egret 5 only. It needs a build for Web Mobile that was made from its present sources, in its `build` folder or named with `--old` in each command. Making one takes the editor, so ask the user for it. Where this skill says EXML, RES or DragonBones, `COCOS.md` of the package tells what it is there, and `design/how.md` of the new project is `skill/rewrite-cocos.md`.
+
 Before you start, tell the user what the route gives and what it asks for. A rewrite is programming work: `study` counts the files and what they do. If the user only asked to see the old game run, offer `port` and let them choose.
 
-Read `REWRITE.md`, `PORT.md` and `DIAGNOSTICS.md` of the installed `@egret/migrate` package when you need an option or an error code.
+Read `REWRITE.md`, `COCOS.md`, `PORT.md` and `DIAGNOSTICS.md` of the installed `@egret/migrate` package when you need an option or an error code.
 
 Keep a file `migration-notes.md` beside the output folders, never inside the original project. Write down the source path, the versions, every command with its result, open problems and the next step. Update it after each step. When you take over a migration, read it first and go on from there. After three attempts at the same problem without progress, stop, write down what you tried and ask the user.
 
@@ -54,7 +56,7 @@ Check both the engine recorded in the project and the one running in Wing. Wing 
 
 ### 3. Write the game
 
-Follow `design/how.md` of the new project, which is `skill/rewrite.md` of the package: the rules of a Wing project, tables from the old code to the new, what the old engine really did, and a small common layer that works. In short:
+Follow `design/how.md` of the new project, which is `skill/rewrite.md` of the package, or `skill/rewrite-cocos.md`: the rules of a Wing project, tables from the old code to the new, what the old engine really did, and a small common layer that works. In short:
 
 - Write the common layer first: words, events, save, sound, change of screens, windows, the loading screen. Then write the files of `design.md`, in its order and in the places that it names, with the same classes and methods as before.
 - For each file, read the old code from top to bottom beside its pictures. Take numbers and words from the tables. Keep rules in modules without the engine, with tests.

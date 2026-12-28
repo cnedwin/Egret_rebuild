@@ -11,6 +11,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { isFile } from '../classic-project.mjs';
 import { serve } from '../compare.mjs';
+import { originOf } from '../origins/index.mjs';
 import { saidOf } from './report.mjs';
 import { calledAs, pageOf, quotedPlace } from './say.mjs';
 
@@ -129,7 +130,7 @@ export async function serveRun(
       }
       if (url.pathname === '/play/about') {
         const { title = 'Egret Migrate', engine, study } = state.run,
-          about = { title, engine, view: study?.view ?? [720, 1280] };
+          about = { title, engine, from: originOf(state.run).name, view: study?.view ?? [720, 1280] };
         return answer(
           response,
           200,

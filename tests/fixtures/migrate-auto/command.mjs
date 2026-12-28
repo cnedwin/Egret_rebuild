@@ -46,6 +46,7 @@ const commands = {
     });
     return {
       ...{ units: units.length, does: things.length, ran: things.filter(one => one.ran).length, skins: 0 },
+      ...{ notes: world.notes ?? [], absent: world.absent ?? [], isScrambled: world.isScrambled, build: world.build },
       ...(all('explore').length && { explored: world.explored }),
       failures
     };

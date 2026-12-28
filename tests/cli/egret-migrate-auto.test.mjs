@@ -34,6 +34,7 @@ import { aboutIn, copyWays, nameWays, pressedIn, tapsIn, waysIn } from '../../to
 import { isNews, nameOfJob, nameOfWay, wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
 import { TARGET_ENGINE_VERSION } from '../../tools/egret-migrate/compat/versions.mjs';
 import { rm } from '../../tools/egret-migrate/files.mjs';
+import { ORIGINS } from '../../tools/egret-migrate/origins/index.mjs';
 import { exportsOf, playConfined } from '../../tools/egret-migrate/rewrite/confined.mjs';
 import { nameOnStage, stepsOf } from '../../tools/egret-migrate/rewrite/explore.mjs';
 import { createLive, framesIn } from '../../tools/egret-migrate/rewrite/live.mjs';
@@ -880,7 +881,8 @@ test('a piece is held to its types, its tests, its ledger, the rules and its own
   const game = await begunGame(t),
     piece = game.pieces.find(one => one.id === 'a'),
     work = await openFolder(game.project, path.join(game.dir, 'work/a'), 'a'),
-    check = () => checkPiece({ ...game, folder: work, piece, blank: game.blank });
+    { habits } = ORIGINS.egret5,
+    check = () => checkPiece({ ...game, folder: work, piece, blank: game.blank, habits });
   writePart(game.project, work, piece);
   assert.ok(fs.existsSync(path.join(work, 'types/egret.d.ts')), 'the types of the engine are there');
   // The file itself, and the one thing that it does.
@@ -941,11 +943,11 @@ test('two versions of one line are told and settled, and what others wrote is no
   put(game.project, { 'src/core/Shared.ts': 'export const yours = 1;\n', 'src/b/B.ts': 'export {};\n' });
   await keep(game.project, 'Yours');
   assert.deepEqual((await takeOver(game.project, work)).conflicts, ['src/core/Shared.ts']);
-  const found = await checkPiece({ ...game, folder: work, piece });
+  const found = await checkPiece({ ...game, folder: work, piece, habits: [] });
   assert.deepEqual([found.counts.marks, found.changed.includes('src/b/B.ts')], [1, false]);
   assert.ok(fs.existsSync(path.join(work, 'src/b/B.ts')), 'the work of others stays');
   put(work, { 'src/core/Shared.ts': 'export const mine = 1;\nexport const yours = 1;\n' });
-  assert.equal((await checkPiece({ ...game, folder: work, piece })).open, 0);
+  assert.equal((await checkPiece({ ...game, folder: work, piece, habits: [] })).open, 0);
   assert.equal(await keep(work, 'Both'), true);
 });
 

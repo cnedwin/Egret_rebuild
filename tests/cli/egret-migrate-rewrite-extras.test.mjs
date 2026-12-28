@@ -20,6 +20,7 @@ import { takeAssets } from '../../tools/egret-migrate/rewrite/assets.mjs';
 import { mapText, readMap } from '../../tools/egret-migrate/rewrite/maps.mjs';
 import { beginRewrite } from '../../tools/egret-migrate/rewrite/project.mjs';
 import { readResources } from '../../tools/egret-migrate/rewrite/resources.mjs';
+import { EGRET5_WORDS } from '../../tools/egret-migrate/origins/egret5/vocabulary.mjs';
 import { readSources } from '../../tools/egret-migrate/rewrite/sources.mjs';
 import { SINGLE_FILE_ENTRIES, STUDIO_ENTRIES, workspaceModules } from '../../tools/pack-single-file.mjs';
 import { host } from '../helpers/engine.mjs';
@@ -886,6 +887,7 @@ class TMXUtils { static create(width: number, height: number, url: string, paren
 `
     }),
     { units } = readSources({
+      words: EGRET5_WORDS,
       ...{ compiler: findCompiler(compiler, owner).compiler, project: readClassicProject(owner, {}), entry: 'Main' }
     });
   assert.deepEqual(

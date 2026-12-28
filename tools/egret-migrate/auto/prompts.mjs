@@ -37,12 +37,12 @@ const rules = ({ language, lean }) => `
 export const notesText = notes =>
   section('The owner of the game says', notes?.length ? list(notes.map(one => one.replace(/\s+/g, ' '))) : '');
 
-const guide = (files = []) =>
+const guide = (origin, files = []) =>
   `Read these first, in this order:
 
 ${list([
   ...files,
-  '`design/how.md`: the guide. Its rules hold, and it says what each part of Egret 5 becomes in Egret 7. Read all of it.',
+  `\`design/how.md\`: the guide. Its rules hold, and it says what each part of ${origin.name[0]} becomes in Egret 7. Read all of it.`,
   '`design.md`: what this game is made of, and what to look out for.'
 ])}`;
 
@@ -62,18 +62,22 @@ const seenIn = screens =>
     : 'The original was never seen on these screens. Its code and interfaces say how they look.';
 
 /** The first text for a piece. */
-export function pieceText(piece, { language, screens, notes, mend = [], begun = false, lean = false }) {
+export function pieceText(
+  piece,
+  { language, origin, screens, notes, mend = [], change = [], begun = false, lean = false }
+) {
   const isCommon = piece.kind === 'common',
     first = isCommon && !piece.needs.length,
     named = files => files.map(one => `\`${one}\``).join(', ');
   const task = isCommon
-    ? `You write ${first ? 'the first part' : 'a part'} of the common layer of a game that moves from Egret 5 to Egret 7: ${piece.names.join(', ')}. ${first ? 'Every other part of the game will stand on it' : 'What was written before is there already, and other parts will stand on yours'}. Other agents write those at the same time as soon as you are done.`
-    : `You write one part of a game that moves from Egret 5 to Egret 7: ${piece.names.join(', ')}. The common layer is there already, and other agents write the other parts.`;
+    ? `You write ${first ? 'the first part' : 'a part'} of the common layer of a game that moves from ${origin.name[0]} to Egret 7: ${piece.names.join(', ')}. ${first ? 'Every other part of the game will stand on it' : 'What was written before is there already, and other parts will stand on yours'}. Other agents write those at the same time as soon as you are done.`
+    : `You write one part of a game that moves from ${origin.name[0]} to Egret 7: ${piece.names.join(', ')}. The common layer is there already, and other agents write the other parts.`;
   const own = [
     `\`${LEDGER}\` lists every thing that the old files do. Go through them from the first line to the last, and give each thing its place: \`at\`, \`status\` and, where it is not \`done\`, \`note\`. Its \`about\` says how.`,
     ...(first
       ? [
-          `\`src/main.ts\` starts the game as the original starts. It no longer shows the gallery, \`src/scenes/gallery.ts\`, and the tool then takes that file out. Once the common layer is ready, and before the first screen, it calls \`registerParts()\` of \`src/parts/index.ts\`, which the tool writes. It calls \`register()\` of every other part.`
+          `\`src/main.ts\` starts the game as the original starts. It no longer shows the gallery, \`src/scenes/gallery.ts\`, and the tool then takes that file out. Once the common layer is ready, and before the first screen, it calls \`registerParts()\` of \`src/parts/index.ts\`, which the tool writes. It calls \`register()\` of every other part.`,
+          ...(origin.starts ? [origin.starts] : [])
         ]
       : []),
     ...(isCommon
@@ -105,11 +109,16 @@ export function pieceText(piece, { language, screens, notes, mend = [], begun = 
           `These modules of the original were kept, and their types are switched off by a first line \`// @ts-nocheck\`. Take the line out and mend them, without changing what they do: ${mend.map(one => `\`${one}\``).join(', ')}.`
         ]
       : []),
+    ...(change.length
+      ? [
+          `Something has to change in these modules of the original, which were kept too:\n${change.map(one => `  - ${one}.`).join('\n')}`
+        ]
+      : []),
     ...(piece.opens.length ? [`Other parts that yours opens or is opened by: ${piece.opens.join(', ')}.`] : [])
   ];
   return `${task}
 ${begun ? '\nAn earlier session began this part. What it wrote is in the files. Look at it first, then go on from there.\n' : ''}
-${guide(first ? [] : [`\`${COMMON_GUIDE}\`: what the common layer offers. Use it, and do not write any of it again.`])}
+${guide(origin, first ? [] : [`\`${COMMON_GUIDE}\`: what the common layer offers. Use it, and do not write any of it again.`])}
 ${section('The files', table(piece))}${section('How it looks', isCommon && !(piece.skins.length && screens?.length) ? '' : seenIn(screens))}${section('What belongs to it', list(own))}${rules({ language, lean })}
 ${notesText(notes)}`;
 }
@@ -124,8 +133,8 @@ ${notesText(notes)}`;
 /** For an agent that did not write a piece, and only looks. */
 export const judgeText = (
   piece,
-  { language }
-) => `You check the work of another agent. It moved a part of a game from Egret 5 to Egret 7: ${piece.names.join(', ')}. You change nothing.
+  { language, origin }
+) => `You check the work of another agent. It moved a part of a game from ${origin.name[0]} to Egret 7: ${piece.names.join(', ')}. You change nothing.
 
 Compare the old code with the new one, line by line, and find what a player would notice, and what the ledger claims without being true.
 
@@ -133,7 +142,7 @@ ${table(piece)}
 
 ${list([
   `\`${LEDGER}\` says where each thing of the old code went. Look at each place.`,
-  `\`${COMMON_GUIDE}\` says what the common layer offers, and \`design/how.md\` what each part of Egret 5 becomes in Egret 7.`,
+  `\`${COMMON_GUIDE}\` says what the common layer offers, and \`design/how.md\` what each part of ${origin.name[0]} becomes in Egret 7.`,
   'Look for: conditions that were turned around or left out, numbers, times and easings that differ, order of drawing, what happens when a window closes during an animation, listeners and timers that are never ended, values that are not saved or are saved under another name, sounds that are missing, texts that differ, rows that keep what the row before them showed, and what the new game does although the original never did.',
   'A difference in how the code is written is no finding. Neither is anything that you cannot point to in both files.',
   'What nobody notices without measuring is no finding either: a pixel at the edge of what can be touched, parts of a pixel, a few milliseconds. Both games are played with the same steps later on, and every picture, sound and number is compared then. So look above all for what happens seldom, and what goes wrong for good.',
@@ -163,8 +172,9 @@ Answer with JSON alone:
 /** For an agent that looks whether what was found last is mended, and looks for nothing else. */
 export const confirmText = (
   piece,
-  findings
-) => `You check the work of another agent. It moved a part of a game from Egret 5 to Egret 7: ${piece.names.join(', ')}. You change nothing.
+  findings,
+  origin
+) => `You check the work of another agent. It moved a part of a game from ${origin.name[0]} to Egret 7: ${piece.names.join(', ')}. You change nothing.
 
 Somebody compared the old code with the new one and found what stands below. The author has worked on it since. Say which of it is still so.
 
@@ -193,7 +203,7 @@ ${notesText(notes)}`;
 /** For the differences that the two games showed when both were played. */
 export function walkText(
   { pieces, lines, pictures, steps, view, turned, drew, asked, question, maybe = false, open = [] },
-  { language, notes, begun = false, lean = false }
+  { language, origin, notes, begun = false, lean = false }
 ) {
   const files = pieces.flatMap(piece => piece.files.map((_, n) => [piece.originals[n], piece.places[n], piece.id])),
     said = question
@@ -203,8 +213,8 @@ export function walkText(
       ? 'Change what this asks for. When the game is like that already, or nothing is asked for, change nothing.'
       : 'Change the new game so.';
   const task = asked
-    ? `A game moved from Egret 5 to Egret 7. ${said} ${wanted} Where the owner wants something else than the original has, the owner is right. Where the owner tells of a fault, find what brings it about, and mend it wherever that can show, not only where the owner saw it: after a lost round as after a won one, in a window of another shape, with an older save. Where the same words stand in other places too, and the owner says nothing of those, leave them as they are, and ask with a line \`QUESTION: …\` whether they are to change as well. A new screen or window is told to the common layer in \`register()\` of its part. A part of its own is one more module in \`src/parts\` with a \`register()\`, and here you may name it in \`src/parts/index.ts\`. What only the settings of the project can bring about, such as the size of its window, the owner changes in Egret Wing: say so with \`UNFIXABLE\`.`
-    : `A game moved from Egret 5 to Egret 7. The tool played both with the same steps${view ? `, in a window of ${view}${turned ? ' that was opened on its side and turned once the first screen was there, as when a phone is turned while somebody plays' : ''}` : ''}${drew === 'WebGL 2' ? ', and the new one was drawn with WebGL 2, as in mini games and on many phones' : ''}, and they differ. Find out why, and mend the new game.`;
+    ? `A game moved from ${origin.name[0]} to Egret 7. ${said} ${wanted} Where the owner wants something else than the original has, the owner is right. Where the owner tells of a fault, find what brings it about, and mend it wherever that can show, not only where the owner saw it: after a lost round as after a won one, in a window of another shape, with an older save. Where the same words stand in other places too, and the owner says nothing of those, leave them as they are, and ask with a line \`QUESTION: …\` whether they are to change as well. A new screen or window is told to the common layer in \`register()\` of its part. A part of its own is one more module in \`src/parts\` with a \`register()\`, and here you may name it in \`src/parts/index.ts\`. What only the settings of the project can bring about, such as the size of its window, the owner changes in Egret Wing: say so with \`UNFIXABLE\`.`
+    : `A game moved from ${origin.name[0]} to Egret 7. The tool played both with the same steps${view ? `, in a window of ${view}${turned ? ' that was opened on its side and turned once the first screen was there, as when a phone is turned while somebody plays' : ''}` : ''}${drew === 'WebGL 2' ? ', and the new one was drawn with WebGL 2, as in mini games and on many phones' : ''}, and they differ. Find out why, and mend the new game.`;
   const waiting = open.length
     ? `The owner was asked this and did not answer yet:
 
@@ -220,7 +230,7 @@ ${section(
     ...pictures.map(one => `\`${one}\``),
     ...steps.map(one => `\`${one}\`: the steps that were played`),
     `\`${COMMON_GUIDE}\`: what the common layer offers`,
-    '`design/how.md`: how the parts of Egret 5 behave, and what they become in Egret 7'
+    `\`design/how.md\`: how the parts of ${origin.name[0]} behave, and what they become in Egret 7`
   ])
 )}
 Pictures come in pairs: \`old-\` is the original, \`new-\` the new game. A number at the end is so many frames later.
@@ -233,7 +243,7 @@ ${files.map(([old, next]) => `| \`${old}\` | \`${next}\` |`).join('\n')}
 
 Look for the cause, not for a number that makes the pictures equal. When the new game stopped before the end of the steps, begin with that. What was not reached is told as missing.
 
-Before each press and each picture both games are brought to the same moment of a scene, however long each of them took to load it. So add no waits for that. Lists of \`ui.scroll\` glide and come back as those of Egret 5 do: write nothing of your own for it. In one thing they are better, and stay so: a list of Egret 5 begins to move only while the finger is on it, and one of Egret 7 also when a quick finger has left it by then. Once a list moves, it follows the finger anywhere in both. Where the steps drag a low list, let the drag begin at a place from which its first steps stay on the list.
+Before each press and each picture both games are brought to the same moment of a scene, however long each of them took to load it. So add no waits for that. ${origin.lists}
 
 Where chance or the hour decides what both show, two right games differ as well. Then, and when the steps stop in the original, change the steps in \`design/steps\` and not the game: give both the same start with \`export const query = 'seed=7'\`, if the original reads such a parameter, or with \`export const storage\`. The pictures that the steps take have to stay.
 
@@ -268,8 +278,9 @@ export const toldText = ({
   unseen = [],
   asked = [],
   again = false,
-  language
-}) => `You check what the owner of a game reads at the end of its move from Egret 5 to Egret 7. You change nothing.
+  language,
+  origin
+}) => `You check what the owner of a game reads at the end of its move from ${origin.name[0]} to Egret 7. You change nothing.
 
 The new game is here, with its code in \`src\`, and the code of the old one is in \`design/original\`. The lines below tell the owner how the new one differs from the old one. They were written along the way, and the game was changed after most of them. Some may hold no longer, and several may tell of the same thing.${code ? ` Lines 1 to ${code} are for programmers, and name the places in the old code that they are said of.` : ''}
 
@@ -297,8 +308,9 @@ export const scoutText = ({
   missing,
   left = [],
   failures = [],
-  language
-}) => `A tool played an Egret 5 game by itself to find out what is in it, and did not get everywhere. Write steps that reach the rest. The same steps later play the new version of the game, so that both can be compared.
+  language,
+  origin
+}) => `A tool played a game of ${origin.name[0]} by itself to find out what is in it, and did not get everywhere. Write steps that reach the rest. The same steps later play the new version of the game, so that both can be compared.
 
 ${list([
   '`original/` is the source of the game: its code, its interfaces and its tables.',

@@ -1196,8 +1196,8 @@ export function compareWords(old, next, { seen = () => 'differs', again, fickle,
 const ANSWERS = { old: 150, new: 400 };
 /** From this length on a sound goes on beside the game, as music does. What matters is whether it is on. */
 const LONG = 5;
-/** Below this volume nobody hears it. */
-const SILENT = 0.01;
+/** Below this volume nobody hears it. Of what the code of the original makes, the volume is how loud it really gets. */
+const isHeard = one => one?.volume >= (one?.made ? 0.002 : 0.01);
 
 /**
  * How loud a sound and its quick changes are from moment to moment, in decibels against its loudest moment. The quicker
@@ -1233,12 +1233,112 @@ export function soundGap(one, other) {
   return best;
 }
 
+/** How far two sounds of code may be apart and still be the same one, and how far before somebody has to listen to them. */
+const OTHER_MADE = 4,
+  NEAR_MADE = 1.5;
+
+/**
+ * How far two sounds are apart that the code of a game makes, without a file, in decibels and whatever their volume. They
+ * come out nearly the same each time, but another tone is another sound, however alike the rest. Noise has no tone, and
+ * comes out otherwise each time, so its parts are taken by the twentieth of a second.
+ */
+export function madeGap(one, other) {
+  if (!one.loud?.length || Math.abs(one.seconds - other.seconds) > 0.02) return Infinity;
+  const evenly = list =>
+      list.map((_, i) => Math.sqrt(list.slice(i, i + 4).reduce((sum, value) => sum + value ** 2, 0) / 4)),
+    [mine, its] = [one, other].map(({ loud, high }) => levelsOf({ loud: evenly(loud), high: evenly(high) })),
+    // What is far below the loudest moment tells no tone.
+    tones = one.tones.flatMap((tone, n) =>
+      Math.max(mine[0][n], its[0][n] ?? -40) > -30 ? [[tone, other.tones[n] ?? 0]] : []
+    ),
+    differ = tones.filter(([mine, its]) => Math.abs(mine - its) > 0.04 * Math.max(mine, its)).length;
+  if (differ > tones.length / 4) return Infinity;
+  const apart = [0, 1].flatMap(kind => mine[kind].map((level, i) => level - (its[kind][i] ?? -40))),
+    middle = apart.reduce((sum, value) => sum + value, 0) / apart.length;
+  return Math.sqrt(apart.reduce((sum, value) => sum + (value - middle) ** 2, 0) / apart.length);
+}
+
+/**
+ * The sounds that the code of the original makes itself, each under a name of its own. Two of the same at once are that
+ * one and only louder, and what is made of chance is the same each time.
+ */
+export function madeSounds(heard) {
+  const names = new Set(),
+    list = [];
+  for (const one of new Map(heard.filter(one => one.made).map(one => [one.sha256, one])).values()) {
+    // Numbers of its own have no other name than how long they are.
+    const length = `${Math.round(one.seconds * 1000)} ms`,
+      called = one.name === length ? length : `${one.name}, ${length}`;
+    let name = list.find(before => madeGap(one, before) < NEAR_MADE)?.name;
+    for (let n = 1; name === undefined; n++) {
+      const free = n > 1 ? `${called} (${n})` : called;
+      if (!names.has(free)) name = free;
+    }
+    names.add(name);
+    list.push({ ...one, name });
+  }
+  return list;
+}
+
+/** Sounds that begin within so many milliseconds are heard as one. A file may take a frame or two to begin. */
+const AT_ONCE = 40;
+
+/** How sounds that begin at once sound together, by their prints. */
+function mixOf(sounds) {
+  // The same file twice is as loud as both. Others meet at all angles, so that their powers add up.
+  const parts = [...Map.groupBy(sounds, one => one.sha256).values()].map(same => ({
+      ...same[0],
+      level: same.reduce((sum, one) => sum + (one.made ? 1 : one.volume), 0)
+    })),
+    of = (one, kind, i) => (one[kind][i] ?? 0) * one.level,
+    size = Math.max(...parts.map(one => one.loud.length)),
+    sum = kind => Array.from({ length: size }, (_, i) => Math.hypot(...parts.map(one => of(one, kind, i)))),
+    loud = sum('loud');
+  return {
+    ...{ ...sounds[0], parts, made: true, volume: Math.max(...loud) },
+    name: sounds.map(one => one.name).join(' + '),
+    sha256: parts.map(one => `${one.sha256} ${one.level.toFixed(2)}`).join(),
+    seconds: Math.max(...parts.map(one => one.seconds)),
+    ...{ loud, high: sum('high') },
+    // Where nothing is far louder than all else, nobody knows the tone.
+    tones: loud.map((_, i) => {
+      const [most, next] = parts.toSorted((one, other) => of(other, 'loud', i) - of(one, 'loud', i));
+      return next && of(next, 'loud', i) > of(most, 'loud', i) / 10 ? undefined : most.tones[i];
+    })
+  };
+}
+
+/**
+ * What the code of the original makes in one frame is one sound there, and may be a coin and a bell. A new game may have a
+ * file for each. Those that it plays at once are one sound here as well, where together they are more like one of
+ * `originals` than any of them alone. The first of them stands for all, and nothing where the others were.
+ */
+export function inChorus(sounds, originals) {
+  const list = [...sounds];
+  if (!originals.length) return list;
+  for (const [n, first] of sounds.entries()) {
+    const all = sounds.flatMap((one, i) =>
+      list[i] && one.loud?.length && i >= n && one.at - first.at <= AT_ONCE ? [i] : []
+    );
+    if (all.length < 2 || all[0] !== n) continue;
+    const { parts, ...mix } = mixOf(all.map(i => sounds[i])),
+      gaps = originals.map(one => madeGap(mix, one)),
+      gap = Math.min(...gaps),
+      one = originals[gaps.indexOf(gap)];
+    if (gap >= OTHER_MADE || (parts.length > 1 && parts.some(part => madeGap(part, one) <= gap))) continue;
+    for (const i of all) list[i] = i === n ? mix : undefined;
+  }
+  return list;
+}
+
 /**
  * Gives a function that tells which sound of the original a sound is, and `by` what that is known: `bytes`, the file is
  * the same; `record`, the project says what its file was made of; `sound`, it sounds the same. A sound that is none of
  * them comes with `asLong`, if just one of the original's is as long: it may be that one, made anew. `originals` are the
- * files of the original with their hashes, and with prints if they are needed. `made` leads from the hash of a file of
- * the new game to the name of the sound it was made of.
+ * files of the original with their hashes, and with prints if they are needed, and the sounds that its code makes. `made`
+ * leads from the hash of a file of the new game to the name of the sound it was made of. The volume of a file is that of
+ * its player, and of what code makes how loud it gets. Where the two games differ in that, `scale` leads from the new
+ * one's to the original's.
  */
 export function createEar({ originals, made = new Map() }) {
   const byHash = new Map(),
@@ -1256,9 +1356,19 @@ export function createEar({ originals, made = new Map() }) {
         ...(sound.loud?.length && record.loud?.length && soundGap(sound, record) >= OTHER && { replaced: true })
       };
     const [nearest] = originals
-      .map(one => ({ name: one.name, gap: soundGap(sound, one) }))
+      .map(one => ({ one, gap: one.made ? madeGap(sound, one) : soundGap(sound, one) }))
       .sort((one, other) => one.gap - other.gap);
-    if (nearest?.gap < OTHER) return { resource: nearest.name, by: 'sound' };
+    if (nearest?.gap < (nearest?.one.made ? OTHER_MADE : OTHER)) {
+      const { name, made, loud } = nearest.one;
+      return {
+        ...{ resource: name, by: 'sound' },
+        ...(made && nearest.gap >= NEAR_MADE && { replaced: true }),
+        ...(Boolean(made) !== Boolean(sound.made) && {
+          made: Boolean(made),
+          scale: made ? Math.max(...sound.loud) : 1 / Math.max(...loud)
+        })
+      };
+    }
     const asLong = originals.filter(one => Math.abs((one.seconds ?? Infinity) - sound.seconds) < 0.03);
     return asLong.length === 1 ? { asLong: asLong[0].name } : {};
   };
@@ -1307,8 +1417,7 @@ const add = (map, name, one) => map.set(name, [...(map.get(name) ?? []), one]);
  */
 export function compareSounds(parts) {
   const notes = [],
-    heard = part =>
-      ['old', 'new', 'again'].map(side => joined((part[side]?.sounds ?? []).filter(one => one.volume >= SILENT))),
+    heard = part => ['old', 'new', 'again'].map(side => joined((part[side]?.sounds ?? []).filter(isHeard))),
     all = parts.map(heard),
     every = side => all.flatMap(sides => sides[side]),
     nameOfSound = one => one.resource ?? one.name;
@@ -1351,7 +1460,7 @@ export function compareSounds(parts) {
       for (const one of before.filter(isLong)) {
         const name = nameOfSound(one),
           other = part.new.on.get(screen)?.find(other => nameOfSound(other) === name);
-        if (one.volume >= SILENT && other?.volume >= SILENT) add(levels, name, [one.volume, other.volume, screen]);
+        if (isHeard(one) && isHeard(other)) add(levels, name, [one.volume, other.volume, screen]);
       }
   }
   const counts = [0, 1, 2].map(side => {
@@ -1418,7 +1527,7 @@ export function compareSounds(parts) {
       const now = part.new.on.get(screen);
       if (!now) continue;
       const names = [before, now, part.again?.on.get(screen) ?? before].map(list =>
-        [...new Set(list.filter(one => isLong(one) && one.volume >= SILENT).map(nameOfSound))].sort()
+        [...new Set(list.filter(one => isLong(one) && isHeard(one)).map(nameOfSound))].sort()
       );
       if (names[0].join() === names[1].join() || names[2].join() === names[1].join()) continue;
       const last = notes.at(-1);

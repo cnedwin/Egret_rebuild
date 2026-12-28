@@ -1,0 +1,301 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/cli/egret-migrate-cocos-assets.test.mjs",
+      "originRole": "First-party checks of the reader of Cocos Creator projects and of the index of their assets. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-cocos-clips.test.mjs",
+      "originRole": "First-party checks of Cocos Creator animation clips against values that were measured in its engine. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-cocos-looks.test.mjs",
+      "originRole": "First-party checks of the pictures and words of a rewritten Cocos Creator game against values that were measured in its engine. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-cocos-nodes.test.mjs",
+      "originRole": "First-party checks of the reader of Cocos Creator scenes and prefabs. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-cocos-page.test.mjs",
+      "originRole": "First-party checks of what is asked of a page in which a Cocos Creator game runs. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-cocos-parts.test.mjs",
+      "originRole": "First-party checks of the masks, particles and tones of a rewritten Cocos Creator game against values that were measured in its engine. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-cocos-read.test.mjs",
+      "originRole": "First-party checks of the ledger of a Cocos Creator project. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-cocos-rewrite.test.mjs",
+      "originRole": "First-party checks of the rewrite of a whole small Cocos Creator project, and of the code in its guide. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-cocos-scripts.test.mjs",
+      "originRole": "First-party checks of how a web build of Cocos Creator is cut into scripts and tied to the sources. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-cocos-take.test.mjs",
+      "originRole": "First-party checks of the takeover of the assets and rules of a Cocos Creator project. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-cocos-time.test.mjs",
+      "originRole": "First-party checks of frames, timers and tweens against values that were measured in the engine of Cocos Creator. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-cocos-touch.test.mjs",
+      "originRole": "First-party checks of the buttons and lists of a rewritten Cocos Creator game against values that were measured in its engine. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-cocos-views.test.mjs",
+      "originRole": "First-party checks of the skins that Cocos Creator scenes and prefabs become. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/cli/egret-migrate-sounds.test.mjs",
+      "originRole": "First-party checks of how sounds that code makes from waves are heard and compared. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/migrate-cocos/clips.json",
+      "originRole": "First-party measurements: what clips written for these tests do in the engine of Cocos Creator 3.8.8, frame by frame. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/fixtures/migrate-cocos/editor.mjs",
+      "originRole": "First-party test helper that writes small projects in the shapes of the Cocos Creator 3.8 editor. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/migrate-cocos/look.json",
+      "originRole": "First-party measurements: where pictures and words written for these tests lie in the engine of Cocos Creator 3.8.8. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/fixtures/migrate-cocos/parts.json",
+      "originRole": "First-party measurements: what masks, particles and tones written for these tests do in the engine of Cocos Creator 3.8.8 and in a browser. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/fixtures/migrate-cocos/time.json",
+      "originRole": "First-party measurements: what timers and tweens written for these tests do in the engine of Cocos Creator 3.8.8, frame by frame. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/fixtures/migrate-cocos/touch.json",
+      "originRole": "First-party measurements: what buttons and lists written for these tests do in the engine of Cocos Creator 3.8.8 under a finger. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tools/egret-migrate/COCOS.md",
+      "originRole": "First-party English introduction to the rewrite of a Cocos Creator 3.8 game. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tools/egret-migrate/COCOS.zh-CN.md",
+      "originRole": "First-party Chinese introduction to the rewrite of a Cocos Creator 3.8 game. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tools/egret-migrate/origins/cocos3/assets.mjs",
+      "originRole": "First-party takeover of the pictures, sounds, fonts and data that a Cocos Creator 3.8 game uses. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/cocos3/begin.mjs",
+      "originRole": "First-party takeover of a Cocos Creator 3.8 game: its scenes, prefabs, pictures, clips, tables and rules become parts of a new project of Egret 7. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/cocos3/cc.d.ts",
+      "originRole": "First-party short declarations of the public interface of Cocos Creator 3.8 that the scripts of a game are read against. Written by hand; no text of the declarations of Cocos. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/cocos3/clips.mjs",
+      "originRole": "First-party reader of the animation clips of Cocos Creator 3.8, and the writer of their data for the kit. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/cocos3/metas.mjs",
+      "originRole": "First-party index of the assets of a Cocos Creator 3.8 project by their ids, from the files that the editor writes beside them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/cocos3/modules.mjs",
+      "originRole": "First-party takeover of those scripts of a Cocos Creator 3.8 game that never touch its engine, written so that Node can load them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/cocos3/nodes.mjs",
+      "originRole": "First-party reader of the scenes and prefabs of Cocos Creator 3.8 as trees, with every prefab inside another one laid out. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/cocos3/page.mjs",
+      "originRole": "First-party page script that tells what is on the stage of a running Cocos Creator 3.8 game, and steps it frame by frame. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/cocos3/project.mjs",
+      "originRole": "First-party reader of the settings of a Cocos Creator 3.8 project: its stage, its bundles and its first scene. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/cocos3/read.mjs",
+      "originRole": "First-party reader of a Cocos Creator 3.8 project for its ledger: scripts, scenes, prefabs and assets, and where a build for the web differs from the sources. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/cocos3/scripts.mjs",
+      "originRole": "First-party reader of a web build of Cocos Creator 3.8: cuts its bundles into scripts and finds the lines of the sources in them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/cocos3/views.mjs",
+      "originRole": "First-party writer of the scenes and prefabs of Cocos Creator 3.8 as skins of Egret 7. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/cocos3/vocabulary.mjs",
+      "originRole": "First-party list of what the words of the Cocos Creator 3.8 interface do in a game. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/egret5/begin.mjs",
+      "originRole": "First-party takeover of an Egret 5 game: its skins, pictures, tables, sounds, skeletons and rules become parts of a new project of Egret 7. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/egret5/read.mjs",
+      "originRole": "First-party reader of an Egret 5 project for its ledger: scripts, skins, themes and resources. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/egret5/vocabulary.mjs",
+      "originRole": "First-party list of what the words of the Egret 5 interface do in a game. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/index.mjs",
+      "originRole": "First-party table of the engines that a game may come from: how a project is known, read, asked while it is played and begun anew. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/origins/looks.mjs",
+      "originRole": "First-party table of what is asked of a page, for each engine that a game may come from. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit-cocos/clip.ts",
+      "originRole": "First-party part of a rewritten game: plays the animation clips of Cocos Creator 3.8 from their data. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit-cocos/faces.ts",
+      "originRole": "First-party part of a rewritten game: loads the font files that its words are written in. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit-cocos/frame.ts",
+      "originRole": "First-party part of a rewritten game: the order of a frame as in Cocos Creator 3.8. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit-cocos/label.ts",
+      "originRole": "First-party part of a rewritten game: words that are broken, shrunk and laid out as in Cocos Creator 3.8. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit-cocos/mask.ts",
+      "originRole": "First-party part of a rewritten game: masks of a shape or a picture, as in Cocos Creator 3.8. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit-cocos/particles.ts",
+      "originRole": "First-party part of a rewritten game: 2D particles that fly as those of Cocos Creator 3.8. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit-cocos/picture.ts",
+      "originRole": "First-party part of a rewritten game: pictures that are tiled, filled, grey or blended, and shapes drawn by code, as in Cocos Creator 3.8. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit-cocos/scroll.ts",
+      "originRole": "First-party part of a rewritten game: lists and pages that glide and come back as those of Cocos Creator 3.8. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit-cocos/timer.ts",
+      "originRole": "First-party part of a rewritten game: timers that ring in the same frames as those of Cocos Creator 3.8. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit-cocos/tone.ts",
+      "originRole": "First-party part of a rewritten game: sounds that its code makes from waves. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit-cocos/touch.ts",
+      "originRole": "First-party part of a rewritten game: what a button does under a finger, as in Cocos Creator 3.8. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/kit-cocos/tween.ts",
+      "originRole": "First-party part of a rewritten game: tweens that go as those of Cocos Creator 3.8. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/ledger.mjs",
+      "originRole": "First-party maker of the ledger that a rewrite settles, with a line for each thing that the original does. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template-cocos/src/app/frame.ts",
+      "originRole": "First-party template of a rewritten Cocos Creator game: its timers, clips and tweens, and the frame that runs them. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template-cocos/src/app/sharpness.ts",
+      "originRole": "First-party template of a rewritten Cocos Creator game: how many pixels its canvas has for a unit of the stage. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/template-cocos/src/app/window.ts",
+      "originRole": "First-party template of a rewritten Cocos Creator game: lays its stage into the window on the same pixels as the original. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/rewrite/write.mjs",
+      "originRole": "First-party writer of what a new project is made of, whichever engine the original was written for. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/egret-migrate/skill/rewrite-cocos.md",
+      "originRole": "First-party English guide to the rewrite of a Cocos Creator 3.8 game as one of Egret 7. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tools/egret-migrate/skill/rewrite-cocos.zh-CN.md",
+      "originRole": "First-party Chinese guide to the rewrite of a Cocos Creator 3.8 game as one of Egret 7. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "tools/egret-migrate/COCOS.md",
+      "zh": "tools/egret-migrate/COCOS.zh-CN.md"
+    },
+    {
+      "en": "tools/egret-migrate/skill/rewrite-cocos.md",
+      "zh": "tools/egret-migrate/skill/rewrite-cocos.zh-CN.md"
+    }
+  ]
+}

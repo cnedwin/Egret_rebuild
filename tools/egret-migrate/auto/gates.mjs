@@ -267,12 +267,9 @@ export function bareText(text) {
   return bare;
 }
 
+/** What new code must not do: a pattern, what to say of it, and whether only code counts and not a comment. */
 const HABITS = [
   [/(?:\/\/|\/\*)\s*@ts-(?:nocheck|ignore|expect-error)/, 'switches the type check off'],
-  [
-    /(?:(?<![\w.$])(?:(?:window|globalThis|self)\.)?|\)\.)(?:egret|eui|RES|dragonBones)\.[A-Za-z_$]/,
-    ...['uses or imitates Egret 5', true]
-  ],
   [
     /(?:[:<|&=[(]|=>|\b(?:as|is|extends|readonly)\b)\s*any\b(?!\s*[(.:])|,\s*any\s*(?:\[\]\s*)*[>,\]]/,
     ...['takes `any` where the type is known or can be written', true]
@@ -281,12 +278,12 @@ const HABITS = [
 ];
 
 /** Lines that a piece added in a way that the guide rules out. */
-async function findHabits(folder, base, files) {
+async function findHabits(folder, base, files, more) {
   const found = [];
   for (const file of files.filter(one => /^(?:src|tests)\/.*\.[mc]?ts$/.test(one))) {
     const bare = bareText(textIn(folder)(file) ?? '').split('\n');
     for (const { line, text } of await addedLines(folder, base, file))
-      for (const [pattern, why, code] of HABITS)
+      for (const [pattern, why, code] of [...HABITS, ...more])
         if (pattern.test(code ? bare[line - 1] : text))
           found.push(`${file}:${line} ${why}: ${text.trim().slice(0, 120)}`);
   }
@@ -322,8 +319,11 @@ async function shortened(folder, base, files) {
   return found;
 }
 
-/** Goes through everything, and says how much is left. `lines` is told to the agent that writes the piece. */
-export async function checkPiece({ project, folder, piece, pieces, blank, typescript, signal }) {
+/**
+ * Goes through everything, and says how much is left. `lines` is told to the agent that writes the piece. `habits` are
+ * those of the engine that the game comes from.
+ */
+export async function checkPiece({ project, folder, piece, pieces, blank, typescript, signal, habits: more }) {
   // Before anything else, as the next line makes Git forget them.
   const collided = await unsettled(folder),
     changed = await changedFiles(project, folder),
@@ -345,7 +345,7 @@ export async function checkPiece({ project, folder, piece, pieces, blank, typesc
     [types, tests] = marks.length
       ? [[], []]
       : [await checkTypes(folder, { typescript, signal }), await runTests(folder, { signal })],
-    habits = await findHabits(folder, base, own),
+    habits = await findHabits(folder, base, own, more),
     ledger = lookAtPart(folder, piece, blank, made);
   signal?.throwIfAborted();
   const troubles = [

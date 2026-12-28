@@ -8,76 +8,30 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { isFile, isInside, readClassicProject, withoutQuery } from '../classic-project.mjs';
+import { isFile, withoutQuery } from '../classic-project.mjs';
 import { createFileNames, openBrowser, openSide, playerOf, storageOf, tour, viewOf } from '../compare.mjs';
 import { rm } from '../files.mjs';
 import { hash, json, refuse } from '../inspect.mjs';
-import { findCompiler, portProject } from '../port.mjs';
+import { ORIGINS, originIn } from '../origins/index.mjs';
 import { exportsOf, playConfined } from './confined.mjs';
-import { countsOf, createRunCheck } from './coverage.mjs';
+import { blankLedger, settingsOf } from './ledger.mjs';
 import { createLive, framesIn } from './live.mjs';
-import { drawnPictures, namesToAsk } from './drawn.mjs';
 import { exploreGame } from './explore.mjs';
-import { hearSounds, playedSounds, printSounds, stampEvents, turnChance } from './game-page.mjs';
-import { keysUnder, readResources } from './resources.mjs';
-import { describeStage, outline } from './scene-page.mjs';
-import { readSkin } from './skins.mjs';
-import { readSources } from './sources.mjs';
+import { drawSounds, hearSounds, playedSounds, printSounds, stampEvents, turnChance } from './game-page.mjs';
+import { outline } from './scene-page.mjs';
 import { combineShaders } from '../shaders/convert.mjs';
 import { gatherShaders } from '../shaders/evidence.mjs';
 import { pictureShaders, tellShaders, watchPace, watchShaders } from '../shaders/evidence-page.mjs';
 import { shaderNotes } from '../shaders/verdict.mjs';
 
-const NOT_SKINS = /^(?:bin-debug|bin-release|libs|node_modules|template|scripts)\//;
 export const SOUND = /\.(?:mp3|ogg|wav|m4a|aac|webm)$/i;
+/** The names by which a running original is asked for its pictures, where it goes by ids and not by names. */
+export const NAMES = 'names.json';
 /**
  * So many frames after a picture `review` takes the next ones. They tell what moves by itself, and what only comes late.
  * The frames pass here as well: steps that play the original from end to end do so in a review too.
  */
 export const LATER = [9, 33];
-
-function readSkins(owner) {
-  const skins = [],
-    problems = [];
-  for (const key of keysUnder(owner)
-    .filter(one => one.endsWith('.exml') && !NOT_SKINS.test(one))
-    .sort())
-    try {
-      skins.push(readSkin(fs.readFileSync(path.join(owner, key), 'utf8'), key));
-    } catch (error) {
-      problems.push(`${key}: ${error.message}`);
-    }
-  return { skins, problems };
-}
-
-/** The skins that `*.thm.json` files give to classes. */
-function readThemes(owner) {
-  const themes = new Map(),
-    problems = [];
-  for (const key of keysUnder(owner).filter(one => /\.thm\.json$/.test(one) && !NOT_SKINS.test(one)))
-    try {
-      const { skins = {} } = JSON.parse(fs.readFileSync(path.join(owner, key), 'utf8').replace(/^\uFEFF/, ''));
-      for (const [name, skin] of Object.entries(skins)) themes.set(name, skin);
-    } catch (error) {
-      problems.push(`${key}: ${error.message}`);
-    }
-  return { themes, problems };
-}
-
-/** Notes in every unit which skins it wears, and in every skin who wears it. */
-function linkSkins(units, skins, themes) {
-  const byName = new Map();
-  for (const skin of skins)
-    for (const name of [skin.class, `skins.${skin.class}`, skin.file])
-      if (name && !byName.has(name)) byName.set(name, skin);
-  for (const unit of units) {
-    const named = [...unit.skins, themes.get(unit.class)]
-      .map(name => byName.get(name?.replace(/^\.\//, '')))
-      .filter(Boolean);
-    unit.skins = [...new Set(named.map(skin => skin.file))];
-    for (const skin of named) (skin.worn ??= new Set()).add(unit.id);
-  }
-}
 
 /**
  * Steps files with the names that their pictures get. A file may also export `storage`, what the browser kept for the
@@ -223,7 +177,7 @@ export function noteRuns(unit, checks) {
 
 /** What a page runs before its first script, so that `listenTo` hears it and its events keep the page's time. */
 export async function preparePage(page) {
-  for (const script of [stampEvents, hearSounds, printSounds]) await page.addInitScript(script);
+  for (const script of [stampEvents, hearSounds, printSounds, drawSounds]) await page.addInitScript(script);
 }
 
 /** Runs steps on a side, or lets it play by itself, and gives up when the time has run out. */
@@ -266,6 +220,7 @@ const plural = (number, one, many = one + 's') => `${number} ${number === 1 ? on
 export function readme(ledger, chinese = false, shaders = []) {
   const { migrate, engine, page, modules, units, skins, resources, drawn, missing, outside, stops, play } = ledger,
     say = (english, words) => (chinese ? words : english),
+    { engine: called, interfaces, tree, web, notes } = ORIGINS[ledger.origin ?? 'egret5'].says,
     all = units.flatMap(unit => unit.does.map(one => ({ ...one, file: unit.file }))),
     // Of a build that somebody else compiled, nothing tells which code ran.
     isCounted = all.some(one => one.ran !== undefined),
@@ -274,7 +229,7 @@ export function readme(ledger, chinese = false, shaders = []) {
       ? say(`The run came to ${reached} of them.`, `运行时走到了其中 ${reached} 件。`)
       : say('Nothing tells which of them the run came to.', '看不出运行时走到了哪几件。'),
     silent = isCounted ? all.filter(one => !one.ran && !one.unused) : [],
-    heard = new Set(play?.sounds.flatMap(one => one.resource)),
+    heard = new Set(play?.sounds.flatMap(one => one.resource ?? [])),
     unused = resources.filter(one => !one.uses.length && !['json', 'sheet', 'text', 'font'].includes(one.type)),
     size = `${page['content-width'] ?? '?'}x${page['content-height'] ?? '?'}`,
     fps = page['frame-rate'] ?? 30;
@@ -293,8 +248,8 @@ export function readme(ledger, chinese = false, shaders = []) {
   };
   lines.push(
     say(
-      `Egret ${engine ?? 'of an unknown version'}, stage ${size}, scale mode ${page['scale-mode'] ?? 'unknown'}, ${fps} frames a second${modules.length ? `, modules ${modules.join(', ')}` : ''}.`,
-      `白鹭 ${engine ?? '（版本不明）'}，舞台 ${size}，缩放模式 ${page['scale-mode'] ?? '不明'}，每秒 ${fps} 帧${modules.length ? `，模块 ${modules.join('、')}` : ''}。`
+      `${called[0]} ${engine ?? 'of an unknown version'}, stage ${size}, scale mode ${page['scale-mode'] ?? 'unknown'}, ${fps} frames a second${modules.length ? `, modules ${modules.join(', ')}` : ''}.`,
+      `${called[1]} ${engine ?? '（版本不明）'}，舞台 ${size}，缩放模式 ${page['scale-mode'] ?? '不明'}，每秒 ${fps} 帧${modules.length ? `，模块 ${modules.join('、')}` : ''}。`
     ),
     '',
     units.length
@@ -304,8 +259,8 @@ export function readme(ledger, chinese = false, shaders = []) {
         )
       : say('The sources are not here, so nothing tells what the code does.', '这里没有源码，所以看不出代码做了什么。'),
     say(
-      `There are ${plural(skins.length, 'skin')} and ${plural(resources.length, 'resource')}.`,
-      `皮肤 ${skins.length} 份，资源 ${resources.length} 个。`
+      `There are ${plural(skins.length, ...interfaces[0])} and ${plural(resources.length, 'resource')}.`,
+      `${interfaces[1]} ${skins.length} 份，资源 ${resources.length} 个。`
     ),
     '',
     say('| File | What it holds |', '| 文件 | 内容 |'),
@@ -318,10 +273,7 @@ export function readme(ledger, chinese = false, shaders = []) {
       '| `design/ledger.json` | The same things to be filled in. `rewrite` takes it along into the new project. Say there of each unit and thing where it went |',
       '| `design/ledger.json` | 同样这些事，留好了填写的地方。`rewrite` 会把它带进新工程，在那里写明每个单元、每件事去了哪里 |'
     ),
-    say(
-      '| `skins.json` | Every skin as a tree: places, states, bindings and motions |',
-      '| `skins.json` | 每份皮肤的结构树：位置、状态、绑定和动画 |'
-    )
+    `| \`skins.json\` | ${say(...tree)} |`
   );
   if (shaders.length)
     lines.push(
@@ -337,13 +289,7 @@ export function readme(ledger, chinese = false, shaders = []) {
         '| `pictures/` | 游戏显示过的画面。每张图旁边的 `.txt` 列出看得见的每样东西，写明位置、文字、图片和效果。`.json` 是同样的内容，给程序用 |'
       )
     );
-  if (migrate)
-    lines.push(
-      say(
-        '| `original/web/` | The original, compiled and ready to run on a web server. Opened by itself it is drawn by Egret 7, as after `port`; the pictures here and `review` show it as its own renderer draws it |',
-        '| `original/web/` | 编译好的原作，放在网页服务器上就能运行。直接打开时，画面由白鹭 7 来画，和 `port` 的结果一样；这里的图和 `review` 用的是它自己的渲染器 |'
-      )
-    );
+  if (migrate) lines.push(`| \`original/web/\` | ${say(...web)} |`);
   if (drawn.length)
     lines.push(
       say(
@@ -361,11 +307,7 @@ export function readme(ledger, chinese = false, shaders = []) {
     stops.map(one => `- ${one.path}: ${one.message}`)
   );
   section(
-    say('What the build says', '编译时的提示'),
-    say(
-      'It chose, changed or left out these, or could not read them. The game that players know may differ there.',
-      '编译时替你选定、改动或略过了下面这些，或者读不了它们。玩家手里的版本在这些地方可能不一样。'
-    ),
+    ...notes.map(one => say(...one)),
     ledger.notes.map(one => (one.path === '.' ? `- ${one.message}` : `- ${one.path}: ${one.message}`))
   );
   section(
@@ -399,6 +341,24 @@ export function readme(ledger, chinese = false, shaders = []) {
       say('Sounds that were not heard', '没有听到的声音'),
       say('No step came to where these play.', '没有步骤走到播放它们的地方。'),
       resources.filter(one => one.type === 'sound' && !heard.has(one.name)).map(one => `- ${one.name}`)
+    );
+    const made = Map.groupBy(
+      play.sounds.filter(one => one.made),
+      one => `${one.name}, ${Math.round(one.seconds * 1000)} ms`
+    );
+    section(
+      say('Sounds that the code makes itself', '代码自己合成的声音'),
+      say(
+        'They have no file. What the code begins in one frame is one sound here, and is compared as one.',
+        '它们没有文件。代码在同一帧里放出来的算一声，对照时也按一声来比。'
+      ),
+      [...made].map(([name, plays]) => {
+        const steps = [...new Set(plays.map(one => one.steps).filter(Boolean))].join(', ');
+        return say(
+          `- ${name}: ${plural(plays.length, 'time')}${steps ? ` (${steps})` : ''}`,
+          `- ${name}：${plays.length} 次${steps ? `（${steps}）` : ''}`
+        );
+      })
     );
     section(
       say('Addresses that gave nothing', '没有取到东西的网址'),
@@ -452,91 +412,16 @@ export function readme(ledger, chinese = false, shaders = []) {
   section(
     say('Trouble', '出错的地方'),
     say('These parts could not be read, or went wrong while the game ran.', '下面这些没能读懂，或者游戏运行时出了错。'),
-    [...ledger.problems, ...(play?.failures ?? []), ...(play?.errors ?? [])].map(one => `- ${one}`)
+    [...ledger.problems, ...(play?.failures ?? []), ...(play?.errors ?? [])].map(
+      one => `- ${Array.isArray(one) ? say(...one) : one}`
+    )
   );
   return lines.join('\n').trimEnd() + '\n';
 }
 
-/** The ledger that a rewrite fills in: for every unit and everything it does, where it went and what became of it. */
-export function blankLedger(units) {
-  const blank = { at: '', status: '', note: '' };
-  return {
-    schemaVersion: 1,
-    about:
-      'at: where it is now: a file of the rewrite, file:line, or file#words that stand in it, such as the name of a function, which stay right as lines move; several with commas between them. status: done, changed (note: what is different and why) or dropped (note: why). A dropped unit settles everything in it. differences: what `review` calls different and is so on purpose, by the name of the screen, the sound or the value in its report, each with the reason.',
-    differences: {},
-    units: Object.fromEntries(
-      units
-        .filter(unit => unit.kind !== 'adapter')
-        .map(({ id, does }) => [
-          id,
-          {
-            ...blank,
-            does: Object.fromEntries(
-              does.map(one => [
-                one.id,
-                { what: one.what, ...blank, ...(one.unused && { note: 'Nothing calls it in the original.' }) }
-              ])
-            )
-          }
-        ])
-    )
-  };
-}
-
-const textsOf = owner =>
-  keysUnder(owner).filter(key => /\.(?:ts|exml|json|xml|txt)$/.test(key) && !NOT_SKINS.test(key));
-
-/** Tells whether the project itself holds some words, and neither chance nor a player has put them together. */
-function holdsWords(owner) {
-  const all = textsOf(owner)
-      .map(key => fs.readFileSync(path.join(owner, key), 'utf8'))
-      .join('\n')
-      .replace(/\\n|\s+/g, ' '),
-    known = new Map();
-  return text => {
-    if (!known.has(text)) known.set(text, all.includes(text));
-    return known.get(text);
-  };
-}
-
-/** Words of the project that may name a picture that no list holds. Those of the sources and skins come first. */
-function wordsOf(owner, known) {
-  const files = textsOf(owner),
-    isData = key => Number(!/\.(?:ts|exml)$/.test(key));
-  return namesToAsk(
-    files.sort((one, other) => isData(one) - isData(other)).map(key => fs.readFileSync(path.join(owner, key), 'utf8')),
-    known
-  );
-}
-
-/** What the page tells the engine about the game, once its scripts have run. */
-function pageSettings() {
-  const player = document.querySelector('.egret-player');
-  return Object.fromEntries(
-    [...(player?.attributes ?? [])].flatMap(({ name, value }) =>
-      name.startsWith('data-') ? [[name.slice('data-'.length), value]] : []
-    )
-  );
-}
-
-/**
- * The settings of a page as it tells them. Where a script puts them together, its source holds pieces of code in their
- * place: then it is what the page said when it `ran`, or nothing.
- */
-export function settingsOf(written, ran = {}) {
-  const isCode = value => /["'`+<>(){}$]/.test(value);
-  return Object.fromEntries(
-    Object.entries({ ...ran, ...written }).flatMap(([name, value]) => {
-      const told = isCode(value) ? ran[name] : value;
-      return told === undefined ? [] : [[name, told]];
-    })
-  );
-}
-
 /** Opens the original. Where its page does not open there is nothing to play. */
 async function openOriginal(browser, shared) {
-  const side = await openSide(browser, 'old', { ...shared, classic: true });
+  const side = await openSide(browser, 'old', shared);
   if (!side.failures.length) return side;
   await side.close();
   throw new Error(side.failures[0]);
@@ -589,7 +474,7 @@ async function playOnce(
   side.shot = async label => {
     await shot(label);
     const [taken, file] = [...side.pictures].at(-1),
-      told = await side.page.evaluate(describeStage, keys);
+      told = await side.scene();
     const scene = {
       name: several ? `${name}: ${taken}` : taken,
       picture: `pictures/${path.basename(file)}`,
@@ -631,12 +516,12 @@ async function playOnce(
     const longer = await side.page.evaluate(watchPace).catch(() => []);
     for (const [index, { samples }] of longer.entries()) shaders.at(-1).told[index].pace = samples;
   }
-  const settings = await side.page.evaluate(pageSettings).catch(() => ({}));
+  const settings = await side.settings().catch(() => ({}));
   const { failures, frames, egret } = side,
     errors = [...side.errors.values()],
     unanswered = [...side.unanswered],
     // Code of the game answers this, so it is asked when all else is noted.
-    drawn = await side.page.evaluate(drawnPictures, words).catch(() => []);
+    drawn = await side.drawnPictures(words).catch(() => []);
   await side.close();
   return {
     ...{ shaders, scenes, counted, frames, errors, unanswered, drawn, settings, engine: egret },
@@ -697,7 +582,7 @@ async function play(options, steps, shared) {
  * Has the tool find its own ways through the original, writes them into `steps/` and gives them as steps to play. The
  * folder is not there when it found none.
  */
-async function explore(options, { out, root, start, keys, holds }) {
+async function explore(options, { out, root, start, keys, look, holds }) {
   const servers = [],
     milliseconds = (options.explore ?? 180) * 1000,
     live = options.live && createLive(options.live),
@@ -710,7 +595,7 @@ async function explore(options, { out, root, start, keys, holds }) {
       open: () =>
         openOriginal(browser, {
           live: live?.way(0, 1, 0),
-          ...{ root, out, servers, keys, milliseconds, fileOf: createFileNames() },
+          ...{ root, out, servers, keys, look, milliseconds, fileOf: createFileNames() },
           ...{ view: viewOf(options.view, start), density: options.density ?? 1 },
           ...{ language: options.language ?? 'zh-CN', control: controlOf(options), query: queryOf(options) },
           before: preparePage
@@ -742,6 +627,10 @@ async function explore(options, { out, root, start, keys, holds }) {
   };
 }
 
+/** The files that the game asked for while it was played, and that its folder does not have. */
+export const absentFrom = ({ errors = [] }) =>
+  errors.filter(one => one.startsWith('missing file: ')).map(one => one.slice('missing file: '.length));
+
 /** What kept the original from being played: what its build lacks, or a page that opened and never had a stage. */
 export function stopsOf(stops, seen) {
   if (!seen || seen.scenes.some(one => one.outline)) return stops;
@@ -750,7 +639,14 @@ export function stopsOf(stops, seen) {
     lacks =
       'parameters in its address, a login or a server. Give it those with `--query name=value`, once for each, or with a steps file, and study it again.',
     failed = failures.map(one => one.split(' | ')[0]).join(' '),
-    why = thrown ? `It threw \`${thrown}\`.` : failed;
+    absent = absentFrom(seen),
+    why = [
+      thrown ? `It threw \`${thrown}\`.` : failed,
+      absent.length &&
+        `Its folder has no ${absent.slice(0, 5).join(', ')}${absent.length > 5 ? ` and ${absent.length - 5} more` : ''}. If the game needs that, build it again.`
+    ]
+      .filter(Boolean)
+      .join(' ');
   let message;
   if (!scenes.length)
     message = failed
@@ -762,162 +658,86 @@ export function stopsOf(stops, seen) {
   return [...stops, { code: 'STUDY_NOT_BEGUN', path: 'index.html', message }];
 }
 
-/** Compiles the project into an original that runs without the classic tools, and whose scripts lead to the sources. */
-async function buildOriginal(options, out) {
-  let scripts = [];
-  try {
-    const { migrate, source, notes } = await portProject({
-      ...options,
-      out,
-      maps: true,
-      onScripts: found => (scripts = found)
-    });
-    return { migrate, source, notes, scripts, stops: [] };
-  } catch (error) {
-    // What keeps a game from running does not keep it from being read.
-    if (error.code !== 'PORT_REFUSED' || error.details.problems.some(one => one.code === 'PORT_OUTPUT')) throw error;
-    return {
-      ...{ scripts, notes: error.details.notes },
-      stops: error.details.problems.map(({ code, path: at, message }) => ({ code, path: at, message }))
-    };
-  }
-}
-
 export const studyProject = options => inNewFolder(options.out, 'STUDY_OUTPUT', out => studyInto(out, options));
 
 async function studyInto(out, options) {
   const began = Date.now(),
     steps = await loadSteps(options.steps, 'STUDY_INPUT', options.confined),
-    project = readClassicProject(options.source, options),
-    { owner } = project;
-  if (!project.kind) refuse('STUDY_SOURCE', project.problems[0].message, { problems: project.problems });
-  if (isInside(owner, out)) refuse('STUDY_OUTPUT', 'Write the output outside the project.');
-  const { compiler } = findCompiler(options.typescript, owner);
-  if (!compiler && project.kind === 'project')
-    refuse(
-      'STUDY_TYPESCRIPT',
-      'The sources are read with TypeScript 5. Run `npm install --save-dev typescript@5.9.3`, or pass --typescript with an installed package.'
-    );
-  const old = options.old && path.resolve(options.old);
+    old = options.old && path.resolve(options.old);
   if (old && !isFile(path.join(old, 'index.html')))
     refuse('STUDY_INPUT', '--old is a folder with an index.html that runs.');
   // An option that does not fit is told now, and not when everything has been read.
   viewOf(options.view, {});
   storageOf(options.storage);
-  const built = await buildOriginal(options, path.join(out, 'original'));
-  fs.mkdirSync(out, { recursive: true });
-
-  const page = project.page?.settings ?? {},
-    { items, parts = new Map(), lists, problems } = readResources(owner),
-    { skins, problems: broken } = readSkins(owner);
-  const found =
-    project.kind === 'project'
-      ? readSources({ compiler, project, entry: page['entry-class'], resources: items, parts, skins })
-      : { units: [], outside: [], uses: new Map(), problems: [], shaders: [] };
-  const { themes, problems: unread } = readThemes(owner);
-  linkSkins(found.units, skins, themes);
-  const named = type => [...items.values()].filter(one => one.type === type).map(one => one.name),
-    pictures = named('image'),
-    fonts = [...items.values()].filter(one => one.type === 'font' || one.holds === 'font').map(one => one.name),
-    web = old ?? path.join(out, 'original', 'web');
-  let seen = null,
+  const id = originIn(options.source) ?? 'egret5',
+    { read, looks } = ORIGINS[id],
+    given = await read({ ...options, old }, out),
+    { owner, page, units, resources } = given;
+  let { stops } = given,
+    seen = null,
     explored;
-  if (old || !built.stops.length)
+  if (old || !stops.length)
     try {
-      const keys = [...pictures, ...fonts, ...parts.keys()].filter(name => !name.includes('.'));
+      const { keys, holds, words } = given,
+        shared = { out, root: given.web, start: page, keys, look: looks.old };
       if (options.explore) {
-        explored = await explore(options, { out, root: web, start: page, keys, holds: holdsWords(owner) });
+        explored = await explore(options, { ...shared, holds });
         steps.push(...explored.steps);
       }
-      seen = await play(options, steps, {
-        out,
-        root: web,
-        start: page,
-        keys,
-        words: wordsOf(owner, name => items.has(name) || parts.has(name))
-      });
+      seen = await play(options, steps, { ...shared, words });
     } catch (error) {
       if (error.code !== 'COMPARE_BROWSER') throw error;
-      built.stops.push({ code: error.code, path: 'browser', message: error.message });
+      stops = [...stops, { code: error.code, path: 'browser', message: error.message }];
     }
-  const stops = stopsOf(built.stops, seen);
+  stops = stopsOf(stops, seen);
 
-  // One check for each source. A build that somebody else compiled holds other text, and then nothing is known.
-  const checks = new Map();
-  for (const script of seen ? built.scripts : []) {
-    const found = script.text.trim()
-        ? seen.counted.map(one => ({ ...one, runs: countsOf(one.counted, script.text) }))
-        : [],
-      runs = found.flatMap(one => one.runs);
-    if (runs.length && script.map)
-      checks.set(
-        script.source,
-        createRunCheck({
-          ts: compiler.ts,
-          script,
-          runs,
-          names: found.flatMap(one => one.runs.map(() => one.steps)),
-          source: fs.readFileSync(path.join(owner, script.source), 'utf8')
-        })
-      );
-  }
+  // A build that somebody else compiled holds other text than the sources, and then nothing is known.
+  const checks = seen ? given.checksOf(seen.counted) : new Map();
   const shown = new Map();
   for (const scene of seen?.scenes ?? [])
     for (const name of scene.shows ?? []) shown.set(name, [...(shown.get(name) ?? []), scene.name]);
-  for (const unit of found.units) {
+  for (const unit of units) {
     const ran = noteRuns(unit, checks);
     if (seen) unit.idle = unit.methods.filter(one => ran(one.probe) === false).map(one => one.name);
     delete unit.methods;
     if (seen && unit.class && unit.kind !== 'code') unit.seen = shown.get(unit.class) ?? [];
   }
-  const inSkins = new Map();
-  for (const skin of skins)
-    for (const name of skin.sources) inSkins.set(name, [...(inSkins.get(name) ?? []), skin.file]);
-  const resources = [...items.values()].map(({ list, ...one }) => {
-    const uses = [...(found.uses.get(one.name) ?? []), ...(inSkins.get(one.name) ?? [])];
-    return { ...one, uses: [...new Set(uses)].slice(0, 12) };
-  });
-  const soundOf = nameSounds(owner, resources);
-  const drawn = seen?.drawn ?? [],
-    known = name => items.has(name) || parts.has(name) || drawn.some(one => one.name === name) || /[\/{.]/.test(name);
+  const soundOf = nameSounds(owner, resources),
+    drawn = seen?.drawn ?? [];
   const ledger = {
     schemaVersion: 1,
-    ...{ migrate: built.migrate ?? null, source: built.source ?? null, page: settingsOf(page, seen?.settings) },
-    engine:
-      project.version ?? seen?.engine ?? project.properties?.engineVersion ?? project.properties?.egret_version ?? null,
-    modules: (project.properties?.modules ?? project.modules ?? []).map(one => one.name ?? one.module ?? one.key),
-    stops,
-    units: found.units,
-    skins: skins.map(({ children, slots, changes, props, worn, ...one }) => ({
-      ...{ ...one, size: [props.width ?? null, props.height ?? null], worn: [...(worn ?? [])] },
+    ...(id !== 'egret5' && { origin: id }),
+    ...{ migrate: given.migrate ?? null, source: given.source ?? null, page: settingsOf(page, seen?.settings) },
+    engine: given.version ?? seen?.engine ?? given.saidVersion ?? null,
+    ...{ modules: given.modules, stops, units },
+    skins: given.skins.map(one => ({
+      ...one,
       seen: [...new Set([one.class, one.file].flatMap(name => shown.get(name) ?? []))]
     })),
     ...{ resources, drawn },
-    missing: [...inSkins].filter(([name]) => !known(name)).map(([name, where]) => ({ name, where })),
-    groups: lists,
-    outside: found.outside,
-    scripts: project.page?.scripts?.map(one => one.src),
+    missing: given.missing.filter(({ name }) => !drawn.some(one => one.name === name)),
+    ...{ groups: given.groups, outside: given.outside, scripts: given.scripts },
     play: seen && {
       frames: seen.frames,
       scenes: seen.scenes.map(({ shows, ...one }) => one),
-      sounds: seen.sounds.map(({ steps, at, name, loop, volume, sha256 }) => ({
+      sounds: seen.sounds.map(({ steps, at, name, loop, volume, sha256, made, seconds }) => ({
         steps,
         at,
         name,
         loop,
         volume,
-        resource: soundOf(sha256, name)
+        ...(made ? { made, seconds } : { resource: soundOf(sha256, name) })
       })),
       ...{ errors: seen.errors, failures: seen.failures, unanswered: seen.unanswered }
     },
     ...(explored && { explored: explored.told }),
-    ...{ notes: built.notes, problems: [...problems, ...broken, ...unread, ...found.problems] }
+    ...{ notes: given.notes, problems: given.problems }
   };
   const write = (name, text) => {
     fs.mkdirSync(path.dirname(path.join(out, name)), { recursive: true });
     fs.writeFileSync(path.join(out, name), text);
   };
-  const shaders = combineShaders(found.shaders, gatherShaders(seen?.shaders ?? [])).map(({ png, ...one }) => {
+  const shaders = combineShaders(given.shaders, gatherShaders(seen?.shaders ?? [])).map(({ png, ...one }) => {
     if (!png) return one;
     const picture = `shaders/${one.name}.png`;
     write(picture, Buffer.from(png, 'base64'));
@@ -930,24 +750,27 @@ async function studyInto(out, options) {
   if (shaders.length)
     write('shaders.json', json({ schemaVersion: 1, frameRate: Number(ledger.page['frame-rate']) || 30, shaders }));
   write('ledger.json', json(ledger));
-  write('design/ledger.json', json(blankLedger(found.units)));
-  write('skins.json', json(skins.map(({ worn, ...one }) => one)));
+  write('design/ledger.json', json(blankLedger(units)));
+  write('skins.json', json(given.interfaces));
+  if (!Array.isArray(given.keys)) write(NAMES, json(given.keys));
   write('README.md', readme(ledger, false, shaders));
   write('README.zh-CN.md', readme(ledger, true, shaders));
-  const all = found.units.flatMap(unit => unit.does);
+  const all = units.flatMap(unit => unit.does);
   return {
-    ...{ status: stops.length ? 'incomplete' : 'studied', out, stops, notes: built.notes },
-    ...{ units: found.units.length, does: all.length },
+    ...{ status: stops.length ? 'incomplete' : 'studied', out, stops, notes: given.notes },
+    ...(given.isScrambled && { isScrambled: true }),
+    ...(given.build && { build: given.build }),
+    ...{ units: units.length, does: all.length },
     ...(seen && {
       ran: all.filter(one => one.ran === true).length,
       notRun: all.filter(one => one.ran === false).length,
       skinsSeen: ledger.skins.filter(one => one.seen.length).length,
       ...{ pictures: seen.scenes.length, drawn: drawn.length },
-      failures: seen.failures
+      ...{ absent: absentFrom(seen), failures: seen.failures }
     }),
     ...(explored && { explored: explored.told }),
     ...(shaders.length && { shaders: shaders.map(({ name, status }) => ({ name, status })) }),
-    ...{ skins: skins.length, resources: resources.length, outside: found.outside.map(one => one.name) },
+    ...{ skins: ledger.skins.length, resources: resources.length, outside: given.outside.map(one => one.name) },
     ...{ problems: ledger.problems, seconds: Math.round((Date.now() - began) / 100) / 10 }
   };
 }

@@ -102,6 +102,17 @@ export function findCompiler(explicit, owner) {
   return { seen };
 }
 
+/** The compiler that reads the sources of a game, or an error of this `code` that says how to get one. */
+export function compilerFor(explicit, owner, code) {
+  const { compiler } = findCompiler(explicit, owner);
+  if (!compiler)
+    refuse(
+      code,
+      'The sources are read with TypeScript 5. Run `npm install --save-dev typescript@5.9.3`, or pass --typescript with an installed package.'
+    );
+  return compiler;
+}
+
 /** The scripts of the game that the last classic build listed, in manifest.json or in the page. */
 const listedScripts = ({ manifest, page }) =>
   (manifest?.game ?? page?.scripts.map(({ src }) => src) ?? [])

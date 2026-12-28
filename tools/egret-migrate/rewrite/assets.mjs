@@ -417,7 +417,8 @@ export async function takeAssets({
     else if (one.holds === 'particle') particle(name, file);
     else if (/\.tmx$/i.test(file)) map(name, file);
     else if (one.holds === 'data') {
-      data.push({ name, value: JSON.parse(readText(at)), from: file });
+      // What Cocos reads as data may be looser than JSON, and comes with its value.
+      data.push({ name, value: 'value' in one ? one.value : JSON.parse(readText(at)), from: file });
       carried.add(file);
     } else if (one.type === 'text' || one.type === 'xml' || TEXT.test(file)) {
       texts[name] = readText(at);
