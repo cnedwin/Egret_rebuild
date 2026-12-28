@@ -881,7 +881,8 @@ export const made: import('../a/one').One = { id: one };
         "'../a/one.ts'",
         '"../a/one.ts"',
         "'../a/index.ts'",
-        "'../extensions/words/assets/Words.ts'",
+        // Wing looks for no code in a folder called `assets`.
+        "'../extensions/words/assets_/Words.ts'",
         "'../c/noted.ts'"
       ],
       ...["'../a/one.ts'", "'../a/one.ts'"]

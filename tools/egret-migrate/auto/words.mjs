@@ -618,6 +618,10 @@ const EVENTS = {
     'Not even the original gets past its first screen in a window that lies on its side first. Both are compared once more in one that is never turned',
     '窗口先放倒、再转正时，原作自己也过不了第一屏。改用一直正着的窗口再对照一遍'
   ],
+  'stands-back': ({ by: [en, zh] }) => [
+    `Found what is being mended on another way already (${en}). It is played again once that is done`,
+    `碰到的毛病，“${zh}”那边正在改，等那边改好了再玩一遍`
+  ],
   'left-out': ({ ways }) => [
     `${many(ways, 'way')} cannot be played to the end in this window, not even in the original, and ${ways === 1 ? 'is' : 'are'} left out`,
     `有 ${ways} 条走法在这个窗口里连原作也走不完，跳过`

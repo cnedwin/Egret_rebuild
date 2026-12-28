@@ -32,6 +32,7 @@ import { createViews } from '../../rewrite/views.mjs';
 import { wireSkins } from '../../rewrite/wiring.mjs';
 import {
   checkStudy,
+  inWing,
   letPass,
   openProject,
   writeActors,
@@ -253,7 +254,7 @@ function sortDeclarations(ts, program, owner, byDeclaration) {
       name !== 'promise' && byDeclaration.set(at, {});
     else if (source.statements.length && source.statements.every(isType))
       byDeclaration.set(at, {
-        file: key.startsWith('src/') ? key.replace(/\.d\.ts$/, '.ts') : `src/sdk/${name}.ts`,
+        file: key.startsWith('src/') ? inWing(key.replace(/\.d\.ts$/, '.ts')) : `src/sdk/${name}.ts`,
         types: source.text
       });
   }
@@ -361,7 +362,7 @@ export async function beginEgret5({ options, out, study, ledger }) {
     html = project.page?.html ?? '';
   checkStudy(ledger, new Set(sources.values()), options.source);
   /** Where a source of the original stands now: below `src`, wherever that was. */
-  const inSource = file => (file.startsWith('src/') ? file : `src/${file}`).replace(/\.tsx?$/, ''),
+  const inSource = file => inWing((file.startsWith('src/') ? file : `src/${file}`).replace(/\.tsx?$/, '')),
     words = ledger.units
       .flatMap(unit => unit.words)
       .concat(ledger.skins.flatMap(skin => skin.words ?? []))

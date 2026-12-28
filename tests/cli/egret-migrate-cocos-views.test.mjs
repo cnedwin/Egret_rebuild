@@ -1975,12 +1975,13 @@ test('words look as they did: their rims, shadows, lines and marks', () => {
   assert.deepEqual(made.told, [
     'A tap on its words calls `onRule` in the scripts beside it. Here `onLink` hears of that: `Text/rules`',
     'The pictures that its words name have other names here: `gem` → `ui-gem`: `Text/rules`',
-    'The original lights up the whole box of these words. Here only the words are seen: `Text/lit`',
     'Nothing here mixes words by the factors 2 1: `Text/glow`'
   ]);
   has(
     made.code('Text'),
     "  label(ui, { in: root, centerX: 0, centerY: -400, text: 'It\\'s «50%» \\\\ off' });",
+    "text: 'Lit', lit: true });",
+    "text: 'Glow' });",
     "text: 'Rim', stroke: 3, strokeColor: 0x0a141e, strokeAlpha: 128 / 255",
     `text: 'Old', color: 0xff0000, bold: true, stroke: 2,
     shadow: { color: 0x000000, alpha: 100 / 255, x: 3, y: 4, blur: 1 }, alpha: 51 / 255`,

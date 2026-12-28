@@ -340,6 +340,11 @@ test('steps find things by what a player sees, also beside another thing, and no
   assert.deepEqual(find({ has: 'the ne' }).at, [10, 900, 300, 30]);
   assert.deepEqual(find('news').at, [120, 900, 80, 30]);
   assert.deepEqual(find({ name: 'lblName', nth: 0 }).text, 'Rope');
+  // A picture that came over twice has a slot of its own, and is still found by what the original called it.
+  const cake = { class: 'Image', picture: 'cake-whole', called: 'cake', at: [0, 0, 86, 86] },
+    shelf = { stage: [720, 1280], tree: { class: 'Stage', at: [0, 0, 720, 1280], children: [cake] } };
+  for (const picture of ['cake', 'cake-whole']) assert.deepEqual(findOnStage(shelf, { picture }).at, cake.at);
+  assert.equal(findOnStage(shelf, { picture: 'whole' }), null);
   assert.deepEqual(inPage(stage, [360, 640]), [190, 320]);
 });
 

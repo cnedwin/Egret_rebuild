@@ -560,6 +560,7 @@ Cocos Creator 的位置从父节点的中心算起，`y` 向上，角度逆时�
 | --- | --- |
 | `Graphics`：`roundRect`、`fill`、`stroke`、`moveTo`、`bezierCurveTo`、`arc`、`clear` | `src/kit/picture.ts` 的 `const pen = new Pen(ui, box)`，再写 `pen.roundRect(0, 0, 200, 80, 12).fill(0xfff4dc).stroke(2, 0x5a4632)`。从盒子的左上角算起，`y` 向下：`rect(-w / 2, -h / 2, w, h)` 就是 `rect(0, 0, w, h)`。颜色写在 `fill` 和 `stroke` 里，下一个图形自动开始新的路径。重画之前先 `pen.clear()` |
 | `Sprite.srcBlendFactor`、相加的光 | `blend: 'add'`，还有 `'multiply'`、`'screen'` |
+| `Label` 的 `srcBlendFactor` 是 `ONE`：整个字框都会发亮 | 在字上写 `lit: true` |
 | `ParticleSystem2D`、`resetSystem()`、`stopSystem()` | 皮肤里已经有：`src/kit/particles.ts` 的 `particles(ui, frame, { … })`，名字、数值和正负号都照编辑器里的：`y` 向上，角度逆时针。`.plist` 里写的数，用同一个文件里的 `...fromPlist(TEXTS.smoke!)` 取，图另外给：这些文件的内容都在 `src/data/texts.ts`。`positionType` 是 0 的，盒子移走以后粒子留在原地；用移动的盒子代替摄像机时，把那个盒子写成 `world` |
 | 平面界面里的 3D `ParticleSystem` | 皮肤留了一个空盒子。`createParticleEmitter({ texture: art, maxParticles: 60, rate: 30, lifetime: [0.4, 0.8], speed: [40, 90] })`、`box.addChild(sparks.display)`、`sparks.update(seconds)` |
 | `MotionStreak` | `createTrail2D` |
@@ -626,7 +627,7 @@ Cocos Creator 的位置从父节点的中心算起，`y` 向上，角度逆时�
 | `Tween.stopAllByTarget(node)`、`t.stop()` | `tweens.stop(part)`、`t.stop()` |
 | `removeSelf()`、`show()`、`hide()` | `.call(() => frame.discard(part))`、`.set({ visible: true })`、`.set({ visible: false })` |
 | `animation.play('show')`、`Animation.EventType.FINISHED`、剪辑里的事件 | `view.ani.show({ onEnd: done, onMark: name => {} })`：节点上的每段剪辑，皮肤都给一个函数。放新的一段，前一段就停 |
-| `playOnLoad`、`wrapMode`、`getState('show').speed`、`stop()` | 皮肤自己就会开始放；`{ mode: 'loop' }`，还有 `'once'`、`'pingPong'`；`const play = view.ani.show()`、`play.speed = 2`、`play.paused = true`、`play.stop()` |
+| `playOnLoad`、`wrapMode`、`getState('show').speed`、`.duration`、`stop()` | 皮肤自己就会开始放；`{ mode: 'loop' }`，还有 `'once'`、`'pingPong'`；`const play = view.ani.show()`、`play.speed = 2`、`play.duration`、`play.paused = true`、`play.stop()` |
 | `node.on(Node.EventType.TOUCH_START, f, this)`、`TOUCH_MOVE`、`TOUCH_END`、`TOUCH_CANCEL` | `src/kit/touch.ts` 的 `onTouch(part, { start, move, end, cancel })`，它交回的函数用来停止。只说在这个部件上按下的手指。在按下的东西外面抬手，得到的是 `cancel`，和以前一样；按着的东西中途被拆掉也是。有人听着的时候，压在它下面的东西收不到那里的触摸。盒子里有按钮、又要听盒子本身的点击，也用它：`ui.onTap` 连里面按钮的点击也会听到 |
 | `event.getUILocation()`、`getUIDelta()`、`getUIStartLocation()` | 上面几个函数收到的就是：`({ x, y, dx, dy, fromX, fromY, event }) => {}`，从部件的左上角算起，`y` 向下。舞台上的位置是 `event.payload.globalX`、`globalY`；`placeIn(other, globalX, globalY)` 换算成别的部件里的位置 |
 | `getBoundingBoxToWorld().contains(p)`、`hitTest(p)` | 同一个文件里的 `isOn(part, globalX, globalY)` |
@@ -666,7 +667,8 @@ if (pointer)
 | `audioSource.playOneShot(clip, 0.8)` | `playSound('sfx_coin', 0.8 * volume)`，`volume` 是那个 `AudioSource` 自己的音量 |
 | 编辑器里勾着的 `playOnAwake` | 这里没有东西会自己响，`design.md` 里逐个写明。节点一直显示着的，由那个类的构造函数来放；一开始藏着、或者会藏起来又显示的，写进显示它的那个方法：原作里每次显示都会响，藏起来就停住。循环的用 `playMusic`，只放一遍的用 `playSound`。`playMusic` 一次只放一首，后一首顶掉前一首：原作里两个一起循环的，留一个，在台账里写明。换场景它就停：`stopMusic()` |
 | `audioSource.clip = bgm`、`loop = true`、`play()` | `playMusic('bgm_home', 0.6)`。再要同一首时接着放。原作里会从头放的，先写 `stopMusic()` |
-| `pause()`、`stop()`、`volume` | `holdMusic(true)`、`stopMusic()`、`setMusicVolume(0.3)` |
+| `pause()`、`stop()`、`volume` | `holdMusic(true)`、`stopMusic()`、`setMusicVolume(0.3)`。只放一遍的曲子：`playMusic('bgm_win', 0.6, 0, false)` |
+| 一直循环、要自己停的音效，`AudioSource.EventType.ENDED` | `const rain = startSound('sfx_rain', { volume: 0.5, loop: true })`，之后 `rain.setVolume(0.2)`、`rain.pause()`、`rain.resume()`、`rain.stop()`。`rain.ended` 是一个 promise：自己放完给 true，中途被停给 false。原作里它随节点一起停：`root.own(() => rain.stop())` |
 | 代码用 `AudioContext` 现场合成的声音 | 先写一次 `addSound('coin', drawSound(0.16, to => blip(to, 880, 0.07)))`，之后用 `playSound('coin')`。`drawSound` 在 `src/kit/tone.ts` 里，另外两个在 `src/app/sound.ts` 里；`blip` 里照原作那样调用，只是换成在 `to` 上调用，它的时间从 0 开始。音高每次随机变的，先画好几份，放的时候挑一份。一个音一个音排出来的音乐，画出完整的一遍，再交给 `playMusic`。它们跟着音量走，玩家离开时也会静下来 |
 
 ## 5. 哪些要保留，白鹭 7 做不到什么

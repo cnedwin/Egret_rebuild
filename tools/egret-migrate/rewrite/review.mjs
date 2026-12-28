@@ -836,6 +836,9 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
     resources = ledger.resources.filter(one => one.file),
     // A build of Cocos Creator calls its files by the ids of the assets.
     keys = !before && isFile(path.join(study, NAMES)) ? readJson(path.join(study, NAMES)) : undefined,
+    images = ledger.resources.flatMap(item =>
+      item.type === 'image' ? [item.name] : item.holds === 'sheet' ? (item.parts ?? []) : []
+    ),
     originals = keysUnder(oldRoot)
       .filter(key => SOUND.test(key))
       .map(file => ({
@@ -860,7 +863,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
     fileOf = createFileNames(),
     browser = await openBrowser(options, 'gpu');
   const rewrite = {
-      ...{ classic: false, look: nextLook, ready: begin, names: namesIn(project) },
+      ...{ classic: false, look: nextLook, ready: begin, names: namesIn(project), keys: callsIn(project, images) },
       async before(page) {
         if (options.backend === 'webgl2') await page.addInitScript(hideWebGpu);
         await page.addInitScript(awaitDevice);
@@ -870,10 +873,9 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
     },
     // What it is held against: the original, or an earlier version of the rewrite.
     first = before
-      ? { ...rewrite, names: namesIn(earlier ?? project) }
+      ? { ...rewrite, names: namesIn(earlier ?? project), keys: callsIn(earlier ?? project, images) }
       : {
-          ...{ classic: true, look: oldLook, before: page => page.addInitScript(watchShaders) },
-          ...(keys && { keys })
+          ...{ classic: true, look: oldLook, before: page => page.addInitScript(watchShaders), keys: keys ?? images }
         };
   const plans = [
     { ...first, name: 'old', root: oldRoot },
@@ -892,10 +894,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
   ];
   fs.mkdirSync(path.join(out, 'again'));
   try {
-    const keys = ledger.resources.flatMap(item =>
-        item.type === 'image' ? [item.name] : item.holds === 'sheet' ? (item.parts ?? []) : []
-      ),
-      live = options.live && createLive(options.live),
+    const live = options.live && createLive(options.live),
       forecast = createForecast(
         steps.map(one => courses[one.name]?.places.reduce((sum, [, frames]) => sum + frames, 0))
       ),
@@ -912,7 +911,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
           ...(options.turned && {
             turned: nextLook.isTurned ? { width: view.height, height: view.width } : onItsSide(view, ledger.page)
           }),
-          ...{ out, servers, known, keys, control: storage => controlOf(options, storage) },
+          ...{ out, servers, known, control: storage => controlOf(options, storage) },
           ...(before && {
             change: {
               days: days[one.name] ?? [],
@@ -1147,6 +1146,21 @@ const namesIn = project =>
       list.map(([, now]) => now)
     ])
   );
+
+/**
+ * What the original calls the pictures of a project, by their slots. One that it shows with its empty edges as well as
+ * without them has two slots, and only one name there.
+ */
+export function callsIn(project, names) {
+  const file = path.join(project ?? '', 'design/assets.json'),
+    origins = project && isFile(file) ? readJson(file) : {},
+    calls = Object.fromEntries(names.map(name => [name, name]));
+  for (const [slot, { from }] of Object.entries(origins)) {
+    const own = slot.replace(/-whole$/, '');
+    if (own !== slot && origins[own]?.from === from) calls[slot] = own;
+  }
+  return calls;
+}
 
 /** The pictures of a project by the names of their slots. */
 function picturesOf(project) {

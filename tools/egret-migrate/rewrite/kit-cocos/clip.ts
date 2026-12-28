@@ -89,6 +89,8 @@ export interface ClipPlay {
   speed: number;
   /** Seconds of the clip since its start. The next frame shows another time that is set, without the marks on the way. */
   time: number;
+  /** Seconds that one round of it takes, as fast as it was made. */
+  readonly duration: number;
   /** Ends it where it is. */
   stop(): void;
 }
@@ -467,6 +469,9 @@ class Play implements ClipPlay {
   }
   get time(): number {
     return this.#course.gone / this.#clip.rate;
+  }
+  get duration(): number {
+    return this.#clip.frames / this.#clip.rate;
   }
   set time(seconds: number) {
     this.#course.gone = this.#course.lap = 0;

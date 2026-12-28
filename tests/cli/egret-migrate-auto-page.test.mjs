@@ -1248,6 +1248,24 @@ test('a bar goes on and never back, however many turns a job takes', async t => 
 });
 
 // Break caught: 48 of 535 screens had a small difference, and nobody could find them among the others.
+test('a way that waits for what is mended elsewhere keeps what it had, and is not told as one that nobody played', async t => {
+  const page = await openPage(t),
+    way = { ...piece('w', 'playing'), kind: 'walk', names: ['01'], steps: ['01.mjs'], turns: 0, plays: 0 },
+    screens = { '01: shop': { way: '01', name: '01: shop', status: 'different', old: 'o.png', new: 'n.png' } },
+    show = async more => {
+      await page.show({ run: runOf('running', [{ ...way, ...more }], { screens }), events: [] });
+      return [page.of('bird').style.left, page.of('strips').querySelector('h3').textContent];
+    };
+  const [there, words] = await show({ status: 'queued', plays: 1 });
+  assert.match(words, /排队等着对照$/);
+  assert.deepEqual(await show({ status: 'waiting', plays: 1, behind: 'v' }), [
+    there,
+    words.replace('排队等着对照', '等别处改好再对照')
+  ]);
+  // One that was never played has nothing yet.
+  assert.notEqual((await show({ status: 'waiting' }))[0], there);
+});
+
 test('screens with a small difference, and those that are meant so, can be looked through by themselves', async t => {
   const page = await openPage(t),
     screen = (way, status) => [`${way}: ${status}`, { way, after: status, status, old: 'o.png', new: 'n.png' }],

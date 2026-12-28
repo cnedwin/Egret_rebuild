@@ -5,7 +5,8 @@
 //
 // Lines break where Cocos breaks them, stand where it puts them, and their box is as large as there. `ui.label` draws the
 // letters. What it does not have, a canvas draws with the same steps as Cocos, down to its odd ones, and the picture of that
-// is laid over the box: a shadow, a line under the words, an outline that is seen through, and words that are cut off.
+// is laid over the box: a shadow, a line under the words, an outline that is seen through, words that are cut off, and lit
+// ones.
 import type {
   AssetLease,
   SkinBox,
@@ -53,6 +54,11 @@ export interface LabelLook {
   /** Whether `'clamp'` and `'shrink'` break lines: they do unless this is false. */
   readonly wrap?: boolean;
   readonly fontFamily?: string;
+  /**
+   * Lays the words on with the factors `ONE` and `ONE_MINUS_SRC_ALPHA`, as many games do that were begun in an older Cocos:
+   * the rim of the letters is brighter, and the whole box lights up in red, green and blue, whichever the colour has.
+   */
+  readonly lit?: boolean;
 }
 /** A shadow, so far to the right and down, and how soft it is. */
 export interface Shadow {
@@ -65,7 +71,7 @@ export interface Shadow {
 const PLAIN = {
   ...{ text: '', size: 40, lineHeight: 40, color: 0xffffff, bold: false, italic: false, underline: false },
   ...{ stroke: 0, strokeColor: 0, strokeAlpha: 1, shadow: undefined, align: 'center', verticalAlign: 'middle' },
-  ...{ overflow: 'none', wrap: true, fontFamily: 'Arial' }
+  ...{ overflow: 'none', wrap: true, fontFamily: 'Arial', lit: false }
 } as const satisfies LabelLook;
 type Style = Required<Omit<LabelLook, 'shadow'>> & Pick<LabelLook, 'shadow'>;
 const LOOK = Object.keys(PLAIN) as (keyof LabelLook)[];
@@ -74,8 +80,9 @@ export type Label = Dressed<LabelLook>;
 /** Words in a box, which may hold other parts over them. Words that take another room are there a frame later. */
 export function label(ui: SkinUi, options: LabelLook & Standing & SkinPartOptions): Label {
   return dressed<LabelLook>(ui, options, LOOK, (box, look) => {
-    const show = showIn(ui, box);
-    let page: AssetLease<WritableTexture> | undefined,
+    const shows = [showIn(ui, box), showIn(ui, box, 1)] as const,
+      hide = (from: 0 | 1 = 0): void => shows.slice(from).forEach(show => show(undefined, [], []));
+    let pages: readonly AssetLease<WritableTexture>[] = [],
       letters: SkinLabel | undefined,
       asked = 0;
     const draw = (): void => {
@@ -103,35 +110,46 @@ export function label(ui: SkinUi, options: LabelLook & Standing & SkinPartOption
         !underline &&
         shadow === undefined &&
         strokeAlpha === 1 &&
+        !style.lit &&
         size >= SIZES.least &&
         size <= SIZES.most &&
         !SMALL_PICTURES.test(String(style.text))
       ) {
         const words = wordsOf(style, made);
-        // Below what may be in the box already.
-        if (letters === undefined) box.addChildAt((letters = ui.label({ in: box, loose: true, ...words })), 0);
+        // Below what may be in the box already, but for papers, which stay side by side.
+        if (letters === undefined)
+          box.addChildAt((letters = ui.label({ in: box, loose: true, ...words })), pages.length);
         else letters.set({ ...words, visible: true });
-        return show(undefined, [], []);
+        return hide();
       }
       letters?.set({ visible: false });
-      if (!isSeen) return show(undefined, [], []);
+      if (!isSeen) return hide();
       const { data } = paint(style, made),
-        put = (paper: AssetLease<WritableTexture>): void => {
-          paper.value.write(region, data);
-          show(paper as unknown as Art, [[0, width, 0, 1]], [[0, height, 0, 1]], { exact: true });
-        };
-      if (page?.value.width === region.width && page.value.height === region.height) return put(page);
-      ui.game.browser
-        .createWritableTexture(region.width, region.height)
-        .then(paper => {
-          if (box.isDisposed || turn !== asked) return paper.release();
-          put(paper);
-          page?.release();
-          page = paper;
+        sheets = style.lit ? [data, lightOf(data)] : [data],
+        put = (papers: typeof pages): void => {
+          for (const [i, sheet] of sheets.entries()) {
+            papers[i]!.value.write(region, sheet);
+            const art = papers[i] as unknown as Art;
+            shows[i]!(art, [[0, width, 0, 1]], [[0, height, 0, 1]], { exact: true, blend: i === 0 ? 'normal' : 'add' });
+          }
+          if (!style.lit) hide(1);
+        },
+        release = (papers: typeof pages): void => papers.forEach(paper => paper.release());
+      if (
+        pages.length >= sheets.length &&
+        pages.every(({ value }) => value.width === region.width && value.height === region.height)
+      )
+        return put(pages);
+      Promise.all(sheets.map(() => ui.game.browser.createWritableTexture(region.width, region.height)))
+        .then(papers => {
+          if (box.isDisposed || turn !== asked) return release(papers);
+          put(papers);
+          release(pages);
+          pages = papers;
         })
         .catch(ui.onError);
     };
-    box.own(() => page?.release());
+    box.own(() => pages.forEach(paper => paper.release()));
     return draw;
   });
 }
@@ -379,6 +397,20 @@ function paint(style: Style, { scale, lines, font, letters, step, paper, x, y }:
   }
   for (const [i, words] of lines.entries()) write(words, y + i * step);
   return board.getImageData(0, 0, width, height);
+}
+
+/**
+ * What lit words give beside their picture, which lets through what lies under them. A dot of theirs gives all of its colour,
+ * however clear it is, and the paper has a trace of the colour all over.
+ */
+export function lightOf(data: Uint8ClampedArray): Uint8ClampedArray {
+  const light = data.slice();
+  for (let i = 3; i < light.length; i += 4) {
+    const clear = 1 - light[i]! / 255;
+    for (let channel = i - 3; channel < i; channel++) light[channel]! *= clear;
+    light[i] = 255;
+  }
+  return light;
 }
 
 /** Words of one look. Several of them are `text` for `ui.label` as well. */

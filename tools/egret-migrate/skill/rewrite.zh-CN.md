@@ -684,7 +684,7 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 | `sound.play(0, 1)`、`channel.volume` | `playSound('sfx_coin_wav', 0.8)` |
 | 音乐，`play(12, 0)`、`channel.position` | `playMusic('bgm_home_wav', 0.6, 12)`、`musicTime()`；`setMusicVolume(0.3)`、`holdMusic(true)`、`stopMusic()` |
 | 用 `SOUND_COMPLETE` 让音乐重新开始 | 不用写：`playMusic` 自己会循环 |
-| 音效播完的 `SOUND_COMPLETE` | 在 `src/app/sound.ts` 里，`mixer.play(sound, { volume: 0.8 })` 会给出这一次的声音：`void voice.ended.then(done)` |
+| 一直循环、到 `channel.stop()` 才停的音效，音效播完的 `SOUND_COMPLETE` | `const rain = startSound('sfx_rain_wav', { volume: 0.5, loop: true })`，之后 `rain.setVolume(0.2)`、`rain.pause()`、`rain.resume()`、`rain.stop()`。`rain.ended` 是一个 promise：自己放完给 true，中途被停给 false |
 
 ## 5. 哪些要保留，白鹭 7 做不到什么
 

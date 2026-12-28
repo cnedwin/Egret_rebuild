@@ -148,6 +148,17 @@ test('what the code makes in one frame is one sound, with all that was told to i
   assert.deepEqual([later.length, later[0].index, later[0].sha256, drawn.length], [1, 2, sounds[1].sha256, 2]);
 });
 
+test('a sound has its length even where the game took its samples away when it was over', async () => {
+  const { ask, run } = openPage();
+  run(`var context = new AudioContext(), click = new AudioBufferSourceNode(context);
+    click.buffer = { duration: 0.785 };
+    click.start(0);
+    click.buffer = null;`);
+  await null;
+  const { sounds } = await ask([]);
+  assert.deepEqual([sounds[0].name, sounds[0].seconds, sounds[0].loop], ['785 ms', 0.785, false]);
+});
+
 test('a sound that goes on is as loud as the game turns it now, and what leads nowhere is left out', async () => {
   const { page, drawn, ask, run } = openPage();
   run(`var context = new AudioContext(), hum = new OscillatorNode(context), gain = new GainNode(context),

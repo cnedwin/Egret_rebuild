@@ -38,7 +38,7 @@ export const EGRET5 = {
 /** A game that was written anew. */
 export const EGRET7 = {
   ...{ describe: describeGame, covers: whatCovers, state: stageState, pressable: findPressable, ages: keepAges },
-  ...{ targets: findTargets, center: centerOf, settings: pageSettings, drawn: drawnPictures, names: [] },
+  ...{ targets: findTargets, center: centerOf, settings: pageSettings, drawn: drawnPictures, names: {} },
   place: wholeUnits
 };
 

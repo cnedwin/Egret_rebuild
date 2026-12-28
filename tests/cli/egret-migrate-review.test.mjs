@@ -34,6 +34,7 @@ import {
 import {
   agrees,
   breaks,
+  callsIn,
   checkLedger,
   coursesIn,
   explain,
@@ -477,6 +478,28 @@ test('a page that turns is the same page, whether its words are words or a pictu
   assert.deepEqual(statusOf(folded('(painted while running)'), {}), ['different']);
 });
 
+// Break caught: a plus was told as 18 high instead of 50, and an agent rebuilt the part that draws words for its sake.
+test('how much of their line the letters fill is no difference, and one line more or less is', () => {
+  const judge = (words, [height, lines], high) =>
+    compareWords(
+      {
+        told: stageWith({
+          ...label('num', words, 200, 400),
+          ink: [200, 400, 60, height],
+          textSize: [60, height, lines]
+        })
+      },
+      { told: stageWith({ ...label('num', words, 200, 400), ink: [200, 400 + (height - high) / 2, 60, high] }) }
+    ).map(({ height: told, status }) => [told, status]);
+  assert.deepEqual(judge('+', [50.4, 1], 18), []);
+  assert.deepEqual(judge('-', [28, 1], 3), []);
+  assert.deepEqual(judge('Tap\nhere', [90.4, 2], 62), []);
+  assert.deepEqual(judge('Tap here', [28, 1], 60), [[[28, 60], 'different']]);
+  assert.deepEqual(judge('Tap\nit\nhere\nand\nthere', [140, 5], 48), [[[140, 48], 'close']]);
+  // Where nobody counted the lines, both were measured alike.
+  assert.deepEqual(judge('+', [50.4], 18), [[[50, 18], 'different']]);
+});
+
 test('an outline and the empty half of a mark, which only one side counts, move no words', () => {
   // The original gives the box of the letters, the new game what is drawn of them: more on the left, less on the right.
   const word = (box, stroke) => ({
@@ -697,6 +720,21 @@ test('the record of a project leads from the files of its slots to the sounds th
   );
 });
 
+test('a picture that came over twice goes by the one name that the original has for it', t => {
+  const dir = folder(t, {
+    'design/assets.json': {
+      cake: { from: 'assets/cake.png', made: 'cut' },
+      'cake-whole': { from: 'assets/cake.png', made: 'copied' },
+      // The original has these two itself.
+      moon: { from: 'assets/moon.png', made: 'copied' },
+      'moon-whole': { from: 'assets/moon-whole.png', made: 'copied' }
+    }
+  });
+  assert.deepEqual(callsIn(dir, ['cake', 'moon']), { cake: 'cake', moon: 'moon', 'cake-whole': 'cake' });
+  // Pages without a project, and projects that somebody made without this tool.
+  assert.deepEqual([callsIn(undefined, ['cake']), callsIn(path.join(dir, 'none'), [])], [{ cake: 'cake' }, {}]);
+});
+
 test('sounds that answer a press must answer it, others are counted, and music is on or not', () => {
   const played = (resource, press, more = {}) => ({
       name: resource,
@@ -772,6 +810,24 @@ test('sounds that answer a press must answer it, others are counted, and music i
     ),
     []
   );
+});
+
+// Break caught: a game of Cocos Creator cleared the samples of a click that was over, so only the click of the new game had
+// a length. Two buttons were pressed that far apart, and the click counted as music that goes round there: it was missing.
+test('the clicks of two buttons are two sounds, and a tune that the game begins again when it ends is one', () => {
+  const click = (press, at, more = {}) => ({
+      ...{ name: 'click', resource: 'click', at, press, since: 17, seconds: 0.785, volume: 1, loop: false, ...more }
+    }),
+    side = sounds => ({ sounds, presses: ['settings', 'close'], on: new Map() }),
+    judge = (old, next) =>
+      compareSounds([{ name: 'first', old: side(old), new: side(next) }]).notes.map(note => [note.kind, note.sound]),
+    old = [click(1, 4633, { seconds: null }), click(2, 5450)];
+  assert.deepEqual(judge(old, [click(1, 4615), click(2, 5432)]), []);
+  assert.deepEqual(judge(old, [click(1, 4615), click(2, 5700, { since: 285 })]), []);
+  assert.deepEqual(judge(old, [click(1, 4615)]), [['silent', 'click']]);
+  // Three rounds of a short tune, which a player hears as one that goes on.
+  const tune = [0, 1, 2].map(n => click(1, 1000 + n * 785, { since: 17 + n * 785, name: 'tune', resource: 'tune' }));
+  assert.deepEqual(judge(tune, [{ ...tune[0], loop: true }]), []);
 });
 
 test('a sound is as loud as in the original wherever both sides play it, however often it begins', () => {

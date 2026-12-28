@@ -277,7 +277,7 @@ type Show = (
   down: readonly Stretch[],
   given?: Look & Special
 ) => void;
-export function showIn(ui: SkinUi, box: SkinBox): Show {
+export function showIn(ui: SkinUi, box: SkinBox, at = 0): Show {
   const shade = shadeOf(ui.game);
   let mesh: Mesh2D | undefined, shown: { readonly art: Art; readonly shape: string } | undefined;
   return (art, across, down, given = {}) => {
@@ -290,7 +290,7 @@ export function showIn(ui: SkinUi, box: SkinBox): Show {
       material = (isSpecial && shade.made?.picture) || null,
       [x, y] = [across, down].map(all => (material === null ? { all, at: 0, over: 1 } : rimmed(all))) as [Side, Side],
       shape = JSON.stringify([x.all, y.all]);
-    if (mesh === undefined) box.addChildAt((mesh = new Mesh2D(art, pieces(x.all, y.all))), 0);
+    if (mesh === undefined) box.addChildAt((mesh = new Mesh2D(art, pieces(x.all, y.all))), at);
     else if (shown?.art !== art || shown.shape !== shape) mesh.setContent(art, pieces(x.all, y.all));
     shown = { art, shape };
     // The shader mixes the dots itself.

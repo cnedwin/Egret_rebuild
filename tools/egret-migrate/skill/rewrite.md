@@ -684,7 +684,7 @@ A map comes over in the JSON form of Tiled. The property `slot` in it says which
 | `sound.play(0, 1)`, `channel.volume` | `playSound('sfx_coin_wav', 0.8)` |
 | Music, `play(12, 0)`, `channel.position` | `playMusic('bgm_home_wav', 0.6, 12)`, `musicTime()`; `setMusicVolume(0.3)`, `holdMusic(true)`, `stopMusic()` |
 | `SOUND_COMPLETE`, to begin the music again | nothing: `playMusic` goes round by itself |
-| `SOUND_COMPLETE` of an effect | in `src/app/sound.ts`, `mixer.play(sound, { volume: 0.8 })` gives a voice: `void voice.ended.then(done)` |
+| An effect that goes round until `channel.stop()`, `SOUND_COMPLETE` of an effect | `const rain = startSound('sfx_rain_wav', { volume: 0.5, loop: true })`, then `rain.setVolume(0.2)`, `rain.pause()`, `rain.resume()`, `rain.stop()`. `rain.ended` is a promise: true where the sound came to its end, false where it was stopped before |
 
 ## 5. What to keep, and what Egret 7 cannot do
 

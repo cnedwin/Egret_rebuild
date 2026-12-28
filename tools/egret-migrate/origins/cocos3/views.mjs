@@ -1163,13 +1163,7 @@ export function createCocosViews(options) {
         font = props.isSystemFontUsed ? undefined : assets.at(props.font?.asset ?? '')?.name;
       if (fonts[font]) return digitsLook(node, { props }, font, lineHeight, count);
       const factors = factorsOf(props);
-      if (factors === '1 4')
-        tell(
-          node,
-          'The original lights up the whole box of these words. Here only the words are seen',
-          '原作里这些字的整个字框都会发亮，这里只画字'
-        );
-      else if (factors !== '2 4')
+      if (factors !== '2 4' && factors !== '1 4')
         tell(node, `Nothing here mixes words by the factors ${factors}`, `文字没有混合因子 ${factors} 的写法`);
       const outline =
           partOf(node, 'cc.LabelOutline')?.props ??
@@ -1216,7 +1210,8 @@ export function createCocosViews(options) {
             verticalAlign: quote(LEVELS[props.verticalAlign]),
             overflow: quote(OVERFLOWS[overflow]),
             wrap: isHeld ? String(props.enableWrapText) : undefined,
-            fontFamily: familyOf(props)
+            fontFamily: familyOf(props),
+            lit: factors === '1 4' ? 'true' : undefined
           },
           {
             ...{ size: '40', lineHeight: '40', color: '0xffffff', bold: 'false', italic: 'false', underline: 'false' },

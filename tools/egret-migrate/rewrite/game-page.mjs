@@ -2,10 +2,11 @@
 /**
  * Runs inside the page of a game of Egret 7 that Wing's runtime started, and tells what its stage shows in the same form
  * as `describeStage` does for a classic game. The name of an object and the picture that a part of the interface shows
- * say what it stands for; without them it still has its place, its words and its colour. `keys` are the names of the
- * pictures of the original: one that the code put on the stage by itself is known by them as well.
+ * say what it stands for; without them it still has its place, its words and its colour. `calls` tells by its slot what the
+ * original calls a picture: one that the code put on the stage by itself is known by that as well, and so is one whose slot
+ * has another name.
  */
-export function describeGame(keys = []) {
+export function describeGame(calls = {}) {
   const controller = window.__wingController,
     game = controller?.runtime?.rawGame;
   if (!game?.canvas || !game.ui) return null;
@@ -74,7 +75,13 @@ export function describeGame(keys = []) {
     return undefined;
   }
   const pictures = (window.__studyPictures ??= findPictures(stage)),
-    pictureNames = new Map(pictures ? keys.map(key => [pictures.art(key), key]).filter(([art]) => art) : []);
+    pictureNames = new Map(
+      pictures
+        ? Object.entries(calls)
+            .map(([slot, name]) => [pictures.art(slot), name])
+            .filter(([art]) => art)
+        : []
+    );
 
   const nodes = (window.__studyNodes = []);
   function describe(node) {
@@ -85,6 +92,7 @@ export function describeGame(keys = []) {
     if (node.name) told.id = node.name;
     const picture = look.picture ?? pictureNames.get(node.textureLease);
     if (typeof picture === 'string') told.picture = picture;
+    if ((calls[picture] ?? picture) !== picture) told.called = calls[picture];
     const slot = entities.get(node.__wingEntityId)?.slotId;
     if (slot) told.slot = slot;
     if (node.alpha !== undefined && node.alpha !== 1) told.alpha = round(node.alpha);
@@ -450,6 +458,8 @@ export function hearSounds() {
       const note = (notes[at] = {
         source: this,
         key: keyOf(this),
+        // Cocos Creator takes the samples out of a sound that is over.
+        seconds: this.buffer?.duration,
         press: presses,
         called: performance.now(),
         since: performance.now() - pressed,
@@ -546,7 +556,7 @@ export async function playedSounds(known) {
       key = file ?? parts.map(one => one.making).join();
     if (key && !prints.has(key)) prints.set(key, making ? printMade(parts) : printFile(key));
     const [at, name, , volume] = sounds[n],
-      seconds = source?.buffer?.duration ?? source?.duration ?? sounds[n][4],
+      seconds = note.seconds ?? source?.buffer?.duration ?? source?.duration ?? sounds[n][4],
       { loud, high, tones, ...print } = (await prints.get(key)) ?? {},
       most = print.made && Math.max(...loud);
     for (const one of parts) Object.assign(one, { index: heard.told, most });

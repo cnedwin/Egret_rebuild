@@ -161,7 +161,7 @@ function progressOf(job) {
     known = furthest.get(job.id),
     before = known?.steps === steps ? known.part : 0,
     // The short steps between two long ones bring nothing further.
-    part = ['checking', 'joining', 'queued'].includes(job.status) ? before : Math.max(before, partOf(job));
+    part = ['checking', 'joining', 'queued', 'waiting'].includes(job.status) ? before : Math.max(before, partOf(job));
   furthest.set(job.id, { steps, part });
   return after(steps) + (after(steps + 1) - after(steps)) * part;
 }
@@ -200,14 +200,12 @@ const /** Whether somebody works on it now, and hears what is said here. */
 
 const weight = job => (isPiece(job) ? 40 + job.lines : 60);
 function writtenPart() {
-  const all = run.jobs.reduce((sum, job) => sum + weight(job), 0),
-    done = run.jobs.reduce(
-      (sum, job) =>
-        sum +
-        weight(job) *
-          (['done', 'aside'].includes(job.status) ? 1 : ACTIVE.includes(job.status) ? progressOf(job) * 0.95 : 0),
-      0
-    );
+  const partIn = job => {
+      if (['done', 'aside'].includes(job.status)) return 1;
+      return ACTIVE.includes(job.status) || job.behind ? progressOf(job) * 0.95 : 0;
+    },
+    all = run.jobs.reduce((sum, job) => sum + weight(job), 0),
+    done = run.jobs.reduce((sum, job) => sum + weight(job) * partIn(job), 0);
   return all ? done / all : 0;
 }
 const jobName = (job, most) => nameOfJob(job, chinese, most);
@@ -1333,6 +1331,7 @@ const wayWords = job => {
   }
   if (job.status === 'aside') return say('waits for you', '等你看');
   if (!isIdle() && ACTIVE.includes(job.status)) return of(STATUS_WORDS[job.status]);
+  if (job.behind) return say('waits for what is mended elsewhere', '等别处改好再对照');
   return say('not compared yet', '还没对照');
 };
 const frame = key =>

@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as egret from '@egret/engine';
 import { createPointerInput } from '@egret/engine/input';
 import { createSkinUi } from '@egret/engine/web/skin';
+import { drawn, findOnStage } from '../../tools/egret-migrate/rewrite/find.mjs';
 import { describeGame } from '../../tools/egret-migrate/rewrite/game-page.mjs';
 import { workspaceModules } from '../../tools/pack-single-file.mjs';
 import { host } from '../helpers/engine.mjs';
@@ -124,7 +125,7 @@ export const document = { createElement: () => canvas };
 put('label.ts', `import { document } from './page.mjs';\n${kit['label.ts']}`);
 put('picture.ts', kit['picture.ts']);
 const { widths, paper } = await load('page.mjs'),
-  { label, rich, richRuns } = await load('label.ts'),
+  { label, lightOf, rich, richRuns } = await load('label.ts'),
   { keepHard, look, picture, pieOf, preparePictures, Pen } = await load('picture.ts');
 for (const [font, words] of Object.entries(measured.widths)) widths[font] = words;
 /** A font in which each sign is as wide as it is high, which is so of Chinese ones in every font. It knows no hidden signs. */
@@ -450,7 +451,7 @@ test('what is not given is as in a new part of Cocos', async t => {
 
   // `undefined` and `null` are not given either: what a game has read somewhere is often one of them.
   const LETTERS = ['size', 'lineHeight', 'color', 'align', 'verticalAlign', 'fontFamily', 'pivot'],
-    RIMS = ['bold', 'italic', 'underline', 'stroke', 'strokeColor', 'strokeAlpha', 'shadow', 'overflow', 'wrap'];
+    RIMS = ['bold', 'italic', 'underline', 'stroke', 'strokeColor', 'strokeAlpha', 'shadow', 'overflow', 'wrap', 'lit'];
   for (const [make, given, names] of [
     [label, { text: '描边' }, [...LETTERS, ...RIMS]],
     [rich, { text }, [...LETTERS, 'onLink']],
@@ -715,6 +716,29 @@ test('the tool that looks at a game reads the words of a label, whatever draws t
   assert.deepEqual(told(), [['title', '描边']]);
 });
 
+test('the tool that looks at a game knows what the original called a picture', async t => {
+  const { ui, layer, canvas } = await open(t),
+    [cake, whole] = ['cake 40x40', 'cake 40x40-whole'];
+  for (const [i, name] of [cake, whole].entries()) picture(ui, { in: layer, name: `${i}`, picture: name });
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1280, height: 720 });
+  globalThis.window = {
+    __wingController: { runtime: { rawGame: { canvas, ui: layer, screen: { width: 1280, height: 720 } } } }
+  };
+  t.after(() => delete globalThis.window);
+  await settle();
+  const told = describeGame({ [cake]: cake, [whole]: cake });
+  assert.deepEqual(
+    drawn(told)
+      .filter(one => one.picture)
+      .map(one => [one.id, one.picture, one.called]),
+    [
+      ['0', cake, undefined],
+      ['1', whole, cake]
+    ]
+  );
+  assert.equal(findOnStage(told, { picture: cake }).id, '1');
+});
+
 test('a rich text keeps the parts that it still needs, and says which link was tapped', async t => {
   const { ui, layer, papers, tap } = await open(t),
     heard = [],
@@ -942,6 +966,7 @@ test('ui.label draws the words that have nothing which it has not, below all els
     [{ shadow: { color: 0, x: 2, y: 2, blur: 0 } }, { shadow: undefined }],
     [{ underline: true }, { underline: false }],
     [{ strokeAlpha: 0.5 }, { strokeAlpha: 1 }],
+    [{ lit: true }, { lit: false }],
     [{ overflow: 'clamp', width: 200, height: 60 }, { overflow: 'none' }],
     [
       { text: '😀 表情 👍🏽 ok', size: 30 },
@@ -979,6 +1004,53 @@ test('ui.label draws the words that have nothing which it has not, below all els
   pass();
   assert.deepEqual([story.getChildAt(0).look.text, story.getChildAt(1)], ['描边', over]);
   assert.deepEqual([note.numChildren, note.area.width], [1, 150]);
+});
+
+// Break caught: words that a game began in an older Cocos lays on with other factors were only drawn as they are. In the
+// original the whole box of them is lit, and the rim of their letters is brighter.
+test('lit words are laid on twice, below all else in the box: as they are, and with the light that they let through', async t => {
+  const { ui, layer, papers } = await open(t, { hasShaders: true }),
+    one = label(ui, { in: layer, text: '描边', lit: true }),
+    over = ui.box({ in: one, width: 10, height: 10 }),
+    children = () => Array.from({ length: one.numChildren }, (_, i) => one.getChildAt(i));
+  await settle();
+  const [words, light, last] = children();
+  assert.deepEqual([one.numChildren, last === over, papers.size], [3, true, 2]);
+  assert.notEqual(words.textureLease, light.textureLease);
+  assert.deepEqual(
+    [words, light].map(({ sharedMaterial }) => sharedMaterial),
+    [look({}, 'nearest'), look({ blend: 'add' }, 'nearest')]
+  );
+  // Other words of the same size are written on the same papers.
+  const leases = [words, light].map(({ textureLease }) => textureLease);
+  one.text = '阴影';
+  await settle();
+  assert.deepEqual(
+    [words, light].map(({ textureLease }) => textureLease).map((lease, i) => lease === leases[i]),
+    [true, true]
+  );
+  one.set({ lit: false, underline: true });
+  await settle();
+  assert.deepEqual([words.visible, light.visible], [true, false]);
+  one.dispose();
+  // The light goes over the words, whatever the label has shown before.
+  const other = label(ui, { in: layer, text: '描边', underline: true });
+  await settle();
+  const [first] = [other.getChildAt(0)];
+  other.underline = false;
+  assert.deepEqual(shown(other), ['描边']);
+  other.lit = true;
+  await settle();
+  const at = Array.from({ length: other.numChildren }, (_, i) => other.getChildAt(i)).filter(({ visible }) => visible);
+  assert.deepEqual([at.length, at[0] === first, at[1].sharedMaterial === light.sharedMaterial], [2, true, true]);
+  other.dispose();
+  await settle();
+  assert.equal(papers.size, 0);
+  // A dot gives as much of its colour as it lets through of what is below it. The trace of red that a paper has is red as well.
+  assert.deepEqual(
+    [...lightOf(Uint8ClampedArray.of(200, 100, 0, 255, 200, 100, 0, 51, 255, 0, 0, 1, 0, 0, 0, 0))],
+    [...[0, 0, 0, 255], ...[160, 80, 0, 255], ...[254, 0, 0, 255], ...[0, 0, 0, 255]]
+  );
 });
 
 test('letters lower than ui.label has them are drawn on a paper', async t => {
@@ -1123,14 +1195,16 @@ test('side by side in a browser the two looked alike', () => {
     longOf = side => side.at(-1)[1] - side[0][0],
     /** The upright edges in a cell: how far each is from its middle, across or down, and how long it is. */
     edges = {
-      // A line under words goes from end to end.
-      words: ({ underline, size }, { size: [width] }) =>
-        underline
-          ? [
-              [-width / 2, size / 8],
-              [width / 2, size / 8]
-            ]
-          : [],
+      // A line under words goes from end to end, and lit ones have a box that is seen.
+      words: ({ underline, lit, size }, { size: [width, height] }) =>
+        lit
+          ? box([-width / 2, -height / 2, width, height])
+          : underline
+            ? [
+                [-width / 2, size / 8],
+                [width / 2, size / 8]
+              ]
+            : [],
       pictures: ({ width, height, dx = 0, dy = 0 }, { across, down }) =>
         across?.length
           ? [...ends(across, dx - width / 2, longOf(down)), ...ends(down, dy - height / 2, longOf(across))]
@@ -1151,7 +1225,8 @@ test('side by side in a browser the two looked alike', () => {
         const between = edges[kind](look, told[i] ?? told[0]).filter(
             ([at]) => !isNear(at * (i + 1), Math.round(at * (i + 1)))
           ),
-          more = between.reduce((sum, [, long]) => sum + long * (i + 1) + 2, 0);
+          // Where a paper is stretched, so are some pixels at the rim of lit letters, which are mixed of two pictures.
+          more = between.reduce((sum, [, long]) => sum + long * (i + 1) + 2, look.lit ? 32 : 0);
         assert.ok(
           off <= (more > 0 ? 128 : largest) && seen <= count + more,
           `${kind}, ${name}: ${off}, ${seen}, and ${more} may be`

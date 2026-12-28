@@ -202,7 +202,7 @@ ${notesText(notes)}`;
 
 /** For the differences that the two games showed when both were played. */
 export function walkText(
-  { pieces, lines, pictures, steps, view, turned, drew, asked, question, maybe = false, open = [] },
+  { pieces, lines, pictures, steps, view, turned, drew, asked, question, maybe = false, open = [], cures = [] },
   { language, origin, notes, begun = false, lean = false }
 ) {
   const files = pieces.flatMap(piece => piece.files.map((_, n) => [piece.originals[n], piece.places[n], piece.id])),
@@ -222,8 +222,15 @@ ${list(open.map(({ number, text }) => `${number}: ${text}`))}
 
 When the words above answer one of these, end your answer with a line \`ANSWERED: <its number>\`, whether or not anything had to be changed for it.`
     : '';
+  const known = cures.length
+    ? `Some of this was met on other ways through the game too. What was done about it there:
+
+${list(cures.map(({ did, steps }) => `${steps.map(one => `\`${one}\``).join(', ')}: ${did}`))}
+
+See first whether the same helps here.`
+    : '';
   return `${task}
-${begun ? '\nEarlier turns mended some of it already.\n' : ''}${section('Questions', waiting)}${section('What the tool found', lines)}
+${begun ? '\nEarlier turns mended some of it already.\n' : ''}${section('Questions', waiting)}${section('What the tool found', lines)}${section('Met before', known)}
 ${section(
   'Look at these',
   list([

@@ -525,6 +525,39 @@ export class Falls extends Component {
   assert.ok(!fs.existsSync(path.join(none, 'src/data/physics.ts')));
 });
 
+test('what lies in a folder where Wing looks for no code gets a place where it is found', compiles, async () => {
+  const script = (file, text) => fileOf(`assets/${file}`, 'typescript', text),
+    { out, read } = await begin(
+      {},
+      {
+        ...script('i18n/assets/words.ts', "export const words = { hi: 'Hi' };\n"),
+        ...script('i18n/Private/more.ts', "export { words } from '../assets/words';\n"),
+        ...script(
+          'i18n/assets/Greeter.ts',
+          `import { Component } from 'cc';
+import { words } from '../Private/more';
+export class Greeter extends Component {
+  start() {
+    console.log(words.hi);
+  }
+}
+`
+        ),
+        ...fileOf('assets/backup/Old.prefab', 'prefab', prefabText(node('Old', { parts: [box(10, 10)] })))
+      }
+    ),
+    { files } = JSON.parse(read('design/plan.json'));
+  assert.match(read('src/i18n/Private_/more.ts'), /from '\.\.\/assets_\/words\.ts'/);
+  assert.equal(files.find(one => one.source === 'assets/i18n/assets/Greeter.ts').place, 'src/i18n/assets_/Greeter.ts');
+  assert.match(read('src/skins/backup_/old.ts'), /export (?:const|function) old/i);
+  const folders = fs.readdirSync(path.join(out, 'src'), { recursive: true, withFileTypes: true });
+  assert.deepEqual(
+    folders.filter(one => one.isDirectory() && /^(?:private|assets|backup)$/i.test(one.name)).map(one => one.name),
+    []
+  );
+  if (!knowsTheEngine.skip) assert.equal(complaintsOf(out), '');
+});
+
 test('the notes are in Chinese for a game that is, and for who asks for them', compiles, async () => {
   const { read } = await begin({ notes: 'zh-CN' });
   assert.match(read('design.md'), /^# quest-game：从 Cocos Creator 3\.8\.8 到白鹭 7$/m);

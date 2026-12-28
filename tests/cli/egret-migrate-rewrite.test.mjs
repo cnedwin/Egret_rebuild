@@ -802,6 +802,23 @@ test('sources that are modules already stand as they were, and are told', compil
   assert.match(report.problems[0], /design\/original.*: `src\/Rules\.ts`$/);
 });
 
+test('what lies in a folder where Wing looks for no code gets a place where it is found', compiles, async () => {
+  const { json, read, report } = await begin(
+    {
+      ...small('5.4.1'),
+      'src/assets/Tools.ts': 'class Tools { static half(drops: number): number { return drops / 2; } }\n',
+      'src/private/Lamp.ts': 'class Lamp extends egret.Sprite { drops = Tools.half(4); }\n'
+    },
+    alone
+  );
+  assert.deepEqual(report.modules.kept, ['src/assets_/Tools.ts']);
+  assert.match(read('src/assets_/Tools.ts'), /export class Tools/);
+  assert.equal(
+    json('design/plan.json').files.find(one => one.source === 'src/private/Lamp.ts').place,
+    'src/private_/Lamp.ts'
+  );
+});
+
 test('a namespace that the game used as an object is told, for there is none any more', compiles, async () => {
   const { report } = await begin(
     {
@@ -1171,6 +1188,148 @@ test(
     assert.deepEqual(empty.FIRST_PICTURES, []);
   }
 );
+
+/**
+ * The sounds of the template with a mixer that writes down what it is told, or without one. `voices` are those that play,
+ * and `finish` ends one of them. `leave` and `back` are what the player does, and `set` is a volume in the settings.
+ */
+async function openSounds(t, { hasMixer = true } = {}) {
+  const dir = folder({
+      'package.json': '{ "type": "module" }',
+      'node_modules/@egret/2d/package.json': '{ "name": "@egret/2d", "type": "module", "exports": "./index.mjs" }',
+      'node_modules/@egret/2d/index.mjs': 'export const createBrowserAudio = () => globalThis.madeAudio();\n',
+      'src/kit/files.ts': "export const readFile = async (file: string) => file.replace('files/', '');\n",
+      'src/app/away.ts':
+        'export const whenAway = (scope: any, ...turns: (() => void)[]) => void Object.assign(scope, { turns });\n',
+      'src/app/sound.ts': fs.readFileSync(
+        new URL('../../tools/egret-migrate/rewrite/template/src/app/sound.ts', import.meta.url),
+        'utf8'
+      )
+    }),
+    log = [],
+    voices = [],
+    voice = {
+      begin(name, more) {
+        let finish;
+        const one = { position: 0.5, ended: new Promise(resolve => (finish = resolve)), finish };
+        for (const call of ['setVolume', 'pause', 'resume', 'stop'])
+          one[call] = (...given) => {
+            log.push([call, ...given]);
+            if (call === 'stop') finish('stopped');
+          };
+        log.push([name, more]);
+        voices.push(one);
+        return one;
+      }
+    },
+    mixer = {
+      decode: async name => ({ name, duration: 2 }),
+      stream: async file => ({ name: file, duration: 2, release() {} }),
+      play: ({ name }, options) => voice.begin(`play ${name}`, options),
+      playMusic: ({ name }, options) => voice.begin(`music ${name}`, options)
+    };
+  globalThis.madeAudio = () => {
+    if (!hasMixer) throw new Error('There is no Web Audio.');
+    return { mixer };
+  };
+  t.after(() => {
+    delete globalThis.madeAudio;
+    delete globalThis.Audio;
+  });
+  globalThis.Audio = class {
+    constructor(file) {
+      voices.push(this);
+      log.push([`element ${file}`]);
+    }
+    play = async () => void log.push(['play']);
+    pause = () => void log.push(['pause']);
+  };
+  const sound = await import(pathToFileURL(path.join(dir, 'src/app/sound.ts')).href),
+    values = { sfx: 0.8, music: 1 },
+    scope = { use: one => one };
+  let changed;
+  sound.openSound(
+    { scope, sfx: { muted: false } },
+    {
+      asset: slot => (slot === 'none' ? undefined : `files/${slot}`),
+      settings: { values, onChange: hear => (changed = hear) }
+    }
+  );
+  return {
+    ...{ ...sound, voices, leave: () => scope.turns[0](), back: () => scope.turns[1]() },
+    set(name, value) {
+      values[name] = value;
+      changed();
+    },
+    /** What was told since the last time. */
+    async told() {
+      await new Promise(resolve => setImmediate(resolve));
+      return log.splice(0);
+    }
+  };
+}
+
+// Break caught: an effect could only be begun. An agent had to rebuild this file for one that goes round until it is
+// stopped, and for one whose end the game waits for.
+test('an effect that the game holds follows the settings, rests while the player is away, and tells its end', async t => {
+  const { startSound, playMusic, musicNow, voices, leave, back, set, told } = await openSounds(t),
+    rain = startSound('rain', { volume: 0.5, loop: true });
+  assert.deepEqual(await told(), [['play rain', { volume: 0.4, loop: true, whileSilent: 'start' }], ['resume']]);
+  assert.equal(rain.position, 0.5);
+  set('sfx', 0.5);
+  rain.setVolume(1);
+  assert.deepEqual(await told(), [
+    ['setVolume', 0.25],
+    ['setVolume', 0.5]
+  ]);
+  leave();
+  back();
+  rain.pause();
+  leave();
+  back();
+  rain.resume();
+  assert.deepEqual(await told(), [['pause'], ['resume'], ['pause'], ['pause'], ['pause'], ['resume']]);
+  rain.stop();
+  assert.equal(await rain.ended, false);
+  leave();
+  back();
+  rain.setVolume(0.1);
+  assert.deepEqual(await told(), [['stop']]);
+
+  const coin = startSound('coin'),
+    early = startSound('early');
+  early.stop();
+  assert.deepEqual(await told(), [['play coin', { volume: 0.5, loop: false, whileSilent: 'start' }], ['resume']]);
+  voices.at(-1).finish('finished');
+  assert.deepEqual([await coin.ended, await early.ended, await startSound('none').ended], [true, false, false]);
+
+  // A piece that is played once can be asked for again after that.
+  playMusic('win', 0.6, 0, false);
+  assert.deepEqual(await told(), [['music win', { volume: 0.6, offset: 0, loop: false }], ['resume']]);
+  assert.equal(musicNow(), 'win');
+  voices.at(-1).finish('finished');
+  await told();
+  assert.equal(musicNow(), undefined);
+});
+
+test('an effect that the game holds is played by an element where the engine has no sound', async t => {
+  const { startSound, voices, told } = await openSounds(t, { hasMixer: false }),
+    [coin, rain] = [startSound('coin'), startSound('rain', { loop: true })];
+  assert.deepEqual(
+    (await told()).filter(([what]) => what.startsWith('element')),
+    [['element files/coin'], ['element files/rain']]
+  );
+  assert.deepEqual(
+    voices.map(one => [one.loop, one.volume]),
+    [
+      [false, 0.8],
+      [true, 0.8]
+    ]
+  );
+  voices[0].onended();
+  rain.stop();
+  assert.deepEqual([await coin.ended, await rain.ended, await told()], [true, false, [['pause']]]);
+});
 
 test('opening textures use only loaded pages, share uploads, and leave the rest for the draw', async () => {
   const { prepareFirstPictures } = await import('../../tools/egret-migrate/rewrite/template/src/app/first-pictures.ts');

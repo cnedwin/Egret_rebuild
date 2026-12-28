@@ -1020,13 +1020,17 @@ function changesOf(old, next) {
       return Math.round(Math.sign(least) * Math.max(0, Math.abs(least) - room) * 10) / 10;
     }),
     empty = /[\u3000-\u303f\uff00-\uff65]/.test(old.words) ? 0.75 * (old.font?.size ?? 0) * (old.scale?.[0] ?? 1) : 0,
+    // A line of the original is as high as its font says. How much of the last one the letters fill is up to them: a plus
+    // is less than half as high as a line, and a dash is next to nothing.
+    line = height / (old.textSize?.[2] || Infinity),
+    tall = high < height ? Math.min(height, high + line) : high,
     beyond = (one, other, room) => (Math.abs(one - other) > room ? Math.abs(one / other - 1) : 0),
     changes = [];
   if (Math.hypot(...off) > NEAR) changes.push(['off', off, Math.hypot(...off) > 4 * NEAR]);
   if (beyond(wide, width, slack + empty) > 0.06)
     changes.push(['width', [Math.round(width), Math.round(wide)], beyond(wide, width, slack + empty) > 0.2]);
-  if (beyond(high, height, slack) > 0.25)
-    changes.push(['height', [Math.round(height), Math.round(high)], beyond(high, height, slack) > 0.6]);
+  if (beyond(tall, height, slack) > 0.25)
+    changes.push(['height', [Math.round(height), Math.round(high)], beyond(tall, height, slack) > 0.6]);
   if (old.font && next.font && !old.runs && !old.bitmapFont && !next.pieces) {
     const gap = colourGap(old.font.color, next.font.color);
     if (gap > VISIBLE) changes.push(['color', [old.font.color, next.font.color], gap > 80]);
@@ -1379,12 +1383,16 @@ export function createEar({ originals, made = new Map() }) {
   };
 }
 
-/** A sound that begins again right when it ended goes round: the original plays its music so. */
+/**
+ * A sound that begins again right when it ended goes round: the original plays its music so. One that answers a press does
+ * not: two buttons may well be pressed as far apart as their click is long.
+ */
 function joined(sounds) {
   const list = [];
   for (const one of sounds) {
-    const last = list.findLast(before => before.name === one.name && before.page === one.page);
-    if (last?.seconds && Math.abs(one.at - last.at - last.seconds * 1000 * last.times) < 40) {
+    const last = list.findLast(before => before.name === one.name && before.page === one.page),
+      isAnswer = one.press > last?.press && one.since <= ANSWERS.new;
+    if (last?.seconds && !isAnswer && Math.abs(one.at - last.at - last.seconds * 1000 * last.times) < 40) {
       last.times++;
       last.loop = true;
     } else list.push({ ...one, times: 1 });

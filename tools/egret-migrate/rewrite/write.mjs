@@ -61,9 +61,10 @@ export function openProject({ out, options, from, title: own, words, sources }) 
     say: (en, zh) => (isChinese ? zh : en),
     /** A free place for a file. One that stands `for` a source of the original has the place of that. */
     freePlace(file, isFor = false) {
-      let made = file;
-      const isTaken = name => places.has(name) || (originals.has(name) && !(isFor && made === file));
-      for (let i = 2; isTaken(`${made}.ts`.toLowerCase()); i++) made = file + i;
+      const own = inWing(file);
+      let made = own;
+      const isTaken = name => places.has(name) || (originals.has(name) && !(isFor && made === own));
+      for (let i = 2; isTaken(`${made}.ts`.toLowerCase()); i++) made = own + i;
       places.add(`${made}.ts`.toLowerCase());
       return made;
     },
@@ -74,6 +75,11 @@ export function openProject({ out, options, from, title: own, words, sources }) 
     }
   };
 }
+
+/** Folders in which Wing looks for no code: what lies in one of them is missing from the game. */
+const NO_CODE = /^(?:private|secrets?|assets|backups?|node_modules)$/i;
+/** Where a module may lie for Wing to find it. Such a folder has a mark at the end of its name there. */
+export const inWing = file => file.replace(/[^/]+(?=\/)/g, part => (NO_CODE.test(part) ? `${part}_` : part));
 
 /**
  * Puts in what every project begins with. `templates` and `kits` are folders beside this file, `unused` the files in the

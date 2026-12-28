@@ -41,7 +41,7 @@ import {
   walkText
 } from './prompts.mjs';
 import { createTurns } from './turns.mjs';
-import { isPiece, mendedOf, NO_WAY, outdatedIn, toOwner, versionOf } from './words.mjs';
+import { isPiece, mendedOf, NO_WAY, nameOfJob, outdatedIn, toOwner, versionOf } from './words.mjs';
 
 /** So many turns without any progress: then the agent begins anew, another one tries, and the piece is set aside. */
 const FRESH = 2,
@@ -169,6 +169,7 @@ export const afresh = job => ({
   ...{ now: undefined, agreed: undefined, next: undefined, session: undefined, reasons: undefined },
   ...{ isSecond: undefined, checks: undefined, confirms: undefined },
   ...{ lost: undefined, tried: undefined, unchecked: undefined, lacks: undefined, leftOut: undefined },
+  ...{ signs: undefined, behind: undefined },
   most: (job.turns ?? 0) + MOST_TURNS
 });
 
@@ -210,6 +211,30 @@ export function troublesOf(report, { whole = false } = {}) {
     ...states.filter(one => one.status === 'different' || one.status === 'missing').map(one => `value: ${one.name}`),
     ...shaders.filter(one => one.status === 'different').map(one => `shader: ${one.name}`),
     ...(whole ? (ledger.unfinished ?? []).map(openEntry) : [])
+  ];
+}
+/**
+ * What tells the troubles of a comparison from each other, whichever way through the game met them: what stopped the steps,
+ * what is shown at a place that differs, and each sound, value and shader.
+ */
+export function signsOf(report) {
+  const about = text =>
+      text
+        .replace(/^[\w-]+: (?=(?:\w*Error|page)\b)/, '')
+        .split(/\s*(?:\||\n)\s*at /)[0]
+        .trim(),
+    seen = report.screens.list
+      .filter(one => one.status === 'different')
+      .flatMap(({ regions = [], words = [] }) => [
+        ...regions.filter(one => one.status === 'different').map(one => (one.old?.length ? one.old : one.new)?.join()),
+        ...words.filter(one => one.status === 'different').map(one => one.object && `${one.kind} ${one.object}`)
+      ]);
+  return [
+    ...new Set([
+      ...[...report.failures.new, ...report.errors.new].map(about),
+      ...seen.filter(Boolean),
+      ...troublesOf(report).filter(one => /^(?:sound|value|shader): /.test(one))
+    ])
   ];
 }
 /** What the owner wants of a job, until an agent did it, or found that nothing is to be done. */
@@ -286,6 +311,22 @@ export async function workThrough(state, kit) {
     pieces = run.jobs.filter(isPiece);
 
   const took = (job, name, milliseconds) => state.change(() => remember(run, job, name, milliseconds));
+
+  /** Who mended what by now, and how, by its sign. */
+  const cures = new Map();
+  /**
+   * Whether an agent mends most of what a comparison found already, because another way through the game had it as well.
+   * Two of them at one thing only get into each other's way, so this one makes room and is played again after that.
+   */
+  function standsBack(job, signs) {
+    const isMost = ({ id, signs: theirs = [] }) =>
+        id !== job.id && signs.filter(one => theirs.includes(one)).length * 2 >= signs.length,
+      ahead = !job.asked && signs.length > 0 && run.jobs.find(isMost);
+    if (!ahead) return false;
+    set(job, { status: 'waiting', behind: ahead.id, tried: undefined });
+    state.note('stands-back', { job: job.id, by: [false, true].map(zh => nameOfJob(ahead, zh, 2)) });
+    return true;
+  }
 
   /** What the owner said since whoever works on a job was told anything. */
   const unheard = job =>
@@ -404,7 +445,7 @@ export async function workThrough(state, kit) {
     });
 
   async function setAside(job, why, lacks) {
-    set(job, { status: 'aside', why, lacks, ended: Date.now() });
+    set(job, { status: 'aside', why, lacks, ended: Date.now(), signs: undefined });
     // What was otherwise on that screen went by this wish until now.
     const screen = run.screens?.[job.screen];
     if (screen?.found && !acceptedIn(run)[job.screen])
@@ -668,7 +709,8 @@ export async function workThrough(state, kit) {
 
   /**
    * Plays one way through both games, or all of them in another window. True when a player would find no difference, and
-   * false when the job was set aside. Otherwise what differs is on the desk, and `job.next` says so.
+   * false when the job was set aside or waits for another one. Otherwise what differs is on the desk, and `job.next` says
+   * so.
    */
   async function compare(job, taking) {
     for (;;) {
@@ -682,7 +724,10 @@ export async function workThrough(state, kit) {
       const report = await playBoth(job, steps);
       if (report.broken) {
         // What hinders the tool is no work for an agent, so it gets another try first.
-        if (job.tried) return giveOut(job, taking, steps, [`stopped: ${report.broken}`], { broken: report.broken });
+        if (job.tried)
+          return standsBack(job, [report.broken])
+            ? false
+            : giveOut(job, taking, steps, [`stopped: ${report.broken}`], { broken: report.broken });
         set(job, { tried: true });
         continue;
       }
@@ -768,7 +813,7 @@ export async function workThrough(state, kit) {
       }
       if (troubles.every(isOfLedger)) set(job, { now: undefined, agreed: agreedWith(job, steps) });
       else if (less.length && less.length < steps.length && !report.failures.new.length) set(job, { now: less });
-      return giveOut(job, taking, steps, troubles, { report });
+      return standsBack(job, signsOf(report)) ? false : giveOut(job, taking, steps, troubles, { report });
     }
   }
 
@@ -800,6 +845,8 @@ export async function workThrough(state, kit) {
 
   /** Lays what went wrong on the desk of an agent. False when that was done often enough. */
   async function giveOut(job, taking, steps, troubles, { report, broken } = {}) {
+    const signs = broken ? [broken] : report ? signsOf(report) : [];
+    set(job, { signs });
     const folder = await inProject(() => openFolder(project, folderOf(job), job.id));
     await takeOver(project, folder);
     rm(path.join(folder, LEDGER));
@@ -826,7 +873,8 @@ export async function workThrough(state, kit) {
             !job.question && {
               open: run.questions.map((one, n) => ({ ...one, number: n + 1 })).filter(one => !one.answer)
             }),
-          steps: steps.map(one => `design/steps/${one}`)
+          steps: steps.map(one => `design/steps/${one}`),
+          cures: [...new Set(signs.map(one => cures.get(one)))].filter(one => one && one.job !== job.id).slice(-3)
         },
         { language, origin, notes: notesFor(job), begun: job.turns > 0, lean: await isLean(folder) }
       ),
@@ -933,6 +981,10 @@ export async function workThrough(state, kit) {
           const isSame = (await gameFilesSince(project, seen))?.length === 0;
           // Where an earlier turn did it in the game, one that only notes it does not make that untrue.
           state.note('mended', { job: job.id, text: job.did, only: job.met ? undefined : onlyIn(own) });
+          if (job.did) {
+            const cure = { job: job.id, did: job.did, steps: waysOf(job).map(one => `design/steps/${one}`) };
+            for (const sign of job.signs ?? []) cures.set(sign, cure);
+          }
           set(job, { next: undefined, did: undefined, ...(isSame ? { playedAt: job.commit } : { agreed: undefined }) });
           return true;
         }
@@ -960,6 +1012,7 @@ export async function workThrough(state, kit) {
     for (;;) {
       if (begun) await openFolder(project, folderOf(job), job.id);
       else {
+        set(job, { signs: undefined });
         const agrees = await compare(job, taking);
         if (agrees === false) return;
         if (agrees) break;
@@ -997,8 +1050,9 @@ export async function workThrough(state, kit) {
   const telling = setInterval(tellWritten, 4000);
   telling.unref();
 
-  /** Whether all that a job needs is there, or for a window over. */
+  /** Whether all that a job needs is there, or for a window over, and nobody is at work on what hindered it. */
   const canBegin = job =>
+    !jobOf(job.behind)?.signs &&
     job.needs.map(jobOf).every(isPiece(job) ? isIn : one => (isPiece(one) ? isIn(one) : isOver(one)));
 
   const active = new Map();
@@ -1026,7 +1080,8 @@ export async function workThrough(state, kit) {
         set(job, {
           status: isPiece(job) ? 'writing' : 'queued',
           began: job.began ?? Date.now(),
-          turns: job.turns ?? 0
+          turns: job.turns ?? 0,
+          behind: undefined
         });
         state.note('begins', { job: job.id });
         active.set(

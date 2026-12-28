@@ -773,6 +773,7 @@ test('a clip can be held, hurried and stopped, and an error in what it tells end
       }
     );
   assert.deepEqual([play.isPlaying, play.paused, play.speed, play.time], [true, false, 1, 0]);
+  assert.equal(play.duration, clip.frames / clip.rate);
   clips.step(0.1);
   assert.deepEqual([sprite.x, play.time], [0, 0]);
   clips.step(0.2);
