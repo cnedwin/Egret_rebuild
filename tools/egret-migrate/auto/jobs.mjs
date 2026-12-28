@@ -886,7 +886,8 @@ export async function workThrough(state, kit) {
           }
           // What agreed counts no longer once the game is another one. The ledger alone changes nothing in it.
           const isSame = (await gameFilesSince(project, seen))?.length === 0;
-          state.note('mended', { job: job.id, text: job.did, only: onlyIn(own) });
+          // Where an earlier turn did it in the game, one that only notes it does not make that untrue.
+          state.note('mended', { job: job.id, text: job.did, only: job.met ? undefined : onlyIn(own) });
           set(job, { next: undefined, did: undefined, ...(isSame ? { playedAt: job.commit } : { agreed: undefined }) });
           return true;
         }

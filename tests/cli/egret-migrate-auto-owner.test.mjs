@@ -21,7 +21,7 @@ import { autoMigrate } from '../../tools/egret-migrate/auto/run.mjs';
 import { quotedPlace } from '../../tools/egret-migrate/auto/say.mjs';
 import { serveRun } from '../../tools/egret-migrate/auto/server.mjs';
 import { openState } from '../../tools/egret-migrate/auto/state.mjs';
-import { outcomeOf, outdatedIn } from '../../tools/egret-migrate/auto/words.mjs';
+import { outcomeOf, outdatedIn, wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
 import { rm } from '../../tools/egret-migrate/files.mjs';
 
 function put(dir, files) {
@@ -534,6 +534,7 @@ test('a wish is told as done only when it is in the game, and otherwise with the
   for (const text of ['Make it wide.', 'Let the sea move.', 'Add a harbour.']) act('note', { text });
   run.screens = { '01: home': { way: '01', name: '01: home', status: 'same' } };
   act('change', { screen: '01: home', text: 'Add a mailbox.' });
+  act('note', { text: 'Hang up a bell.' });
   await go(({ folder: place, prompt }) => {
     const id = path.basename(place),
       turn = (told[id] ??= []).push(prompt);
@@ -549,13 +550,30 @@ test('a wish is told as done only when it is in the game, and otherwise with the
         [parts]: `${read(place, parts)}// And the mail: ./mail.ts\n`,
         'src/parts/mail.ts': 'export {};\n'
       });
+    // Break caught: after a second turn for the notes alone it was told that the game need not be changed.
+    if (id === 'wish-5' && turn === 1) put(place, { 'design.md': 'It rings.', 'src/bell.ts': 'export {};\n' });
+    if (id === 'wish-5' && turn === 2) put(place, { 'docs/bell.md': 'It is in `src/bell.ts`.\n' });
+    if (id === 'wish-5') return { text: 'MENDED: A bell hangs on the pier.' };
     return { text: '' };
   });
   assert.deepEqual(
-    [1, 2, 3, 4].map(n => jobOf(`wish-${n}`)).map(({ status, met, heard }) => [status, met, heard]),
-    [...Array.from({ length: 3 }, () => ['aside', undefined, undefined]), ['done', true, true]]
+    [1, 2, 3, 4, 5].map(n => jobOf(`wish-${n}`)).map(({ status, met, heard }) => [status, met, heard]),
+    [
+      ...Array.from({ length: 3 }, () => ['aside', undefined, undefined]),
+      ['done', true, true],
+      ['done', true, undefined]
+    ]
   );
   assert.match(read(project, parts), /mail\.ts/);
+  const mended = read(state.folder, 'events.jsonl')
+    .trim()
+    .split('\n')
+    .map(line => JSON.parse(line))
+    .filter(one => one.code === 'mended' && one.job === 'wish-5');
+  assert.deepEqual(
+    mended.map(one => wordsOf(one, true)),
+    ['改好了：A bell hangs on the pier.']
+  );
   assert.deepEqual(json(project, 'wing.project.json'), { id: 'game' });
   assert.equal(read(project, BOAT), 'export const boat = 1;\n');
   // Whoever changed what is not theirs to change hears it, once.
@@ -567,7 +585,7 @@ test('a wish is told as done only when it is in the game, and otherwise with the
   // The next run takes up again what was set aside, so the same command brings nothing new but for what is done.
   for (const text of ['Make it wide.', 'Add a mailbox.']) act('note', { text, given: true });
   assert.deepEqual(
-    run.jobs.slice(7).map(one => one.asked),
+    run.jobs.slice(8).map(one => one.asked),
     ['Add a mailbox.']
   );
   await hand();
