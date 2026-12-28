@@ -75,7 +75,7 @@ function installedCli() {
 export function desktopMobile(options) {
   const cli = installedCli();
   let last;
-  const { env, homeDir, onComplete } = options;
+  const { env, homeDir } = options;
   return {
     get busy() {
       return last?.state === 'running';
@@ -91,7 +91,7 @@ export function desktopMobile(options) {
         busy: last?.state === 'running'
       };
     },
-    start(project, input, target, format, runtime = 'native') {
+    start(project, input, target, format, runtime = 'native', onResult) {
       if (last?.state === 'running') throw new Error('正在执行另一项移动端构建');
       const { missing } = mobileDoctor(target, format, env, runtime);
       if (missing.length) throw new Error(missing.join(' '));
@@ -104,10 +104,15 @@ export function desktopMobile(options) {
         result => {
           Object.assign(job, { state: 'complete', result });
           try {
-            onComplete?.({ project, target, format, runtime, result });
+            onResult?.(true);
           } catch {}
         },
-        error => Object.assign(job, { state: 'failed', error: error.message, diagnostics: error.diagnostics })
+        error => {
+          Object.assign(job, { state: 'failed', error: error.message, diagnostics: error.diagnostics });
+          try {
+            onResult?.(false);
+          } catch {}
+        }
       );
       return job;
     }

@@ -1,0 +1,258 @@
+// SPDX-License-Identifier: Apache-2.0
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import './wing-privacy.css';
+
+type Consent = {
+  channel: 'desktop' | 'npm';
+  enabled: boolean;
+  decided: boolean;
+  optedIn: boolean;
+  disabledByEnvironment: boolean;
+};
+
+type Usage = ['project_open' | 'play' | 'edit'] | ['feature', 'bones' | 'multiplayer' | 'shader' | 'skin' | 'gameplay'];
+
+const messages = {
+  zh: {
+    title: '隐私与使用统计',
+    notice: '使用统计默认关闭。你可以选择分享使用情况，帮助改进 Wing。',
+    learn: '了解与选择',
+    purpose: '帮助白鹭团队了解哪些功能常用、哪些步骤容易失败。分享完全自愿，关闭不影响使用。',
+    shared:
+      '同意后，Wing 会为本渠道生成随机安装标识来统计活跃设备。Wing 会向白鹭发送启动、创建或打开项目、编辑、功能使用、试玩、Agent 任务、导出平台与成功情况，以及 Wing 版本、操作系统类别和安装渠道。',
+    private: '统计不采集项目内容、提示词、文件路径或详细系统信息。统计服务不记录原始 IP，事件最多保留 35 天。',
+    withdraw: '桌面版和 npm 版分别设置。可随时在「更多 → 隐私与使用统计」关闭当前渠道的统计，停止发送并删除本地标识。',
+    blocked: '环境或本机设置已禁用统计。',
+    desktop: '桌面版',
+    npm: 'npm 版',
+    on: '已开启',
+    off: '已关闭',
+    allow: '同意并开启',
+    decline: '保持关闭',
+    revoke: '关闭并删除本地标识',
+    checking: '正在读取设置…',
+    saving: '正在保存…',
+    error: '无法确认当前设置。请重新读取，确认你的选择是否生效。',
+    retry: '重新读取',
+    close: '关闭隐私设置'
+  },
+  en: {
+    title: 'Privacy and usage statistics',
+    notice: 'Usage statistics are off by default. You can share usage data to help improve Wing.',
+    learn: 'Review options',
+    purpose:
+      'Help Egret see which tools people use and which steps fail. Sharing is optional. All features work with it off.',
+    shared:
+      'With your consent, Wing sends Egret a random installation ID for this channel to count active devices. It reports launches, creating, opening and editing projects, feature use, playtests, Agent tasks, export platforms and outcomes, Wing version, OS family and channel.',
+    private:
+      'Statistics exclude project contents, prompts, paths and detailed system information. The statistics service does not log raw IP addresses and keeps events for up to 35 days.',
+    withdraw:
+      'Desktop and npm have separate settings. Use More → Privacy and usage statistics at any time to stop sharing on this channel and delete its local ID.',
+    blocked: 'The environment or local settings disable sharing.',
+    desktop: 'Desktop',
+    npm: 'npm',
+    on: 'On',
+    off: 'Off',
+    allow: 'Agree and turn on',
+    decline: 'Keep off',
+    revoke: 'Turn off and delete local ID',
+    checking: 'Checking settings…',
+    saving: 'Saving…',
+    error: 'Could not confirm the current setting. Reload it to check whether your choice took effect.',
+    retry: 'Reload setting',
+    close: 'Close privacy settings'
+  }
+};
+
+const words = () => messages[document.documentElement.lang.startsWith('en') ? 'en' : 'zh'];
+const post = (data: object) => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(data)
+});
+const local = { cache: 'no-store', mode: 'same-origin', redirect: 'error', referrerPolicy: 'origin' } as const;
+
+export function useWingPrivacy() {
+  const [open, setOpen] = useState(false);
+  const [consent, setConsent] = useState<Consent>();
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const active = useRef(false);
+  const writing = useRef(false);
+  const pending = useRef<AbortController | null>(null);
+
+  // The local host alone owns the choice and the installation ID. An old read must never undo a withdrawal.
+  const request = useCallback(async (enabled?: boolean) => {
+    if (writing.current) return;
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    writing.current = enabled !== undefined;
+    setSaving(writing.current);
+    setFailed(false);
+    if (writing.current) active.current = false;
+    try {
+      const response = await fetch('/api/insights/consent', {
+        ...local,
+        ...(enabled === undefined ? {} : post({ enabled })),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])
+      });
+      if (!response.ok) throw Error();
+      const state: Consent = await response.json();
+      if (
+        !['desktop', 'npm'].includes(state.channel) ||
+        [state.enabled, state.decided, state.optedIn, state.disabledByEnvironment].some(
+          value => typeof value !== 'boolean'
+        ) ||
+        state.enabled !== (state.decided && state.optedIn && !state.disabledByEnvironment) ||
+        (enabled !== undefined && (!state.decided || state.optedIn !== enabled))
+      )
+        throw Error();
+      if (controller.signal.aborted) return;
+      active.current = state.enabled;
+      setConsent(state);
+    } catch {
+      if (controller.signal.aborted) return;
+      active.current = false;
+      setConsent(undefined);
+      setFailed(true);
+      if (writing.current) setOpen(true);
+    } finally {
+      if (!controller.signal.aborted) {
+        writing.current = false;
+        setSaving(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void request();
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void request();
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      pending.current?.abort();
+      active.current = false;
+    };
+  }, [request]);
+
+  // No backlog, retries, project identifiers or user-supplied fields. The host rechecks consent on every event.
+  const report = useCallback((...[event, dimension]: Usage) => {
+    if (!active.current) return;
+    void fetch('/api/insights/event', {
+      ...local,
+      ...post({ event, dimension }),
+      signal: AbortSignal.timeout(3000)
+    }).catch(() => {});
+  }, []);
+  const text = words();
+  return {
+    text,
+    open,
+    consent,
+    saving,
+    failed,
+    report,
+    request,
+    show() {
+      setOpen(true);
+      void request();
+    },
+    close() {
+      setOpen(false);
+    }
+  };
+}
+
+type Props = { privacy: ReturnType<typeof useWingPrivacy> };
+
+export function PrivacyNotice({ privacy }: Props) {
+  const { consent, text, saving } = privacy;
+  if (!consent || consent.decided || consent.disabledByEnvironment) return null;
+  return (
+    <aside className="wing-privacy-notice" data-testid="privacy-notice">
+      <p>{text.notice}</p>
+      <button type="button" disabled={saving} onClick={() => void privacy.request(false)}>
+        {text.decline}
+      </button>
+      <button type="button" disabled={saving} aria-haspopup="dialog" onClick={privacy.show}>
+        {text.learn}
+      </button>
+    </aside>
+  );
+}
+
+export function WingPrivacy({ privacy }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const element = dialog.current!;
+    element.showModal();
+    return () => element.close();
+  }, []);
+  const { consent, saving, failed, text, request } = privacy;
+  return (
+    <dialog
+      className="wing-privacy"
+      ref={dialog}
+      data-testid="wing-privacy"
+      aria-labelledby="wing-privacy-title"
+      onCancel={privacy.close}
+      onKeyDown={event => event.stopPropagation()}
+      onClick={event => {
+        if (event.currentTarget === event.target) privacy.close();
+      }}
+    >
+      <div>
+        <header>
+          <h2 id="wing-privacy-title">{text.title}</h2>
+          <button type="button" aria-label={text.close} onClick={privacy.close}>
+            ×
+          </button>
+        </header>
+        <p role="status" data-testid="privacy-status">
+          {failed
+            ? text.error
+            : saving
+              ? text.saving
+              : !consent
+                ? text.checking
+                : text[consent.channel] +
+                  ' · ' +
+                  (consent.disabledByEnvironment ? text.blocked : consent.enabled ? text.on : text.off)}
+        </p>
+        <section tabIndex={0}>
+          <p>{text.purpose}</p>
+          <p>{text.shared}</p>
+          <p>{text.private}</p>
+          <p>{text.withdraw}</p>
+        </section>
+        <footer>
+          {failed && (
+            <button type="button" onClick={() => void request()}>
+              {text.retry}
+            </button>
+          )}
+          {consent && (consent.optedIn || (!consent.disabledByEnvironment && !consent.decided)) && (
+            <button type="button" disabled={saving} data-testid="privacy-disable" onClick={() => void request(false)}>
+              {consent.optedIn ? text.revoke : text.decline}
+            </button>
+          )}
+          {consent && !consent.optedIn && !consent.disabledByEnvironment && (
+            <button
+              type="button"
+              disabled={saving}
+              data-testid="privacy-enable"
+              onClick={event => {
+                if (event.detail < 2) void request(true);
+              }}
+            >
+              {text.allow}
+            </button>
+          )}
+        </footer>
+      </div>
+    </dialog>
+  );
+}
