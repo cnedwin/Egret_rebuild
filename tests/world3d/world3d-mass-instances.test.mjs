@@ -64,7 +64,10 @@ function drawn(mass, view) {
       halves = new Int16Array(rows.buffer),
       floats = new Float32Array(rows.buffer);
     for (let row = first; row < first + count; row++) {
-      if (floats[row * 8 + 3] === 0) continue;
+      if (floats[row * 8 + 3] === 0) {
+        assert.equal(picked, 0, 'a hidden instance is not written for a view');
+        continue;
+      }
       const index = rows[row * 8 + 6],
         fade = halves[row * 16 + 14] / 32767;
       assert.equal(fade !== 0, fading === 1, 'only a fading range holds fading rows');
@@ -126,6 +129,8 @@ function compare(found, { must, may }, { loose = false } = {}) {
       const [, share] = got.find(pair => pair[0] === level);
       assert.ok(Math.abs(share - fade) < 1e-3, `instance ${index} fades by ${share}, not ${fade}`);
     }
+    // One step of rounding apart, a pixel would be drawn by both levels or by neither.
+    if (got.length === 2) assert.equal(got[0][1] + got[1][1], 0, `instance ${index} parts its pixels at one share`);
   }
   if (!loose) for (const index of found.keys()) assert.ok(may.has(index), `instance ${index} is drawn and not seen`);
 }
@@ -140,6 +145,10 @@ test('MI01 every view draws what testing each instance by itself finds, with its
   for (let round = 0; round < 24; round++) {
     const fade = round % 5 === 4 ? 0 : 0.1,
       { mass, placed } = forest(random, { tilt: round % 2 === 1, blockSize: [16, 64, 150][round % 3], fade });
+    for (let i = 0; i < placed.length; i += 17) {
+      mass.setVisible(i, false);
+      placed[i].shown = false;
+    }
     const source = massSource3D(mass),
       eye = [(random() - 0.5) * 1300, 2 + random() * 200, (random() - 0.5) * 1300];
     const camera = createPerspectiveCamera3D({ fov: 30 + random() * 50, aspect: 1.7, near: 0.1, far: 700 });
@@ -215,6 +224,10 @@ test('MI03 moving, hiding and adding instances shows in the next frame, and only
   compare(found, expected(placed, planes(), camera.position, { radius }));
   assert.ok(found.has(5) && !found.has(near));
   assert.equal(source.edits(version, out), 4);
+  assert.deepEqual(
+    [...out.subarray(0, 4)].map(row => source.rows[row * 8 + 6]),
+    [5, 5, 5, near]
+  );
   // A hidden one that is placed again stays hidden and keeps its new size for when it is shown.
   mass.setInstance(near, placed[near].position, undefined, 1.5, near);
   assert.ok(!look().has(near));
@@ -329,6 +342,23 @@ test('MI06 wrong options say what is wrong', () => {
   assert.equal(mass.clone().worldBoundingSphere[3], mass.worldBoundingSphere[3]);
 });
 
+test('MI07 half way between two levels, where rounding is a tie, both part the pixels at one share', () => {
+  const levels = [
+    { geometry: box(1, 1), material, distance: 40 },
+    { geometry: box(1, 1), material, distance: 100 }
+  ];
+  const mass = createMassInstances3D({ levels, capacity: 1, fade: 0.25 }),
+    source = massSource3D(mass),
+    camera = createPerspectiveCamera3D({ fov: 50, aspect: 1, near: 0.1, far: 500 });
+  mass.setInstance(0, [0, 0, -35]);
+  camera.updateViewMatrices();
+  source.begin(camera.position);
+  const [[near, leaving], [far, coming]] = drawn(mass, source.collect(0, camera.viewProjectionMatrix)).get(0xffffffff);
+  assert.deepEqual([near, far], [0, 1]);
+  assert.equal(leaving, 16384 / 32767);
+  assert.equal(coming, -leaving);
+});
+
 test('IM01 the pictures around a view hold it between them, and their axes are square to it', () => {
   const random = seeded(2);
   for (const grid of [2, 5, 8, 16])
@@ -385,11 +415,14 @@ test('IM02 a picture is averaged as light into its own tile, and its empty texel
   put(4, 5, [0, 0, 0]);
   put(5, 5, [0, 0, 0]);
   put(12, 12, [255, 0, 0]);
+  put(8, 8, [100, 100, 100]);
+  put(9, 8, [200, 200, 200]);
   const [roughness, covered] = placeImpostorTile3D(colors, normals, grid, tile, 1, 0, scale, color, normal, surface);
-  assert.equal(covered, 5);
-  assert.equal(roughness, 5 * 51);
+  assert.equal(covered, 7);
+  assert.equal(roughness, 7 * 51);
   const at = (x, y) => [...colors.subarray((y * grid * tile + x) * 4, (y * grid * tile + x) * 4 + 4)];
   assert.deepEqual(at(8 + 2, 2), [188, 188, 188, 255], 'half of the light is 188 of 255, not 128');
+  assert.deepEqual(at(8 + 4, 4), [160, 160, 160, 128], 'two greys meet above their mean of 150');
   assert.deepEqual(at(8 + 6, 6), [255, 0, 0, 64]);
   assert.deepEqual(at(8 + 7, 7), [255, 0, 0, 0]);
   assert.deepEqual(at(8 + 0, 0), [188, 188, 188, 0]);

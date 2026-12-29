@@ -408,8 +408,9 @@ export function collectMassView3D(
     // A fading row never holds 0, which stands for one that does not fade.
     const fade = pickFades[i]!;
     if (fade !== 0) {
-      const share = Math.round(fade * 32767);
-      halves[t * 2 + 14] = share === 0 ? (fade < 0 ? -1 : 1) : share;
+      // Rounded without its sign: both levels of an instance must part the pixels at the very same share.
+      const share = Math.max(1, Math.round((fade < 0 ? -fade : fade) * 32767));
+      halves[t * 2 + 14] = fade < 0 ? -share : share;
     }
   }
   picked.used = next;
