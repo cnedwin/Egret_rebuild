@@ -105,3 +105,75 @@ test('MS05 a copy holds the same instances and goes its own way', () => {
   mass.setInstance(3, [0, 0, 900]);
   assert.ok(mass.worldBoundingSphere[3] > 400 && copy.worldBoundingSphere[3] < 120);
 });
+
+test('MS06 plain instanced meshes stand in for a mass, each where it is, at the level it has', () => {
+  const { mass, near, far, bark } = row();
+  mass.fade = 0;
+  mass.setInstance(0, [0.5, 0, -30], [0, 0, 0, 1], 0.5, [0.25, 1, 0.5]);
+  const camera = w.createPerspectiveCamera3D({ fov: 60, aspect: 1, near: 0.1, far: 1000 });
+  camera.updateWorldMatrix();
+  camera.updateViewMatrices();
+  const plain = w.createPlainMass3D(mass);
+  assert.deepEqual(
+    plain.meshes.map(({ geometry }) => geometry),
+    [near, far]
+  );
+  assert.equal(plain.meshes[0].material, bark);
+  plain.update(camera);
+  assert.equal(plain.complete, true);
+  const placed = plain.meshes.map(({ instanceMatrices, count }) =>
+    Array.from({ length: count }, (_, i) => [...instanceMatrices.subarray(i * 16, i * 16 + 16)])
+  );
+  assert.ok(placed[0].length > 0 && placed[0].every(m => m[14] >= -20));
+  // The coarser model goes on where the pictures would begin.
+  assert.ok(placed[1].some(m => m[14] <= -150));
+  assert.equal(placed[0].length + placed[1].length, 40);
+  const turned = placed[0].find(m => m[14] === -5);
+  [0, 0, -1, 0, 1, 0, 1, 0, 0].forEach((value, i) => {
+    const at = i + Math.floor(i / 3);
+    assert.ok(Math.abs(turned[at] - value) < 1e-3, `${turned}`);
+  });
+  const own = placed[1].findIndex(m => m[12] === 0.5);
+  assert.ok(Math.abs(placed[1][own][0] - 0.5) < 1e-4);
+  const tint = plain.meshes[1].instanceColors.subarray(own * 3, own * 3 + 3);
+  [0.25, 1, 0.5].forEach((value, i) => assert.ok(Math.abs(tint[i] - value) < 0.01, `${tint}`));
+
+  // A limit keeps the nearest ones.
+  const few = w.createPlainMass3D(mass, 10);
+  few.update(camera);
+  assert.equal(few.complete, false);
+  const [, coarse] = few.meshes;
+  assert.ok(coarse.count > 5 && coarse.count <= 10);
+  for (let i = 0; i < coarse.count; i++) assert.ok(coarse.instanceMatrices[i * 16 + 14] > -90);
+  mass.setScale(0);
+  few.update(camera);
+  assert.deepEqual(
+    few.meshes.map(({ count }) => count),
+    [0, 0]
+  );
+  assert.throws(() => w.createPlainMass3D(new w.Mesh3D(near, bark)), { code: 'WORLD3D_INPUT_INVALID' });
+  assert.throws(() => w.createPlainMass3D(mass, 0), { code: 'WORLD3D_INPUT_INVALID' });
+});
+
+test('MS07 between two levels a stand-in shows one of them, the one that shows more', () => {
+  const { mass } = row({ impostor: false });
+  mass.fade = 0.5;
+  const camera = w.createPerspectiveCamera3D({ fov: 60, aspect: 1, near: 0.1, far: 1000 });
+  camera.updateWorldMatrix();
+  camera.updateViewMatrices();
+  const plain = w.createPlainMass3D(mass);
+  plain.update(camera);
+  const seen = new Map();
+  for (const [level, { count, instanceMatrices }] of plain.meshes.entries())
+    for (let i = 0; i < count; i++) {
+      const z = instanceMatrices[i * 16 + 14];
+      assert.ok(!seen.has(z), `${z} is drawn twice`);
+      seen.set(z, level);
+    }
+  // The last level dithers out toward its end at 60, and goes where half of it is gone.
+  assert.deepEqual(
+    [...seen.keys()].sort((a, b) => b - a),
+    [-5, -10, -15, -20, -25, -30, -35, -40]
+  );
+  assert.deepEqual([seen.get(-10), seen.get(-40)], [0, 1]);
+});

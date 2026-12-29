@@ -8,7 +8,7 @@ import test from 'node:test';
 import {
   AnimationTexture3D, Attribute3D, Geometry3D, GpuParticles3D, HeightField3D, InstancedMesh3D, Lod3D, Mesh3D, Object3D, RenderTarget3D, Scene3D,
   Skeleton3D, SkinnedInstancedMesh3D, Texture3D, createAmbientLight3D, createBatchedMesh3D, createBoxGeometry3D, createCustomShader3D, createDirectionalLight3D, createFatLine3D,
-  createGlassMaterial3D, createGradientCubeTexture3D, createGridHelper3D, createLambertMaterial3D, createMatcapMaterial3D,
+  createGlassMaterial3D, createGradientCubeTexture3D, createGridHelper3D, createLambertMaterial3D, createMassInstances3D, createMatcapMaterial3D,
   createPerspectiveCamera3D, createPlaneGeometry3D, createPointLight3D, createScreenLayer3D, createSphereGeometry3D,
   createSprite3D, createStandardMaterial3D, createTerrain3D, createToonMaterial3D, createTrail3D, createUnlitMaterial3D, createWater3D
 } from '@egret/engine/world3d';
@@ -984,6 +984,44 @@ test('a frame with too much in view keeps what covers the most of the screen',as
     }
   });
   assert.equal(layered.frame().length,128);
+});
+
+test('a mass of instances is drawn by ordinary groups, each level with the images of its own',async()=>{
+  const near = createBoxGeometry3D({width:.2}), far = createPlaneGeometry3D({width:.2}), leaf = image(90);
+  const game = await open((scene,camera)=>{
+    const mass = createMassInstances3D({capacity:60,blockSize:8,fade:0,levels:[
+      {geometry:near,material:standard(),distance:20},{geometry:far,material:standard({alphaMode:'mask',map:leaf})}]});
+    for (let i=0; i<60; i++) mass.setInstance(i,[0,0,-i],undefined,1+i/60,[.5,1,1]);
+    scene.addChild(mass);
+    camera.setPosition(0,0,8);
+    return {mass};
+  });
+  const rows = draws => draws.map(draw=>[game.shape(draw).vertices,draw.map>0]);
+  for (let turn=0; turn<3; turn++) {
+    const draws = game.frame();
+    assert.ok(draws.every(draw=>draw.group>0));
+    assert.deepEqual(rows(draws),[[near.vertexCount,false],[far.vertexCount,true]]);
+  }
+  assert.deepEqual(game.reports,['mass-as-plain-instances']);
+  assert.equal(game.extra.mass.children.length,0,'the scene of the game is as it was');
+  assert.equal(game.extra.mass.cullDistance,Infinity);
+  // Nothing of it is drawn from behind, and the game goes on.
+  game.camera.setPosition(0,0,-300).lookAt(0,0,-400);
+  assert.equal(game.frame().length,0);
+  game.camera.setPosition(0,0,8).lookAt(0,0,0);
+  game.extra.mass.visible=false;
+  assert.equal(game.frame().length,0);
+  game.extra.mass.visible=true;
+  game.extra.mass.setScale(1,0,1);
+  assert.equal(game.frame().length,0);
+
+  const crowded = await open(scene=>{
+    const mass = createMassInstances3D({capacity:9000,levels:[{geometry:near,material:standard()}]});
+    for (let i=0; i<9000; i++) mass.setInstance(i,[i%30-15,i%7-3,-Math.floor(i/30)/4]);
+    scene.addChild(mass);
+  });
+  assert.equal(crowded.frame().length,1);
+  assert.deepEqual(crowded.reports,['mass-as-plain-instances','mass-in-part']);
 });
 
 test('a crowd with animated bones stands in the first pose of its first clip',async()=>{

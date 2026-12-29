@@ -383,6 +383,8 @@ export {
 } from './ShadowPlan3D.js';
 
 export { MassInstances3D, createMassInstances3D } from './MassInstances3D.js';
+export { createPlainMass3D } from './massPlain3D.js';
+export type { PlainMass3D } from './massPlain3D.js';
 export type { MassInstancesOptions3D, MassInstancesStats3D, MassLevel3D } from './MassInstances3D.js';
 export { IMPOSTOR3D_LIMITS, Impostor3D, createImpostor3D } from './Impostor3D.js';
 export type { ImpostorData3D } from './Impostor3D.js';
