@@ -52,8 +52,8 @@ export function createMotionBlur3D(options: MotionBlurOptions3D = {}): MotionBlu
   return new MotionBlur3D(options);
 }
 
-/** What the velocity image holds where nothing wrote it is beyond this; there the camera alone moved the picture. */
-export const VELOCITY_WRITTEN_BELOW_3D = 16;
+/** What the velocity image holds where nothing wrote it is this or more; there the camera alone moved the picture. */
+export const VELOCITY_WRITTEN_BELOW_3D = 2;
 export const MOTION_PARAMS_FLOATS_3D = 24;
 const PARAMS = /* wgsl */ `
 struct Params {
@@ -73,8 +73,9 @@ export const MOTION_PATH_WGSL_3D =
 @fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
     let at = vec2i(input.position.xy);
     let depth = textureLoad(depthTexture, at, 0);
-    var moved = textureLoad(velocityTexture, at, 0).rg;
-    if (abs(moved.x) > ${VELOCITY_WRITTEN_BELOW_3D.toFixed(1)}) {
+    // A scene pass that wrote no velocities leaves an image of a single texel here.
+    var moved = textureLoad(velocityTexture, min(at, vec2i(textureDimensions(velocityTexture)) - 1), 0).rg;
+    if (abs(moved.x) >= ${VELOCITY_WRITTEN_BELOW_3D.toFixed(1)}) {
         // Still things and the sky: only the camera moved them.
         let was = params.before * vec4f(input.uv.x * 2.0 - 1.0, 1.0 - input.uv.y * 2.0, depth * 2.0 - 1.0, 1.0);
         moved = select(vec2f(0.0), input.uv - vec2f(was.x / was.w * 0.5 + 0.5, 0.5 - was.y / was.w * 0.5), was.w > 0.0);
