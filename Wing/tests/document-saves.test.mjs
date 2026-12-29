@@ -444,25 +444,27 @@ async function loseReply(editor, endpoint, text, whileHeld, fork) {
     if (r.url().split('?')[0] === endpoint) requests.push(r);
   };
   page.on('request', observe);
-  await page.route(
-    endpoint,
-    async route => {
-      try {
-        const response = await forward(route, fork ? { timeout: copyBudget + 2 * 14000 } : {});
-        assert.equal(response.status(), 200);
-        times.response = performance.timeOrigin + performance.now();
-        const body = await response.json();
-        times.decoded = performance.timeOrigin + performance.now();
-        ready.resolve(body);
-        await resume.promise;
-      } catch (error) {
-        ready.reject(error);
-      } finally {
-        await route.abort('connectionreset');
-      }
-    },
-    { times: 1 }
-  );
+  // The route stays after the one reply it loses, and lets every later request pass. When its last route is used up,
+  // Playwright stops intercepting, and a request that the page sends at that moment may never be reported to
+  // observe(): here that is the verification read.
+  let lost = false;
+  await page.route(endpoint, async route => {
+    if (lost) return await route.continue();
+    lost = true;
+    try {
+      const response = await forward(route, fork ? { timeout: copyBudget + 2 * 14000 } : {});
+      assert.equal(response.status(), 200);
+      times.response = performance.timeOrigin + performance.now();
+      const body = await response.json();
+      times.decoded = performance.timeOrigin + performance.now();
+      ready.resolve(body);
+      await resume.promise;
+    } catch (error) {
+      ready.reject(error);
+    } finally {
+      await route.abort('connectionreset');
+    }
+  });
   try {
     await input.fill(text);
     const clicked = performance.timeOrigin + performance.now();
