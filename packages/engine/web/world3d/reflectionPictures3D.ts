@@ -114,8 +114,8 @@ export class ReflectionPictures3D {
     this.#memory = memory;
     this.size = size;
     this.count = count;
-    // It ends at 4 by 4, as a high dynamic range environment does: a surface of roughness 1 needs no more.
-    this.levels = Math.log2(size) - 1;
+    // It ends at 8 by 8, as a high dynamic range environment does: a surface of roughness 1 needs no more.
+    this.levels = Math.log2(size) - 2;
     this.texture = memory.texture(device, 'textures', {
       size: [size, size, 6 * count],
       format: FORMAT,

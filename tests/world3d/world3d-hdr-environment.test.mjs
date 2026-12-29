@@ -98,7 +98,7 @@ test('a panorama keeps light past white, texel for texel', () => {
   assert.equal(cube.size, 64);
   assert.deepEqual(
     cube.levels.map(level => level.size),
-    [64, 32, 16, 8, 4]
+    [64, 32, 16, 8]
   );
   let brightest = 0;
   for (let face = 0; face < 6; face++)
@@ -154,7 +154,7 @@ test('its nine terms light a surface as the picture does', () => {
       found = cube.light.irradiance([0, 0, 0], n);
     // Nine terms smear the bright patch a little around the whole sphere.
     for (let c = 0; c < 3; c++)
-      assert.ok(Math.abs(found[c] - wanted[c]) < 0.05 * wanted[c] + 0.08, `${found} ${wanted}`);
+      assert.ok(Math.abs(found[c] - wanted[c]) < 0.02 * wanted[c] + 0.06, `${found} ${wanted}`);
   }
 });
 

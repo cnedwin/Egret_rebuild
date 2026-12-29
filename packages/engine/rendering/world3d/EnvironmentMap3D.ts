@@ -13,8 +13,8 @@ import { CubeTexture3D, type TexturePixels3D } from './Texture3D.js';
 
 /** The largest value a half float holds. */
 export const HALF_FLOAT_MAX_3D = 65504;
-/** Edge of the last level. Its texels hold the light a fully rough surface gathers, so 4 keep it smooth. */
-const LAST_EDGE = 4;
+/** Edge of the last level, which also lights diffuse surfaces. At 4 a bright sun left its edge of light jagged. */
+const LAST_EDGE = 8;
 
 const floats = new Float32Array(1),
   bits = new Uint32Array(floats.buffer);
@@ -65,8 +65,9 @@ export class HdrCubeTexture3D extends CubeTexture3D {
   /** Largest first, each half the size of the one before. Level i is blurred for roughness i / (levels - 1). */
   readonly levels: readonly HdrCubeLevel3D[];
   /** The same light as nine terms, for lighting probes and diffuse surfaces. */
-  readonly light = new SkyLight3D();
-  constructor(levels: readonly HdrCubeLevel3D[], name = 'environment') {
+  readonly light: SkyLight3D;
+  /** `light` is worked out from the levels when it is left out. */
+  constructor(levels: readonly HdrCubeLevel3D[], name = 'environment', light?: SkyLight3D) {
     if (!Array.isArray(levels) || levels.length === 0) invalid('levels');
     levels.forEach((level: HdrCubeLevel3D, i) => {
       if (
@@ -83,7 +84,15 @@ export class HdrCubeTexture3D extends CubeTexture3D {
       name
     });
     this.levels = Object.freeze([...levels]);
-    projectLevel(this.light.coefficients, this.levels.find(level => level.size <= 32) ?? this.levels[0]!);
+    this.light = light ?? new SkyLight3D();
+    if (light) return;
+    // The next levels are blurred already, so the largest is read, at every few texels.
+    const { size, faces } = this.levels[0]!,
+      stride = Math.max(size >> 5, 1);
+    projectLight(this.light, size / stride, (face, x, y, out) => {
+      const o = ((y * stride + (stride >> 1)) * size + x * stride + (stride >> 1)) * 4;
+      for (let c = 0; c < 3; c++) out[c] = halfToFloat3D(faces[face]![o + c]!);
+    });
   }
   /** Edge of the largest level in texels. */
   get size(): number {
@@ -206,30 +215,33 @@ function pad(level: Padded): void {
 function texelShare(size: number, s: number, t: number): number {
   return 1 / ((1 + s * s + t * t) ** 1.5 * size * size * Math.PI);
 }
-function projectLevel(coefficients: Float32Array, level: HdrCubeLevel3D): void {
-  const { size, faces } = level,
-    sum = new Float64Array(coefficients.length);
+function projectLight(
+  light: SkyLight3D,
+  size: number,
+  read: (face: number, x: number, y: number, out: number[]) => void
+): void {
+  const sum = new Float64Array(light.coefficients.length),
+    color = [0, 0, 0];
   for (let face = 0; face < 6; face++)
     for (let y = 0; y < size; y++)
       for (let x = 0; x < size; x++) {
         const s = ((x + 0.5) / size) * 2 - 1,
-          t = ((y + 0.5) / size) * 2 - 1,
-          o = (y * size + x) * 4,
-          data = faces[face]!;
+          t = ((y + 0.5) / size) * 2 - 1;
         cubeFaceDirection3D(face, s, t, direction);
+        read(face, x, y, color);
         const length = Math.hypot(direction[0], direction[1], direction[2]);
         addRadianceSample3D(
           sum,
           direction[0] / length,
           direction[1] / length,
           direction[2] / length,
-          halfToFloat3D(data[o]!),
-          halfToFloat3D(data[o + 1]!),
-          halfToFloat3D(data[o + 2]!),
+          color[0]!,
+          color[1]!,
+          color[2]!,
           texelShare(size, s, t)
         );
       }
-  coefficients.set(sum);
+  light.coefficients.set(sum);
 }
 function eightBitFaces(level: HdrCubeLevel3D): TexturePixels3D[] {
   return level.faces.map(face => {
@@ -316,7 +328,13 @@ function* buildEnvironment(
     yield* blurLevel(chain, target, level / (levelCount - 1), progress);
     levels.push(yield* halves(target));
   }
-  return new HdrCubeTexture3D(levels, name);
+  const light = new SkyLight3D(),
+    small = chain.find(level => level.size <= 32)!;
+  projectLight(light, small.size, (face, x, y, out) => {
+    const o = ((y + 1) * (small.size + 2) + x + 1) * 3;
+    for (let c = 0; c < 3; c++) out[c] = small.faces[face]![o + c]!;
+  });
+  return new HdrCubeTexture3D(levels, name, light);
 }
 
 /** Averages every pixel of the panorama that a texel covers, so that a small sun keeps its energy. */
