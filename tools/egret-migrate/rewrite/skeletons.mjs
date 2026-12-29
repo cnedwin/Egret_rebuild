@@ -120,7 +120,7 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
   words.say = say;
   const runtime56 = ofCocos || ranBefore57(owner, engine),
     actors = [],
-    ids = new Set(assets.slots.map(one => one.id)),
+    ids = new Set(assets.slots.map(one => one.id.toLowerCase())),
     taken = new Set(),
     known = new Set(),
     redrawn = [],
@@ -175,10 +175,12 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
           { name, project: projectId, prefix, folder, say, runtime56, ofCocos, shown: one.shown, elsewhere }
         );
     let made;
+    const isTaken = () => made.actors.some(actor => ids.has(actor.id.toLowerCase()));
     try {
       made = make('actor-');
-      // Skeletons of two files may hold armatures of one name.
-      if (made.actors.some(actor => ids.has(actor.id))) made = make(`actor-${name}-`);
+      // Skeletons of two files may hold armatures of one name, and so may two files of one name.
+      if (isTaken()) made = make(`actor-${name}-`);
+      for (let i = 2; isTaken(); i++) made = make(`actor-${name}-${i}-`);
     } catch (error) {
       problems.push(`${one.file}: ${error.message}`);
       continue;
@@ -189,7 +191,7 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
       fs.writeFileSync(at, content);
     }
     for (const slot of made.slots) {
-      ids.add(slot.id);
+      ids.add(slot.id.toLowerCase());
       assets.slots.push({ ...slot, file: `assets/${folder}${made.actors.find(actor => actor.id === slot.id).file}` });
       assets.origins[slot.id] = {
         from: `${one.file}#${made.actors.find(actor => actor.id === slot.id).armature}`,
@@ -197,7 +199,7 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
       };
     }
     for (const file of [one.file, ...sheets.flatMap(({ file, picture }) => [file, picture])]) assets.carried.add(file);
-    left.push(...made.left.map(({ name, why }) => ({ file: one.file, name, why })));
+    left.push(...made.left.map(lost => ({ file: one.file, ...lost })));
     for (const [at, text] of made.remarks) problems.push(`${sheets[at].picture}: ${text}`);
     redrawn.push(...made.redrawn.map(({ at, ...bytes }) => ({ ...bytes, picture: sheets[at].picture })));
     for (const actor of made.actors) {
@@ -229,10 +231,14 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
   }
   // It may have come over with the atlas of another node.
   const lost = left.filter(({ file, name }) => !actors.some(one => one.from === file && one.armature === name));
-  for (const [key, [{ why }]] of Map.groupBy(lost, ({ file, name }) => `${file}#${name}`))
+  for (const [key, all] of Map.groupBy(lost, ({ file, name }) => `${file}#${name}`)) {
+    const [{ why }] = all;
     problems.push(
-      say(`${key} did not come over, and no scene shows it: ${why}`, `没有带来 ${key}，场景里也没有用到它：${why}`)
+      all.some(one => one.isShown)
+        ? say(`${key} did not come over: ${why}`, `没有带来 ${key}：${why}`)
+        : say(`${key} did not come over, and no scene shows it: ${why}`, `没有带来 ${key}，场景里也没有用到它：${why}`)
     );
+  }
   const firstOf = names => names.slice(0, 5).join(', ') + (names.length > 5 ? ' …' : '');
   // A game may have hundreds of them, and there is nothing to do about any.
   if (redrawn.length) {

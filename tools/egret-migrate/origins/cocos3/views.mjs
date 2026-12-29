@@ -2238,7 +2238,8 @@ export function createCocosViews(options) {
         renamed = text => text.replaceAll(at(top.path), at(key));
       // The box around it stands where the node stood, and has the name of the node.
       for (const name of [...PLACE, 'name']) delete item.options[name];
-      if (item.make === 'ui.box(' && !Object.keys(item.options).length) items.push(...item.parts);
+      if (item.make === 'ui.box(' && ![...Object.keys(item.options), ...item.first, ...item.after].length)
+        items.push(...item.parts);
       else {
         layers.add(key);
         items.push({

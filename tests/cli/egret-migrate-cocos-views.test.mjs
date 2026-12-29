@@ -1829,6 +1829,36 @@ export const SKELETON = {
   );
 });
 
+// Break caught: a prefab that is itself a hole in what it holds has nothing else to say, and the hole was lost with its box.
+test('the outermost node of a prefab cuts what it holds itself', async t => {
+  const holed = inverted =>
+    prefab(
+      node('Hole', {
+        parts: [
+          rect(60, 60),
+          part('cc.Mask', { _type: 0, _inverted: inverted, _segments: 64, _alphaThreshold: 0.1 }),
+          part('cc.Graphics')
+        ],
+        children: [node('in', { parts: shown('star') })]
+      })
+    );
+  for (const sought of [undefined, ['Hole']])
+    for (const [inverted, clip, cuts] of [
+      [true, '', '  mask(inside, { inverted: true });\n'],
+      [false, ', clip: true', '']
+    ]) {
+      const made = write({ 'assets/Hole.prefab': holed(inverted) }, { sought });
+      assert.deepEqual(made.told, []);
+      await show(t, made.skin('Hole'));
+      has(
+        made.skin('Hole').text,
+        `  const inside = ui.box({ in: root, width: '100%', height: '100%'${clip} });
+  picture(ui, { in: inside, centerX: 0, centerY: 0, picture: 'star' });
+${cuts}`
+      );
+    }
+});
+
 // Break caught: a system whose numbers are in a file went by those that the editor had left beside it, without a picture.
 test('a particle system whose numbers are in a file has them from there', async t => {
   const system = (name, more) =>

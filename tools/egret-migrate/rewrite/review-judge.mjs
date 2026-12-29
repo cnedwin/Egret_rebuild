@@ -426,47 +426,63 @@ const picturesOn = told =>
     .map(node => ({ kind: node.path.replace(/ \d+$/, ''), picture: node.called ?? node.picture, box: inkBox(node) }))
     .filter(({ box }) => area(box) > 0);
 
+/** Whether two spans meet at an end or in the middle, by how far apart their ends are. */
+const meets = (first, last) => Math.min(Math.abs(first), Math.abs(last), Math.abs(first + last)) <= 2;
 /** Whether two boxes stand in one place: by an edge or by their middle, as one may be larger. */
 const isAtOnePlace = (one, other) =>
-  [0, 1].every(i =>
-    [one[i] - other[i], one[i] + one[i + 2] - other[i] - other[i + 2], one[i + 2] - other[i + 2]].some(
-      gap => Math.abs(gap) <= 2
-    )
-  );
-
+  meets(one[0] - other[0], one[2] - other[2]) && meets(one[1] - other[1], one[3] - other[3]);
+const sizeOf = ([left, top, right, bottom]) => Math.max(right - left, bottom - top);
 /** Whether two things of one kind are about as large. One cake may be cut out a little closer than another. */
-const isAsLarge = (...boxes) =>
-  timesOf(...boxes.map(([left, top, right, bottom]) => Math.max(right - left, bottom - top))) <= 1.3;
+const isAsLarge = (one, other) => timesOf(sizeOf(one), sizeOf(other)) <= 1.3;
+/** Whether one of two things lies on the other, as a cake does on its tile. The board below all of them is too large. */
+const isPiled = (one, other) => isAtOnePlace(one.box, other.box) && timesOf(sizeOf(one.box), sizeOf(other.box)) <= 2;
+/** The piles of a list: what lies in one place, the thing on top last. A thing by itself is a pile of one. */
+const pilesOf = list =>
+  list.map(one => list.filter(other => isPiled(other, one))).filter((pile, i) => pile.at(-1) === list[i]);
 
 /**
- * What chance deals: for each kind of thing the places in which one run of the original shows one picture and the other
- * run another one, each with these two, `had`. `names` are the pictures that things of this kind show anywhere, without
- * those that both runs have in such a place, as they only lie below what chance puts there.
+ * What chance deals: for each kind of thing the places in which one run of the original shows other pictures than the other
+ * run, `had` with the pile of each, and in `rest` the piles of all places in which both show the same. `names` are the
+ * pictures that were dealt. What both runs have in a place has not been, such as the tile below a cake or a button beside
+ * the board. `piles` are all of that kind in each run, and `isNew` tells of a picture that neither run shows it anywhere.
  */
 function dealtBy(old, again) {
-  const [before, twin] = [old, again].map(told => Map.groupBy(picturesOn(told), one => one.kind)),
-    dealt = new Map();
+  const both = [old, again].map(picturesOn),
+    known = new Set(both.flat().map(one => one.picture)),
+    [before, twin] = both.map(list => Map.groupBy(list, one => one.kind)),
+    dealt = new Map(),
+    lacksOf = (pile, other) =>
+      pile.map(one => one.picture).filter(picture => !other.some(one => one.picture === picture));
   for (const [kind, some] of before) {
-    const others = twin.get(kind) ?? [],
-      below = new Set(),
-      places = some.flatMap(({ picture, box }) => {
-        const [mine, its] = [some, others].map(list =>
-            list.filter(one => isAtOnePlace(one.box, box)).map(one => one.picture)
-          ),
-          other = its.includes(picture) ? undefined : its.find(one => !mine.includes(one));
-        if (other === undefined) return [];
-        for (const one of mine) if (its.includes(one)) below.add(one);
-        return [{ box, had: [picture, other] }];
+    const piles = [some, twin.get(kind) ?? []].map(pilesOf),
+      pairs = piles[0]
+        .map(pile => [pile, piles[1].find(other => isPiled(other.at(-1), pile.at(-1)))])
+        .filter(([, other]) => other),
+      names = new Set(
+        pairs
+          .map(([one, other]) => [lacksOf(one, other), lacksOf(other, one)])
+          .filter(lacks => lacks.every(list => list.length))
+          .flat(2)
+      ),
+      [places, rest] = [false, true].map(isSame =>
+        pairs.filter(([one, other]) => (keyOf(one, names) === keyOf(other, names)) === isSame)
+      );
+    if (names.size)
+      dealt.set(kind, {
+        places: places.map(had => ({ box: had[0].at(-1).box, had })),
+        rest: rest.map(([one]) => one),
+        ...{ names, piles, isNew: picture => !known.has(picture) }
       });
-    if (!places.length) continue;
-    const seen = [some, others].flatMap((all, side) => all.map(one => ({ ...one, side }))),
-      names = new Set(seen.map(one => one.picture).filter(one => !below.has(one)));
-    dealt.set(kind, { places, some, seen, names, counts: countBy(places.flatMap(one => one.had)) });
   }
   return dealt;
 }
-/** How many there are of each. */
-const countBy = list => new Map([...Map.groupBy(list, one => one)].map(([one, all]) => [one, all.length]));
+/** What a pile shows of some pictures. A thing and the part that draws it may both tell of one picture. */
+const keyOf = (pile, names) =>
+  pile
+    .map(one => one.picture)
+    .filter(picture => names.has(picture))
+    .filter((picture, i, all) => picture !== all[i - 1])
+    .join('\n');
 
 /**
  * Where the new game shows another picture than the first run does, and that may be chance. It is wherever both runs differ,
@@ -475,57 +491,136 @@ const countBy = list => new Map([...Map.groupBy(list, one => one)].map(([one, al
  * as large, in as many places as chance explains: of three hearts it may have broken only the last one, and says nothing
  * about the others. It moves pictures about, and takes none away from all places.
  *
- * A right game with other luck passes what `most` allows less than once in two thousand boards. Where ten places and more
- * all show what the first run shows there, the new game had the same luck, and chance explains nothing.
+ * A right game with other luck passes what `most` allows less than once in two thousand boards. Where all places show what
+ * the first run shows there, and chance would do that less than once in a thousand boards, the new game had the same luck,
+ * and chance explains nothing.
  */
 function luckyPictures(dealt, next) {
   const now = picturesOn(next);
-  return [...dealt.values()].flatMap(({ places, some, names, counts }) => {
-    const swapped = some.flatMap(({ picture, box }) => {
-        const there = now.filter(one => isAtOnePlace(one.box, box)),
-          other = there.find(one => names.has(one.picture));
-        return other && !there.some(one => one.picture === picture) ? [{ picture, box, other: other.box }] : [];
+  return [...dealt.values()].flatMap(({ places, rest, names, isNew }) => {
+    const pileAt = box => now.filter(one => isPiled(one, { box })),
+      alike = rest.filter(pile => places.some(one => isAsLarge(one.box, pile.at(-1).box))),
+      // Two runs do not show all that chance can deal.
+      any = new Set([...names, ...alike.flat().map(one => one.picture), ...now.map(one => one.picture).filter(isNew)]),
+      /** The piles in which the new game shows other pictures that chance may have put there, with the boxes of all that. */
+      changedOf = piles =>
+        piles.flatMap(pile => {
+          const its = pileAt(pile.at(-1).box),
+            mayBe = keyOf(pile, names) ? any : names,
+            key = keyOf(its, mayBe);
+          return key && key !== keyOf(pile, mayBe)
+            ? [{ pile, boxes: [...pile, ...its.filter(one => mayBe.has(one.picture))].map(one => one.box) }]
+            : [];
+        }),
+      moved = changedOf(alike).filter(({ pile }) => {
+        const { box } = pile.at(-1),
+          isLarge = other => isAsLarge(other, box),
+          count = places.filter(one => isLarge(one.box)).length;
+        return (
+          (count >= 3 || (count === 2 && alike.filter(other => isLarge(other.at(-1).box)).length <= 2)) &&
+          (keyOf(pile, names) ||
+            pile.every(({ picture }) => now.some(one => one.picture === picture && isLarge(one.box))))
+        );
       }),
-      [apart, agreed] = [true, false].map(isDealt =>
-        swapped.filter(({ box }) => places.some(one => one.box === box) === isDealt)
-      ),
-      moved = agreed.filter(
-        ({ picture, box }) =>
-          names.has(picture) &&
-          places.filter(one => isAsLarge(one.box, box)).length >= 3 &&
-          (counts.has(picture) || now.some(one => one.picture === picture && isAsLarge(one.box, box)))
-      ),
+      // How often each pile was dealt, also to the places in which both runs show the same.
+      first = places.map(({ had }) => keyOf(had[0], names)),
+      other = places.map(({ had }) => keyOf(had[1], names)),
+      agreed = alike.map(pile => keyOf(pile, names)).filter(Boolean),
+      all = [...first, ...other, ...agreed, ...agreed],
+      counts = Map.groupBy(all, key => key),
+      shareOf = key => counts.get(key).length / all.length,
       hasSameLuck =
-        places.length >= 10 &&
-        places.every(({ box, had }) => now.some(one => one.picture === had[0] && isAtOnePlace(one.box, box))),
-      likely = [...counts.values()].reduce((sum, count) => sum + count ** 2, 0) / (4 * places.length),
-      most = hasSameLuck ? 0 : likely + 3 + 5 * Math.sqrt(likely);
-    return [...apart, ...(moved.length <= most ? moved : [])].flatMap(one => [one.box, one.other]);
+        first.reduce((product, key) => product * shareOf(key), 1) <= 0.001 &&
+        places.every(({ box }, i) => keyOf(pileAt(box), names) === first[i]),
+      likely = [...first, ...other].reduce((sum, key) => sum + shareOf(key) / 2, 0),
+      most = hasSameLuck ? 0 : likely + 3 + 5 * Math.sqrt(likely),
+      free = changedOf(places.map(({ had }) => had[0]));
+    return [...free, ...(moved.length <= most ? moved : [])].flatMap(one => one.boxes);
   });
 }
+
 /**
- * Where the new game shows what chance never deals to such a place, in more of them than a right game would. What neither
- * run of the original has shown may still turn up: the more pictures were dealt only once, the more there are that nobody
- * has seen yet. `isLike(picture, box, seen)` tells whether what the new game shows there looks like the picture of that
- * name in one of the places that were `seen`, each with its `side`, `box` and `picture`, or like any where it has none.
+ * How likely it is that `found` or more of `count` things are odd ones, where `odd` of `all` were so before. The fewer have
+ * been seen, the less is known of how many there are.
  */
-function strangePlaces(dealt, next, isLike) {
+function oddsOf(found, count, odd, all) {
+  let log = 0,
+    sum = 0;
+  for (let i = 0; i < count; i++) log += Math.log((all - odd + 1 + i) / (all + 2 + i));
+  for (let i = 0; i <= count; i++) {
+    if (i >= found) sum += Math.exp(log);
+    log += Math.log(((count - i) * (odd + 1 + i)) / ((i + 1) * (all - odd + count - i)));
+  }
+  return sum;
+}
+
+/**
+ * Where the new game shows what chance never deals to such a place: what looks like nothing that the original has shown,
+ * or the right picture where it looks like nothing that the original shows under that name. A right game has some of these
+ * too, as nobody has seen all that chance can deal, and as a game may give each balloon a colour of its own. So it is told
+ * only of more of them than the original leaves to expect, by how much of what it was dealt itself is like nothing else.
+ * Of a pile only the thing on top is seen. `lookOf` gives the look of a thing, whose `side` is 2 in the new game.
+ */
+function strangePlaces(dealt, next, lookOf) {
   const now = picturesOn(next);
-  return [...dealt.values()].flatMap(({ places, seen, names, counts }) => {
-    const once = [...counts.values()].filter(count => count === 1).length,
-      most = 1 + (3 * places.length * (once + 1)) / (2 * places.length + 1),
-      shown = places.flatMap(({ box }) => {
-        const there = now.filter(one => isAtOnePlace(one.box, box));
-        return there.length ? [{ box, picture: there.find(one => names.has(one.picture))?.picture }] : [];
+  return [...dealt.values()].flatMap(({ places, rest, names, piles, isNew }) => {
+    const topOf = (pile, isIt) => pile.findLast(one => isIt(one.picture)) ?? pile.at(-1),
+      // Those in which both runs show the same by chance are places of that kind as well.
+      boxes = places.map(one => one.box),
+      all = [
+        ...boxes,
+        ...rest
+          .filter(pile => keyOf(pile, names))
+          .map(pile => pile.at(-1).box)
+          .filter(box => boxes.some(one => isAsLarge(one, box)))
+      ],
+      tops = new Map(
+        piles.flatMap((some, side) => some.map(pile => [pile, { ...topOf(pile, one => names.has(one)), side }]))
+      ),
+      seen = [...tops.values()],
+      shows = new Set(seen.map(one => one.picture)),
+      own = places
+        .map(({ had }) => had.map(pile => tops.get(pile)))
+        .filter(([one, other]) => one.picture !== other.picture)
+        .flat(),
+      shown = all.flatMap(box => {
+        const pile = now.filter(one => isPiled(one, { box }));
+        if (!pile.length) return [];
+        const { picture } = topOf(pile, one => names.has(one) || isNew(one));
+        return [{ side: 2, box, picture: shows.has(picture) ? picture : undefined }];
       }),
-      [unseen, known] = [shown.filter(one => !one.picture), shown.filter(one => one.picture)],
-      strange = unseen.filter(one => !isLike(undefined, one.box, seen)),
-      // The right picture that looks like nothing the original shows under that name, and not in a few places only.
-      off = known.filter(one => !isLike(one.picture, one.box, seen));
-    return [
-      ...(strange.length > most && strange.length * 8 >= places.length ? strange : []),
-      ...(off.length >= 3 && off.length * 2 > known.length ? off : [])
-    ].map(one => one.box);
+      isNamesake = (one, other) => one.picture === other.picture,
+      looks = seen.map(lookOf),
+      /** Those of a `list` that look like no other thing for which it `holds`. */
+      odd = (list, holds) =>
+        list.filter(one => {
+          const [light, a, b] = lookOf(one);
+          return !seen.some(
+            (other, i) =>
+              other !== one &&
+              holds(one, other) &&
+              Math.hypot(light - looks[i][0], a - looks[i][1], b - looks[i][2]) <= UNLIKE
+          );
+        }),
+      /** Those of a `list` that are like no other thing, if they are more than chance makes of so many. */
+      tell = (list, dealt, holds) => {
+        const found = odd(list, holds),
+          // A mistake such as a wrong colour mostly holds for all of them.
+          most = found.length === list.length ? 0.05 : 0.01;
+        return found.length >= 3 && oddsOf(found.length, list.length, odd(dealt, holds).length, dealt.length) < most
+          ? found
+          : [];
+      },
+      named = shown.filter(one => one.picture),
+      strange = tell(shown, own, () => true),
+      off = tell(
+        named,
+        own.filter(one => seen.some(other => other !== one && isNamesake(one, other))),
+        isNamesake
+      );
+    return [...(strange.length * 8 >= all.length ? strange : []), ...(off.length * 2 > named.length ? off : [])].map(
+      one => one.box
+    );
   });
 }
 
@@ -980,17 +1075,15 @@ export function compareScreens(old, next, { again, fickle, out, isChange } = {})
   if (again?.told && old.told && next.told && !apart) {
     for (const box of barePlaces(old.told, again.told, next.told))
       tellPicked(squaresOf(box).filter(isPicked), 'looks', 'different');
-    const lightIn = (picture, box) => lightOf(lens, picture, squaresOf(middleOf(box))),
-      isLike = (picture, box, seen) => {
-        const light = lightIn(other, box);
-        return seen.some(
-          place =>
-            (picture === undefined || place.picture === picture) &&
-            shadeGap(light, lightIn([one, others[0]][place.side], place.box)) <= UNLIKE
-        );
+    const looks = new Map(),
+      /** The colour of a thing in its middle, on the side that shows it. */
+      lookOf = thing => {
+        if (!looks.has(thing))
+          looks.set(thing, oklab(lightOf(lens, [one, others[0], other][thing.side], squaresOf(middleOf(thing.box)))));
+        return looks.get(thing);
       },
       strange = new Uint8Array(all);
-    for (const box of strangePlaces(dealt, next.told, isLike)) for (const at of squaresOf(box)) strange[at] = 1;
+    for (const box of strangePlaces(dealt, next.told, lookOf)) for (const at of squaresOf(box)) strange[at] = 1;
     for (const cells of groupsOf(across, at => strange[at] && isPicked(at), all))
       tellPicked(cells, 'looks', 'different');
   }

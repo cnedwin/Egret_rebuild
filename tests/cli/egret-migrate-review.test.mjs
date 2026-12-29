@@ -324,12 +324,11 @@ test('a board that chance fills may hold any of its pieces in each of its places
   // Two slots may be made of one picture. What the original calls it counts.
   const slot = name => ({ picture: `${name}-whole`, called: name });
   assert.deepEqual(judge(board('bun bun tart tart tart bun', { slot })), ['same']);
-  // A piece that chance never picked, an empty place and one with a smaller piece are still told.
-  for (const [pieces, more] of [
-    ['bun bun pie tart bun tart'],
-    ['bun - bun tart bun tart'],
-    ['bun bun bun tart bun tart', { wide: 40 }]
-  ])
+  // Two runs do not show all that chance can deal. One piece that neither of them has is no wonder, and more of it are.
+  assert.equal(judge(board('bun bun pie tart bun tart'))[0], 'same');
+  assert.equal(judge(board('pie pie pie pie bun pie'))[0], 'different');
+  // An empty place and one with a smaller piece are still told.
+  for (const [pieces, more] of [['bun - bun tart bun tart'], ['bun bun bun tart bun tart', { wide: 40 }]])
     assert.equal(judge(board(pieces, more))[0], 'different', pieces);
   // So is the right piece in a wrong colour.
   const alone = { order: '-' },
@@ -448,6 +447,71 @@ test('chance deals some pictures to some places, and says nothing about any othe
     ),
     ['different', 'looks']
   );
+});
+
+test('chance may deal piles, colours and clothes, and moves nothing that has a place of its own', t => {
+  // Break caught: a card below another one, a balloon with a colour of its own and a coat over a body were held against a
+  // right game. And two buttons beside a board of their size could change places unseen.
+  const screen = painter(t, 0.5),
+    COLOURS = {
+      ...{ a: [220, 30, 30], b: [30, 60, 220], c: [30, 160, 60], d: [240, 210, 40], e: [150, 40, 200] },
+      ...{ f: [40, 200, 210], home: [250, 250, 250], shop: [20, 20, 20] }
+    },
+    judge = (runs, more = () => ({})) => {
+      const [old, again, next] = runs.map((things, run) => {
+        const { light = 1, times = 1, lit = -1 } = more(run);
+        return {
+          ...screen(
+            things.map(([, colour, at], i) => [
+              ...at,
+              (COLOURS[colour] ?? [200, 150, 120]).map(value => Math.round(value * (i === lit ? 1 : light)))
+            ])
+          ),
+          density: 0.5,
+          told: stageWith(
+            ...things.flatMap(([picture, , at]) =>
+              Array.from({ length: times }, () => ({ class: 'Sprite', picture, at }))
+            )
+          )
+        };
+      });
+      return compareScreens(old, next, { again }).status;
+    },
+    thrown = (make, ...runs) => judge(runs.map(names => names.split(' ').flatMap(make)));
+  // The shape of a balloon is one throw, and its colour another one.
+  const balloon = ([shape, colour], i) => [[`balloon-${shape}`, colour, [10 + i * 140, 100, 100, 150]]];
+  assert.equal(thrown(balloon, 'aa bb cc ad ba', 'bc ca ab ce af', 'cd ae bd bf cb'), 'same');
+  // A coat lies over each body.
+  const doll = ([body, coat], i) =>
+    [`body-${body}`, `coat-${coat}`].map(name => [name, name.slice(5), [10 + i * 170, 100, 130, 180]]);
+  assert.equal(thrown(doll, '1a 2b 3c 1d', '2c 3a 1b 3e', '3d 1e 2f 2a'), 'same');
+  // Of two cards in one place only the upper one is seen, and a card may have been the lower one each time.
+  const pile = (names, i) =>
+    [...names].map(name => [`tile-${name}`, name, [20 + (i % 3) * 230, 20 + Math.floor(i / 3) * 230, 180, 180]]);
+  assert.equal(thrown(pile, 'ab bc cd da ef af', 'cb dc bd ac fe bf', 'fc ed ba cb af ea'), 'same');
+  assert.equal(thrown(pile, 'ab bc cd da ef af', 'cb dc bd ac fe be', 'ac ed ba cb af eb'), 'same');
+  // Nothing has a name here. Two buttons stand above the board, as large as its pieces.
+  const board = (buttons, names) => [
+    ...buttons.map((name, i) => [name, name, [100 + i * 350, 20, 140, 140]]),
+    ...[...names].map((name, i) => [name, name, [30 + (i % 3) * 230, 200 + Math.floor(i / 3) * 170, 140, 140]])
+  ];
+  for (const names of ['bcacabbac', 'abcabcabc']) {
+    const [right, wrong] = [
+      ['home', 'shop'],
+      ['shop', 'home']
+    ].map(buttons =>
+      judge([board(['home', 'shop'], 'abcabcabc'), board(['home', 'shop'], 'bcabcabca'), board(buttons, names)])
+    );
+    assert.deepEqual([right, wrong], ['same', 'different'], names);
+  }
+  // A veil hides nearly all of it. The new game tells of each piece twice, as a thing and as the part that draws it, and
+  // has the luck of the first run, so that the piece which is lit is a mistake.
+  const veiled = lit =>
+    judge([board([], 'abcabcabc'), board([], 'bcabcabca'), board([], 'abcabcabc')], run => ({
+      ...{ light: 0.04, times: run === 2 ? 2 : 1 },
+      ...(run === 2 && { lit })
+    }));
+  assert.deepEqual([veiled(-1), veiled(4)], ['same', 'different']);
 });
 
 test('a new game with the luck of the first run has no excuse, and one with other luck is blamed for nothing', t => {

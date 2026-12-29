@@ -1908,9 +1908,9 @@ const printOf = ({ bones, slots, skins, animations, expressions }) =>
  * and what there is to say of its picture. `redrawn` are the sheets whose files Egret 7 does not read as they are, with
  * their bytes before and after. Keys lie within `tolerance` pixels of what was, and further away where a file
  * would have more than `largest` bytes otherwise. An armature that stands in another one of the file is only a part of that,
- * unless the game shows it by itself as well, as those in `shown`. Where something is `shown`, an armature that is not and
- * cannot be converted keeps none of the others back: `left` has its name and why. Those shown `elsewhere`, with other sheets,
- * are left out. `ofCocos` says that the game was made with Cocos Creator, whose runtime draws slots in ways of its own.
+ * unless the game shows it by itself as well, as those in `shown`. Where something is `shown`, an armature that cannot be
+ * converted keeps none of the others back: `left` has its name and why. Those shown `elsewhere`, with other sheets, are left
+ * out. `ofCocos` says that the game was made with Cocos Creator, whose runtime draws slots in ways of its own.
  */
 export function convertFiles(
   ske,
@@ -1957,11 +1957,12 @@ export function convertFiles(
       try {
         return [{ armature: a, ...convertArmature(data, a, regions, { tolerance, flash, ofCocos }) }];
       } catch (error) {
-        if (!shown.length || shown.includes(a.name)) throw error;
-        left.push({ name: a.name, why: error.message });
+        if (!shown.length) throw error;
+        left.push({ name: a.name, why: error.message, isShown: shown.includes(a.name) });
         return [];
       }
     });
+  if (left.length && !made.length) throw Error(left[0].why);
   const glowing = new Set(made.flatMap(m => [...m.glowing]));
   // All skeletons of the file share one sheet: it holds the light of those that were not asked for too.
   for (const a of only ? data.armatures.filter(a => !wanted.includes(a) && isWhole(a)) : [])
@@ -2019,10 +2020,12 @@ export function convertFiles(
     return { m, meta, rig, text, bytes: Buffer.byteLength(text) };
   };
   for (const first of made) {
-    const id = prefix + nameOf(first.armature.name, stem, made.length === 1),
-      file = id + '.bones.json';
-    if (files.has(file))
-      throw Error(say(`Two armatures of this file would both be called ${id}.`, `这份文件里有两个骨架都会叫 ${id}`));
+    // Two names may differ in signs that no file has, or in nothing but the case of their letters.
+    const own = prefix + nameOf(first.armature.name, stem, made.length === 1),
+      isFree = id => !slots.some(one => one.id.toLowerCase() === id.toLowerCase());
+    let id = own;
+    for (let i = 2; !isFree(id); i++) id = `${own}-${i}`;
+    const file = id + '.bones.json';
     let written = write(first);
     for (let looser = tolerance * 3; written.bytes > largest && looser <= 1; looser *= 3) {
       const { armature } = first,

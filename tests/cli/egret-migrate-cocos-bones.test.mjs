@@ -326,6 +326,60 @@ test('what is wrong with one skeleton or atlas keeps no other character back', c
   );
 });
 
+// Break caught: a scene shows one character that lacks its pictures, and all others of that file stayed behind with it. And
+// where two names differ in nothing but the case of their letters, the second file took the place of the first.
+test('each character of a file comes over by itself, and has a name that no other file has', compiles, async () => {
+  const { ske, tex } = skeletons.colours,
+    [first] = ske.armature,
+    PAIR = 'assets/art/pair',
+    called = (name, mark = '') => ({
+      ...first,
+      name,
+      skin: first.skin.map(skin => ({
+        ...skin,
+        slot: skin.slot.map(slot => ({
+          ...slot,
+          display: slot.display.map(({ path: own, ...one }) => ({ ...one, path: mark + (own ?? one.name) }))
+        }))
+      }))
+    }),
+    begin = (...armatures) => {
+      const canvas = node('Canvas', {
+        _lpos: vec3(360, 640),
+        children: [
+          node('Camera', { parts: [part('cc.Camera', { _projection: 0, _clearFlags: 7, _color: colour(0, 0, 0) })] }),
+          ...armatures.map(({ name }) => node(`the${name}`, { parts: [box(80, 80), figure(PAIR, name, 'go')] }))
+        ],
+        parts: [box(720, 1280), part('cc.Canvas', { _alignCanvasWithScreen: true })]
+      });
+      return beginGame({
+        ...made('3.8.8', 'pair'),
+        ...fileOf('assets/main.scene', 'scene', sceneText([canvas])),
+        ...skeleton(PAIR, { ske: { ...ske, armature: armatures }, tex })
+      });
+    },
+    two = await begin(called('Hero'), called('hero')),
+    slots = two.json('wing.game.json').slots.filter(one => one.kind === 'spine2d'),
+    rigs = slots.map(one => JSON.parse(two.read(one.file))._wingBonesMeta.dragonBones.source);
+  assert.deepEqual(two.report.problems, []);
+  assert.deepEqual(
+    [slots.map(one => one.id), rigs],
+    [
+      ['actor-Hero', 'actor-hero-2'],
+      ['pair/Hero', 'pair/hero']
+    ]
+  );
+  has(two.read('src/skins/main.ts'), "rig: rigOf('actor-Hero')", "rig: rigOf('actor-hero-2')");
+  const some = await begin(called('good'), called('bad', 'gone-')),
+    [lost, ...more] = some.report.problems;
+  assert.deepEqual(
+    some.report.actors.map(one => one.id),
+    ['actor-good']
+  );
+  assert.match(lost, /^assets\/art\/pair_ske\.json#bad did not come over: The atlas /);
+  assert.match(more.join('\n'), /thebad/);
+});
+
 test('what a script does with bones and slots is told, so that nobody forgets it', compiles, async () => {
   const { json } = await yard(),
     { does } = json('design/ledger.json').units['assets/Yard.ts'];
