@@ -205,6 +205,8 @@ Call `restore()` before the next animation sample, even if the ray missed or the
 
 `createBoneSocket3D` requires a unique bone name in the skeleton and returns a child transform for local adjustments. Its children follow the final pose without adding skin joints. Call `socket.removeFromParent()` to detach it. The caller keeps ownership of the attached objects.
 
+For root motion, additive layers, look-at, a hand held to a weapon and swinging hair, see [character motion on top of clips](world3d-character-motion.md). For cutscenes, face shapes and lip sync, see [cutscenes, faces and lip sync](world3d-cutscene.md).
+
 ## Picking
 
 `Raycaster3D` intersects a subtree and returns hits sorted by distance, with the world point, face index, interpolated UV and instance index. It tests bounding spheres first, respects material sides and layer masks, and can stop at the first hit per mesh. Geometry of 512 triangles or more is searched through a hierarchy of boxes that is built on the first pick and rebuilt when its positions or indices change, so picking a dense mesh costs a few dozen triangle tests rather than one per triangle. A mesh with `pickable = false` is left out; trails and GPU particle emitters are, since what they draw is not their geometry. `setFromCamera` builds the ray from normalized device coordinates; the ray starts on the near plane.
@@ -421,6 +423,8 @@ A texture source may be a block-compressed mip chain: `{width, height, format, l
 
 `KHR_draco_mesh_compression` and Basis Universal textures (`KHR_texture_basisu`) still need their official WebAssembly decoders, which the engine does not ship. The application loads the module and wraps it: `decodeDraco: createDracoDecoder3D(dracoModule)` and `transcodeKtx2: createBasisTranscoder3D(basisModule, (format, colorSpace) => renderer.supportsCompressedFormat(format, colorSpace))`. The Basis adapter asks the device for formats in the colour space the texture will be made in: the one given as `colorSpace` to `parseKtx23D` or `loadTexture3D`, otherwise the file's own. It picks the best compressed format the device supports in it and falls back to plain RGBA. Only Basis Universal payloads (vkFormat 0) go to the module; a known block or RGBA8 format wrapped in Zstandard or zlib is read as `parseKtx23D` reads it without a transcoder, and an unknown format given to the adapter is refused with `WORLD3D_GLTF_UNSUPPORTED`. The adapter shares its steps with the [2D KTX2 pictures](compressed-textures-2d.md). On 2026-12-19 it was run once in Node, outside the test suite, against the official transcoder 2.50 on UASTC and ETC1S files with and without alpha: a device offering ASTC, BC7 or ETC2 got ASTC 4x4, BC7 or ETC2 (RGB8, or RGBA8 with alpha), and one offering none of them got RGBA of the picture's size, at a PSNR of 31 to 40 dB against the picture. A file that requires Draco without the hook is rejected with `WORLD3D_GLTF_UNSUPPORTED`. The Draco adapter was written against the module's documented interface and tested with stand-ins; it has not yet been run against the real module.
 
+For BC5 normal maps, BC6H light and 4K textures that load by level within a memory budget, see [World3D textures for desktop graphics cards](world3d-desktop-textures.md).
+
 ## Assets and saved scenes
 
 `registerWorld3DAssets(engine.assets, options)` registers providers for `GLTF_ASSET_3D`, `TEXTURE_ASSET_3D`, `CUBE_TEXTURE_ASSET_3D` and `SCENE_ASSET_3D`. Acquire with `engine.assets.acquire(createAssetRef(GLTF_ASSET_3D, url))`. Leases are reference counted: concurrent requests share one load, cancellation aborts the download, and the last release disposes every GPU-facing resource the asset created. A cube texture id contains `{face}`, replaced by `px`, `nx`, `py`, `ny`, `pz` and `nz`.
@@ -562,6 +566,8 @@ One point light may cast shadows (`createPointLight3D({castShadow: true})`). It 
 `findGridPath3D(width, height, cost, start, end)` finds the least-cost grid route for finite positive cell costs, including fractions. A diagonal step costs √2 times the destination cell cost and cannot cut a blocked corner. Grid search is bounded by `maxVisited`. The navigation mesh uses triangle costs to select and simplify a walkable corridor, and refuses spatial indexes above 8,388,608 triangle-to-cell references.
 
 The mesh is used as given: nothing is voxelized or eroded, so walkable triangles should already stop short of walls, or paths should be asked for with an `agentRadius`. Agents avoid each other by simple separation, not by predicting collisions, and there are no off-mesh links such as jumps or ladders.
+
+For a large world, [navigation in tiles](world3d-navigation-tiles.md) builds the walkable ground around the players, with obstacles that move, jumps, ladders and a worker.
 
 ## Terrain and water
 

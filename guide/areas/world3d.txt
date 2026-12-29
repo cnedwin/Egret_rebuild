@@ -17,3 +17,10 @@
 - [instance-streams](../cards/world3d/instance-streams.txt) · world3d play3d web · Update transforms independently of instance colors.
 - [protected-detail](../cards/world3d/protected-detail.txt) · world3d play3d web · Keep the player legible while distant detail changes.
 - [scene-look](../cards/world3d/scene-look.txt) · world3d play3d web · Adjust fog without losing a moving landmark.
+- [character-motion](../cards/world3d/character-motion.txt) · world3d · Root motion, additive layers, look-at, a hand on a weapon and swinging hair.
+- [cutscene](../cards/world3d/cutscene.txt) · world3d · Play, seek and skip a cutscene, and give the camera back.
+- [cutscene-file](../cards/world3d/cutscene-file.txt) · world3d · Write the shots, clips, faces and events of a cutscene.
+- [face-shapes](../cards/world3d/face-shapes.txt) · world3d · Move a face by 52 shape names, with blinks and lip sync.
+- [world3d-navigation-tiles](../cards/world3d/world3d-navigation-tiles.txt) · world3d · Walkable ground in tiles for large worlds, with obstacles, jumps, a worker and crowds.
+- [world3d-desktop-textures](../cards/world3d/world3d-desktop-textures.txt) · world3d · BC5 normal maps, BC6H light and 4K textures that load by level within a memory budget.
+- [world3d-pc-webgpu](../cards/world3d/world3d-pc-webgpu.txt) · world3d · The browser's World3D renderer in the desktop host, a prototype checked on Metal.

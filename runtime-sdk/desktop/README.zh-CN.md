@@ -95,6 +95,7 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | `--power high\|low` | 在有两块 GPU 的机器上，选用独立显卡（默认）或集成显卡。 |
 | `--swapchain auto\|srgb\|linear` | 窗口的交换链。默认的 `auto` 在 GL 后端用线性格式，由呈现着色器做 sRGB 编码；其他后端用 sRGB 格式。见 [后端与回退](#后端与回退)。 |
 | `--shader-build threads\|inline` | 在后台线程编译游戏的自定义 2D 着色器（开窗时的默认做法），或在第一次需要它的那一帧里编译（`--headless` 的默认做法，这样每台电脑画出的帧都一样）。报告的 `shaderPipelines` 里有时间。 |
+| `--renderer auto\|webgpu`、`--search "?name=value"`、`--lose-device FRAME` | 让 World3D 场景自带引擎的 `WebGPURenderer3D`，代替宿主自己的渲染器；设置场景从 `location.search` 读到的内容；在无头运行的某一帧之前拿走 GPU 设备。这是原型，默认关闭，见[在桌面宿主里运行浏览器版渲染器](../../knowledge-base/Cns/docs/world3d-pc-webgpu.md)。 |
 | `--check-fixtures <目录>` | 绘制 `check-wgpu-project.mjs` 写出的共用像素用例。 |
 
 在窗口中，输出始终是窗口的物理像素：960×540 的游戏在两倍密度的显示器上以 1920×1080 像素打开，窗口更大时绘制的像素更多。窗口先隐藏，等游戏给出尺寸、并按那个尺寸提交了第一帧之后再显示，所以窗口只打开一次，一出现就有画面。游戏启动慢时，三秒后也会显示窗口；给出尺寸后迟迟画不出第一帧时，一秒半后显示。离屏时用 `--scale 2` 得到同样的输出。图形、图片和文字都按舞台尺寸光栅化，而不是从逻辑尺寸放大；超采样让舞台在每个方向上都是输出的两倍。
