@@ -16,6 +16,14 @@
 // Everything else is enumerated whole: the World3D post-processing, sky, mipmap and depth-resolve shaders, and the
 // shared 2D passes, effects, resolves and kept layers of both Hosts, with the pipeline descriptors the engine builds.
 import { completeRow, coveringDesign, createSpace, flag } from './design.mjs';
+import {
+  extendedLayout,
+  extensionRows,
+  outputTargets,
+  textureHooks,
+  textureMaterials,
+  withAdditions
+} from './extensions.mjs';
 
 const SHADINGS = ['unlit', 'lambert', 'phong', 'standard', 'toon', 'matcap'];
 const LIT = ['shading=lambert', 'shading=phong', 'shading=standard', 'shading=toon'];
@@ -369,8 +377,11 @@ export function wgslVertexBuffers(features) {
   return buffers;
 }
 
-/** The render pipeline WebGPURenderer3D.pipeline() makes for these features in this pass, as data. */
-export function wgslMaterialPipeline(features, pass) {
+/**
+ * The render pipeline WebGPURenderer3D.pipeline() makes for these features in this pass, as data. `passOutputs` are the
+ * attachments of a pass that has more of them than the draw writes.
+ */
+export function wgslMaterialPipeline(features, pass, passOutputs = undefined) {
   const shadow = pass === 'depth',
     depthOnly = features.depthOnly;
   const buffers = wgslVertexBuffers(features);
@@ -388,9 +399,15 @@ export function wgslMaterialPipeline(features, pass) {
             alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }
           };
   const mixed = features.discardFar === true || features.discardNear === true,
-    needsFragment = !depthOnly || mixed || features.alphaMask || features.alphaBlend || features.depthHook === true;
+    needsFragment =
+      !depthOnly ||
+      mixed ||
+      features.alphaMask ||
+      features.alphaBlend ||
+      features.depthHook === true ||
+      features.extensions?.some(extension => extension.wgsl.depth !== undefined) === true;
   return {
-    layout: depthOnly ? 'world3d-depth' : 'world3d-color',
+    layout: extendedLayout(features, WEBGPU_LAYOUTS).name,
     vertex: { entryPoint: 'vertexMain', buffers },
     primitive: {
       topology: 'triangle-list',
@@ -411,7 +428,12 @@ export function wgslMaterialPipeline(features, pass) {
       ? {
           fragment: {
             entryPoint: 'fragmentMain',
-            targets: depthOnly ? [] : [{ format: passFormat(pass), ...(blendState ? { blend: blendState } : {}) }]
+            targets: depthOnly
+              ? []
+              : [
+                  { format: passFormat(pass), ...(blendState ? { blend: blendState } : {}) },
+                  ...outputTargets(features, passOutputs)
+                ]
           }
         }
       : {})
@@ -537,7 +559,19 @@ export function glslProgram(row, generators, material) {
   if (customVertex !== undefined) defines.push('CUSTOM_VERTEX');
   if (customNormal !== undefined) defines.push('CUSTOM_NORMAL');
   if (shader?.objectSpace === true && (custom ?? customNormal) !== undefined) defines.push('OBJECT_SPACE');
-  const sources = shaders3D.buildMaterialShader3D(defines, custom, customVertex, customNormal);
+  // The hooks find the shader's own textures declared before the first of them in each stage.
+  const pictures = (custom ?? customVertex ?? customNormal) === undefined ? 0 : (row.customTextures ?? 0),
+    declared = materialWebGL2.customTexturesGlsl3D(pictures);
+  if (pictures > 0) defines.push('CUSTOM_TEXTURES ' + pictures);
+  const sources =
+    pictures === 0
+      ? shaders3D.buildMaterialShader3D(defines, custom, customVertex, customNormal)
+      : shaders3D.buildMaterialShader3D(
+          defines,
+          custom === undefined ? undefined : declared + custom,
+          customVertex === undefined ? undefined : declared + customVertex,
+          customNormal === undefined || custom !== undefined ? customNormal : declared + customNormal
+        );
   return {
     variant,
     defines,
@@ -658,7 +692,7 @@ const rowFlags = row => Object.fromEntries(Object.entries(row).filter(([, value]
 /**
  * Every variant, for both backends. `generators` is what sources.mjs loads. Returns
  * { webgpu: [{ id, group, how, flags, code, pipelines }], webgl2: [{ id, group, how, flags, vertex, fragment }],
- *   design: { wgsl, glsl } } with the coverage each design reached.
+ *   design: { wgsl, glsl }, layouts } with the coverage each design reached and every bind group layout by name.
  */
 export function enumerateShaderVariants(generators) {
   const webgpu = [],
@@ -697,15 +731,18 @@ export function enumerateShaderVariants(generators) {
   const wgslDesign = coveringDesign(wgslSpace, {
     maximal: SHADINGS.flatMap(shading => ['canvas', 'hdr-msaa', 'target', 'depth'].map(pass => ({ shading, pass })))
   });
-  const wgslRow = (row, how, name, hooks) => {
-    const features = wgslFeatures(row, hooks);
+  const layouts = { ...WEBGPU_LAYOUTS };
+  const wgslRow = (row, how, name, hooks, adds) => {
+    const features = adds ? withAdditions(g.wgsl3D, wgslFeatures(row, hooks), adds, row.uv) : wgslFeatures(row, hooks),
+      { name: layout, groups } = extendedLayout(features, WEBGPU_LAYOUTS);
+    if (groups) layouts[layout] = groups;
     addModule(
       'world3d-material',
       'material/' + name,
       how,
       { ...rowFlags(row), featureKey: g.wgsl3D.shaderFeatureKey3D(features) },
       g.wgsl3D.buildMaterialWgsl3D(features),
-      [wgslMaterialPipeline(features, row.pass)]
+      [wgslMaterialPipeline(features, row.pass, adds?.passOutputs)]
     );
   };
   wgslDesign.rows.forEach(({ how, why, row }, index) =>
@@ -838,6 +875,48 @@ export function enumerateShaderVariants(generators) {
       );
     }
   }
+
+  // What the engine adds to an ordinary draw, and the textures of a custom shader.
+  for (const { id, flags, adds, maximal } of extensionRows(g)) {
+    const textured = adds.customTextures && flags.fragmentHook ? textureHooks(adds.customTextures) : undefined;
+    // Every hook of these rows is given, so none may be added to them; nor a surface seen through, which writes none.
+    const fixed = ['fragmentHook', 'vertexHook', 'normalHook', 'objectSpace', 'transmission', 'screenSpace'];
+    if (adds.outputs) fixed.push('alphaBlend', 'premultipliedAlpha', 'gpuParticles');
+    const row = completeRow(wgslSpace, flags, { maximal, fixed });
+    if (!row) throw new Error('The extension row ' + id + ' is refused by the WGSL clauses');
+    wgslRow(
+      row,
+      'extension: ' + id,
+      'extension-' + id,
+      textured && {
+        fragment: textured.wgsl,
+        vertex: textured.wgslVertex,
+        normal: textured.wgslNormal,
+        key: textured.key
+      },
+      adds
+    );
+  }
+  for (const { id, material, packed } of textureMaterials(g.world3d))
+    for (const [kind, flags] of [
+      ['color', ['normal', 'uv', 'toneMapped']],
+      ['maximal', ['normal', 'uv', 'tangent', 'color', 'morph', 'receiveShadow', 'environment', 'fog', 'toneMapped']],
+      ['depth', ['depthOnly', 'normal', 'uv']]
+    ]) {
+      const program = glslProgram(
+        { ...Object.fromEntries(flags.map(name => [name, true])), customTextures: packed },
+        g,
+        material
+      );
+      addProgram(
+        'world3d-material',
+        'material/extension-' + id + '-' + kind,
+        'extension: ' + id + ' ' + kind,
+        { pass: kind, defines: program.defines },
+        program.vertex,
+        program.fragment
+      );
+    }
 
   // World3D post-processing, sky, mipmaps and depth resolve on WebGPU.
   const post = g.post3D,
@@ -1108,7 +1187,8 @@ export function enumerateShaderVariants(generators) {
     design: {
       wgsl: { factors: WGSL_FACTORS.length, clauses: WGSL_CLAUSES.length, ...summary(wgslDesign) },
       glsl: { factors: GLSL_FACTORS.length, clauses: GLSL_CLAUSES.length, ...summary(glslDesign) }
-    }
+    },
+    layouts
   };
 }
 

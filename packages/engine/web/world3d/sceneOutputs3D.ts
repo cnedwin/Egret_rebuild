@@ -13,7 +13,10 @@ import { placeOf3D } from '../../rendering/world3d/winding3D.js';
  * an opaque surface behind it wrote, where it has nothing to say itself.
  */
 export const SCENE_OUTPUTS_3D = Object.freeze({
-  /** World normal folded into rg by its octahedron, roughness in b, 1 in a. Attachment 1. */
+  /**
+   * World normal folded into rg by its octahedron, roughness in b. The two bits of a hold 0 where nothing was written,
+   * 2/3 for a dielectric and 1 for a metal. Attachment 1.
+   */
   normal: 1,
   /** The part of the screen a point moved since the last frame, x right and y down, without jitter. Attachment 2. */
   velocity: 2,

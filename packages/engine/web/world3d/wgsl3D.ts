@@ -533,7 +533,7 @@ function outputValue(f: ShaderFeatures3D, color: string): string {
       outputs & SCENE_OUTPUTS_3D.normal
         ? `var folded = s.normal.xy / (abs(s.normal.x) + abs(s.normal.y) + abs(s.normal.z));
     if (s.normal.z < 0.0) { folded = (1.0 - abs(folded.yx)) * select(vec2f(-1.0), vec2f(1.0), folded >= vec2f(0.0)); }
-    written.surface = vec4f(folded * 0.5 + 0.5, ${f.shading === 'standard' ? 's.roughness' : '1.0'}, 1.0);
+    written.surface = vec4f(folded * 0.5 + 0.5, ${f.shading === 'standard' ? 's.roughness, (2.0 + s.metallic) / 3.0' : '1.0, 2.0 / 3.0'});
     `
         : outputs & SCENE_OUTPUTS_3D.noNormal
           ? 'written.surface = vec4f(0.0);\n    '
@@ -1190,3 +1190,9 @@ fn fragmentMain(@builtin(position) at: vec4f) -> @builtin(frag_depth) f32 {
     return textureLoad(source, vec2i(at.xy), 0);
 }
 `;
+
+// The shader census and its lint read the generators through this module alone.
+export { composeExtensions3D, reachesDepth3D } from './shaderExtensions3D.js';
+export { VELOCITY_EXTENSION_3D } from './sceneOutputs3D.js';
+/** What the scene's capabilities add to the shaders: one line for each that SCENE_EXTENSIONS_3D holds. */
+export const SCENE_SHADER_EXTENSIONS_3D: readonly ShaderExtension3D[] = [];
