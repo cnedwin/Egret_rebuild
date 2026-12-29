@@ -103,6 +103,28 @@ A standard material reflects `scene.environment` according to its roughness and 
 
 Directional and spot lights can cast shadows. Up to four shadow lights share one depth atlas, each in its own quarter, filtered with a 3x3 comparison kernel. The renderer's quality sets the atlas edge. `shadow.mapSize` is the edge, in texels, of the tile a light draws into at its quarter's corner: 0, the default, fills the quarter, and a positive value is rounded down to whole texels and capped at the quarter, so a smaller tile draws less for a softer shadow. A point light uses it for each of its four faces and a cascaded light for each cascade. The filter radius stays in texels, and every tap keeps at least half a texel inside its tile, so a light never reads its neighbour's depth. `light.shadow` sets the volume, bias, normal bias and filter radius. Meshes opt in with `castShadow` and `receiveShadow`. A directional light with `shadow.cascades` from 2 to 4 splits its shadow by distance from the camera. Each cascade takes one atlas tile and covers a slice of the view up to `shadow.cascadeDistance`; `shadow.cascadeLambda` moves the split distances between even (0) and logarithmic (1) spacing. Cascade volumes are bounding spheres snapped to whole texels, so shadow edges stay still while the camera moves or turns, and neighbouring cascades blend across their seam. One light per scene is cascaded, and its cascades count toward the four atlas tiles.
 
+### Simpler models for shadows
+
+A shadow map draws every triangle of a caster once for each cascade it falls in, so detailed figures make shadows slow long before they make the picture slow. A simpler mesh can cast in their place. A mesh whose `layers` the camera's `layerMask` leaves out is not drawn, yet still casts its shadow. Turn `castShadow` off on the detailed mesh and bind the simpler one to the same skeleton:
+
+```ts
+const SHADOW_ONLY = 1 << 30
+body.castShadow = false
+figure.addChild(simpleBody)
+simpleBody.bind(body.skeleton!, body.bindMatrix)
+simpleBody.layers = SHADOW_ONLY
+simpleBody.castShadow = true
+simpleBody.pickable = false
+camera.layerMask &= ~SHADOW_ONLY
+```
+
+- Every camera has a mask of its own. Take the bit out of the camera of a mirror or a minimap too, and pass `layerMask` to `captureCubeTexture3D`. `Water3D` follows the camera it is drawn for.
+- A mesh beyond its `cullDistance` is neither drawn nor casts a shadow. Give the simpler mesh the distance at which its shadow may disappear.
+- Rays reach meshes on every layer, which is why the example sets `pickable = false`.
+- Keep the simpler surface just inside the detailed one. Where it stands out, it darkens the detailed surface.
+
+Twelve figures of 120,000 triangles each were given casters of 24,000 on an Apple M4 Pro at 2560 × 1440. A frame went from 8.99 to 4.37 million triangles. With ambient occlusion it took 5.6 instead of 6.6 ms on WebGPU and 9.4 instead of 9.5 ms on WebGL2, and without it 5.2 instead of 5.5 ms and 6.7 instead of 7.4 ms. The pictures differed by 0.1 of 255 levels on average.
+
 ### Soft ground contacts
 
 For a crowd on a phone, add `new ContactShadows3D(capacity, color)` to the scene once. It draws all visible contacts as soft ellipses in one transparent instanced draw, including when shadow maps are off. Each lies on a single plane. Supply the point and upward normal of the ground under the actor, in batch space. Skip a missing receiver, for example over a cliff. The batch has no light or terrain queries of its own.

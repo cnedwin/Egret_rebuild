@@ -103,6 +103,28 @@ renderer.toneMapping = 'aces'
 
 平行光和聚光灯可以投射阴影。最多四个阴影灯光共用一张深度图集，各占四分之一，并用 3x3 比较核过滤。图集边长由渲染器的画质决定。`shadow.mapSize` 是灯光在其四分之一区域一角绘制所用图块的边长（以纹素计）：默认值 0 占满这四分之一，正值向下取整为整纹素并以四分之一为上限，因此较小的图块绘制量更少、阴影更柔。点光源的四个面、分级灯光的每一级都使用它。过滤半径仍以纹素计，每个采样点都至少保持在图块内半个纹素处，因此灯光不会读到相邻图块的深度。`light.shadow` 设置体积、偏移、法线偏移和过滤半径。网格通过 `castShadow` 和 `receiveShadow` 选择参与。平行光把 `shadow.cascades` 设为 2 到 4 时，阴影按到相机的距离分级。每一级占用图集的一格，覆盖视野中的一段，最远到 `shadow.cascadeDistance`；`shadow.cascadeLambda` 让分割距离在均匀（0）与对数（1）之间变化。各级的体积是对齐到整纹素的包围球，相机移动或转动时阴影边缘保持稳定，相邻两级在接缝处混合。每个场景只有一个灯光分级，它的各级计入图集的四格。
 
+### 用较简单的模型投影
+
+投影物体落在阴影的哪几级里，阴影贴图就把它的全部三角形各画一遍。因此精细的人物往往先把阴影拖慢，画面本身反而还不慢。可以让一个较简单的网格替它投影：网格的 `layers` 不在相机的 `layerMask` 里时，不会被画出来，但仍会投影。把精细网格的 `castShadow` 关掉，再把简单网格绑到同一副骨架上：
+
+```ts
+const SHADOW_ONLY = 1 << 30
+body.castShadow = false
+figure.addChild(simpleBody)
+simpleBody.bind(body.skeleton!, body.bindMatrix)
+simpleBody.layers = SHADOW_ONLY
+simpleBody.castShadow = true
+simpleBody.pickable = false
+camera.layerMask &= ~SHADOW_ONLY
+```
+
+- 每个相机都有自己的 `layerMask`。镜子、小地图等其他相机也要去掉这一位，调用 `captureCubeTexture3D` 时传入 `layerMask`。`Water3D` 会跟随正在绘制它的相机。
+- 超出 `cullDistance` 的网格既不画也不投影。简单网格的这个距离，按影子可以消失的远近来设。
+- 射线会碰到每一层的网格，所以示例里设了 `pickable = false`。
+- 简单网格的表面要略微收在精细网格里面。凸出来的地方，会在精细网格上留下暗斑。
+
+在 Apple M4 Pro 上以 2560 × 1440 绘制十二个人物，每人 12 万个三角形，换成 2.4 万个三角形的网格投影后，一帧的三角形从 899 万降到 437 万。打开环境光遮蔽时，WebGPU 一帧从 6.6 毫秒降到 5.6 毫秒，WebGL2 从 9.5 毫秒降到 9.4 毫秒；关闭时分别从 5.5 毫秒降到 5.2 毫秒、从 7.4 毫秒降到 6.7 毫秒。两张画面平均相差 0.1 级（满级 255）。
+
 ### 地面接触软阴影
 
 手机上绘制一群角色时，将 `new ContactShadows3D(capacity, color)` 加入场景一次。所有可见接触点共用一次透明实例绘制，关闭阴影贴图后依然可用。每个软边椭圆贴合一个平面。调用方以批次局部坐标传入角色脚下的地面位置和朝上的法线。若脚下悬空没有承影面，就跳过该点。批次本身不查询光源或地形。
