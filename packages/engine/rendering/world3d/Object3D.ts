@@ -3,6 +3,7 @@
 // matrices are recomputed lazily from dirty flags so static subtrees cost
 // nothing per frame.
 import { World3DError, allocateId3D } from './core3D.js';
+import type { IndirectLight3D } from './IndirectLight3D.js';
 import {
   mat4Compose,
   mat4Copy,
@@ -386,7 +387,7 @@ export class Scene3D extends Object3D {
    * they reach. The WebGPU renderer draws with them; WebGL2 keeps the plain ambient light. A scene that gets one is
    * drawn with other shaders from then on, so set it while loading; switch it with its own `enabled`.
    */
-  indirectLight: import('./IndirectLight3D.js').IndirectLight3D | undefined;
+  indirectLight: IndirectLight3D | undefined;
   /**
    * The time in seconds that moving materials and effects are drawn at. Leave it undefined and the renderer keeps its
    * own clock; set it each frame to pause, slow down or repeat what they show, or to draw the same picture twice.

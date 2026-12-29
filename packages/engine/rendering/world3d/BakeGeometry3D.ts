@@ -22,8 +22,9 @@ export interface BakeSceneOptions3D {
   /** Only meshes on these layers. */
   readonly layerMask?: number;
   /**
-   * Return false to leave a mesh out: doors, furniture that moves, thin leaves. Skinned and see-through meshes are
-   * always left out.
+   * Return false to leave a mesh out: doors, furniture that moves, thin leaves, and props smaller than the distance
+   * between probes, on which a probe that falls inside one draws an edge. Skinned and see-through meshes are always
+   * left out.
    */
   readonly filter?: (mesh: Mesh3D) => boolean;
   /**

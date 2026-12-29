@@ -12,6 +12,7 @@ import { CUBE_VIEWS_3D } from './probe3D.js';
 import { INDIRECT_LIGHT_EXTENSION_3D, writeIndirectFrame3D } from './probeShader3D.js';
 import { ReflectionPictures3D } from './reflectionPictures3D.js';
 import type { DrawOwnView3D, SceneExtension3D, SceneView3D } from './sceneExtension3D.js';
+import type { ShaderExtension3D } from './shaderExtensions3D.js';
 import type { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 import type { ShaderFeatures3D } from './wgsl3D.js';
 
@@ -74,7 +75,7 @@ class LightOnDevice3D {
 
 export class IndirectLightPass3D implements SceneExtension3D {
   readonly key = 'indirectLight';
-  readonly extension = INDIRECT_LIGHT_EXTENSION_3D;
+  readonly extension: ShaderExtension3D = INDIRECT_LIGHT_EXTENSION_3D;
   readonly #lights = new Map<IndirectLight3D, LightOnDevice3D>();
   readonly #camera = new Camera3D('perspective');
   /** What sides are drawn into, for its format alone: nothing is ever drawn into this one. */

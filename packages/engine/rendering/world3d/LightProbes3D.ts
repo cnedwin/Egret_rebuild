@@ -111,7 +111,7 @@ export class LightProbeVolume3D extends Resource3D {
   readonly fade: number;
   /** 0 to 1: how much of this volume's light is used. Raise it over a few frames after a bake to avoid a jump. */
   weight = 1;
-  /** See `PROBE_FLOATS_3D`. The light in it follows `relight`. */
+  /** See `PROBE_FLOATS_3D`. The light in it follows `relight`. @internal */
   readonly records: Float32Array;
   #transfer: Int16Array | undefined;
   #suns: Float32Array = new Float32Array(0);
@@ -272,7 +272,7 @@ export class LightProbeVolume3D extends Resource3D {
     this.touch();
   }
 
-  /** Everything a bake made, to save as a file; about 240 bytes a probe, and it packs well. */
+  /** Everything a bake made, to save as a file: 136 bytes a probe and 24 more for each sun direction. It packs well. */
   toBytes(): Uint8Array {
     const transfer = this.#transfer;
     if (!transfer) throw new World3DError('WORLD3D_INPUT_INVALID', 'light probes: bake the volume before saving it');
