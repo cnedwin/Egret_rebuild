@@ -631,6 +631,8 @@ async function pauseGame(page) {
   await stage.waitForFunction(() => window.__wingController?.runtime.frameCount > 0);
   await page.keyboard.press('Alt+p');
   await stage.waitForFunction(() => window.__wingController?.runtime.pausedByStudio);
+  // The studio leaves the clock of the scene alone. Its tweens would go on, and every frame of them be drawn.
+  await stage.evaluate(() => window.__wingController.runtime.rawGame.pause());
 }
 
 test('a lost first template receipt follows only the operation’s copy and keeps subsequent edits', {
