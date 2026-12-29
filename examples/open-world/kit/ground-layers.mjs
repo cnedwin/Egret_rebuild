@@ -237,7 +237,7 @@ export const GROUND_LAYERS = [
     heightBlend: 0.45,
     paint(p) {
       soil(p, 0x2c2a18, 0x4a4426);
-      grass(p, 9000, [0x66703a, 0x5b6833, 0x737a44, 0x4f5d30, 0x857f4e], 46, 0.82);
+      grass(p, 9000, [0x676e42, 0x5c653a, 0x73774c, 0x515c36, 0x807a52], 46, 0.82);
     }
   },
   {
@@ -266,7 +266,7 @@ export const GROUND_LAYERS = [
           base: 0.1 + 0.7 * k,
           thick: 0.16,
           color: tint(
-            rgb(pick(p.random, [0x8a5a2c, 0x74481f, 0xa1733a, 0x5e3d20, 0x90682f, 0x6b5a30])),
+            rgb(pick(p.random, [0x745638, 0x5f452c, 0x8a6c45, 0x4f3a26, 0x7a6240, 0x675b3a])),
             0.55 + 0.5 * k
           ),
           rough: 0.72 + p.random() * 0.15,
@@ -291,7 +291,7 @@ export const GROUND_LAYERS = [
       p.fill((u, v) => {
         const h = lumps(u, v),
           t = clamp(h * 1.5 - 0.25);
-        return [h * 0.75, mix(30, 62, t), mix(36, 66, t), mix(14, 26, t), 0.95];
+        return [h * 0.75, mix(30, 60, t), mix(33, 62, t), mix(17, 32, t), 0.95];
       });
       const scale = p.size / 512;
       // Short stalks that follow the cushions: each starts from the height it is laid on.
@@ -308,7 +308,7 @@ export const GROUND_LAYERS = [
           base: Math.min(h, lumps(x / p.size, y / p.size) * 0.75) + p.random() * 0.06,
           thick: 0.12,
           color: tint(
-            rgb(pick(p.random, [0x7b8134, 0x6a7430, 0x8d8b45, 0x59662a])),
+            rgb(pick(p.random, [0x73763f, 0x646b3a, 0x817d4c, 0x565f35])),
             0.55 + 0.6 * h + p.random() * 0.15
           ),
           rough: 0.93,
@@ -362,7 +362,7 @@ export const GROUND_LAYERS = [
           g = grain(u, v),
           h = wave ** 1.6 * 0.75 + g * 0.25,
           c = 0.84 + 0.12 * h + 0.1 * (broad(u, v) - 0.5) + 0.12 * (g - 0.5);
-        return [h, 214 * c, 184 * c, 136 * c, 0.93];
+        return [h, 188 * c, 164 * c, 126 * c, 0.93];
       });
     }
   },

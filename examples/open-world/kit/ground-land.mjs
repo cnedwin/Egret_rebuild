@@ -42,8 +42,8 @@ const path = (x, z) => ease(2.6, 1.3, Math.abs(x + 70 - Math.sin(z * 0.02) * 24 
 /** One rule for each ground material, in the order of `GROUND_LAYERS`. */
 export const RULES = [
   {},
-  { patches: { size: 34, amount: 0.5 }, strength: 0.62 },
-  { slope: [0, 0.2], height: [4, 60], patches: { size: 27, amount: 0.72 }, strength: 0.7 },
+  { patches: { size: 34, amount: 0.5 }, strength: 0.56 },
+  { slope: [0, 0.2], height: [4, 60], patches: { size: 27, amount: 0.68 }, strength: 0.58 },
   { slope: [0.04, 0.3], patches: { size: 15, amount: 0.6 }, strength: 0.7 },
   // Bare soil: a path, and torn places on slopes.
   {

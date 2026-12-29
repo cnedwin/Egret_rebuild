@@ -46,9 +46,10 @@ function groundWgsl(): string {
     let about${i} = ${row(`${AT.layers} + layer${i}`)};
     var copies${i}: EgretGroundCopies;
     var color${i} = vec4f(0.0);
-    depth.${c} = about${i}.y;
+    // Seen from afar the stones along a border are smaller than a pixel, and their average is an even fade.
+    depth.${c} = mix(about${i}.y, 1.0, smoothstep(0.03, 0.25, reach * about${i}.x));
     // At full height a layer scores 1.2 times its share; one that would still be covered entirely is not read.
-    if (share.${c} * 1.2 > max(score.x, score.y) * (1.0 - about${i}.y)) {
+    if (share.${c} * 1.2 > max(score.x, score.y) * (1.0 - depth.${c})) {
         color${i} = egretGroundLook(layer${i}, about${i}.x, sides, p, px, py, &copies${i});
         score.${c} = share.${c} * (color${i}.a + 0.2);
     }`;
@@ -99,10 +100,10 @@ fn egretGroundPlane(axis: i32, v: vec3f) -> vec2f {
     if (axis == 1) { return v.xz; }
     return vec2f(select(v.x, v.z, axis == 0), -v.y);
 }
-// Where one of the shifted copies of a layer starts. On walls it moves sideways only, or bands of rock would break.
-fn egretGroundShift(copy: f32, layer: i32, down: f32) -> vec2f {
+// Where one of the shifted copies of a layer starts.
+fn egretGroundShift(copy: f32, layer: i32) -> vec2f {
     let key = copy * 0.7548777 + f32(layer) * 0.3819660;
-    return fract(vec2f(key, key * 1.6180340 + copy * 0.5698403)) * vec2f(1.0, down);
+    return fract(vec2f(key, key * 1.6180340 + copy * 0.5698403));
 }
 // Which copies of a layer a pixel shows, one number for each projection: the first copy, and how much of the next.
 struct EgretGroundCopies {
@@ -118,43 +119,43 @@ fn egretGroundCopy(layer: i32, at: vec2f) -> vec2f {
     return select(vec2f(copy, t), vec2f(copy + 1.0, 0.0), t >= 1.0);
 }
 // Colour and height from one side. Where two copies meet, the one that stands higher covers the other.
-fn egretGroundColor(layer: i32, at: vec2f, gx: vec2f, gy: vec2f, down: f32, copy: ptr<function, vec2f>) -> vec4f {
+fn egretGroundColor(layer: i32, at: vec2f, gx: vec2f, gy: vec2f, copy: ptr<function, vec2f>) -> vec4f {
     let t = (*copy).y;
-    let a = textureSampleGrad(groundColors, extensionSampler, at + egretGroundShift((*copy).x, layer, down), layer, gx, gy);
+    let a = textureSampleGrad(groundColors, extensionSampler, at + egretGroundShift((*copy).x, layer), layer, gx, gy);
     let standing = (1.0 - t) * (a.a + 0.15);
     // The next copy cannot show here however high it stands, so it is not read.
     if (t * 1.15 <= standing * 0.6) { (*copy).y = 0.0; return a; }
-    let b = textureSampleGrad(groundColors, extensionSampler, at + egretGroundShift((*copy).x + 1.0, layer, down), layer, gx, gy);
+    let b = textureSampleGrad(groundColors, extensionSampler, at + egretGroundShift((*copy).x + 1.0, layer), layer, gx, gy);
     let score = vec2f(standing, t * (b.a + 0.15));
     let cover = max(score - max(score.x, score.y) * 0.6, vec2f(0.0));
     let next = cover.y / (cover.x + cover.y);
     (*copy).y = next;
     return mix(a, b, next);
 }
-fn egretGroundSurface(layer: i32, at: vec2f, gx: vec2f, gy: vec2f, down: f32, first: f32, next: f32) -> vec4f {
+fn egretGroundSurface(layer: i32, at: vec2f, gx: vec2f, gy: vec2f, first: f32, next: f32) -> vec4f {
     var a = vec4f(0.0);
-    if (next < 1.0) { a = textureSampleGrad(groundSurfaces, extensionSampler, at + egretGroundShift(first, layer, down), layer, gx, gy); }
+    if (next < 1.0) { a = textureSampleGrad(groundSurfaces, extensionSampler, at + egretGroundShift(first, layer), layer, gx, gy); }
     if (next <= 0.0) { return a; }
-    return mix(a, textureSampleGrad(groundSurfaces, extensionSampler, at + egretGroundShift(first + 1.0, layer, down), layer, gx, gy), next);
+    return mix(a, textureSampleGrad(groundSurfaces, extensionSampler, at + egretGroundShift(first + 1.0, layer), layer, gx, gy), next);
 }
 // The pictures are projected from above, and on steep ground along x and along z; there they stand upright.
 fn egretGroundLook(layer: i32, scale: f32, sides: vec3f, p: vec3f, px: vec3f, py: vec3f, copies: ptr<function, EgretGroundCopies>) -> vec4f {
     var sum = vec4f(0.0);
     if (sides.y > 0.0) {
         var copy = egretGroundCopy(layer, p.xz * scale);
-        sum = egretGroundColor(layer, p.xz * scale, px.xz * scale, py.xz * scale, 1.0, &copy) * sides.y;
+        sum = egretGroundColor(layer, p.xz * scale, px.xz * scale, py.xz * scale, &copy) * sides.y;
         (*copies).first.y = copy.x;
         (*copies).next.y = copy.y;
     }
     if (sides.x > 0.0) {
         var copy = egretGroundCopy(layer, p.zy * scale);
-        sum += egretGroundColor(layer, p.zy * scale, px.zy * scale, py.zy * scale, 0.0, &copy) * sides.x;
+        sum += egretGroundColor(layer, p.zy * scale, px.zy * scale, py.zy * scale, &copy) * sides.x;
         (*copies).first.x = copy.x;
         (*copies).next.x = copy.y;
     }
     if (sides.z > 0.0) {
         var copy = egretGroundCopy(layer, p.xy * scale);
-        sum += egretGroundColor(layer, p.xy * scale, px.xy * scale, py.xy * scale, 0.0, &copy) * sides.z;
+        sum += egretGroundColor(layer, p.xy * scale, px.xy * scale, py.xy * scale, &copy) * sides.z;
         (*copies).first.z = copy.x;
         (*copies).next.z = copy.y;
     }
@@ -165,7 +166,7 @@ fn egretGroundFeel(layer: i32, about: vec4f, sides: vec3f, p: vec3f, px: vec3f, 
     let scale = about.x;
     var lean = vec3f(0.0);
     if (sides.y > 0.0) {
-        let s = egretGroundSurface(layer, p.xz * scale, px.xz * scale, py.xz * scale, 1.0, copies.first.y, copies.next.y);
+        let s = egretGroundSurface(layer, p.xz * scale, px.xz * scale, py.xz * scale, copies.first.y, copies.next.y);
         let tilt = s.xy * 2.0 - 1.0;
         let bump = tilt * (sides.y * inverseSqrt(max(1.0 - dot(tilt, tilt), 0.04)));
         // Green points up the picture: toward -z from above, toward +y on a wall.
@@ -173,14 +174,14 @@ fn egretGroundFeel(layer: i32, about: vec4f, sides: vec3f, p: vec3f, px: vec3f, 
         *matter += s.ba * sides.y;
     }
     if (sides.x > 0.0) {
-        let s = egretGroundSurface(layer, p.zy * scale, px.zy * scale, py.zy * scale, 0.0, copies.first.x, copies.next.x);
+        let s = egretGroundSurface(layer, p.zy * scale, px.zy * scale, py.zy * scale, copies.first.x, copies.next.x);
         let tilt = s.xy * 2.0 - 1.0;
         let bump = tilt * (sides.x * inverseSqrt(max(1.0 - dot(tilt, tilt), 0.04)));
         lean += vec3f(0.0, bump.y, bump.x);
         *matter += s.ba * sides.x;
     }
     if (sides.z > 0.0) {
-        let s = egretGroundSurface(layer, p.xy * scale, px.xy * scale, py.xy * scale, 0.0, copies.first.z, copies.next.z);
+        let s = egretGroundSurface(layer, p.xy * scale, px.xy * scale, py.xy * scale, copies.first.z, copies.next.z);
         let tilt = s.xy * 2.0 - 1.0;
         let bump = tilt * (sides.z * inverseSqrt(max(1.0 - dot(tilt, tilt), 0.04)));
         lean += vec3f(bump.x, bump.y, 0.0);
@@ -226,6 +227,7 @@ ${choose}    if (total < 0.002) { w = vec4f(1.0, 0.0, 0.0, 0.0); id = vec4f(0.0)
     let p = world * vec3f(1.0, -1.0, 1.0);
     let px = dpx * vec3f(1.0, -1.0, 1.0);
     let py = dpy * vec3f(1.0, -1.0, 1.0);
+    let reach = max(length(dpx), length(dpy));
     var score = vec3f(0.0);
     var depth = vec3f(1.0);
 ${look}

@@ -16,8 +16,8 @@ const VIEWS = {
     [20, -4, -60]
   ],
   cliff: [
-    [-20, 34, -84],
-    [-44, 40, -130]
+    [-58, 1.7, -72],
+    [-92, 14, -128]
   ],
   border: [
     [6, 3.2, 96],
@@ -58,7 +58,9 @@ export default {
     );
     const sun = [0.55, 0.62, 0.42];
     kit.addSky({ sun });
-    kit.addSun({ direction: sun, distance: 160, cascades: 3 });
+    kit.addSun({ direction: sun, intensity: 2.6, distance: 160, cascades: 3 });
+    renderer.exposure = 0.72;
+    scene.fog = { kind: 'exponential', color: [0.5, 0.57, 0.64], density: 0.0011 };
     scene.weather = w.createWeather3D();
 
     // The pictures of the layers are shared by every terrain and tile.
@@ -171,7 +173,7 @@ export default {
     };
     lab.onToggle(key => {
       if (key === 'wet') scene.weather.wetness = lab.isOn('wet') ? 1 : 0;
-      else if (key === 'snow') scene.weather.snow = lab.isOn('snow') ? 0.75 : 0;
+      else if (key === 'snow') scene.weather.snow = lab.isOn('snow') ? 0.55 : 0;
       else if (key === 'sides' || key === 'varied') for (const each of layered) w.setTerrainLayers3D(each, settings());
       else if (key === 'layers') terrain.material = lab.isOn('layers') ? whole.material : four;
       else if (key === 'tiles') {

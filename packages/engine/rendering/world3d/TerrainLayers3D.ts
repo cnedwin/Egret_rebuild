@@ -113,7 +113,7 @@ export function terrainLayerUniforms3D(
 export interface TerrainLayerRule3D {
   /** Lowest and highest ground it covers, in the heights of the field. */
   readonly height?: readonly [number, number];
-  /** How far past `height` it fades out. Default: a tenth of the range, at least a tenth of a metre. */
+  /** How far past `height` it fades out. Default: a tenth of the range, from 0.1 to 2. */
   readonly heightFade?: number;
   /** Gentlest and steepest ground it covers: 0 is level and 1 a vertical wall, as for `colorAt`. */
   readonly slope?: readonly [number, number];
@@ -199,7 +199,8 @@ export function createTerrainWeights3D(
     if (!(low <= high) || !(flat <= steep))
       throw new World3DError('WORLD3D_INPUT_INVALID', 'a layer rule gives its height and slope from low to high');
     const heightFade = requireFinite3D(
-        rule.heightFade ?? Math.max(0.1, Math.min(high - low, field.maxHeight - field.minHeight) * 0.1),
+        // Never from the field, or tiles of one land would fade it differently.
+        rule.heightFade ?? Math.min(2, Math.max(0.1, (high - low) * 0.1)),
         'heightFade'
       ),
       slopeFade = requireFinite3D(rule.slopeFade ?? 0.08, 'slopeFade');
