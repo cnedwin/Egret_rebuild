@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/world3d/temporal3D.ts",
+      "originRole": "First-party World3D temporal anti-aliasing and upscaling; written from the published descriptions named at its head; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/velocity3D.ts",
+      "originRole": "First-party World3D last-frame data of skinned and instanced meshes; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/temporal.mjs",
+      "originRole": "First-party World3D example scene for temporal anti-aliasing; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/steadiness.mjs",
+      "originRole": "First-party rulers for flicker, trails and detail of finished frames; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-temporal.test.mjs",
+      "originRole": "First-party tests of the temporal example's rulers; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
