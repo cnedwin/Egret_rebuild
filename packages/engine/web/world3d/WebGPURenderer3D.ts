@@ -72,6 +72,11 @@ import { chainSettings3D, createPostProcessSettings3D, outlineActive3D, postView
 import type { PostProcessSettings3D } from './post3D.js';
 import { WebGPUFrameRecorder3D, type WebGPUFrameMetrics3D } from './webGPUFrameMetrics3D.js';
 import { PostChainWebGPU3D } from './postWebGPU3D.js';
+import type { PostExtras3D } from './postWebGPU3D.js';
+import { FeatureReport3D } from './featureReport3D.js';
+import { PostViews3D } from './postFrame3D.js';
+import { PostPlan3D } from './postPlan3D.js';
+import { RenderFeatureRunner3D } from './renderFeatures3D.js';
 import type { Renderer3D, Renderer3DInfo, ToneMapping3D } from './frame3D.js';
 import {
   DEPTH_RESOLVE_WGSL_3D,
@@ -404,6 +409,8 @@ export class WebGPURenderer3D implements Renderer3D {
   autoClear = true;
   #post: PostChainWebGPU3D | undefined;
   #inPost = false;
+  /** What the frame being post-processed goes into, when that is not the canvas. */
+  #postTarget: RenderTarget3D | undefined;
   /** Multisampled color and depth of a post-processed scene, while `postProcess.msaa` is on. */
   #multisample:
     | { color: GPUTexture; depth: GPUTexture; colorView: GPUTextureView; depthView: GPUTextureView; samples: number }
@@ -437,8 +444,16 @@ export class WebGPURenderer3D implements Renderer3D {
     programs: 0,
     geometries: 0,
     textures: 0,
-    postSamples: 1
+    postSamples: 1,
+    internalWidth: 0,
+    internalHeight: 0,
+    features: {}
   };
+  readonly #plan = new PostPlan3D('wgsl');
+  #postExtras: PostExtras3D | undefined;
+  readonly #planReport = new FeatureReport3D(this.info.features!);
+  readonly #featureReport = new FeatureReport3D(this.info.features!);
+  readonly #views = new PostViews3D(view => this.#post?.forgetView(view));
   readonly #memory: WebGPUMemoryTracker3D;
   readonly #options: WebGPURenderer3DOptions;
   readonly #context: GPUCanvasContext;
@@ -448,6 +463,7 @@ export class WebGPURenderer3D implements Renderer3D {
   #device: GPUDevice;
   #ownsDevice: boolean;
   readonly #metrics: WebGPUFrameRecorder3D;
+  readonly #features: RenderFeatureRunner3D;
   readonly #list = new RenderList3D();
   readonly #frameData = new Float32Array(FRAME_BLOCK_FLOATS_3D);
   readonly #tiledTable = new Float32Array(TILED_LIGHTS_3D.width * TILED_LIGHTS_3D.rows * 4);
@@ -511,6 +527,9 @@ export class WebGPURenderer3D implements Renderer3D {
   #shadowTexture: GPUTexture | undefined;
   #shadowView: GPUTextureView | undefined;
   #frameGroup: GPUBindGroup | undefined;
+  #frameEntries: GPUBindGroupEntry[] = [];
+  /** The frame group with the soft surfaces' depth image at the output's size, for draws after the chain. */
+  #resizedFrame: { depth: GPUTextureView; of: GPUBindGroup | undefined; group: GPUBindGroup } | undefined;
   /** Copies of the output for see-through surfaces, one per kind of output. */
   readonly #grabs = new Map<
     string,
@@ -544,6 +563,7 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#memory = new WebGPUMemoryTracker3D(options.memoryBudgetBytes);
     this.info.textureResidency = this.#residency.info;
     this.#metrics = new WebGPUFrameRecorder3D(this.#memory);
+    this.#features = new RenderFeatureRunner3D(this.#metrics, DEPTH_FORMAT);
     const canvas = options.canvas;
     const context = (canvas as HTMLCanvasElement).getContext('webgpu') as GPUCanvasContext | null;
     if (!context) throw new World3DError('WORLD3D_CONTEXT_UNAVAILABLE', 'webgpu canvas context');
@@ -705,11 +725,16 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#skins = new WeakMap();
     this.#drawVariants = new WeakMap();
     this.#post = undefined;
+    this.#plan.forgetDevice();
+    this.#views.clear();
+    this.#features.forgetDevice();
     this.#multisample = undefined;
     this.#depthResolve = undefined;
     this.#sceneDepth = undefined;
     this.#shadowTexture = this.#shadowView = undefined;
     this.#frameGroup = undefined;
+    this.#frameEntries = [];
+    this.#resizedFrame = undefined;
     this.#frameGroupKey = '';
     this.#canvasDepth = this.#canvasColor = undefined;
     this.#canvasKey = '';
@@ -2970,20 +2995,18 @@ export class WebGPURenderer3D implements Renderer3D {
       (environment ? scene.environment!.id + ':' + scene.environment!.version : '-') +
       (soft ? '|d' + this.#sceneDepthSerial : '');
     if (!this.#frameGroup || this.#frameGroupKey !== frameKey) {
-      this.#frameGroup = device.createBindGroup({
-        layout: this.#frameLayout,
-        entries: [
-          { binding: 0, resource: { buffer: this.#frameBuffer } },
-          { binding: 1, resource: atlas },
-          { binding: 2, resource: this.#shadowSampler },
-          { binding: 3, resource: environment?.view ?? this.#whiteCube },
-          { binding: 4, resource: environment?.sampler ?? this.#defaultSampler },
-          { binding: 5, resource: this.#white },
-          { binding: 6, resource: this.#grabSampler },
-          { binding: 7, resource: sceneDepthView },
-          { binding: 8, resource: { buffer: this.#tiledBuffer } }
-        ]
-      });
+      this.#frameEntries = [
+        { binding: 0, resource: { buffer: this.#frameBuffer } },
+        { binding: 1, resource: atlas },
+        { binding: 2, resource: this.#shadowSampler },
+        { binding: 3, resource: environment?.view ?? this.#whiteCube },
+        { binding: 4, resource: environment?.sampler ?? this.#defaultSampler },
+        { binding: 5, resource: this.#white },
+        { binding: 6, resource: this.#grabSampler },
+        { binding: 7, resource: sceneDepthView },
+        { binding: 8, resource: { buffer: this.#tiledBuffer } }
+      ];
+      this.#frameGroup = device.createBindGroup({ layout: this.#frameLayout, entries: this.#frameEntries });
       this.#frameGroupKey = frameKey;
     }
     // Size the per-draw uniform buffer before any pass references its bind group.
@@ -3012,6 +3035,34 @@ export class WebGPURenderer3D implements Renderer3D {
     }
 
     const encoder = device.createCommandEncoder();
+    const features = this.#features.any ? this.#features : undefined;
+    if (features) {
+      const view = outlineMask
+        ? 'mask'
+        : reflection
+          ? 'reflection'
+          : target && target !== this.#post?.scene
+            ? 'offscreen'
+            : this.#postTarget
+              ? 'offscreen'
+              : 'main';
+      const samples = this.passSamples(kind),
+        format = this.colorFormat(kind);
+      features.start(
+        device,
+        encoder,
+        scene,
+        camera,
+        list,
+        view,
+        softWidth,
+        softHeight,
+        format,
+        samples,
+        this.#featureReport
+      );
+      features.run('before');
+    }
     if (plans.length > 0) {
       this.resetPassState();
       const pass = this.#metrics.begin(
@@ -3082,6 +3133,7 @@ export class WebGPURenderer3D implements Renderer3D {
       }
       this.#metrics.end(pass);
     }
+    features?.run('depth');
 
     const background = scene.background;
     // sRGB targets encode on write, so they are cleared with linear values.
@@ -3137,7 +3189,11 @@ export class WebGPURenderer3D implements Renderer3D {
     }
     this.resetPassState();
     const colorStage = outlineMask ? 'outline-mask' : 'color';
-    const depthStoreOp: GPUStoreOp = target?.depthTexture || grab ? 'store' : 'discard';
+    // Features between the surfaces split the pass, as a copy for see-through surfaces does.
+    const split = features !== undefined && features.wants('opaque'),
+      over = features !== undefined && features.wants('transparent');
+    const finalDepthOp: GPUStoreOp = target?.depthTexture || over ? 'store' : 'discard';
+    const depthStoreOp: GPUStoreOp = grab || split ? 'store' : finalDepthOp;
     let pass = this.#metrics.begin(
       encoder,
       {
@@ -3150,7 +3206,7 @@ export class WebGPURenderer3D implements Renderer3D {
       colorStage
     );
     const view = this.viewport;
-    const frame = (): void => {
+    const frame = (into: GPURenderPassEncoder): void => {
       if (!view) return;
       // The public rectangle has its origin at the bottom left; WebGPU's is at the top left.
       const w = Math.max(Math.round(view[2] * outputWidth), 1),
@@ -3159,10 +3215,21 @@ export class WebGPURenderer3D implements Renderer3D {
         y = Math.min(Math.max(outputHeight - Math.round(view[1] * outputHeight) - h, 0), outputHeight - 1);
       const cw = Math.min(w, outputWidth - x),
         ch = Math.min(h, outputHeight - y);
-      pass.setViewport(x, y, cw, ch, 0, 1);
-      pass.setScissorRect(x, y, cw, ch);
+      into.setViewport(x, y, cw, ch, 0, 1);
+      into.setScissorRect(x, y, cw, ch);
     };
-    frame();
+    frame(pass);
+    const runFeatures = !(split || over)
+      ? undefined
+      : (stage: 'opaque' | 'transparent'): void => {
+          const entry = target && this.target(target),
+            readable = target?.depthTexture ? entry!.depthView : undefined;
+          // What a feature reads has one sample a pixel; the color was resolved as its pass ended.
+          if (readable && readable !== depthView)
+            this.resolveDepth(encoder, depthView!, readable, outputWidth, outputHeight);
+          features!.attach(colorAttachment, depthView!, entry?.colorView, readable, frame);
+          features!.run(stage);
+        };
     const flags = { fog: scene.fog !== undefined, environment: environment !== undefined };
     pass.setBindGroup(0, this.#frameGroup);
     for (const item of list.opaque) if (drawn(item)) this.draw(pass, item, kind, flags);
@@ -3171,8 +3238,28 @@ export class WebGPURenderer3D implements Renderer3D {
       this.resetPassState();
       pass.setBindGroup(0, this.#frameGroup);
     }
-    if (grab) {
+    if (split) {
       this.#metrics.end(pass);
+      runFeatures!('opaque');
+      if (!grab) {
+        pass = this.#metrics.begin(
+          encoder,
+          {
+            colorAttachments: [{ ...colorAttachment, loadOp: 'load' }],
+            depthStencilAttachment: { view: depthView, depthLoadOp: 'load', depthStoreOp: finalDepthOp }
+          },
+          'color',
+          outputWidth,
+          outputHeight,
+          'color'
+        );
+        frame(pass);
+        this.resetPassState();
+        pass.setBindGroup(0, this.#frameGroup);
+      }
+    }
+    if (grab) {
+      if (!split) this.#metrics.end(pass);
       const format = this.colorFormat(kind);
       let entry = this.#grabs.get(kind);
       if (
@@ -3214,7 +3301,7 @@ export class WebGPURenderer3D implements Renderer3D {
           depthStencilAttachment: {
             view: depthView,
             depthLoadOp: 'load',
-            depthStoreOp: target?.depthTexture ? 'store' : 'discard'
+            depthStoreOp: finalDepthOp
           }
         },
         'color',
@@ -3222,7 +3309,7 @@ export class WebGPURenderer3D implements Renderer3D {
         outputHeight,
         'transmission'
       );
-      frame();
+      frame(pass);
       this.resetPassState();
       pass.setBindGroup(0, entry.group);
       this.#grabbed = true;
@@ -3230,6 +3317,7 @@ export class WebGPURenderer3D implements Renderer3D {
     for (const item of list.transparent) if (drawn(item)) this.draw(pass, item, kind, flags);
     this.#grabbed = false;
     this.#metrics.end(pass);
+    if (over) runFeatures!('transparent');
     if (this.#objectCount > 0)
       device.queue.writeBuffer(
         this.#objectBuffer,
@@ -3247,6 +3335,14 @@ export class WebGPURenderer3D implements Renderer3D {
     info.geometries = this.#geometries.size;
     info.textures = this.#textures.size;
     info.shadowMaps = plans.length;
+    if (!this.#inPost && !reflection) {
+      info.internalWidth = outputWidth;
+      info.internalHeight = outputHeight;
+      if (!target && !this.postProcess.enabled) {
+        this.#planReport.clear();
+        this.#views.clear();
+      }
+    }
     return true;
   }
   /** Draw the scene into the half-float chain target, then post-process into the output. */
@@ -3256,10 +3352,19 @@ export class WebGPURenderer3D implements Renderer3D {
     const width = target ? target.width : current!.width,
       height = target ? target.height : current!.height;
     const post = (this.#post ??= this.#memory.prepare(
-      () => new PostChainWebGPU3D(this.device, this.#memory, this.#metrics)
+      () => new PostChainWebGPU3D(this.device, this.#memory, this.#metrics, texture => this.texture2d(texture, false))
     ));
-    post.scene.setSize(Math.max(width, 1), Math.max(height, 1));
-    const multisample = this.postProcess.msaa ? this.multisample(post.scene.width, post.scene.height) : undefined;
+    const plan = this.#plan,
+      report = this.#planReport;
+    plan.update(this.postProcess, Math.max(width, 1), Math.max(height, 1), report);
+    const { innerWidth, innerHeight } = plan;
+    this.info.internalWidth = innerWidth;
+    this.info.internalHeight = innerHeight;
+    post.scene.setSize(innerWidth, innerHeight);
+    // A temporal effect needs one sample a pixel and gathers its own over time.
+    const multisample = this.postProcess.msaa && !plan.temporal ? this.multisample(innerWidth, innerHeight) : undefined;
+    if (this.postProcess.msaa && plan.extended) report.set('msaa', multisample ? 'active' : 'unavailable');
+    report.end();
     if (!multisample) this.releaseMultisample();
     this.info.postSamples = multisample?.samples ?? 1;
     // Outlined objects are drawn once more, flat white, into a mask the composite traces. The mask is drawn first,
@@ -3276,12 +3381,14 @@ export class WebGPURenderer3D implements Renderer3D {
       scene.overrideMaterial = post.maskMaterial;
       scene.background = [0, 0, 0];
       this.#inPost = true;
+      this.#postTarget = target;
       // The counters describe the scene, not this helper pass.
       const counted = { ...this.info };
       try {
         if (this.render(scene, camera, post.mask)) maskView = this.target(post.mask).colorView;
       } finally {
         this.#inPost = false;
+        this.#postTarget = undefined;
         camera.layerMask = saved.layerMask;
         scene.overrideMaterial = saved.override;
         scene.background = saved.background;
@@ -3292,6 +3399,7 @@ export class WebGPURenderer3D implements Renderer3D {
     untoned.length = 0;
     this.#afterPost = untoned;
     this.#inPost = true;
+    this.#postTarget = target;
     this.#multisampling = multisample !== undefined;
     try {
       if (!this.render(scene, camera, post.scene)) {
@@ -3301,11 +3409,19 @@ export class WebGPURenderer3D implements Renderer3D {
     } finally {
       this.#afterPost = undefined;
       this.#inPost = false;
+      this.#postTarget = undefined;
       this.#multisampling = false;
     }
+    let extras: PostExtras3D | undefined;
+    if (plan.extended) {
+      const view = this.#views.next(camera, target, innerWidth, innerHeight, width, height, performance.now() / 1000);
+      extras = this.#postExtras ??= { plan, scene, view, normal: undefined, velocity: undefined };
+      extras.scene = scene;
+      extras.view = view;
+    } else this.#views.clear();
     const encoder = this.device.createCommandEncoder();
     if (multisample)
-      this.resolveDepth(encoder, multisample.depthView, this.target(post.scene).depthView!, width, height);
+      this.resolveDepth(encoder, multisample.depthView, this.target(post.scene).depthView!, innerWidth, innerHeight);
     // 8-bit targets encode sRGB on write and half-float targets store linear light; only the canvas needs encoded values.
     const output = target ? this.target(target).colorView : current!.createView();
     const format = target ? (target.format === 'rgba16f' ? HDR_FORMAT : TARGET_FORMAT) : this.#format;
@@ -3322,16 +3438,64 @@ export class WebGPURenderer3D implements Renderer3D {
       format,
       target !== undefined,
       chainSettings3D(this.postProcess, multisample?.samples ?? 1, this.#chainSettings),
-      target?.format === 'rgba16f' ? 'none' : this.toneMapping
+      target?.format === 'rgba16f' ? 'none' : this.toneMapping,
+      extras
     );
+    // The chain keeps no scene alive between frames.
+    if (extras) extras.scene = undefined;
     try {
-      if (untoned.length > 0) this.drawAfterPost(encoder, untoned, output, sceneEntry.depthView!, target);
+      if (untoned.length > 0) {
+        const resized = innerWidth !== width || innerHeight !== height;
+        this.drawAfterPost(
+          encoder,
+          untoned,
+          output,
+          resized ? post.resizeDepth('after', encoder, sceneEntry.depthView!, width, height) : sceneEntry.depthView!,
+          target,
+          resized
+            ? this.resizedFrameGroup(encoder, post, untoned, width / innerWidth, width, height)
+            : this.#frameGroup!
+        );
+      }
     } finally {
       untoned.length = 0;
     }
     this.device.queue.submit([encoder.finish()]);
     this.#metrics.submitted(encoder);
     return true;
+  }
+  /**
+   * The frame's lights and depth image for draws on an output larger than the scene was drawn: both are looked up by
+   * pixel. The scene's own passes were submitted, so its numbers can change now.
+   */
+  private resizedFrameGroup(
+    encoder: GPUCommandEncoder,
+    post: PostChainWebGPU3D,
+    items: readonly RenderItem3D[],
+    ratio: number,
+    width: number,
+    height: number
+  ): GPUBindGroup {
+    if (this.info.lightsTiled > 0) {
+      const data = this.#frameData,
+        at = FRAME_OFFSETS_3D;
+      data[at.tileGrid + 2]! *= ratio;
+      data[at.tileGrid + 3]! *= ratio;
+      data[at.tileInfo + 3]! *= ratio;
+      this.device.queue.writeBuffer(this.#frameBuffer, 0, data);
+    }
+    if (!this.#softDepth || !items.some(item => item.material.softness > 0)) return this.#frameGroup!;
+    const depth = post.resizeDepth('soft', encoder, this.#sceneDepth!.view, width, height);
+    if (this.#resizedFrame?.depth !== depth || this.#resizedFrame.of !== this.#frameGroup)
+      this.#resizedFrame = {
+        depth,
+        of: this.#frameGroup,
+        group: this.device.createBindGroup({
+          layout: this.#frameLayout,
+          entries: this.#frameEntries.map(entry => (entry.binding === 7 ? { binding: 7, resource: depth } : entry))
+        })
+      };
+    return this.#resizedFrame.group;
   }
   /**
    * Draw what the chain must not reach over its finished picture: the scene's untoned draws, in list order, with the
@@ -3342,7 +3506,8 @@ export class WebGPURenderer3D implements Renderer3D {
     items: readonly RenderItem3D[],
     output: GPUTextureView,
     depth: GPUTextureView,
-    target: RenderTarget3D | undefined
+    target: RenderTarget3D | undefined,
+    frameGroup: GPUBindGroup
   ): void {
     const kind: PassKind = target ? (target.format === 'rgba16f' ? 'hdr' : 'target') : 'canvas-single';
     // Material groups are made again so a material that reads the output reads transparent black.
@@ -3374,7 +3539,7 @@ export class WebGPURenderer3D implements Renderer3D {
       pass.setViewport(x, y, cw, ch, 0, 1);
       pass.setScissorRect(x, y, cw, ch);
     }
-    pass.setBindGroup(0, this.#frameGroup!);
+    pass.setBindGroup(0, frameGroup);
     try {
       for (const item of items) this.draw(pass, item, kind, this.#afterPostFlags);
     } finally {
@@ -3451,8 +3616,11 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#metrics.reset(false);
     this.#residency.clear(false);
     this.#list.clear();
+    this.#plan.dispose();
+    this.#features.dispose();
     this.#post?.dispose();
     this.#post = undefined;
+    this.#views.clear();
     this.releaseMultisample();
     this.#depthResolve = undefined;
     for (const geometry of [...this.#geometries.keys()]) {

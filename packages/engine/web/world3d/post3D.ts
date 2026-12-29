@@ -10,6 +10,7 @@ import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import { mat4Invert } from '../../rendering/world3d/math3D.js';
 import type { ToneMapping3D } from './frame3D.js';
+import type { PostPass3D } from './postPass3D.js';
 
 /**
  * A full-screen hook that runs after ambient occlusion and bloom and before
@@ -103,6 +104,17 @@ export interface PostProcessSettings3D {
   /** Optional application pass; see CustomPost3D. */
   custom: CustomPost3D | undefined;
   /**
+   * Passes of your own from `createPostPass3D`, any number of them. The stage and `order` of each say where in the
+   * chain it runs. Empty by default. A pass this backend has no shader for is skipped; `renderer.info.features` tells.
+   */
+  passes: PostPass3D[];
+  /**
+   * Size the scene is drawn at, as a share of the output's edges from 0.5 to 1. Below 1 the scene, its ambient
+   * occlusion, `custom` and the `scene` passes run at the smaller size, and the picture is scaled up smoothly before
+   * the rest of the chain. `renderer.info.internalWidth` and `internalHeight` tell the size. 1 by default.
+   */
+  renderScale: number;
+  /**
    * Layer bits of the objects to outline; 0 turns outlines off. Give the
    * objects one of these bits in `layers` and they are traced on screen, even
    * where something stands in front of them.
@@ -181,6 +193,8 @@ export function createPostProcessSettings3D(): PostProcessSettings3D {
     dofRange: 3,
     dofRadius: 6,
     custom: undefined,
+    passes: [],
+    renderScale: 1,
     outlineLayers: 0,
     outlineColor: [1, 0.6, 0.1],
     outlineThickness: 2
@@ -613,3 +627,327 @@ fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.299, 0.587, 0.114)); }
     if (params.a.z > 0.5) { result = mix(result / 12.92, pow((result + 0.055) / 1.055, vec3f(2.4)), step(vec3f(0.04045), result)); }
     return vec4f(result, middle.a);
 }`;
+
+// ---- the longer chain: settled color, upscaling and the application's list of passes ----
+/** Occlusion and the custom hook applied to the scene ahead of the composite, at the scene's own size. */
+export function postSettleGlsl3D(customPost?: string): string {
+  return (
+    GLSL_HEAD.replace(
+      '#version 300 es\n',
+      '#version 300 es\n' + (customPost === undefined ? '' : '#define CUSTOM_POST\n')
+    ) +
+    GLSL_DEPTH +
+    /* glsl */ `
+uniform sampler2D uAo;
+vec3 sceneColor(vec2 uv) { return texture(uSource, uv).rgb; }
+#ifdef CUSTOM_POST
+uniform vec4 uPostCustom[4];
+${customPost ?? ''}
+#endif
+void main() {
+    vec4 scene = texture(uSource, vUv);
+    vec3 c = scene.rgb;
+    if (uFlags.y > 0.5) {
+        vec2 t = uFlags.zw * 1.5;
+        c *= 0.2 * (texture(uAo, vUv).r + texture(uAo, vUv + t).r + texture(uAo, vUv - t).r + texture(uAo, vUv + vec2(t.x, -t.y)).r + texture(uAo, vUv + vec2(-t.x, t.y)).r);
+    }
+    #ifdef CUSTOM_POST
+    c = max(customPost(c, vUv), vec3(0.0));
+    #endif
+    outColor = vec4(c, scene.a);
+}`
+  );
+}
+export function postSettleWgsl3D(customPost?: string): string {
+  return (
+    WGSL_HEAD +
+    (customPost ?? '') +
+    /* wgsl */ `
+fn occlusionTap(uv: vec2f) -> f32 { return textureSampleLevel(aoTexture, linearSampler, uv, 0.0).r; }
+@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
+    let scene = textureSampleLevel(source, linearSampler, input.uv, 0.0);
+    var c = scene.rgb;
+    if (params.flags.y > 0.5) {
+        let t = params.flags.zw * 1.5;
+        c *= 0.2 * (occlusionTap(input.uv) + occlusionTap(input.uv + t) + occlusionTap(input.uv - t) + occlusionTap(input.uv + vec2f(t.x, -t.y)) + occlusionTap(input.uv + vec2f(-t.x, t.y)));
+    }
+    ${customPost === undefined ? '' : 'c = max(customPost(c, input.uv), vec3f(0.0));'}
+    return vec4f(c, scene.a);
+}`
+  );
+}
+// Bicubic (Catmull-Rom) enlargement. Colors are weighed down by their brightness while they are mixed, so a very
+// bright texel does not spread, and the result stays within its four nearest texels, so edges grow no halo.
+export const POST_UPSCALE_GLSL_3D =
+  GLSL_HEAD +
+  /* glsl */ `
+vec3 weigh(vec3 c) { return c / (1.0 + max(c.r, max(c.g, c.b))); }
+vec4 cubic(float f) {
+    return vec4(f * (-0.5 + f * (1.0 - 0.5 * f)), 1.0 + f * f * (-2.5 + 1.5 * f), f * (0.5 + f * (2.0 - 1.5 * f)), f * f * (-0.5 + 0.5 * f));
+}
+void main() {
+    ivec2 size = textureSize(uSource, 0);
+    vec2 at = vUv * vec2(size) - 0.5, base = floor(at), f = at - base;
+    vec4 wx = cubic(f.x), wy = cubic(f.y);
+    vec3 sum = vec3(0.0), low = vec3(1.0), high = vec3(0.0);
+    for (int y = 0; y < 4; y++) {
+        for (int x = 0; x < 4; x++) {
+            vec3 c = weigh(max(texelFetch(uSource, clamp(ivec2(base) + ivec2(x - 1, y - 1), ivec2(0), size - 1), 0).rgb, vec3(0.0)));
+            sum += c * wx[x] * wy[y];
+            if (x > 0 && x < 3 && y > 0 && y < 3) { low = min(low, c); high = max(high, c); }
+        }
+    }
+    vec3 c = clamp(sum, low, high);
+    outColor = vec4(c / max(1.0 - max(c.r, max(c.g, c.b)), 0.0001), texture(uSource, vUv).a);
+}`;
+export const POST_UPSCALE_WGSL_3D =
+  WGSL_HEAD +
+  /* wgsl */ `
+fn weigh(c: vec3f) -> vec3f { return c / (1.0 + max(c.r, max(c.g, c.b))); }
+fn cubic(f: f32) -> vec4f {
+    return vec4f(f * (-0.5 + f * (1.0 - 0.5 * f)), 1.0 + f * f * (-2.5 + 1.5 * f), f * (0.5 + f * (2.0 - 1.5 * f)), f * f * (-0.5 + 0.5 * f));
+}
+@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
+    let size = vec2i(textureDimensions(source));
+    let at = input.uv * vec2f(size) - 0.5;
+    let base = floor(at);
+    let wx = cubic(at.x - base.x);
+    let wy = cubic(at.y - base.y);
+    var sum = vec3f(0.0);
+    var low = vec3f(1.0);
+    var high = vec3f(0.0);
+    for (var y = 0; y < 4; y++) {
+        for (var x = 0; x < 4; x++) {
+            let c = weigh(max(textureLoad(source, clamp(vec2i(base) + vec2i(x - 1, y - 1), vec2i(0), size - 1), 0).rgb, vec3f(0.0)));
+            sum += c * wx[x] * wy[y];
+            if (x > 0 && x < 3 && y > 0 && y < 3) { low = min(low, c); high = max(high, c); }
+        }
+    }
+    let c = clamp(sum, low, high);
+    return vec4f(c / max(1.0 - max(c.r, max(c.g, c.b)), 0.0001), textureSampleLevel(source, linearSampler, input.uv, 0.0).a);
+}`;
+/** uA.z: 1 converts the sRGB-encoded picture back to linear for an encoding target. */
+export const POST_COPY_GLSL_3D =
+  GLSL_HEAD +
+  /* glsl */ `
+void main() {
+    vec4 c = texture(uSource, vUv);
+    if (uA.z > 0.5) c.rgb = mix(c.rgb / 12.92, pow((c.rgb + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c.rgb));
+    outColor = c;
+}`;
+export const POST_COPY_WGSL_3D =
+  WGSL_HEAD +
+  /* wgsl */ `
+@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
+    let c = textureSampleLevel(source, linearSampler, input.uv, 0.0);
+    if (params.a.z > 0.5) { return vec4f(mix(c.rgb / 12.92, pow((c.rgb + 0.055) / 1.055, vec3f(2.4)), step(vec3f(0.04045), c.rgb)), c.a); }
+    return c;
+}`;
+/** The vertex stage put before the source of an engine effect; see PostContext3D.pipeline. */
+export const POST_VERTEX_WGSL_3D = /* wgsl */ `
+struct VertexOutput { @builtin(position) position: vec4f, @location(0) uv: vec2f }
+@vertex fn vertexMain(@builtin(vertex_index) index: u32) -> VertexOutput {
+    let p = vec2f(f32((index << 1u) & 2u), f32(index & 2u));
+    // Texture rows run top-down, so V is flipped relative to clip space.
+    return VertexOutput(vec4f(p * 2.0 - 1.0, 0.0, 1.0), vec2f(p.x, 1.0 - p.y));
+}
+`;
+/** The scene's depth, read at its nearest texel, written as the depth of a larger or smaller attachment. */
+export const POST_DEPTH_COPY_GLSL_3D = /* glsl */ `#version 300 es
+precision highp float;
+uniform highp sampler2D uDepth;
+in vec2 vUv;
+out vec4 outColor;
+void main() {
+    ivec2 size = textureSize(uDepth, 0);
+    gl_FragDepth = texelFetch(uDepth, clamp(ivec2(vUv * vec2(size)), ivec2(0), size - 1), 0).r;
+    outColor = vec4(0.0);
+}`;
+export const POST_DEPTH_COPY_WGSL_3D =
+  /* wgsl */ `
+@group(0) @binding(0) var depthTexture: texture_depth_2d;` +
+  POST_VERTEX_WGSL_3D +
+  /* wgsl */ `
+@fragment fn fragmentMain(input: VertexOutput) -> @builtin(frag_depth) f32 {
+    let size = vec2f(textureDimensions(depthTexture));
+    return textureLoad(depthTexture, vec2i(clamp(input.uv * size, vec2f(0.0), size - 1.0)), 0);
+}`;
+
+/**
+ * What the scene pass writes beside its color, read back. Normals: world normal folded into rg by its octahedron,
+ * roughness in b, a above one half where a surface wrote them. Velocities: the part of the screen a point moved since
+ * the last frame, x right and y down; values past 2 stand where nothing was written.
+ */
+export const POST_SURFACE_WGSL_3D = /* wgsl */ `
+fn normalWritten(texel: vec4f) -> bool { return texel.a > 0.5; }
+fn unfoldNormal(texel: vec4f) -> vec3f {
+    let e = texel.rg * 2.0 - 1.0;
+    var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y));
+    if (n.z < 0.0) { n = vec3f((1.0 - abs(e.yx)) * select(vec2f(-1.0), vec2f(1.0), e >= vec2f(0.0)), n.z); }
+    return normalize(n);
+}
+fn velocityWritten(texel: vec4f) -> bool { return abs(texel.x) < 2.0; }
+`;
+/** What POST_SURFACE_WGSL_3D takes for "not written", as an 8-bit normal and a half-float velocity texel. */
+export const POST_UNWRITTEN_3D = Object.freeze({ normal: 0, velocityHalf: 0x4400, velocity: 4 } as const);
+
+/** Floats of the uniform block of a list pass, and where its members start. */
+export const POST_PASS_FLOATS_3D = 148;
+export const POST_PASS_OFFSETS_3D = Object.freeze({
+  custom: 0,
+  viewProjection: 64,
+  previousViewProjection: 80,
+  cameraMatrix: 96,
+  inverseProjection: 112,
+  size: 128,
+  resolution: 132,
+  time: 136,
+  cameraPosition: 140,
+  output: 144
+} as const);
+/** A pass of the application's list. Its source is put between these names and the entry point. */
+export function postPassWgsl3D(source: string): string {
+  return (
+    /* wgsl */ `
+struct Params {
+    custom: array<vec4f, 16>,
+    viewProjection: mat4x4f,
+    previousViewProjection: mat4x4f,
+    cameraMatrix: mat4x4f,
+    inverseProjection: mat4x4f,
+    size: vec4f,           // width and height of the picture, and one over each
+    resolution: vec4f,     // width and height the scene was drawn at, then of the output
+    time: vec4f,           // seconds, seconds of the last frame, frame number, seconds of this frame
+    cameraPosition: vec4f,
+    output: vec4f,         // x: 1 converts the encoded picture to linear for an encoding target
+}
+@group(0) @binding(0) var<uniform> params: Params;
+@group(0) @binding(1) var source: texture_2d<f32>;
+@group(0) @binding(2) var linearSampler: sampler;
+@group(0) @binding(3) var depthTexture: texture_depth_2d;
+@group(0) @binding(4) var normalTexture: texture_2d<f32>;
+@group(0) @binding(5) var velocityTexture: texture_2d<f32>;
+@group(0) @binding(6) var customTexture0: texture_2d<f32>;
+@group(0) @binding(7) var customTexture1: texture_2d<f32>;
+@group(0) @binding(8) var customTextureSampler: sampler;
+` +
+    POST_VERTEX_WGSL_3D +
+    POST_SURFACE_WGSL_3D +
+    /* wgsl */ `
+fn texelAt(uv: vec2f, size: vec2u) -> vec2i {
+    let edge = vec2f(size);
+    return vec2i(clamp(uv * edge, vec2f(0.0), edge - 1.0));
+}
+/** The picture so far, at any place. */
+fn sceneColor(uv: vec2f) -> vec3f { return textureSampleLevel(source, linearSampler, uv, 0.0).rgb; }
+/** Stored depth, 0 at the near plane and 1 at the far plane. */
+fn rawDepth(uv: vec2f) -> f32 { return textureLoad(depthTexture, texelAt(uv, textureDimensions(depthTexture)), 0); }
+fn unprojectDepth(uv: vec2f, depth: f32) -> vec3f {
+    let view = params.inverseProjection * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth * 2.0 - 1.0, 1.0);
+    return view.xyz / view.w;
+}
+/** Relative to the camera, which looks along its negative z. */
+fn viewPosition(uv: vec2f) -> vec3f { return unprojectDepth(uv, rawDepth(uv)); }
+/** Distance from the camera plane, in world units. */
+fn sceneDepth(uv: vec2f) -> f32 { return -viewPosition(uv).z; }
+fn worldPosition(uv: vec2f) -> vec3f { return (params.cameraMatrix * vec4f(viewPosition(uv), 1.0)).xyz; }
+/** Unit world normal: the drawn one, or the slope of the depth image where none was written. */
+fn sceneNormal(uv: vec2f) -> vec3f {
+    let stored = textureLoad(normalTexture, texelAt(uv, textureDimensions(normalTexture)), 0);
+    if (normalWritten(stored)) { return unfoldNormal(stored); }
+    let size = vec2f(textureDimensions(depthTexture));
+    let t = 1.0 / size;
+    let at = (floor(clamp(uv * size, vec2f(0.0), size - 1.0)) + 0.5) * t;
+    let p = viewPosition(at);
+    let l = p - viewPosition(at - vec2f(t.x, 0.0));
+    let r = viewPosition(at + vec2f(t.x, 0.0)) - p;
+    let u = p - viewPosition(at - vec2f(0.0, t.y));
+    let d = viewPosition(at + vec2f(0.0, t.y)) - p;
+    // The nearer neighbour lies on the same surface more often.
+    let across = select(r, l, abs(l.z) < abs(r.z));
+    let down = select(d, u, abs(u.z) < abs(d.z));
+    let n = cross(down, across);
+    let reach = length(n);
+    let facing = select(vec3f(0.0, 0.0, 1.0), n / max(reach, 1e-30), reach > 0.0);
+    return normalize((params.cameraMatrix * vec4f(facing, 0.0)).xyz);
+}
+/** 0 smooth to 1 rough; 1 where none was written. */
+fn sceneRoughness(uv: vec2f) -> f32 {
+    let stored = textureLoad(normalTexture, texelAt(uv, textureDimensions(normalTexture)), 0);
+    return select(1.0, stored.b, normalWritten(stored));
+}
+/** How far this point moved on screen since the last frame, in uv; by the camera's movement where none was written. */
+fn sceneVelocity(uv: vec2f) -> vec2f {
+    let stored = textureLoad(velocityTexture, texelAt(uv, textureDimensions(velocityTexture)), 0);
+    if (velocityWritten(stored)) { return stored.xy; }
+    let before = params.previousViewProjection * vec4f(worldPosition(uv), 1.0);
+    if (before.w <= 0.0) { return vec2f(0.0); }
+    return uv - vec2f(before.x / before.w * 0.5 + 0.5, 0.5 - before.y / before.w * 0.5);
+}
+` +
+    source +
+    /* wgsl */ `
+@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
+    let picture = textureSampleLevel(source, linearSampler, input.uv, 0.0);
+    // Half-float surfaces hold no more; an overflow would spread through every blur that follows.
+    var c = clamp(postPass(picture.rgb, input.uv), vec3f(0.0), vec3f(65000.0));
+    if (params.output.x > 0.5) { c = min(c, vec3f(1.0)); c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3f(2.4)), step(vec3f(0.04045), c)); }
+    return vec4f(c, picture.a);
+}`
+  );
+}
+/** The same for WebGL2, where no normals or velocities are written: both come from depth. */
+export function postPassGlsl3D(source: string): string {
+  return /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D uSource;
+uniform highp sampler2D uDepth;
+uniform sampler2D customTexture0;
+uniform sampler2D customTexture1;
+uniform vec4 uPostCustom[16];
+uniform mat4 uPreviousViewProjection;
+uniform mat4 uCameraMatrix;
+uniform mat4 uInverseProjection;
+uniform vec4 uSize;           // width and height of the picture, and one over each
+uniform vec4 uResolution;     // width and height the scene was drawn at, then of the output
+uniform vec4 uTime;           // seconds, seconds of the last frame, frame number, seconds of this frame
+uniform vec4 uCameraPosition;
+uniform float uDecode;
+vec3 sceneColor(vec2 uv) { return texture(uSource, uv).rgb; }
+float rawDepth(vec2 uv) {
+    ivec2 size = textureSize(uDepth, 0);
+    return texelFetch(uDepth, clamp(ivec2(uv * vec2(size)), ivec2(0), size - 1), 0).r;
+}
+vec3 unprojectDepth(vec2 uv, float depth) {
+    vec4 view = uInverseProjection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+    return view.xyz / view.w;
+}
+vec3 viewPosition(vec2 uv) { return unprojectDepth(uv, rawDepth(uv)); }
+float sceneDepth(vec2 uv) { return -viewPosition(uv).z; }
+vec3 worldPosition(vec2 uv) { return (uCameraMatrix * vec4(viewPosition(uv), 1.0)).xyz; }
+vec3 sceneNormal(vec2 uv) {
+    vec2 size = vec2(textureSize(uDepth, 0)), t = 1.0 / size;
+    vec2 at = (floor(clamp(uv * size, vec2(0.0), size - 1.0)) + 0.5) * t;
+    vec3 p = viewPosition(at);
+    vec3 l = p - viewPosition(at - vec2(t.x, 0.0)), r = viewPosition(at + vec2(t.x, 0.0)) - p;
+    vec3 d = p - viewPosition(at - vec2(0.0, t.y)), u = viewPosition(at + vec2(0.0, t.y)) - p;
+    vec3 across = abs(l.z) < abs(r.z) ? l : r, up = abs(d.z) < abs(u.z) ? d : u;
+    vec3 n = cross(across, up);
+    float reach = length(n);
+    return normalize((uCameraMatrix * vec4(reach > 0.0 ? n / reach : vec3(0.0, 0.0, 1.0), 0.0)).xyz);
+}
+float sceneRoughness(vec2 uv) { return 1.0; }
+vec2 sceneVelocity(vec2 uv) {
+    vec4 before = uPreviousViewProjection * vec4(worldPosition(uv), 1.0);
+    return before.w <= 0.0 ? vec2(0.0) : uv - (before.xy / before.w * 0.5 + 0.5);
+}
+${source}
+void main() {
+    vec4 picture = texture(uSource, vUv);
+    vec3 c = clamp(postPass(picture.rgb, vUv), vec3(0.0), vec3(65000.0));
+    if (uDecode > 0.5) { c = min(c, vec3(1.0)); c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)); }
+    outColor = vec4(c, picture.a);
+}`;
+}

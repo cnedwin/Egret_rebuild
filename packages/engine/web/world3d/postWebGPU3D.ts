@@ -1,23 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 // WebGPU side of the world3d post-processing chain; mirrors postWebGL23D.
+import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import { Material3D } from '../../rendering/world3d/Material3D.js';
 import { RenderTarget3D } from '../../rendering/world3d/Texture3D.js';
 import type { WebGPUFrameRecorder3D, WebGPUStage3D } from './webGPUFrameMetrics3D.js';
 import type { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 import type { ToneMapping3D } from './frame3D.js';
 import {
+  POST_COPY_WGSL_3D,
+  POST_DEPTH_COPY_WGSL_3D,
   POST_DOF_WGSL_3D,
   POST_DOWN_WGSL_3D,
   POST_FXAA_WGSL_3D,
   POST_PARAMS_FLOATS_3D,
   POST_SSAO_WGSL_3D,
+  POST_UPSCALE_WGSL_3D,
   POST_UP_WGSL_3D,
   bloomLevelCount3D,
   postCompositeWgsl3D,
+  postSettleWgsl3D,
   writeCompositeParams3D,
   writePostParams3D
 } from './post3D.js';
 import type { CustomPost3D, PostProcessSettings3D, PostView3D } from './post3D.js';
+import type { PostViewState3D } from './postFrame3D.js';
+import { POST_PICTURE_FORMAT_3D, PostGraphWebGPU3D } from './postGraphWebGPU3D.js';
+import type { PostTextureSource3D } from './postGraphWebGPU3D.js';
+import { isPostPass3D } from './postPlan3D.js';
+import type { PostPlan3D, PostStep3D } from './postPlan3D.js';
 
 // Numeric WebGPU flags, so this module does not depend on the browser globals at load time.
 const UNIFORM = 0x40,
@@ -48,8 +58,25 @@ const SHADERS = {
   up: POST_UP_WGSL_3D,
   fxaa: POST_FXAA_WGSL_3D,
   ssao: POST_SSAO_WGSL_3D,
-  dof: POST_DOF_WGSL_3D
+  dof: POST_DOF_WGSL_3D,
+  upscale: POST_UPSCALE_WGSL_3D,
+  copy: POST_COPY_WGSL_3D
 } as const;
+/** The programs that hold the application's custom hook, when there is one. */
+const HOOKED = { composite: postCompositeWgsl3D, settle: postSettleWgsl3D } as const;
+const NONE: readonly number[] = [0, 0, 0, 0],
+  DECODE: readonly number[] = [0, 0, 1, 0];
+const isHooked = (name: string): name is keyof typeof HOOKED => name in HOOKED;
+
+/** What run() takes beside the settings when the plan is extended. */
+export interface PostExtras3D {
+  readonly plan: PostPlan3D;
+  view: PostViewState3D;
+  scene: Scene3D | undefined;
+  /** What the scene pass wrote beside its color, where it did. */
+  normal: GPUTextureView | undefined;
+  velocity: GPUTextureView | undefined;
+}
 
 export class PostChainWebGPU3D {
   /** Half-float scene target the renderer draws into before run(). */
@@ -77,7 +104,11 @@ export class PostChainWebGPU3D {
   #ao: Surface | undefined;
   #dof: Surface | undefined;
   #slot = 0;
+  #graph: PostGraphWebGPU3D | undefined;
+  #depthCopy: { layout: GPUBindGroupLayout; pipeline: GPURenderPipeline } | undefined;
+  readonly #depthCopies = new Map<string, Surface & { source: GPUTextureView; group: GPUBindGroup }>();
   readonly #params = new Float32Array(POST_PARAMS_FLOATS_3D);
+  readonly #composite = new Float32Array(8);
   #maskView: GPUTextureView | undefined;
   #outline: PostProcessSettings3D | undefined;
   readonly #noDepth: GPUTexture;
@@ -93,7 +124,8 @@ export class PostChainWebGPU3D {
   constructor(
     device: GPUDevice,
     memory: WebGPUMemoryTracker3D,
-    private readonly metrics: WebGPUFrameRecorder3D
+    private readonly metrics: WebGPUFrameRecorder3D,
+    private readonly textures: PostTextureSource3D
   ) {
     this.#memory = memory;
     this.#device = device;
@@ -145,13 +177,13 @@ export class PostChainWebGPU3D {
     return next;
   }
   private pipeline(
-    name: keyof typeof SHADERS | 'composite',
+    name: keyof typeof SHADERS | keyof typeof HOOKED,
     format: GPUTextureFormat,
     additive: boolean
   ): GPURenderPipeline {
-    // The composite source depends on the application's hook, so its module is keyed by the hook.
-    const custom = name === 'composite' ? this.#custom : undefined,
-      moduleKey = custom ? 'composite|' + custom.key : name;
+    // A source that holds the application's hook is keyed by the hook.
+    const custom = isHooked(name) ? this.#custom : undefined,
+      moduleKey = custom ? name + '|' + custom.key : name;
     const key = moduleKey + '/' + format + (additive ? '/add' : '');
     let pipeline = this.#pipelines.get(key);
     if (pipeline) return pipeline;
@@ -160,7 +192,7 @@ export class PostChainWebGPU3D {
       this.#modules.set(
         moduleKey,
         (module = this.#device.createShaderModule({
-          code: name === 'composite' ? postCompositeWgsl3D(custom?.wgsl) : SHADERS[name],
+          code: isHooked(name) ? HOOKED[name](custom?.wgsl) : SHADERS[name],
           label: 'post/' + moduleKey
         }))
       );
@@ -266,6 +298,158 @@ export class PostChainWebGPU3D {
     pass.draw(3);
     this.metrics.end(pass, true);
   }
+  // ---- the steps of an extended plan --------------------------------------------
+  /** Put what the composite would have added to the scene into the picture now, ahead of the steps that read it. */
+  private settle(encoder: GPUCommandEncoder, custom: CustomPost3D | undefined): void {
+    const graph = this.#graph!,
+      next = graph.spare(graph.width, graph.height);
+    this.#custom = custom;
+    this.pass(
+      encoder,
+      this.pipeline('settle', HDR, false),
+      graph.color,
+      this.#blackView,
+      next,
+      false,
+      NONE,
+      NONE,
+      'post-settle'
+    );
+    this.#custom = undefined;
+    graph.picture(next, graph.width, graph.height);
+  }
+  private steps(encoder: GPUCommandEncoder, steps: readonly PostStep3D[]): void {
+    for (const step of steps)
+      if (isPostPass3D(step) && step.custom) this.settle(encoder, step.custom);
+      else this.#graph!.step(step);
+  }
+  /** The scene stage, the temporal effect and the enlargement: from the scene's size to the output's. */
+  private stageScene(encoder: GPUCommandEncoder, plan: PostPlan3D, custom: CustomPost3D | undefined): void {
+    const graph = this.#graph!;
+    if (this.#aoView && plan.settlesOcclusion) {
+      // With nothing to read the scene in between, the custom hook goes along.
+      const together = plan.settlesCustom && plan.scene.length === 0 ? custom : undefined;
+      this.settle(encoder, together);
+      this.#aoView = undefined;
+      if (together) custom = undefined;
+    }
+    this.steps(encoder, plan.scene);
+    if (custom && plan.settlesCustom) this.settle(encoder, custom);
+    if (plan.temporal) graph.step(plan.temporal);
+    this.#width = graph.outputWidth;
+    this.#height = graph.outputHeight;
+    if (graph.width === this.#width && graph.height === this.#height) return;
+    const next = graph.spare(this.#width, this.#height);
+    this.pass(
+      encoder,
+      this.pipeline('upscale', HDR, false),
+      graph.color,
+      this.#blackView,
+      next,
+      false,
+      NONE,
+      NONE,
+      'upscale'
+    );
+    graph.picture(next, this.#width, this.#height);
+  }
+  /**
+   * Run the display stage on the encoded picture. The last pass writes the output itself unless FXAA follows; an
+   * effect always draws into a surface of the chain, which is then copied.
+   */
+  private stageDisplay(
+    encoder: GPUCommandEncoder,
+    steps: readonly PostStep3D[],
+    output: GPUTextureView | undefined,
+    outputFormat: GPUTextureFormat,
+    outputEncodes: boolean
+  ): void {
+    const graph = this.#graph!,
+      last = steps.length - 1;
+    for (let i = 0; i < last; i++) graph.step(steps[i]!);
+    const step = steps[last]!;
+    if (output && isPostPass3D(step)) {
+      graph.pass(step, output, outputFormat, outputEncodes);
+      return;
+    }
+    graph.step(step);
+    if (output)
+      this.pass(
+        encoder,
+        this.pipeline('copy', outputFormat, false),
+        graph.color,
+        this.#blackView,
+        output,
+        false,
+        outputEncodes ? DECODE : NONE,
+        NONE,
+        'composite'
+      );
+  }
+  /**
+   * `depth` at another size, as an attachment that can be read too: what is drawn over the finished picture is tested
+   * against it. Copies are kept by `name`.
+   */
+  resizeDepth(
+    name: string,
+    encoder: GPUCommandEncoder,
+    depth: GPUTextureView,
+    width: number,
+    height: number
+  ): GPUTextureView {
+    const device = this.#device;
+    if (!this.#depthCopy) {
+      const layout = device.createBindGroupLayout({
+        entries: [{ binding: 0, visibility: FRAGMENT, texture: { sampleType: 'depth' } }]
+      });
+      const module = device.createShaderModule({ code: POST_DEPTH_COPY_WGSL_3D, label: 'post/depth' });
+      this.#depthCopy = {
+        layout,
+        pipeline: device.createRenderPipeline({
+          label: 'post/depth',
+          layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+          vertex: { module, entryPoint: 'vertexMain' },
+          fragment: { module, entryPoint: 'fragmentMain', targets: [] },
+          primitive: { topology: 'triangle-list' },
+          depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'always' }
+        })
+      };
+    }
+    const { layout, pipeline } = this.#depthCopy;
+    const old = this.#depthCopies.get(name),
+      surface = this.surface(old, width, height, 'depth24plus');
+    let copy = old;
+    if (!copy || copy !== surface || copy.source !== depth) {
+      const { texture, view } = surface;
+      const group = device.createBindGroup({ layout, entries: [{ binding: 0, resource: depth }] });
+      this.#depthCopies.set(name, (copy = { texture, view, width, height, source: depth, group }));
+    }
+    const pass = this.metrics.begin(
+      encoder,
+      {
+        colorAttachments: [],
+        depthStencilAttachment: {
+          view: copy.view,
+          depthLoadOp: 'clear',
+          depthClearValue: 1,
+          depthStoreOp: 'store'
+        }
+      },
+      'postprocess',
+      width,
+      height,
+      'depth-upscale'
+    );
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, copy.group);
+    pass.draw(3);
+    this.metrics.end(pass, true);
+    return copy.view;
+  }
+  /** What the graph keeps for a view that is no longer drawn. */
+  forgetView(view: PostViewState3D): void {
+    this.#graph?.forgetView(view);
+  }
   /**
    * Process `sceneView` into `output`. `outputEncodes` is true when the
    * output format converts linear values to sRGB on write.
@@ -282,20 +466,25 @@ export class PostChainWebGPU3D {
     outputFormat: GPUTextureFormat,
     outputEncodes: boolean,
     settings: PostProcessSettings3D,
-    toneMapping: ToneMapping3D
+    toneMapping: ToneMapping3D,
+    extras?: PostExtras3D
   ): number {
+    const plan = extras?.plan,
+      // Everything of the scene stage works at the size the scene was drawn.
+      innerWidth = plan?.innerWidth ?? width,
+      innerHeight = plan?.innerHeight ?? height;
     this.#slot = 0;
     this.#view = view;
     this.#depthView = depthView;
     this.#aoView = undefined;
     this.#custom = undefined;
-    this.#width = width;
-    this.#height = height;
+    this.#width = innerWidth;
+    this.#height = innerHeight;
     this.#maskView = maskView;
     this.#outline = maskView ? settings : undefined;
     const black = this.#blackView;
     if (settings.ssao && depthView && settings.ssaoIntensity > 0) {
-      const ao = (this.#ao = this.surface(this.#ao, width, height, LDR));
+      const ao = (this.#ao = this.surface(this.#ao, innerWidth, innerHeight, LDR));
       this.pass(
         encoder,
         this.pipeline('ssao', LDR, false),
@@ -308,6 +497,30 @@ export class PostChainWebGPU3D {
         'ssao'
       );
       this.#aoView = ao.view;
+    }
+    // The hook needs depth; without a depth texture it is left out rather than reading garbage.
+    let custom = depthView && settings.custom?.wgsl !== undefined ? settings.custom : undefined;
+    let graph: PostGraphWebGPU3D | undefined;
+    if (extras) {
+      graph = this.#graph ??= new PostGraphWebGPU3D(this.#device, this.#memory, this.metrics, this.textures);
+      graph.draws = 0;
+      graph.begin(
+        encoder,
+        extras.plan,
+        extras.view,
+        view,
+        settings,
+        extras.scene!,
+        sceneView,
+        depthView ?? this.#noDepthView,
+        extras.normal,
+        extras.velocity,
+        width,
+        height
+      );
+      this.stageScene(encoder, extras.plan, custom);
+      if (extras.plan.settlesCustom) custom = undefined;
+      sceneView = graph.color;
     }
     if (settings.dof && depthView && settings.dofRadius > 0) {
       // Everything after this reads the blurred image as the scene.
@@ -324,6 +537,11 @@ export class PostChainWebGPU3D {
         'dof'
       );
       sceneView = dof.view;
+    }
+    if (graph && plan!.hdr.length > 0) {
+      graph.picture(sceneView, width, height);
+      this.steps(encoder, plan!.hdr);
+      sceneView = graph.color;
     }
     const levels = bloomLevelCount3D(settings, width, height);
     if (levels > 0) {
@@ -371,11 +589,41 @@ export class PostChainWebGPU3D {
         );
       }
     }
-    // The hook needs depth; without a depth texture it is left out rather than reading garbage.
-    this.#custom = depthView && settings.custom?.wgsl !== undefined ? settings.custom : undefined;
+    this.#custom = custom;
     const bloom = levels > 0 ? this.#levels[0]!.view : black,
-      p = new Float32Array(8);
-    if (settings.fxaa) {
+      p = this.#composite;
+    if (graph && plan!.display.length > 0) {
+      // A temporal effect has smoothed the edges already.
+      const fxaa = settings.fxaa && !plan!.temporal,
+        encoded = graph.spare(width, height);
+      writeCompositeParams3D(p, settings, levels, toneMapping, true);
+      this.pass(
+        encoder,
+        this.pipeline('composite', POST_PICTURE_FORMAT_3D, false),
+        sceneView,
+        bloom,
+        encoded,
+        false,
+        [...p.subarray(0, 4)],
+        [...p.subarray(4, 8)],
+        'composite'
+      );
+      this.#custom = undefined;
+      graph.picture(encoded, width, height);
+      this.stageDisplay(encoder, plan!.display, fxaa ? undefined : output, outputFormat, outputEncodes);
+      if (fxaa)
+        this.pass(
+          encoder,
+          this.pipeline('fxaa', outputFormat, false),
+          graph.color,
+          black,
+          output,
+          false,
+          [1 / width, 1 / height, outputEncodes ? 1 : 0, 0],
+          NONE,
+          'fxaa'
+        );
+    } else if (settings.fxaa && !plan?.temporal) {
       const ldr = (this.#ldr = this.surface(this.#ldr, width, height, LDR));
       writeCompositeParams3D(p, settings, levels, toneMapping, true);
       this.pass(
@@ -414,9 +662,14 @@ export class PostChainWebGPU3D {
         'composite'
       );
     }
-    return this.#slot;
+    graph?.finish();
+    return this.#slot + (graph?.draws ?? 0);
   }
   dispose(): void {
+    this.#graph?.dispose();
+    this.#graph = undefined;
+    for (const copy of this.#depthCopies.values()) this.#memory.destroy(copy.texture);
+    this.#depthCopies.clear();
     for (const surface of this.#levels) this.#memory.destroy(surface.texture);
     this.#memory.destroy(this.#ldr?.texture);
     this.#memory.destroy(this.#ao?.texture);
