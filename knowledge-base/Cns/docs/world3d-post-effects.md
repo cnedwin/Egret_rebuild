@@ -94,4 +94,15 @@ const lines = createPostPass3D({
 
 ## 开销
 
-@@COST_CN@@
+下表是 `examples/open-world/reflections.mjs` 整帧耗时的中位数，单位毫秒。场景和输出尺寸相同，泛光和 FXAA 都开着，2026-12-30 在 Apple M4 Pro 的无头 Edge 上测得：
+
+| 打开什么 | WebGPU 1920×1080 | WebGPU 2560×1440 | WebGL2 1920×1080 | WebGL2 2560×1440 |
+| --- | --- | --- | --- | --- |
+| 四项都不开 | 1.1 | 1.5 | 2.3 | 4.5 |
+| 反射 | 1.9 | 2.7 | 没有 | 没有 |
+| 自动曝光 | 1.0 | 1.9 | 2.3 | 4.6 |
+| 调色表 | 1.1 | 1.6 | 2.3 | 4.5 |
+| 以上三项 | 2.2 | 2.9 | 2.4 | 4.6 |
+| 只开运动模糊 | 1.7 | 2.4 | 没有 | 没有 |
+
+机器上同时有别的任务，同一设置两次测量最多差 0.7。独立显卡、Windows、手机和其他浏览器没有测过。`examples/open-world` 里的 `reflections`、`exposure`、`motion-blur`、`outline` 分别演示这些效果，都带开关。

@@ -94,4 +94,15 @@ The surfaces of an effect are given back 60 frames after it is switched off, and
 
 ## Cost
 
-@@COST_EN@@
+Median time of a whole frame of `examples/open-world/reflections.mjs` in milliseconds, scene and output of the same size, with bloom and FXAA on, on an Apple M4 Pro in headless Edge on 2026-12-30:
+
+| What is on | WebGPU 1920×1080 | WebGPU 2560×1440 | WebGL2 1920×1080 | WebGL2 2560×1440 |
+| --- | --- | --- | --- | --- |
+| None of the four | 1.1 | 1.5 | 2.3 | 4.5 |
+| Reflections | 1.9 | 2.7 | none | none |
+| Automatic exposure | 1.0 | 1.9 | 2.3 | 4.6 |
+| Color table | 1.1 | 1.6 | 2.3 | 4.5 |
+| These three | 2.2 | 2.9 | 2.4 | 4.6 |
+| Motion blur alone | 1.7 | 2.4 | none | none |
+
+Other work ran on the machine, and one setting varied by up to 0.7 between two runs. Discrete GPUs, Windows, phones and other browsers were not measured. The examples `reflections`, `exposure`, `motion-blur` and `outline` of `examples/open-world` show each effect with a switch.

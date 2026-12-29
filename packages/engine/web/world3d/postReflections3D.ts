@@ -301,7 +301,7 @@ export const REFLECTION_SMOOTH_WGSL_3D =
     let keen = 1.0 / max(surface.b * 7.0 * scale, 0.35);
     var sum = vec4f(middle.rgb, max(middle.a, 0.0));
     var weight = 1.0;
-    var open = abs(middle.a);
+    var open = select(0.0, 1.0, abs(middle.a) > 0.02);
     var total = 1.0;
     var around = vec4f(0.0);
     for (var i = 0; i < 12; i++) {
@@ -316,13 +316,17 @@ export const REFLECTION_SMOOTH_WGSL_3D =
         around += seen * same;
         sum += seen * w;
         weight += w;
-        open += abs(found.a) * same;
+        open += select(0.0, 1.0, abs(found.a) > 0.02) * same;
         total += same;
     }
     let known = open / total;
     sum /= weight;
-    // A narrow gap in a reflection takes what lies around it, or it would sparkle as the camera moves.
-    if (middle.a >= 0.0) { sum += around / max(open, 1.0) * (1.0 - sum.a) * smoothstep(0.15, 0.5, known); }
+    // A narrow gap in a reflection takes what lies around it, or it would sparkle as the camera moves. Where the
+    // reflection fades out on purpose, its surroundings are as faint, and nothing is added.
+    if (middle.a >= 0.0) {
+        let full = around / max(open, 1.0);
+        sum += full * clamp(1.0 - sum.a / max(full.a, 0.0001), 0.0, 1.0) * smoothstep(0.15, 0.5, known);
+    }
     return sum * smoothstep(0.1, 0.5, known);
 }`;
 
