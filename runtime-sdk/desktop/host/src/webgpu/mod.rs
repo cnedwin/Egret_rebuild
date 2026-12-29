@@ -1,0 +1,757 @@
+// SPDX-License-Identifier: Apache-2.0
+//! WebGPU for a scene that brings the browser renderer of World3D, in place of
+//! the host's own renderer. A scene asks for it with `"renderer": "webgpu"` in
+//! desktop-scene.json, a run with `--renderer webgpu`.
+//!
+//! The script side (`webgpu.js`) has the classes of WebGPU, checks what a
+//! script gives them and keeps each native object as a number. What a render
+//! pass records crosses in one block of words, not call by call. `page.js`
+//! has the parts of a page that the renderer and the game's input need.
+//! Only what the engine uses is here; anything else says that it is missing.
+mod canvas;
+mod encode;
+mod jobs;
+mod resources;
+mod run;
+mod tables;
+mod window;
+
+pub use run::run_headless;
+pub use window::run_window;
+
+use crate::gpu;
+use crate::js;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+const WEBGPU: &str = include_str!("webgpu.js");
+const PAGE: &str = include_str!("page.js");
+
+/// Native objects by number. A number is given again only after its object was
+/// let go of, which is once no script holds the object that carries it.
+pub struct Slab<T> {
+    items: Vec<Option<T>>,
+    free: Vec<u32>,
+    live: usize,
+}
+
+impl<T> Slab<T> {
+    fn new() -> Self {
+        Self { items: Vec::new(), free: Vec::new(), live: 0 }
+    }
+    fn insert(&mut self, item: T) -> u32 {
+        self.live += 1;
+        match self.free.pop() {
+            Some(id) => {
+                self.items[id as usize] = Some(item);
+                id
+            }
+            None => {
+                self.items.push(Some(item));
+                (self.items.len() - 1) as u32
+            }
+        }
+    }
+    fn get(&self, id: u32) -> Option<&T> {
+        self.items.get(id as usize).and_then(Option::as_ref)
+    }
+    fn find(&self, id: i64, what: &str) -> Result<&T, String> {
+        u32::try_from(id).ok().and_then(|id| self.get(id)).ok_or_else(|| format!("the {what} was let go of"))
+    }
+    fn take(&mut self, id: i64) -> Option<T> {
+        let id = u32::try_from(id).ok()?;
+        let item = self.items.get_mut(id as usize)?.take()?;
+        self.free.push(id);
+        self.live -= 1;
+        Some(item)
+    }
+}
+
+/// What a script waits for, and what it is told without asking.
+enum Event {
+    Settled { ticket: u32, outcome: Result<Payload, String> },
+    Uncaptured { device: u32, kind: &'static str, message: String },
+    Lost { device: u32, reason: &'static str, message: String },
+}
+
+enum Payload {
+    Nothing,
+    Bytes(Vec<u8>),
+    Picture(crate::images::Image),
+    Pipeline(wgpu::RenderPipeline),
+}
+
+type Waker = Box<dyn Fn() + Send>;
+
+/// Where threads and wgpu leave events until the loop collects them.
+#[derive(Clone, Default)]
+struct Inbox {
+    events: Arc<Mutex<Vec<Event>>>,
+    waker: Arc<Mutex<Option<Waker>>>,
+}
+
+impl Inbox {
+    fn push(&self, event: Event) {
+        if let Ok(mut events) = self.events.lock() {
+            events.push(event);
+        }
+        if let Some(wake) = self.waker.lock().ok().as_deref().and_then(Option::as_ref) {
+            wake();
+        }
+    }
+    fn settle(&self, ticket: u32, outcome: Result<Payload, String>) {
+        self.push(Event::Settled { ticket, outcome });
+    }
+    fn take(&self) -> Vec<Event> {
+        self.events.lock().map_or_else(|_| Vec::new(), |mut events| std::mem::take(&mut *events))
+    }
+}
+
+struct Device {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    scopes: Vec<resources::Scope>,
+    lost: Arc<AtomicBool>,
+}
+
+/// Work that crossed from the script, since the last frame ended.
+#[derive(Clone, Copy, Default)]
+pub struct Work {
+    /// Calls into the host, and the words of passes that came with them.
+    calls: u32,
+    words: u32,
+    draws: u32,
+    passes: u32,
+    submits: u32,
+    written: u64,
+    /// Milliseconds in the host, in all and by what they went to.
+    native_ms: f64,
+    replay_ms: f64,
+    pass_ms: f64,
+    submit_ms: f64,
+    write_ms: f64,
+}
+
+struct Texture {
+    texture: wgpu::Texture,
+    /// The canvas whose picture this is.
+    canvas: Option<u32>,
+}
+
+struct View {
+    view: wgpu::TextureView,
+    canvas: Option<u32>,
+}
+
+struct Encoder {
+    /// In a cell, since a pass begins while the views it draws into are read.
+    encoder: RefCell<wgpu::CommandEncoder>,
+}
+
+pub struct WebGpu {
+    instance: wgpu::Instance,
+    power: wgpu::PowerPreference,
+    software: bool,
+    /// The GPU's clock counts nanoseconds, as WebGPU says. Where it does not,
+    /// a script is told that it cannot measure the GPU.
+    counts_nanoseconds: bool,
+    /// The adapter that the host opened, until a script asks for one.
+    opened: Option<wgpu::Adapter>,
+    adapters: Vec<wgpu::Adapter>,
+    devices: Vec<Device>,
+    buffers: Slab<wgpu::Buffer>,
+    textures: Slab<Texture>,
+    views: Slab<View>,
+    samplers: Slab<wgpu::Sampler>,
+    group_layouts: Slab<wgpu::BindGroupLayout>,
+    pipeline_layouts: Slab<wgpu::PipelineLayout>,
+    groups: Slab<wgpu::BindGroup>,
+    modules: Slab<wgpu::ShaderModule>,
+    pipelines: Slab<resources::Pipeline>,
+    query_sets: Slab<wgpu::QuerySet>,
+    encoders: Slab<Encoder>,
+    commands: Slab<wgpu::CommandBuffer>,
+    passes: Slab<wgpu::RenderPass<'static>>,
+    canvases: Vec<canvas::Canvas>,
+    stream: Option<v8::SharedRef<v8::BackingStore>>,
+    inbox: Inbox,
+    jobs: jobs::Jobs,
+    work: Work,
+    pipelines_built: u32,
+    /// Milliseconds that the script stood still for pipelines.
+    pipeline_wait_ms: Cell<f64>,
+    /// What was wrong in the last shader that did not compile.
+    shader_error: String,
+}
+
+type Shared = Rc<RefCell<WebGpu>>;
+
+impl WebGpu {
+    fn device(&self, id: i64) -> Result<&Device, String> {
+        usize::try_from(id).ok().and_then(|id| self.devices.get(id)).ok_or_else(|| "no such GPUDevice".to_string())
+    }
+
+    /// The device that draws the picture of the page's canvas, if any.
+    fn shown_device(&self) -> Option<(&wgpu::Device, &wgpu::Queue)> {
+        let canvas = self.canvases.first()?;
+        let entry = self.devices.get(canvas.device? as usize)?;
+        Some((&entry.device, &entry.queue))
+    }
+
+    /// Lets the GPU's finished work call back. Asked through wgpu-core, which
+    /// returns an error of a lost device where wgpu would end the program.
+    fn poll(&mut self) {
+        for entry in &self.devices {
+            if entry.lost.load(Ordering::Acquire) {
+                continue;
+            }
+            if let Some(core) = entry.device.as_core() {
+                let _ = core.poll(wgpu::wgt::PollType::Poll);
+            }
+        }
+    }
+
+    fn wait(&self) {
+        for entry in &self.devices {
+            if !entry.lost.load(Ordering::Acquire) {
+                if let Some(core) = entry.device.as_core() {
+                    let _ = core.poll(wgpu::wgt::PollType::Wait { submission_index: None, timeout: None });
+                }
+            }
+        }
+    }
+
+    /// Takes every device away, as a driver does that stopped.
+    fn lose_devices(&mut self) {
+        for entry in &self.devices {
+            if !entry.lost.load(Ordering::Acquire) {
+                entry.device.set_device_lost_callback(|_, _| {});
+                entry.device.destroy();
+            }
+        }
+        for (id, entry) in self.devices.iter().enumerate() {
+            if !entry.lost.swap(true, Ordering::AcqRel) {
+                let message = "the device was taken away on request".to_string();
+                self.inbox.push(Event::Lost { device: id as u32, reason: "unknown", message });
+            }
+        }
+    }
+
+    fn json(&self) -> String {
+        let live = [("buffers", self.buffers.live), ("textures", self.textures.live), ("views", self.views.live),
+            ("samplers", self.samplers.live), ("bindGroupLayouts", self.group_layouts.live),
+            ("pipelineLayouts", self.pipeline_layouts.live), ("bindGroups", self.groups.live), ("shaderModules", self.modules.live),
+            ("pipelines", self.pipelines.live), ("querySets", self.query_sets.live), ("encoders", self.encoders.live),
+            ("commandBuffers", self.commands.live), ("passes", self.passes.live)];
+        let live: Vec<String> = live.iter().map(|(name, count)| format!("\"{name}\":{count}")).collect();
+        format!("\"devices\":{},\"pipelinesBuilt\":{},\"pipelineWaitMs\":{:.3},\"live\":{{{}}}", self.devices.len(), self.pipelines_built,
+            self.pipeline_wait_ms.get(), live.join(","))
+    }
+}
+
+/// What a call into the host answers with.
+enum Reply {
+    Nothing,
+    Null,
+    Id(u32),
+    Texts(Vec<String>),
+    Bytes(Vec<u8>),
+}
+
+type Answer = Result<Reply, String>;
+
+fn throw(scope: &mut v8::PinScope, message: &str) {
+    let text = v8::String::new(scope, message).unwrap_or_else(|| v8::String::empty(scope));
+    let error = v8::Exception::type_error(scope, text);
+    scope.throw_exception(error);
+}
+
+/// Runs one call into the host: `work` may read the arguments, which the
+/// script side has made plain, so that reading them runs no script.
+fn answer(scope: &mut v8::PinScope, mut rv: v8::ReturnValue, work: impl FnOnce(&mut v8::PinScope, &mut WebGpu) -> Answer) {
+    let shared = scope.get_slot::<Shared>().expect("WebGPU state").clone();
+    let started = Instant::now();
+    let reply = {
+        let mut state = shared.borrow_mut();
+        let reply = work(scope, &mut state);
+        state.work.calls += 1;
+        state.work.native_ms += gpu::elapsed_ms(started);
+        reply
+    };
+    match reply {
+        Ok(Reply::Nothing) => {}
+        Ok(Reply::Null) => rv.set_null(),
+        Ok(Reply::Id(id)) => rv.set_uint32(id),
+        Ok(Reply::Texts(texts)) => {
+            let values: Vec<v8::Local<v8::Value>> = texts.iter().map(|text| text_of(scope, text)).collect();
+            rv.set(v8::Array::new_with_elements(scope, &values).into());
+        }
+        Ok(Reply::Bytes(bytes)) => rv.set(buffer_of(scope, bytes).into()),
+        Err(message) => throw(scope, &message),
+    }
+}
+
+fn text_of<'s>(scope: &mut v8::PinScope<'s, '_>, text: &str) -> v8::Local<'s, v8::Value> {
+    v8::String::new(scope, text).unwrap_or_else(|| v8::String::empty(scope)).into()
+}
+
+fn buffer_of<'s>(scope: &mut v8::PinScope<'s, '_>, bytes: Vec<u8>) -> v8::Local<'s, v8::ArrayBuffer> {
+    let store = v8::ArrayBuffer::new_backing_store_from_vec(bytes).make_shared();
+    v8::ArrayBuffer::with_backing_store(scope, &store)
+}
+
+/// A number, or -1 where the script gave none.
+fn whole(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> i64 {
+    if value.is_number() { value.integer_value(scope).unwrap_or(-1) } else { -1 }
+}
+
+fn real(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> f64 {
+    if value.is_number() { value.number_value(scope).unwrap_or(0.0) } else { 0.0 }
+}
+
+fn label(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Option<String> {
+    value.is_string().then(|| value.to_rust_string_lossy(scope)).filter(|text| !text.is_empty())
+}
+
+/// The numbers of an array that the script side made.
+fn numbers(scope: &mut v8::PinScope, value: v8::Local<v8::Value>) -> Vec<f64> {
+    let Ok(array) = v8::Local::<v8::Array>::try_from(value) else { return Vec::new() };
+    (0..array.length()).map(|index| array.get_index(scope, index).map_or(0.0, |value| real(scope, value))).collect()
+}
+
+/// The bytes of an ArrayBuffer or of a view on one, from `offset` on.
+fn with_data<R>(value: v8::Local<v8::Value>, offset: i64, size: i64, f: impl FnOnce(&[u8]) -> R) -> Result<R, String> {
+    let (data, length) = if let Ok(view) = v8::Local::<v8::ArrayBufferView>::try_from(value) {
+        (view.data() as *const u8, view.byte_length())
+    } else if let Ok(buffer) = v8::Local::<v8::ArrayBuffer>::try_from(value) {
+        (buffer.data().map_or(std::ptr::null(), |data| data.as_ptr() as *const u8), buffer.byte_length())
+    } else {
+        return Err("the data is neither an ArrayBuffer nor a view of one".into());
+    };
+    let start = usize::try_from(offset).unwrap_or(0);
+    let count = if size < 0 { length.saturating_sub(start) } else { size as usize };
+    if start.checked_add(count).is_none_or(|end| end > length) {
+        return Err(format!("{count} bytes from {start} are not within data of {length} bytes"));
+    }
+    // SAFETY: the range is within the buffer, and no script runs before `f` returns.
+    let bytes = if count == 0 { &[][..] } else { unsafe { std::slice::from_raw_parts(data.add(start), count) } };
+    Ok(f(bytes))
+}
+
+// ---- Loop, files and pictures ---------------------------------------------------
+
+/// Gives the script what has happened since it last asked: a flat list of
+/// kind, number, outcome and value for each event, or nothing.
+fn call_events(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let shared = scope.get_slot::<Shared>().expect("WebGPU state").clone();
+    let events = {
+        let mut state = shared.borrow_mut();
+        state.poll();
+        state.inbox.take()
+    };
+    if events.is_empty() {
+        return;
+    }
+    let mut values: Vec<v8::Local<v8::Value>> = Vec::with_capacity(events.len() * 4);
+    for event in events {
+        let (kind, number, outcome, value): (i32, u32, v8::Local<v8::Value>, v8::Local<v8::Value>) = match event {
+            Event::Settled { ticket, outcome } => {
+                let done = outcome.is_ok();
+                let value = match outcome {
+                    Ok(Payload::Nothing) => v8::undefined(scope).into(),
+                    Ok(Payload::Bytes(bytes)) => buffer_of(scope, bytes).into(),
+                    Ok(Payload::Picture(picture)) => {
+                        let (width, height) = (picture.width, picture.height);
+                        let parts = [v8::Number::new(scope, width as f64).into(), v8::Number::new(scope, height as f64).into(),
+                            buffer_of(scope, picture.pixels).into()];
+                        v8::Array::new_with_elements(scope, &parts).into()
+                    }
+                    Ok(Payload::Pipeline(pipeline)) => {
+                        let mut state = shared.borrow_mut();
+                        state.pipelines_built += 1;
+                        let id = state.pipelines.insert(resources::Pipeline::Built(pipeline));
+                        v8::Number::new(scope, id as f64).into()
+                    }
+                    Err(message) => text_of(scope, &message),
+                };
+                (0, ticket, v8::Boolean::new(scope, done).into(), value)
+            }
+            Event::Uncaptured { device, kind, message } => {
+                let message = shared.borrow().explain(message);
+                (1, device, text_of(scope, kind), text_of(scope, &message))
+            }
+            Event::Lost { device, reason, message } => (2, device, text_of(scope, reason), text_of(scope, &message)),
+        };
+        values.push(v8::Number::new(scope, kind as f64).into());
+        values.push(v8::Number::new(scope, number as f64).into());
+        values.push(outcome);
+        values.push(value);
+    }
+    rv.set(v8::Array::new_with_elements(scope, &values).into());
+}
+
+/// Reads a file that the scene packs, beside the frames.
+fn call_read_asset(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, rv: v8::ReturnValue) {
+    let host = scope.get_slot::<Rc<RefCell<js::HostState>>>().expect("host state").clone();
+    let name = args.get(0).to_rust_string_lossy(scope);
+    let found = host.borrow().assets.locate(&name);
+    answer(scope, rv, |scope, gpu| {
+        let ticket = whole(scope, args.get(1)) as u32;
+        let inbox = gpu.inbox.clone();
+        let Some((path, _)) = found else {
+            inbox.settle(ticket, Err("NotFoundError".into()));
+            return Ok(Reply::Nothing);
+        };
+        gpu.jobs.run(move || {
+            inbox.settle(ticket, std::fs::read(path).map(Payload::Bytes).map_err(|error| error.to_string()));
+        });
+        Ok(Reply::Nothing)
+    });
+}
+
+/// Decodes a PNG or JPEG picture beside the frames, its rows turned over if asked.
+fn call_decode_picture(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, rv: v8::ReturnValue) {
+    answer(scope, rv, |scope, gpu| {
+        let ticket = whole(scope, args.get(1)) as u32;
+        let turned = args.get(2).is_true();
+        let bytes = with_data(args.get(0), 0, -1, <[u8]>::to_vec)?;
+        let inbox = gpu.inbox.clone();
+        gpu.jobs.run(move || {
+            let picture = crate::images::decode(&bytes).map(|mut picture| {
+                if turned {
+                    turn_over(&mut picture.pixels, picture.width as usize * 4);
+                }
+                Payload::Picture(picture)
+            });
+            inbox.settle(ticket, picture.ok_or_else(|| "The source image could not be decoded.".into()));
+        });
+        Ok(Reply::Nothing)
+    });
+}
+
+/// The rows of a picture from the last to the first.
+fn turn_over(pixels: &mut [u8], row: usize) {
+    let rows = if row == 0 { 0 } else { pixels.len() / row };
+    for above in 0..rows / 2 {
+        let (head, tail) = pixels.split_at_mut((rows - 1 - above) * row);
+        head[above * row..(above + 1) * row].swap_with_slice(&mut tail[..row]);
+    }
+}
+
+fn call_utf8_decode(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    match with_data(args.get(0), 0, -1, |bytes| match std::str::from_utf8(bytes) {
+        Ok(text) => Some(text.to_string()),
+        Err(_) if args.get(1).is_true() => None,
+        Err(_) => Some(String::from_utf8_lossy(bytes).into_owned()),
+    }) {
+        Ok(Some(text)) => rv.set(text_of(scope, &text)),
+        Ok(None) => throw(scope, "The encoded data was not valid."),
+        Err(message) => throw(scope, &message),
+    }
+}
+
+fn call_utf8_encode(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let text = args.get(0).to_rust_string_lossy(scope);
+    rv.set(buffer_of(scope, text.into_bytes()).into());
+}
+
+fn call_release(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, rv: v8::ReturnValue) {
+    let mut freed = 0;
+    answer(scope, rv, |scope, gpu| {
+        let (kind, id) = (whole(scope, args.get(0)), whole(scope, args.get(1)));
+        freed = gpu.release(kind, id);
+        Ok(Reply::Nothing)
+    });
+    if freed > 0 {
+        scope.adjust_amount_of_external_allocated_memory(-freed);
+    }
+}
+
+/// Bytes that V8 is told an object holds outside its heap. The objects of
+/// WebGPU without a `destroy()` go only when the heap is collected, and the
+/// heap alone would hardly ever ask for that.
+const SMALL: i64 = 2 * 1024;
+const LARGE: i64 = 32 * 1024;
+
+impl WebGpu {
+    /// Lets go of a native object that no script holds any longer, and says
+    /// how many bytes V8 was told it had.
+    fn release(&mut self, kind: i64, id: i64) -> i64 {
+        match kind {
+            0 => self.buffers.take(id).map_or(0, |_| 0),
+            1 => self.textures.take(id).map_or(0, |_| 0),
+            2 => self.views.take(id).map_or(0, |_| SMALL),
+            3 => self.samplers.take(id).map_or(0, |_| SMALL),
+            4 => self.group_layouts.take(id).map_or(0, |_| SMALL),
+            5 => self.pipeline_layouts.take(id).map_or(0, |_| SMALL),
+            6 => self.groups.take(id).map_or(0, |_| SMALL),
+            7 => self.modules.take(id).map_or(0, |_| LARGE),
+            8 => self.pipelines.take(id).map_or(0, |_| LARGE),
+            9 => self.query_sets.take(id).map_or(0, |_| 0),
+            10 => self.encoders.take(id).map_or(0, |_| 0),
+            11 => self.commands.take(id).map_or(0, |_| 0),
+            12 => self.passes.take(id).map_or(0, |_| 0),
+            _ => 0,
+        }
+    }
+}
+
+/// Promises that were refused while nothing waited for them.
+type Rejections = Rc<RefCell<Vec<(v8::Global<v8::Promise>, String)>>>;
+
+unsafe extern "C" fn note_rejection(message: v8::PromiseRejectMessage) {
+    v8::callback_scope!(unsafe scope, &message);
+    let Some(rejections) = scope.get_slot::<Rejections>().cloned() else { return };
+    let promise = message.get_promise();
+    match message.get_event() {
+        v8::PromiseRejectEvent::PromiseRejectWithNoHandler => {
+            let value = message.get_value();
+            let error = value.and_then(|value| v8::Local::<v8::Object>::try_from(value).ok());
+            let stack = error.and_then(|error| {
+                let key = v8::String::new(scope, "stack")?;
+                error.get(scope, key.into()).filter(|stack| stack.is_string())
+            });
+            let text = stack.or(value).map_or_else(String::new, |value| value.to_rust_string_lossy(scope));
+            let promise = v8::Global::new(scope, promise);
+            rejections.borrow_mut().push((promise, text));
+        }
+        v8::PromiseRejectEvent::PromiseHandlerAddedAfterReject => {
+            rejections.borrow_mut().retain(|(kept, _)| v8::Local::new(scope, kept) != promise);
+        }
+        _ => {}
+    }
+}
+
+// ---- Install ----------------------------------------------------------------------
+
+/// The names of a table, in its order.
+fn names<T>(table: &[(&'static str, T)]) -> Vec<&'static str> {
+    table.iter().map(|(name, _)| *name).collect()
+}
+
+/// What the loops of the host do with a page: they own the state beside V8.
+pub struct Page {
+    state: Shared,
+}
+
+impl Page {
+    /// Gives the runtime WebGPU and the page around it. `size` is the window
+    /// in points of the screen and `density` the pixels of a point.
+    /// `search` is what a page has after the `?` of its address.
+    pub fn install(runtime: &mut js::Runtime, gpu: &gpu::Gpu, power: wgpu::PowerPreference, size: (f64, f64), density: f64,
+        search: &str) -> Result<Self, String> {
+        let state: Shared = Rc::new(RefCell::new(WebGpu {
+            instance: gpu.instance.clone(), power, software: gpu.software,
+            counts_nanoseconds: gpu.queue.get_timestamp_period() == 1.0, opened: Some(gpu.adapter.clone()),
+            adapters: Vec::new(), devices: Vec::new(), buffers: Slab::new(), textures: Slab::new(), views: Slab::new(),
+            samplers: Slab::new(), group_layouts: Slab::new(), pipeline_layouts: Slab::new(), groups: Slab::new(),
+            modules: Slab::new(), pipelines: Slab::new(), query_sets: Slab::new(), encoders: Slab::new(), commands: Slab::new(),
+            passes: Slab::new(), canvases: Vec::new(), stream: None, inbox: Inbox::default(), jobs: jobs::Jobs::new(),
+            work: Work::default(), pipelines_built: 0, pipeline_wait_ms: Cell::new(0.0), shader_error: String::new(),
+        }));
+        let (kept, search) = (state.clone(), search.to_string());
+        runtime.with_global(move |scope, global| {
+            scope.set_slot(kept);
+            scope.set_slot(Rejections::default());
+            scope.set_promise_reject_callback(note_rejection);
+            let native = v8::Object::new(scope);
+            macro_rules! install {
+                ($($name:literal => $callback:path),* $(,)?) => {$({
+                    let function = v8::Function::new(scope, $callback).expect("WebGPU function");
+                    let key = v8::String::new(scope, $name).unwrap();
+                    native.set(scope, key.into(), function.into());
+                })*};
+            }
+            install!(
+                "events" => call_events, "readAsset" => call_read_asset, "decodePicture" => call_decode_picture,
+                "utf8Decode" => call_utf8_decode, "utf8Encode" => call_utf8_encode, "release" => call_release,
+                "adapter" => resources::call_adapter, "adapterFeatures" => resources::call_adapter_features,
+                "adapterLimits" => resources::call_adapter_limits, "adapterInfo" => resources::call_adapter_info,
+                "device" => resources::call_device, "deviceFeatures" => resources::call_device_features,
+                "deviceLimits" => resources::call_device_limits, "destroyDevice" => resources::call_destroy_device,
+                "pushScope" => resources::call_push_scope, "popScope" => resources::call_pop_scope,
+                "buffer" => resources::call_buffer, "destroyBuffer" => resources::call_destroy_buffer,
+                "mapBuffer" => resources::call_map_buffer, "mappedRange" => resources::call_mapped_range,
+                "unmapBuffer" => resources::call_unmap_buffer,
+                "texture" => resources::call_texture, "destroyTexture" => resources::call_destroy_texture,
+                "view" => resources::call_view, "sampler" => resources::call_sampler,
+                "groupLayout" => resources::call_group_layout, "pipelineLayout" => resources::call_pipeline_layout,
+                "group" => resources::call_group, "module" => resources::call_module, "moduleMessages" => resources::call_module_messages, "pipeline" => resources::call_pipeline,
+                "pipelineGroupLayout" => resources::call_pipeline_group_layout, "querySet" => resources::call_query_set,
+                "destroyQuerySet" => resources::call_destroy_query_set,
+                "writeBuffer" => encode::call_write_buffer, "writeTexture" => encode::call_write_texture, "writePicture" => encode::call_write_picture,
+                "submit" => encode::call_submit, "workDone" => encode::call_work_done, "encoder" => encode::call_encoder,
+                "finish" => encode::call_finish, "beginPass" => encode::call_begin_pass, "endPass" => encode::call_end_pass,
+                "stream" => encode::call_stream, "replay" => encode::call_replay,
+                "copyTexture" => encode::call_copy_texture, "copyTextureToBuffer" => encode::call_copy_texture_to_buffer,
+                "copyBuffer" => encode::call_copy_buffer, "resolveQueries" => encode::call_resolve_queries,
+                "canvas" => canvas::call_canvas, "configureCanvas" => canvas::call_configure,
+                "unconfigureCanvas" => canvas::call_unconfigure, "canvasTexture" => canvas::call_texture,
+            );
+            let tables = v8::Object::new(scope);
+            let mut table = |name: &str, entries: Vec<&'static str>| {
+                let values: Vec<v8::Local<v8::Value>> = entries.iter().map(|entry| text_of(scope, entry)).collect();
+                let array = v8::Array::new_with_elements(scope, &values);
+                let key = v8::String::new(scope, name).unwrap();
+                tables.set(scope, key.into(), array.into());
+            };
+            table("formats", names(tables::FORMATS));
+            table("dimensions", names(tables::DIMENSIONS));
+            table("viewDimensions", names(tables::VIEW_DIMENSIONS));
+            table("aspects", names(tables::ASPECTS));
+            table("addressModes", names(tables::ADDRESS_MODES));
+            table("filters", names(tables::FILTERS));
+            table("compares", names(tables::COMPARES));
+            table("bufferTypes", names(tables::BUFFER_TYPES));
+            table("samplerTypes", names(tables::SAMPLER_TYPES));
+            table("sampleTypes", names(tables::SAMPLE_TYPES));
+            table("topologies", names(tables::TOPOLOGIES));
+            table("indexFormats", names(tables::INDEX_FORMATS));
+            table("frontFaces", names(tables::FRONT_FACES));
+            table("cullModes", names(tables::CULL_MODES));
+            table("stepModes", names(tables::STEP_MODES));
+            table("vertexFormats", names(tables::VERTEX_FORMATS));
+            table("blendFactors", names(tables::BLEND_FACTORS));
+            table("blendOperations", names(tables::BLEND_OPERATIONS));
+            table("errorFilters", names(tables::ERROR_FILTERS));
+            table("features", names(tables::FEATURES));
+            let key = v8::String::new(scope, "tables").unwrap();
+            native.set(scope, key.into(), tables.into());
+            let platform = text_of(scope, if cfg!(target_os = "macos") { "MacIntel" } else if cfg!(windows) { "Win32" } else { "Linux x86_64" });
+            let search = text_of(scope, &search);
+            let processors = std::thread::available_parallelism().map_or(1, |count| count.get());
+            let processors = v8::Number::new(scope, processors as f64).into();
+            for (name, value) in [("platform", platform), ("search", search), ("processors", processors)] {
+                let key = v8::String::new(scope, name).unwrap();
+                native.set(scope, key.into(), value);
+            }
+            let key = v8::String::new(scope, "EgretWebGPUHost").unwrap();
+            global.set(scope, key.into(), native.into());
+        });
+        runtime.run_script("page.js", PAGE)?;
+        runtime.run_script("webgpu.js", WEBGPU)?;
+        let page = Self { state };
+        page.resize(runtime, size, density)?;
+        Ok(page)
+    }
+
+    /// Tells the page the size of the window and the pixels of a point.
+    pub fn resize(&self, runtime: &mut js::Runtime, size: (f64, f64), density: f64) -> Result<(), String> {
+        runtime.call_void("EgretPage", "resize", &[js::Arg::Number(size.0), js::Arg::Number(size.1), js::Arg::Number(density)])
+    }
+
+    /// Delivers what threads and the GPU have finished, and lets V8 run its
+    /// own tasks, among them the clean-up after a collection.
+    pub fn turn(&self, runtime: &mut js::Runtime) -> Result<bool, String> {
+        runtime.run_platform_tasks();
+        let ran = runtime.call_bool("EgretPage", "turn", &[])?;
+        // Said as a browser says it: the game goes on.
+        let refused = runtime.with_global(|scope, _| {
+            scope.get_slot::<Rejections>().map_or_else(Vec::new, |rejections| std::mem::take(&mut *rejections.borrow_mut()))
+        });
+        for (_, text) in refused {
+            eprintln!("[js] Uncaught (in promise) {text}");
+        }
+        Ok(ran)
+    }
+
+    /// Whether a script waits for the GPU or for a thread.
+    pub fn is_waiting(&self, runtime: &mut js::Runtime) -> bool {
+        runtime.call_bool("EgretPage", "waiting", &[]).unwrap_or(false)
+    }
+
+    /// Runs the callbacks of one frame, after which the canvas has its picture.
+    pub fn frame(&self, runtime: &mut js::Runtime) -> Result<bool, String> {
+        let now = runtime.state.borrow().now_ms();
+        runtime.call_bool("EgretPage", "frame", &[js::Arg::Number(now)])
+    }
+}
+
+impl Page {
+    /// What crossed into the host since this was asked last.
+    pub fn take_work(&self) -> Work {
+        std::mem::take(&mut self.state.borrow_mut().work)
+    }
+
+    pub fn wait(&self) {
+        self.state.borrow().wait();
+    }
+
+    pub fn lose_devices(&self) {
+        self.state.borrow_mut().lose_devices();
+    }
+
+    /// Puts the script's device in the place of the one that the host opened
+    /// to find the adapter, which then goes.
+    pub fn take_over(&self, gpu: &mut gpu::Gpu) {
+        if let Some((device, queue)) = self.state.borrow().shown_device() {
+            (gpu.device, gpu.queue) = (device.clone(), queue.clone());
+        }
+    }
+
+    /// The picture of the canvas, once the script has drawn one.
+    pub fn picture(&self) -> Result<(u32, u32, Vec<u8>), String> {
+        self.state.borrow().picture()
+    }
+
+    pub fn is_drawn(&self) -> bool {
+        self.shown_size().is_some()
+    }
+
+    /// Draws the canvas over a window of the same device.
+    pub fn record(&self, presenter: &mut canvas::Presenter, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView) {
+        let state = self.state.borrow();
+        let shown = state.canvases.first().and_then(|canvas| canvas.shown.as_ref());
+        if let Some((device, _)) = state.shown_device() {
+            presenter.record(device, encoder, shown, target);
+        }
+    }
+
+    pub fn shown_size(&self) -> Option<(u32, u32)> {
+        let state = self.state.borrow();
+        let shown = state.canvases.first()?.shown.as_ref()?;
+        Some((shown.texture.width(), shown.texture.height()))
+    }
+
+    pub fn json(&self) -> String {
+        self.state.borrow().json()
+    }
+
+    /// Wakes the loop of a window that rests when a thread has finished.
+    pub fn set_waker(&self, waker: Waker) {
+        if let Ok(mut slot) = self.state.borrow().inbox.waker.lock() {
+            *slot = Some(waker);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_number_is_given_again_after_it_was_let_go_of() {
+        let mut slab = Slab::new();
+        let (first, second) = (slab.insert("a"), slab.insert("b"));
+        assert_eq!((slab.live, slab.get(first), slab.get(second)), (2, Some(&"a"), Some(&"b")));
+        assert_eq!(slab.take(first as i64), Some("a"));
+        assert_eq!((slab.take(first as i64), slab.take(-1), slab.take(99)), (None, None, None));
+        assert!(slab.find(first as i64, "thing").is_err());
+        assert_eq!(slab.insert("c"), first);
+        assert_eq!(slab.live, 2);
+    }
+
+    #[test]
+    fn a_picture_is_turned_over_by_its_rows() {
+        let mut three = vec![1, 1, 2, 2, 3, 3];
+        turn_over(&mut three, 2);
+        assert_eq!(three, [3, 3, 2, 2, 1, 1]);
+        let mut two = vec![1, 2];
+        turn_over(&mut two, 1);
+        assert_eq!(two, [2, 1]);
+        turn_over(&mut [], 0);
+    }
+}
