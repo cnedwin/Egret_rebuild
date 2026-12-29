@@ -133,6 +133,14 @@ export class LookAt3D implements PoseStep3D {
     this.behind = options.behind ?? 2.1;
     this.smoothTime = options.smoothTime ?? 0.25;
     this.eyeSmoothTime = options.eyeSmoothTime ?? 0.06;
+    this.#check();
+  }
+  /** One that is not a number would stay in the motion for good. */
+  #check(): void {
+    if (!(this.maxYaw >= 0 && this.maxPitch >= 0 && this.maxEye >= 0 && this.behind >= 0))
+      invalidPose3D('look-at maxYaw, maxPitch, maxEye and behind must be angles of 0 or more');
+    if (!(this.smoothTime >= 0 && this.eyeSmoothTime >= 0))
+      invalidPose3D('look-at smoothTime and eyeSmoothTime must be 0 or more');
   }
   /** How much of the look shows now, 0 to 1: it lags behind `weight` and falls to 0 for a target behind. */
   get strength(): number {
@@ -160,6 +168,7 @@ export class LookAt3D implements PoseStep3D {
   /** Turn the joints from the pose as it is now. */
   update(deltaSeconds: number): void {
     if (typeof deltaSeconds !== 'number' || !Number.isFinite(deltaSeconds)) invalidPose3D('deltaSeconds');
+    this.#check();
     this.#applied = false;
     const seconds = Math.max(0, deltaSeconds),
       state = this.#state,
@@ -178,8 +187,10 @@ export class LookAt3D implements PoseStep3D {
     worldTurn3D(this.#rootTurn, this.root, 'look-at');
     if (target !== undefined && seen) {
       const goal = this.#goal;
-      if (target instanceof Object3D) target.getWorldPosition(goal);
-      else {
+      if (target instanceof Object3D) {
+        target.getWorldPosition(goal);
+        requireVector3D(goal, 'look-at target node has no finite world position');
+      } else {
         requireVector3D(target, 'look-at target');
         vec3Copy(goal, target);
       }

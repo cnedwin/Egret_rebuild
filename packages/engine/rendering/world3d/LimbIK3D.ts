@@ -5,16 +5,7 @@
 // of twisting at the elbow. The law of cosines gives the bend; the last share of the reach is eased, because the
 // angle of an almost straight limb changes without bound with its length.
 import { Object3D } from './Object3D.js';
-import {
-  quatMultiply,
-  quatSlerp,
-  vec3Copy,
-  vec3Cross,
-  vec3Dot,
-  vec3Scale,
-  vec3Sub,
-  vec3TransformQuat
-} from './math3D.js';
+import { quatMultiply, vec3Copy, vec3Cross, vec3Dot, vec3Scale, vec3Sub, vec3TransformQuat } from './math3D.js';
 import type { PoseStep3D } from './PoseStack3D.js';
 import {
   invalidPose3D,
@@ -69,7 +60,11 @@ export class LimbIK3D implements PoseStep3D {
   // The bend of the last update in the axes of the limb's parent, and the hinge in the upper joint's own.
   #bent = false;
   readonly #bend = new Float64Array(3);
+  // How each joint last turned from the animation to the reach; zeros before it did.
+  readonly #ways = new Float64Array(12);
   #hinged = false;
+  /** The hinge is a guess of this reach, for a limb never seen bent: it holds until the reach ends. */
+  #guessed = false;
   readonly #hinge = new Float64Array(3);
   readonly #parent = new Float64Array(4);
   readonly #upperTurn = new Float64Array(4);
@@ -78,6 +73,7 @@ export class LimbIK3D implements PoseStep3D {
   readonly #turn = new Float64Array(4);
   readonly #swing = new Float64Array(4);
   readonly #fold = new Float64Array(4);
+  readonly #way = new Float64Array(4);
   readonly #inverse = new Float64Array(4);
   readonly #from = new Float64Array(3);
   readonly #goal = new Float64Array(3);
@@ -129,6 +125,7 @@ export class LimbIK3D implements PoseStep3D {
       for (let node: Object3D | undefined = at; node; node = node.parent)
         if (node === this.#upper) invalidPose3D(what + ' hangs from the limb it steers');
       at.getWorldPosition(this.#place);
+      requireVector3D(this.#place, what + ' node has no finite world position');
       vec3Copy(out, this.#place);
     } else {
       requireVector3D(at, what);
@@ -145,6 +142,8 @@ export class LimbIK3D implements PoseStep3D {
     this.gap = 0;
     if (this.target === undefined || weight === 0) {
       this.#bent = false;
+      if (this.#guessed) this.#guessed = this.#hinged = false;
+      this.#ways.fill(0);
       return;
     }
     if (end.parent !== middle || middle.parent !== upper) invalidPose3D('limb IK joints were moved apart');
@@ -205,6 +204,7 @@ export class LimbIK3D implements PoseStep3D {
       vec3Scale(n, n, 1 / bent);
       vec3TransformQuat(this.#hinge, n, this.#inverse);
       this.#hinged = true;
+      this.#guessed = false;
     } else if (this.#hinged) {
       vec3TransformQuat(n, this.#hinge, upperTurn);
       const along = vec3Dot(n, u);
@@ -218,13 +218,17 @@ export class LimbIK3D implements PoseStep3D {
     const span = length3D(v);
     if (span > 1e-9 * longest) vec3Scale(v, v, 1 / span);
     else vec3Copy(v, u);
-    this.#bendTowards(side, axis, v, this.#hinged ? n : undefined, deltaSeconds);
+    this.#bendTowards(side, axis, v, this.#hinged && !this.#guessed ? n : undefined, deltaSeconds);
     if (!this.#hinged) {
-      // Never seen bent: fold so that the middle joint goes to that side.
+      // Never seen bent: fold so that the middle joint goes to that side, and stay with that axis. Another one every
+      // frame would roll the limb about itself wherever the side comes close to its own direction.
       vec3Cross(n, side, u);
       const length = length3D(n);
       if (length > 1e-3) vec3Scale(n, n, 1 / length);
       else perpendicular3D(n, u);
+      quatConjugate(this.#inverse, upperTurn);
+      vec3TransformQuat(this.#hinge, n, this.#inverse);
+      this.#hinged = this.#guessed = true;
     }
     vec3Cross(v, u, l);
     const angle = Math.atan2(vec3Dot(v, n), vec3Dot(u, l)),
@@ -330,15 +334,44 @@ export class LimbIK3D implements PoseStep3D {
   }
   #set(joint: Object3D, wanted: Float64Array, weight: number, at: number): void {
     this.#saved.set(joint.quaternion, at);
-    if (weight < 1) quatSlerp(wanted, joint.quaternion, wanted, weight);
-    normalizeTurn3D(joint.quaternion, wanted);
+    this.#blend(joint, wanted, weight, at);
+  }
+  /**
+   * Turn a joint a share of the way to `wanted`, round the same side as in the last update. The shorter way swaps sides
+   * where the two are half a turn apart, as for a hanging arm that fades to a hold overhead, and the arm would whip over.
+   */
+  #blend(joint: Object3D, wanted: Float64Array, share: number, at: number): void {
+    const ways = this.#ways,
+      way = this.#way,
+      q = joint.quaternion;
+    quatConjugate(way, q);
+    quatMultiply(way, way, wanted);
+    const same = way[0]! * ways[at]! + way[1]! * ways[at + 1]! + way[2]! * ways[at + 2]! + way[3]! * ways[at + 3]!;
+    // A new reach takes the shorter way, and one that has gone two thirds of a turn round takes it again.
+    let sign = same < 0 || (same === 0 && way[3]! < 0) ? -1 : 1;
+    if (way[3]! * sign < -0.5) sign = -sign;
+    for (let i = 0; i < 4; i++) ways[at + i] = way[i]! *= sign;
+    if (share < 1) {
+      const sine = Math.sqrt(way[0]! * way[0]! + way[1]! * way[1]! + way[2]! * way[2]!),
+        half = Math.atan2(sine, way[3]!) * share,
+        k = sine > 1e-12 ? Math.sin(half) / sine : 0;
+      way[0]! *= k;
+      way[1]! *= k;
+      way[2]! *= k;
+      way[3] = Math.cos(half);
+      quatMultiply(wanted, q, way);
+    }
+    normalizeTurn3D(q, wanted);
     joint.markTransformDirty();
   }
   #align(weight: number): void {
     const share = requireShare3D(this.rotationWeight, 'limb IK rotationWeight') * weight,
       wanted = this.#endTurn,
       target = this.target;
-    if (share === 0) return;
+    if (share === 0) {
+      this.#ways.fill(0, 8);
+      return;
+    }
     if (target instanceof Object3D) worldTurn3D(wanted, target, 'limb IK target');
     else {
       const q = this.rotation;
@@ -353,9 +386,7 @@ export class LimbIK3D implements PoseStep3D {
     quatMultiply(turn, turn, this.#middle.quaternion);
     quatConjugate(inverse, turn);
     quatMultiply(wanted, inverse, wanted);
-    quatSlerp(wanted, end.quaternion, wanted, share);
-    normalizeTurn3D(end.quaternion, wanted);
-    end.markTransformDirty();
+    this.#blend(end, wanted, share, 8);
   }
 }
 /** A two-link reach for the limb that ends in `end`: a hand below a forearm and an upper arm, or a foot. */

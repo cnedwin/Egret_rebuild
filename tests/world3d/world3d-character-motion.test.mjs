@@ -513,6 +513,89 @@ test('limb IK fades by weight and refuses broken input with advice', () => {
   refuses(() => ik.update(0.1), /uniform scale/);
 });
 
+test('a limb the animation keeps straight does not roll about itself while its pole and its target move', () => {
+  const root = joint(undefined, 'root'),
+    upper = joint(root, 'upper', 0, 1.4, 0),
+    hand = joint(joint(upper, 'fore', 0, -0.3, 0), 'hand', 0, -0.25, 0),
+    ik = createLimbIK3D(hand, {});
+  let last,
+    fastest = 0;
+  // The pole passes below the arm, through the direction the arm hangs in.
+  for (let i = 0; i <= 120; i++) {
+    const t = i / 60;
+    ik.restore();
+    ik.target = [0, 1.4 + 0.02 * Math.sin(t), 0.4];
+    ik.pole = [0.6 - 0.6 * t, 0.6, 0.2];
+    ik.update(1 / 60);
+    const turn = worldTurn(upper);
+    if (last)
+      fastest = Math.max(
+        fastest,
+        2 * Math.acos(Math.min(1, Math.abs(turn.reduce((sum, v, k) => sum + v * last[k], 0))))
+      );
+    last = turn;
+    near(hand.getWorldPosition([0, 0, 0]), ik.target, 1e-5);
+  }
+  assert.ok(fastest < 0.2, `the upper arm turned by ${fastest} in one frame`);
+});
+
+test('an arm that fades to a hold overhead goes up on one side instead of whipping over to the other', () => {
+  for (const at of [
+    [0.2, 1.89, 0.17],
+    [0.18, 1.84, 0.14],
+    [0.31, 1.9, 0.08],
+    [0.3, 1.83, 0.05],
+    [0.35, 1.8, 0.06]
+  ])
+    for (let phase = 0; phase < 8; phase++) {
+      const root = joint(undefined, 'root'),
+        upper = joint(root, 'upper', 0.2, 1.4, 0),
+        fore = joint(upper, 'fore', 0, -0.28, 0),
+        hand = joint(fore, 'hand', 0, -0.25, 0),
+        ik = createLimbIK3D(hand, { target: at });
+      let last,
+        fastest = 0;
+      for (let i = 0; i <= 30; i++) {
+        ik.restore();
+        upper.setRotation(0.5 * Math.sin(i / 10 + phase), 0, 0.1);
+        fore.setRotation(-0.35, 0, 0);
+        ik.weight = Math.min(1, i / 24);
+        ik.update(1 / 60);
+        const turn = worldTurn(upper);
+        if (last)
+          fastest = Math.max(
+            fastest,
+            2 * Math.acos(Math.min(1, Math.abs(turn.reduce((sum, v, k) => sum + v * last[k], 0))))
+          );
+        last = turn;
+      }
+      near(hand.getWorldPosition([0, 0, 0]), at, 0.005);
+      assert.ok(fastest < 0.8, `the upper arm turned by ${fastest} in one frame on its way to ${at}`);
+    }
+});
+
+test('limb IK and a look refuse nodes without a place and limits that are not numbers', () => {
+  const { hand } = arm(),
+    lost = joint(undefined, 'lost', NaN, 1, 1),
+    ik = createLimbIK3D(hand, { target: lost });
+  refuses(() => ik.update(1 / 60), /target node has no finite world position/);
+  ik.target = [0.4, 1.1, 0.2];
+  ik.pole = lost;
+  refuses(() => ik.update(1 / 60), /pole node has no finite world position/);
+  const { root, skull } = head(),
+    options = { joints: [{ joint: 'head', share: 0.6 }] },
+    look = createLookAt3D(root, options),
+    before = [...skull.quaternion];
+  look.target = lost;
+  refuses(() => look.update(1 / 60), /target node has no finite world position/);
+  look.target = [1, 1.5, 2];
+  look.maxPitch = NaN;
+  refuses(() => look.update(1 / 60), /maxPitch/);
+  near(skull.quaternion, before, 0);
+  for (const name of ['maxYaw', 'maxPitch', 'maxEye', 'behind', 'smoothTime', 'eyeSmoothTime'])
+    for (const value of [NaN, -1]) refuses(() => createLookAt3D(root, { ...options, [name]: value }), new RegExp(name));
+});
+
 // ---- look-at --------------------------------------------------------------------
 const head = () => {
   const root = joint(undefined, 'root'),

@@ -93,6 +93,8 @@ const PULL = 0.85;
 const SLACK = 0.4;
 /** Steps from the rest pose to the pose a character starts in. */
 const SETTLING = 12;
+/** Below this rate, for characters far away, a leg moves so far in a step that holding links out of it makes them jump. */
+const CLOSE_RATE = 30;
 const REST_VECTOR = new Float64Array(3);
 const REST_TURN = new Float64Array(4);
 const WAVE = Float64Array.from({ length: 257 }, (_, i) => Math.sin((i / 256) * 2 * Math.PI));
@@ -212,6 +214,7 @@ export class SpringBones3D implements PoseStep3D {
   readonly #held: Float32Array;
   readonly #near: Int32Array;
   readonly #nearCount: Int32Array;
+  readonly #shown: Float64Array;
   #late = 0;
   #time = 0;
   #fresh = true;
@@ -353,6 +356,7 @@ export class SpringBones3D implements PoseStep3D {
     this.#held = new Float32Array(links * 4);
     this.#near = new Int32Array(chains * k);
     this.#nearCount = new Int32Array(chains);
+    this.#shown = new Float64Array(k * 8);
     for (let c = 0; c < chains; c++) this.#tune(c, options.chains[c]!, true);
 
     // Hair that grows from inside a head cannot leave it: from the root to where the chain first comes out, each link
@@ -438,7 +442,8 @@ export class SpringBones3D implements PoseStep3D {
   }
   /**
    * Steps a second. Lower it with distance: the look stays close and the cost falls with it. 0 holds each chain in
-   * the shape it has, still following its parent joint, for the price of writing it.
+   * the shape it has, still following its parent joint, for the price of writing it. Below 30 a body part that moves
+   * fast shows through a chain for a moment.
    */
   set rate(value: number) {
     if (value !== 0 && !(value >= 10 && value <= 240)) invalidPose3D('spring bones rate must be 0, or 10 to 240');
@@ -854,12 +859,16 @@ export class SpringBones3D implements PoseStep3D {
     }
   }
   #advance(seconds: number): void {
+    // A paused frame has no time to place a step in, even when a changed rate has left a whole one waiting.
+    if (seconds === 0) {
+      if (this.#colliderNodes.length > 0) this.#sort();
+      return;
+    }
     const step = 1 / this.#rate,
       waiting = this.#late + seconds;
     // Rounding must not cost a step when frames and steps are equally long.
     let steps = Math.floor(waiting / step + 1e-6);
     this.#late = Math.max(0, waiting - steps * step);
-    if (steps === 0) return;
     const skipped = steps - this.#maxSteps;
     if (skipped > 0) {
       this.#carry(Math.min(0.999999, 1 - (this.#late + this.#maxSteps * step) / seconds));
@@ -869,12 +878,12 @@ export class SpringBones3D implements PoseStep3D {
     if (this.#colliderNodes.length > 0) this.#sort();
     for (let i = steps - 1; i >= 0; i--) {
       this.#time += step;
-      this.#step(step, 1 - (this.#late + i * step) / seconds, 1);
+      this.#step(step, Math.max(0, 1 - (this.#late + i * step) / seconds), 1);
     }
   }
 
   #step(h: number, share: number, forces: number): void {
-    this.#between(Math.min(1, Math.max(0, share)));
+    this.#between(share);
     const k = this.#colliderNodes.length,
       at = this.#framesAt,
       frames = this.#frames,
@@ -1250,7 +1259,47 @@ export class SpringBones3D implements PoseStep3D {
       }
     }
   }
-  /** Turn the joints along the shape between the last two steps, in the axes of the parent joint. */
+  /** The colliders each chain could reach as they are now, in the axes of its parent joint, for #write. */
+  #present(c: number): void {
+    const f = this.#parentOf[c]! * 8,
+      frames = this.#frames,
+      ends = this.#ends,
+      shown = this.#shown,
+      root = this.#bones[this.#first[c]!]!.position,
+      k = this.#colliderNodes.length,
+      inverse = 1 / frames[f + 7]!,
+      px = -frames[f + 3]!,
+      py = -frames[f + 4]!,
+      pz = -frames[f + 5]!,
+      pw = frames[f + 6]!;
+    for (let j = 0; j < this.#nearCount[c]!; j++) {
+      const e = this.#near[c * k + j]! * 7,
+        o = j * 8;
+      for (let end = 0; end < 6; end += 3) {
+        const x = (ends[e + end]! - frames[f]!) * inverse,
+          y = (ends[e + end + 1]! - frames[f + 1]!) * inverse,
+          z = (ends[e + end + 2]! - frames[f + 2]!) * inverse,
+          tx = 2 * (py * z - pz * y),
+          ty = 2 * (pz * x - px * z),
+          tz = 2 * (px * y - py * x);
+        shown[o + end] = x + pw * tx + py * tz - pz * ty - root[0]!;
+        shown[o + end + 1] = y + pw * ty + pz * tx - px * tz - root[1]!;
+        shown[o + end + 2] = z + pw * tz + px * ty - py * tx - root[2]!;
+      }
+      for (let axis = 0; axis < 3; axis++) shown[o + 3 + axis]! -= shown[o + axis]!;
+      const dx = shown[o + 3]!,
+        dy = shown[o + 4]!,
+        dz = shown[o + 5]!,
+        size = dx * dx + dy * dy + dz * dz;
+      shown[o + 6] = size > 0 ? 1 / size : 0;
+      shown[o + 7] = ends[e + 6]! * inverse + this.#tuning[c * TUNING + 4]!;
+    }
+  }
+  /**
+   * Turn the joints along the shape between the last two steps, in the axes of the parent joint. That shape is up to a
+   * step older than the body it is shown with, so a leg that swings forward would show through; the links are held out
+   * of the colliders once more, as these are now.
+   */
   #write(weight: number): void {
     const share = this.#rate > 0 ? Math.min(1, this.#late * this.#rate) : 1,
       bones = this.#bones,
@@ -1259,8 +1308,15 @@ export class SpringBones3D implements PoseStep3D {
       now = this.#shape,
       before = this.#shapeBefore,
       held = this.#held,
-      first = this.#first;
+      first = this.#first,
+      lengths = this.#lengths,
+      shown = this.#shown,
+      near = this.#near,
+      clearance = this.#clearance,
+      k = this.#colliderNodes.length;
     for (let c = 0; c < this.chainCount; c++) {
+      const count = k > 0 && this.#rate >= CLOSE_RATE ? this.#nearCount[c]! : 0;
+      if (count > 0) this.#present(c);
       let qx = 0,
         qy = 0,
         qz = 0,
@@ -1287,10 +1343,46 @@ export class SpringBones3D implements PoseStep3D {
           sz = 2 * (ax * oy - ay * ox),
           tx = ox + aw * sx + ay * sz - az * sy,
           ty = oy + aw * sy + az * sx - ax * sz,
-          tz = oz + aw * sz + ax * sy - ay * sx,
-          x = before[o]! + (now[o]! - before[o]!) * share,
+          tz = oz + aw * sz + ax * sy - ay * sx;
+        let x = before[o]! + (now[o]! - before[o]!) * share,
           y = before[o + 1]! + (now[o + 1]! - before[o + 1]!) * share,
           z = before[o + 2]! + (now[o + 2]! - before[o + 2]!) * share;
+        for (let pass = 0; pass < 3; pass++) {
+          let touched = false;
+          for (let j = 0; j < count; j++) {
+            const e = j * 8,
+              cx = x - shown[e]!,
+              cy = y - shown[e + 1]!,
+              cz = z - shown[e + 2]!,
+              ux = shown[e + 3]!,
+              uy = shown[e + 4]!,
+              uz = shown[e + 5]!;
+            let along = (cx * ux + cy * uy + cz * uz) * shown[e + 6]!;
+            along = along < 0 ? 0 : along > 1 ? 1 : along;
+            const nx = cx - ux * along,
+              ny = cy - uy * along,
+              nz = cz - uz * along,
+              gap = shown[e + 7]! * clearance[i * k + near[c * k + j]!]!,
+              square = nx * nx + ny * ny + nz * nz;
+            if (square >= gap * gap || square < 1e-18) continue;
+            const push = gap / Math.sqrt(square) - 1;
+            x += nx * push;
+            y += ny * push;
+            z += nz * push;
+            touched = true;
+          }
+          if (!touched) break;
+          // Back at the link's length, as in a step.
+          const ex = x - hx,
+            ey = y - hy,
+            ez = z - hz,
+            size = Math.sqrt(ex * ex + ey * ey + ez * ez);
+          if (size < 1e-9) break;
+          const fit = lengths[i]! / size;
+          x = hx + ex * fit;
+          y = hy + ey * fit;
+          z = hz + ez * fit;
+        }
         let dx = x - hx,
           dy = y - hy,
           dz = z - hz;

@@ -68,7 +68,7 @@ Differences are kept in the axes of each joint. An aim offset therefore turns wi
 
 `createLimbIK3D(end, options)` brings a hand or a foot to a node or a world position. Two joints must lie above `end`.
 
-- `pole` is where the elbow or knee points. Without one it bends as in the animation. The elbow turns over within a few frames instead of flipping when a pole crosses the arm.
+- `pole` is where the elbow or knee points. Without one it bends as in the animation. The elbow turns over within a few frames instead of flipping when a pole crosses the arm. For a limb that the clips keep straight, give `hinge`, the axis its middle joint bends about; otherwise it is guessed from the first pose of a reach.
 - `weight` and `rotationWeight` go from 0 to 1. The second one turns the end as the target is turned. A position as target needs `rotation` for that.
 - Out of reach the limb straightens smoothly. `gap` says how far the end stayed away, so a game can let go of a hold.
 - A grip on a weapon is a node under the other hand. A target that hangs from the limb itself is refused.
@@ -102,10 +102,10 @@ const springs = createSpringBones3D(character, {
 - Between two colliders that close on each other there is no room, and the chain ends inside one of them. A capsule on the hips between the thighs keeps cloth out of that gap.
 - Steps have a fixed length, 60 a second by default, and the result does not depend on the frame rate. A long frame runs at most `maxSteps` and carries the chains over the rest.
 - A move further than `teleportDistance` in one update takes the chains along at rest. Call `reset()` after a cut, and `shiftOrigin(x, y, z)` when the game moves the origin of its world.
-- For characters far away set `rate` to 30 or 20, or to 0, which holds each chain in the shape it has. `weight` 0 costs nothing and shows the animation.
+- For characters far away set `rate` to 30 or 20, or to 0, which holds each chain in the shape it has. Below 30, a leg that moves fast shows through the cloth for a moment. `weight` 0 costs nothing and shows the animation.
 
 ## Cost and limits
 
-Twelve characters took about 1 ms of JavaScript a frame in all on an Apple M4 Pro, in Node 26. Each had 160 bones, two blended clips, one difference, a look, one arm, two feet and 40 chains of six links against 16 colliders. Spring bones took about half of that.
+Twelve characters took about 1 ms of JavaScript a frame in all on an Apple M4 Pro, in Node 26. Each had 160 bones, two blended clips, one difference, a look, one arm, two feet and 40 chains of six links against 16 colliders. Spring bones took most of that. At 30 frames a second, with two steps in each, it was about 1.3 ms.
 
 The steps make no objects while they run. A character may have 1024 chains, 8192 links and 64 colliders. Joints need positive uniform scale. Colliders are spheres and capsules only, chains do not push the body, and chains that are not `beside` each other pass through one another.

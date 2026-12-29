@@ -54,13 +54,14 @@ test('the walker goes round once without sliding, holds its weapon and keeps hai
     const cores = colliders.map(c => [at(find(c.joint), c.start), at(find(c.joint), c.end ?? c.start)]);
     let link = 0;
     for (const chain of chains) {
-      let joints = 0;
+      const joints = [];
       for (let bone = find(chain.root.name); bone; bone = bone.children.find(child => child instanceof W.Bone3D))
-        joints++;
-      for (let i = 0; i < joints; i++, link++) {
+        joints.push(bone);
+      for (let i = 0; i < joints.length; i++, link++) {
         // Coat and short hair grow out of the body, and only the loose chains start outside everything.
         if (/^(coat|hair)/.test(chain.root.name)) continue;
-        const p = springs.points.subarray(link * 3, link * 3 + 3);
+        // As the pose shows it: the far end of a link is the next joint. Only the last one has none to look at.
+        const p = joints[i + 1] ? at(joints[i + 1]) : springs.points.subarray(link * 3, link * 3 + 3);
         for (const collider of chain.colliders) {
           const [a, b] = cores[colliders.indexOf(collider)],
             d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],

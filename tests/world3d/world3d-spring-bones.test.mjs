@@ -332,6 +332,55 @@ test('a lower rate looks alike, a rate of 0 holds the shape on the moving head, 
   refuses(() => (fine.springs.rate = 5), /rate/);
 });
 
+test('a rate that changes while the game is paused leaves the chains as they hang', () => {
+  const { root, bones, springs } = strand({ rate: 20 });
+  run(springs, 0.99, 60, t => root.setPosition(3 * t, 0, 0));
+  const shape = bones.map(bone => [...bone.quaternion]);
+  assert.ok(Math.abs(shape[0][3]) < 0.9999, 'nothing to keep');
+  // Most of a long step is waiting, and it makes a whole one of the new length.
+  springs.rate = 60;
+  for (let i = 0; i < 3; i++) {
+    springs.restore();
+    springs.update(0);
+    assert.ok(springs.points.every(Number.isFinite), 'the points are lost');
+    bones.forEach((bone, k) => near(bone.quaternion, shape[k], 0.1));
+  }
+});
+
+test('the pose shown stays out of a body part that moves fast, at 30 steps a second as at 60', () => {
+  for (const [rate, fps] of [
+    [60, 60],
+    [60, 144],
+    [30, 60]
+  ]) {
+    const root = joint(undefined, 'root'),
+      hips = joint(root, 'hips', 0, 1, 0),
+      leg = joint(hips, 'leg', 0, 0, 0),
+      bones = [joint(hips, 'c0', 0, 0, 0.14)];
+    for (let i = 1; i < 6; i++) bones.push(joint(bones[i - 1], 'c' + i, 0, -0.1, 0));
+    const collider = { joint: leg, radius: 0.08, start: [0, 0, 0], end: [0, -0.8, 0] },
+      springs = createSpringBones3D(root, {
+        rate,
+        colliders: [collider],
+        chains: [{ root: 'c0', tip: 0.1, radius: 0.02, stiffness: 10 }]
+      });
+    let deepest = 1,
+      lifted = 0;
+    // Kicks of four meters a second at the end of the strand.
+    run(springs, 3, fps, t => {
+      if (t > 1 / fps)
+        for (const place of [...bones.slice(1).map(bone => bone.getWorldPosition([0, 0, 0])), shownTip(bones, 0.1)]) {
+          const p = leg.worldToLocal([0, 0, 0], place);
+          deepest = Math.min(deepest, Math.hypot(p[0], p[1] - Math.min(0, Math.max(-0.8, p[1])), p[2]) - 0.1);
+          lifted = Math.max(lifted, place[2]);
+        }
+      leg.setRotation(-0.5 - 0.5 * Math.sin(t * 14), 0, 0);
+    });
+    assert.ok(lifted > 0.4, 'the leg never lifted the strand');
+    assert.ok(deepest > -0.002, `${rate} steps at ${fps} frames: shown ${-deepest} inside`);
+  }
+});
+
 test('joints follow the points from the animated pose of the frame, scaled and turned rigs included', () => {
   const { root, head, bones, springs } = strand({ chain: { stiffness: 8 } });
   root.setScale(0.5).setRotation(0.2, 1, 0);
