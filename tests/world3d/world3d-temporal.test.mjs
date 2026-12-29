@@ -331,6 +331,7 @@ test('TA11 instances that change are told their last matrices, and those that ne
   many.count = 3;
   for (let i = 0; i < 3; i++) many.setMatrixAt(i, moved(i, 0, 0));
   add(many);
+  let lastVisible = true;
   const places = () => {
     const [draw] = frame().pass.draws,
       numbers = lastFrame(recording, draw, 48);
@@ -347,12 +348,18 @@ test('TA11 instances that change are told their last matrices, and those that ne
   assert.equal(places(), undefined, 'nothing moved since');
   many.setMatrixAt(2, moved(2, 2, 0));
   assert.deepEqual(places(), [0, 0.75, 0]);
-  // Those that were out of sight have not moved to where they appear.
-  many.visible = false;
-  frame();
-  many.setMatrixAt(2, moved(2, 5, 0));
-  many.visible = true;
-  assert.equal(places(), undefined);
+  // Those that were out of sight have not moved to where they appear, though others move all the while.
+  const others = new w.InstancedMesh3D(w.createBoxGeometry3D(), w.createStandardMaterial3D({}), 8);
+  others.count = 8;
+  add(others);
+  for (const visible of [true, true, false, true]) {
+    many.visible = visible;
+    many.setMatrixAt(2, moved(2, 5, 0));
+    others.setMatrixAt(0, moved(0, 1, 0));
+    const draw = frame().pass.draws.find(({ instances }) => instances === 3);
+    if (visible) assert.equal(lastFrame(recording, draw, 48) === undefined, !lastVisible);
+    lastVisible = visible;
+  }
 });
 
 test('TA12 morph weights of the last frame are kept by target, as many as there were', async t => {
