@@ -1,0 +1,20 @@
+{
+  "date": "2026-12-29",
+  "en": {
+    "title": "Play drawn on demand draws the frames that its game asks for",
+    "body": "With `renderMode: 'on-demand'`, `play()` did not see a frame that the game below it asked for. `game.browser.invalidate()` drew nothing, where `game.invalidate()` did. When a graphics card told after a frame that it had no memory for it, a paused game kept the old picture until something else changed. Both now draw a frame, in `play()` and in `createBrowserGame()`, with WebGPU and with WebGL2."
+  },
+  "zh": {
+    "title": "Play 按需渲染时，会画出底层游戏要求的那一帧",
+    "body": "设了 `renderMode: 'on-demand'` 时，`play()` 以前看不到底层游戏要求重画的那一帧：`game.invalidate()` 会重画，`game.browser.invalidate()` 却什么也不画；显卡在一帧之后才报告显存不足时，暂停的游戏会一直留着旧画面，直到别处有变化。现在两种情况都会画一帧，`play()` 和 `createBrowserGame()`、WebGPU 和 WebGL2 都一样。"
+  },
+  "guide": {
+    "files": [
+      "packages/engine/web/game/BrowserGame.ts",
+      "packages/engine/web/play/BrowserPlay.ts",
+      "packages/runtime/src/displayVisualState.ts",
+      "packages/runtime/src/index.ts"
+    ],
+    "internal": "No name or option of the engine changes. A request that the reference already describes now reaches the loop of Play, through a function of the runtime that only the engine calls."
+  }
+}

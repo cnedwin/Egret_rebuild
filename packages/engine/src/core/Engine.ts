@@ -116,7 +116,7 @@ export class Engine {
   private readonly onDiagnostic: DiagnosticHandler | undefined;
   private readonly releaseSurface: () => void;
   readonly #context: EngineContext;
-  readonly #displayRevisionWatch: () => DisplayRevisionWatch;
+  readonly #displayRevisionWatch: (seconds: () => number) => DisplayRevisionWatch;
   public readonly stage: Stage;
   public readonly assets: AssetManager;
   public readonly sharedFrameProfile: SharedFrameProfile2D | undefined;
@@ -153,7 +153,7 @@ export class Engine {
       | Parameters<NonNullable<EngineContext['registerPreparedDisplayOperations']>>[0]
       | undefined;
     let assetGroupOperations: AssetGroupOperations | undefined;
-    let displayRevisionWatch!: () => DisplayRevisionWatch;
+    let displayRevisionWatch!: (seconds: () => number) => DisplayRevisionWatch;
     // The context is never retained in a named public property by its consumers.
     this.#context = Object.freeze({
       assertOpen: (): void => {
@@ -164,7 +164,7 @@ export class Engine {
         if (this.#currentState === 'closing') this.cleanupErrors.push(cause);
       },
       registerTextFieldCache: textFields.registerCache,
-      registerDisplayRevision: (watch: () => DisplayRevisionWatch): void => {
+      registerDisplayRevision: (watch: (seconds: () => number) => DisplayRevisionWatch): void => {
         displayRevisionWatch = watch;
       },
       registerPreparedDisplayOperations: (
@@ -542,7 +542,7 @@ export class Engine {
     this.#context.assertOpen();
     if (!this.#engineScopes.has(scope)) throw new EgretError('ENGINE_MISMATCH');
     if (scope.state !== 'open') throw new EgretError('SCOPE_CLOSED');
-    const watch = this.#displayRevisionWatch();
+    const watch = this.#displayRevisionWatch(() => this.clock.elapsedSeconds);
     try {
       return scope.use(watch);
     } catch (cause) {

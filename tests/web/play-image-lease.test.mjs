@@ -8,12 +8,13 @@
 // loop draws one, to show that a picture still shown kept its texture. No browser runs: the browser's own fetch cache
 // and the GPU textures are not observed.
 //
-// The last cases are about `frameRate` in Play. They are here because this file alone may start a Play session without a
-// page. Their loop is the engine's own, through its public entry, on a display that the test presents.
+// The last cases are about `frameRate` and `renderMode` in Play. They are here because this file alone may start a Play
+// session without a page. Their loop is the engine's own, through its public entry, on a display that the test presents.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { Sprite } from '@egret/engine';
+import { createShader2D, createShaderMaterial2D, prepareShaders2D } from '@egret/engine/shader2d';
 import { createBrowserGame } from '@egret/engine/web/game';
 import { createBrowserFrameLoop } from '@egret/engine/web/loop';
 import { createSkinUi } from '@egret/engine/web/skin';
@@ -32,8 +33,11 @@ function stand(t, globals) {
   }
 }
 
-/** A Play session on a page stand-in, whose frames come from the loop that `createLoop` gives; `heard` gets its listeners. */
-async function playSession(t, createLoop, options = {}, heard = {}) {
+/**
+ * A Play session on a page stand-in, whose frames come from the loop that `createLoop` gives; `heard` gets its listeners.
+ * `ports` is what the driver does.
+ */
+async function playSession(t, createLoop, options = {}, heard = {}, ports = glPorts()) {
   const fixture = controlledFixture();
   const document = { body: { appendChild() {} }, createElement: () => fixture.makeCanvas() };
   stand(t, {
@@ -43,7 +47,7 @@ async function playSession(t, createLoop, options = {}, heard = {}) {
       close() {}
     }
   });
-  const { canvas } = glPorts();
+  const { canvas } = ports;
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 128, height: 64 });
   const browser = await createBrowserGame({
     canvas,
@@ -53,7 +57,8 @@ async function playSession(t, createLoop, options = {}, heard = {}) {
     backend: 'webgl2',
     autoStart: false,
     pointer: false,
-    keyboard: false
+    keyboard: false,
+    ...(options.renderMode === undefined ? {} : { renderMode: options.renderMode })
   });
   // The host's surface and window: nothing comes from them but what a test gives to their listeners.
   const surface = {
@@ -285,6 +290,7 @@ test('PI10 the pictures left when the game ends end with it, off the stage too',
 
 /** A Play session whose display shows 60 frames a second, one after another as the test asks for them. */
 async function limitedGame(t, options) {
+  const ports = glPorts();
   const steps = [],
     outcomes = [],
     heard = {},
@@ -304,23 +310,36 @@ async function limitedGame(t, options) {
       onFrameTiming: sample => outcomes.push(sample.outcome),
       ...options
     },
-    heard
+    heard,
+    ports
   );
+  /** Shows some frames of the display, and gives the seconds of each update they made. */
+  const show = count => {
+    steps.length = outcomes.length = 0;
+    for (let i = 0; i < count; i++) {
+      const callbacks = [...waiting.values()];
+      waiting.clear();
+      now += 1000 / 60;
+      for (const callback of callbacks) callback(now);
+    }
+    return [...steps];
+  };
   return {
     game,
+    ports,
     outcomes,
     heard,
     requestFrame,
-    /** Shows some frames of the display, and gives the seconds of each update they made. */
-    show(count) {
-      steps.length = outcomes.length = 0;
+    show,
+    /** What became of each of these frames of the display. The device is done with one before the next is shown. */
+    async frames(count) {
+      const all = [];
       for (let i = 0; i < count; i++) {
-        const callbacks = [...waiting.values()];
-        waiting.clear();
-        now += 1000 / 60;
-        for (const callback of callbacks) callback(now);
+        show(1);
+        all.push(...outcomes);
+        await game.browser.host.whenIdle();
       }
-      return [...steps];
+      return all;
     }
   };
 }
@@ -533,4 +552,60 @@ test('PI17 without frameRate an interface moves in every frame of the page, also
   checkMoves('stopped');
   loop.start();
   checkMoves('started again');
+});
+
+// Break caught: a paused game drew the same picture in every frame of the display while a shader of it read the time.
+// Without a graphics card that takes every core of the computer.
+test('PI18 a game drawn on demand rests while it is paused, though a shader of it reads the time', async t => {
+  const { game, frames } = await limitedGame(t, { renderMode: 'on-demand' });
+  const shader = createShader2D({
+    name: 'glow',
+    fragment: 'vec4 customFragment(vec4 color, vec2 uv) { return color * (0.5 + 0.5 * sin(time)); }'
+  });
+  assert.equal((await shader.ready).state, 'ready');
+  const box = game.rect(0, 0, 8, 8, 0xffffff);
+  box.material = createShaderMaterial2D(game.scope, { shader });
+  // A program that is compiled later brings a frame of its own.
+  assert.equal((await prepareShaders2D(game, [box.material]))[0].state, 'ready');
+  await frames(3);
+  assert.deepEqual(await frames(3), ['submitted', 'submitted', 'submitted'], 'time goes on, and the picture with it');
+  game.pause();
+  await frames(2);
+  assert.deepEqual(await frames(3), ['retained', 'retained', 'retained'], 'time stands still, and so does the picture');
+  // What is changed in the pause is drawn, once.
+  box.x = 9;
+  assert.deepEqual(await frames(3), ['submitted', 'retained', 'retained']);
+  game.resume();
+  await frames(2);
+  assert.deepEqual(await frames(3), ['submitted', 'submitted', 'submitted']);
+});
+
+// Break caught: the loop of Play did not see what asked the game below it for a frame. The device tells only after a
+// frame that it had no memory for it, and a paused game kept the picture that was never drawn.
+test('PI19 a game drawn on demand is drawn again when the game below it asks for a frame', async t => {
+  const { game, ports, outcomes, frames } = await limitedGame(t, { renderMode: 'on-demand' });
+  const box = game.rect(0, 0, 8, 8, 0xffffff);
+  await frames(3);
+  game.pause();
+  await frames(2);
+  for (const asks of [game, game.browser]) {
+    assert.deepEqual(await frames(2), ['retained', 'retained']);
+    asks.invalidate();
+    assert.deepEqual(await frames(3), ['submitted', 'retained', 'retained']);
+  }
+  // The buffers of such a frame are all made by then, so the driver is asked only after the next one.
+  for (let x = 1; x < 4; x++) {
+    box.x = x;
+    await frames(2);
+  }
+  let refused = false;
+  ports.onCall = name => {
+    if (refused || name !== 'drawArrays') return;
+    refused = true;
+    ports.errors.push(1285);
+  };
+  box.x = 9;
+  await assert.rejects(frames(1), { code: 'WEBGL2_OUT_OF_MEMORY' });
+  assert.deepEqual(outcomes, ['submitted'], 'the loop took it for drawn');
+  assert.deepEqual(await frames(2), ['submitted', 'retained']);
 });

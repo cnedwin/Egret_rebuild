@@ -367,7 +367,7 @@ test(
 );
 
 test(
-  'a frame that moves by itself is out of date whenever it is looked at',
+  'a frame with a shader that reads the time is out of date once the clock has moved on, and not while it rests',
   scene(async stage => {
     const watch = engine.watchDisplayRevision(scope);
     const still = await ready(amount),
@@ -384,28 +384,64 @@ test(
     assert.equal(watch.revision, before);
     material.uniforms.amount = 0.1;
     assert.notEqual(watch.revision, before);
+    let seconds = 1;
+    const tick = () => engine.advanceTime((seconds += 0.1));
+    engine.advanceTime(seconds);
     node.material = createShaderMaterial2D(scope, { shader: moving });
     capture();
     before = watch.revision;
+    // A paused game holds its clock: the same picture would be drawn again and again.
+    assert.equal(watch.revision, before);
+    tick();
     assert.notEqual(watch.revision, before);
-    node.visible = false;
+    // A capture is not the frame that is shown, so one taken in between leaves that frame out of date.
+    before = watch.revision;
+    tick();
+    capture();
+    assert.notEqual(watch.revision, before);
+    // The uniforms of an Egret 5 filter change without a call, beside a shader that reads the time as well.
+    const filter = new CustomFilter('', legacy, { power: 1, center: { x: 0, y: 0 } }),
+      beside = bitmap(20, 0);
+    await filter.ready;
+    beside.filters = [filter];
+    stage.addChild(beside);
     capture();
     before = watch.revision;
     assert.equal(watch.revision, before);
-    // The uniforms of an Egret 5 filter change without a call.
-    const filter = new CustomFilter('', legacy, { power: 1, center: { x: 0, y: 0 } });
-    await filter.ready;
+    filter.uniforms.center.y = 0.25;
+    assert.notEqual(watch.revision, before);
+    stage.removeChild(beside);
+    node.visible = false;
+    capture();
+    before = watch.revision;
+    tick();
+    assert.equal(watch.revision, before);
     node.visible = true;
     node.material = null;
     node.filters = [filter];
     capture();
     before = watch.revision;
+    // This one does not read the time.
+    tick();
     assert.equal(watch.revision, before);
+    // A change is counted once, so the frame that is drawn for it is good.
     filter.uniforms.center.y = 0.5;
-    assert.notEqual(watch.revision, before);
+    const asked = watch.revision;
+    assert.notEqual(asked, before);
+    capture();
+    assert.equal(watch.revision, asked);
+    // As with the time, a capture in between shows nobody the value it takes: neither one of the stage, nor one of a
+    // scene that is only prepared.
+    filter.uniforms.center.y = 0.75;
+    capture();
+    assert.notEqual(watch.revision, asked);
+    const place = stage.addChild(scope.use(new egret.Sprite())),
+      ticket = engine.prepareDisplaySubtree(scope, place, scope.use(bitmap()));
     capture();
     before = watch.revision;
-    assert.equal(watch.revision, before);
+    filter.uniforms.center.y = 1;
+    engine.capturePreparedDisplaySharedFrame(ticket, SIZE);
+    assert.notEqual(watch.revision, before);
   })
 );
 

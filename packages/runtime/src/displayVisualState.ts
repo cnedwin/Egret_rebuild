@@ -72,12 +72,23 @@ const states = new WeakMap<DisplayObject, VisualState>();
 const readRevisionState = states.get.bind(states);
 const sameValue = Object.is;
 
+/** What makes a frame look different later though nothing is written to its nodes. */
+export interface MovingFrame {
+  /** Whether a shader of it reads the clock of the engine. */
+  readonly timed: boolean;
+  /** Whether a value that is changed without a call, as the uniforms of a CustomFilter, is another now. */
+  changed(): boolean;
+}
+
 // An engine may opt in to reading its visual revision without walking the stage.
 interface ObservedEngine {
   revision: number;
   watches: number;
-  /** Whether what the last frame of this engine showed looks different now though nothing was written to it. */
-  moving: (() => boolean) | undefined;
+  moving: MovingFrame | undefined;
+  /** The clock of the engine when a frame that reads it was last looked at. */
+  seconds: number | undefined;
+  /** Whether a value that was changed without a call has been counted since the last capture. */
+  counted: boolean;
 }
 const observedEngines = new WeakMap<object, ObservedEngine>();
 const readObserved = observedEngines.get.bind(observedEngines);
@@ -94,23 +105,56 @@ export function recordShaderChange(program: boolean): void {
 export function shaderProgramRevision(): number {
   return shaderPrograms;
 }
-/** The frame a capture just made of the stage moves by itself, or does not. Read by the watch of an engine alone. */
-export function recordMovingFrame(context: object, moving: (() => boolean) | undefined): void {
+const following = (revision: number): number => (revision >= REVISION_RESTART ? 0 : revision + 1);
+/** Counts what was changed without a call, once until a capture takes it for drawn. */
+function countChanged(state: ObservedEngine): void {
+  if (state.counted || state.moving?.changed() !== true) return;
+  state.counted = true;
+  state.revision = following(state.revision);
+}
+/** Before any capture. It takes such a change for drawn, though what it captures may never be shown on the screen. */
+export function expectMovingFrame(context: object): void {
   if (observations === 0) return;
   const observed = readObserved(context);
-  if (observed !== undefined) observed.moving = moving;
+  if (observed !== undefined) countChanged(observed);
+}
+/** The frame a capture just made of the stage moves by itself, or does not. Read by the watch of an engine alone. */
+export function recordMovingFrame(context: object, moving: MovingFrame | undefined): void {
+  if (observations === 0) return;
+  const observed = readObserved(context);
+  if (observed === undefined) return;
+  observed.moving = moving;
+  observed.counted = false;
 }
 
-export function watchDisplayRevision(context: object): { readonly revision: number; dispose(): void } {
-  const state = readObserved(context) ?? { revision: 0, watches: 0, moving: undefined };
+/** `seconds` reads the clock of the engine, the time that the shaders of its frames are given. */
+export function watchDisplayRevision(
+  context: object,
+  seconds: () => number
+): { readonly revision: number; dispose(): void } {
+  const state: ObservedEngine = readObserved(context) ?? {
+    revision: 0,
+    watches: 0,
+    moving: undefined,
+    seconds: undefined,
+    counted: false
+  };
   observedEngines.set(context, state);
   observations++;
   state.watches++;
   let live = true;
   return Object.freeze({
     get revision() {
-      // A frame that moves by itself is out of date whenever it is looked at.
-      if (state.moving?.() === true) state.revision = state.revision >= REVISION_RESTART ? 0 : state.revision + 1;
+      // At the same time a shader shows the same: a frame that reads the clock is out of date once that has moved on,
+      // and stays good while it rests, as in a paused game.
+      if (state.moving?.timed === true) {
+        const at = seconds();
+        if (at !== state.seconds) {
+          state.seconds = at;
+          state.revision = following(state.revision);
+        }
+      }
+      countChanged(state);
       return state.revision + textureWrites() + shaderChanges;
     },
     dispose() {
@@ -177,6 +221,13 @@ export function recordVisualChange(node: object, changes: number): void {
   if ((changes & VISUAL_APPEARANCE) !== 0) state.appearanceRevision++;
   if ((changes & VISUAL_CONTENT) !== 0) state.contentRevision++;
   if ((changes & VISUAL_BINDING) !== 0) state.bindingRevision++;
+}
+/**
+ * Asks the loops that watch the engine of this stage for a frame: of a change that no node shows, or in place of one
+ * that was not drawn. It counts as a change of the stage, so each of those loops sees it, whichever of them draws.
+ */
+export function requestDisplayFrame(stage: DisplayObject): void {
+  recordVisualChange(stage, 0);
 }
 
 export function registerVisual(node: DisplayObject): void {

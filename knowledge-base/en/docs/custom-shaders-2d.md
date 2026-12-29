@@ -64,7 +64,7 @@ The result has `state` (`compiling`, `ready`, `failed`), `ready`, a promise that
 
 Changing a value redraws the frame and nothing else: no geometry is computed again. A row of values takes 16 bytes for each slot, and rows of a draw call fit in 16 KiB: 1,000 sprites of one atlas with one `vec4` each are one draw call, with four each four.
 
-A game drawn on demand goes on drawing while an object that reads `time` is on the stage, or while a field of a `CustomFilter` changes.
+A game drawn on demand goes on drawing while its clock runs and an object that reads `time` is on the stage, or while a field of a `CustomFilter` changes. A paused game holds its clock: the picture stays the same, and nothing is drawn until something changes. Engine 7.6.0 and earlier went on drawing in a pause as well.
 
 `prepareShaders2D(game, [material, filter])` has the Host compile before a scene is shown, and settles with a report for each. A material is then ready for every blend mode. Give it all shaders of a scene in one call: on WebGL2 the driver gets several at once while something waits for them, which takes less time than one after another. On WebGL2 each new program is also drawn with once where nobody sees it before it counts as ready, because many drivers finish a program only at its first draw: on one Mac, 24 programs held the first frame of a scene for a second and a half before, and the same scene now takes about 0.14 seconds for it. The work itself remains, so show the scene only once `prepareShaders2D` has settled. Without it, a shader is compiled for what the first frame with it draws, and its objects are plain until that is done. A Host without custom shaders rejects it with `SHADER2D_UNSUPPORTED`.
 

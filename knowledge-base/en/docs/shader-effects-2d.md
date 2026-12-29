@@ -148,7 +148,7 @@ The first translates the shader for WebGL2, WebGPU and Metal and tells every mis
 - **Few places read `screen`.** The first in a frame copies what is drawn so far. One pond or one haze is fine, a haze on every torch is not. Neighbours that read the screen share a copy. A frame makes at most 16, and what comes after reads the last one.
 - **Count the reads.** One to five for something on many objects; `outline` with 37 is for one or a few. Every read counts for every pixel the object covers, so a full screen on a phone is the worst case.
 - **On a phone** try the largest effect at full size first. Draw it smaller, drop an octave of noise, or lower the turns of a loop before anything else. No phone has been measured with this library yet.
-- **At rest, spend nothing.** Set `node.material = null` when a flash or a freeze is over. A shader that reads `time` keeps a game that draws on demand drawing.
+- **At rest, spend nothing.** Set `node.material = null` when a flash or a freeze is over. A shader that reads `time` keeps a game that draws on demand drawing until it is paused.
 
 ## What was checked
 
