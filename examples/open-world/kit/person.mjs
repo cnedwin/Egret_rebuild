@@ -72,7 +72,7 @@ function headDistance(px, y, z, plain) {
   // The lids are a skin over the eyeball, and the gap between them goes down behind its surface.
   d = blend(d, ball(x, y, z, EYE.x, EYE.y, EYE.z, EYE.radius + 0.0016), 0.0045);
   const gap = Math.max(lidGap(x - EYE.x, y - EYE.y), EYE.z + 0.002 - z);
-  return carve(d, Math.max(gap, -ball(x, y, z, EYE.x, EYE.y, EYE.z, EYE.radius - 0.0012)), 0.0008);
+  return carve(d, Math.max(gap, -ball(x, y, z, EYE.x, EYE.y, EYE.z, EYE.radius - 0.0012)), 0.004);
 }
 const MIDDLE = [0, -0.012, 0.004];
 /** The way from the head's middle to a place on its maps: `u` runs round from the back, `v` from the crown down. */
