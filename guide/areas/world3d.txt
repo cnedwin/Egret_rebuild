@@ -26,3 +26,4 @@
 - [world3d-pc-webgpu](../cards/world3d/world3d-pc-webgpu.txt) · world3d · The browser's World3D renderer in the desktop host, a prototype checked on Metal.
 - [shader-textures](../cards/world3d/shader-textures.txt) · world3d · Textures and texture arrays in your own 3D shader, and the weather of a scene.
 - [post-passes](../cards/world3d/post-passes.txt) · world3d · Full-screen passes in order, reading colour, depth, normals and movement, and a smaller inner size.
+- [terrain-layers](../cards/world3d/terrain-layers.txt) · world3d · Ground of up to sixteen layers with cliffs, puddles and snow, and tiles without seams.
