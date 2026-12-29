@@ -5,7 +5,7 @@ import { World3DError } from './core3D.js';
 import { Material3D, setColor3D, type ColorInput3D, type StandardMaterialOptions3D } from './Material3D.js';
 import { createMaterialExtension3D, type MaterialExtension3D } from './MaterialExtension3D.js';
 import type { Object3D } from './Object3D.js';
-import type { Texture3D } from './Texture3D.js';
+import { Texture3D } from './Texture3D.js';
 import {
   CHARACTER_HEAD_AT_3D,
   CHARACTER_PARAMETERS_3D,
@@ -140,6 +140,11 @@ export interface SilkMaterialOptions3D extends StandardMaterialOptions3D, Styliz
 
 const invalid = (what: string): World3DError => new World3DError('WORLD3D_INPUT_INVALID', what);
 const rgb = new Float32Array(3);
+/** One of a kind's own maps, checked here because the renderer would draw a wrong one as white. */
+function mapOf(kind: CharacterKind3D, name: string, value: unknown): Texture3D | undefined {
+  if (value === undefined || value instanceof Texture3D) return value;
+  throw invalid(kind + ' material ' + name + ' must be a Texture3D or undefined');
+}
 
 /**
  * A material of `createSkinMaterial3D`, `createHairMaterial3D`, `createEyeMaterial3D` or `createSilkMaterial3D`. The
@@ -161,7 +166,10 @@ export class CharacterMaterial3D<K extends CharacterKind3D = CharacterKind3D> ex
       given = options as Readonly<Record<string, unknown>>,
       maps = CHARACTER_TEXTURES_3D[kind] as readonly string[],
       textures: Record<string, Texture3D | undefined> = {};
-    for (const name of maps) if (given[name] !== undefined) textures[name] = given[name] as Texture3D;
+    for (const name of maps) {
+      const map = mapOf(kind, name, given[name]);
+      if (map) textures[name] = map;
+    }
     this.#own = {
       ...createMaterialExtension3D(characterProgram3D(kind, Object.keys(textures))),
       textures
@@ -210,6 +218,8 @@ export class CharacterMaterial3D<K extends CharacterKind3D = CharacterKind3D> ex
       if (typeof value !== 'number' || !(value >= min && value <= max))
         throw invalid(this.kind + ' material ' + name + ' goes from ' + min + ' to ' + max + ', not ' + String(value));
       uniforms[at] = value;
+      // The standard material beneath has a sheen as well, and follows this one.
+      if (this.kind === 'silk' && (name === 'sheen' || name === 'sheenRoughness')) this[name] = value;
       return;
     }
     setColor3D(rgb, value);
@@ -217,6 +227,7 @@ export class CharacterMaterial3D<K extends CharacterKind3D = CharacterKind3D> ex
       if (!(rgb[i]! >= min && rgb[i]! <= max))
         throw invalid(this.kind + ' material ' + name + ' takes components from ' + min + ' to ' + max);
     uniforms.set(rgb, at);
+    if (this.kind === 'silk' && name === 'sheenColor') this.sheenColor.set(rgb);
   }
   /** Changes a parameter from the next draw on. Makes no garbage, so it may run every frame. */
   set(name: Named<K, number>, value: number): this;
@@ -244,7 +255,7 @@ export class CharacterMaterial3D<K extends CharacterKind3D = CharacterKind3D> ex
     if (!(CHARACTER_TEXTURES_3D[this.kind] as readonly string[]).includes(name))
       throw invalid(this.kind + ' material has no map "' + String(name) + '"');
     const { program, uniforms, textures } = this.#own;
-    textures[name] = texture;
+    textures[name] = mapOf(this.kind, name, texture);
     const now = characterProgram3D(
       this.kind,
       Object.keys(textures).filter(key => textures[key] !== undefined)
@@ -291,8 +302,7 @@ export function createHairMaterial3D(options: HairMaterialOptions3D = {}): Chara
     roughness: 0.33,
     side: 'double',
     alphaMode: 'mask',
-    // The grain decides which pixels stay, so the cut only takes the empty ones.
-    alphaCutoff: options.dither ? 0.02 : 0.35,
+    alphaCutoff: 0.35,
     ...options
   });
   // For WebGL2, which has the standard lobes alone.
@@ -306,12 +316,7 @@ export function createEyeMaterial3D(options: EyeMaterialOptions3D = {}): Charact
 }
 /** Silk: highlights drawn out across the threads, a soft sheen, and cloth of two colours. */
 export function createSilkMaterial3D(options: SilkMaterialOptions3D = {}): CharacterMaterial3D<'silk'> {
-  const material = new CharacterMaterial3D('silk', { roughness: 0.42, ...options });
-  // For WebGL2, as above.
-  material.sheen = material.get('sheen');
-  material.sheenRoughness = material.get('sheenRoughness');
-  if (options.sheenColor !== undefined) setColor3D(material.sheenColor, options.sheenColor);
-  return material;
+  return new CharacterMaterial3D('silk', { roughness: 0.42, ...options });
 }
 
 export interface CharacterHeadOptions3D {
@@ -341,12 +346,19 @@ export class CharacterHead3D {
   ) {
     this.object = object;
     this.materials = [...options.materials];
+    if (!this.materials.every(material => material instanceof CharacterMaterial3D))
+      throw invalid('character head takes materials for skin, hair, eyes and silk only');
     this.center = new Float32Array(options.center ?? [0, 0, 0]);
     this.forward = new Float32Array(options.forward ?? [0, 0, 1]);
     this.up = new Float32Array(options.up ?? [0, 1, 0]);
     for (const list of [this.center, this.forward, this.up])
       if (list.length !== 3 || !list.every(Number.isFinite))
         throw invalid('character head takes [x, y, z] of finite numbers');
+    const u = this.up,
+      f = this.forward,
+      across = Math.hypot(u[1]! * f[2]! - u[2]! * f[1]!, u[2]! * f[0]! - u[0]! * f[2]!, u[0]! * f[1]! - u[1]! * f[0]!);
+    if (!(across > 1e-4 * Math.hypot(...u) * Math.hypot(...f)))
+      throw invalid('character head takes a forward and an up that point different ways');
     this.update();
   }
   update(): this {

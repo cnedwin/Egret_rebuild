@@ -19,6 +19,7 @@ import {
   createPlaneGeometry3D,
   createSilkMaterial3D,
   createSkinMaterial3D,
+  createStandardMaterial3D,
   disposeSubtree3D
 } from '@egret/engine/world3d';
 import { recordingDevice } from '../fixtures/world3d-device-recording.mjs';
@@ -47,6 +48,25 @@ test('parameters out of range or of another kind are refused by name', () => {
   assert.throws(() => createSilkMaterial3D().set('sheenRoughness', 0.1), /0\.2 to 1/);
   assert.throws(() => createHairMaterial3D().set('sheen', 1), /has no "sheen"/);
   assert.throws(() => createHairMaterial3D().setMap('threadMap', picture()), /no map "threadMap"/);
+  assert.throws(() => createSkinMaterial3D({ faceShadowMap: 'face.png' }), /faceShadowMap must be a Texture3D/);
+  assert.throws(() => createHairMaterial3D().setMap('strandMap', null), /strandMap must be a Texture3D/);
+});
+
+test('the standard material beneath silk has the sheen the silk was told, first and later', () => {
+  const silk = createSilkMaterial3D({ sheen: 0.5, sheenColor: [1, 0.5, 0.25] });
+  near(silk.sheen, 0.5);
+  near(silk.sheenRoughness, 0.35);
+  near(silk.sheenColor[2], 0.25);
+  silk.set('sheen', 0).set('sheenRoughness', 0.8).set('sheenColor', [0, 1, 0]);
+  assert.equal(silk.sheen, 0);
+  near(silk.sheenRoughness, 0.8);
+  assert.deepEqual([...silk.sheenColor], [0, 1, 0]);
+});
+
+test('hair with a grain of its own is cut like other hair where no grain is drawn', () => {
+  // Shadow maps, WebGL2 and the material switched off cut by alpha alone.
+  assert.equal(createHairMaterial3D({ dither: true }).alphaCutoff, createHairMaterial3D().alphaCutoff);
+  assert.equal(createHairMaterial3D({ dither: true, alphaCutoff: 0.6 }).alphaCutoff, 0.6);
 });
 
 test('a map that comes or goes changes the shader, one that is swapped does not', () => {
@@ -99,10 +119,13 @@ test('a head hands its place on to its materials', () => {
   [0, 0, 1].forEach((value, i) => near(hair.extension.uniforms[40 + i], value));
 });
 
-test('a head does not take a middle that is no place', () => {
-  assert.throws(() => createCharacterHead3D(new Object3D(), { materials: [], center: [0, NaN, 0] }), {
-    code: 'WORLD3D_INPUT_INVALID'
-  });
+test('a head does not take a middle that is no place, a face that looks straight up, or other materials', () => {
+  const make = options => () => createCharacterHead3D(new Object3D(), { materials: [], ...options }),
+    code = 'WORLD3D_INPUT_INVALID';
+  assert.throws(make({ center: [0, NaN, 0] }), { code });
+  assert.throws(make({ forward: [0, 2, 0] }), { code, message: /point different ways/ });
+  assert.throws(make({ up: [0, 0, 0] }), { code });
+  assert.throws(make({ materials: [createStandardMaterial3D()] }), { code, message: /skin, hair, eyes and silk/ });
 });
 
 test('switched off, a material keeps what it is told and what it holds', () => {
@@ -204,7 +227,25 @@ test('hair is cut in shadows, spread over samples where a pass has them, and gra
     color = draws.find(draw => draw.pass.colors.length > 0),
     shadow = draws.find(draw => draw.pass.colors.length === 0);
   assert.equal(color.pipeline.descriptor.multisample.alphaToCoverageEnabled, true);
-  for (const { pipeline } of [shadow, color]) assert.match(pipeline.code, /frameExt\.jitter != vec4f\(0\.0\)/);
+  for (const { pipeline } of [shadow, color]) {
+    assert.match(pipeline.code, /frameExt\.jitter != vec4f\(0\.0\)/);
+    // A camera without perspective has the last row of a sun's matrix, so the row above it tells a shadow map too.
+    assert.match(pipeline.code, /let same = [^;]*other\[0\]\.w[^;]*other\[0\]\.z/);
+  }
+});
+
+test('the painted shade leaves a spot without light dark, and the map of a face gives way to a light overhead', async t => {
+  const recording = recordingDevice(t),
+    renderer = await webgpu.createWebGPURenderer3D({ canvas: recording.canvas, device: recording.device });
+  t.after(() => renderer.dispose());
+  for (const [name, make] of Object.entries(kinds)) {
+    const { scene, camera } = stage(make());
+    renderer.render(scene, camera);
+    const { code } = recording.take().draws.find(draw => draw.pass.colors.length > 0).pipeline;
+    assert.match(code, /smoothstep\(max\(middle - half, vec3f\(0\.0\)\), middle \+ half, light\)/);
+    if (name === 'characterSkin')
+      assert.match(code, /mix\(light, painted, egretFace\.b \* smoothstep\([^;]*length\(level\)\)\)/);
+  }
 });
 
 test('WebGL2 draws the standard material beneath and says so', async t => {

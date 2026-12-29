@@ -150,8 +150,9 @@ fn egretWrap(cosine: f32, reach: f32) -> f32 { return max(cosine + reach, 0.0) /
 fn egretTone(light: vec3f, edge: vec3f) -> vec3f {
     let style = $stylization;
     let half = mix(0.5, $shadowSoftness, sqrt(style));
-    let middle = mix(vec3f(0.5), edge, style);
-    return mix(light, 0.8 * smoothstep(middle - half, middle + half, light), style);
+    let middle = mix(vec3f(0.5), max(edge, vec3f(0.0)), style);
+    // However low the edge, a spot without light stays in the shade.
+    return mix(light, 0.8 * smoothstep(max(middle - half, vec3f(0.0)), middle + half, light), style);
 }
 // The painted light along an edge. It takes the place of what is there rather than adding to it.
 fn egretEdge(lit: vec3f, normal: vec3f, view: vec3f, l: vec3f, visible: f32) -> vec3f {
@@ -312,7 +313,8 @@ var<private> egretThickness: vec2f = vec2f(1.0);
         let turned = 0.5 - 0.5 * dot($headForward, around);
         let border = max($shadowSoftness * 0.35, 0.004);
         let painted = 0.8 * far * smoothstep(vec3f(turned - border), vec3f(turned + border), vec3f(last) + 0.012 * $scatterColor);
-        light = mix(light, painted, egretFace.b);
+        // A light overhead comes from no side of the head, so the map gives way to the drawn shade.
+        light = mix(light, painted, egretFace.b * smoothstep(0.1, 0.4, length(level)));
     }`
         : ''
     }
@@ -359,11 +361,13 @@ fn egretNoise(at: vec2f) -> f32 { return fract(52.9829189 * fract(dot(at, vec2f(
       : '    egretStrand = vec2f(0.5, 1.0);\n'),
   // A pass of several samples a pixel covers the share of them that the strands do. One whose image moves by a part of
   // a pixel each frame has one sample, so the grain keeps that share of the pixels, another each frame, and temporal
-  // anti-aliasing adds them up. A shadow map is drawn by another matrix, told by its last row, and keeps a clean cut.
+  // anti-aliasing adds them up. A shadow map is drawn by another matrix and keeps a clean cut: its last two rows tell,
+  // which the jitter leaves alone. The last by itself is the same for a sun and a camera without perspective.
   depth: /* wgsl */ `
     {
         let other = frame.viewProjection - frameExt.viewProjection;
-        let same = all(abs(vec4f(other[0].w, other[1].w, other[2].w, other[3].w)) < vec4f(0.0001));
+        let same = all(abs(vec4f(other[0].w, other[1].w, other[2].w, other[3].w)) < vec4f(0.0001))
+            && all(abs(vec4f(other[0].z, other[1].z, other[2].z, other[3].z)) < vec4f(0.0001));
         let moving = any(frameExt.jitter != vec4f(0.0));
         if (same && (moving || $dither > 0.5)) {
             let turn = select(0.0, 5.588238 * (frameExt.time.z % 64.0), moving);
