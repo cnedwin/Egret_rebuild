@@ -490,9 +490,10 @@ export function setTerrainLayers3D(material: Material3D, settings: TerrainLayers
   if (extension?.program !== TERRAIN_LAYERS_PROGRAM_3D)
     throw invalid('setTerrainLayers3D takes a material that createTerrainLayersMaterial3D made');
   const at = TERRAIN_LAYER_UNIFORMS_3D.weightMap * 4,
-    { groundColors, groundWeights } = extension.textures as Record<string, TextureArray3D>;
+    { groundColors, groundSurfaces, groundWeights } = extension.textures as Record<string, TextureArray3D>;
   const uniforms = terrainLayerUniforms3D(settings, extension.uniforms[at]!, extension.uniforms[at + 1]!);
   groundArray(groundColors, 'colors', settings.layers.length, 'srgb');
+  if (groundSurfaces !== plainSurface()) groundArray(groundSurfaces, 'surfaces', settings.layers.length, 'linear');
   groundArray(groundWeights, 'weights', Math.ceil(settings.layers.length / 4), 'linear');
   extension.uniforms.set(uniforms);
 }

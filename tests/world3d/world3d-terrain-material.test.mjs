@@ -247,6 +247,9 @@ test('what would only look wrong is refused in words', () => {
   map.repeat[0] = 8;
   refuses(/map lies over the whole ground once/, make({ map }));
   refuses(/that createTerrainLayersMaterial3D made/, () => w.setTerrainLayers3D(w.createStandardMaterial3D({}), input));
+  // Fewer bumps than colours, found when more layers are asked for later.
+  const few = make({ surfaces: array(2, { colorSpace: 'linear' }), layers: input.layers.slice(0, 2) })();
+  refuses(/surfaces needs 5 layers/, () => w.setTerrainLayers3D(few, input));
   const made = make({})(),
     before = made.extension.uniforms.slice();
   refuses(/colors needs 6 layers/, () => w.setTerrainLayers3D(made, { layers: [...input.layers, { size: 1 }] }));
