@@ -5,8 +5,8 @@ applies: [world3d]
 triggers: [createRootMotion3D, createAdditiveClip3D, createLookAt3D, createLimbIK3D, createSpringBones3D, createPoseStack3D, "root motion", "spring bones", "hand IK", "hair physics", "aim offset", "根运动", "滑步", "手扶兵器", "注视目标", "头发飘动", "裙摆穿模", "受击叠加"]
 local: [character, mixer, travel, layer, breath, look, hand, leftHand, grip, light, springs, pose, seconds, breathClip, skull]
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-character-motion.md, line: 1, commit: 3e400b34b07634478411af68128912e9e1b9219b, pin: 3e400b34b07634478411af68128912e9e1b9219b }
-engine: 3e400b34b07634478411af68128912e9e1b9219b
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-character-motion.md, line: 1, commit: cb963666259ad60ab78f701c40fb0a48896e92e2, pin: cb963666259ad60ab78f701c40fb0a48896e92e2 }
+engine: cb963666259ad60ab78f701c40fb0a48896e92e2
 ---
 
 # Root motion, look-at, a hand on a weapon, additive layers and swinging hair
