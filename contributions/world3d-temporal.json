@@ -33,9 +33,30 @@
     },
     {
       "path": "tests/world3d/world3d-temporal.test.mjs",
-      "originRole": "First-party tests of the temporal example's rulers; AI-assisted; Apache-2.0.",
+      "originRole": "First-party tests of World3D temporal anti-aliasing, the velocity it reads and its rulers; AI-assisted; Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-temporal.json",
+      "originRole": "First-party changelog entry for World3D temporal anti-aliasing; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/temporal-antialiasing.txt",
+      "originRole": "First-party topic card on World3D temporal anti-aliasing; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-temporal.md",
+      "originRole": "First-party English guide to World3D temporal anti-aliasing; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-temporal.md",
+      "originRole": "First-party Chinese guide to World3D temporal anti-aliasing; AI-assisted; Apache-2.0."
     }
   ],
-  "documents": []
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-temporal.md",
+      "zh": "knowledge-base/Cns/docs/world3d-temporal.md"
+    }
+  ]
 }
