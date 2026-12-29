@@ -497,10 +497,6 @@ export class PostChainWebGL23D {
             fragment: postDownGlsl3D(exposure.webgl2!.glsl)
           }))
         : down;
-      if (exposure) {
-        gl.useProgram(first.program);
-        exposure.webgl2!.bind(gl, first);
-      }
       const up = resources.program('post/up', () => ({ vertex: POST_VERTEX_GLSL_3D, fragment: POST_UP_GLSL_3D }));
       let w = width,
         h = height,
@@ -511,6 +507,11 @@ export class PostChainWebGL23D {
         w = Math.max(w >> 1, 1);
         h = Math.max(h >> 1, 1);
         const level = (this.#levels[i] = this.surface(this.#levels[i], w, h, hdrFormat));
+        // After the allocation, which binds on the active unit.
+        if (exposure && i === 0) {
+          gl.useProgram(first.program);
+          exposure.webgl2!.bind(gl, first);
+        }
         this.pass(
           i === 0 ? first : down,
           source,

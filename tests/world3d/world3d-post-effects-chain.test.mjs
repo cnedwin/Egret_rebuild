@@ -337,7 +337,47 @@ test('PC14 WebGL2 measures and grades, and says which effects it has not', t => 
   assert.deepEqual(renderer.info.features, {});
 });
 
-test('PC15 without targets of real numbers WebGL2 leaves the exposure as it was set', t => {
+test('PC15 no WebGL2 pass reads the texture it draws into, while the picture changes its size', t => {
+  const { frame, post, gl, canvas } = webgl2(t);
+  Object.assign(post, every(), { bloom: true, fxaa: true });
+  let unit = 0,
+    current = null,
+    drawn = 0;
+  const bound = new Map(),
+    attached = new Map(),
+    wrong = [];
+  const wrap = (name, more) => {
+    const before = gl[name];
+    gl[name] = (...given) => {
+      more(...given);
+      return before(...given);
+    };
+  };
+  let program;
+  wrap('useProgram', made => (program = made));
+  wrap('activeTexture', next => (unit = next));
+  wrap('bindTexture', (target, texture) => bound.set(unit + '/' + target, texture));
+  wrap('bindFramebuffer', (target, made) => (current = made));
+  wrap('framebufferTexture2D', (target, place, kind, texture) => attached.set(current, texture));
+  wrap('drawArrays', () => {
+    const written = attached.get(current);
+    const units = [...Array(12)].map((_, i) => gl['TEXTURE' + i]);
+    for (const { source } of program.shaders)
+      for (const [, name] of source.matchAll(/^uniform highp sampler2D (\w+);|^uniform sampler2D (\w+);/gm)) {
+        const at = program.values[name];
+        if (at && written && bound.get(units[at[0]] + '/' + gl.TEXTURE_2D) === written) wrong.push(name);
+      }
+    drawn++;
+  });
+  for (let i = 0; i < 6; i++) {
+    canvas.width = gl.drawingBufferWidth = 64 + 32 * (i % 3);
+    frame();
+  }
+  assert.ok(drawn > 60);
+  assert.deepEqual(wrong, []);
+});
+
+test('PC16 without targets of real numbers WebGL2 leaves the exposure as it was set', t => {
   const { frame, post, renderer } = webgl2(t, { floats: false });
   Object.assign(post, { autoExposure: createAutoExposure3D(), lut: createColorGrade3D({ lut: table() }) });
   const draws = frame();
