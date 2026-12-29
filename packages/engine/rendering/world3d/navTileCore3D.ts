@@ -39,6 +39,8 @@ export interface NavCoreOptions3D {
   /** Tiles within this distance of a focus are kept; Infinity keeps every tile the sources touch. */
   readonly radius: number;
   readonly maxTiles: number;
+  /** Every request is answered from what was asked before it and nothing later, however fast the work goes. */
+  readonly replayable: boolean;
 }
 /** A source on its way to the core: a mesh names its triangles, which were sent once before. */
 export type NavSourceMessage3D =
@@ -88,6 +90,8 @@ const MIDDLE: readonly number[] = [0, 0];
 /** Changed tiles built, or paths found in their place, before one tile of new ground has its turn. */
 const TURN = 4,
   PATHS = 8;
+/** Requests carried out in one step of a replayable mesh. */
+const BATCH = 64;
 
 export class NavTileCore3D {
   readonly #options: NavCoreOptions3D;
@@ -126,6 +130,9 @@ export class NavTileCore3D {
   #streak = 0;
   /** Connections that changed while a path was searched for; put in place when it is done. */
   readonly #later: Extract<NavRequest3D, { t: 'link' | 'unlink' }>[] = [];
+  /** What a replayable mesh was asked and has not begun, oldest first from `#begun` on. */
+  readonly #queue: NavRequest3D[] = [];
+  #begun = 0;
 
   constructor(options: NavCoreOptions3D, post: (message: NavReply3D) => void) {
     this.#options = options;
@@ -137,6 +144,44 @@ export class NavTileCore3D {
   }
 
   handle(m: NavRequest3D): void {
+    if (!this.#options.replayable) this.#carry(m);
+    else if (m.t === 'cancel') this.#cancel(m.id);
+    else this.#queue.push(m);
+  }
+  /**
+   * Carry out requests in order, up to the first one made after a path that is still to be found. What a path sees
+   * then depends on the requests alone and not on how much was built when each arrived.
+   */
+  #advance(): void {
+    const queue = this.#queue;
+    for (let n = 0; n < BATCH && this.#begun < queue.length; n++) {
+      const m = queue[this.#begun]!;
+      if (m.t !== 'path' && this.#asks.length > 0) return;
+      this.#begun++;
+      try {
+        this.#carry(m);
+        // Now and not with the next job, or a place left and come back to would be let go of on a fast machine only.
+        if (m.t === 'focus' && this.#wantedStale) this.#choose();
+      } catch (error) {
+        this.#post(navError3D(m.t, error));
+      }
+    }
+    if (this.#begun === queue.length) queue.length = this.#begun = 0;
+    else if (this.#begun >= 1024) {
+      queue.splice(0, this.#begun);
+      this.#begun = 0;
+    }
+  }
+  #cancel(id: number): void {
+    const at = this.#asks.findIndex(ask => ask.id === id);
+    if (at >= 0) this.#asks.splice(at, 1);
+    else if (this.#job?.kind === 'path' && this.#job.ask.id === id) this.#job = undefined;
+    else {
+      const waiting = this.#queue.findIndex((m, i) => i >= this.#begun && m.t === 'path' && m.id === id);
+      if (waiting >= 0) this.#queue.splice(waiting, 1);
+    }
+  }
+  #carry(m: NavRequest3D): void {
     switch (m.t) {
       case 'geometry':
         this.#geometry.set(m.id, m.triangles);
@@ -181,12 +226,9 @@ export class NavTileCore3D {
       case 'path':
         this.#asks.push({ id: m.id, seq: m.seq, search: m.ask });
         break;
-      case 'cancel': {
-        const at = this.#asks.findIndex(ask => ask.id === m.id);
-        if (at >= 0) this.#asks.splice(at, 1);
-        else if (this.#job?.kind === 'path' && this.#job.ask.id === m.id) this.#job = undefined;
+      case 'cancel':
+        this.#cancel(m.id);
         break;
-      }
       default:
         throw new World3DError('WORLD3D_INPUT_INVALID', 'unknown navigation message ' + String(m.t));
     }
@@ -291,10 +333,11 @@ export class NavTileCore3D {
   /** Work out the tiles to hold, nearest first, and let go of those left behind. */
   #choose(): void {
     this.#wantedStale = false;
-    const { maxTiles } = this.#options,
+    const { maxTiles, replayable } = this.#options,
       size = this.#size,
-      // The page names a place again only when it has moved an eighth of a tile.
-      radius = this.#options.radius + size / 8,
+      // The page names a place again only when it has moved an eighth of a tile; for a replayable mesh it names the
+      // middle of the tile the place is in, which lies up to half a diagonal away.
+      radius = this.#options.radius + size * (replayable ? Math.SQRT1_2 : 1 / 8),
       found = new Map<number, number>();
     const offer = (tx: number, tz: number, reach: number): void => {
       const distance = this.#distance(tx, tz);
@@ -320,7 +363,8 @@ export class NavTileCore3D {
       }
     } else {
       // Tiles already built stay a tile's width longer, so walking along a border does not build them over and over.
-      for (const key of this.#built)
+      // For a replayable mesh the tiles held must follow from the places alone, not from what was built before.
+      for (const key of replayable ? [] : this.#built)
         if (this.#byTile.has(key) || this.#wide.size > 0) offer(navTileX3D(key), navTileZ3D(key), radius + size);
       for (let i = 0; i + 1 < this.#focus.length; i += 2) {
         const fx = this.#focus[i]!,
@@ -373,6 +417,14 @@ export class NavTileCore3D {
         changed = key;
         break;
       }
+    if (this.#options.replayable) {
+      // A path waits for all the ground there is to be, so that what had been built by then makes no difference.
+      if (changed !== undefined) return this.#build(changed, false);
+      if (missing !== undefined) return this.#build(missing, true);
+      if (!ask) return undefined;
+      this.#asks.shift();
+      return { kind: 'path', ask, steps: this.#store.search(ask.search) };
+    }
     // Paths come first, then changed tiles, then new ground; but no kind of work that never ends, such as a cart that
     // moves every frame, may keep the kinds after it, or before it, waiting for ever.
     if (missing !== undefined && this.#streak >= TURN * PATHS) return this.#build(missing, true);
@@ -413,6 +465,11 @@ export class NavTileCore3D {
   }
   /** Take one small step of the current job, or start the next; false when there is nothing left to do. */
   step(): boolean {
+    if (!this.#job && this.#queue.length > 0) {
+      this.#advance();
+      // More to carry out, and no path to find first.
+      if (this.#begun < this.#queue.length && this.#asks.length === 0) return true;
+    }
     const job = (this.#job ??= this.#pick());
     if (!job) {
       this.#tell();

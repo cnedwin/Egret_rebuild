@@ -103,6 +103,28 @@ A standard material reflects `scene.environment` according to its roughness and 
 
 Directional and spot lights can cast shadows. Up to four shadow lights share one depth atlas, each in its own quarter, filtered with a 3x3 comparison kernel. The renderer's quality sets the atlas edge. `shadow.mapSize` is the edge, in texels, of the tile a light draws into at its quarter's corner: 0, the default, fills the quarter, and a positive value is rounded down to whole texels and capped at the quarter, so a smaller tile draws less for a softer shadow. A point light uses it for each of its four faces and a cascaded light for each cascade. The filter radius stays in texels, and every tap keeps at least half a texel inside its tile, so a light never reads its neighbour's depth. `light.shadow` sets the volume, bias, normal bias and filter radius. Meshes opt in with `castShadow` and `receiveShadow`. A directional light with `shadow.cascades` from 2 to 4 splits its shadow by distance from the camera. Each cascade takes one atlas tile and covers a slice of the view up to `shadow.cascadeDistance`; `shadow.cascadeLambda` moves the split distances between even (0) and logarithmic (1) spacing. Cascade volumes are bounding spheres snapped to whole texels, so shadow edges stay still while the camera moves or turns, and neighbouring cascades blend across their seam. One light per scene is cascaded, and its cascades count toward the four atlas tiles.
 
+### Simpler models for shadows
+
+A shadow map draws every triangle of a caster once for each cascade it falls in, so detailed figures make shadows slow long before they make the picture slow. A simpler mesh can cast in their place. A mesh whose `layers` the camera's `layerMask` leaves out is not drawn, yet still casts its shadow. Turn `castShadow` off on the detailed mesh and bind the simpler one to the same skeleton:
+
+```ts
+const SHADOW_ONLY = 1 << 30
+body.castShadow = false
+figure.addChild(simpleBody)
+simpleBody.bind(body.skeleton!, body.bindMatrix)
+simpleBody.layers = SHADOW_ONLY
+simpleBody.castShadow = true
+simpleBody.pickable = false
+camera.layerMask &= ~SHADOW_ONLY
+```
+
+- Every camera has a mask of its own. Take the bit out of the camera of a mirror or a minimap too, and pass `layerMask` to `captureCubeTexture3D`. `Water3D` follows the camera it is drawn for.
+- A mesh beyond its `cullDistance` is neither drawn nor casts a shadow. Give the simpler mesh the distance at which its shadow may disappear.
+- Rays reach meshes on every layer, which is why the example sets `pickable = false`.
+- Keep the simpler surface just inside the detailed one. Where it stands out, it darkens the detailed surface.
+
+Twelve figures of 120,000 triangles each were given casters of 24,000 on an Apple M4 Pro at 2560 × 1440. A frame went from 8.99 to 4.37 million triangles. With ambient occlusion it took 5.6 instead of 6.6 ms on WebGPU and 9.4 instead of 9.5 ms on WebGL2, and without it 5.2 instead of 5.5 ms and 6.7 instead of 7.4 ms. The pictures differed by 0.1 of 255 levels on average.
+
 ### Soft ground contacts
 
 For a crowd on a phone, add `new ContactShadows3D(capacity, color)` to the scene once. It draws all visible contacts as soft ellipses in one transparent instanced draw, including when shadow maps are off. Each lies on a single plane. Supply the point and upward normal of the ground under the actor, in batch space. Skip a missing receiver, for example over a cliff. The batch has no light or terrain queries of its own.
@@ -339,7 +361,7 @@ renderer.pollFrameTimings();
 console.table(frame.passes);
 ```
 
-Totals include the color, shadow, depth prepass, outline mask and post-processing stages (`postprocess`). Submitted triangles include instances and fullscreen draws. Pass sizes describe the render attachments. Post-processing reports the final output size. Shadow passes report the atlas size and the actual edge of each map or cascade. `renderer.info` keeps its per-render semantics.
+Totals include the color, shadow, depth prepass, outline mask and post-processing stages (`postprocess`). Submitted triangles include instances and fullscreen draws. Pass sizes describe the render attachments. Post-processing reports the final output size. Shadow passes report the atlas size and the actual edge of each map or cascade. `renderer.info` keeps its per-render semantics. `renderer.info.features` names the optional parts that the last frame asked for and says whether each was `active`, `unavailable` on this device or `failed`; a frame is drawn without the last two.
 
 CPU submission time includes render-list work and driver stalls. Per-stage CPU timing covers operations within that stage. GPU timing is opt-in and asynchronous. Re-read `pass.gpuTime` after polling to see the result or its status. Missing counters report unsupported. Disjoint and lost-context samples are discarded. Sampling is bounded and never waits for the GPU. [WebGL2 timer query specification](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/)
 
@@ -441,7 +463,7 @@ A material with `toneMapped = false` stays out of the chain. While post-processi
 
 `postProcess.dof` blurs what lies nearer or farther than `dofFocus` plus or minus `dofRange` (world units), up to `dofRadius` pixels. Sharp pixels gather nothing, so focused objects keep crisp edges against a blurred backdrop.
 
-`postProcess.custom = createCustomPost3D({key, glsl, wgsl, uniforms})` adds an application pass after occlusion and bloom and before tone mapping. Its function `customPost(color, uv)` may call `sceneColor(uv)` and `sceneDepth(uv)`, the distance from the camera plane in world units, which is enough for depth fog, contact shadows and edge effects. Sixteen floats arrive as `uPostCustom[0..3]` in GLSL and `params.custom[0..3]` in WGSL. The post pass reconstructs depth from the sampled screen coordinates and the inverse projection matrix. This covers off-center and oblique projections when the camera fills the post-processing target. Assign a complete invertible matrix to `camera.customProjection` to use a custom projection. UV rows run bottom-up in GLSL and top-down in WGSL, so an offset in V points the opposite way on the two backends.
+`postProcess.custom = createCustomPost3D({key, glsl, wgsl, uniforms})` adds an application pass after occlusion and bloom and before tone mapping. Its function `customPost(color, uv)` may call `sceneColor(uv)` and `sceneDepth(uv)`, the distance from the camera plane in world units, which is enough for depth fog, contact shadows and edge effects. Sixteen floats arrive as `uPostCustom[0..3]` in GLSL and `params.custom[0..3]` in WGSL. The post pass reconstructs depth from the sampled screen coordinates and the inverse projection matrix. This covers off-center and oblique projections when the camera fills the post-processing target. Assign a complete invertible matrix to `camera.customProjection` to use a custom projection. UV rows run bottom-up in GLSL and top-down in WGSL, so an offset in V points the opposite way on the two backends. For several passes, or one at another place in the chain, use the list of [post passes](world3d-post-passes.md).
 
 While post-processing is on, canvas multisampling does not apply. `postProcess.msaa` draws the scene multisampled instead and resolves its colour and depth into the chain's target, which smooths the edges of geometry where FXAA blurs the whole picture a little; the two can run together, and `msaa` is off by default. The renderer takes the most samples, up to 4, that the device gives the scene's colour format and depth. WebGL2 asks `getInternalformatParameter` about half-float (or 8-bit sRGB) colour and 24-bit depth and resolves with one blit. WebGPU always gives 4 samples to half-float colour, resolves the colour at the end of the pass and copies the first depth sample with a small extra pass. Where the device gives no count, or WebGL2's multisampled storage does not complete, the scene is drawn single-sampled and FXAA runs in its place; `renderer.info.postSamples` tells the count of the last frame. A 4-sample half-float scene takes about four times the memory of the single-sampled target. The scene background colour is tone mapped together with the scene. `new RenderTarget3D(width, height, {format: 'rgba16f'})` gives applications the same half-float storage for their own passes; such targets skip tone mapping and cannot be read back as bytes. A WebGL2 device without float colour buffers falls back to 8-bit storage, and so does one that lists them but leaves a half-float framebuffer incomplete: that target, and every half-float target after it on the renderer, the chain's own included, is stored in 8 bits, where it would otherwise have failed.
 
@@ -536,6 +558,8 @@ Any lit material accepts `lightMap` and `lightMapIntensity` for baked lighting, 
 The same object may carry a vertex hook, `glslVertex` and `wgslVertex`: a function named `customVertex` that receives the world position, local position, normal, UV and vertex colour and returns the displaced world position. It runs in the visible pass and in every shadow map, so foliage that sways in the wind casts a shadow that sways with it. A vertex hook may use only its arguments and the custom parameters, because camera data is not bound while shadows are drawn.
 
 All these places are in the world. A hook made with `objectSpace: true`, in engines newer than 7.3.2, also reads the surface in the geometry's own coordinates, before pose, instance and transform, so that a pattern stays on a model that moves. Its fragment and normal hooks can use `objectPosition`, `objectNormal` (the geometry's normal there, or the facet's towards the camera when it has none) and `objectSlopeToWorld(slope, normal)`, which turns the slope of a height over `objectPosition` into a vector along the surface in the world. The names are the same in GLSL and WGSL. Two values more are passed from vertex to fragment for such a hook only; every other program is built as before. [Surface materials](world3d-character-shapes.md#surfaces-that-stay-on-a-model-space-object) use it for `space: 'object'`.
+
+The hooks of a shader can also read up to four textures of your own, and one of them may hold many pictures as a texture array. See [your own textures in shaders](world3d-shader-textures.md).
 
 ## Point-light shadows, environments and views
 

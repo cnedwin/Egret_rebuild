@@ -65,7 +65,8 @@ import {
 import type { PostProcessSettings3D } from './post3D.js';
 import { PostChainWebGL23D } from './postWebGL23D.js';
 import type { PostExtrasWebGL23D } from './postWebGL23D.js';
-import { PostViews3D } from './postFrame3D.js';
+import { PostParts3D, PostViews3D } from './postFrame3D.js';
+import type { PostPart3D } from './postFrame3D.js';
 import { PostPlan3D } from './postPlan3D.js';
 import { coversAlike3D, LATE_3D, PATCH_3D, SceneDepthPlan3D } from './sceneDepthPlan3D.js';
 import type { Renderer3D, Renderer3DInfo, ToneMapping3D } from './frame3D.js';
@@ -288,6 +289,7 @@ export class WebGL2Renderer3D implements Renderer3D {
   /** What the picture's scene and materials ask for that only WebGPU draws. */
   readonly #featureReport = new FeatureReport3D(this.info.features!);
   readonly #plan = new PostPlan3D('glsl');
+  readonly #postParts = new PostParts3D();
   readonly #planReport = new FeatureReport3D(this.info.features!);
   readonly #views = new PostViews3D();
   readonly #frameExt = new FrameExtWriter3D();
@@ -1092,16 +1094,44 @@ export class WebGL2Renderer3D implements Renderer3D {
     info.shadowMaps = this.#shadowCount;
     return true;
   }
+  /** Draw what the chain works on. A view with a part of the output fills all of it. */
+  private renderPart(
+    scene: Scene3D,
+    camera: Camera3D,
+    into: RenderTarget3D,
+    part: PostPart3D | undefined,
+    kind?: World3DPassKind
+  ): boolean {
+    if (!part) return this.renderView(scene, camera, into, kind);
+    const { viewport, autoClear } = this;
+    this.viewport = undefined;
+    this.autoClear ||= !this.#postParts.same;
+    try {
+      return this.renderView(scene, camera, into, kind);
+    } finally {
+      this.viewport = viewport;
+      this.autoClear = autoClear;
+    }
+  }
   /** Draw the scene into the half-float chain target, then post-process into the output. */
   private renderPost(scene: Scene3D, camera: Camera3D, target: RenderTarget3D | undefined): boolean {
     const gl = this.#gl;
     if (target?.isDisposed) throw new World3DError('WORLD3D_DISPOSED', 'render target');
-    const width = target ? target.width : gl.drawingBufferWidth,
-      height = target ? target.height : gl.drawingBufferHeight;
+    const fullWidth = target ? target.width : gl.drawingBufferWidth,
+      fullHeight = target ? target.height : gl.drawingBufferHeight;
+    let width = fullWidth,
+      height = fullHeight;
     const post = (this.#post ??= new PostChainWebGL23D(gl, this.#resources));
     const plan = this.#plan,
       report = this.#planReport;
     plan.update(this.postProcess, Math.max(width, 1), Math.max(height, 1), report);
+    let part: PostPart3D | undefined;
+    if (plan.extended) part = this.#postParts.of(this.viewport, width, height, target, this.autoClear);
+    else this.#postParts.forget();
+    if (part) {
+      ({ width, height } = part);
+      plan.fit(width, height);
+    }
     const { innerWidth, innerHeight } = plan;
     this.info.internalWidth = innerWidth;
     this.info.internalHeight = innerHeight;
@@ -1137,7 +1167,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       // Legacy scene counters exclude the helper pass, which frame metrics include.
       const counted = { ...this.info };
       try {
-        if (!this.isContextLost && this.renderView(scene, camera, post.mask, 'outline-mask'))
+        if (!this.isContextLost && this.renderPart(scene, camera, post.mask, part, 'outline-mask'))
           maskTexture = this.#resources.target(post.mask).color;
       } finally {
         camera.layerMask = saved.layerMask;
@@ -1152,7 +1182,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     this.#drawFramebuffer = multisample?.framebuffer;
     let drawn: boolean;
     try {
-      drawn = this.renderView(scene, camera, post.scene);
+      drawn = this.renderPart(scene, camera, post.scene, part);
     } finally {
       this.#afterPost = undefined;
       this.#drawFramebuffer = undefined;
@@ -1191,7 +1221,8 @@ export class WebGL2Renderer3D implements Renderer3D {
       size[2] = width;
       size[3] = height;
       this.#frameExt.write(scene, camera, (view.history ??= new ViewHistory3D()), size, NO_JITTER);
-      extras = this.#postExtras ??= { plan, camera, frame: this.#frameExt.data };
+      extras = this.#postExtras ??= { plan, camera, frame: this.#frameExt.data, part };
+      extras.part = part;
       extras.camera = camera;
     } else this.#views.clear();
     const postPass = this.#frameMetrics.begin(this.#viewKind, this.#viewIndex, 'postprocess', width, height);
@@ -1217,9 +1248,11 @@ export class WebGL2Renderer3D implements Renderer3D {
     }
     this.resetState();
     const ratio = width / innerWidth;
-    if (untoned.length > 0 && (innerWidth !== width || innerHeight !== height)) this.resizeFrame(ratio);
+    if (untoned.length > 0 && (part || innerWidth !== width || innerHeight !== height))
+      this.resizeFrame(ratio, part, fullWidth, fullHeight);
     try {
-      if (untoned.length > 0) this.drawAfterPost(untoned, sceneEntry.depthTexture, output, target, width, height);
+      if (untoned.length > 0)
+        this.drawAfterPost(untoned, sceneEntry.depthTexture, output, target, fullWidth, fullHeight);
     } finally {
       untoned.length = 0;
       this.#afterPostScene = { fog: false, environment: undefined };
@@ -1230,15 +1263,20 @@ export class WebGL2Renderer3D implements Renderer3D {
    * Point the frame's tiled lights at an output larger than the scene was drawn, for the draws after the chain: they
    * are looked up by pixel. So is the depth image soft surfaces fade against; those draws have a hard edge instead.
    */
-  private resizeFrame(ratio: number): void {
+  private resizeFrame(ratio: number, part: PostPart3D | undefined, width: number, height: number): void {
     this.#sceneDepthReady = false;
-    if (this.info.lightsTiled === 0) return;
+    if (this.info.lightsTiled === 0 && !part) return;
     const gl = this.#gl,
       data = this.#frameData,
       at = FRAME_OFFSETS_3D;
     data[at.tileGrid + 2]! *= ratio;
-    data[at.tileGrid + 3]! *= ratio;
-    data[at.tileInfo + 3]! *= ratio;
+    // The scene of a part starts at its own corner, the output's pixels at the output's.
+    data[at.tileGrid + 3] = part ? part.x : data[at.tileGrid + 3]! * ratio;
+    data[at.tileInfo + 3] = part ? part.bottom : data[at.tileInfo + 3]! * ratio;
+    if (part) {
+      data[at.clipInfo + 2] = part.width / width;
+      data[at.clipInfo + 3] = part.height / height;
+    }
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.#frameBuffer);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data);
   }
