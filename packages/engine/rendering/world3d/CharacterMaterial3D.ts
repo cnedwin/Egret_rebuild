@@ -378,6 +378,9 @@ export function createCharacterHead3D(object: Object3D, options: CharacterHeadOp
 }
 const place = new Float32Array(12);
 function unit(at: number): void {
-  const size = Math.hypot(place[at]!, place[at + 1]!, place[at + 2]!) || 1;
+  const x = place[at]!,
+    y = place[at + 1]!,
+    z = place[at + 2]!,
+    size = Math.sqrt(x * x + y * y + z * z) || 1;
   for (let i = 0; i < 3; i++) place[at + i] = place[at + i]! / size;
 }

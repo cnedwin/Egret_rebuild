@@ -25,7 +25,28 @@
       "path": "tests/world3d/world3d-characters.test.mjs",
       "originRole": "First-party tests of the character materials; AI-assisted; Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-characters.json",
+      "originRole": "First-party changelog entry for the World3D character materials; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/character-materials.txt",
+      "originRole": "First-party guide card for the World3D character materials; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-characters.md",
+      "originRole": "First-party English guide to the World3D character materials; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-characters.md",
+      "originRole": "First-party Chinese guide to the World3D character materials; AI-assisted; Apache-2.0."
     }
   ],
-  "documents": []
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-characters.md",
+      "zh": "knowledge-base/Cns/docs/world3d-characters.md"
+    }
+  ]
 }
