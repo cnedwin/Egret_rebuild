@@ -1926,7 +1926,8 @@ export class WebGPURenderer3D implements Renderer3D {
     const extended = this.extended();
     let groups = this.#dataGroups.get(mesh);
     if (!groups) this.#dataGroups.set(mesh, (groups = []));
-    let entry = groups.find(known => known.data === data);
+    let entry;
+    for (const known of groups) if (known.data === data) entry = known;
     if (!entry) groups.push((entry = { group: undefined, data, buffers: [] }));
     let current = entry.buffers[0] === bones && entry.buffers[1] === morph;
     entry.buffers[0] = bones;
@@ -2146,13 +2147,15 @@ export class WebGPURenderer3D implements Renderer3D {
         entries.push({ binding: B.params, resource: { buffer: params.buffer } });
       }
       let anisotropy = 1;
-      program.textures.forEach(({ name, kind }, i) => {
-        const texture = extension.textures[name],
+      const { textures } = program;
+      for (let i = 0; i < textures.length; i++) {
+        const { name, kind } = textures[i]!,
+          texture = extension.textures[name],
           gpu = this.extensionTexture(program, name, kind, texture);
         entries.push({ binding: B.textures + i, resource: gpu.view });
         identity += '|' + gpu.key;
         if (texture && texture.mipmaps) anisotropy = Math.max(anisotropy, Math.min(Math.floor(texture.anisotropy), 16));
-      });
+      }
       if (program.textures.length > 0) {
         entries.push({ binding: B.sampler, resource: this.extensionSampler(anisotropy) });
         identity += '|' + anisotropy;
