@@ -2497,7 +2497,7 @@ export class WebGPURenderer3D implements Renderer3D {
     // The next frame makes the plan again for its own settings.
     const plan = this.#plan,
       { width, height } = target ?? this.canvas;
-    if (post) plan.update(settings, Math.max(width, 1), Math.max(height, 1), new FeatureReport3D({}));
+    if (post) plan.update(settings, Math.max(width, 1), Math.max(height, 1), new FeatureReport3D({}), camera);
     const outputs = post ? sceneOutputsOf3D(plan.needs) : 0,
       multisampled = post && this.multisamples(plan, settings) && multisampleCount3D(HDR_FORMAT) > 1;
     const color = post ? (multisampled ? 'hdr-msaa' : 'hdr') : output;
@@ -4112,7 +4112,7 @@ export class WebGPURenderer3D implements Renderer3D {
     post.open();
     const plan = this.#plan,
       report = this.#planReport;
-    plan.update(this.postProcess, Math.max(width, 1), Math.max(height, 1), report);
+    plan.update(this.postProcess, Math.max(width, 1), Math.max(height, 1), report, camera);
     let part: PostPart3D | undefined;
     if (plan.extended) part = this.#postParts.of(this.viewport, width, height, target, this.autoClear);
     else this.#postParts.forget();

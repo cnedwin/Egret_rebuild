@@ -22,6 +22,7 @@ export class MotionBlur3D {
   enabled = true;
   #shutter = 0.5;
   #maxLength = 0.02;
+  #cuts = 0;
   constructor(options: MotionBlurOptions3D = {}) {
     if (options.shutter !== undefined) this.shutter = options.shutter;
     if (options.maxLength !== undefined) this.maxLength = options.maxLength;
@@ -41,6 +42,14 @@ export class MotionBlur3D {
     if (requireFinite3D(value, 'motionBlur.maxLength') <= 0 || value > 0.05)
       throw new World3DError('WORLD3D_INPUT_INVALID', 'motionBlur.maxLength is more than 0 and at most 0.05');
     this.#maxLength = value;
+  }
+  /** Leave the next frame of every view sharp: after a cut, a teleport or a loaded save, where nothing moved so far. */
+  cut(): void {
+    this.#cuts++;
+  }
+  /** How many times `cut` was called. */
+  get cuts(): number {
+    return this.#cuts;
   }
 }
 /** Makes the settings of motion blur. */
@@ -234,6 +243,8 @@ export function makeMotionBlur3D(): PostEffect3D {
   const passes = [path, block, tile, around, gather],
     params = new Float32Array(MOTION_PARAMS_FLOATS_3D),
     list: PostResource3D[] = [];
+  /** The cuts each view has seen, and of which settings. */
+  let seen = new WeakMap<object, { of: MotionBlur3D; cuts: number }>();
   return {
     key: 'motionBlur',
     stage: 'hdr',
@@ -246,7 +257,15 @@ export function makeMotionBlur3D(): PostEffect3D {
     record(c) {
       const settings = asked(c.settings.motionBlur);
       if (!settings) return;
-      const { width, height } = c;
+      const { width, height, view } = c,
+        last = seen.get(view),
+        cut = settings.cuts !== (last?.of === settings ? last.cuts : 0);
+      if (!last) seen.set(view, { of: settings, cuts: settings.cuts });
+      else {
+        last.of = settings;
+        last.cuts = settings.cuts;
+      }
+      if (cut) return;
       writeMotionParams3D(params, c.frame, width, height, settings);
       const uniform = c.uniform('params', params),
         w = Math.ceil(width / 8),
@@ -282,8 +301,10 @@ export function makeMotionBlur3D(): PostEffect3D {
       gather.draw(c, c.write(), width, height, list);
       list.length = 0;
     },
+    forgetView: view => void seen.delete(view),
     forgetDevice() {
       for (const pass of passes) pass.forget();
+      seen = new WeakMap();
     },
     dispose() {}
   };

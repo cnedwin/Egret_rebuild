@@ -1117,7 +1117,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     const plan = this.#plan,
       report = this.#planReport;
     plan.floatTargets = this.#resources.floatTargets;
-    plan.update(this.postProcess, Math.max(width, 1), Math.max(height, 1), report);
+    plan.update(this.postProcess, Math.max(width, 1), Math.max(height, 1), report, camera);
     let part: PostPart3D | undefined;
     if (plan.extended) part = this.#postParts.of(this.viewport, width, height, target, this.autoClear);
     else this.#postParts.forget();

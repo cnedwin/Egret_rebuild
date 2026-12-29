@@ -399,11 +399,6 @@ fn environmentAt(ray: vec3f, roughness: f32) -> vec3f {
     return vec4f(rest + found.rgb * share * clear, scene.a);
 }`;
 
-/** True when the picture has perspective: an orthographic view has no distance to walk by. */
-export function reflectionsFit3D(frame: ArrayLike<number>): boolean {
-  const at = FX_FRAME_3D.viewProjection;
-  return frame[at + 3] !== 0 || frame[at + 7] !== 0 || frame[at + 11] !== 0;
-}
 export function writeReflectionParams3D(
   out: Float32Array,
   { frame, width, height, environment, scene }: PostContext3D,
@@ -484,13 +479,16 @@ export function makeScreenReflections3D(): PostEffect3D {
     // Ahead of the application's passes, so that its fog lies over what is reflected.
     order: -1,
     active: settings => asked(settings.reflections) !== undefined,
+    // A parallel view has no distance to walk by. The camera's own matrix may still be that of the last frame.
+    fits: ({ customProjection: p, projectionKind }) =>
+      p ? p[3] !== 0 || p[7] !== 0 || p[11] !== 0 : projectionKind === 'perspective',
     needs: () => POST_NEEDS_3D.depth | POST_NEEDS_3D.normal,
     warm(maker) {
       for (const pass of passes) pass.warm(maker);
     },
     record(c) {
       const settings = asked(c.settings.reflections);
-      if (!settings || !reflectionsFit3D(c.frame)) return;
+      if (!settings) return;
       const { width, height } = c;
       writeReflectionParams3D(params, c, settings);
       const uniform = c.uniform('params', params);

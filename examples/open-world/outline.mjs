@@ -12,7 +12,8 @@ fn postPass(color: vec3f, uv: vec2f) -> vec3f {
     let far = sceneDepth(uv);
     let normal = sceneNormal(uv);
     let here = worldPosition(uv);
-    let width = params.size.zw * params.custom[0].x;
+    // As wide a share of the picture at every size, and never less than the next pixel.
+    let width = params.size.zw * max(params.custom[0].x * params.size.y / 1080.0, 1.0);
     var edge = 0.0;
     for (var i = 0; i < 8; i++) {
         let angle = f32(i) * 0.785398;
@@ -35,7 +36,7 @@ vec3 postPass(vec3 color, vec2 uv) {
     if (rawDepth(uv) >= 1.0) return color;
     float far = sceneDepth(uv);
     vec3 normal = sceneNormal(uv), here = worldPosition(uv);
-    vec2 width = uSize.zw * uPostCustom[0].x;
+    vec2 width = uSize.zw * max(uPostCustom[0].x * uSize.y / 1080.0, 1.0);
     float edge = 0.0;
     for (int i = 0; i < 8; i++) {
         float angle = float(i) * 0.785398;
@@ -90,6 +91,7 @@ export default {
         stage,
         wgsl: WGSL,
         glsl: GLSL,
+        // How far to either side a line reaches, in pixels of a picture 1080 high; meters between two colors.
         uniforms: [1.2, 8],
         data: lines
       });

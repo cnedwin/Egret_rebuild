@@ -242,11 +242,14 @@ export function exposureShare3D(dt: number, time: number): number {
   if (!(dt > 0)) return 0;
   return time > 0 ? 1 - Math.exp(-dt / time) : 1;
 }
+/** More stops than a picture has either way; its light times two to this many is still a number. */
+const MOST_STOPS = 32;
+const stops = (value: number): number => Math.min(Math.max(value, -MOST_STOPS), MOST_STOPS);
 export function writeExposureParams3D(out: Float32Array, settings: AutoExposure3D, dt: number, atOnce: boolean): void {
-  out[0] = Math.log2(settings.min);
-  out[1] = Math.log2(settings.max);
-  out[2] = MIDDLE + settings.compensation;
-  out[3] = Math.log2(settings.fixed ?? 1);
+  out[0] = stops(Math.log2(settings.min));
+  out[1] = stops(Math.log2(settings.max));
+  out[2] = stops(MIDDLE + settings.compensation);
+  out[3] = stops(Math.log2(settings.fixed ?? 1));
   out[4] = exposureShare3D(dt, settings.brightTime);
   out[5] = exposureShare3D(dt, settings.darkTime);
   out[6] = settings.centerWeight;

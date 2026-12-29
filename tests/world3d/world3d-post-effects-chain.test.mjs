@@ -4,7 +4,7 @@
 // let go is said here; pixels need a real browser.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RenderTarget3D, createPerspectiveCamera3D } from '@egret/engine/world3d';
+import { RenderTarget3D, createOrthographicCamera3D, createPerspectiveCamera3D } from '@egret/engine/world3d';
 import { createWebGL2Renderer3D } from '@egret/engine/webgl2/world3d';
 import {
   POST_PASS_LIMITS_3D,
@@ -383,4 +383,109 @@ test('PC16 without targets of real numbers WebGL2 leaves the exposure as it was 
   const draws = frame();
   assert.equal(renderer.info.features.autoExposure, 'unavailable');
   assert.ok(draws.every(({ source }) => !source.includes('uExposure')));
+});
+
+test('PC17 after cut() each view shows one frame without motion blur, and the next one has it again', async t => {
+  const { chain, post, scene, renderer, passes, camera } = await webgpu(t);
+  const blur = (post.motionBlur = createMotionBlur3D()),
+    other = createPerspectiveCamera3D({ fov: 60, aspect: 2, near: 0.1, far: 50 });
+  other.setPosition(3, 2, 6).lookAt(0, 0, 0);
+  const usual = chain(undefined, camera);
+  assert.ok(steps(usual).includes('motionBlur'));
+  chain(undefined, other);
+  blur.cut();
+  for (const eye of [camera, other]) {
+    assert.deepEqual(chain(undefined, eye), ['post/composite']);
+    assert.equal(renderer.info.features.motionBlur, 'active');
+    assert.deepEqual(chain(undefined, eye), usual);
+  }
+  // Other settings start with a count of their own.
+  post.motionBlur = createMotionBlur3D();
+  assert.deepEqual(chain(undefined, camera), usual);
+  passes.length = 0;
+  assert.equal(renderer.render(scene, camera), true);
+});
+
+test('PC18 a parallel view takes no reflections, says so and writes no normals for them', async t => {
+  const { frame, post, renderer, passes, camera } = await webgpu(t);
+  const flat = createOrthographicCamera3D({ height: 6, aspect: 2, near: 0.1, far: 50 }),
+    scenePass = () => passes.find(pass => pass.depth && pass.color?.format === 'rgba16float');
+  flat.setPosition(0, 2, 6).lookAt(0, 0, 0);
+  post.reflections = createScreenReflections3D();
+  for (const [eye, state, written] of [
+    [camera, 'active', 2],
+    [flat, 'unavailable', 1],
+    [camera, 'active', 2]
+  ]) {
+    const labels = frame(undefined, eye);
+    assert.equal(renderer.info.features.reflections, state);
+    assert.equal(
+      labels.some(label => label.startsWith('post/reflections')),
+      state === 'active'
+    );
+    assert.equal(scenePass().descriptor.colorAttachments.length, written);
+  }
+  // A projection of one's own is told by its last row.
+  flat.customProjection = [...camera.projectionMatrix];
+  frame(undefined, flat);
+  assert.equal(renderer.info.features.reflections, 'active');
+});
+
+test('PC19 three parts of different sizes take turns with the textures of the effects, levels and all', async t => {
+  const { renderer, post, scene, counts, passes } = await webgpu(t, { width: 128, height: 64 });
+  Object.assign(post, every(), { bloom: true });
+  const parts = [
+    [0, 0, 0.5, 1],
+    [0.5, 0, 0.5, 0.5],
+    [0.5, 0.5, 0.25, 0.5]
+  ].map((viewport, i) => {
+    const camera = createPerspectiveCamera3D({ fov: 60, aspect: 1, near: 0.1, far: 50 });
+    camera.setPosition(i, 2, 6).lookAt(0, 0, 0);
+    return { viewport, camera };
+  });
+  const round = () => {
+    passes.length = 0;
+    for (const [i, { viewport, camera }] of parts.entries()) {
+      renderer.autoClear = i === 0;
+      renderer.viewport = viewport;
+      renderer.render(scene, camera);
+    }
+    // What is drawn small as a level of a pyramid belongs to a texture that has levels, and nothing else does.
+    for (const { label, color } of passes)
+      if (color)
+        assert.equal(
+          (color.descriptor.mipLevelCount ?? 1) > 1,
+          /^post\/reflections\/(?:depth|blur)/.test(label ?? ''),
+          label
+        );
+  };
+  for (let i = 0; i < 6; i++) round();
+  const { textures } = counts;
+  for (let i = 0; i < 6; i++) round();
+  assert.equal(counts.textures, textures);
+});
+
+test('PC20 the largest and smallest exposures stay numbers the picture can be multiplied by', async t => {
+  const { frame, post, writes } = await webgpu(t);
+  const exposure = (post.autoExposure = createAutoExposure3D());
+  const sent = () => {
+    writes.length = 0;
+    frame();
+    return writes.find(([buffer]) => buffer.size === 32)[1];
+  };
+  const extremes = [
+    () => exposure.setRange(1e-300, 1e300),
+    () => (exposure.compensation = 1e300),
+    () => (exposure.compensation = -1e300),
+    () => (exposure.fixed = 1e300),
+    () => (exposure.fixed = 1e-300)
+  ];
+  for (const set of extremes) {
+    set();
+    const numbers = sent();
+    for (const stop of numbers.subarray(0, 4)) {
+      const factor = Math.fround(2 ** stop);
+      assert.ok(factor > 0 && factor * 65504 < 3e38, set + ' gives ' + stop);
+    }
+  }
 });

@@ -41,7 +41,7 @@ Settings may be changed in any frame. Switching them builds no renderer. On WebG
 | `maxDistance` | 60 | How far a ray looks, in world units |
 | `thickness` | 0.4 | How deep things are taken to be behind their visible side |
 
-Only what is in the picture can be reflected: nothing behind the camera, beyond the picture's edge or behind something else. Reflections fade towards those places. They need a perspective camera and materials lit by the scene; [water](world3d.md) draws its own reflections and gets none here.
+Only what is in the picture can be reflected: nothing behind the camera, beyond the picture's edge or behind something else. Reflections fade towards those places. They need a perspective camera and materials lit by the scene; with an orthographic camera `features.reflections` says `unavailable` and the picture is as without them. [water](world3d.md) draws its own reflections and gets none here.
 
 ## Automatic exposure
 
@@ -65,7 +65,7 @@ Tables work on the finished colors: after the tone curve and sRGB encoding, 0 to
 
 ## Motion blur
 
-`createMotionBlur3D` smears what moves by the way it went since the last frame, moving objects as well as the camera. It is meant for cutscenes and fast travel, and off unless a game asks for it. `shutter`, 0.5, is the share of the frame the shutter stays open; `maxLength`, 0.02, bounds the smear by a share of the picture's height. A camera that jumps smears for one frame: switch `enabled` off for it.
+`createMotionBlur3D` smears what moves by the way it went since the last frame, moving objects as well as the camera. It is meant for cutscenes and fast travel, and off unless a game asks for it. `shutter`, 0.5, is the share of the frame the shutter stays open; `maxLength`, 0.02, bounds the smear by a share of the picture's height. Call `cut()` after a cut or a teleport, and the next frame of every view stays sharp.
 
 ## A block of numbers for a pass of your own
 

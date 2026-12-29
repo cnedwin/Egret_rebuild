@@ -114,6 +114,8 @@ export interface PostEffect3D {
   readonly order: number;
   /** Whether these settings ask for it. Called several times a frame, by the app as well: read settings only. */
   active(settings: PostProcessSettings3D): boolean;
+  /** Whether it can work with what this camera sees. Where it cannot it is `unavailable`, and the scene writes nothing for it. */
+  fits?(camera: Camera3D): boolean;
   /** POST_NEEDS_3D bits. The scene is drawn with the normals and velocities some active effect or pass needs. */
   needs(settings: PostProcessSettings3D): number;
   /** For the `composite` stage: what it puts there. The same object for as long as the effect lives. */

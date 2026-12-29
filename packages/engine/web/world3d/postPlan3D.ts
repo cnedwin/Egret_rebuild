@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Which post passes and effects a frame runs, in which order and at which size. Both backends ask it before they draw
 // the scene, since the answer says what the scene pass has to write. A frame allocates nothing here.
+import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import type { FeatureReport3D } from './featureReport3D.js';
 import type { PostProcessSettings3D } from './post3D.js';
@@ -92,7 +93,13 @@ export class PostPlan3D {
     return part !== undefined && (this.floatTargets || !part.floats);
   }
 
-  update(settings: PostProcessSettings3D, width: number, height: number, report: FeatureReport3D): void {
+  update(
+    settings: PostProcessSettings3D,
+    width: number,
+    height: number,
+    report: FeatureReport3D,
+    camera?: Camera3D
+  ): void {
     const passes = settings.passes ?? [];
     if (!Array.isArray(passes)) throw new World3DError('WORLD3D_INPUT_INVALID', 'postProcess.passes must be an array');
     const asked = renderScale3D(settings);
@@ -106,6 +113,7 @@ export class PostPlan3D {
       if (!effect.active(settings)) continue;
       if (
         !this.draws(effect) ||
+        (camera && effect.fits?.(camera) === false) ||
         (effect.stage === 'temporal' && this.temporal) ||
         (effect.stage === 'composite' && this.partAt(effect.composite!.place))
       ) {

@@ -31,7 +31,7 @@ post.motionBlur.enabled = false;        // skips it
 - `ScreenReflections3D` takes `intensity`, `maxDistance` and `thickness` too. A dark shadow beside things: raise or lower `thickness`.
 - `AutoExposure3D.cut()` after a cut or teleport; `AutoExposure3D.fixed = 1` for test pictures. `compensation` is in stops.
 - `parseCubeLut3D(await (await fetch('dusk.cube')).text())` reads a file, `createColorLut3D({ size, data })` takes numbers. `ColorGrade3D.next` and `ColorGrade3D.blend` fade between two `ColorLut3D`; `dispose()` tables that are done. Sizes: `COLOR_LUT_LIMITS_3D`.
-- `MotionBlur3D.shutter` 0 to 1 sets the length.
+- `MotionBlur3D.shutter` 0 to 1 sets the length. `MotionBlur3D.cut()` after a cut or teleport leaves the next frame sharp.
 - Reflections and motion blur turn multisampling off: set `fxaa` or use temporal antialiasing.
 - A pass of `createPostPass3D` with `data: new Float32Array(n)`, up to 1,024, reads four numbers with `postData(i)`; write into `PostPass3D.data` at any time.
 - In TypeScript the options are `ScreenReflectionsOptions3D`, `AutoExposureOptions3D`, `ColorLutOptions3D`, `ColorGradeOptions3D` and `MotionBlurOptions3D`.
