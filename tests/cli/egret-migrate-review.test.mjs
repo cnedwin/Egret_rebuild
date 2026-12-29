@@ -314,12 +314,12 @@ test('a board that chance fills may hold any of its pieces in each of its places
       };
     },
     old = board('bun tart bun tart bun tart'),
-    again = board('tart tart bun bun bun tart'),
+    again = board('tart tart bun bun tart tart'),
     judge = (next, second = again, more) => {
       const { status, regions, apart } = compareScreens(old, next, { again: second, ...more });
       return [status, ...regions.map(one => one.kind), ...(apart ? ['apart'] : [])];
     };
-  // In four of the six places both runs have the same piece, and that is chance as well.
+  // In three of the six places both runs have the same piece, and that is chance as well.
   assert.deepEqual(judge(board('bun bun tart tart tart bun')), ['same']);
   // Two slots may be made of one picture. What the original calls it counts.
   const slot = name => ({ picture: `${name}-whole`, called: name });
@@ -334,7 +334,7 @@ test('a board that chance fills may hold any of its pieces in each of its places
   // So is the right piece in a wrong colour.
   const alone = { order: '-' },
     pale = board('bun tart bun tart bun tart', { ...alone, colours: { ...COLOURS, bun: COLOURS.pie } }),
-    twin = board('tart tart bun bun bun tart', alone);
+    twin = board('tart tart bun bun tart tart', alone);
   assert.equal(compareScreens(board('bun tart bun tart bun tart', alone), pale, { again: twin }).status, 'different');
   // The order is no board, although it shows the same pieces.
   assert.deepEqual(judge(board('bun tart bun tart bun tart', { order: 'tart bun' })), ['different', 'looks', 'looks']);
@@ -370,7 +370,7 @@ test('things without a name are of one kind by what holds them, and what lies be
   const screen = painter(t, 0.5),
     /** A row of pieces, each on a tile, of which nothing has a name. */
     row = (...pieces) => {
-      const at = i => [40 + i * 150, 100, 80, 80];
+      const at = i => [40 + i * 130, 100, 80, 80];
       return {
         ...screen(pieces.map((colour, i) => [...at(i), colour])),
         density: 0.5,
@@ -386,14 +386,103 @@ test('things without a name are of one kind by what holds them, and what lies be
       [220, 30, 30],
       [30, 60, 220]
     ],
-    judge = next => compareScreens(row(red, red, blue), next, { again: row(blue, red, blue) }).status;
-  assert.equal(judge(row(red, blue, red)), 'same');
+    old = row(red, red, blue, blue, red),
+    judge = next => compareScreens(old, next, { again: row(blue, red, red, blue, blue) }).status;
+  assert.equal(judge(row(red, blue, red, red, red)), 'same');
   // The tile lies in every place in both runs, so chance never picked it.
-  const bare = row(red, red, blue),
-    tiles = { ...screen([0, 1, 2].map(i => [40 + i * 150, 100, 80, 80, [120, 120, 120]])), density: 0.5 };
-  tiles.told = structuredClone(bare.told);
+  const tiles = { ...screen([0, 1, 2, 3, 4].map(i => [40 + i * 130, 100, 80, 80, [120, 120, 120]])), density: 0.5 };
+  tiles.told = structuredClone(old.told);
   tiles.told.tree.children[0].children = tiles.told.tree.children[0].children.filter(one => one.picture === 'tile_png');
   assert.equal(judge(tiles), 'different');
+});
+
+test('chance deals some pictures to some places, and says nothing about any other', t => {
+  // Break caught: places in which both runs differ were free, so that a whole board could show pictures of something
+  // else, or none that anybody could see. And one heart that chance broke made all hearts and the goal above a board free.
+  const screen = painter(t, 0.5),
+    COLOURS = {
+      ...{ bun: [240, 200, 120], tart: [200, 30, 60], pie: [30, 160, 90], moon: [10, 10, 240] },
+      ...{ full: [220, 30, 50], empty: [70, 70, 70] }
+    },
+    stage = (things, colours = COLOURS) => ({
+      ...screen(things.map(([, name, at]) => [...at, colours[name] ?? [0, 0, 0]])),
+      density: 0.5,
+      told: stageWith(...things.map(([id, picture, at]) => ({ class: 'Bitmap', ...(id && { id }), picture, at })))
+    }),
+    /** Three in a row, as large as they are. */
+    inRows = (id, names, wide) =>
+      names.split(' ').map((name, i) => [id, name, [20 + (i % 3) * 220, 20 + Math.floor(i / 3) * 220, wide, wide]]),
+    judge = (all, next) => {
+      const [old, again] = all.map(one => stage(one)),
+        { status, regions, apart } = compareScreens(old, next, { again });
+      assert.equal(apart, undefined);
+      return [status, ...regions.map(one => one.kind)];
+    };
+  for (const wide of [200, 80]) {
+    // Both runs agree in none of the nine places.
+    const runs = ['bun tart pie bun tart pie bun tart pie', 'tart pie bun tart pie bun tart pie bun'].map(names =>
+        inRows('cake', names, wide)
+      ),
+      told = (names, colours) => judge(runs, stage(inRows('cake', names, wide), colours))[0];
+    assert.equal(told('pie bun tart pie tart bun bun tart pie'), 'same');
+    assert.equal(told('moon moon moon moon moon moon moon moon moon'), 'different');
+    // The names are right, and all of them are black. One that is lit just now is nothing.
+    assert.equal(told('pie bun tart pie tart bun bun tart pie', {}), 'different');
+    assert.equal(told('moon bun tart pie tart bun bun tart pie'), 'same');
+  }
+  const cards = names => inRows('card', names, 200);
+  assert.equal(judge([cards('bun tart pie'), cards('tart pie bun')], stage(cards('moon moon moon')))[0], 'different');
+  // Chance deals three out of many here, so that three more which nobody has seen yet are no wonder.
+  assert.equal(judge([cards('bun tart pie'), cards('full empty moon')], stage(cards('sun star sky')))[0], 'same');
+  // Two hearts are whole in both runs. That chance broke the last one says nothing about them.
+  const hearts = names => inRows('heart', names, 60);
+  assert.deepEqual(judge([hearts('full full full'), hearts('full full empty')], stage(hearts('empty empty empty'))), [
+    ...['different', 'looks', 'looks']
+  ]);
+  // Nothing here has a name. What is to be gathered stands above the board, and is smaller than the pieces on it.
+  const board = (goal, names) => [[undefined, goal, [600, 640, 70, 70]], ...inRows(undefined, names, 100)];
+  assert.deepEqual(
+    judge(
+      [board('bun', 'bun tart pie bun tart pie'), board('bun', 'tart tart pie pie bun pie')],
+      stage(board('tart', 'pie bun tart tart pie bun'))
+    ),
+    ['different', 'looks']
+  );
+});
+
+test('a new game with the luck of the first run has no excuse, and one with other luck is blamed for nothing', t => {
+  // Break caught: the goal stands apart from the board, as large as a piece, and could show any other piece.
+  const screen = painter(t, 0.5),
+    COLOURS = { bun: [240, 200, 120], tart: [200, 30, 60], pie: [30, 160, 90] },
+    /** Pieces in rows of six, and nothing that tells one from another. A `-` leaves its place empty. */
+    stage = (names, light = 1) => {
+      const places = names.split(' ').map((picture, i) => ({
+          ...{ class: 'Bitmap', picture },
+          at: [10 + (i % 6) * 110, 10 + Math.floor(i / 6) * 110, 100, 100]
+        })),
+        things = places.filter(one => one.picture !== '-');
+      return {
+        ...screen(things.map(({ picture, at }) => [...at, COLOURS[picture].map(value => Math.round(value * light))])),
+        density: 0.5,
+        told: stageWith(...things)
+      };
+    },
+    judge = (old, again, next) => compareScreens(stage(old), stage(next), { again: stage(again) }).status,
+    [first, second, third] = ['bun tart pie ', 'tart pie bun ', 'pie bun tart '].map(names => names.repeat(4)),
+    apart = '- '.repeat(6),
+    goal = names => judge(`${first + apart}bun tart`, `${second + apart}bun tart`, names);
+  assert.equal(goal(`${first + apart}bun tart`), 'same');
+  assert.equal(goal(`${first + apart}tart tart`), 'different');
+  // Nobody can tell the goal from the board here.
+  assert.equal(goal(`${third + apart}tart tart`), 'same');
+  // Below a dark veil the pieces hardly differ, and it is chance all the same which of them is where.
+  const [one, twin, next] = [first, second, third].map(names => stage(names.trim(), 0.12));
+  assert.deepEqual(compareScreens(one, next, { again: twin }).regions, []);
+  // Chance deals only three of these places. That a game swaps the pictures in all others is no luck.
+  const [plan, swapped] = ['bun tart tart ', 'tart bun bun '].map(names => names.repeat(7)),
+    level = names => judge(`${plan}bun tart bun`, `${plan}tart bun tart`, names);
+  assert.equal(level(`${plan}bun bun bun`), 'same');
+  assert.equal(level(`${swapped}bun bun bun`), 'different');
 });
 
 test('sparks may fly elsewhere only as far as the original strews its own', t => {
