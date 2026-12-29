@@ -64,32 +64,46 @@ export default {
     kit.addGround({ size: 60, color: 0x7f8a80, tile: 3 });
     const sun = kit.addSun({ direction: sunWay, cascades: 2, distance: 14 });
 
-    // A scarf wound about the neck, the same for everyone.
-    const scarf = W.createLatheGeometry3D(
+    // A knitted shawl over neck and shoulders, the same for everyone: rings of a circle that widens to the sides.
+    const shawl = W.createLatheGeometry3D(
       [
-        [0.04, 0.225],
-        [0.07, 0.236],
-        [0.088, 0.21],
-        [0.082, 0.186],
-        [0.104, 0.174],
-        [0.12, 0.15],
-        [0.15, 0.115],
-        [0.176, 0.07],
-        [0.18, 0.03],
-        [0.168, 0.03]
+        [0.062, 0.17],
+        [0.066, 0.226],
+        [0.072, 0.236],
+        [0.083, 0.232],
+        [0.09, 0.212],
+        [0.086, 0.188],
+        [0.104, 0.172],
+        [0.13, 0.15],
+        [0.152, 0.115],
+        [0.166, 0.07],
+        [0.176, 0.01],
+        [0.182, -0.05],
+        [0.176, -0.056],
+        [0.166, -0.04]
       ],
-      { segments: 72 }
+      { segments: 96 }
     );
-    const at = scarf.getAttribute('position');
+    const at = shawl.getAttribute('position');
     for (let i = 0; i < at.data.length; i += 3) {
       const around = Math.atan2(at.data[i], at.data[i + 2]),
-        fold = 1 + 0.03 * Math.sin(around * 6 + at.data[i + 1] * 40);
-      at.data[i] *= fold;
-      at.data[i + 2] *= fold * (1 - 0.8 * Math.max(0, 0.16 - at.data[i + 1]));
+        low = Math.min(1, Math.max(0, (0.2 - at.data[i + 1]) / 0.16)),
+        fold = 1 + (0.012 + 0.03 * low) * Math.sin(around * 9 + at.data[i + 1] * 14);
+      at.data[i] *= fold * (1 + 0.86 * low ** 0.45);
+      at.data[i + 1] -= 0.012 * low * Math.abs(Math.sin(around));
+      at.data[i + 2] *= fold * (1 + 0.12 * low);
     }
     at.touch();
-    scarf.computeNormals();
-    const cloth = W.createStandardMaterial3D({ ...kit.cloth, color: 0x7c3b35, roughness: 1, side: 'double' });
+    const uv = shawl.getAttribute('uv');
+    for (let i = 0; i < uv.data.length; i++) uv.data[i] *= i % 2 ? 2 : 6;
+    uv.touch();
+    shawl.computeNormals();
+    const knit = W.createStandardMaterial3D({
+      ...kit.surface({ color: 0xffffff, vary: 0.12, size: 256, grain: 64, strength: 0.4, seed: 11 }),
+      color: 0x7c3b35,
+      roughness: 1,
+      side: 'double'
+    });
 
     const people = [];
     let geometries;
@@ -105,9 +119,9 @@ export default {
           mesh.syncMorphWeights();
         });
       else geometries = giveAllShapes(W, face).map(mesh => mesh.geometry);
-      const wound = new W.Mesh3D(scarf, cloth);
+      const wound = new W.Mesh3D(shawl, knit);
       wound.receiveShadow = true;
-      // The sheet of the scarf closes behind the neck.
+      // The sheet of the shawl closes behind the neck.
       wound.setRotation(0, Math.PI, 0);
       figure.bones.spine3.addChild(wound);
       figure.update(0);
