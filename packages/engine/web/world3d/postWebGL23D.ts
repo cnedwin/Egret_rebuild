@@ -244,6 +244,8 @@ export class PostChainWebGL23D {
     values.set(data);
     values.fill(0, data.length);
     this.bindAt(7, (this.#dataTexture ??= gl.createTexture()));
+    // The last upload may have left it on.
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, POST_DATA_VECTORS_3D, 1, 0, gl.RGBA, gl.FLOAT, values);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);

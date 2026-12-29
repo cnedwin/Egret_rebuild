@@ -68,6 +68,11 @@ fn postPass(color: vec3f, uv: vec2f) -> vec3f {
     let blurred = sceneColor(uv - sceneVelocity(uv) * params.time.w * params.size.zw * params.resolution.xy);
     let looked = textureSampleLevel(customTexture0, customTextureSampler, uv, 0.0).rgb * textureLoad(customTexture1, vec2i(0), 0).rgb;
     return mix(color, blurred + looked, params.custom[15].w) * (1.0 + far * params.custom[0].x) + facing * params.custom[0].y;
+}`,
+    // The same with its own numbers.
+    postPassData: `
+fn postPass(color: vec3f, uv: vec2f) -> vec3f {
+    return color * postData(i32(uv.x * 300.0) - 20).rgb + sceneColor(uv) * postData(3).w;
 }`
   },
   glsl: {
@@ -102,6 +107,10 @@ vec3 postPass(vec3 color, vec2 uv) {
     vec3 blurred = sceneColor(uv - sceneVelocity(uv) * uTime.w * uSize.zw * uResolution.xy);
     vec3 looked = texture(customTexture0, uv).rgb * texelFetch(customTexture1, ivec2(0), 0).rgb;
     return mix(color, blurred + looked, uPostCustom[15].w) * (1.0 + far * uPostCustom[0].x) + facing * uPostCustom[0].y;
+}`,
+    postPassData: `
+vec3 postPass(vec3 color, vec2 uv) {
+    return color * postData(int(uv.x * 300.0) - 20).rgb + sceneColor(uv) * postData(3).w;
 }`
   }
 });
@@ -710,6 +719,21 @@ export const WEBGPU_LAYOUTS = Object.freeze({
       { binding: 8, visibility: FRAGMENT, sampler: {} }
     ]
   ],
+  // The same for one that calls postData().
+  'world3d-post-pass-data': [
+    [
+      { binding: 0, visibility: FRAGMENT, buffer: {} },
+      { binding: 1, visibility: FRAGMENT, texture: {} },
+      { binding: 2, visibility: FRAGMENT, sampler: {} },
+      { binding: 3, visibility: FRAGMENT, texture: { sampleType: 'depth' } },
+      { binding: 4, visibility: FRAGMENT, texture: {} },
+      { binding: 5, visibility: FRAGMENT, texture: {} },
+      { binding: 6, visibility: FRAGMENT, texture: {} },
+      { binding: 7, visibility: FRAGMENT, texture: {} },
+      { binding: 8, visibility: FRAGMENT, sampler: {} },
+      { binding: 9, visibility: FRAGMENT, buffer: {} }
+    ]
+  ],
   'world3d-post-depth': [[{ binding: 0, visibility: FRAGMENT, texture: { sampleType: 'depth' } }]],
   'world3d-sky': [
     [
@@ -1007,6 +1031,84 @@ export function enumerateShaderVariants(generators) {
     post.postPassWgsl3D(TEST_HOOKS.wgsl.postPass),
     outputs.map(format => ({ ...postPipeline(format), layout: 'world3d-post-pass' }))
   );
+  addModule(
+    'world3d-post',
+    'post/pass-data',
+    'whole',
+    { pass: 'list', data: true },
+    post.postPassWgsl3D(TEST_HOOKS.wgsl.postPassData, true),
+    outputs.map(format => ({ ...postPipeline(format), layout: 'world3d-post-pass-data' }))
+  );
+  // What each effect of the chain asks for when it is warmed up: every program it draws with.
+  const effects = post.POST_EFFECTS_3D.map(make => make());
+  for (const effect of effects)
+    effect.warm?.({
+      device: { createBindGroupLayout: descriptor => descriptor, createSampler: () => ({}) },
+      settings: g.world3d.createPostProcessSettings3D?.() ?? {},
+      format: 'rgba16float',
+      pipeline(name, source, layout, format, blend) {
+        const id = 'post/' + effect.key + '/' + name;
+        layouts[id] = [layout.entries];
+        addModule('world3d-post', id, 'whole', { pass: id }, post.POST_VERTEX_WGSL_3D + source, [
+          {
+            layout: id,
+            vertex: { entryPoint: 'vertexMain' },
+            fragment: {
+              entryPoint: 'fragmentMain',
+              targets: [format].flat().map(format => ({ format, ...(blend ? { blend } : {}) }))
+            },
+            primitive: { topology: 'triangle-list' }
+          }
+        ]);
+      }
+    });
+  // What effects put into the last pass, alone and together; bloom reads the exposure as well.
+  const partAt = place => effects.map(effect => effect.composite).find(part => part?.place === place);
+  const partSets = [
+    { exposure: partAt('exposure') },
+    { grade: partAt('grade') },
+    { exposure: partAt('exposure'), grade: partAt('grade') }
+  ].map(({ exposure, grade }) => {
+    const parts = [exposure, grade].filter(Boolean),
+      name = parts.map(part => part.key).join('+');
+    let first = WEBGPU_LAYOUTS['world3d-post'][0].length;
+    layouts['world3d-post+' + name] = [
+      [
+        ...WEBGPU_LAYOUTS['world3d-post'][0],
+        ...parts
+          .flatMap(part => part.bindings)
+          .map((entry, i) => ({ ...entry, binding: first + i, visibility: FRAGMENT }))
+      ]
+    ];
+    const sources = parts.map(part => {
+      const source = part.wgsl(first);
+      first += part.bindings.length;
+      return source;
+    });
+    return {
+      name,
+      exposure,
+      grade,
+      wgsl: [exposure ? sources[0] : undefined, grade ? sources.at(-1) : undefined],
+      glsl: [exposure?.webgl2?.glsl, grade?.webgl2?.glsl]
+    };
+  });
+  for (const { name, exposure, grade, wgsl } of partSets) {
+    const drawn = format => ({ ...postPipeline(format), layout: 'world3d-post+' + name });
+    for (const custom of [undefined, TEST_HOOKS.wgsl.post])
+      addModule(
+        'world3d-post',
+        'post/composite+' + name + (custom ? '-custom' : ''),
+        'whole',
+        { pass: 'composite', parts: name, custom: custom ? 'custom' : 'none' },
+        post.postCompositeWgsl3D(custom, ...wgsl),
+        outputs.map(drawn)
+      );
+    if (exposure && !grade)
+      addModule('world3d-post', 'post/down+' + name, 'whole', { pass: 'down', parts: name }, post.postDownWgsl3D(wgsl[0]), [
+        drawn('rgba16float')
+      ]);
+  }
   addModule('world3d-post', 'post/ssao', 'whole', { pass: 'ssao' }, post.POST_SSAO_WGSL_3D, [
     postPipeline('rgba8unorm')
   ]);
@@ -1100,7 +1202,16 @@ export function enumerateShaderVariants(generators) {
     ['upscale', post.POST_UPSCALE_GLSL_3D],
     ['copy', post.POST_COPY_GLSL_3D],
     ['depth-copy', post.POST_DEPTH_COPY_GLSL_3D],
-    ['pass', post.postPassGlsl3D(TEST_HOOKS.glsl.postPass)]
+    ['pass', post.postPassGlsl3D(TEST_HOOKS.glsl.postPass)],
+    ['pass-data', post.postPassGlsl3D(TEST_HOOKS.glsl.postPassData, true)],
+    ['exposure-meter', post.EXPOSURE_METER_GLSL_3D],
+    ['exposure-reduce', post.EXPOSURE_REDUCE_GLSL_3D],
+    ['exposure-adapt', post.EXPOSURE_ADAPT_GLSL_3D],
+    ['down+auto', post.postDownGlsl3D(partAt('exposure').webgl2.glsl)],
+    ...partSets.flatMap(({ name, glsl }) => [
+      ['composite+' + name, post.postCompositeGlsl3D(undefined, ...glsl)],
+      ['composite+' + name + '-custom', post.postCompositeGlsl3D(TEST_HOOKS.glsl.post, ...glsl)]
+    ])
   ])
     addProgram('world3d-post', 'post/' + name, 'whole', { pass: name }, post.POST_VERTEX_GLSL_3D, fragment);
   for (const [name, hook] of [

@@ -81,6 +81,10 @@ export function gpuRecorder(t, { width = 32, height = 16 } = {}) {
     return constants({}, () => () => undefined);
   };
   const loss = Promise.withResolvers();
+  const pipeline = descriptor => {
+    counts.pipelines++;
+    return { label: descriptor.label ?? '', descriptor };
+  };
   const makeDevice = lost => constants(
     {
       lost,
@@ -102,10 +106,8 @@ export function gpuRecorder(t, { width = 32, height = 16 } = {}) {
           messages: code.includes('BROKEN') ? [{ type: 'error', message: 'broken' }] : []
         })
       }),
-      createRenderPipeline: descriptor => {
-        counts.pipelines++;
-        return { label: descriptor.label ?? '', descriptor };
-      },
+      createRenderPipeline: pipeline,
+      createRenderPipelineAsync: async descriptor => pipeline(descriptor),
       createBindGroup: descriptor => {
         counts.bindGroups++;
         return { descriptor };

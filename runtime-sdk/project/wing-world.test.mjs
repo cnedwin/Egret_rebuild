@@ -1163,6 +1163,29 @@ test('worlds with a mirror, a sky and levels of detail draw as well',async()=>{
   assert.deepEqual((await one(shader)).reports,['custom-shader-base-material','clearcoat-as-roughness']);
 });
 
+test('screen effects of the browser are left out and told once, and the other post settings stay',async()=>{
+  const {createAutoExposure3D,createColorGrade3D,createColorLut3D,createMotionBlur3D,createScreenReflections3D} =
+    await import('./native-play3d-session.mjs');
+  for (const [name,make] of Object.entries({
+    reflections:createScreenReflections3D, autoExposure:createAutoExposure3D, motionBlur:createMotionBlur3D,
+    lut:()=>createColorGrade3D({lut:createColorLut3D({size:2,data:new Float32Array(24)})})
+  })) {
+    const game = await open(scene=>{scene.addChild(new Mesh3D(box(),standard()));}), post = game.app.renderer.postProcess;
+    post.enabled=true;
+    game.frame();
+    assert.deepEqual(game.reports,[],name);
+    post[name]=make();
+    assert.equal(game.frame().length,1);
+    game.frame();
+    assert.deepEqual(game.reports,['screen-effect-left-out'],name);
+    game.reports.length=0;
+    post[name].enabled=false;
+    game.frame();
+    assert.deepEqual(game.reports,[],name+' switched off');
+    game.close();
+  }
+});
+
 // Source check across the hosts. Even two normalized directions can have a dot product one float above 1.
 // Then a fifth power with a negative base can leave a lit pixel non-finite.
 test('native direct light, water, thin glass and reflections bound the Fresnel cosine',()=>{

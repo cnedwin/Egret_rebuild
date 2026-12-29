@@ -1026,3 +1026,8 @@ void main() {
     outColor = vec4(c, picture.a);
 }`;
 }
+
+// The effects of the chain bring their own programs. They are named here for the shader variant census, which reads
+// this module.
+export { EXPOSURE_ADAPT_GLSL_3D, EXPOSURE_METER_GLSL_3D, EXPOSURE_REDUCE_GLSL_3D } from './postExposure3D.js';
+export { POST_EFFECTS_3D } from './postEffects3D.js';

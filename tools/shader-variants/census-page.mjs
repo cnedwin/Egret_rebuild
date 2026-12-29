@@ -148,6 +148,7 @@ async function webgl2Census(input) {
   const SAMPLER_CUBE = 0x8b60,
     SAMPLER_2D_SHADOW = 0x8b62,
     SAMPLER_2D_ARRAY = 0x8dc1,
+    SAMPLER_3D = 0x8b5f,
     INTEGER_TYPES = new Set([0x1404, 0x8b53, 0x8b54, 0x8b55]),
     UNSIGNED_TYPES = new Set([0x1405, 0x8dc6, 0x8dc7, 0x8dc8]);
   // One small target, and one texture of each kind the programs sample.
@@ -180,6 +181,10 @@ async function webgl2Census(input) {
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, array);
   gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 1, 1, 2);
   gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  const volume = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_3D, volume);
+  gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA8, 1, 1, 1);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   const buffers = [];
   const results = await inSlices(input.webgl2, PROGRAMS_AT_ONCE, async variant => {
     // Compile and link as gpuResources3D and webgl2Native do, and let parallel compilation finish first.
@@ -240,7 +245,9 @@ async function webgl2Census(input) {
                 ? 'shadow'
                 : active.type === SAMPLER_2D_ARRAY
                   ? 'array'
-                  : [0x8b5e, 0x8dca, 0x8dd2].includes(active.type)
+                  : active.type === SAMPLER_3D
+                    ? 'volume'
+                    : [0x8b5e, 0x8dca, 0x8dd2].includes(active.type)
                     ? '2d'
                     : undefined;
           if (!kind) continue;
@@ -249,6 +256,7 @@ async function webgl2Census(input) {
             gl.activeTexture(gl.TEXTURE0 + unit);
             if (kind === 'cube') gl.bindTexture(gl.TEXTURE_CUBE_MAP, cube);
             else if (kind === 'array') gl.bindTexture(gl.TEXTURE_2D_ARRAY, array);
+            else if (kind === 'volume') gl.bindTexture(gl.TEXTURE_3D, volume);
             else gl.bindTexture(gl.TEXTURE_2D, kind === 'shadow' ? shadow : texture2D);
             gl.uniform1i(gl.getUniformLocation(program, name), unit++);
           }
