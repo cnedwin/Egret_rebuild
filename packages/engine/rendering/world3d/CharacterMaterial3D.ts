@@ -294,7 +294,7 @@ export function createHairMaterial3D(options: HairMaterialOptions3D = {}): Chara
     ...options
   });
   // For WebGL2, which has the standard lobes alone.
-  material.sheen = 0.19;
+  material.sheen = 0.06;
   material.sheenRoughness = 0.28;
   return material;
 }

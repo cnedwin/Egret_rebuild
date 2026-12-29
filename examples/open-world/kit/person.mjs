@@ -411,7 +411,7 @@ export function createHairMaps(random, { color = [0.045, 0.028, 0.02], width = 5
         sway = (random() - 0.5) * 0.09,
         id = random(),
         near = random(),
-        first = 0.09 * random() ** 1.5;
+        first = 0.15 * random() ** 1.3;
       for (let y = Math.floor(first * height); y < height * end; y++) {
         const t = y / height,
           x = (column + clamp(lift + sway * t + 0.012 * Math.sin(phase + t * 7), 0.04, 0.96)) * wide,
@@ -442,8 +442,11 @@ export function createHairMaps(random, { color = [0.045, 0.028, 0.02], width = 5
   }
   return { map, strandMap };
 }
-/** Long hair with a part in the middle and a knot on the crown, in `cards` cards from the skin outward. */
-export function createHair(random, { cards = 900, segments = 16 } = {}) {
+/**
+ * Long hair with a part in the middle and a knot on the crown, in `cards` cards from the skin outward. `back` is how far
+ * the shoulders push it off.
+ */
+export function createHair(random, { cards = 900, segments = 16, back = 0.05 } = {}) {
   const out = { positions: [], normals: [], tangents: [], uvs: [], indices: [] };
   const scalp = (p, more) => egg(p[0], p[1], p[2], 0, 0.034, -0.012, 0.0755 + more, 0.0855 + more, 0.0955 + more);
   const away = p => {
@@ -501,7 +504,7 @@ export function createHair(random, { cards = 900, segments = 16 } = {}) {
   const fall = (p, thick, spread) => {
     const low = step(0.0, -0.09, p[1]);
     if (scalp(p, thick) < 0) p = onto(p, thick);
-    return [p[0], p[1], Math.min(p[2], mix(p[2], -0.072 - thick - 0.05 * step(-0.12, -0.3, p[1]) - spread, low))];
+    return [p[0], p[1], Math.min(p[2], mix(p[2], -0.072 - thick - back * step(-0.12, -0.3, p[1]) - spread, low))];
   };
   for (let i = 0; i < cards - knots - locks; i++) {
     // The outer cards come first in the index, so that they hide the inner ones before those are shaded.
@@ -561,7 +564,9 @@ export function createHair(random, { cards = 900, segments = 16 } = {}) {
         low = step(0.01, -0.07, at[1]);
       outward.push(unit(n.map((v, k) => mix(v, [at[0] * 7, 0.05, -0.8][k], low))));
     }
-    card(path, outward, loose ? 0.017 : 0.012 + 0.008 * random(), loose ? 3 : Math.floor(random() * 3), 0.18);
+    // Along the hairline half the cards are of a few hairs, so that it does not end in the shapes of cards.
+    const thin = loose || (front && i % 6 === 0);
+    card(path, outward, thin ? 0.017 : 0.012 + 0.008 * random(), thin ? 3 : Math.floor(random() * 3), 0.18);
   }
   // A thin lock before each ear.
   for (let i = 0; i < locks; i++) {
@@ -750,5 +755,122 @@ export function createSilkMaps({ ground = [0.36, 0.03, 0.05], figure = [0.5, 0.0
         turn = share * (Math.PI / 2);
       return [0.5 + 0.5 * Math.cos(turn), 0.5 + 0.5 * Math.sin(turn), mix(0.62, 1, share)];
     })
+  };
+}
+
+// --------------------------------------------------------------------------------------------------------- Bones
+const JOINTS = 4;
+/** Name, parent and place of each bone: chest, neck, head and arm, 24 strings of hair, and the rest in the face. */
+function boneRows(count) {
+  const rows = [
+    ['chest', -1, [0, -0.42, 0]],
+    ['neck', 0, [0, -0.16, -0.015]],
+    ['head', 1, [0, -0.06, -0.01]],
+    ['elbow', 0, [0.275, -0.43, 0.04]]
+  ];
+  for (let string = 0; string < 24; string++) {
+    // The last two hang before the ears, the others behind the neck.
+    const lock = string >= 22,
+      side = string % 2 ? 1 : -1,
+      x = lock ? side * 0.074 : ((string % 11) / 10 - 0.5) * 0.14,
+      z = lock ? 0.036 : -0.08 - 0.03 * Math.floor(string / 11);
+    for (let joint = 0; joint < JOINTS; joint++)
+      rows.push([
+        'hair' + string + '_' + joint,
+        joint === 0 ? 2 : rows.length - 1,
+        [x, lock ? 0.02 - joint * 0.07 : -0.04 - joint * 0.12, z]
+      ]);
+  }
+  for (let i = 0; rows.length < count; i++) {
+    // Over the front of the face, by the angle that never repeats.
+    const up = 1 - (2 * (i + 0.5)) / (count - 100),
+      around = Math.sin(i * 2.39996) * 1.4,
+      ring = Math.sqrt(1 - up * up);
+    rows.push([
+      'face' + i,
+      2,
+      [Math.sin(around) * ring * 0.07, 0.01 + up * 0.09, 0.005 + Math.cos(around) * ring * 0.085]
+    ]);
+  }
+  return rows;
+}
+/**
+ * A skeleton for the bust. `weigh(arrays, part)` gives a part its `joints` and `weights`, four for each point; `part` is
+ * 'head', 'hair', 'neck', 'chest' or 'arm'. `pose(object)` makes the bones of one person under `object`, with
+ * `update(time, turn)` to move them.
+ */
+export function createRig(W, count = 256) {
+  const rows = boneRows(count),
+    named = start => rows.flatMap(([name], i) => (name.startsWith(start) ? [i] : [])),
+    face = named('face'),
+    hair = named('hair');
+  const near = (bones, p, many, into) => {
+    const list = bones
+      .map(bone => [bone, rows[bone][2].reduce((sum, at, k) => sum + (at - p[k]) ** 2, 1e-5) ** -2.5])
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, many);
+    const all = list.reduce((sum, [, weight]) => sum + weight, 0);
+    return list.map(([bone, weight]) => [bone, (weight / all) * into]);
+  };
+  const follow = {
+    head: p => [[2, 0.5], ...near(face, p, 3, 0.5)],
+    hair: p => {
+      const loose = Math.abs(p[0]) > 0.058 && p[2] > 0 ? step(0.03, -0.03, p[1]) : step(0, -0.1, p[1]);
+      return loose === 0 ? [[2, 1]] : [[2, 1 - loose], ...near(hair, p, 3, loose)];
+    },
+    neck: p => {
+      const up = step(-0.17, -0.075, p[1]),
+        low = step(-0.2, -0.13, p[1]);
+      return [
+        [2, up],
+        [1, low * (1 - up)],
+        [0, (1 - low) * (1 - up)]
+      ];
+    },
+    chest: () => [[0, 1]],
+    arm: () => [[3, 1]]
+  };
+  return {
+    count: rows.length,
+    weigh(positions, part) {
+      const joints = new Uint16Array((positions.length / 3) * 4),
+        weights = new Float32Array(joints.length);
+      for (let i = 0; i < positions.length / 3; i++)
+        follow[part]([positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]]).forEach(([bone, weight], k) => {
+          joints[i * 4 + k] = bone;
+          weights[i * 4 + k] = weight;
+        });
+      return { joints, weights };
+    },
+    pose(object) {
+      const bones = rows.map(() => new W.Bone3D());
+      rows.forEach(([name, parent, at], i) => {
+        const origin = parent < 0 ? [0, 0, 0] : rows[parent][2];
+        bones[i].name = name;
+        bones[i].setPosition(at[0] - origin[0], at[1] - origin[1], at[2] - origin[2]);
+        (parent < 0 ? object : bones[parent]).addChild(bones[i]);
+      });
+      object.updateWorldMatrices();
+      const [chest, neck, head, elbow] = bones;
+      return {
+        head,
+        /** The middle of the head seen from its bone. */
+        middle: rows[2][2].map(value => -value),
+        skeleton: new W.Skeleton3D(bones),
+        update(time, turn) {
+          const slow = Math.sin(time * 0.5) * turn,
+            breath = Math.sin(time * 1.6);
+          chest.setRotation(breath * 0.006 * turn, slow * 0.18, 0);
+          neck.setRotation(0.01 * breath * turn, slow * 0.12, 0);
+          head.setRotation(0.03 * Math.sin(time * 0.8) * turn, slow * 0.15, 0.03 * Math.sin(time * 0.37) * turn);
+          elbow.setRotation(0, 0, 0.05 * Math.sin(time * 1.3) * turn);
+          for (let i = 0; i < hair.length; i++) {
+            const joint = i % JOINTS,
+              swing = Math.sin(time * 1.9 - joint * 0.7 + i * 0.05) * 0.022 * turn;
+            bones[hair[i]].setRotation(Math.min(swing, 0) * 0.6, 0, swing);
+          }
+        }
+      };
+    }
   };
 }

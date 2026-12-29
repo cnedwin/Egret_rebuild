@@ -413,8 +413,12 @@ fn egretNoise(at: vec2f) -> f32 { return fract(52.9829189 * fract(dot(at, vec2f(
     // Cards lie millimetres over each other, so the map alone would cut every highlight into the shapes of the cards.
     let seen = mix(lightVisible, max(lightVisible, far), 0.65);
     let front = smoothstep(-0.25, 0.4, side) * seen;
+    // Light from behind passes strands at the edge of the hair and is caught where the eye looks further into it.
+    let facing = clamp(dot(egretMapped, s.view), 0.0, 1.0);
+    let thin = (1.0 - facing) * (1.0 - facing) * (1.0 - facing);
     // Light off the strand's skin, white, moved toward the root.
-    let mirror = egretRing(moved - $highlightShift, width, 0.45) * 0.25 * mix(halfAround, 0.9, style);
+    let mirror = egretRing(moved - $highlightShift, width, 0.45) * 0.25 * mix(halfAround, 0.9, style)
+        * mix(thin, 1.0, smoothstep(-0.7, 0.2, cosAround));
     // Light that has been through the strand twice: coloured, wider, moved toward the tip.
     let inner = egretRing(moved - $secondaryShift, wide, 0.55) * mix(0.8671 * exp(5.0 * (cosAround - 1.0)), 0.25, style);
     // Light straight through, from behind.
@@ -426,7 +430,7 @@ fn egretNoise(at: vec2f) -> f32 { return fract(52.9829189 * fract(dot(at, vec2f(
     let tint = max(s.albedo, vec3f(0.0001));
     var lit = gloss * $highlightColor * mirror * PI * front
         + stay * (twice * min(sqrt(tint) * $secondaryColor, vec3f(1.0)) * inner * PI * front
-        + (1.0 - twice) * ($translucency * sqrt(tint) * through * PI * far + (1.0 - $translucency) * s.albedo * body));
+        + (1.0 - twice) * ($translucency * sqrt(tint) * mix(tint, vec3f(1.0), thin) * through * PI * far + (1.0 - $translucency) * s.albedo * body));
     lit = mix(lit, lit + s.albedo * $translucency * body * (1.0 - twice), style);
     return egretEdge(lit, normalize(egretBody + egretMapped), s.view, l, front) * radiance;
 `,
