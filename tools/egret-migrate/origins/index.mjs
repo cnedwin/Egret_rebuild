@@ -8,11 +8,32 @@ import path from 'node:path';
 import { isFile, titleIn } from '../classic-project.mjs';
 import { holdsSecrets } from './cocos3/assets.mjs';
 import { beginCocos3 } from './cocos3/begin.mjs';
-import { cocosIn, findWebBuilds, readCocosProject } from './cocos3/project.mjs';
+import { cocosIn, findWebBuilds, leftBehind, readCocosProject } from './cocos3/project.mjs';
 import { outlineOf, readCocos3 } from './cocos3/read.mjs';
 import { beginEgret5 } from './egret5/begin.mjs';
 import { readEgret5 } from './egret5/read.mjs';
 import { LOOKS } from './looks.mjs';
+
+/** What somebody hears whose game shows what cannot be brought over: what it is, where it is, and how to go on. */
+function whatStays({ models, spines }) {
+  const first = files => files.slice(0, 3),
+    english = files => first(files).join(', ') + (files.length > 3 ? ` and ${files.length - 3} more` : ''),
+    chinese = files => first(files).join('、') + (files.length > 3 ? ` 等 ${files.length} 个场景和预制体` : ' '),
+    all = [
+      models.length && [`models in 3D (${english(models)})`, `3D 模型（在 ${chinese(models)}里）`],
+      spines.length && [`animations of Spine (${english(spines)})`, `Spine 动画（在 ${chinese(spines)}里）`]
+    ].filter(Boolean),
+    later = spines.length
+      ? [
+          ' You can put an animation there yourself once Spine 4.3 has exported it again.',
+          'Spine 动画用 Spine 4.3 重新导出以后，可以自己放进去。'
+        ]
+      : ['', ''];
+  return [
+    `Not all of this game can be brought over: it has ${all.map(([en]) => en).join(' and ')}. In the new game their places stay empty.${later[0]} Nothing was begun, and no AI was asked. If that will do, run the same command again with --anyway.`,
+    `这款游戏里有带不过来的东西：${all.map(([, zh]) => zh).join('，')}。新游戏里它们的位置会空着。${later[1]}现在什么都还没有开始，也没有用到 AI。这样也行的话，在同一条命令后面加上 --anyway，再运行一次。`
+  ];
+}
 
 export const ORIGINS = {
   egret5: {
@@ -69,10 +90,15 @@ export const ORIGINS = {
     name: ['Cocos Creator 3.8', 'Cocos Creator 3.8'],
     sign: ['a package.json that names Cocos Creator', 'package.json，里面写着 Cocos Creator 的版本'],
     isIn: folder => Boolean(cocosIn(folder)),
-    /** What keeps this one from being brought over, as far as its files tell. `old` is a build that lies elsewhere. */
-    trouble({ source, old }) {
+    /**
+     * What keeps this one from being brought over, as far as its files tell. `old` is a build that lies elsewhere, and
+     * with `anyway` a part of the game may stay behind. That comes before the build, which nobody is to make in vain.
+     */
+    trouble({ source, old, anyway }) {
       const { problem } = cocosIn(source);
       if (problem) return [problem.en, problem.zh];
+      const left = leftBehind(source);
+      if (!anyway && (left.models.length || left.spines.length)) return whatStays(left);
       if (old || findWebBuilds(source).length) return undefined;
       return [
         'The project has no build for the web, which is needed to see what the original does. Open it in Cocos Creator, choose Project > Build, make a build for Web Mobile with Debug ticked, and run the same command again. A build that lies elsewhere can be named with --old.',

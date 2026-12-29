@@ -43,7 +43,7 @@ egret-migrate port --source <project or published web build> --out <new director
 | `AUTO_WING` | Egret Wing was not found under `--wing`, did not start, or refused a request. | Read `wing/wing.log` in the folder of the migration. |
 | `AUTO_ENGINE` | Wing could not fetch the engine that the project needs. | Check the network and run the command again. |
 | `AUTO_AGENT` | There is no agent on this computer to write the game, or `--agent` names something else. | Install the command line of Claude Code, Codex or WorkBuddy, and run the command again. `--agent` takes `claude`, `codex`, `workbuddy` or a module that exports a function. |
-| `AUTO_ORIGINAL` | The original does not run, so there is nothing to compare with. | `message` names the cause, and [port: what stops it](#port-what-stops-it) says what to do. With `--old` it plays a build that runs. |
+| `AUTO_ORIGINAL` | The original does not run, so there is nothing to compare with. Or it is a game of Cocos Creator with models in 3D or animations of Spine, which cannot be brought over. | `message` names the cause, and [port: what stops it](#port-what-stops-it) says what to do. With `--old` it plays a build that runs, and with `--anyway` it leaves those out. |
 | `AUTO_STEP` | One of the commands that `auto` runs ended without a report. | `message` has its last words. Run `auto` again: it goes on with this step. |
 | `AUTO_EXPORT` | The pages that Wing exported cannot be unpacked. | Run the command again. If it stays, report it with the version of Wing. |
 | `GUARD_INPUT` | The project is not one of Wing or not in Git, `--from` names no version of it, or `design/steps` has no steps. | Correct what `message` names. |

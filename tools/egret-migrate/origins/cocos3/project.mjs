@@ -38,11 +38,15 @@ function objectIn(folder, name, problems) {
   }
 }
 
-/** The Cocos project that a folder is. Its version stands in `package.json`, and before 3.0 it stood in `project.json`. */
+/**
+ * The Cocos project that a folder is. The version of its editor stands in `package.json`, where the first ones of 3.x wrote
+ * it as that of the project. Before 3.0 it stood in `project.json`.
+ */
 export function cocosIn(root) {
-  const { name = path.basename(root), creator } = objectIn(root, 'package.json', []),
+  const { name = path.basename(root), creator, type, uuid, version: own } = objectIn(root, 'package.json', []),
     before = objectIn(root, 'project.json', []),
-    version = creator?.version ?? (/^cocos/.test(before.engine) ? before.version : undefined);
+    isEarly = uuid && /^[23]d$/.test(type) && /^3\./.test(own),
+    version = creator?.version ?? (isEarly ? own : /^cocos/.test(before.engine) ? before.version : undefined);
   if (!version) return undefined;
   if (/^3\.8\./.test(version)) {
     const assets = path.join(root, 'assets'),
@@ -163,6 +167,40 @@ function bundlesOf(root, metas) {
 
 /** The bundle that a file is shipped in. There is none for what is shipped with the game itself. */
 export const bundleOf = (bundles, file) => bundles.find(({ folder }) => file.startsWith(`${folder}/`));
+
+/**
+ * What shows a model in 3D, also by the names that it had before 3.0. Nothing else tells a game in 3D from a flat one: a
+ * new scene may bring a light and a camera that sees depth by itself, and flat games have particles in 3D as well.
+ */
+const MODEL =
+    /"__type__"\s*:\s*"cc\.(?:(?:Skinned)?MeshRenderer|SkinnedMeshBatchRenderer|Terrain|ModelComponent|(?:Batched)?SkinningModelComponent)"/,
+  SPINE = /"__type__"\s*:\s*"sp\.Skeleton"/;
+
+/**
+ * The scenes, and then the prefabs, that show what cannot be brought over: `models` in 3D, which may also stand there as
+ * the file that they came in, and `spines`, the animations of Spine.
+ */
+export function leftBehind(root) {
+  const files = rootsOf(root, []).flatMap(({ folder }) =>
+      keysUnder(path.join(root, folder)).map(key => `${folder}/${key}`)
+    ),
+    imported = new Set(
+      files.filter(file => /\.(?:fbx|gltf|glb)\.meta$/i.test(file)).map(file => objectIn(root, file, []).uuid)
+    ),
+    views = ['.scene', '.prefab'].flatMap(end =>
+      files
+        .filter(file => file.endsWith(end))
+        .sort()
+        .map(file => ({ file, text: textIn(path.join(root, file)) }))
+    ),
+    holding = isIt => views.filter(({ text }) => isIt(text)).map(({ file }) => file);
+  return {
+    models: holding(
+      text => MODEL.test(text) || [...text.matchAll(/"__uuid__"\s*:\s*"([^"@]+)@/g)].some(([, id]) => imported.has(id))
+    ),
+    spines: holding(text => SPINE.test(text))
+  };
+}
 
 /**
  * The scene that a game begins with: the one of its build, unless that is of another time than the project, then the one

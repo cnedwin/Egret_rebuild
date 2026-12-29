@@ -131,6 +131,11 @@ const OPTIONS = {
     ],
     [
       ['How it works', '怎样做'],
+      [
+        '--anyway',
+        'go on though models in 3D or Spine animations stay behind',
+        '有带不过来的 3D 模型或 Spine 动画，也照样做'
+      ],
       ['--explore <900>', 'seconds in which it plays the original by itself', '自己玩原作的秒数'],
       ['--model <agent=model>', 'the model of an AI', '某个 AI 用的模型'],
       ['--effort <level>', 'how hard the AI thinks', 'AI 的思考深度'],

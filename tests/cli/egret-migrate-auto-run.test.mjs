@@ -15,7 +15,7 @@ import { doAct } from '../../tools/egret-migrate/auto/acts.mjs';
 import { runAuto } from '../../tools/egret-migrate/auto/command.mjs';
 import { autoMigrate } from '../../tools/egret-migrate/auto/run.mjs';
 import { rm } from '../../tools/egret-migrate/files.mjs';
-import { build, made } from '../fixtures/migrate-cocos/editor.mjs';
+import { build, fileOf, made, node, part, sceneText } from '../fixtures/migrate-cocos/editor.mjs';
 
 const file = (name, { kinds = ['view'], things = 4, uses = [], steps = [] } = {}) => ({
     ...{ source: `src/${name}.ts`, original: `design/original/src/${name}.ts`, place: `src/${name}.ts` },
@@ -245,6 +245,26 @@ test('a build that was made from other sources is no measure, unless it was name
   assert.equal((await run({ ...given, old: at('shop/dist') })).status, 'planned');
   for (const code of ['other-sources', 'files-absent', 'scrambled'])
     assert.equal(events.filter(one => one === code).length, 1, code);
+});
+
+test('nothing is begun with a game that has models in 3D, until somebody can do without them', async t => {
+  const { at, put, calls, run } = await begin(t),
+    ground = node('ground', { parts: [part('cc.MeshRenderer', {})] }),
+    files = { ...made('3.8.8'), ...build('dist', {}), ...fileOf('assets/home.scene', 'scene', sceneText([ground])) },
+    given = { source: at('shop'), until: 'plan', scout: false };
+  put(Object.fromEntries(Object.entries(files).map(([name, content]) => [`shop/${name}`, content])));
+  put({ 'world.json': { ...WORLD, build: 'dist' } });
+  await assert.rejects(run(given), ({ code, message, chinese }) => {
+    assert.equal(code, 'AUTO_ORIGINAL');
+    assert.match(message, /models in 3D \(assets\/home\.scene\)\..*--anyway\.$/);
+    assert.match(chinese, /3D 模型（在 assets\/home\.scene 里）。.*--anyway/);
+    return true;
+  });
+  assert.deepEqual(
+    [calls('study'), ...['game', 'game-migration'].map(one => fs.existsSync(at(one)))],
+    [[], false, false]
+  );
+  assert.equal((await run({ ...given, anyway: true })).status, 'planned');
 });
 
 // Break caught: a list of servers stayed out of the new project, and lay before the agent that looked for ways all the same.
