@@ -28,6 +28,8 @@ import type { TextureArray3D } from './TextureArray3D.js';
  *   `input`; `vertexUv`, `vertexColor` and `vertexTangent`, which are (0, 0), white and (1, 0, 0, 1) where the
  *   geometry has none.
  * - `vertexWorld` (depth): the same, and `world`, `model` and `normalMatrix`. `normal` is still the geometry's.
+ *   Where `writesVelocity`, `previousWorld` is the vertex in the last frame: a piece that moves `world` by the time
+ *   moves it too, by the last frame's time. For instances and skins it is `world`, unless the extension `moves`.
  * - `vertexOutput` (depth): `output`, complete, and all of the above. Fill the varyings here.
  *
  * Fragment stage, in this order:
@@ -95,6 +97,11 @@ export interface ShaderExtension3D {
    * renderer finds the buffers by name.
    */
   readonly drawData: readonly { readonly name: string; readonly type: string }[];
+  /**
+   * Its `vertexWorld` gives `previousWorld` for instances or skinned vertices, whose last place the renderer does not
+   * know. Without one that does, their velocity is left out.
+   */
+  readonly moves: boolean;
 }
 /** What a material carries for an extension. */
 export interface MaterialExtension3D {
@@ -151,7 +158,8 @@ export function defineShaderExtension3D(
     textures: Object.freeze(textures.map(texture => Object.freeze({ ...texture }))),
     uniforms,
     needs: Object.freeze([...needs]),
-    drawData: Object.freeze(drawData.map(data => Object.freeze({ ...data })))
+    drawData: Object.freeze(drawData.map(data => Object.freeze({ ...data }))),
+    moves: input.moves ?? false
   });
   const text = JSON.stringify(extension),
     known = texts.get(key);

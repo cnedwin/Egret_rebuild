@@ -96,3 +96,4 @@ export type {
   FrameReport3D,
   FrameTrace3D
 } from './frameTrace3D.js';
+export type { FeatureStatus3D } from './featureReport3D.js';

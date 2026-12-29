@@ -6,6 +6,7 @@ import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import { mat4Invert } from '../../rendering/world3d/math3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
+import { MotionHistory3D } from './sceneOutputs3D.js';
 
 /** Floats in the block. */
 export const FRAME_EXT_FLOATS_3D = 160;
@@ -14,7 +15,7 @@ export const FRAME_EXT_OFFSETS_3D = Object.freeze({
   viewProjection: 0,
   previousViewProjection: 16,
   inverseViewProjection: 32,
-  /** In clip space: this frame's x and y, the last frame's x and y. Temporal antialiasing writes them. */
+  /** In clip space: this frame's x and y, the last frame's x and y. */
   jitter: 48,
   /** Width and height the scene is drawn at, then those of the output. */
   size: 52,
@@ -63,26 +64,33 @@ export const GUST_RADIANS_A_SECOND_3D = 1.25;
 /** The most the renderer's own clock moves between two views, so a game that rested does not leap. */
 const LONGEST_STEP = 0.25;
 
-/** What a camera's main view was drawn with. */
+/** What a view was drawn with. */
 interface ViewMoment3D {
   readonly viewProjection: Float32Array;
   readonly wind: Float32Array;
+  readonly jitter: Float32Array;
   seconds: number;
 }
-interface CameraHistory3D {
-  now: ViewMoment3D;
-  last: ViewMoment3D;
-  frames: number;
+/** What one view remembers from frame to frame. */
+export class ViewHistory3D {
+  now = moment();
+  last = moment();
+  frames = 0;
+  readonly motion = new MotionHistory3D();
 }
-const moment = (): ViewMoment3D => ({ viewProjection: new Float32Array(16), wind: new Float32Array(4), seconds: 0 });
+const moment = (): ViewMoment3D => ({
+  viewProjection: new Float32Array(16),
+  wind: new Float32Array(4),
+  jitter: new Float32Array(2),
+  seconds: 0
+});
 
 /**
- * Fills the block. Only main views move a camera's history on; in a mirror, or a target the game draws for itself, the
- * last frame is this one, so nothing there appears to have moved.
+ * Fills the block. Only the views of pictures that follow one another move their history on; in a mirror, or a target
+ * the game draws for itself, the last frame is this one, so nothing there appears to have moved.
  */
 export class FrameExtWriter3D {
   readonly data = new Float32Array(FRAME_EXT_FLOATS_3D);
-  #histories = new WeakMap<Camera3D, CameraHistory3D>();
   readonly #still: ViewMoment3D = moment();
   readonly #inverse = new Float32Array(16);
   #clock = 0;
@@ -99,54 +107,49 @@ export class FrameExtWriter3D {
     this.#read = read;
     return this.#clock;
   }
-  #moment(into: ViewMoment3D, scene: Scene3D, camera: Camera3D): void {
+  #moment(into: ViewMoment3D, scene: Scene3D, camera: Camera3D, jitter: ArrayLike<number>): void {
     const { weather } = scene,
       { wind } = into;
     into.viewProjection.set(camera.viewProjectionMatrix);
     into.seconds = this.#seconds(scene);
+    into.jitter.set(jitter);
     wind[0] = weather ? weather.windDirection[0] : 1;
     wind[1] = weather ? weather.windDirection[1] : 0;
     wind[2] = weather?.windStrength ?? 0;
     wind[3] = into.seconds * GUST_RADIANS_A_SECOND_3D;
   }
-  /** Write everything the renderer knows of a view; what others own starts at 0. Once for each view. */
+  /**
+   * Write everything the renderer knows of a view; what others own starts at 0. Once for each view. `size` is that of
+   * the scene and then of the output.
+   */
   write(
     scene: Scene3D,
     camera: Camera3D,
-    main: boolean,
-    width: number,
-    height: number,
-    outputWidth: number,
-    outputHeight: number
+    history: ViewHistory3D | undefined,
+    size: ArrayLike<number>,
+    jitter: ArrayLike<number>
   ): void {
     const { data } = this,
-      F = FRAME_EXT_OFFSETS_3D,
-      still = this.#still;
-    let now = still,
-      last = still,
+      F = FRAME_EXT_OFFSETS_3D;
+    let now = this.#still,
+      last = now,
       frames = 0;
-    if (main) {
-      let history = this.#histories.get(camera);
-      if (!history) {
-        this.#histories.set(camera, (history = { now: moment(), last: moment(), frames: 0 }));
-        now = last = history.now;
-      } else {
-        now = history.last;
-        last = history.now;
-        history.now = now;
-        history.last = last;
-      }
+    if (history) {
+      now = history.last;
+      last = history.now;
+      history.now = now;
+      history.last = last;
       frames = history.frames++;
+      if (frames === 0) last = now;
     }
-    this.#moment(now, scene, camera);
+    this.#moment(now, scene, camera, jitter);
     data.fill(0);
     data.set(now.viewProjection, F.viewProjection);
     data.set(last.viewProjection, F.previousViewProjection);
     if (mat4Invert(this.#inverse, now.viewProjection)) data.set(this.#inverse, F.inverseViewProjection);
-    data[F.size] = width;
-    data[F.size + 1] = height;
-    data[F.size + 2] = outputWidth;
-    data[F.size + 3] = outputHeight;
+    data.set(now.jitter, F.jitter);
+    data.set(last.jitter, F.jitter + 2);
+    data.set(size, F.size);
     data[F.time] = now.seconds;
     data[F.time + 1] = last.seconds;
     data[F.time + 2] = frames;
@@ -160,9 +163,5 @@ export class FrameExtWriter3D {
     }
     data.set(now.wind, F.wind);
     data.set(last.wind, F.previousWind);
-  }
-  /** Forget the cameras: the next view of each has no last frame. */
-  clear(): void {
-    this.#histories = new WeakMap();
   }
 }

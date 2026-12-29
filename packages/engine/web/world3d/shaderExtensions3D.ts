@@ -11,6 +11,7 @@ import type {
   ShaderSlot3D
 } from '../../rendering/world3d/MaterialExtension3D.js';
 import { FRAME_EXT_COLOR_WGSL_3D, FRAME_EXT_WGSL_3D } from './frameExt3D.js';
+import { SCENE_OUTPUTS_3D } from './sceneOutputs3D.js';
 import type { ShaderFeatures3D } from './wgsl3D.js';
 
 export {
@@ -136,6 +137,7 @@ export function extensionDeclarations3D(f: ShaderFeatures3D): string {
     text += FRAME_EXT_WGSL_3D;
     if (!f.depthOnly) text += FRAME_EXT_COLOR_WGSL_3D;
     text += `const geometryHasUv: bool = ${f.uv};\nconst geometryHasTangent: bool = ${f.tangent};\n`;
+    text += `const writesVelocity: bool = ${((f.outputs ?? 0) & SCENE_OUTPUTS_3D.velocity) !== 0};\nvar<private> previousWorld: vec4f;\n`;
     for (const extension of extensions) {
       if (extension.uniforms > 0)
         text += `@group(1) @binding(${EXTENSION_BINDINGS_3D.params}) var<uniform> extensionParams: array<vec4f, ${extension.uniforms / 4}>;\n`;

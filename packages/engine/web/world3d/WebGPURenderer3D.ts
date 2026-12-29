@@ -94,8 +94,17 @@ import {
   pictures3D
 } from './extensionBindings3D.js';
 import type { FrameBinding3D, MaterialBindings3D } from './extensionBindings3D.js';
-import { FrameExtWriter3D } from './frameExt3D.js';
+import { FeatureReport3D } from './featureReport3D.js';
+import { FrameExtWriter3D, ViewHistory3D } from './frameExt3D.js';
 import type { SceneExtension3D, SceneView3D } from './sceneExtension3D.js';
+import {
+  SCENE_OUTPUTS_3D,
+  SCENE_OUTPUT_TARGETS_3D,
+  VELOCITY_EXTENSION_3D,
+  ViewMemory3D,
+  drawOutputs3D,
+  jitterProjection3D
+} from './sceneOutputs3D.js';
 import {
   EXTENSION_BINDINGS_3D,
   composeExtensions3D,
@@ -288,6 +297,7 @@ interface PassSelection3D {
   readonly variants: WeakMap<Material3D, MaterialVariants3D>;
 }
 const NO_NAMES: readonly string[] = [];
+const NO_JITTER = new Float32Array(2);
 type MutableView3D = { -readonly [K in keyof SceneView3D]: SceneView3D[K] };
 /** The buffer an extension's draw data names, for one mesh. */
 export type DrawDataSource3D = (mesh: Mesh3D, frame: number) => GPUBuffer | undefined;
@@ -494,7 +504,8 @@ export class WebGPURenderer3D implements Renderer3D {
     programs: 0,
     geometries: 0,
     textures: 0,
-    postSamples: 1
+    postSamples: 1,
+    features: {}
   };
   readonly #memory: WebGPUMemoryTracker3D;
   readonly #options: WebGPURenderer3DOptions;
@@ -582,17 +593,35 @@ export class WebGPURenderer3D implements Renderer3D {
   /** Where the storage buffers that extensions name for a draw come from. */
   private readonly drawData = new Map<string, DrawDataSource3D>();
   #extended: ExtensionBindings3D | undefined;
+  /** What the scene of a post-processed picture writes beside its color: SCENE_OUTPUTS_3D bits its effects need. */
+  private sceneOutputs = 0;
+  /** Where in a pixel that scene is sampled, in clip space. The effect that gathers the samples sets it each frame. */
+  private readonly sceneJitter = new Float32Array(2);
+  /** Says that the scene has one sample a pixel where the settings ask for more. */
+  readonly #outputsReport = new FeatureReport3D(this.info.features!);
+  /** Attachments 1 and 2 of that scene, at its size; kept while they are asked for. */
+  private readonly sceneTextures: ({ readonly texture: GPUTexture; readonly view: GPUTextureView } | undefined)[] = [];
   readonly #frameExt = new FrameExtWriter3D();
   /** The view being drawn, and how far its `frameExt` is: not written, written here, or on the GPU as well. */
   #view: MutableView3D | undefined;
-  #viewSize = [1, 1, 1, 1];
+  readonly #viewSize = [1, 1, 1, 1];
   #frameExtState: 'none' | 'written' | 'uploaded' = 'none';
+  /** What each view that follows its own last picture remembers of it, and that of the view being drawn. */
+  readonly #histories = new ViewMemory3D(() => new ViewHistory3D());
+  #history: ViewHistory3D | undefined;
+  /** What became of the extensions that the main view's materials and scene asked for. */
+  readonly #extensionReport = new FeatureReport3D(this.info.features!);
   #plain: PassSelection3D = { extensions: [], outputs: 0, variants: new WeakMap() };
   readonly #selections = new Map<number, PassSelection3D>();
   #selection = this.#plain;
   #activeMask = 0;
   /** Where the picture being post-processed goes, while its scene is drawn. */
-  readonly #chainOutput = { scene: undefined as RenderTarget3D | undefined, width: 1, height: 1, main: false };
+  readonly #chainOutput = {
+    scene: undefined as RenderTarget3D | undefined,
+    target: undefined as RenderTarget3D | undefined,
+    width: 1,
+    height: 1
+  };
   /** One group of each mesh for each list of names: its shadow may read less than its color. */
   #dataGroups = new WeakMap<
     Mesh3D,
@@ -773,6 +802,9 @@ export class WebGPURenderer3D implements Renderer3D {
     for (const extension of this.sceneExtensions) extension.forgetDevice();
     this.#post = undefined;
     this.#multisample = undefined;
+    this.sceneTextures.length = 0;
+    this.#histories.clear();
+    this.#history = undefined;
     this.#depthResolve = undefined;
     this.#sceneDepth = undefined;
     this.#shadowTexture = this.#shadowView = undefined;
@@ -1943,34 +1975,112 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#selections.clear();
     this.#dataGroups = new WeakMap();
   }
-  /** Start a view: ask the scene's extensions, and let the active ones make what the view reads. */
-  private beginView(scene: Scene3D, camera: Camera3D, mask: number, outputs: number, main: boolean): void {
+  /** Start a view, before anything of its scene is gathered: what takes part in it, and what it remembers. */
+  private beginView(
+    scene: Scene3D,
+    camera: Camera3D,
+    target: RenderTarget3D | undefined,
+    reflection: boolean,
+    outlineMask: boolean
+  ): void {
+    const chain = this.#chainOutput,
+      chained = chain.scene !== undefined && target === chain.scene,
+      outputs = chained ? this.sceneOutputs : 0,
+      // An outline mask is flat white: nothing of the scene shows in it.
+      mask = outlineMask ? 0 : this.activeExtensions(scene, camera),
+      output = chained ? chain.target : target,
+      view = (this.#view ??= { frameExt: this.#frameExt.data, memory: this.#memory } as MutableView3D);
     this.#activeMask = mask;
     this.#selection = this.select(mask, outputs);
     this.#frameExtState = 'none';
-    const view = (this.#view ??= { frameExt: this.#frameExt.data, memory: this.#memory } as MutableView3D);
     view.device = this.device;
     view.scene = scene;
     view.camera = camera;
-    view.main = main;
-    if (mask === 0) {
-      // The cameras' last frames are kept from the first extended draw on, whether or not this view has one.
-      if (this.#extended) {
-        this.#extended.gather(this.#selection.extensions);
-        if (main) this.writeFrameExt();
-      }
+    view.main = !reflection && !outlineMask && output === undefined;
+    // Kept from the first view on that has a use for it, whether or not the next ones do.
+    this.#history =
+      !reflection && !outlineMask && (chained || view.main) && (this.#extended || mask !== 0 || outputs !== 0)
+        ? this.#histories.get(camera, output)
+        : undefined;
+    this.#history?.motion.next();
+    this.#list.motion = (outputs & SCENE_OUTPUTS_3D.velocity) !== 0 ? this.#history!.motion : undefined;
+    if (view.main) this.#extensionReport.begin();
+  }
+  /** Let the active extensions make what the view reads. `width` and `height` are those of what it draws into. */
+  private prepareView(target: RenderTarget3D | undefined, width: number, height: number): void {
+    const chain = this.#chainOutput,
+      chained = chain.scene !== undefined && target === chain.scene,
+      size = this.#viewSize,
+      { extensions } = this.#selection;
+    // The scene of a post-processed picture may be smaller than the picture.
+    size[0] = width;
+    size[1] = height;
+    size[2] = chained ? chain.width : width;
+    size[3] = chained ? chain.height : height;
+    if (this.#history || extensions.length > 0) this.writeFrameExt();
+    if (extensions.length === 0) {
+      this.#extended?.gather(extensions);
       return;
     }
-    this.writeFrameExt();
-    for (const extension of this.#selection.extensions) extension.prepare?.(view);
-    this.extended().gather(this.#selection.extensions);
+    for (const extension of extensions) {
+      extension.prepare?.(this.#view!);
+      if (this.#view!.main) this.#extensionReport.set(extension.extension.key, 'active');
+    }
+    this.extended().gather(extensions);
   }
   private writeFrameExt(): void {
     if (this.#frameExtState !== 'none') return;
-    const { scene, camera, main } = this.#view!,
-      size = this.#viewSize;
-    this.#frameExt.write(scene, camera, main, size[0]!, size[1]!, size[2]!, size[3]!);
+    const { scene, camera, main } = this.#view!;
+    // The first draw that reads the block may come in the middle of a view.
+    if (main) this.#history ??= this.#histories.get(camera, undefined);
+    this.#frameExt.write(
+      scene,
+      camera,
+      this.#history,
+      this.#viewSize,
+      this.#chainOutput.scene ? this.sceneJitter : NO_JITTER
+    );
     this.#frameExtState = 'written';
+  }
+  /** Attachments of a scene pass after its color: those asked for, and null where one was not. */
+  private outputAttachments(loadOp: GPULoadOp): (GPURenderPassColorAttachment | null)[] {
+    const { outputs } = this.#selection,
+      made: (GPURenderPassColorAttachment | null)[] = [];
+    SCENE_OUTPUT_TARGETS_3D.forEach(({ clear }, index) => {
+      if (outputs >> index === 0) return;
+      const view = this.sceneTextures[index]?.view;
+      made.push((outputs & (1 << index)) !== 0 ? { view: view!, clearValue: clear, loadOp, storeOp: 'store' } : null);
+    });
+    return made;
+  }
+  /** The same for a pipeline of the pass, whose draws have `outputs` of their own. */
+  private outputTargets(passOutputs: number, outputs: number): (GPUColorTargetState | null)[] {
+    const made: (GPUColorTargetState | null)[] = [],
+      // The bit that wipes an attachment stands two above the one that writes it.
+      written = outputs | (outputs >> 2);
+    SCENE_OUTPUT_TARGETS_3D.forEach(({ format }, index) => {
+      const bit = 1 << index;
+      if (passOutputs >> index === 0) return;
+      made.push((passOutputs & bit) === 0 ? null : (written & bit) !== 0 ? { format } : { format, writeMask: 0 });
+    });
+    return made;
+  }
+  /** Make the attachments a scene of this size writes, and release those it no longer does. */
+  private ensureOutputs(outputs: number, width: number, height: number): void {
+    SCENE_OUTPUT_TARGETS_3D.forEach(({ format }, index) => {
+      const current = this.sceneTextures[index],
+        wanted = (outputs & (1 << index)) !== 0;
+      if (wanted ? current?.texture.width === width && current.texture.height === height : !current) return;
+      this.#memory.destroy(current?.texture);
+      this.sceneTextures[index] = undefined;
+      if (!wanted) return;
+      const texture = this.#memory.texture(this.device, 'targets', {
+        size: [width, height],
+        format,
+        usage: TEXTURE_USAGE.RENDER_ATTACHMENT | TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_SRC
+      });
+      this.sceneTextures[index] = { texture, view: texture.createView() };
+    });
   }
   /** `frameExt` of the view being drawn, on the GPU. */
   private frameExtBuffer(): GPUBuffer {
@@ -2017,6 +2127,7 @@ export class WebGPURenderer3D implements Renderer3D {
           'WORLD3D_INPUT_INVALID',
           'extension "' + program.key + '" reads ' + program.uniforms + ' uniform floats, not ' + uniforms.length
         );
+      if (this.#view?.main) this.#extensionReport.set(program.key, 'active');
       if (uniforms.length > 0) {
         let params = entry.params;
         if (!params || params.data.length !== uniforms.length) {
@@ -2244,11 +2355,15 @@ export class WebGPURenderer3D implements Renderer3D {
     check();
     const post = this.postProcess.enabled;
     const output = target ? (target.format === 'rgba16f' ? 'hdr' : 'target') : 'canvas';
-    const color = post ? (this.postProcess.msaa && multisampleCount3D(HDR_FORMAT) > 1 ? 'hdr-msaa' : 'hdr') : output;
+    const outputs = post ? this.sceneOutputs : 0,
+      multisampled = this.postProcess.msaa && outputs === 0 && multisampleCount3D(HDR_FORMAT) > 1;
+    const color = post ? (multisampled ? 'hdr-msaa' : 'hdr') : output;
     const after = post ? (output === 'canvas' ? 'canvas-single' : output) : undefined;
     const flags = { fog: scene.fog !== undefined, environment: !!scene.environment && !scene.environment.isDisposed };
     const tone = post ? 'none' : outputToneMapping3D(this.toneMapping, target);
-    const selection = this.select(this.activeExtensions(scene, camera), 0);
+    const active = this.activeExtensions(scene, camera),
+      selection = this.select(active, outputs),
+      afterwards = this.select(active, 0);
     const inputs = new Map<Geometry3D, PipelineInputs3D>();
     const jobs = new Set<PipelineJob3D>();
     const drain = async (): Promise<void> => {
@@ -2285,13 +2400,15 @@ export class WebGPURenderer3D implements Renderer3D {
         kind !== 'depth' && (mesh.isInstanced || skinned) && showsOneSide3D(material, geometry.topology)
           ? windingOf3D(mesh, skinned, true)
           : KEEPS_WINDING_3D;
-      const built = this.features(item, gpu, kind, flags, winding, draw, tone, selection);
+      // What waits for the chain writes its color alone.
+      const chosen = post && drawsAfterPost3D(material) ? afterwards : selection;
+      const built = this.features(item, gpu, kind, flags, winding, draw, tone, chosen);
       const turned =
         (mirrored && turnsWinding(built) && placeOf3D(mesh) === mesh.matrixWorld) !== (winding === TURNS_WINDING_3D);
       const wire = material.wireframe && kind !== 'depth' && geometry.topology === 'triangles';
       const budget = this.surfaceBudget(item.mesh, gpu, item.mesh.isInstanced || draw.batch === true);
       const surfaces = surfaceLayouts3D(geometry, budget, surfaceHints3D(geometry)).map(layout => ({ layout }));
-      this.pipeline(built, item, gpu, surfaces, kind, turned, wire, jobs);
+      this.pipeline(built, item, gpu, surfaces, kind, turned, wire, jobs, chosen.outputs);
     }
     await drain();
     check();
@@ -2437,16 +2554,27 @@ export class WebGPURenderer3D implements Renderer3D {
     // The hooks that run in this pass read the material's own textures.
     const pictures = drawn.customKey === undefined ? 0 : pictures3D(material),
       program = material.extension?.program;
-    if (selection.extensions.length === 0 && program === undefined && pictures === 0) return drawn;
+    if (selection === this.#plain && program === undefined && pictures === 0) return drawn;
     const parts = selection.extensions
       .filter(part => (!depthOnly || reachesDepth3D(part.extension)) && part.applies?.(drawn) !== false)
       .map(({ extension }) => extension);
     if (program && (!depthOnly || reachesDepth3D(program))) parts.push(program);
+    const outputs = depthOnly
+      ? 0
+      : drawOutputs3D(
+          selection.outputs,
+          mesh,
+          material,
+          drawn.skinning,
+          parts.some(part => part.moves)
+        );
+    if ((outputs & SCENE_OUTPUTS_3D.velocity) !== 0) parts.push(VELOCITY_EXTENSION_3D);
     const extensions = composeExtensions3D(parts, pictures),
       extended = {
         ...drawn,
         ...(extensions ? { extensions } : {}),
-        ...(pictures > 0 ? { customTextures: pictures } : {})
+        ...(pictures > 0 ? { customTextures: pictures } : {}),
+        ...(outputs !== 0 ? { outputs } : {})
       };
     // An extension reads of the geometry what a plain draw of this material would have left out.
     if (needs3D(extended, 'normal')) extended.normal = item.geometry.getAttribute('normal') !== undefined;
@@ -2467,7 +2595,8 @@ export class WebGPURenderer3D implements Renderer3D {
     kind: PassKind,
     mirrored: boolean,
     wire: boolean,
-    jobs?: Set<PipelineJob3D>
+    jobs?: Set<PipelineJob3D>,
+    passOutputs = this.#selection.outputs
   ): {
     readonly key: string;
     readonly pipeline: GPURenderPipeline | undefined;
@@ -2528,6 +2657,7 @@ export class WebGPURenderer3D implements Renderer3D {
     ].join('/');
     // A pass that runs none of the material's extension still binds the material's one group.
     if (bindings) key += '/' + bindings.key;
+    if (passOutputs !== 0 && !depthOnly) key += '/outputs' + passOutputs;
     let pipeline = this.#pipelines.get(key);
     if (pipeline) return { key, pipeline, streams };
     const device = this.device,
@@ -2665,7 +2795,10 @@ export class WebGPURenderer3D implements Renderer3D {
               entryPoint: 'fragmentMain',
               targets: depthOnly
                 ? []
-                : [{ format: this.colorFormat(kind), ...(blendState ? { blend: blendState } : {}) }]
+                : [
+                    { format: this.colorFormat(kind), ...(blendState ? { blend: blendState } : {}) },
+                    ...this.outputTargets(passOutputs, features.outputs ?? 0)
+                  ]
             }
           }
         : {})
@@ -2688,7 +2821,8 @@ export class WebGPURenderer3D implements Renderer3D {
     skinned: boolean,
     turn: TangentTurn3D,
     face: number,
-    sign: number
+    sign: number,
+    previous: Float32Array | undefined
   ): number {
     const index = this.#objectCount++,
       o = index * (OBJECT_BLOCK_BYTES_3D / 4),
@@ -2706,6 +2840,8 @@ export class WebGPURenderer3D implements Renderer3D {
         floats[o + 17 + column * 4] = normal[column * 3 + 1]!;
         floats[o + 18 + column * 4] = normal[column * 3 + 2]!;
       }
+      // Without a skin the bind matrix has no reader but this one.
+      if (previous) floats.set(previous, o + 28);
     }
     if (gpu.morph) {
       writeObjectMorph3D(mesh, gpu, floats, ints, o);
@@ -2908,7 +3044,8 @@ export class WebGPURenderer3D implements Renderer3D {
         features.skinning,
         turn,
         drawnFace3D(mirrored, wire || geometry.topology !== 'triangles'),
-        sign
+        sign,
+        ((features.outputs ?? 0) & SCENE_OUTPUTS_3D.velocity) !== 0 ? this.#history!.motion.previous(mesh) : undefined
       )
     ]);
     const skinGroup = this.skin(mesh, gpu, features.skinning, frame, variant.data);
@@ -3132,7 +3269,8 @@ export class WebGPURenderer3D implements Renderer3D {
     kind: PassKind
   ): void {
     const device = this.device,
-      key = 'skybox/' + kind;
+      { outputs } = this.#selection,
+      key = 'skybox/' + kind + (outputs === 0 ? '' : '/outputs' + outputs);
     if (!mat4Invert(this.#scratch16, camera.viewProjectionMatrix)) return;
     let pipeline = this.#pipelines.get(key);
     if (!pipeline) {
@@ -3148,7 +3286,11 @@ export class WebGPURenderer3D implements Renderer3D {
         label: key,
         layout: device.createPipelineLayout({ bindGroupLayouts: [this.#skyLayout] }),
         vertex: { module, entryPoint: 'vertexMain' },
-        fragment: { module, entryPoint: 'fragmentMain', targets: [{ format: this.colorFormat(kind) }] },
+        fragment: {
+          module,
+          entryPoint: 'fragmentMain',
+          targets: [{ format: this.colorFormat(kind) }, ...this.outputTargets(outputs, 0)]
+        },
         primitive: { topology: 'triangle-list' },
         depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: false, depthCompare: 'less-equal' },
         multisample: { count: this.passSamples(kind) }
@@ -3294,6 +3436,7 @@ export class WebGPURenderer3D implements Renderer3D {
     const outlineMask = target !== undefined && target === this.#post?.mask;
     const drawShadows = !outlineMask && this.shadowsEnabled && (reflection?.shadows ?? true);
     setDetailTier3D(list, detailTier3D(this));
+    this.beginView(scene, camera, target, reflection !== undefined, outlineMask);
     list.build(scene, camera, reflection, drawShadows);
     this.#residency.begin(list, !reflection && (!target || target === this.#post?.scene));
     this.#serial++;
@@ -3322,6 +3465,9 @@ export class WebGPURenderer3D implements Renderer3D {
       toneMapping: this.#frameToneMapping,
       environmentMaxMip: environment?.maxMip ?? 0
     });
+    const jitter = target !== undefined && target === this.#chainOutput.scene ? this.sceneJitter : NO_JITTER,
+      jittered = jitter[0] !== 0 || jitter[1] !== 0;
+    if (jittered) jitterProjection3D(this.#frameData, FRAME_OFFSETS_3D.viewProjection, jitter[0]!, jitter[1]!);
     this.#frameData[FRAME_OFFSETS_3D.clipInfo + 2] = this.viewport ? this.viewport[2] : 1;
     this.#frameData[FRAME_OFFSETS_3D.clipInfo + 3] = this.viewport ? this.viewport[3] : 1;
     {
@@ -3352,22 +3498,7 @@ export class WebGPURenderer3D implements Renderer3D {
     const soft = list.transparent.some(item => item.material.softness > 0);
     const softWidth = target ? target.width : this.#context.getCurrentTexture().width,
       softHeight = target ? target.height : this.#context.getCurrentTexture().height;
-    // The scene of a post-processed picture may be smaller than the picture, and is the main view when that is.
-    const chain = this.#chainOutput,
-      chained = chain.scene !== undefined && target === chain.scene,
-      size = this.#viewSize;
-    size[0] = softWidth;
-    size[1] = softHeight;
-    size[2] = chained ? chain.width : softWidth;
-    size[3] = chained ? chain.height : softHeight;
-    this.beginView(
-      scene,
-      camera,
-      // An outline mask is flat white: nothing of the scene shows in it.
-      outlineMask ? 0 : this.activeExtensions(scene, camera),
-      0,
-      !reflection && (chained ? chain.main : target === undefined)
-    );
+    this.prepareView(target, softWidth, softHeight);
     if (
       soft &&
       (!this.#sceneDepth ||
@@ -3462,7 +3593,8 @@ export class WebGPURenderer3D implements Renderer3D {
     if (soft) {
       const depth = this.#sceneDepth!;
       // The depth-only frame block holds a view-projection matrix followed by the view matrix.
-      device.queue.writeBuffer(depth.buffer, 0, camera.viewProjectionMatrix);
+      if (jittered) device.queue.writeBuffer(depth.buffer, 0, this.#frameData, FRAME_OFFSETS_3D.viewProjection, 16);
+      else device.queue.writeBuffer(depth.buffer, 0, camera.viewProjectionMatrix);
       device.queue.writeBuffer(depth.buffer, 64, camera.viewMatrix);
       this.resetPassState();
       const pass = this.#metrics.begin(
@@ -3551,7 +3683,7 @@ export class WebGPURenderer3D implements Renderer3D {
     let pass = this.#metrics.begin(
       encoder,
       {
-        colorAttachments: [colorAttachment],
+        colorAttachments: [colorAttachment, ...this.outputAttachments('clear')],
         depthStencilAttachment: { view: depthView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp }
       },
       colorStage,
@@ -3607,7 +3739,7 @@ export class WebGPURenderer3D implements Renderer3D {
       pass = this.#metrics.begin(
         encoder,
         {
-          colorAttachments: [{ ...colorAttachment, loadOp: 'load' }],
+          colorAttachments: [{ ...colorAttachment, loadOp: 'load' }, ...this.outputAttachments('load')],
           depthStencilAttachment: {
             view: depthView,
             depthLoadOp: 'load',
@@ -3644,6 +3776,7 @@ export class WebGPURenderer3D implements Renderer3D {
     info.geometries = this.#geometries.size;
     info.textures = this.#textures.size;
     info.shadowMaps = plans.length;
+    if (this.#view!.main) this.#extensionReport.end();
     return true;
   }
   /** Draw the scene into the half-float chain target, then post-process into the output. */
@@ -3656,7 +3789,15 @@ export class WebGPURenderer3D implements Renderer3D {
       () => new PostChainWebGPU3D(this.device, this.#memory, this.#metrics)
     ));
     post.scene.setSize(Math.max(width, 1), Math.max(height, 1));
-    const multisample = this.postProcess.msaa ? this.multisample(post.scene.width, post.scene.height) : undefined;
+    const outputs = this.sceneOutputs;
+    this.ensureOutputs(outputs, post.scene.width, post.scene.height);
+    // Normals and movement cannot be averaged over the samples of a pixel, so a scene that writes them has one.
+    const multisample =
+      this.postProcess.msaa && outputs === 0 ? this.multisample(post.scene.width, post.scene.height) : undefined;
+    const report = this.#outputsReport;
+    report.begin();
+    if (this.postProcess.msaa && outputs !== 0) report.set('msaa', 'unavailable');
+    report.end();
     if (!multisample) this.releaseMultisample();
     this.info.postSamples = multisample?.samples ?? 1;
     // Outlined objects are drawn once more, flat white, into a mask the composite traces. The mask is drawn first,
@@ -3694,7 +3835,7 @@ export class WebGPURenderer3D implements Renderer3D {
     chain.scene = post.scene;
     chain.width = width;
     chain.height = height;
-    chain.main = target === undefined;
+    chain.target = target;
     try {
       if (!this.render(scene, camera, post.scene)) {
         untoned.length = 0;
@@ -3879,10 +4020,13 @@ export class WebGPURenderer3D implements Renderer3D {
       this.#memory.destroy(entry.params?.buffer);
     }
     for (const extension of this.sceneExtensions) extension.dispose();
+    for (const entry of this.sceneTextures) this.#memory.destroy(entry?.texture);
+    this.sceneTextures.length = 0;
     this.#extended?.dispose();
     this.#extended = undefined;
     this.#view = undefined;
-    this.#frameExt.clear();
+    this.#history = undefined;
+    this.#histories.clear();
     for (const entry of this.#instances.values()) {
       this.#memory.destroy(entry.gpu?.buffer);
     }

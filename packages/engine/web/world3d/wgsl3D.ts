@@ -5,6 +5,7 @@
 import { INSTANCE_NORMAL_3D } from '../../rendering/world3d/shaderMath3D.js';
 import { TURN_WGSL_3D } from '../../rendering/world3d/turn3D.js';
 import type { ShaderExtension3D } from '../../rendering/world3d/MaterialExtension3D.js';
+import { SCENE_OUTPUTS_3D } from './sceneOutputs3D.js';
 import { extensionDeclarations3D, extensionKey3D, hasSlot3D, needs3D, slot3D } from './shaderExtensions3D.js';
 
 export interface ShaderFeatures3D {
@@ -80,7 +81,7 @@ export interface ShaderFeatures3D {
   readonly extensions?: readonly ShaderExtension3D[];
   /** How many textures the material's own hooks have: customTexture0 and on. */
   readonly customTextures?: number;
-  /** What the module writes besides the color, as SCENE_OUTPUTS_3D bits. */
+  /** What the module writes besides the color, as SCENE_OUTPUTS_3D bits. Velocity comes with its extension. */
   readonly outputs?: number;
 }
 
@@ -458,7 +459,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     normalMatrix = transpose(mat3x3f(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz));`
         : ''
     }
-    ${slot3D(f, 'vertexWorld')}var output: VertexOutput;
+    ${previousPlace(f)}${slot3D(f, 'vertexWorld')}var output: VertexOutput;
     var clip = frame.viewProjection * world;
     ${f.screenSpace ? '// Positions are already in normalized device coordinates; depth is remapped below.\n    clip = vec4f(position.xy, -1.0, 1.0);' : ''}
     // Matrices follow OpenGL clip conventions; WebGPU depth spans [0, 1].
@@ -496,6 +497,60 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     ${slot3D(f, 'vertexOutput')}return output;
 }
 `;
+}
+
+/**
+ * Where the vertex was in the last frame, for draws that write it: placed by the last matrix, through the same hook.
+ * Instances and skins start from where they are, and an extension that knows better says so.
+ */
+function previousPlace(f: ShaderFeatures3D): string {
+  if (!((f.outputs ?? 0) & SCENE_OUTPUTS_3D.velocity)) return '';
+  if (f.instancing || f.skinning || f.billboard) return 'previousWorld = world;\n    ';
+  return `previousWorld = object.bind * vec4f(position, 1.0);
+    ${
+      f.customVertexWgsl === undefined
+        ? ''
+        : `previousWorld = vec4f(customVertex(previousWorld.xyz, position, normal, ${f.uv ? 'input.uv' : 'vec2f(0.0)'}, ${f.vertexColor ? 'input.color' : 'vec4f(1.0)'}), 1.0);
+    `
+    }`;
+}
+/** What a color module gives back: its color, or that with what the pass wants to know of the surface. */
+function outputsSource(f: ShaderFeatures3D): string {
+  const outputs = f.outputs ?? 0,
+    O = SCENE_OUTPUTS_3D;
+  if (outputs === 0) return '';
+  return `struct SceneOutput {
+    @location(0) color: vec4f,${outputs & (O.normal | O.noNormal) ? '\n    @location(1) surface: vec4f,' : ''}${outputs & (O.velocity | O.noVelocity) ? '\n    @location(2) velocity: vec2f,' : ''}
+}
+`;
+}
+function outputValue(f: ShaderFeatures3D, color: string): string {
+  const outputs = f.outputs ?? 0;
+  if (outputs === 0) return `return ${color};`;
+  return `var written: SceneOutput;
+    written.color = ${color};
+    ${
+      outputs & SCENE_OUTPUTS_3D.normal
+        ? `var folded = s.normal.xy / (abs(s.normal.x) + abs(s.normal.y) + abs(s.normal.z));
+    if (s.normal.z < 0.0) { folded = (1.0 - abs(folded.yx)) * select(vec2f(-1.0), vec2f(1.0), folded >= vec2f(0.0)); }
+    written.surface = vec4f(folded * 0.5 + 0.5, ${f.shading === 'standard' ? 's.roughness' : '1.0'}, 1.0);
+    `
+        : outputs & SCENE_OUTPUTS_3D.noNormal
+          ? 'written.surface = vec4f(0.0);\n    '
+          : ''
+    }${
+      outputs & SCENE_OUTPUTS_3D.velocity
+        ? `// A point that was behind the camera has no place on the last screen: the pixel says so, as a cleared one does.
+    written.velocity = vec2f(4.0);
+    if (input.previousClip.w > 0.0) {
+        let moved = input.currentClip.xy / input.currentClip.w - input.previousClip.xy / input.previousClip.w;
+        written.velocity = clamp(moved * vec2f(0.5, -0.5), vec2f(-1.5), vec2f(1.5));
+    }
+    `
+        : outputs & SCENE_OUTPUTS_3D.noVelocity
+          ? 'written.velocity = vec2f(4.0);\n    '
+          : ''
+    }return written;`;
 }
 
 /** WebGPU keeps the rows of a rendered image from the top down: a target is read with its coordinates turned over. */
@@ -724,7 +779,7 @@ fn encodeSrgb(input: vec3f) -> vec3f {
     return mix(color * 12.92, 1.055 * pow(color, vec3f(1.0 / 2.4)) - 0.055, step(vec3f(0.0031308), color));
 }
 @fragment
-fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -> @location(0) vec4f {
+fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -> ${f.outputs ? 'SceneOutput' : '@location(0) vec4f'} {
     // Implicit-derivative operations run first, before any non-uniform control flow.
     surfacePixel = input.clip.xy;${f.objectSpace ? readObjectSpace(f) : ''}
     // An instance or a bone that mirrors turns the winding, which is set for a whole draw.
@@ -1030,7 +1085,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     ${f.reflectionMap ? 'color += mirrored * mirrorClear;' : ''}
     ${f.linearOutput ? 'color = max(color, vec3f(0.0));' : 'color = encodeSrgb(color);'}
     ${f.premultipliedAlpha ? 'color *= base.a;' : ''}
-    ${slot3D(f, 'output')}return vec4f(color, ${f.alphaBlend ? 'base.a' : f.alphaToCoverage ? 'alphaCoverage' : '1.0'});
+    ${slot3D(f, 'output')}${outputValue(f, `vec4f(color, ${f.alphaBlend ? 'base.a' : f.alphaToCoverage ? 'alphaCoverage' : '1.0'})`)}
 }
 `;
 }
@@ -1043,6 +1098,7 @@ export function buildMaterialWgsl3D(features: ShaderFeatures3D): string {
       : FRAME) +
     SHARED +
     extensionDeclarations3D(features) +
+    outputsSource(features) +
     (features.objectSpace ? OBJECT_SPACE : '') +
     (features.customVertexWgsl ?? '') +
     '\n' +

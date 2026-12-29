@@ -171,6 +171,8 @@ export class RenderList3D {
    * same way. 0 draws every mesh on its own.
    */
   autoInstanceThreshold = 8;
+  /** Set while the pass writes how far things moved: a mesh that moved is drawn on its own, as a batch cannot say so. */
+  motion: { moved(mesh: Mesh3D): boolean } | undefined;
   /** How many instanced draws automatic instancing made in the last build, and how many meshes they stand for. */
   readonly instancing = { batches: 0, meshes: 0 };
   #pool: RenderItem3D[] = [];
@@ -777,7 +779,9 @@ export class RenderList3D {
       order = mesh.renderOrder;
     // Layers are a 32-bit mask; the two flags ride above it.
     const group =
-      (mesh.layers >>> 0) + (mesh.receiveShadow ? 4294967296 : 0) + (opaque && mesh.canInstance ? 8589934592 : 0);
+      (mesh.layers >>> 0) +
+      (mesh.receiveShadow ? 4294967296 : 0) +
+      (opaque && mesh.canInstance && !this.motion?.moved(mesh) ? 8589934592 : 0);
     let item = this.#pool[this.#used];
     if (!item) {
       this.#pool[this.#used] = item = { mesh, geometry, material, start, count, depth, opaque, order, group };
