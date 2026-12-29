@@ -381,3 +381,29 @@ export {
   type ShadowCascadePlan3D,
   type ShadowPointPlan3D
 } from './ShadowPlan3D.js';
+
+export {
+  NAV_TILES3D_LIMITS,
+  NavLink3D,
+  NavObstacle3D,
+  NavSourceHandle3D,
+  TiledNavMesh3D,
+  createTiledNavMesh3D,
+  type NavFieldOptions3D,
+  type NavLinkOptions3D,
+  type NavObstacleOptions3D,
+  type NavPathLink3D,
+  type NavSourceOptions3D,
+  type NavTilePath3D,
+  type NavTilePathOptions3D,
+  type NavTileStats3D,
+  type TiledNavMeshOptions3D
+} from './NavigationTiles3D.js';
+export { serveNavigation3D, type NavPort3D } from './navTileCore3D.js';
+export {
+  NavTileAgent3D,
+  TiledNavCrowd3D,
+  createTiledNavCrowd3D,
+  type NavLinkUse3D,
+  type NavTileAgentOptions3D
+} from './NavigationCrowd3D.js';
