@@ -63,8 +63,29 @@ async function workbench(t, { desktop = false, blocked = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 1240, height: 800 } });
   const by = id => page.getByTestId(id);
   const open = async () => {
-    await by('open-more-menu').click();
-    await by('open-privacy').click();
+    const menu = by('open-more-menu');
+    await menu.click();
+    try {
+      await by('open-privacy').click();
+    } catch (error) {
+      t.diagnostic(
+        'More menu: ' +
+          JSON.stringify(
+            await page
+              .evaluate(() => ({
+                expanded: document.querySelector('[data-testid="open-more-menu"]')?.getAttribute('aria-expanded'),
+                items: document.querySelectorAll('[role="menuitem"]').length,
+                focus: document.activeElement?.closest('[data-testid]')?.getAttribute('data-testid'),
+                hub: !!document.querySelector('[data-testid="project-hub"]'),
+                visibility: document.visibilityState
+              }))
+              .catch(() => null)
+          ) +
+          ', page errors: ' +
+          errors.length
+      );
+      throw error;
+    }
     await by('wing-privacy').waitFor();
     if (desktop) await by('wing-privacy').getByRole('button', { name: 'English' }).click();
   };
@@ -132,7 +153,7 @@ test('the project hub never requires consent and only actions after consent reac
   await by('open-project-hub').click();
   await notice.getByText('保持关闭').click();
   await notice.waitFor({ state: 'hidden' });
-  assert.deepEqual(JSON.parse(fs.readFileSync(setting, 'utf8')), { v: 2, enabled: false });
+  assert.deepEqual(JSON.parse(fs.readFileSync(setting, 'utf8')), { v: 2, enabled: false, generation: 1 });
   await open();
   await by('privacy-enable').click();
   await status('npm 版 · 已开启');
@@ -166,7 +187,7 @@ test('the project hub never requires consent and only actions after consent reac
   await open();
   await by('privacy-disable').click();
   await status('npm 版 · 已关闭');
-  assert.deepEqual(JSON.parse(fs.readFileSync(setting, 'utf8')), { v: 2, enabled: false });
+  assert.deepEqual(JSON.parse(fs.readFileSync(setting, 'utf8')), { v: 2, enabled: false, generation: 3 });
   const sent = received.length;
   const posts = local.length;
   await page.keyboard.press('Escape');
@@ -178,6 +199,71 @@ test('the project hub never requires consent and only actions after consent reac
   assert.equal(local.length, posts);
   assert.equal(received.length, sent);
   assert.deepEqual(errors, []);
+});
+
+test('an earlier opt-in cannot overwrite another window turning sharing off', { skip }, async t => {
+  const { page, by, open, status, setting, received } = await workbench(t, { desktop: true });
+  const api = new URL('/api/insights/consent', page.url());
+  await open();
+  await status('Desktop · Off');
+  const held = page.waitForRequest(req => req.url() === api.href && req.method() === 'POST');
+  const result = page.waitForResponse(res => res.url() === api.href && res.request().method() === 'POST');
+  const release = Promise.withResolvers();
+  await page.route(
+    api.href,
+    async route => {
+      await release.promise;
+      await route.continue();
+    },
+    { times: 1 }
+  );
+  try {
+    await by('privacy-enable').click();
+    await held;
+    const refusal = await page.request.post(api.href, {
+      headers: { origin: api.origin },
+      data: { enabled: false }
+    });
+    assert.equal(refusal.status(), 200);
+    assert.equal((await refusal.json()).enabled, false);
+  } finally {
+    release.resolve();
+  }
+  const response = await result;
+  assert.equal(
+    JSON.parse(fs.readFileSync(setting, 'utf8')).enabled,
+    false,
+    'the last refusal must survive a late opt-in'
+  );
+  assert.equal(response.status(), 409);
+  await status('Could not confirm');
+  assert.equal(await by('privacy-enable').count(), 0);
+  assert.deepEqual(JSON.parse(fs.readFileSync(setting, 'utf8')), { v: 2, enabled: false, generation: 1 });
+  assert.deepEqual(received, []);
+  await by('wing-privacy').getByText('Reload setting').click();
+  await status('Desktop · Off');
+  await by('privacy-enable').click();
+  await status('Desktop · On');
+});
+
+test('an unreadable saved choice offers withdrawal without requiring another opt-in', { skip }, async t => {
+  const { page, by, open, status, setting, observed, received } = await workbench(t, { desktop: true });
+  await open();
+  await by('privacy-enable').click();
+  await status('Desktop · On');
+  await observed('first_open');
+  await page.keyboard.press('Escape');
+  fs.writeFileSync(setting, '{"v":2,"enabled":true,');
+  await open();
+  await status('Could not confirm');
+  assert.equal(await by('privacy-enable').count(), 0);
+  await by('privacy-disable').click();
+  await status('Desktop · Off');
+  assert.deepEqual(JSON.parse(fs.readFileSync(setting, 'utf8')), { v: 2, enabled: false, generation: 1 });
+  assert.deepEqual(
+    received.map(row => row.data.event),
+    ['first_open']
+  );
 });
 
 test('a disabled desktop keeps withdrawal available in the English narrow workbench', { skip }, async t => {
@@ -209,7 +295,7 @@ test('a disabled desktop keeps withdrawal available in the English narrow workbe
   assert.equal(await dialog.getAttribute('lang'), 'zh');
   await by('privacy-disable').click();
   await by('privacy-disable').waitFor({ state: 'hidden' });
-  assert.deepEqual(JSON.parse(fs.readFileSync(setting, 'utf8')), { v: 2, enabled: false });
+  assert.deepEqual(JSON.parse(fs.readFileSync(setting, 'utf8')), { v: 2, enabled: false, generation: 1 });
   assert.deepEqual(local, [{ enabled: false }]);
   assert.deepEqual(received, []);
   assert.deepEqual(errors, []);
@@ -286,7 +372,7 @@ test('a failed withdrawal pauses only this process and can be retried after reop
   }
   await by('privacy-disable').click();
   await status('桌面版 · 已关闭');
-  assert.deepEqual(JSON.parse(fs.readFileSync(setting, 'utf8')), { v: 2, enabled: false });
+  assert.deepEqual(JSON.parse(fs.readFileSync(setting, 'utf8')), { v: 2, enabled: false, generation: 2 });
   assert.deepEqual(local, [{ enabled: true }, { enabled: false }, { enabled: false }]);
   assert.deepEqual(
     received.map(item => item.data.event),
@@ -313,5 +399,5 @@ test('a lost withdrawal request cannot silently restore the old consent on a fre
   await by('privacy-disable').click();
   await status('Desktop · Off');
   assert.deepEqual(local, [{ enabled: true }, { enabled: false }, { enabled: false }]);
-  assert.deepEqual(JSON.parse(fs.readFileSync(setting, 'utf8')), { v: 2, enabled: false });
+  assert.deepEqual(JSON.parse(fs.readFileSync(setting, 'utf8')), { v: 2, enabled: false, generation: 2 });
 });

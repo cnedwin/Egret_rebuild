@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import './wing-privacy.css';
 
 type Consent = {
+  revision: string;
   channel: 'desktop' | 'npm';
   enabled: boolean;
   decided: boolean;
@@ -20,8 +21,9 @@ const messages = {
     learn: '了解与选择',
     purpose: '帮助白鹭团队了解哪些功能常用、哪些步骤容易失败。分享完全自愿，关闭不影响使用。',
     shared:
-      '同意后，Wing 会为本渠道生成随机安装标识来统计活跃设备。Wing 会向白鹭发送启动、创建或打开项目、编辑、功能使用、试玩、Agent 任务、导出平台与成功情况，以及 Wing 版本、操作系统类别和启动渠道。',
-    private: '统计不采集项目内容、提示词、文件路径或详细系统信息。统计服务不记录原始 IP，事件最多保留 35 天。',
+      '同意后，Wing 会为本渠道生成随机安装标识来统计活跃的安装环境。Wing 会向白鹭发送启动、创建或打开项目、编辑、功能使用、试玩、Agent 任务、导出平台与成功情况，以及 Wing 版本、操作系统类别和启动渠道。',
+    private:
+      '统计不采集项目内容、提示词、文件路径或详细系统信息。接收方可见来源地址，按统计规则不得记录原始 IP，事件最多保留 35 天。',
     withdraw: '桌面版和 npm 版分别设置。可随时在「更多 → 隐私与使用统计」关闭当前渠道的统计，停止发送并删除本地标识。',
     blocked: '环境或本机设置已禁用统计。',
     desktop: '桌面版',
@@ -48,9 +50,9 @@ const messages = {
     purpose:
       'Help Egret see which tools people use and which steps fail. Sharing is optional. All features work with it off.',
     shared:
-      'With your consent, Wing sends Egret a random installation ID for this channel to count active devices. It reports launches, creating, opening and editing projects, feature use, playtests, Agent tasks, export platforms and outcomes, Wing version, OS family and launch channel.',
+      'With your consent, Wing sends Egret a random installation ID to count active installations on this channel. It reports launches, creating, opening and editing projects, feature use, playtests, Agent tasks, export platforms and outcomes, Wing version, OS family and launch channel.',
     private:
-      'Statistics exclude project contents, prompts, paths and detailed system information. The statistics service does not log raw IP addresses and keeps events for up to 35 days.',
+      'Statistics exclude project contents, prompts, paths and detailed system information. The receiving network sees your IP address. The service must exclude raw IP addresses from logs and keep events for up to 35 days.',
     withdraw:
       'Desktop and npm have separate settings. Use More → Privacy and usage statistics at any time to stop sharing on this channel and delete its local ID.',
     blocked: 'The environment or local settings disable sharing.',
@@ -75,9 +77,9 @@ const messages = {
 };
 
 const pageLanguage = () => (document.documentElement.lang.startsWith('en') ? 'en' : 'zh');
-const post = (data: object) => ({
+const post = (data: object, revision?: string) => ({
   method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
+  headers: { 'Content-Type': 'application/json', ...(revision ? { 'X-Wing-Consent': revision } : {}) },
   body: JSON.stringify(data)
 });
 const local = { cache: 'no-store', mode: 'same-origin', redirect: 'error', referrerPolicy: 'origin' } as const;
@@ -88,13 +90,14 @@ export function useWingPrivacy() {
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const active = useRef(false);
+  const revision = useRef('');
   const writing = useRef(false);
   const withdrawing = useRef(false);
   const pending = useRef<AbortController | null>(null);
 
   // The local host alone owns the choice and the installation ID. An old read must never undo a withdrawal.
   const request = useCallback(async (enabled?: boolean) => {
-    if (writing.current || (enabled === true && withdrawing.current)) return;
+    if (writing.current || (enabled === true && (withdrawing.current || !revision.current))) return;
     if (enabled === false) withdrawing.current = true;
     pending.current?.abort();
     const controller = new AbortController();
@@ -106,12 +109,14 @@ export function useWingPrivacy() {
     try {
       const response = await fetch('/api/insights/consent', {
         ...local,
-        ...(enabled === undefined ? {} : post({ enabled })),
+        ...(enabled === undefined ? {} : post({ enabled }, enabled ? revision.current : undefined)),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])
       });
       if (!response.ok) throw Error();
       const state: Consent = await response.json();
       if (
+        typeof state.revision !== 'string' ||
+        !/^[0-9a-f-]{36}$/.test(state.revision) ||
         !['desktop', 'npm'].includes(state.channel) ||
         [state.enabled, state.decided, state.optedIn, state.disabledByEnvironment].some(
           value => typeof value !== 'boolean'
@@ -127,10 +132,12 @@ export function useWingPrivacy() {
       // in this page on a subsequent read until the host confirms a durable opt-out.
       if (withdrawing.current && !state.withdrawalPending && (!state.decided || state.optedIn)) throw Error();
       withdrawing.current = state.withdrawalPending === true;
+      revision.current = state.revision;
       active.current = state.enabled;
       setConsent(state);
     } catch {
       if (controller.signal.aborted) return;
+      revision.current = '';
       active.current = false;
       setConsent(undefined);
       setFailed(true);
@@ -157,14 +164,25 @@ export function useWingPrivacy() {
   }, [request]);
 
   // No backlog, retries, project identifiers or user-supplied fields. The host rechecks consent on every event.
-  const report = useCallback((...[event, dimension]: Usage) => {
-    if (!active.current) return;
-    void fetch('/api/insights/event', {
-      ...local,
-      ...post({ event, dimension }),
-      signal: AbortSignal.timeout(3000)
-    }).catch(() => {});
-  }, []);
+  const report = useCallback(
+    (...[event, dimension]: Usage) => {
+      if (!active.current) return;
+      const expected = revision.current;
+      void fetch('/api/insights/event', {
+        ...local,
+        ...post({ event, dimension }, expected),
+        signal: AbortSignal.timeout(3000)
+      })
+        .then(response => {
+          if ((response.status === 409 || response.status === 503) && active.current && revision.current === expected) {
+            active.current = false;
+            void request();
+          }
+        })
+        .catch(() => {});
+    },
+    [request]
+  );
   const text = messages[pageLanguage()];
   return {
     text,
@@ -269,9 +287,10 @@ export function WingPrivacy({ privacy }: Props) {
             </button>
           )}
           {(retryWithdrawal ||
+            failed ||
             (consent && (consent.optedIn || (!consent.disabledByEnvironment && !consent.decided)))) && (
             <button type="button" disabled={saving} data-testid="privacy-disable" onClick={() => void request(false)}>
-              {retryWithdrawal ? text.retryWithdrawal : consent?.optedIn ? text.revoke : text.decline}
+              {retryWithdrawal ? text.retryWithdrawal : failed || consent?.optedIn ? text.revoke : text.decline}
             </button>
           )}
           {consent && !retryWithdrawal && !consent.optedIn && !consent.disabledByEnvironment && (

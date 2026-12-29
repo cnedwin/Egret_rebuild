@@ -21,11 +21,14 @@ const CREATE = new Map([
   ['open_external', 'import']
 ]);
 
-function read(file) {
+function read(file, writing = false) {
   try {
     return JSON.parse(fs.readFileSync(file, 'utf8'));
   } catch (error) {
     if (error.code === 'ENOENT') return undefined;
+    // Do not reset the counter when a temporary I/O error hides a newer choice.
+    // A readable but malformed record can still be replaced by an explicit withdrawal.
+    if (writing && !(error instanceof SyntaxError)) throw error;
     return null; // An unreadable setting is never consent.
   }
 }
@@ -71,13 +74,39 @@ export function createDesktopTelemetry({
   const projects = new Set();
   const agents = new WeakSet();
   let stopped = false;
+  let lastChoice;
+  let revision;
 
-  function preference() {
-    const state = file && read(file);
+  // Repairing a damaged file can restart the counter. Bind a refusal to its atomic replacement
+  // as well, without persisting a new identifier on the user's machine.
+  function refusalKey() {
+    try {
+      const stat = fs.statSync(file, { bigint: true });
+      return `${stat.dev}:${stat.ino}:${stat.birthtimeNs}:${stat.ctimeNs}`;
+    } catch {
+      return null;
+    }
+  }
+
+  function preference(writing = false) {
+    const state = file && read(file, writing);
     const id =
       state?.v === 2 && state.enabled === true && typeof state.id === 'string' && UUID.test(state.id) ? state.id : '';
+    const off = state?.v === 2 && state.enabled === false && !('id' in state);
+    // Count writes locally, including repeated refusals. A refusal contains no installation ID.
+    // The UI receives only a process-local token, which never goes to the statistics service.
+    const generation = state?.generation ?? 0;
+    const validGeneration = Number.isSafeInteger(generation) && generation >= 0 && generation < Number.MAX_SAFE_INTEGER;
+    const identity = off ? refusalKey() : id;
+    const unavailable = identity === null || (!id && !off && state !== undefined) || !validGeneration;
+    const key = unavailable ? null : state === undefined ? 'unset' : `${generation}:${identity}`;
+    if (key !== lastChoice) {
+      lastChoice = key;
+      revision = randomUUID();
+    }
     const prior = legacy && read(legacy);
     const disabledByEnvironment =
+      unavailable ||
       !file ||
       enabled === false ||
       !endpoint ||
@@ -89,8 +118,11 @@ export function createDesktopTelemetry({
       prior === null ||
       prior?.enabled === false;
     return {
+      unavailable,
+      generation: validGeneration ? generation : 0,
       id: stopped || disabledByEnvironment ? '' : id,
       status: {
+        revision,
         channel,
         enabled: !!id && !disabledByEnvironment && !stopped,
         optedIn: !!id,
@@ -104,15 +136,16 @@ export function createDesktopTelemetry({
 
   function stop() {
     stopped = true;
+    lastChoice = undefined;
     projects.clear();
     for (const controller of pending.values()) controller.abort();
   }
 
   // Build every field here. Do not spread a request body, an Agent message or a project record onto the wire.
-  function send(event, dimension, result) {
+  function send(event, dimension, result, choice) {
     try {
       if (stopped || pending.size >= 16) return false;
-      const { id } = preference();
+      const { id } = choice ?? preference();
       if (!id) return false;
       const body = JSON.stringify({
         v: 2,
@@ -154,24 +187,38 @@ export function createDesktopTelemetry({
     }
   }
 
-  function setConsent(allow) {
+  function setConsent(allow, expected) {
     if (allow === false) stop(); // Even if storage fails, stop this process immediately.
     if (!file || typeof allow !== 'boolean') throw new Error('Invalid preference');
     withFileLock(lockOf(file), () => {
-      const current = preference();
+      const current = preference(true);
+      if (allow && current.unavailable) throw new Error('Cannot read preference');
+      // Check and write under the same lock. Withdrawal always wins, including from a stale window.
+      if (allow && expected !== undefined && expected !== current.status.revision)
+        throw Object.assign(new Error('Preference changed'), { code: 'STALE_CONSENT' });
       if (allow && (current.status.withdrawalPending || current.status.disabledByEnvironment || current.id)) return;
-      const state = allow ? { v: 2, enabled: true, id: randomUUID() } : { v: 2, enabled: false };
+      const state = {
+        v: 2,
+        enabled: allow,
+        generation: current.generation + 1,
+        ...(allow ? { id: randomUUID() } : {})
+      };
       writeJsonDurable(file, state, { keepPrevious: false });
       // A successful write is authoritative across workbenches. Aborted requests stay cancelled.
       stopped = false;
       if (allow) send('first_open');
     });
-    return preference().status;
+    const saved = preference();
+    if (saved.unavailable) throw new Error('Cannot confirm preference');
+    return saved.status;
   }
 
   async function handle(req, res, pathname) {
     const consent = pathname === '/api/insights/consent';
-    if (consent && req.method === 'GET') return sendJson(res, 200, preference().status);
+    if (consent && req.method === 'GET') {
+      const current = preference();
+      return current.unavailable ? sendJson(res, 503, { ok: false }) : sendJson(res, 200, current.status);
+    }
     if (req.method !== 'POST') return sendJson(res, 405, { ok: false });
     if (
       req.headers.origin !== 'http://' + req.headers.host ||
@@ -180,18 +227,25 @@ export function createDesktopTelemetry({
       return sendJson(res, 403, { ok: false });
     const body = await readBodyJson(req, 256).catch(() => null);
     if (!body || typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { ok: false });
+    const expected = req.headers['x-wing-consent'] ?? '';
     const count = Object.keys(body).length;
     if (consent) {
       if (count !== 1 || typeof body.enabled !== 'boolean') return sendJson(res, 400, { ok: false });
       try {
-        return sendJson(res, 200, setConsent(body.enabled));
-      } catch {
-        return sendJson(res, 503, { ok: false });
+        return sendJson(res, 200, setConsent(body.enabled, expected));
+      } catch (error) {
+        return sendJson(res, error.code === 'STALE_CONSENT' ? 409 : 503, { ok: false });
       }
     }
-    if (body.event === 'feature' && count === 2 && FEATURES.has(body.dimension)) send('feature', body.dimension);
-    else if (count === 1 && ['project_open', 'play', 'edit'].includes(body.event)) send(body.event);
-    else return sendJson(res, 400, { ok: false });
+    const valid =
+      body.event === 'feature'
+        ? count === 2 && FEATURES.has(body.dimension)
+        : count === 1 && ['project_open', 'play', 'edit'].includes(body.event);
+    if (!valid) return sendJson(res, 400, { ok: false });
+    const current = preference();
+    if (current.unavailable) return sendJson(res, 503, { ok: false });
+    if (current.status.revision !== expected) return sendJson(res, 409, { ok: false });
+    send(body.event, body.dimension, undefined, current);
     return sendJson(res, 200, { ok: true });
   }
 
@@ -214,7 +268,8 @@ export function createDesktopTelemetry({
     return ok => {
       if (done) return;
       done = true;
-      if (preference().id === id) send('export', dimension, ok === true ? 'ok' : 'fail');
+      const current = preference();
+      if (current.id === id) send('export', dimension, ok === true ? 'ok' : 'fail', current);
     };
   }
 

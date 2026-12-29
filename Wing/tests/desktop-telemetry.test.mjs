@@ -81,7 +81,7 @@ test('neither channel infers consent from a legacy id or a toggle, and opt-out t
     assert.equal(instance.setConsent(false).optedIn, false);
     fs.writeFileSync(legacy, JSON.stringify({ enabled: true, userId: legacyId }));
     assert.equal(instance.active, false);
-    assert.deepEqual(JSON.parse(fs.readFileSync(saved)), { v: 2, enabled: false });
+    assert.deepEqual(JSON.parse(fs.readFileSync(saved)), { v: 2, enabled: false, generation: 3 });
     assert.equal(fs.existsSync(saved + '.bak'), false);
     const fresh = createDesktopTelemetry({ ...config, env: {} });
     assert.equal(fresh.active, false);
@@ -235,7 +235,8 @@ test('real launchers report a workbench boot, keeping CLI, stdio MCP and watchdo
       assert.equal(status.channel, expect);
       if (!status.decided) {
         assert.equal(status.enabled, false);
-        assert.equal((await (await post({ url }, 'consent', { enabled: true })).json()).enabled, true);
+        const headers = { 'X-Wing-Consent': status.revision };
+        assert.equal((await (await post({ url }, 'consent', { enabled: true }, headers)).json()).enabled, true);
       }
       const expected = options.EGRET_WING_WATCHDOG_RESTARTS !== '1' && options.EGRET_WING_TELEMETRY !== '0';
       for (let i = 0; i < (expected ? 200 : 10) && events.length === count; i++)
@@ -288,6 +289,233 @@ function post(app, route, body, headers = {}) {
   });
 }
 
+async function postCurrent(app, route, body) {
+  const response = await fetch(app.url + '/api/insights/consent');
+  assert.equal(response.status, 200);
+  const { revision } = await response.json();
+  assert.match(revision, uid);
+  return post(app, route, body, { 'X-Wing-Consent': revision });
+}
+
+async function consentProfile(t) {
+  const { endpoint, events } = await localReceiver(t);
+  const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-consent-'));
+  const app = await createWingServer({
+    homeDir,
+    gamesRoot: path.join(homeDir, 'games'),
+    isDesktopShell: false,
+    telemetryUrl: endpoint,
+    port: 0
+  });
+  const other = createDesktopTelemetry({
+    homeDir,
+    isDesktopShell: false,
+    wingVersion: version,
+    telemetryUrl: endpoint
+  });
+  t.after(async () => {
+    other.stop();
+    await app.close();
+    fs.rmSync(homeDir, { recursive: true, force: true });
+  });
+  const read = () => fetch(app.url + '/api/insights/consent');
+  const status = async () => (await read()).json();
+  return { app, other, events, read, status, file: path.join(homeDir, 'usage-v2-npm.json') };
+}
+
+test('consent revision rejects an earlier opt-in after another workbench withdraws', async t => {
+  const { app, other, events, status, file } = await consentProfile(t);
+  const before = await status();
+  other.setConsent(true);
+  other.setConsent(false);
+  const stale = { 'X-Wing-Consent': before.revision };
+  assert.equal((await post(app, 'consent', { enabled: true }, stale)).status, 409);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), { v: 2, enabled: false, generation: 2 });
+  assert.notEqual((await status()).revision, before.revision);
+  await Promise.all([app.telemetry.flush(), other.flush()]);
+  assert.deepEqual(events, []);
+});
+
+test('consent revision invalidates other dialogs on every consecutive refusal', async t => {
+  const { app, other, events, status, file } = await consentProfile(t);
+  // An older v2 refusal has no local generation. Several refusals follow without an opt-in between them.
+  fs.writeFileSync(file, JSON.stringify({ v: 2, enabled: false }));
+  const original = await status();
+  let current = original;
+  for (let generation = 1; generation <= 3; generation++) {
+    const stale = { 'X-Wing-Consent': current.revision };
+    other.setConsent(false);
+    assert.equal((await post(app, 'consent', { enabled: true }, stale)).status, 409);
+    const next = await status();
+    assert.match(next.revision, uid);
+    assert.notEqual(next.revision, current.revision);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file)), { v: 2, enabled: false, generation });
+    current = next;
+  }
+  const oldest = { 'X-Wing-Consent': original.revision };
+  assert.equal((await post(app, 'consent', { enabled: true }, oldest)).status, 409);
+  const accepted = await post(app, 'consent', { enabled: true }, { 'X-Wing-Consent': current.revision });
+  assert.equal(accepted.status, 200);
+  const enabled = await accepted.json();
+  assert.match(enabled.revision, uid);
+  assert.notEqual(enabled.revision, current.revision);
+  assert.deepEqual(enabled, await status());
+  assert.equal(other.active, true);
+  await app.telemetry.flush();
+  const repeated = await postCurrent(app, 'consent', { enabled: true });
+  assert.equal(repeated.status, 200);
+  assert.deepEqual(await repeated.json(), enabled);
+  await app.telemetry.flush();
+  assert.equal(events.length, 1);
+  const { id } = events[0].data;
+  assert.match(id, uid);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), { v: 2, enabled: true, generation: 4, id });
+  assert.equal(JSON.stringify(enabled).includes(id), false);
+  assert.equal('generation' in enabled, false);
+});
+
+test('consent revision drops delayed browser events across withdrawal and renewed consent', async t => {
+  const { app, other, events, status } = await consentProfile(t);
+  other.setConsent(true);
+  await other.flush();
+  const first = await status();
+  other.setConsent(false);
+  const off = await status();
+  other.setConsent(true);
+  await other.flush();
+  const fresh = await status();
+  const feature = { event: 'feature', dimension: 'shader' };
+  for (const snapshot of [first, off]) {
+    const result = await post(app, 'event', feature, { 'X-Wing-Consent': snapshot.revision });
+    assert.equal(result.status, 409);
+  }
+  assert.equal((await post(app, 'event', feature)).status, 409);
+  assert.notEqual(first.revision, fresh.revision);
+  assert.equal((await post(app, 'event', feature, { 'X-Wing-Consent': fresh.revision })).status, 200);
+  await app.telemetry.flush();
+  assert.deepEqual(
+    events.map(row => row.data.event),
+    ['first_open', 'first_open', 'feature']
+  );
+  assert.notEqual(events[0].data.id, events[1].data.id);
+  for (const { data, headers } of events) {
+    assert.equal('generation' in data, false);
+    assert.equal('revision' in data, false);
+    assert.equal(headers['x-wing-consent'], undefined);
+  }
+  assert.equal(events[2].data.id, events[1].data.id);
+  for (const snapshot of [first, off, fresh]) {
+    assert.match(snapshot.revision, uid);
+    assert.equal(JSON.stringify(events).includes(snapshot.revision), false);
+  }
+});
+
+test('consent revision is required to enable sharing but never to withdraw', async t => {
+  const { app, events, file } = await consentProfile(t);
+  assert.equal((await post(app, 'consent', { enabled: true })).status, 409);
+  assert.equal(fs.existsSync(file), false);
+  const refusal = await post(app, 'consent', { enabled: false });
+  assert.equal(refusal.status, 200);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), { v: 2, enabled: false, generation: 1 });
+  const { revision } = await refusal.json();
+  assert.match(revision, uid);
+  assert.equal((await post(app, 'event', { event: 'play' }, { 'X-Wing-Consent': revision })).status, 200);
+  await app.telemetry.flush();
+  assert.deepEqual(events, []);
+});
+
+async function failSettingRead(t, file, request) {
+  const original = fs.readFileSync;
+  let refused = false;
+  const inaccessible = t.mock.method(fs, 'readFileSync', (name, ...args) => {
+    if (name === file && !refused) {
+      refused = true;
+      throw Object.assign(new Error('temporarily unavailable'), { code: 'EACCES' });
+    }
+    return original(name, ...args);
+  });
+  try {
+    const result = await request();
+    assert.equal(refused, true);
+    assert.equal(result.status, 503);
+  } finally {
+    inaccessible.mock.restore();
+  }
+}
+
+test('consent revision does not report a transient read failure as a confirmed refusal', async t => {
+  const { app, file, read, status } = await consentProfile(t);
+  app.telemetry.setConsent(true);
+  await app.telemetry.flush();
+  const saved = fs.readFileSync(file, 'utf8');
+  const before = await status();
+  await failSettingRead(t, file, read);
+  const headers = { 'X-Wing-Consent': before.revision };
+  await failSettingRead(t, file, () => post(app, 'consent', { enabled: true }, headers));
+  assert.equal(fs.readFileSync(file, 'utf8'), saved);
+  assert.equal((await status()).enabled, true);
+  assert.equal((await post(app, 'consent', { enabled: false })).status, 200);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), { v: 2, enabled: false, generation: 2 });
+});
+
+test('consent revision survives an I/O failure during withdrawal without reusing an old refusal', async t => {
+  const { app, other, file, status, events } = await consentProfile(t);
+  const previous = other.setConsent(false);
+  assert.match(previous.revision, uid);
+  assert.equal((await postCurrent(app, 'consent', { enabled: true })).status, 200);
+  await app.telemetry.flush();
+  const saved = fs.readFileSync(file, 'utf8');
+  assert.equal(events.length, 1);
+  assert.deepEqual(JSON.parse(saved), { v: 2, enabled: true, generation: 2, id: events[0].data.id });
+  // The other window last saw refusal 1. Losing the read must not reset the next refusal to that same value.
+  await failSettingRead(t, file, () => post(app, 'consent', { enabled: false }));
+  assert.equal(fs.readFileSync(file, 'utf8'), saved);
+  const pending = await status();
+  assert.equal(pending.withdrawalPending, true);
+  assert.equal(pending.optedIn, true);
+  assert.equal(pending.enabled, false);
+  assert.equal(app.telemetry.opened(), false);
+  assert.equal((await post(app, 'consent', { enabled: false })).status, 200);
+  assert.throws(() => other.setConsent(true, previous.revision), { code: 'STALE_CONSENT' });
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), { v: 2, enabled: false, generation: 3 });
+  assert.equal(other.active, false);
+  await Promise.all([app.telemetry.flush(), other.flush()]);
+  assert.equal(events.length, 1);
+});
+
+test('repairing a corrupted refusal does not revive an earlier dialog in a second workbench', async t => {
+  const { app, other, file, events, status } = await consentProfile(t);
+  other.setConsent(false);
+  const stale = { 'X-Wing-Consent': (await status()).revision };
+  fs.writeFileSync(file, '{"v":2,"enabled":');
+  other.setConsent(false);
+  assert.equal((await post(app, 'consent', { enabled: true }, stale)).status, 409);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), { v: 2, enabled: false, generation: 1 });
+  await app.telemetry.flush();
+  assert.deepEqual(events, []);
+  assert.equal((await postCurrent(app, 'consent', { enabled: true })).status, 200);
+  await app.telemetry.flush();
+  assert.deepEqual(
+    events.map(row => row.data.event),
+    ['first_open']
+  );
+});
+
+test('consent revision rejects corrupted settings and allows explicit removal', async t => {
+  const { app, file, read, status, events } = await consentProfile(t);
+  const headers = { 'X-Wing-Consent': (await status()).revision };
+  for (const bytes of ['{"v":2,', '{"v":2,"enabled":true,"id":"bad"}']) {
+    fs.writeFileSync(file, bytes);
+    assert.equal((await read()).status, 503);
+    assert.equal((await post(app, 'consent', { enabled: true }, headers)).status, 503);
+    assert.equal(fs.readFileSync(file, 'utf8'), bytes);
+    assert.equal((await post(app, 'consent', { enabled: false })).status, 200);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file)), { v: 2, enabled: false, generation: 1 });
+  }
+  await app.telemetry.flush();
+  assert.deepEqual(events, []);
+});
+
 test('a failed withdrawal pauses sending and keeps the saved choice visible until a successful retry', async t => {
   const { endpoint } = await localReceiver(t);
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-withdraw-'));
@@ -304,7 +532,7 @@ test('a failed withdrawal pauses sending and keeps the saved choice visible unti
   });
   const file = path.join(homeDir, 'usage-v2-npm.json');
   const readStatus = async () => (await fetch(app.url + '/api/insights/consent')).json();
-  assert.equal((await post(app, 'consent', { enabled: true })).status, 200);
+  assert.equal((await postCurrent(app, 'consent', { enabled: true })).status, 200);
   await app.telemetry.flush();
   const rename = fs.renameSync;
   const unavailable = t.mock.method(fs, 'renameSync', (from, to) => {
@@ -318,13 +546,13 @@ test('a failed withdrawal pauses sending and keeps the saved choice visible unti
   assert.equal(pending.enabled, false);
   assert.equal(pending.optedIn, true);
   assert.equal(pending.withdrawalPending, true);
-  assert.equal((await (await post(app, 'consent', { enabled: true })).json()).withdrawalPending, true);
+  assert.equal((await (await postCurrent(app, 'consent', { enabled: true })).json()).withdrawalPending, true);
   assert.equal(app.telemetry.active, false);
   assert.equal((await post(app, 'consent', { enabled: false })).status, 200);
   const saved = await readStatus();
   assert.equal(saved.optedIn, false);
   assert.equal(saved.withdrawalPending, undefined);
-  assert.deepEqual(JSON.parse(fs.readFileSync(file)), { v: 2, enabled: false });
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)), { v: 2, enabled: false, generation: 2 });
 });
 
 test('the package workbench uses a separate choice and id, validates local writes and remembers the choice on restart', async t => {
@@ -339,7 +567,9 @@ test('the package workbench uses a separate choice and id, validates local write
   for (const isDesktopShell of [false, true]) {
     app = await createWingServer({ ...options, isDesktopShell });
     const status = await (await fetch(app.url + '/api/insights/consent')).json();
+    assert.match(status.revision, uid);
     assert.deepEqual(status, {
+      revision: status.revision,
       channel: isDesktopShell ? 'desktop' : 'npm',
       optedIn: false,
       enabled: false,
@@ -350,13 +580,13 @@ test('the package workbench uses a separate choice and id, validates local write
     assert.equal((await post(app, 'consent', { enabled: true }, { 'content-type': 'text/plain' })).status, 403);
     assert.equal((await post(app, 'consent', { enabled: 'true' })).status, 400);
     assert.equal((await post(app, 'consent', { enabled: true, project: 'private' })).status, 400);
-    assert.equal((await post(app, 'event', { event: 'play' })).status, 200);
+    assert.equal((await postCurrent(app, 'event', { event: 'play' })).status, 200);
     assert.equal((await post(app, 'consent', { enabled: false })).status, 200);
-    assert.equal((await post(app, 'event', { event: 'feature', dimension: 'bones' })).status, 200);
+    assert.equal((await postCurrent(app, 'event', { event: 'feature', dimension: 'bones' })).status, 200);
     await app.telemetry.flush();
     assert.equal(events.length, isDesktopShell ? 2 : 0);
     for (let i = 0; i < 2; i++)
-      assert.equal((await (await post(app, 'consent', { enabled: true })).json()).enabled, true);
+      assert.equal((await (await postCurrent(app, 'consent', { enabled: true })).json()).enabled, true);
     await app.telemetry.flush();
     for (const invalid of [
       { event: 'first_open' },
@@ -372,7 +602,7 @@ test('the package workbench uses a separate choice and id, validates local write
     app = await createWingServer({ ...options, isDesktopShell });
     await app.telemetry.flush();
     assert.equal((await post(app, 'consent', { enabled: false })).status, 200);
-    assert.equal((await post(app, 'event', { event: 'play' })).status, 200);
+    assert.equal((await postCurrent(app, 'event', { event: 'play' })).status, 200);
     await app.telemetry.flush();
     await app.close();
     app = undefined;
@@ -427,7 +657,7 @@ test('real project operations send only v2 fields and distinguish export failure
     fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 3 });
   });
   assert.equal(app.telemetry.active, false);
-  assert.equal((await post(app, 'consent', { enabled: true })).status, 200);
+  assert.equal((await postCurrent(app, 'consent', { enabled: true })).status, 200);
   assert.equal(app.telemetry.active, true);
   // User A: 4 project creations (2 forks, 1 auto_fork, 1 fresh open_external; re-opening existingExternalDir does not inflate)
   const forkOfficialRes = await fetch(`${app.url}/api/projects/inkfeather-seven/fork`, {
@@ -498,7 +728,7 @@ test('real project operations send only v2 fields and distinguish export failure
     { event: 'edit' },
     { event: 'feature', dimension: 'skin' }
   ])
-    assert.equal((await post(app, 'event', body)).status, 200);
+    assert.equal((await postCurrent(app, 'event', body)).status, 200);
 
   const rejected = await fetch(app.url + '/api/projects/' + createdId + '/export/ios.zip?runtime=auto');
   assert.equal(rejected.status, 400);
@@ -794,7 +1024,7 @@ test('official receiver enforces schema whitelist, body size cap and rate limit,
   });
   t.after(() => app.close());
 
-  assert.equal((await post(app, 'consent', { enabled: true })).status, 200);
+  assert.equal((await postCurrent(app, 'consent', { enabled: true })).status, 200);
   assert.equal(app.telemetry.active, true);
   const forkRes = await fetch(`${app.url}/api/projects/catch-the-moon/fork`, {
     method: 'POST',
