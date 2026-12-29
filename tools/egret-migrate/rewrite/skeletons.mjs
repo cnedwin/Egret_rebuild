@@ -174,13 +174,17 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
           pictures,
           { name, project: projectId, prefix, folder, say, runtime56, ofCocos, shown: one.shown, elsewhere }
         );
-    let made;
-    const isTaken = () => made.actors.some(actor => ids.has(actor.id.toLowerCase()));
+    let made,
+      prefix = 'actor-';
     try {
-      made = make('actor-');
-      // Skeletons of two files may hold armatures of one name, and so may two files of one name.
-      if (isTaken()) made = make(`actor-${name}-`);
-      for (let i = 2; isTaken(); i++) made = make(`actor-${name}-${i}-`);
+      made = make(prefix);
+      // Skeletons of two files may hold armatures of one name, and so may two files of one name. What stands after the prefix
+      // is the same with every one, so a free one is found before all is converted anew.
+      const ends = made.actors.map(actor => actor.id.slice(prefix.length)),
+        isTaken = () => ends.some(end => ids.has((prefix + end).toLowerCase()));
+      if (isTaken()) prefix = `actor-${name}-`;
+      for (let i = 2; isTaken(); i++) prefix = `actor-${name}-${i}-`;
+      if (prefix !== 'actor-') made = make(prefix);
     } catch (error) {
       problems.push(`${one.file}: ${error.message}`);
       continue;
@@ -199,7 +203,7 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
       };
     }
     for (const file of [one.file, ...sheets.flatMap(({ file, picture }) => [file, picture])]) assets.carried.add(file);
-    left.push(...made.left.map(lost => ({ file: one.file, ...lost })));
+    left.push(...made.left.map(lost => ({ file: one.file, atlases: one.atlases, ...lost })));
     for (const [at, text] of made.remarks) problems.push(`${sheets[at].picture}: ${text}`);
     redrawn.push(...made.redrawn.map(({ at, ...bytes }) => ({ ...bytes, picture: sheets[at].picture })));
     for (const actor of made.actors) {
@@ -229,9 +233,11 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
       });
     }
   }
-  // It may have come over with the atlas of another node.
-  const lost = left.filter(({ file, name }) => !actors.some(one => one.from === file && one.armature === name));
-  for (const [key, all] of Map.groupBy(lost, ({ file, name }) => `${file}#${name}`)) {
+  // It may have come over with the atlas of another node. Those that show it with this one have nothing of that.
+  const isHere = ({ file, name }) => actors.some(one => one.from === file && one.armature === name),
+    lost = left.filter(one => one.isShown || !isHere(one)),
+    keyOf = one => `${one.file}#${one.name}${isHere(one) ? ` (${one.atlases.join(', ')})` : ''}`;
+  for (const [key, all] of Map.groupBy(lost, keyOf)) {
     const [{ why }] = all;
     problems.push(
       all.some(one => one.isShown)

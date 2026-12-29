@@ -380,6 +380,114 @@ test('each character of a file comes over by itself, and has a name that no othe
   assert.match(more.join('\n'), /thebad/);
 });
 
+/* Several skeletons in one file, and atlases that lack their pictures. */
+
+const PAIR = 'assets/art/pair',
+  /** The same character under another `name`, whose pictures begin with `mark`. */
+  called = (name, mark = '') => {
+    const [first] = skeletons.colours.ske.armature;
+    return {
+      ...{ ...first, name },
+      skin: first.skin.map(skin => ({
+        ...skin,
+        slot: skin.slot.map(slot => ({
+          ...slot,
+          display: slot.display.map(({ path: own, ...one }) => ({ ...one, path: mark + (own ?? one.name) }))
+        }))
+      }))
+    };
+  },
+  /** One file with some characters. */
+  fileWith = (at, ...armature) => {
+    const { ske, tex } = skeletons.colours;
+    return skeleton(at, { ske: { ...ske, armature }, tex });
+  },
+  /** A second atlas for the same file, whose pictures begin with `mark`, and what a node says that shows a character with it. */
+  second = mark => {
+    const { tex } = skeletons.colours,
+      SubTexture = tex.SubTexture.map(one => ({ ...one, name: mark + one.name })),
+      atlas = { ...tex, imagePath: 'pair_tex_1.png', SubTexture };
+    return {
+      ...fileOf(`${PAIR}_tex_1.json`, 'dragonbones-atlas', JSON.stringify(atlas)),
+      ...white(`${PAIR}_tex_1.png`, tex.width, tex.height)
+    };
+  },
+  bySecond = { _dragonAtlasAsset: ref(idOf(`${PAIR}_tex_1.json`), 'dragonBones.DragonBonesAtlasAsset') };
+/** A game that shows some characters, each of which is a name, what else its node says, and the file that it is in. */
+async function pairGame(figures, files) {
+  const canvas = node('Canvas', {
+      _lpos: vec3(360, 640),
+      children: figures.map(([name, more, at = PAIR], i) =>
+        node(`the${i}`, { parts: [box(80, 80), figure(at, name, 'go', more)] })
+      ),
+      parts: [box(720, 1280), part('cc.Canvas', { _alignCanvasWithScreen: true })]
+    }),
+    { report, read } = await beginGame({
+      ...made('3.8.8', 'pair'),
+      ...fileOf('assets/main.scene', 'scene', sceneText([canvas])),
+      ...files
+    });
+  return { ids: (report.actors ?? []).map(one => one.id), problems: report.problems, read };
+}
+
+// Breaks caught: the pictures that a file lacks were told of a character that nobody shows. And a second atlas came along for
+// nothing but a copy of such a one.
+test(
+  'a file of which nothing that is shown can come over stays behind, and says what that lacks',
+  compiles,
+  async () => {
+    const lack = /^assets\/art\/pair_ske\.json: The atlas .* armature bad\./,
+      none = await pairGame([['bad']], fileWith(PAIR, called('old', 'away-'), called('bad', 'gone-')));
+    assert.deepEqual(none.ids, []);
+    assert.match(none.problems[0], lack);
+    const one = await pairGame([['good'], ['bad', bySecond]], {
+      ...fileWith(PAIR, called('good'), called('bad', 'gone-'), called('spare')),
+      ...second('')
+    });
+    assert.deepEqual(one.ids, ['actor-good', 'actor-spare']);
+    assert.match(one.problems[0], lack);
+  }
+);
+
+// Break caught: the character had come over with the atlas of another node, so nothing said why this one shows none.
+test('what a second atlas lacks of a character that is there with the first one is told', compiles, async () => {
+  const { ids, problems } = await pairGame([['hero'], ['hero', bySecond], ['boss', bySecond]], {
+    ...fileWith(PAIR, called('hero'), called('boss', 'b-')),
+    ...second('b-')
+  });
+  assert.deepEqual(ids, ['actor-hero', 'actor-boss']);
+  assert.match(
+    problems[0],
+    /^assets\/art\/pair_ske\.json#hero \(assets\/art\/pair_tex_1\.json\) did not come over: The atlas .* armature hero\./
+  );
+});
+
+// Break caught: it had the other character of its file for a skeleton, which code would have shown in its place.
+test('the box of a character that stays behind says which skeleton that had', compiles, async () => {
+  const { ids, read } = await pairGame([['good'], ['bad']], fileWith(PAIR, called('good'), called('bad', 'gone-')));
+  assert.deepEqual(ids, ['actor-good']);
+  has(read('src/skins/main.ts'), "rig: rigOf('actor-good')", "dragonAsset: 'pair_ske'");
+});
+
+// Break caught: a character that is called as another one is in the new game took the place of that.
+test('each character has a place of its own in the list of all', compiles, async () => {
+  const OTHER = 'assets/art/other/pair',
+    { problems, read } = await pairGame([['Hero'], ['hero'], ['hero-2'], ['hero', {}, OTHER]], {
+      ...fileWith(PAIR, called('Hero'), called('hero'), called('hero-2')),
+      ...fileWith(OTHER, called('hero'))
+    });
+  assert.deepEqual(problems, []);
+  assert.deepEqual(
+    Array.from(read('src/data/actors.ts').matchAll(/^ {2}(\S+): \{\n {4}slot: '(.+)'/gm), ([, key, id]) => [key, id]),
+    [
+      ['Hero', 'actor-Hero'],
+      ["'hero-2'", 'actor-hero-2'],
+      ["'hero-2-2'", 'actor-hero-2-2'],
+      ["'pair-hero'", 'actor-pair-hero']
+    ]
+  );
+});
+
 test('what a script does with bones and slots is told, so that nobody forgets it', compiles, async () => {
   const { json } = await yard(),
     { does } = json('design/ledger.json').units['assets/Yard.ts'];

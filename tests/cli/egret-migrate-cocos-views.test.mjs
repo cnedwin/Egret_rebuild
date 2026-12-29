@@ -3093,6 +3093,175 @@ test('steps find a prefab that is a button once, and the box around it stands fo
   assert.equal(keysIn(view.root), 3);
 });
 
+// Break caught: the box of the scene stands for the only canvas, and had no name. Steps that looked for that found nothing, and
+// nobody was told.
+test('steps find the only canvas of a scene by its name', async t => {
+  const canvas = (name, ...parts) =>
+      node(name, {
+        ...{ ...at(360, 640), children: [node('star', { parts: shown('star') })] },
+        parts: [rect(720, 1280), part('cc.Canvas', { _alignCanvasWithScreen: true }), ...parts]
+      }),
+    named = view =>
+      [view.root, ...Array.from({ length: view.root.numChildren }, (_, i) => view.root.getChildAt(i))]
+        .map(one => one.name)
+        .filter(Boolean),
+    hole = [part('cc.Mask', { _type: 0, _inverted: false }), part('cc.Graphics')];
+  for (const [nodes, names] of [
+    [[canvas('Canvas')], ['Canvas', 'star']],
+    [[canvas('Canvas', ...hole)], ['Canvas']],
+    [[canvas('Canvas'), canvas('Over')], ['Canvas']]
+  ]) {
+    const made = write({ 'assets/Main.scene': scene(nodes) }, { sought: ['Canvas', 'star'] });
+    assert.deepEqual([made.told, made.strangers], [[], []]);
+    assert.deepEqual(named((await show(t, made.skin('Main'))).view), names);
+  }
+  assert.ok(
+    !write({ 'assets/Main.scene': scene([canvas('Canvas')]) })
+      .code('Main')
+      .includes('name')
+  );
+});
+
+test('what has to be made anew is noted in the code of a prefab that scrolls as well', async t => {
+  const content = node('content', { parts: [rect(160, 300)], children: [node('star', { parts: shown('star') })] }),
+    list = node('List', {
+      parts: [
+        rect(200, 200),
+        part('cc.ScrollView', {
+          ...{ bounceDuration: 1, brake: 0.5, elastic: true, inertia: true, horizontal: false, vertical: true },
+          ...{ cancelInnerEvents: true, scrollEvents: [], _content: content }
+        }),
+        part('cc.VideoPlayer', {})
+      ],
+      children: [content]
+    }),
+    made = write({ 'assets/List.prefab': prefab(list) });
+  has(made.code('List'), '// A video stood here, and has to be made anew.', 'scroll(ui, frame, { in: ');
+  assert.deepEqual(made.told, ['A video has to be made anew, and an empty box holds its place: `List`']);
+  await show(t, made.skin('List'));
+});
+
+/** What makes a node a rectangle that cuts what it holds, or a hole in that. */
+const cuts = _inverted => [part('cc.Mask', { _type: 0, _inverted }), part('cc.Graphics')];
+
+// Break caught: it lay beside the button or the mask that fills the box of the prefab, so it did not grow under a finger, was
+// not cut, and stood at the corner where the others had places in a row. Added to a prefab in a prefab, it stopped the game.
+test('what another file adds to a prefab lies in what fills the box of that, as all else there does', async t => {
+  const line = () => layout(1, { _spacingX: 5 }),
+    withLeaf = (way, name, x) => ({ mountedChildren: [hang(way, node(name, { ...at(x, 0), parts: shown('leaf') }))] });
+  for (const [name, inner, parts, x = 0, beside = 40] of [
+    ['Key', 'button', [...shown('panel'), button(3)]],
+    ['Hole', 'inside', [rect(60, 60), ...cuts(false)]],
+    ['Dark', 'inside', [rect(60, 60), ...cuts(true)]],
+    // The first in the row is 40 wide, and what is added is the second.
+    ['Keys', 'button', [rect(300, 100), button(3), line()], -130, -95],
+    ['Slit', 'inside', [rect(300, 100), ...cuts(false), line()], -130, -95],
+    ['Card', 'root', shown('panel')]
+  ]) {
+    const first = nested(name, 'one', withLeaf([name], 'leaf', beside)),
+      files = {
+        [`assets/${name}.prefab`]: prefab(
+          node(name, { parts, children: [node('star', { ...at(x, 0), parts: shown('star') })] })
+        ),
+        // Nothing is added to the second one. A script has the first.
+        'assets/Page.prefab': prefab(
+          node('Page', {
+            parts: [rect(720, 1280), script('Page', { first })],
+            children: [first, nested(name, 'two', { propertyOverrides: [change([name], ['_lpos'], vec3(0, 200, 0))] })]
+          })
+        ),
+        'assets/Over.prefab': prefab(
+          node('Over', {
+            parts: [rect(720, 1280)],
+            children: [nested('Page', 'page', withLeaf(['two', name], 'more', beside))]
+          })
+        )
+      },
+      made = write(files, { sought: [name, 'leaf'] });
+    assert.deepEqual([made.told, made.strangers], [[], []]);
+    has(made.code('Page'), `picture(ui, { in: first.${inner}, name: 'leaf', `);
+    const traced = write(files, { trace: true }),
+      { view, parts: all } = await show(t, traced.skin('Page')),
+      leaf = all[`Page/${name}/leaf`],
+      over = await show(t, traced.skin('Over')),
+      more = over.parts[`Over/Page/${name}#2/more`];
+    assert.equal(leaf.parent, view.first[inner]);
+    assertNear(cornersIn(view, leaf), cornersOf(traced.tree('Page'), `Page/${name}/leaf`), name);
+    // The second one gets its own in a file that has both of them in a prefab.
+    assert.equal(more.parent.numChildren, leaf.parent.numChildren);
+    assertNear(cornersIn(over.view, more), cornersOf(traced.tree('Over'), `Over/Page/${name}#2/more`), name);
+    if (inner !== 'button') continue;
+    const wide = part => () => {
+      const [[left], [right]] = cornersIn(view, part);
+      return Math.round(right - left);
+    };
+    assert.deepEqual(await underFinger(view.first.button, wide(leaf)), [20, 24, 20]);
+  }
+});
+
+// Break caught: the button or the mask in the box was as long as that, and the box as long as it had been in the editor.
+test('a layout that makes a button or a mask longer does so with the box of its prefab', async t => {
+  for (const [name, own] of [
+    ['Key', [button(3)]],
+    ['Hole', cuts(false)],
+    ['Dark', cuts(true)]
+  ])
+    for (const [type, length, across] of [
+      [1, 'width', 'height'],
+      [2, 'height', 'width']
+    ]) {
+      const kid = node('kid', { parts: [rect(40, 40)], children: [node('star', { parts: shown('star') })] }),
+        top = node(name, {
+          parts: [rect(40, 40), ...own, layout(type, { _resizeMode: 1 }), script(name, { kid })],
+          children: [kid]
+        }),
+        files = { [`assets/${name}.prefab`]: prefab(top) };
+      assert.deepEqual(write(files).told, []);
+      const { view, parts } = await show(t, write(files, { trace: true }).skin(name)),
+        inner = parts[`${name}|${name === 'Key' ? 'cc.Button' : 'inside'}`],
+        areas = () => [view.root, inner].map(({ area }) => [area[length], area[across]]);
+      assert.deepEqual(areas(), Array(2).fill([40, 40]));
+      view.kid.set({ [length]: 400 });
+      await flush();
+      assert.deepEqual(areas(), Array(2).fill([400, 40]));
+    }
+});
+
+// Break caught: the picture of a bubble stayed as long as it had been in the editor, whatever words came into that. And
+// where only one thing was in there, nothing was left of the layout.
+test('a picture that a layout makes longer goes with what it holds', async t => {
+  for (const [type, length, across, isNested] of [
+    [1, 'width', 'height', false],
+    [2, 'height', 'width', false],
+    [2, 'height', 'width', true]
+  ]) {
+    const kid = node('kid', { parts: [rect(60, 60)], children: [node('star', { parts: shown('star') })] }),
+      list = node('list', { parts: [rect(60, 60), layout(type, { _resizeMode: 1 })], children: [kid] }),
+      bubble = node('bubble', {
+        ...{ ...at(100, 50), children: [isNested ? list : kid] },
+        parts: [rect(60, 60), sprite('panel', { _type: 1, _sizeMode: 0 }), layout(type, { _resizeMode: 1 })]
+      }),
+      wrap = node('wrap', { parts: [rect(500, 500)], children: [bubble] }),
+      made = write(
+        {
+          'assets/Page.prefab': prefab(
+            node('Page', { parts: [rect(720, 1280), script('Page', { kid })], children: [wrap] })
+          )
+        },
+        { trace: true }
+      );
+    assert.deepEqual(made.told, []);
+    const { view, parts } = await show(t, made.skin('Page')),
+      [box, picture] = ['', '|cc.Sprite'].map(part => parts[`Page/wrap/bubble${part}`]),
+      areas = () => [box, picture].map(({ area }) => [area[length], area[across]]);
+    assert.deepEqual(areas(), Array(2).fill([60, 60]));
+    assertNear(cornersIn(view, picture), cornersOf(made.tree('Page'), 'Page/wrap/bubble'), length);
+    view.kid.set({ [length]: 400 });
+    await flush();
+    assert.deepEqual(areas(), Array(2).fill([400, 60]));
+  }
+});
+
 test('a sign that is no letter and no digit does not get into the name of a variable', async t => {
   // The compiler has a look at these below. `①` and `²` are numbers to Unicode, and nothing to a language.
   const signs = ['①', 'x²', '第①关', '½'].map((name, i) => node(name, { ...at(i * 50, 0), parts: shown('star') })),

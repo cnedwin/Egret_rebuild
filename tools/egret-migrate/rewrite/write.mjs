@@ -103,7 +103,17 @@ export function writeTemplate({ write }, { templates, kits, unused, fit = (_, te
 export function writeActors({ write }, actors) {
   // The editor calls the first armature of every file the same.
   const namesakes = Map.groupBy(actors, one => one.armature),
-    nameOf = ({ armature, id }) => (namesakes.get(armature).length > 1 ? id.replace(/^actor-/, '') : armature);
+    used = new Set(),
+    nameOf = ({ armature, id }) => {
+      const slot = id.replace(/^actor-/, ''),
+        isTaken = name => used.has(name.toLowerCase());
+      let name = namesakes.get(armature).length > 1 ? slot : armature;
+      // An armature may be called as the slot of another one is.
+      if (isTaken(name)) name = slot;
+      for (let i = 2; isTaken(name); i++) name = `${slot}-${i}`;
+      used.add(name.toLowerCase());
+      return name;
+    };
   if (actors.length)
     write(
       'src/data/actors.ts',

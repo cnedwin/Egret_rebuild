@@ -876,7 +876,10 @@ export function createCocosViews(options) {
       );
     }
 
-  /* What prefabs have to give back for the files that they stand in: `way|part`, or `way|` for the node itself. */
+  /*
+   * What prefabs have to give back for the files that they stand in: `way|part`, `way|` for the node itself, or `way|inside`
+   * for what holds the things that are added to it, where a prefab begins.
+   */
 
   const asked = new Map(trees.map(tree => [tree.file, new Set()])),
     /** The tracks that clips of such a file have for them, by their ways. */
@@ -905,6 +908,9 @@ export function createCocosViews(options) {
       })
     };
   }
+  /** Whether a prefab that stands in a file begins with a node, which stands in another one there. */
+  const isBeginning = (node, around) =>
+    around && files.has(node.prefab) && (typeof node.id === 'number' || node.prefab !== around.prefab);
   for (const tree of trees) {
     const { nodes, above, holders } = places.get(tree);
     for (const node of nodes.values()) {
@@ -913,8 +919,11 @@ export function createCocosViews(options) {
         { isElsewhere, parts } = holder
           ? differenceIn(node, holder)
           : { parts: node.parts.map(part => ({ part, changed: Object.keys(part.props) })) };
-      // What was added to a prefab goes into the part that it was added to.
-      if (around && holders.get(around) !== holder) ask(tree, around.path);
+      // What was added to a prefab goes into the part that it was added to: where that begins, into what fills its box.
+      if (around && holders.get(around) !== holder) {
+        ask(tree, around.path);
+        if (isBeginning(around, above.get(around))) ask(tree, around.path, 'inside');
+      }
       if (isElsewhere && node !== holder) ask(tree, node.path);
       for (const { part, changed } of parts) {
         ask(tree, node.path, part.type);
@@ -937,11 +946,14 @@ export function createCocosViews(options) {
     missingIn = ({ type, props }) =>
       (type === ARMATURE && actorOf(props)) || (type === MAP && mapOf(props)) ? undefined : MISSING[type];
 
-  /** An asset as code has it. `shown` keeps which pictures, characters and maps a skin names. */
-  function assetIn(id, shown) {
+  /**
+   * An asset as code has it. `shown` keeps which pictures, characters and maps a skin names. Of a character that `isLost` the
+   * skeleton keeps its own name: that of another one in the same file would be taken for it.
+   */
+  function assetIn(id, shown, isLost = false) {
     const one = assets.at(id),
       found = pictures.get(id),
-      actor = actors.find(({ from }) => from === one?.file),
+      actor = isLost ? undefined : actors.find(({ from }) => from === one?.file),
       map = maps.get(id);
     if (found) shown?.pictures.add(found.id);
     if (actor) shown?.actors.add(actor.id);
@@ -951,11 +963,11 @@ export function createCocosViews(options) {
     return quote((found ?? actor ?? map)?.id ?? sounds.get(id) ?? one?.name ?? id);
   }
   /** Something that was filled in, as code, or nothing if nothing was. `keyOf` has the part that a node is in a skin. */
-  function valueOf(value, { keyOf, shown } = {}) {
+  function valueOf(value, { keyOf, shown, isLost } = {}) {
     if (value === null || value === undefined) return undefined;
     if (typeof value === 'string') return /^#[\da-f]{6}$/i.test(value) ? color(value) : quote(value);
     if (typeof value !== 'object') return valueText(typeof value === 'number' ? +value.toFixed(6) : value);
-    if ('asset' in value) return assetIn(value.asset, shown);
+    if ('asset' in value) return assetIn(value.asset, shown, isLost);
     if ('method' in value) return quote(`${value.part}.${value.method}`);
     if (isRef(value)) return at(keyOf(value));
     if (Array.isArray(value) && value.length > 0 && value.every(isRef)) return listOf(value.map(keyOf));
@@ -1376,11 +1388,16 @@ export function createCocosViews(options) {
 
     /** How long a node is to a `Layout`, which sees how that is scaled only where it is told to. */
     const spanOf = (node, i, { affectedByScale }) => node.size[i] * (affectedByScale ? Math.abs(scaleOf(node)[i]) : 1);
+    /** Whether a `Layout` makes a node as long as what it holds, and code may have that come, go or grow. */
+    const isLengthened = node =>
+      partOf(node, 'cc.Layout')?.props.resizeMode === 1 && node.children.some(kid => isAsked(kid) || isLengthened(kid));
     /**
      * How a `Layout` places what a node holds, or nothing if all of that can stay where it stands: code has neither the node
-     * nor anything in it, so nothing comes, goes or grows, and no side along which it places that is elastic.
+     * nor anything in it, so nothing comes, goes or grows, and no side along which it places that is elastic. The only thing
+     * in a node can grow without it, if the node does not grow with that. What `takesMore` is the beginning of a prefab to
+     * which this file adds something: there its own skin has the layout.
      */
-    function flowOf(node, isElastic) {
+    function flowOf(node, isElastic, takesMore) {
       const { props } = partOf(node, 'cc.Layout') ?? {},
         layout = LAYOUTS[props?.layoutType];
       if (!layout) return undefined;
@@ -1389,7 +1406,12 @@ export function createCocosViews(options) {
         isGrid = layout === 'grid',
         // The side along which it places one after the other, and the one across.
         along = isGrid ? startAxis : layout === 'row' ? 0 : 1,
-        isKnown = isAsked(node) || scrolled.has(node.path) || (resizeMode !== 1 && isElastic[along]);
+        isKnown =
+          takesMore ||
+          isAsked(node) ||
+          isLengthened(node) ||
+          scrolled.has(node.path) ||
+          (resizeMode !== 1 && isElastic[along]);
       if (!isKnown && (kids.length === 1 || (kids.length > 0 && kids.every(kid => kid.active && !isAsked(kid)))))
         return undefined;
       const isBackwards =
@@ -1448,15 +1470,12 @@ export function createCocosViews(options) {
     /** The `Widget` that holds a node in the box around it. One that goes by another node is only right where that stood. */
     const widgetOf = node => node.parts.find(part => part.enabled && part.type === 'cc.Widget' && !part.props.target);
     /** Whether a prefab that stands in this file begins with a node. */
-    const isBegun = node =>
-      above.get(node) &&
-      files.has(node.prefab) &&
-      (typeof node.id === 'number' || node.prefab !== above.get(node).prefab);
+    const isBegun = node => isBeginning(node, above.get(node));
     /**
      * The box that a node is for its children. A side is elastic if it may get another length: on another screen, as another
      * file has the prefab, or, as `grows` tells, with other words.
      */
-    function boxOf(node, around, grows = [false, false]) {
+    function boxOf(node, around, grows = [false, false], takesMore = false) {
       const { alignFlags = 0 } = widgetOf(node)?.props ?? {},
         begun = node === top ? tree : isBegun(node) && files.get(node.prefab),
         isElastic = SIDES.map(
@@ -1465,7 +1484,7 @@ export function createCocosViews(options) {
             stretched.get(begun?.file)?.[i] ||
             (around.isElastic[i] && (alignFlags & near) > 0 && (alignFlags & far) > 0)
         ),
-        flow = flowOf(node, isElastic);
+        flow = flowOf(node, isElastic, takesMore);
       return {
         ...{ anchor: node.anchor, flow, isElastic },
         // A row without a height of its own is as high as what it holds.
@@ -2010,7 +2029,9 @@ export function createCocosViews(options) {
           slider ||
           !look ||
           isSplit ||
-          ((look.isAlone || look.isOff) && (node.children.length > 0 || field !== undefined)),
+          ((look.isAlone || look.isOff) && (node.children.length > 0 || field !== undefined)) ||
+          // A picture is as large as it says, and goes with the box that a layout makes longer.
+          (look.isPicture && boxOf(node, box, look.grows).flow?.grows.includes(true)),
         inner = boxOf(node, box, isBox && !isSplit ? undefined : look.grows),
         { flow } = inner,
         gone = [area?.content.path, field?.props.textLabel?.node, field?.props.placeholderLabel?.node],
@@ -2196,7 +2217,9 @@ export function createCocosViews(options) {
         { after = [], here = [] } = Object.groupBy(Object.entries(state), ([name]) =>
           name in then.stand ? 'after' : 'here'
         ),
-        holdsOf = one => (one.path === node.path ? boxOf(node, box) : boxOf(one, holdsOf(above.get(one))));
+        holdsOf = one => boxOf(one, one.path === node.path ? box : holdsOf(above.get(one)), undefined, isBegun(one)),
+        /** What the skin of a prefab has to hold what other files add to the node with which that begins. */
+        insideOf = one => at(isBegun(one) ? `${one.path}|inside` : one.path);
       if (then.stand.anchor) delete place.anchor;
       return make(
         node,
@@ -2212,7 +2235,7 @@ export function createCocosViews(options) {
             .map(one => `${boxAt(one.key, partAt(one.key))}.set(${object(one.options)});`),
           parts: added.map(child => ({
             ...itemOf(child, holdsOf(above.get(child))),
-            under: at(above.get(child).path)
+            under: insideOf(above.get(child))
           })),
           aside: asideOf(node, box, look, { ...place, ...then.stand })
         }
@@ -2228,6 +2251,9 @@ export function createCocosViews(options) {
       box = isScene ? { ...boxOf(top, around), ...around } : boxOf(top, around),
       look = lookOf(top),
       items = [];
+    /** The key of what fills the box, if that is a part of its own, and along which sides the box is as long as what it holds. */
+    let inner,
+      grows = box.flow?.grows ?? [];
     if (isFilled) {
       // What it is besides a box fills it.
       const key = `${top.path}|${control?.type ?? 'inside'}`,
@@ -2236,18 +2262,21 @@ export function createCocosViews(options) {
         // It needs its point only to grow around it.
         { anchor } = pressed.has(top.path) ? item.options : {},
         renamed = text => text.replaceAll(at(top.path), at(key));
+      // What a layout makes longer has no length of its own, and has the box around it go with it.
+      grows = isScene ? [] : grows.map((one, i) => one && !(SIDES[i].length in item.options));
+      const full = said({ width: grows[0] ? undefined : FULL.width, height: grows[1] ? undefined : FULL.height });
       // The box around it stands where the node stood, and has the name of the node.
       for (const name of [...PLACE, 'name']) delete item.options[name];
-      if (item.make === 'ui.box(' && ![...Object.keys(item.options), ...item.first, ...item.after].length)
+      if (item.make === 'ui.box(' && !item.note && ![...Object.keys(item.options), ...item.first, ...item.after].length)
         items.push(...item.parts);
       else {
-        layers.add(key);
+        layers.add((inner = key));
         items.push({
           ...{
             ...item,
             key,
             name: control ? engineTypeOf(control).slice(3) : 'inside',
-            options: { ...(anchor && { anchor, left: '0', top: '0' }), ...FULL, ...item.options }
+            options: { ...(anchor && { anchor, left: '0', top: '0' }), ...full, ...item.options }
           },
           ...{ first: item.first.map(renamed), after: item.after.map(renamed) },
           parts: item.parts.map(one => (one.under ? { ...one, under: renamed(one.under) } : one))
@@ -2331,10 +2360,10 @@ export function createCocosViews(options) {
       share = [top.anchor[0], 1 - top.anchor[1]];
     return {
       ...{ nodes, above, top, isScene, items, tail, special, layers, views, viewOver, plays, shown, told, taken, flow },
-      ...{ choices, handed },
+      ...{ choices, handed, inner },
       natural: said({
-        width: flow?.grows[0] ? undefined : number(top.size[0]),
-        height: flow?.grows[1] ? undefined : number(top.size[1])
+        width: grows[0] ? undefined : number(top.size[0]),
+        height: grows[1] ? undefined : number(top.size[1])
       }),
       stand: said(
         {
@@ -2354,7 +2383,7 @@ export function createCocosViews(options) {
   function writeSkin(tree) {
     const own = names.get(tree.file),
       { nodes, above, top, isScene, items, tail, special, layers, views, viewOver, ...more } = partsIn(tree),
-      { plays, shown, told, taken, flow, choices, handed, ...box } = more,
+      { plays, shown, told, taken, flow, choices, handed, inner, ...box } = more,
       here = [...nodes.values()].filter(node => !viewOver(node));
 
     /* What was filled in for the scripts. */
@@ -2371,8 +2400,10 @@ export function createCocosViews(options) {
     const keyOf = ({ node: place, part = '' }) => {
       const key = `${place}|${part}`,
         view = viewOver(nodes.get(place));
+      if (part === 'inside' && place === top.path) return inner ?? place;
       // A script that stands on a prefab has a use for all that the prefab gives back.
-      if (view) return view.path === place && !/^(?:cc|sp|dragonBones)\./.test(part) ? `${place}|view` : key;
+      if (view)
+        return view.path === place && !/^(?:(?:cc|sp|dragonBones)\.|inside$)/.test(part) ? `${place}|view` : key;
       return layers.has(key) || special.has(key) ? key : place;
     };
     /** What stands beside the function, by the scripts that it is for, and what the skin gives back to each of them. */
@@ -2393,7 +2424,7 @@ export function createCocosViews(options) {
       const [parts, rest] = [true, false].map(isPart =>
         props
           .filter(([, value]) => refsIn(value).length > 0 === isPart)
-          .map(([name, value]) => [name, valueOf(value, { keyOf, shown })])
+          .map(([name, value]) => [name, valueOf(value, { keyOf, shown, isLost: part.type === ARMATURE })])
           .filter(([, text]) => text !== undefined)
       );
       if (parts.length) groups.push({ node, entries: parts });
@@ -2517,6 +2548,8 @@ export function createCocosViews(options) {
           )
         )
       ),
+      // The box of a scene stands for the only canvas in it too, and steps know that by its name.
+      title = [top.name, tree.root.name].find(name => sought.has(name)),
       widget = partOf(top, 'cc.Widget'),
       held = Object.assign({}, ...SIDES.map(side => widget && heldBy(widget, side))),
       isFull = held.width === "'100%'" && held.height === "'100%'",
@@ -2598,7 +2631,7 @@ export function createCocosViews(options) {
         ...(notes.length ? ['/**', ...notes.map(one => ` * ${one.replaceAll('*/', '* /')}`), ' */'] : []),
         `export function ${own.name}(${lines.join().includes('ui') ? 'ui' : '_ui'}: SkinUi, root: SkinBox) {`,
         ...[
-          sought.has(tree.root.name) ? `root.name ||= ${quote(tree.root.name)};` : '',
+          title ? `root.name ||= ${quote(title)};` : '',
           Object.keys(box.natural).length ? `root.natural(${object(box.natural)});` : '',
           Object.keys(box.stand).length ? `root.place(${object(box.stand)});` : '',
           flow ? `root.arrange(${object(flow.options)});` : '',

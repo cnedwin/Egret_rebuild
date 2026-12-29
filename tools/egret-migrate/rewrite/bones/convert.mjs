@@ -1909,8 +1909,9 @@ const printOf = ({ bones, slots, skins, animations, expressions }) =>
  * their bytes before and after. Keys lie within `tolerance` pixels of what was, and further away where a file
  * would have more than `largest` bytes otherwise. An armature that stands in another one of the file is only a part of that,
  * unless the game shows it by itself as well, as those in `shown`. Where something is `shown`, an armature that cannot be
- * converted keeps none of the others back: `left` has its name and why. Those shown `elsewhere`, with other sheets, are left
- * out. `ofCocos` says that the game was made with Cocos Creator, whose runtime draws slots in ways of its own.
+ * converted keeps none of the others back, unless nothing that is shown can be: `left` has its name and why. Those shown
+ * `elsewhere`, with other sheets, are left out. `ofCocos` says that the game was made with Cocos Creator, whose runtime draws
+ * slots in ways of its own.
  */
 export function convertFiles(
   ske,
@@ -1962,7 +1963,10 @@ export function convertFiles(
         return [];
       }
     });
-  if (left.length && !made.length) throw Error(left[0].why);
+  // The file comes along for what is shown. Where none of that can be converted, the rest is not worth its sheets.
+  const [failed] = shown.flatMap(name => left.find(one => one.name === name) ?? []);
+  if (failed ? !made.some(m => shown.includes(m.armature.name)) : left.length && !made.length)
+    throw Error((failed ?? left[0]).why);
   const glowing = new Set(made.flatMap(m => [...m.glowing]));
   // All skeletons of the file share one sheet: it holds the light of those that were not asked for too.
   for (const a of only ? data.armatures.filter(a => !wanted.includes(a) && isWhole(a)) : [])
