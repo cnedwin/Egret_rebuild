@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: Apache-2.0
+// Check the desktop host's browser renderer without a window: what its WebGPU and its page answer, the input that
+// reaches a scene, and that a scene draws the same picture twice, after a lost device and after a change of size.
+//
+//   node runtime-sdk/desktop/webgpu/verify.mjs --host <egret-desktop> --esbuild <esbuild module dir> --out <new dir>
+//     [--backends metal | dx12,vulkan] [--allow-software] [--frames 60] [--long 1200] [--library-dir <dir>]
+//
+// Build the engine first. Writes the pictures and summary.json, and ends with 1 if anything failed.
+import {spawnSync} from 'node:child_process';
+import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {parseArgs} from 'node:util';
+import {createStandardMaterial3D, createTorusGeometry3D, exportGlb3D, Mesh3D} from '@egret/engine/world3d';
+import {decodePng, pngBytes} from '../png.mjs';
+import {prepareWebGpuScene} from './prepare.mjs';
+
+const {values} = parseArgs({options: {
+  host: {type: 'string'}, esbuild: {type: 'string'}, out: {type: 'string'}, backends: {type: 'string', default: process.platform === 'win32' ? 'dx12,vulkan' : 'metal'},
+  'allow-software': {type: 'boolean', default: false}, frames: {type: 'string', default: '60'}, long: {type: 'string', default: '1200'},
+  'library-dir': {type: 'string', multiple: true, default: []}
+}});
+if (!values.host || !values.esbuild || !values.out) throw Error('Supply --host, --esbuild and --out');
+const root = fileURLToPath(new URL('../../..', import.meta.url)), out = path.resolve(values.out), host = path.resolve(values.host);
+if (existsSync(out)) throw Error('Use a new output directory');
+const frames = Number(values.frames), long = Number(values.long);
+if (![frames, long].every(count => Number.isInteger(count) && count >= 40)) throw Error('--frames and --long take 40 or more');
+mkdirSync(path.join(out, 'files/pictures'), {recursive: true});
+mkdirSync(path.join(out, 'files/models'), {recursive: true});
+
+// A picture whose corners differ: red first, and half clear blue at the start of the last row.
+const pixels = new Uint8Array(8 * 4 * 4);
+for (let at = 0; at < 32; at++) pixels.set(at === 0 ? [255, 0, 0, 255] : at === 24 ? [0, 0, 255, 128] : [at * 7, 160, 90, 255], at * 4);
+writeFileSync(path.join(out, 'files/pictures/corners.png'), pngBytes(8, 4, pixels));
+writeFileSync(path.join(out, 'files/pictures/wide.png'), pngBytes(4097, 1, new Uint8Array(4097 * 4)));
+writeFileSync(path.join(out, 'files/models/box.glb'),
+  exportGlb3D(new Mesh3D(createTorusGeometry3D({radius: 0.6, tube: 0.25}), createStandardMaterial3D({color: 0xd08040, roughness: 0.4}))));
+
+const common = {esbuild: values.esbuild}, scenes = {check: path.join(out, 'check'), courtyard: path.join(out, 'courtyard')};
+await prepareWebGpuScene({...common, out: scenes.check, entry: path.join(root, 'runtime-sdk/desktop/webgpu/check.mjs'), assets: path.join(out, 'files'),
+  search: `?word=${encodeURIComponent('白鹭')}`, width: 640, height: 360});
+await prepareWebGpuScene({...common, out: scenes.courtyard, example: path.join(root, 'examples/open-world/courtyard.mjs')});
+
+const results = [];
+const scrub = text => String(text).split(out).join('<out>').split(root).join('<repo>/').split(os.homedir()).join('~');
+function run(backend, name, scene, args) {
+  const files = ['json', 'png'].map(kind => path.join(out, `${backend}-${name}.${kind}`));
+  const result = spawnSync(host, ['--scene', scene, '--headless', '--no-dialog', '--fixed-step', '--backend', backend, '--report', files[0], '--screenshot', files[1],
+    ...(values['allow-software'] ? ['--allow-software'] : []), ...values['library-dir'].flatMap(dir => ['--library-dir', dir]), ...args],
+  {encoding: 'utf8', timeout: 10 * 60 * 1000, maxBuffer: 64 * 1024 * 1024});
+  const report = existsSync(files[0]) ? JSON.parse(readFileSync(files[0], 'utf8')) : null;
+  if (result.status !== 0) throw Error(`${name} ended with ${result.status}: ${scrub(`${result.stderr}\n${report?.failure ?? ''}`.trim().split('\n').slice(-6).join('\n'))}`);
+  return {report, log: `${result.stderr}`, picture: decodePng(files[1])};
+}
+function check(backend, name, work) {
+  const started = performance.now(), entry = {backend, name, ok: true};
+  try { Object.assign(entry, work()); } catch (error) { Object.assign(entry, {ok: false, error: scrub(error.message)}); }
+  entry.seconds = Number(((performance.now() - started) / 1000).toFixed(1));
+  results.push(entry);
+  console.log(`${entry.ok ? 'ok' : 'FAILED'} ${backend} ${name}${entry.ok ? '' : `: ${entry.error}`}`);
+}
+const expect = (condition, message) => { if (!condition) throw Error(message); };
+const same = (one, two) => one.width === two.width && one.height === two.height && Buffer.from(one.pixels).equals(Buffer.from(two.pixels));
+
+for (const backend of values.backends.split(',').filter(Boolean)) {
+  check(backend, 'answers and input', () => {
+    const {report, log, picture} = run(backend, 'check', scenes.check, ['--frames', '60', '--tap', '10:320:180', '--mouse', '20:down:100:50', '--mouse', '22:up:100:50',
+      '--wheel', '24:100:50:0:120', '--key', '30:down:KeyW', '--key', '31:up:KeyW', '--pad', '34:a=1', '--resize', '40:800:450']);
+    const lines = log.split('\n').map(line => /^\[js\] (check|heard): (.*)$/.exec(line)?.slice(1).join(' ')).filter(Boolean);
+    for (const wanted of ['adapter', 'buffers', 'scopes', 'shaders', 'drawing', 'pictures', 'canvas', 'absent', 'page', 'loss', 'app'])
+      expect(lines.includes(`check ${wanted}`), `No answer from the check ${wanted}`);
+    for (const wanted of ['touch down 320 180', 'touch up', 'click 320 180', 'mouse down 100 50', 'mouse up', 'click 100 50', 'wheel 1', 'key KeyW w', 'pad 0', 'resize 800 450'])
+      expect(lines.includes(`heard ${wanted}`), `The scene did not hear ${wanted}; it heard ${lines.filter(line => line.startsWith('heard')).join(', ')}`);
+    expect(picture.width === 800 && picture.height === 450, `The picture is ${picture.width}x${picture.height}`);
+    return {adapter: report.adapter, software: report.software};
+  });
+  let still;
+  check(backend, 'the same picture twice', () => {
+    const [one, two] = ['first', 'second'].map(name => run(backend, name, scenes.courtyard, ['--frames', String(frames)]));
+    const shades = new Set();
+    for (let at = 0; at < one.picture.pixels.length; at += 4 * 97) shades.add(one.picture.pixels[at] << 8 | one.picture.pixels[at + 1]);
+    expect(shades.size > 500, `The picture has only ${shades.size} shades`);
+    expect(same(one.picture, two.picture), 'Two runs differ');
+    still = one.picture;
+    return {readyMs: one.report.readyMs, firstFrameMs: one.report.firstFrameMs, scriptMs: one.report.captureMs.p50, drawn: one.report.webgpu.lastFrame};
+  });
+  check(backend, 'a lost device', () => {
+    const {report, picture, log} = run(backend, 'lost', scenes.courtyard, ['--frames', String(frames), '--lose-device', '0']);
+    expect(report.webgpu.devices === 2, `The scene used ${report.webgpu.devices} devices`);
+    expect(!/Uncaptured/.test(log), `The host told more than the loss: ${log}`);
+    expect(still && same(still, picture), 'The picture after a lost device differs');
+  });
+  check(backend, 'no picture from a device that is gone', () => {
+    let error;
+    try { run(backend, 'gone', scenes.courtyard, ['--frames', '40', '--lose-device', '39']); } catch (reason) { error = reason.message; }
+    expect(/ended with 1:[^]*the GPU device was lost/.test(error), `The host should say why there is no picture: ${error}`);
+  });
+  check(backend, '80 lost devices give their memory back', () => {
+    const bytes = [1, 80].map(count => run(backend, `lose-${count}`, scenes.check, ['--frames', '40', '--search', `?word=${encodeURIComponent('白鹭')}&lose=${count}`]).report.processPrivateBytes);
+    expect(bytes[1] - bytes[0] < 128 * 1024 * 1024, `${bytes[0] >> 20} MiB grew to ${bytes[1] >> 20}`);
+    return {privateBytes: bytes};
+  });
+  check(backend, 'another size and back', () => {
+    const {picture} = run(backend, 'resized', scenes.courtyard, ['--frames', String(frames), '--resize', '20:640:360', '--resize', '30:1280:720']);
+    expect(still && same(still, picture), 'The picture after a change of size differs');
+  });
+  check(backend, `${long} frames keep their objects`, () => {
+    const live = [frames, long].map(count => run(backend, `long-${count}`, scenes.courtyard, ['--frames', String(count), '--unpaced']).report);
+    const [early, late] = live.map(report => Object.values(report.webgpu.live).reduce((sum, count) => sum + count, 0));
+    expect(late <= early * 1.25 + 64, `${early} live objects grew to ${late}`);
+    return {objects: [early, late], peakResidentBytes: live.map(report => report.processPeakResidentBytes)};
+  });
+}
+writeFileSync(path.join(out, 'summary.json'), JSON.stringify({schemaVersion: 1, system: `${os.platform()} ${os.arch()}`, results}, null, 2) + '\n');
+if (!results.length || results.some(entry => !entry.ok)) process.exitCode = 1;
