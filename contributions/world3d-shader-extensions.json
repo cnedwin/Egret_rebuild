@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/MaterialExtension3D.ts",
+      "originRole": "First-party World3D description of what engine materials add to the shader generator; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/TextureArray3D.ts",
+      "originRole": "First-party World3D texture of many layers of one size; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/Weather3D.ts",
+      "originRole": "First-party World3D weather numbers of a scene; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/extensionBindings3D.ts",
+      "originRole": "First-party World3D WebGPU bind group layouts of extended draws; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/featureReport3D.ts",
+      "originRole": "First-party World3D record of the optional features a frame drew; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/frameExt3D.ts",
+      "originRole": "First-party World3D second uniform block of a WebGPU view: time, weather and the last frame; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/sceneExtension3D.ts",
+      "originRole": "First-party World3D interface and list of scene capabilities on WebGPU; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/sceneOutputs3D.ts",
+      "originRole": "First-party World3D normals, roughness and movement written by a scene pass; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/shaderExtensions3D.ts",
+      "originRole": "First-party World3D composition of shader extensions into named slots; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/webgpuOnly3D.ts",
+      "originRole": "First-party World3D list of the capabilities WebGL2 reports as left out; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/shader-variants/extensions.mjs",
+      "originRole": "First-party World3D census rows of shader extensions, custom textures and scene attachments; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/shader-variants/test-extension.mjs",
+      "originRole": "First-party World3D test extensions that fill every shader slot; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/world3d-device-recording.mjs",
+      "originRole": "First-party World3D stand-in devices that keep passes, draws, bindings and uploads; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-shader-extensions-unit.test.mjs",
+      "originRole": "First-party World3D unit test of shader extension text and refusals; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-shader-textures.test.mjs",
+      "originRole": "First-party World3D test of custom shader textures and texture arrays; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-scene-extensions-unit.test.mjs",
+      "originRole": "First-party World3D unit test of extended draws and scene capabilities; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-scene-outputs-unit.test.mjs",
+      "originRole": "First-party World3D unit test of the scene pass attachments; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-weather.test.mjs",
+      "originRole": "First-party World3D test of scene weather and time; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-shader-textures.json",
+      "originRole": "First-party World3D change note on shader textures, texture arrays and weather; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/shader-textures.txt",
+      "originRole": "First-party World3D topic card on shader textures, texture arrays and weather; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-shader-textures.md",
+      "zh": "knowledge-base/Cns/docs/world3d-shader-textures.md"
+    },
+    {
+      "en": "knowledge-base/en/docs/world3d-shader-extensions.md",
+      "zh": "knowledge-base/Cns/docs/world3d-shader-extensions.md"
+    }
+  ]
+}
