@@ -30,7 +30,7 @@ await renderer.preparePipelines(scene, camera); // on a loading screen, WebGPU
 
 - **Places.** `setInstance(index, position, rotation, scale, tint)` takes a quaternion, one number for the size, and three linear shares from 0 to 1 that the colour is multiplied by. A mass holds up to 1,048,576 places of 32 bytes each.
 - **Levels.** One to eight, the nearest first. Each has a geometry and a material, or one material for each geometry group. The levels are models of your own: [model tools](world3d-offline-lod.md) can make them from one file. Materials are opaque or cut out (`alphaMode: 'mask'`), never blended.
-- **Changing it.** `setInstance` moves an instance that is already placed, and `setVisible(index, false)` hides one, for example a felled tree. Up to 64 changes in a frame upload 32 bytes each. Placing new instances, or moving many far, sorts all of them again: call `build()` where the wait does no harm. 200,000 took some tens of milliseconds.
+- **Changing it.** `setInstance` moves an instance that is already placed, and `setVisible(index, false)` hides one, for example a felled tree. Up to 64 changes in a frame upload 32 bytes each. Placing new instances, or moving many far, sorts all of them again: call `build()` where the wait does no harm. For 200,000 that is about 10 ms on an Apple M4 Pro, for a million accordingly more.
 - **Switches.** `visible`, `castShadow`, `receiveShadow`, `fade`, `distanceScale` and the shadow distances below may change at any time. Nothing is built again.
 - **Rays.** `Raycaster3D` meets each instance with the nearest model, and `instanceId` is the index you gave. Set `pickable = false` for what no one clicks.
 
@@ -64,7 +64,7 @@ Where a separate low mesh casts for an object that is no mass of instances, as [
 
 ## Impostors
 
-`bakeImpostor3D(renderer, model, options)` draws the model from `grid` × `grid` directions of the upper half sphere, 8 × 8 by default, into two pictures of `grid` × `tile` texels: colour with coverage, and normals with height. It takes well under a second. The pictures are plain bytes: save them as PNG and give them to `createImpostor3D` later instead of baking on every start.
+`bakeImpostor3D(renderer, model, options)` draws the model from `grid` × `grid` directions of the upper half sphere, 8 × 8 by default, into two pictures of `grid` × `tile` texels: colour with coverage, and normals with height. One model takes about half a second. The pictures are plain bytes: save them as PNG and give them to `createImpostor3D` later instead of baking on every start.
 
 - The light, shadows and fog of the scene fall on the picture as they do on the model, because it holds normals and height.
 - `tile` should match the size of the model on the screen where the pictures take over. A tree of 7 units, 170 units away, covers about 63 pixels at 1440 lines and a field of view of 50 degrees; `tile: 128` leaves room for trees twice as large. Nearer, the pictures look soft: move the switch outward or bake 256.

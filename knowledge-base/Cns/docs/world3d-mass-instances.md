@@ -30,7 +30,7 @@ await renderer.preparePipelines(scene, camera); // on a loading screen, WebGPU
 
 - **摆放。** `setInstance(index, position, rotation, scale, tint)` 的旋转是四元数，大小是一个数，染色是三个 0 到 1 的线性份额，会和材质颜色相乘。一片最多 1,048,576 个位置，每个 32 字节。
 - **级别。** 一到八级，最近的在前。每级有几何体和材质，也可以给几何体的每个分组各配一个材质。各级模型由你提供，[模型工具](world3d-offline-lod.md)能从一个文件做出几级。材质只能不透明或按透明度裁切（`alphaMode: 'mask'`），不能半透明。
-- **改动。** `setInstance` 可以挪动已经放好的一份，`setVisible(index, false)` 可以藏起一份，比如被砍倒的树。两帧之间改 64 份以内，每份只上传 32 字节；再多就整片重传。新放一些，或把许多份挪得很远，会把全部重新排一遍：找个等一下也没关系的时候调 `build()`。200,000 份用了几十毫秒。
+- **改动。** `setInstance` 可以挪动已经放好的一份，`setVisible(index, false)` 可以藏起一份，比如被砍倒的树。两帧之间改 64 份以内，每份只上传 32 字节；再多就整片重传。新放一些，或把许多份挪得很远，会把全部重新排一遍：找个等一下也没关系的时候调 `build()`。200,000 份在 Apple M4 Pro 上约 10 毫秒，一百万份按比例更久。
 - **开关。** `visible`、`castShadow`、`receiveShadow`、`fade`、`distanceScale` 和下面的影子距离随时能改，什么都不用重建。
 - **射线。** `Raycaster3D` 用最近一级的模型去碰每一份，`instanceId` 就是你给的编号。没人会点的东西，把 `pickable` 设成 `false`。
 
@@ -64,7 +64,7 @@ SHADOW_TABLE
 
 ## 替身图
 
-`bakeImpostor3D(renderer, model, options)` 从上半球的 `grid` × `grid` 个方向给模型拍照，默认 8 × 8，存成两张边长 `grid` × `tile` 的图：一张是颜色和遮盖，一张是法线和高度。用时远不到一秒。图就是普通的字节：可以存成 PNG，以后直接交给 `createImpostor3D`，不必每次启动都重拍。
+`bakeImpostor3D(renderer, model, options)` 从上半球的 `grid` × `grid` 个方向给模型拍照，默认 8 × 8，存成两张边长 `grid` × `tile` 的图：一张是颜色和遮盖，一张是法线和高度。拍一个模型约半秒。图就是普通的字节：可以存成 PNG，以后直接交给 `createImpostor3D`，不必每次启动都重拍。
 
 - 图里有法线和高度，所以场景的光、影子和雾落在它上面，和落在模型上一样。
 - `tile` 要配得上切换处模型在屏幕上的大小。7 个单位高的树，在 170 个单位外、竖向 1440 行、视角 50 度时约占 63 个像素；`tile: 128` 给大一倍的树留了余地。再近，图就显得软：把切换距离推远，或拍 256 的。
