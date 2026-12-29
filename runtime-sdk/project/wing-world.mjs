@@ -738,6 +738,7 @@ function textureAdapter(report) {
     for (const material of materials) images(material,second.has(material),set);
     sky(scene,set);
     budget(materials,PAGES-(scene.environment ? 6 : 0),set);
+    return materials;
   }};
 }
 
@@ -1103,8 +1104,8 @@ function objectAdapter(report) {
 
   function object(node,camera,state,set,cleanup) {
     const grouped = node instanceof InstancedMesh3D, crowd = node instanceof SkinnedInstancedMesh3D;
-    // The hooks of crowds and emitters are the engine's own, and the encoder runs them. So it does the hook of an
-    // instance group in a level of detail that it did not choose last time, if it chooses that level now.
+    // The hooks of crowds and emitters are the engine's own, and the encoder runs them. It also runs the hook of an
+    // instance group whose level of detail was not shown in the last frame, if it chooses that level now.
     const hooked = Boolean(node.beforeRender) && !crowd && !(node instanceof GpuParticles3D) &&
       !(grouped && state.idle.has(node));
     if (grouped && !hooked && !activeRows(node)) return standIn(node,set);
@@ -1120,6 +1121,7 @@ function objectAdapter(report) {
     if (hooked && !node.geometry.isDisposed) {
       // Ribbons, fat lines and batches build their vertices lazily. Build once before taking normals and colors,
       // including on the first active frame. What they compute can be refused as well.
+      const worn = node.material;
       try { node.beforeRender(camera); }
       catch (error) {
         if (error?.code !== 'WORLD3D_INPUT_INVALID') throw error;
@@ -1129,6 +1131,8 @@ function objectAdapter(report) {
       built=true;
       set(node,'beforeRender',undefined);
       if (grouped && !activeRows(node)) return standIn(node,set);
+      // The materials of this frame were prepared, and their images have pages. Another one is worn from the next frame on.
+      if (node.material !== worn && slotsOf(node).some(material=>!state.prepared.has(material))) set(node,'material',worn);
       if (node instanceof Trail3D) {
         gain=Math.max(1,...node.color,...node.endColor);
         if (gain>1) {
@@ -1427,11 +1431,11 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
     if (!levels && Math.max(w,h)<=2048 && finite(reflection.plane) && reflection.mirror.update(camera,reflection.plane)) return reflection;
     report('reflection-left-out');
   }
-  function adapt(snapshot,set,cleanup,wary) {
+  function adapt(snapshot,set,cleanup,{wary,eager}) {
     const {scene,camera,shadows} = snapshot;
     scene.updateWorldMatrices();
     camera.updateViewMatrices();
-    images.prepare(scene,set);
+    const prepared = images.prepare(scene,set);
     textures.apply(set);
     let nodes = shownNodes(scene,set), changed = false;
     const used = new Set();
@@ -1473,7 +1477,7 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
       set(reflection.mirror,'shadows',false);
     }
     const state = {shapes:new Map(),draws:[],materials:new Set(),solid:new Set(),water:new Set(),mirrors:new Map(),waters:0,panes:0,
-      camera,mirrored:Boolean(reflection),idle:nodes.idle,poses:wary ? new Map() : undefined,maimed:false};
+      camera,mirrored:Boolean(reflection),idle:eager ? new Set() : nodes.idle,poses:wary ? new Map() : undefined,maimed:false,prepared};
     for (const node of nodes.meshes) adaptObject(node,camera,state,set,cleanup);
     for (const material of state.materials) {
       if (state.water.has(material)) adaptWater(material,set,report);
@@ -1513,11 +1517,11 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
         for (const {shader} of hooks.declarations) shaderKeys.add(shader.key);
       }
       const native = createPortableWorld3D(()=>snapshot,options);
-      const encode = (share,args) => {
+      const encode = (share,args,eager) => {
         snapshot = {...current()};
         try {
           return borrowed((set,cleanup) => {
-            const {draws,maimed} = adapt(snapshot,set,cleanup,wary);
+            const {draws,maimed} = adapt(snapshot,set,cleanup,{wary,eager});
             const left = share ? trim(draws,snapshot.camera,Boolean(snapshot.reflection),share,set) : 0;
             return {bytes:native.encode(...args),left,maimed};
           });
@@ -1526,22 +1530,27 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
       return {...native,encode(...args){
         // Only a frame that is refused, or that follows a crowded one, is measured. The packet's own sum is finer than
         // the measure, so a frame it still refuses is tried with less, and the next frame starts from what passed. Every
-        // two seconds or so a crowded scene is tried whole again. Any other refusal is the caller's to see.
+        // two seconds or so a crowded scene is tried whole again.
         // The packet looks at every bone as it writes it. So damaged ones are looked for here only once it has refused a
-        // frame, and then in every frame until none is left.
-        const shares = [0,1,.7,.4], from = ++frames%120 ? shares.indexOf(crowded) : 0;
-        let refusal;
-        for (const share of shares.slice(from)) {
+        // frame, and then in every frame until none is left. A hook that the encoder runs can refuse the frame as well.
+        // The frame is then built once more, with every hook run first. Any other refusal ends the game.
+        const shares = [0,1,.7,.4];
+        let step = ++frames%120 ? shares.indexOf(crowded) : 0, again = false, refusal;
+        while (step<shares.length) {
           try {
-            const {bytes,left,maimed} = encode(share,args);
-            crowded = left ? share : 0;
+            const {bytes,left,maimed} = encode(shares[step],args,again);
+            crowded = left ? shares[step] : 0;
             wary = maimed;
             if (left) report('frame-limit');
             return bytes;
           } catch (error) {
             refusal ??= error;
-            if (!(error instanceof RangeError)) break;
-            wary = true;
+            if (error instanceof RangeError) {
+              // The bones may be the reason, so the same share is tried once more with an eye on them.
+              if (wary || !step) step++;
+              wary = true;
+            } else if (again || error?.code !== 'WORLD3D_INPUT_INVALID') break;
+            again = true;
           }
         }
         throw refusal;

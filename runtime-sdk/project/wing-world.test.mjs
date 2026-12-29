@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 import test from 'node:test';
 import {
-  AnimationTexture3D, Attribute3D, Geometry3D, HeightField3D, InstancedMesh3D, Lod3D, Mesh3D, Object3D, RenderTarget3D, Scene3D,
+  AnimationTexture3D, Attribute3D, Geometry3D, GpuParticles3D, HeightField3D, InstancedMesh3D, Lod3D, Mesh3D, Object3D, RenderTarget3D, Scene3D,
   Skeleton3D, SkinnedInstancedMesh3D, Texture3D, createAmbientLight3D, createBatchedMesh3D, createBoxGeometry3D, createCustomShader3D, createDirectionalLight3D, createFatLine3D,
   createGlassMaterial3D, createGradientCubeTexture3D, createGridHelper3D, createLambertMaterial3D, createMatcapMaterial3D,
   createPerspectiveCamera3D, createPlaneGeometry3D, createPointLight3D, createScreenLayer3D, createSphereGeometry3D,
@@ -786,6 +786,18 @@ test('a figure with a damaged bone leaves only what that bone moves',async()=>{
       });
     assert.deepEqual(game.reports.filter(name=>name !== 'geometry-in-pieces'),['broken-object-left-out']);
   }
+  // A crowded frame leaves out the figure, and no more of the others than before.
+  const tight = await open(scene=>{
+    for (let i=0; i<150; i++) scene.addChild(new Mesh3D(box(),standard())).setPosition(i%15-7,Math.floor(i/15)/2-2,-i/2);
+    return {figure:scene.addChild(limb(3))};
+  });
+  const seen = () => {
+    const draws = tight.frame();
+    return [draws.length,draws.filter(draw=>draw.skinned).length];
+  };
+  assert.deepEqual([seen(),seen()],[[128,1],[128,1]]);
+  tight.extra.figure.skeleton.bones[1].setPosition(NaN,0,0);
+  assert.deepEqual([seen(),seen()],[[128,0],[128,0]]);
   // This part of a figure has no vertex on the damaged bone.
   const part = limb(60);
   part.geometry.setIndex(part.geometry.index.data.slice(0,part.geometry.index.count/2));
@@ -815,6 +827,58 @@ test('an instance group in a level of detail is asked for its rows only while it
   game.camera.setPosition(0,0,30);
   game.frame();
   assert.deepEqual(frames(),['far','far','far']);
+
+  // Each level of these two objects is damaged when it is shown for the first time.
+  const other = await open(scene=>{
+    scene.addChild(new Mesh3D(box(),standard())).setPosition(2,0,0);
+    for (const detail of [new Lod3D(),new Lod3D()]) for (const distance of [0,20]) {
+      const shape = box(), group = new InstancedMesh3D(shape,standard(),1);
+      group.beforeRender=()=>{
+        shape.getAttribute('position').data[0]=NaN;
+        shape.getAttribute('position').touch();
+      };
+      scene.addChild(detail).addLevel(group,distance);
+    }
+  });
+  for (const z of [5,30,5]) {
+    other.camera.setPosition(0,0,z);
+    for (let i=0; i<2; i++) assert.equal(other.frame().length,1);
+  }
+  assert.deepEqual(other.reports,['broken-geometry-left-out']);
+});
+
+test('an emitter that casts shadows keeps a hook of its own',async()=>{
+  let asked = 0;
+  const game = await open(scene=>{
+    const cloud = scene.addChild(new GpuParticles3D({count:9,seed:3,lifetime:5}));
+    cloud.castShadow=true;
+    cloud.beforeRender=()=>{
+      asked++;
+      cloud.count=5;
+    };
+    cloud.update(1);
+    scene.addChild(new Mesh3D(box(),standard())).castShadow=true;
+    return {sun:scene.addChild(createDirectionalLight3D({castShadow:true})),cloud};
+  });
+  for (let i=0; i<2; i++) assert.equal(game.frame().length,2);
+  assert.deepEqual([asked,game.extra.cloud.castShadow],[2,true]);
+});
+
+test('a material that a hook puts on is worn from the next frame on',async()=>{
+  // The materials of a frame are prepared before the hooks run. A new one can have an image without a page.
+  const bare = createMatcapMaterial3D({opacity:.5}), others = [standard({map:image()}),standard({normalMap:image()}),
+    standard({map:image(200,{flipY:true})}),createMatcapMaterial3D({map:image()}),bare];
+  for (const other of others) for (const group of [false,true]) {
+    const own = standard({color:[1,0,0]});
+    let painted = false;
+    const game = await open(scene=>{
+      const mesh = scene.addChild(group ? new InstancedMesh3D(box(),own,1) : new Mesh3D(box(),own));
+      mesh.beforeRender=()=>{mesh.material=painted ? other : own;};
+    });
+    const red = () => game.frame().map(({color,map,normalMap})=>color.join() === '1,0,0' && map+normalMap===0);
+    assert.deepEqual([red(),red()],[[true],[true]]);
+    for (painted of [true,false,true]) assert.deepEqual([red(),red(),red()],[[painted],[!painted],[!painted]]);
+  }
 });
 
 test('what stands on the ground is drawn as it is anywhere else',async()=>{
