@@ -62,7 +62,9 @@ export default {
     renderer.exposure = 0.85;
     kit.addSky({ sun: sunWay, intensity: 0.9 });
     kit.addGround({ size: 60, color: 0x7f8a80, tile: 3 });
-    const sun = kit.addSun({ direction: sunWay, cascades: 2, distance: 14 });
+    const sun = kit.addSun({ direction: sunWay, cascades: 3, distance: 6 });
+    // Shadows as fine as a face: the nose on the cheek and the chin on the neck.
+    Object.assign(sun.shadow, { bias: 0.00001, normalBias: 0.003 });
 
     // A knitted shawl over neck and shoulders, the same for everyone: rings of a circle that widens to the sides.
     const shawl = W.createLatheGeometry3D(
@@ -119,6 +121,8 @@ export default {
           mesh.syncMorphWeights();
         });
       else geometries = giveAllShapes(W, face).map(mesh => mesh.geometry);
+      // The sky does not reach into a mouth.
+      face.children.find(mesh => mesh.name === 'mouth').material.environmentIntensity = 0.3;
       const wound = new W.Mesh3D(shawl, knit);
       wound.receiveShadow = true;
       // The sheet of the shawl closes behind the neck.

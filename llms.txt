@@ -348,6 +348,7 @@ export default async function (player) {
 - For a large, realistic world on `@egret/engine/world3d`: [root motion, look-at, a hand on a weapon and swinging hair](guide/cards/world3d/character-motion.txt), [cutscenes](guide/cards/world3d/cutscene.txt) and [the file of one](guide/cards/world3d/cutscene-file.txt), [faces and lip sync](guide/cards/world3d/face-shapes.txt), [ways through a world in tiles](guide/cards/world3d/world3d-navigation-tiles.txt), and [4K textures that load by level](guide/cards/world3d/world3d-desktop-textures.txt).
 - A 3D shader of your own can read [textures and texture arrays, and the weather of the scene](guide/cards/world3d/shader-textures.txt). For fog, outlines or another effect over the whole picture, add [full-screen passes](guide/cards/world3d/post-passes.txt); they also cover drawing the scene smaller than the canvas.
 - `runtime-sdk/desktop/webgpu/prepare.mjs` packs a World3D scene that the desktop host draws with `WebGPURenderer3D` itself, without a browser. It is a prototype checked on Metal. See [the browser's renderer in the desktop host](guide/cards/world3d/world3d-pc-webgpu.txt).
+- A face that speaks and smiles moves more than eight shapes: let its mesh [blend up to 32 at once](guide/cards/world3d/morph-influences.txt).
 - If the bumps of a normal map look like dents, its green points the other way: see [`invertNormalMapY`](guide/cards/world3d/normal-map-direction.txt).
 - [Error codes](knowledge-base/en/docs/error-codes.md) and [every entry](knowledge-base/en/docs/entry-points.md)
 

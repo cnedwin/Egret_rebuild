@@ -26,3 +26,4 @@
 - [world3d-pc-webgpu](../cards/world3d/world3d-pc-webgpu.txt) · world3d · The browser's World3D renderer in the desktop host, a prototype checked on Metal.
 - [shader-textures](../cards/world3d/shader-textures.txt) · world3d · Textures and texture arrays in your own 3D shader, and the weather of a scene.
 - [post-passes](../cards/world3d/post-passes.txt) · world3d · Full-screen passes in order, reading colour, depth, normals and movement, and a smaller inner size.
+- [morph-influences](../cards/world3d/morph-influences.txt) · world3d · Up to 32 morph targets of one mesh at once, for faces that speak and smile together.

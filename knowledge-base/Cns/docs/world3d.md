@@ -169,6 +169,8 @@ function showFeet(renderHeight: number) {
 成群的动画角色可以一次绘制。`bakeAnimationTexture3D(root, mesh, clips, {fps})` 把每个动画片段采样到骨架上，按帧保存蒙皮网格每根骨骼的矩阵以及前 16 个变形目标的权重；烘焙结束后骨架恢复原状。`createSkinnedInstancedMesh3D(geometry, material, baked, capacity)` 随后不用骨架就能绘制蒙皮几何体的多个副本。每个实例有自己的变换和颜色；`setClipAt(index, clip, {time, speed, loop, fade})` 设置片段，其中 `fade` 从正在播放的片段交叉淡入；`setBlendAt(index, clip, weight, {sync})` 可以再按权重混入第二个片段，比如从走到跑。`lookBone` 指定一根骨骼，`setBoneRotationAt(index, x, y, z, w)` 让它在每个实例上绕自己的关节转动，比如头部。每帧调用一次 `crowd.update(deltaSeconds)`。只有在能覆盖所有使用的蒙皮、变形目标和骨骼姿态时，才设置以实例原点为中心的正 `crowd.cullRadius`。`cullPadding` 扩大这个半径。有可靠半径且不投射阴影时，相机视锥可剔除实例。开启 `cullInstances` 可启用剔除。未提供姿态包围半径或投射阴影的人群保留全部实例。`count` 及其别名 `total` 都是活动实例数，`drawCount` 报告已准备绘制的数量。原始 `instanceMatrices` 和 `instanceColors` 保留实例编号顺序，`instanceAnimation` 保持原有四值布局。剔除时使用单独的绘制数组。顶点阶段在烘焙表中查找姿态，这张表在 WebGL2 上是浮点纹理，在 WebGPU 上是存储缓冲区；最多应用八个变形目标；阴影使用同样的姿态。一个实例最多混合两个片段，被转动的骨骼不会带动它下面的骨骼；烘焙实例不使用切线、顶点颜色和第二套纹理坐标；法线贴图的绿色通道仍保留切线规定的方向。两个后端都不使用它们，以便绘制出相同的人群；WebGPU 一次绘制的四个顶点缓冲区现在已经容得下它们（见“WebGPU 顶点缓冲区”）。两帧之间的姿态按矩阵逐个混合，在默认每秒 30 帧时足够准确，低帧率下的快速旋转会有偏差。克隆会保留正在进行的淡入。绘制列表按批次节点原点排序。
 
 
+想让一个网格同时混合最多 32 个变形目标（说话的脸就需要），见[同时混合更多变形目标](world3d-morph-influences.md)。
+
 ## 动画
 
 `createAnimationClip3D` 用轨道创建剪辑。轨道按名称指向节点，可驱动 `position`、`quaternion`、`scale` 或变形 `weights`，支持阶跃、线性和三次插值。`AnimationMixer3D` 为每个剪辑创建一个 `AnimationAction3D`。动作可循环、单次播放或往返，带权重和时间缩放，支持 `fadeIn`、`fadeOut` 和 `crossFadeTo`。同一属性上的并发动作按权重混合，四元数取最短路径。`restorePose()` 恢复绑定时记录的姿态。

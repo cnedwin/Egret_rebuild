@@ -415,3 +415,37 @@ test('W3MORPH11 a face shows as many shapes as its mesh blends and counts the re
   assert.deepEqual(shown(8), [8, 18]);
   assert.deepEqual(shown(32), [26, 0]);
 });
+
+test('W3MORPH12 such meshes are drawn into targets, through several cameras, in mirrors and after post-processing', async t => {
+  const { frame, renderer, recording } = await open(t),
+    lit = move(morphing(12), 12),
+    // Held back until the picture is finished.
+    sign = move(morphing(12, { at: 2, material: w.createUnlitMaterial3D({ toneMapped: false }) }), 11),
+    water = w.createWater3D({ reflective: true });
+  lit.maxMorphInfluences = sign.maxMorphInfluences = 32;
+  water.setPosition(0, -1, 0);
+  const { scene, camera } = stage(lit, sign, water),
+    other = w.createPerspectiveCamera3D({ fov: 40, aspect: 1, near: 0.1, far: 50 }),
+    target = new w.RenderTarget3D(32, 32);
+  other.setPosition(3, 2, 7).lookAt(0, 0, 0);
+  /** Every draw of the two meshes has room for its long list; the last picture of the frame is still in the buffer. */
+  const check = ({ draws }) => {
+    const own = draws.filter(draw => draw.count === 36),
+      last = own.slice(-2).map(objectOf);
+    // The mirror of the water, the shadow map and the picture.
+    assert.equal(own.length, 6);
+    assert.ok(own.every(draw => objectOf(draw).wide && objectOf(draw).size === 512));
+    assert.deepEqual(last.map(object => object.count).sort(), [11, 12]);
+    for (const { moved, count } of last) assert.deepEqual(moved, strongest(count));
+  };
+  check(frame(scene, camera));
+  check(frame(scene, camera, target));
+  check(frame(scene, other));
+  Object.assign(renderer.postProcess, { enabled: true, bloom: 0.4 });
+  check(frame(scene, camera));
+  recording.canvas.width = 128;
+  check(frame(scene, camera));
+  renderer.postProcess.enabled = false;
+  check(frame(scene, camera));
+  target.dispose();
+});
