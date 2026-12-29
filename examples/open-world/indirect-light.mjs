@@ -82,8 +82,9 @@ export default {
     // A game does this in the background, or loads what an earlier bake saved.
     const start = performance.now();
     // Small things stay out of it: a probe inside a ball would see one side of it only, and draw an edge across.
-    const bake = { suns, rays: 512, layerMask: ~BALLS >>> 0 };
-    for (const volume of light.volumes) startLightProbeBake3D(volume, scene, bake).finish();
+    // A room lit by one small patch of sun needs many rays: with few, soft blotches show on its walls. A yard does not.
+    for (const [i, volume] of light.volumes.entries())
+      startLightProbeBake3D(volume, scene, { suns, rays: i ? 256 : 1024, layerMask: ~BALLS >>> 0 }).finish();
     lab.note('probes', light.probeCount);
     lab.note('bake, ms', Math.round(performance.now() - start));
     const probes = shelter.rooms.map(

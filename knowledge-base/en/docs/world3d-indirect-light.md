@@ -27,7 +27,7 @@ A `LightProbeVolume3D` is a box with a grid of probes. Take in the walls and the
 | Option | What it is for |
 | --- | --- |
 | `suns` | Directions toward the sun to bake for. Give a few along the path the sun really takes; the 15 default directions cover the whole sky, and blending two far apart can put a faint patch of sunlight where none falls |
-| `rays` | 128 by default. 512 makes a smoother light and takes four times as long |
+| `rays` | 128 by default, at most 1,024. The time grows with them. A dim room lit only by a small patch of sunlight shows soft blotches with few rays; use 1,024 for such rooms |
 | `filter`, `layerMask` | What to leave out: doors, what moves, thin leaves, and props smaller than the distance between probes. A probe that falls inside a small prop is trusted on one side of it only, which shows as an edge |
 | `albedo` | The colour a material sends back. The engine reads pixels it holds itself; `pictureAlbedo3D` reads pictures the browser decoded |
 
@@ -61,7 +61,7 @@ The renderer draws one side of one picture in a frame, or `light.facesPerFrame`,
 
 The probes are read in the fragment shader of every lit surface, so the cost follows the number of pixels. On an Apple M4 Pro, the example's red room at 1920 × 1080 takes about 0.5 milliseconds of graphics time with the plain ambient light, 1.0 with probes and 1.1 with reflection probes too; at 2560 × 1440 it is 0.95, 1.8 and 2.0. Drawing with a smaller `postProcess.renderScale` saves the most. `probesPerFrame` and `facesPerFrame` spread the work of a change over more frames; neither changes a picture at rest.
 
-The volume above has 3,105 probes, and its bake is 0.75 seconds of work on an Apple M4 Pro, or 2.1 seconds with 512 rays. Lighting 4,096 probes anew takes 0.4 milliseconds there. The first picture lights up to 32,768 probes at once.
+The volume above has 3,105 probes, and its bake is 0.75 seconds of work on an Apple M4 Pro, or 4.0 seconds with 1,024 rays. Lighting 4,096 probes anew takes 0.4 milliseconds there. The first picture lights up to 32,768 probes at once.
 
 ## Limits
 
