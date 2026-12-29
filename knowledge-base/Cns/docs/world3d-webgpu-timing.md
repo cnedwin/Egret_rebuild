@@ -33,7 +33,7 @@ for (const pass of frame.passes) console.log(pass.viewIndex, pass.stage, pass.gp
 | `equal`、`inverted` | 同刻度或倒序。均不返回时长。跨通道顺序倒置也会使整段无效。 |
 | `disabled`、`unsupported` | 未开启 GPU 计时，或当前设备缺少该特性。 |
 | `pending` | 后续帧再轮询。 |
-| `busy`、`overflow` | 四个槽位已满，或本帧超过 32 个计时通道。绘制继续，只有部分通道的时间戳时不报告整帧时长。 |
+| `busy`、`overflow` | 四个槽位已满，或本帧超过 64 个计时通道。绘制继续，只有部分通道的时间戳时不报告整帧时长。 |
 | `unavailable`、`context-lost` | 空帧、缺失时间戳、分配或读回失败、结果发布前释放均无可用时长。设备丢失时，未完成样本标为 `context-lost`。 |
 
 设备丢失或渲染器释放时会回收查询集与缓冲。旧映射迟到也无法将结果写入新设备。调用 `restoreDevice()` 后，下一次测量会重新检查新设备的特性。

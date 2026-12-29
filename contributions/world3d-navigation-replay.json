@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/world3d/world3d-navigation-replay.test.mjs",
+      "originRole": "First-party tests that tiled navigation comes out alike at any speed; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/navigation-replay-run.mjs",
+      "originRole": "First-party script of game rules over a tiled navigation mesh, shared by Node, worker and page checks; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/navigation-replay.mjs",
+      "originRole": "First-party example of a crowd recorded and played again; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-navigation-replay.json",
+      "originRole": "First-party bilingual changelog entry for replayable navigation; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": []
+}
