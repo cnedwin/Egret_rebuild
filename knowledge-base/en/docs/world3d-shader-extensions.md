@@ -79,7 +79,24 @@ The scene pass of a post-processed frame can write two more attachments when an 
 | 1 | `rgb10a2unorm` | World normal, octahedral, in rg; roughness in b; in a 2/3 for other surfaces and 1 for metal | 0, 0, 0, 0 |
 | 2 | `rg16float` | Movement on the screen since the last frame, in uv with y down, without jitter, held to ±1.5 | 4, 4 |
 
-Transparent surfaces leave both alone. An unlit surface wipes out the normal behind it. Instances, skins and billboards write "unknown" for their movement, because the renderer does not know where they were: an effect takes such a pixel as standing still in the world and finds its last place from the depth. An extension that knows better sets `moves: true` and assigns `previousWorld` in `vertexWorld`; one that only sways a mesh by the time moves `previousWorld` by the last frame's time, where `writesVelocity` is true. With either attachment the scene is not multisampled, and `info.features.msaa` says `unavailable`.
+Transparent surfaces leave both alone. An unlit surface wipes out the normal behind it. Nodes, bones, morph targets, instances and vertex hooks are followed. Billboards and GPU particles write "unknown", because the renderer does not know where they were: an effect takes such a pixel as standing still in the world and finds its last place from the depth. With either attachment the scene is not multisampled, and `info.features.msaa` says `unavailable`.
+
+Where `writesVelocity` is true, a piece in `vertexWorld` finds `previousWorld`, the vertex as the last frame placed it, and has to do to it what it does to `world`:
+
+- A piece that sways a mesh by the time moves `previousWorld` by `frameExt.time.y`, the last frame's seconds, and `frameExt.previousWind`.
+- A piece that places the vertices itself, as one for a very large number of objects does, sets `moves: true` and assigns `previousWorld`. `object.bind` is the node's last matrix there. Where the material has a vertex hook the piece calls `customVertex` again for `world`, and `lastCustomVertex`, which has the same arguments and the hook's last numbers, for `previousWorld`.
+
+```wgsl
+// vertexWorld; rowOf reads one of the extension's own drawData buffers
+world = model * rowOf(input.instanceIndex) * vec4f(position, 1.0);
+if (writesVelocity) {
+    previousWorld = object.bind * lastRowOf(input.instanceIndex) * vec4f(position, 1.0);
+}
+```
+
+Rows that never change serve as their own last rows, and need no second buffer. Where `writesVelocity` is false nothing reads `previousWorld`.
+
+While [frames are gathered](world3d-temporal.md), textures are read more finely than the drawn size asks. A piece adds `mipBias()` in `textureSampleBias`, or multiplies the derivatives it hands to `textureSampleGrad` by `exp2(mipBias())`. It is 0 at other times.
 
 ## Checking an extension
 

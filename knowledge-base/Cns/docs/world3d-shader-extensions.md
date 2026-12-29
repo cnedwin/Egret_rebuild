@@ -79,7 +79,24 @@ export function createVelvetMaterial3D(input: VelvetMaterialOptions3D): Standard
 | 1 | `rgb10a2unorm` | rg 是八面体编码的世界法线，b 是粗糙度，a 是 2/3，金属为 1 | 0, 0, 0, 0 |
 | 2 | `rg16float` | 从上一帧到这一帧在屏幕上移动了多少，uv 单位、y 向下、不含抖动，限制在 ±1.5 | 4, 4 |
 
-透明表面两个都不碰。无光照的表面会抹掉它后面的法线。实例、蒙皮和公告板的移动写成“不知道”，因为渲染器不知道它们原来在哪里：效果应当把这种像素当成在世界里没动，用深度算出上一帧的位置。清楚自己原来位置的扩展，设 `moves: true` 并在 `vertexWorld` 里给 `previousWorld` 赋值；只是让网格随时间摆动的扩展，在 `writesVelocity` 为真时，按上一帧的时间同样移动 `previousWorld`。写了任一附件，场景就不做多重采样，`info.features.msaa` 会报 `unavailable`。
+透明表面两个都不碰。无光照的表面会抹掉它后面的法线。节点、骨骼、变形目标、实例和顶点钩子的移动都跟得上。公告板和 GPU 粒子写成“不知道”，因为渲染器不知道它们原来在哪里：效果应当把这种像素当成在世界里没动，用深度算出上一帧的位置。写了任一附件，场景就不做多重采样，`info.features.msaa` 会报 `unavailable`。
+
+`writesVelocity` 为真时，`vertexWorld` 里的代码能拿到 `previousWorld`，也就是上一帧里这个顶点的位置。对 `world` 做了什么，对它也要做什么：
+
+- 让网格随时间摆动的代码，用 `frameExt.time.y`（上一帧的秒数）和 `frameExt.previousWind` 移动 `previousWorld`。
+- 自己摆放顶点的代码，例如绘制海量物件的那种，设 `moves: true` 并给 `previousWorld` 赋值。`object.bind` 在这里是节点上一帧的矩阵。材质带顶点钩子时，代码要为 `world` 再调用一次 `customVertex`，为 `previousWorld` 调用 `lastCustomVertex`：参数一样，用的是钩子上一帧的数字。
+
+```wgsl
+// vertexWorld; rowOf reads one of the extension's own drawData buffers
+world = model * rowOf(input.instanceIndex) * vec4f(position, 1.0);
+if (writesVelocity) {
+    previousWorld = object.bind * lastRowOf(input.instanceIndex) * vec4f(position, 1.0);
+}
+```
+
+从不改动的行，自己就是自己的上一帧，不需要第二块缓冲。`writesVelocity` 为假时，没有谁读 `previousWorld`。
+
+[累积多帧画面](world3d-temporal.md)时，贴图要读得比绘制尺寸所要的更细。代码在 `textureSampleBias` 里加上 `mipBias()`，或者把交给 `textureSampleGrad` 的导数乘以 `exp2(mipBias())`。其他时候它是 0。
 
 ## 检查一个扩展
 
