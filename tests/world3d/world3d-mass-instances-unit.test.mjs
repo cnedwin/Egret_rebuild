@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Masses of still instances and impostors without a GPU: what each view draws, held against testing every instance by
-// itself, and the arithmetic of the atlas. The two built private helpers are read as labelled geometry UNITs.
+// itself, and the arithmetic of the atlas. Labelled UNIT: it reads built private helpers of the rendering package.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
@@ -33,6 +33,11 @@ function seeded(state) {
 const material = createStandardMaterial3D({});
 const box = (w, h) => createBoxGeometry3D({ width: w, height: h, depth: w });
 const ENDS = [40, 120, 300, 900];
+/** A tint that says which instance it is, and the number read back from a row. */
+const named = index => [index & 255, (index >> 8) & 255, (index >> 16) & 255].map(byte => (byte / 255) ** 2);
+const nameOf = (rows, row) => rows[row * 8 + 6] & 0xffffff;
+/** The matrix a camera at `place` has, which a renderer hands over with every view. */
+const at = place => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, ...place, 1];
 
 function forest(random, { count = 6000, size = 1200, tilt = false, ...options } = {}) {
   const levels = ENDS.map(distance => ({ geometry: box(4, 10), material, distance }));
@@ -45,13 +50,13 @@ function forest(random, { count = 6000, size = 1200, tilt = false, ...options } 
       rotation = [Math.sin(lean) * Math.cos(yaw), Math.cos(lean) * Math.sin(yaw), Math.sin(lean) * Math.sin(yaw), 0];
     rotation[3] = Math.cos(lean) * Math.cos(yaw);
     const scale = 0.6 + random() * 0.9;
-    mass.setInstance(i, position, rotation, scale, i);
+    mass.setInstance(i, position, rotation, scale, named(i));
     placed.push({ position, scale, shown: true });
   }
   return { mass, placed };
 }
 
-/** Everything a view draws: caller's index (kept in the look bytes) to its [level, fade] pairs. */
+/** Everything a view draws: caller's index (kept in the tint) to its [level, fade] pairs. */
 function drawn(mass, view) {
   const source = massSource3D(mass),
     found = new Map();
@@ -60,6 +65,8 @@ function drawn(mass, view) {
       r * MASS_RANGE_STRIDE_3D,
       (r + 1) * MASS_RANGE_STRIDE_3D
     );
+    const bucket = level * 2 + fading;
+    assert.ok(r >= view.starts[bucket] && r < view.starts[bucket + 1], 'a range lies among those of its level');
     const rows = picked ? source.picked.rows : source.rows,
       halves = new Int16Array(rows.buffer),
       floats = new Float32Array(rows.buffer);
@@ -68,7 +75,7 @@ function drawn(mass, view) {
         assert.equal(picked, 0, 'a hidden instance is not written for a view');
         continue;
       }
-      const index = rows[row * 8 + 6],
+      const index = nameOf(rows, row),
         fade = halves[row * 16 + 14] / 32767;
       assert.equal(fade !== 0, fading === 1, 'only a fading range holds fading rows');
       if (!found.has(index)) found.set(index, []);
@@ -79,33 +86,41 @@ function drawn(mass, view) {
 }
 
 /** The same by looking at every instance alone, in doubles. The model is centred on its place. */
-function expected(placed, planes, eye, { bias = 0, reach = Infinity, fade = 0.1, radius } = {}) {
+function expected(placed, planes, eye, { bias = 0, reach = Infinity, fade = 0.1, radius, own, solid = 3 } = {}) {
+  const wanted = own ? [...own, ENDS.at(-1)] : ENDS,
+    // What each ring shows, the rings that show one thing taken together and the empty ones left out.
+    rings = [];
+  wanted.forEach((ring, index) => {
+    const end = Math.min(ring, ENDS.at(-1), reach),
+      level = Math.min(index + bias, solid);
+    if (end <= (rings.at(-1)?.end ?? 0)) return;
+    if (rings.at(-1)?.level === level) rings.at(-1).end = end;
+    else rings.push({ end, level });
+  });
   const must = new Map(),
     may = new Map();
   placed.forEach(({ position, scale, shown }, index) => {
     if (!shown) return;
     const distance = Math.hypot(...position.map((value, axis) => value - eye[axis]));
-    if (distance >= Math.min(ENDS.at(-1), reach)) return;
+    const ring = rings.findIndex(({ end }) => distance < end);
+    if (ring < 0) return;
     let inside = Infinity;
     for (let p = 0; p < 24; p += 4)
       inside = Math.min(
         inside,
         planes[p] * position[0] + planes[p + 1] * position[1] + planes[p + 2] * position[2] + planes[p + 3]
       );
-    const level = ENDS.findIndex(end => distance < end),
-      start = ENDS[level] * (1 - fade),
-      share = fade === 0 ? 0 : Math.max(0, (distance - start) / (ENDS[level] - start)),
-      last = ENDS.length - 1,
-      shown0 = Math.min(last, level + bias),
-      shown1 = Math.min(last, level + 1 + bias);
+    const { end, level } = rings[ring],
+      start = Math.max(end * (1 - fade), rings[ring - 1]?.end ?? 0),
+      share = fade === 0 ? 0 : Math.max(0, (distance - start) / (end - start));
     const pairs =
-      share === 0 || (level < last && shown0 === shown1)
-        ? [[shown0, 0]]
-        : level === last
-          ? [[shown0, share]]
+      share === 0
+        ? [[level, 0]]
+        : ring === rings.length - 1
+          ? [[level, share]]
           : [
-              [shown0, share],
-              [shown1, -share]
+              [level, share],
+              [rings[ring + 1].level, -share]
             ];
     // Within a hair of an edge either answer is right.
     const reachOf = radius * scale;
@@ -137,7 +152,7 @@ function compare(found, { must, may }, { loose = false } = {}) {
 
 const radius = Math.hypot(4, 10, 4) / 2;
 
-test('MI01 every view draws what testing each instance by itself finds, with its levels and fades', () => {
+test('MI01 UNIT every view draws what testing each instance by itself finds, with its levels and fades', () => {
   const random = seeded(7);
   let crossed = 0,
     faded = 0,
@@ -160,12 +175,21 @@ test('MI01 every view draws what testing each instance by itself finds, with its
     sun.updateViewMatrices();
     mass.shadowLevelBias = round % 3;
     mass.shadowDistance = round % 4 === 0 ? 200 : Infinity;
-    source.begin(eye);
+    mass.shadowDistances = [undefined, [25, 25, 80], [0, 60, 60]][Math.floor(round / 3) % 3];
+    source.begin(at(eye), 1, false);
     const views = [camera, sun].map((view, slot) => source.collect(slot, view.viewProjectionMatrix));
     [camera, sun].forEach((view, slot) => {
       const planes = massPlanes3D(new Float64Array(24), view.viewProjectionMatrix, mass.matrixWorld);
       const options =
-        slot === 0 ? { radius, fade } : { radius, fade, bias: mass.shadowLevelBias, reach: mass.shadowDistance };
+        slot === 0
+          ? { radius, fade }
+          : {
+              radius,
+              fade,
+              bias: mass.shadowLevelBias,
+              reach: mass.shadowDistance,
+              own: mass.shadowDistances
+            };
       const found = drawn(mass, views[slot]);
       compare(found, expected(placed, planes, eye, options));
       for (const pairs of found.values()) if (pairs[0][1] !== 0) faded++;
@@ -179,7 +203,7 @@ test('MI01 every view draws what testing each instance by itself finds, with its
   assert.ok(faded > 500 && crossed > 2000 && whole > 2000, `${faded} ${crossed} ${whole}`);
 });
 
-test('MI02 a moved, turned and scaled node culls in its own space', () => {
+test('MI02 UNIT a moved, turned and scaled node culls in its own space', () => {
   const random = seeded(3),
     { mass, placed } = forest(random, { count: 3000 });
   mass.setPosition(300, -20, 150).setRotation(0.2, 1.1, 0).setScale(0.5);
@@ -188,7 +212,7 @@ test('MI02 a moved, turned and scaled node culls in its own space', () => {
   camera.setPosition(250, 30, 100).lookAt(320, 0, 180);
   camera.updateViewMatrices();
   const source = massSource3D(mass);
-  source.begin(camera.position);
+  source.begin(at(camera.position), 1, false);
   const view = source.collect(0, camera.viewProjectionMatrix);
   const eye = mass.worldToLocal([0, 0, 0], camera.position),
     planes = massPlanes3D(new Float64Array(24), camera.viewProjectionMatrix, mass.matrixWorld);
@@ -197,7 +221,7 @@ test('MI02 a moved, turned and scaled node culls in its own space', () => {
   compare(found, expected(placed, planes, eye, { radius }));
 });
 
-test('MI03 moving, hiding and adding instances shows in the next frame, and only changed rows are uploaded', () => {
+test('MI03 UNIT moving, hiding and adding instances shows in the next frame, and only changed rows are uploaded', () => {
   const random = seeded(11),
     { mass, placed } = forest(random, { count: 3000 });
   const camera = createPerspectiveCamera3D({ fov: 60, aspect: 1.5, near: 0.1, far: 1000 });
@@ -206,14 +230,14 @@ test('MI03 moving, hiding and adding instances shows in the next frame, and only
   const source = massSource3D(mass),
     planes = () => massPlanes3D(new Float64Array(24), camera.viewProjectionMatrix, mass.matrixWorld),
     look = () => {
-      source.begin(camera.position);
+      source.begin(at(camera.position), 1, false);
       return drawn(mass, source.collect(0, camera.viewProjectionMatrix));
     };
   look();
   const version = source.rowsVersion,
     out = new Uint32Array(64);
   assert.equal(source.edits(version, out), 0);
-  mass.setInstance(5, [0, 0, -60], undefined, 2, 5);
+  mass.setInstance(5, [0, 0, -60], undefined, 2, named(5));
   placed[5] = { position: [0, 0, -60], scale: 2, shown: true };
   mass.setVisible(5, false);
   mass.setVisible(5, true);
@@ -225,23 +249,23 @@ test('MI03 moving, hiding and adding instances shows in the next frame, and only
   assert.ok(found.has(5) && !found.has(near));
   assert.equal(source.edits(version, out), 4);
   assert.deepEqual(
-    [...out.subarray(0, 4)].map(row => source.rows[row * 8 + 6]),
+    [...out.subarray(0, 4)].map(row => nameOf(source.rows, row)),
     [5, 5, 5, near]
   );
   // A hidden one that is placed again stays hidden and keeps its new size for when it is shown.
-  mass.setInstance(near, placed[near].position, undefined, 1.5, near);
+  mass.setInstance(near, placed[near].position, undefined, 1.5, named(near));
   assert.ok(!look().has(near));
   mass.setVisible(near, true);
   placed[near] = { ...placed[near], scale: 1.5, shown: true };
   compare(look(), expected(placed, planes(), camera.position, { radius }));
   const row = new Float32Array(source.rows.buffer),
-    at = [...Array(3000).keys()].find(i => source.rows[i * 8 + 6] === near);
-  assert.ok(Math.abs(row[at * 8 + 3] - 1.5) < 1e-6);
-  for (let i = 0; i < 65; i++) mass.setInstance(i, placed[i].position, undefined, placed[i].scale, i);
+    place = [...Array(3000).keys()].find(i => nameOf(source.rows, i) === near);
+  assert.ok(Math.abs(row[place * 8 + 3] - 1.5) < 1e-6);
+  for (let i = 0; i < 65; i++) mass.setInstance(i, placed[i].position, undefined, placed[i].scale, named(i));
   assert.equal(source.edits(version, out), -1, 'too many changes to list are uploaded as a whole');
 });
 
-test('MI04 an unchanged view writes nothing, and a changed one never leaves another with stale rows', () => {
+test('MI04 UNIT an unchanged view writes nothing, and a changed one never leaves another with stale rows', () => {
   const random = seeded(5),
     { mass, placed } = forest(random, { count: 4000 }),
     source = massSource3D(mass);
@@ -253,7 +277,7 @@ test('MI04 an unchanged view writes nothing, and a changed one never leaves anot
   });
   const eye = [0, 20, 0],
     frame = slots => {
-      source.begin(eye);
+      source.begin(at(eye), 1, false);
       const views = slots.map(slot => source.collect(slot, cameras[slot].viewProjectionMatrix));
       slots.forEach((slot, i) => {
         const planes = massPlanes3D(new Float64Array(24), cameras[slot].viewProjectionMatrix, mass.matrixWorld);
@@ -274,7 +298,7 @@ test('MI04 an unchanged view writes nothing, and a changed one never leaves anot
   assert.ok(source.picked.version > version);
 });
 
-test('MI05 a still or moving camera leaves no garbage behind', {
+test('MI05 UNIT a still or moving camera leaves no garbage behind', {
   skip: typeof gc !== 'function' && 'needs --expose-gc'
 }, () => {
   const { mass } = forest(seeded(9), { count: 20000 }),
@@ -284,12 +308,12 @@ test('MI05 a still or moving camera leaves no garbage behind', {
   const path = Array.from({ length: 63 }, (_, i) => {
     camera.setPosition(Math.sin(i * 0.1) * 100, 5, 0);
     camera.updateViewMatrices();
-    return { eye: camera.position.slice(), matrix: camera.viewProjectionMatrix.slice() };
+    return { eye: at(camera.position), matrix: camera.viewProjectionMatrix.slice() };
   });
   const frames = count => {
     for (let i = 0; i < count; i++) {
       const { eye, matrix } = path[i % path.length];
-      source.begin(eye);
+      source.begin(eye, 1, false);
       for (let slot = 0; slot < 4; slot++) source.collect(slot, matrix);
     }
   };
@@ -301,7 +325,7 @@ test('MI05 a still or moving camera leaves no garbage behind', {
   assert.ok(grown < 2000 * 64, `${grown} bytes in 2000 frames`);
 });
 
-test('MI06 wrong options say what is wrong', () => {
+test('MI06 UNIT wrong options say what is wrong', () => {
   const geometry = box(1, 1),
     make = options => () =>
       createMassInstances3D({ levels: [{ geometry, material, distance: 10 }], capacity: 4, ...options });
@@ -324,7 +348,9 @@ test('MI06 wrong options say what is wrong', () => {
     { capacity: -1 },
     { blockSize: 0 },
     { fade: 0.8 },
-    { shadowDistance: -1 }
+    { shadowDistance: -1 },
+    { shadowLevelBias: 1.5 },
+    { shadowDistances: [10] }
   ];
   for (const options of refused) assert.throws(make(options), code('WORLD3D_INPUT_INVALID'), JSON.stringify(options));
   assert.throws(make({ levels: Array(9).fill({ geometry, material, distance: 1 }) }), code('WORLD3D_BUDGET'));
@@ -342,7 +368,7 @@ test('MI06 wrong options say what is wrong', () => {
   assert.equal(mass.clone().worldBoundingSphere[3], mass.worldBoundingSphere[3]);
 });
 
-test('MI07 half way between two levels, where rounding is a tie, both part the pixels at one share', () => {
+test('MI07 UNIT half way between two levels, where rounding is a tie, both part the pixels at one share', () => {
   const levels = [
     { geometry: box(1, 1), material, distance: 40 },
     { geometry: box(1, 1), material, distance: 100 }
@@ -352,14 +378,14 @@ test('MI07 half way between two levels, where rounding is a tie, both part the p
     camera = createPerspectiveCamera3D({ fov: 50, aspect: 1, near: 0.1, far: 500 });
   mass.setInstance(0, [0, 0, -35]);
   camera.updateViewMatrices();
-  source.begin(camera.position);
-  const [[near, leaving], [far, coming]] = drawn(mass, source.collect(0, camera.viewProjectionMatrix)).get(0xffffffff);
+  source.begin(at(camera.position), 1, false);
+  const [[near, leaving], [far, coming]] = drawn(mass, source.collect(0, camera.viewProjectionMatrix)).get(0xffffff);
   assert.deepEqual([near, far], [0, 1]);
   assert.equal(leaving, 16384 / 32767);
   assert.equal(coming, -leaving);
 });
 
-test('IM01 the pictures around a view hold it between them, and their axes are square to it', () => {
+test('IM01 UNIT the pictures around a view hold it between them, and their axes are square to it', () => {
   const random = seeded(2);
   for (const grid of [2, 5, 8, 16])
     for (let i = 0; i < 500; i++) {
@@ -393,7 +419,7 @@ test('IM01 the pictures around a view hold it between them, and their axes are s
     }
 });
 
-test('IM02 a picture is averaged as light into its own tile, and its empty texels take the nearest colour', () => {
+test('IM02 UNIT a picture is averaged as light into its own tile, and its empty texels take the nearest colour', () => {
   const grid = 2,
     tile = 8,
     scale = 2,
@@ -431,7 +457,7 @@ test('IM02 a picture is averaged as light into its own tile, and its empty texel
   assert.deepEqual([...normals.subarray(n, n + 4)], [128, 255, 128, 200]);
 });
 
-test('IM03 an impostor checks its data, owns its textures and stands as the last level', () => {
+test('IM03 UNIT an impostor checks its data, owns its textures and stands as the last level', () => {
   const pixels = { width: 16, height: 16, data: new Uint8Array(1024) },
     data = { grid: 2, center: [0, 5, 0], radius: 6, roughness: 0.8, color: pixels, normalDepth: pixels };
   for (const wrong of [{ grid: 1 }, { radius: 0 }, { roughness: 2 }, { center: [0, 0] }, { color: undefined }])
@@ -450,11 +476,67 @@ test('IM03 an impostor checks its data, owns its textures and stands as the last
   camera.lookAt(0, 0, -100);
   camera.updateViewMatrices();
   const source = massSource3D(mass);
-  source.begin(camera.position);
+  source.begin(at(camera.position), 1, false);
   const view = source.collect(0, camera.viewProjectionMatrix);
   assert.equal(view.pickedCount, 0, 'far blocks are drawn whole even where the edge of the view cuts them');
   assert.ok(view.instances > 500 && view.instances < 2000);
   impostor.dispose();
   impostor.dispose();
   assert.ok(impostor.color.isDisposed && impostor.normalDepth.isDisposed && impostor.geometry.isDisposed);
+});
+
+test('MI08 UNIT shadow maps stop at the coarsest model, and a renderer without pictures shows it too', () => {
+  const pixels = { width: 16, height: 16, data: new Uint8Array(1024) },
+    impostor = createImpostor3D({
+      grid: 2,
+      center: [0, 5, 0],
+      radius: 6,
+      roughness: 0.8,
+      color: pixels,
+      normalDepth: pixels
+    });
+  const mass = createMassInstances3D({
+    levels: [
+      { geometry: box(4, 10), material, distance: 50 },
+      { geometry: box(4, 9), material, distance: 90 },
+      { impostor }
+    ],
+    capacity: 400,
+    blockSize: 20
+  });
+  for (let i = 0; i < 400; i++)
+    mass.setInstance(i, [(i % 20) * 8 - 80, 0, -Math.floor(i / 20) * 12], undefined, 1, named(i));
+  const camera = createPerspectiveCamera3D({ fov: 70, aspect: 1, near: 0.1, far: 5000 });
+  camera.updateViewMatrices();
+  const source = massSource3D(mass),
+    levels = (slot, solid) => {
+      source.begin(at(camera.position), 1, solid);
+      for (let i = 0; i <= slot; i++) source.collect(i, camera.viewProjectionMatrix);
+      const found = drawn(mass, source.view(slot));
+      return [...new Set([...found.values()].flat().map(pair => pair[0]))].sort();
+    };
+  assert.deepEqual(levels(0, false), [0, 1, 2]);
+  assert.deepEqual(levels(0, true), [0, 1]);
+  assert.deepEqual(levels(1, false), [0, 1]);
+  mass.shadowLevelBias = 5;
+  assert.deepEqual(levels(1, false), [1]);
+  mass.shadowLevelBias = 0;
+  mass.shadowDistances = [0];
+  assert.deepEqual(levels(1, false), [1]);
+  mass.shadowDistance = 0;
+  assert.deepEqual(levels(1, false), []);
+  assert.deepEqual(levels(0, false), [0, 1, 2], 'the picture goes on as it was');
+  mass.shadowDistance = Infinity;
+  mass.shadowDistances = undefined;
+  assert.deepEqual(levels(1, false), [0, 1]);
+  // Half the detail brings the coarser levels nearer, and the last one still ends where it did.
+  const nearest = detail => {
+    source.begin(at(camera.position), detail, true);
+    return drawn(mass, source.collect(0, camera.viewProjectionMatrix));
+  };
+  const count = level => found => [...found.values()].filter(pairs => pairs[0][0] === level).length;
+  const full = nearest(1),
+    half = nearest(2);
+  assert.ok(count(0)(half) < count(0)(full) && count(1)(half) > count(1)(full));
+  assert.equal(half.size, full.size);
 });

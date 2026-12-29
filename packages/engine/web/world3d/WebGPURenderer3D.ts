@@ -29,6 +29,7 @@ import {
 } from '../../rendering/world3d/Material3D.js';
 import { linearToSrgb, mat4Invert } from '../../rendering/world3d/math3D.js';
 import { instanceEdits3D, instanceStreamRevisions3D } from '../../rendering/world3d/Mesh3D.js';
+import { MassRows3D } from './massRows3D.js';
 import { NO_TURN3D, tangentsTurn3D } from '../../rendering/world3d/tangentSide3D.js';
 import type { TangentTurn3D } from '../../rendering/world3d/tangentSide3D.js';
 import {
@@ -50,6 +51,15 @@ import {
   drawnInstances3D
 } from '../../rendering/world3d/AnimationTexture3D.js';
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
+import { MASS_RANGE_STRIDE_3D } from '../../rendering/world3d/massCull3D.js';
+import type { MassView3D } from '../../rendering/world3d/massCull3D.js';
+import {
+  MassInstances3D,
+  eachMassDraw3D,
+  massSource3D,
+  mostMassDraws3D
+} from '../../rendering/world3d/MassInstances3D.js';
+import { MASS_ROWS_3D, MASS_SHADERS_3D } from '../../rendering/world3d/massShader3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
 import { AutoBatchMesh3D, RenderList3D, requireDrawRange3D } from '../../rendering/world3d/RenderList3D.js';
@@ -625,6 +635,8 @@ export class WebGPURenderer3D implements Renderer3D {
   readonly #materials = new Map<Material3D, MaterialGpu>();
   readonly #bones = new Map<Skeleton3D, BonesGpu>();
   readonly #animations = new Map<AnimationTexture3D, GPUBuffer>();
+  /** The rows of masses of instances; made for the first one that is drawn. */
+  readonly #massRows: MassRows3D;
   #sceneDepth: { texture: GPUTexture; view: GPUTextureView; buffer: GPUBuffer; frame: FrameBinding3D } | undefined;
   /** True while the frame being drawn has a depth image of its solid geometry. */
   #softDepth = false;
@@ -685,7 +697,13 @@ export class WebGPURenderer3D implements Renderer3D {
   /** One group of each mesh for each list of names: its shadow may read less than its color. */
   #dataGroups = new WeakMap<
     Mesh3D,
-    { group: GPUBindGroup | undefined; readonly data: readonly string[]; readonly buffers: GPUBuffer[] }[]
+    {
+      group: GPUBindGroup | undefined;
+      readonly data: readonly string[];
+      /** For a mass of instances: whether the group has the rows picked for the view instead of all of them. */
+      readonly picked: boolean;
+      readonly buffers: GPUBuffer[];
+    }[]
   >();
   /** One array for each list of names, so that groups can be compared by it. */
   readonly #dataNames = new Map<string, readonly string[]>();
@@ -716,6 +734,7 @@ export class WebGPURenderer3D implements Renderer3D {
   /** Use createWebGPURenderer3D(); the constructor needs an acquired device. */
   constructor(options: WebGPURenderer3DOptions, device: GPUDevice, ownsDevice: boolean) {
     this.#memory = new WebGPUMemoryTracker3D(options.memoryBudgetBytes);
+    this.#massRows = new MassRows3D(this.#memory);
     this.info.textureResidency = this.#residency.info;
     this.info.textureStreaming = this.#residency.streaming.info;
     this.#metrics = new WebGPUFrameRecorder3D(this.#memory);
@@ -851,6 +870,7 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#instances.clear();
     this.#bones.clear();
     this.#animations.clear();
+    this.#massRows.forgetDevice();
     this.#modules.clear();
     this.#pipelines.clear();
     this.cancelCompilation();
@@ -1961,7 +1981,8 @@ export class WebGPURenderer3D implements Renderer3D {
     gpu: GeometryGpu,
     skinned: boolean,
     frame: number,
-    data: readonly string[] = NO_NAMES
+    data: readonly string[] = NO_NAMES,
+    picked = false
   ): GPUBindGroup {
     const crowd = !skinned && mesh instanceof SkinnedInstancedMesh3D ? mesh.animations : undefined;
     if (!skinned && !gpu.morph && !crowd && data.length === 0) return this.#dummySkin;
@@ -2023,7 +2044,7 @@ export class WebGPURenderer3D implements Renderer3D {
       bonesBuffer = bones.buffer;
     }
     const morphBuffer = gpu.morph?.buffer ?? this.#dummyMorph;
-    if (data.length > 0) return this.drawDataGroup(mesh, frame, bonesBuffer, morphBuffer, data);
+    if (data.length > 0) return this.drawDataGroup(mesh, frame, bonesBuffer, morphBuffer, data, picked);
     let entry = this.#skins.get(mesh);
     if (!entry || entry.bones !== bonesBuffer || entry.morph !== morphBuffer) {
       entry = { group: this.createSkinGroup(bonesBuffer, morphBuffer), bones: bonesBuffer, morph: morphBuffer };
@@ -2037,19 +2058,23 @@ export class WebGPURenderer3D implements Renderer3D {
     frame: number,
     bones: GPUBuffer,
     morph: GPUBuffer,
-    data: readonly string[]
+    data: readonly string[],
+    picked: boolean
   ): GPUBindGroup {
     const extended = this.extended();
     let groups = this.#dataGroups.get(mesh);
     if (!groups) this.#dataGroups.set(mesh, (groups = []));
     let entry;
-    for (const known of groups) if (known.data === data) entry = known;
-    if (!entry) groups.push((entry = { group: undefined, data, buffers: [] }));
+    for (const known of groups) if (known.data === data && known.picked === picked) entry = known;
+    if (!entry) groups.push((entry = { group: undefined, data, picked, buffers: [] }));
     let current = entry.buffers[0] === bones && entry.buffers[1] === morph;
     entry.buffers[0] = bones;
     entry.buffers[1] = morph;
     for (let i = 0; i < data.length; i++) {
-      const buffer = this.drawData.get(data[i]!)?.(mesh, frame) ?? extended.zeros;
+      const buffer =
+        data[i] === MASS_ROWS_3D
+          ? this.#massRows.buffer(this.device, mesh as MassInstances3D, frame, picked)
+          : (this.drawData.get(data[i]!)?.(mesh, frame) ?? extended.zeros);
       if (entry.buffers[2 + i] !== buffer) current = false;
       entry.buffers[2 + i] = buffer;
     }
@@ -2713,12 +2738,13 @@ export class WebGPURenderer3D implements Renderer3D {
     // The hooks that run in this pass read the material's own textures.
     const pictures = drawn.customKey === undefined ? 0 : customTextures3D(material.shader),
       program = material.extension?.program;
-    if (selection === this.#plain && program === undefined && pictures === 0) return drawn;
+    if (selection === this.#plain && program === undefined && pictures === 0 && !item.mass) return drawn;
     const parts: ShaderExtension3D[] = [];
     for (const part of selection.extensions)
       if (part.extension && (!depthOnly || reachesDepth3D(part.extension)) && part.applies?.(drawn) !== false)
         parts.push(part.extension);
     if (program && (!depthOnly || reachesDepth3D(program))) parts.push(program);
+    if (item.mass) parts.push(MASS_SHADERS_3D[(item.massPart! & 1) + (drawn.customVertexWgsl === undefined ? 0 : 2)]!);
     const outputs = depthOnly
       ? 0
       : drawOutputs3D(
@@ -3143,8 +3169,10 @@ export class WebGPURenderer3D implements Renderer3D {
     const rare =
       targetSlots3D(material) | (winding === MIXED_WINDING_3D ? 64 : 0) | (twoChannelNormal3D(material) ? 128 : 0);
     const variantKey = rare * 35184372088832 + surface * 131072 + bits;
-    let byGeometry = cache.variants.get(geometry.id);
-    if (!byGeometry) cache.variants.set(geometry.id, (byGeometry = new Map()));
+    // The same model and material may also be drawn as plain meshes: a mass has places of its own, below 0.
+    const place = item.mass ? -2 * geometry.id - (item.massPart! & 1) : geometry.id;
+    let byGeometry = cache.variants.get(place);
+    if (!byGeometry) cache.variants.set(place, (byGeometry = new Map()));
     let variant = byGeometry.get(variantKey);
     // The selected primitive and strip index format can change independently of attribute layout.
     const strip = stripIndexFormat(geometry, gpu);
@@ -3210,11 +3238,7 @@ export class WebGPURenderer3D implements Renderer3D {
         ((features.outputs ?? 0) & SCENE_OUTPUTS_3D.velocity) !== 0 ? this.#history!.motion.previous(mesh) : undefined
       )
     ]);
-    const skinGroup = this.skin(mesh, gpu, features.skinning, frame, variant.data);
-    if (skinGroup !== this.#boundSkin) {
-      pass.setBindGroup(3, skinGroup);
-      this.#boundSkin = skinGroup;
-    }
+    if (!item.mass) this.bindDraw(pass, this.skin(mesh, gpu, features.skinning, frame, variant.data));
     // Vertex bindings depend on the geometry and on which streams this variant reads.
     if (instanced || this.#boundVertices !== variant || this.#boundPipeline !== variant.pipeline) {
       const streams = variant.streams;
@@ -3234,7 +3258,8 @@ export class WebGPURenderer3D implements Renderer3D {
       this.#boundVertices = instanced ? undefined : variant;
       this.#boundIndex = undefined;
     }
-    if (wire) {
+    if (item.mass) this.drawMass(pass, item, item.mass, gpu, variant.data, wire, kind);
+    else if (wire) {
       // Wireframe draws the whole geometry: its edge list is not split by groups.
       const lines = this.wireframe(geometry, gpu);
       pass.setIndexBuffer(lines.buffer, 'uint32');
@@ -3247,11 +3272,57 @@ export class WebGPURenderer3D implements Renderer3D {
       }
       pass.drawIndexed(item.count, instances, item.start);
     } else pass.draw(item.count, instances, item.start);
+    if (item.mass) return;
     if (this.#metrics.current)
       this.#metrics.record(!wire && geometry.topology === 'triangles' ? Math.floor(item.count / 3) * instances : 0);
     if (kind !== 'depth' && kind !== 'scene-depth') {
       this.info.drawCalls++;
       if (!wire && geometry.topology === 'triangles') this.info.triangles += (item.count / 3) * instances;
+    }
+  }
+  private bindDraw(pass: GPURenderPassEncoder, group: GPUBindGroup): void {
+    if (group === this.#boundSkin) return;
+    pass.setBindGroup(3, group);
+    this.#boundSkin = group;
+  }
+  /** One draw for each run of rows: first those among all the rows, then the ones picked for the view. */
+  private drawMass(
+    pass: GPURenderPassEncoder,
+    { mesh, geometry, start, count, massPart }: RenderItem3D,
+    { ranges, starts }: MassView3D,
+    gpu: GeometryGpu,
+    data: readonly string[],
+    wire: boolean,
+    kind: PassKind
+  ): void {
+    const { frame } = this.#list,
+      lines = wire ? this.wireframe(geometry, gpu) : undefined,
+      triangles = !wire && geometry.topology === 'triangles' ? count / 3 : 0,
+      shown = kind !== 'depth' && kind !== 'scene-depth';
+    if (shown && this.#view?.main) this.#extensionReport.set('mass', 'active');
+    if (lines) {
+      pass.setIndexBuffer(lines.buffer, 'uint32');
+      this.#boundIndex = undefined;
+    } else if (gpu.index && gpu.index.buffer !== this.#boundIndex) {
+      pass.setIndexBuffer(gpu.index.buffer, gpu.index.format);
+      this.#boundIndex = gpu.index.buffer;
+    }
+    let bound = -1;
+    for (let i = starts[massPart!]!; i < starts[massPart! + 1]!; i++) {
+      const at = i * MASS_RANGE_STRIDE_3D,
+        picked = ranges[at + 2]!,
+        first = ranges[at + 3]!,
+        rows = ranges[at + 4]!;
+      if (picked !== bound) this.bindDraw(pass, this.skin(mesh, gpu, false, frame, data, picked === 1));
+      bound = picked;
+      if (lines) pass.drawIndexed(lines.count, rows, 0, 0, first);
+      else if (gpu.index) pass.drawIndexed(count, rows, start, 0, first);
+      else pass.draw(count, rows, start, first);
+      if (this.#metrics.current) this.#metrics.record(Math.floor(triangles) * rows);
+      if (shown) {
+        this.info.drawCalls++;
+        this.info.triangles += triangles * rows;
+      }
     }
   }
   private readonly depthItem: RenderItem3D = {
@@ -3262,11 +3333,20 @@ export class WebGPURenderer3D implements Renderer3D {
     count: 0,
     depth: 0
   };
-  private drawDepth(pass: GPURenderPassEncoder, mesh: Mesh3D): void {
+  private drawDepth(pass: GPURenderPassEncoder, mesh: Mesh3D, slot: number): void {
     const geometry = mesh.geometry,
       item = this.depthItem,
       groups = geometry.groups,
       flags = { fog: false, environment: false };
+    if (mesh instanceof MassInstances3D) {
+      const mass = massSource3D(mesh).view(slot + 1),
+        of = { mesh, geometry, material: item.material, start: 0, count: 0, depth: 0, mass, massPart: 0 };
+      eachMassDraw3D(mesh, mass, (geometry, material, start, count, massPart) => {
+        if (geometry.topology === 'triangles' && material.visible && !material.isDisposed && !material.billboard)
+          this.draw(pass, Object.assign(of, { geometry, material, start, count, massPart }), 'depth', flags);
+      });
+      return;
+    }
     if (geometry.topology !== 'triangles') return;
     item.mesh = mesh;
     item.geometry = geometry;
@@ -3704,7 +3784,12 @@ export class WebGPURenderer3D implements Renderer3D {
     let needed = list.opaque.length * (soft ? 2 : 1) + list.transparent.length;
     for (const plan of plans)
       for (const mesh of plan.casters)
-        needed += Array.isArray(mesh.material) ? Math.max(mesh.geometry.groups.length, 1) : 1;
+        needed +=
+          mesh instanceof MassInstances3D
+            ? mostMassDraws3D(mesh)
+            : Array.isArray(mesh.material)
+              ? Math.max(mesh.geometry.groups.length, 1)
+              : 1;
     if (needed > this.#objectCapacity) {
       // Publish capacity only when the CPU views and GPU binding can all address the new range.
       let capacity = this.#objectCapacity;
@@ -3781,7 +3866,7 @@ export class WebGPURenderer3D implements Renderer3D {
         pass.setViewport(plan.x, plan.y, plan.tile, plan.tile, 0, 1);
         pass.setScissorRect(plan.x, plan.y, plan.tile, plan.tile);
         this.bindFrame(pass, slot.frame);
-        for (const mesh of plan.casters) this.drawDepth(pass, mesh);
+        for (const mesh of plan.casters) this.drawDepth(pass, mesh, plan.slot);
       }
       this.#metrics.end(pass);
     }
@@ -4313,6 +4398,7 @@ export class WebGPURenderer3D implements Renderer3D {
   /** Retire per-mesh and per-skeleton buffers that have not been drawn recently. */
   private prune(frame: number): void {
     if (frame % PRUNE_INTERVAL !== 0) return;
+    this.#massRows.retire(frame - PRUNE_INTERVAL + 1);
     for (const [mesh, entry] of this.#instances) {
       if (frame - entry.lastFrame < PRUNE_INTERVAL) continue;
       this.#memory.destroy(entry.gpu?.buffer);
@@ -4410,6 +4496,7 @@ export class WebGPURenderer3D implements Renderer3D {
     for (const entry of this.#bones.values()) this.#memory.destroy(entry.buffer);
     for (const table of this.#animations.values()) this.#memory.destroy(table);
     this.#animations.clear();
+    this.#massRows.retire(Infinity);
     for (const slot of this.#depthFrames) this.#memory.destroy(slot?.buffer);
     this.#textures.clear();
     this.#targets.clear();

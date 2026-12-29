@@ -29,15 +29,42 @@ export interface MassBlocks3D {
   readonly bounds: Float32Array;
 }
 
-/** How far each level reaches. Distances run from the eye to an instance's centre, in the space of the node. */
-export interface MassLevels3D {
-  readonly count: number;
-  /** Where each level ends. */
+/**
+ * Rings around the eye and the level each shows, nearest first. Distances run from the eye to an instance's centre, in
+ * the space of the node. The picture has a ring for each level; a shadow map may have fewer.
+ */
+export interface MassBands3D {
+  count: number;
+  /** Where each ring ends. */
   readonly ends: Float64Array;
-  /** Where each level begins to give way to the next; equal to its end where it does not fade. */
+  /** Where each ring begins to give way to the next; equal to its end where it does not fade. */
   readonly fades: Float64Array;
+  /** The level each ring shows, always above that of the ring before. */
+  readonly shown: Uint8Array;
   /** Blocks of this level and beyond are drawn whole when they cross the edge of the view. */
-  readonly loose: number;
+  loose: number;
+}
+export function createMassBands3D(): MassBands3D {
+  return {
+    count: 0,
+    ends: new Float64Array(MASS_MAX_LEVELS_3D),
+    fades: new Float64Array(MASS_MAX_LEVELS_3D),
+    shown: new Uint8Array(MASS_MAX_LEVELS_3D),
+    loose: MASS_MAX_LEVELS_3D
+  };
+}
+/** Add a ring out to `end`. One that is empty is left out, and one that shows what the ring before shows widens it. */
+export function addMassBand3D(bands: MassBands3D, level: number, end: number, fade: number): void {
+  const at = bands.count,
+    before = at > 0 ? bands.ends[at - 1]! : 0;
+  if (!(end > before)) return;
+  const slot = at > 0 && bands.shown[at - 1] === level ? at - 1 : at;
+  bands.shown[slot] = level;
+  bands.ends[slot] = end;
+  // A narrow ring fades within itself, so that no instance is between three levels.
+  bands.fades[slot] =
+    end === Infinity ? end : Math.max(slot > 0 ? bands.ends[slot - 1]! : 0, end * (1 - Math.max(0, fade)));
+  bands.count = slot + 1;
 }
 
 /** What one view draws. `ranges` holds `rangeCount` groups of `MASS_RANGE_STRIDE_3D` numbers. */
@@ -49,8 +76,10 @@ export class MassView3D {
   pickedCount = 0;
   /** Instances drawn, a fading one counted at both of its levels. */
   instances = 0;
-  /** What the view was collected from, to find one that has not changed: 24 planes, the eye, how far, the bias. */
-  readonly key = new Float64Array(30).fill(Number.NaN);
+  /** The ranges of level `l` that do not fade are those from `starts[2 * l]` to `starts[2 * l + 1]`, the fading ones follow. */
+  readonly starts = new Uint32Array(MASS_MAX_LEVELS_3D * 2 + 1);
+  /** What the view was collected from, to find one that has not changed: 24 planes and the eye. */
+  readonly key = new Float64Array(27).fill(Number.NaN);
   revision = -1;
   /** The frame it was last collected in. */
   frame = -2;
@@ -102,9 +131,9 @@ const floats = new Float32Array(4),
   floatWords = new Uint32Array(floats.buffer);
 
 /**
- * One instance as 32 bytes: place and scale as four floats, the turn as four signed 16-bit shares, four bytes for the
- * shader (a share from 0 to 1 each), and two signed 16-bit shares: how far the row has faded, written when it is
- * picked, and a number of its own from 0 to 1.
+ * One instance as 32 bytes: place and scale as four floats, the turn as four signed 16-bit shares, `tint` as
+ * `packMassTint3D` gives it, and two signed 16-bit shares: how far the row has faded, written when it is picked, and a
+ * number of its own from 0 to 1.
  */
 export function packMassRow3D(
   rows: Uint32Array,
@@ -117,7 +146,7 @@ export function packMassRow3D(
   qy: number,
   qz: number,
   qw: number,
-  look: number,
+  tint: number,
   own: number
 ): void {
   const o = row * MASS_ROW_WORDS_3D;
@@ -135,8 +164,14 @@ export function packMassRow3D(
     d = Math.round(clampUnit(qw) * 32767) & 65535;
   rows[o + 4] = (a | (b << 16)) >>> 0;
   rows[o + 5] = (c | (d << 16)) >>> 0;
-  rows[o + 6] = look >>> 0;
+  rows[o + 6] = tint >>> 0;
   rows[o + 7] = ((Math.round(clampUnit(own) * 32767) & 65535) << 16) >>> 0;
+}
+
+const tintByte = (value: number) => Math.round(Math.sqrt(value > 0 ? (value < 1 ? value : 1) : 0) * 255);
+/** Three linear shares of light in one word, as square roots: eight bits then tell dark tints apart too. */
+export function packMassTint3D(red: number, green: number, blue: number): number {
+  return (tintByte(red) | (tintByte(green) << 8) | (tintByte(blue) << 16) | 0xff000000) >>> 0;
 }
 
 /** Six inward planes of `projection * place`, so that instances can be tested in the space of their node. */
@@ -165,17 +200,15 @@ export function massPlanes3D(out: Float64Array, projection: ArrayLike<number>, p
 /**
  * Collect what a view draws. `frustum` holds six inward planes and `eye` the main camera, both in the space of the
  * node: a shadow map passes its own planes and the main camera's eye, so that a shadow has the level its caster shows.
- * `reach` ends the view before the last level does, `bias` moves every instance that many levels on, no further than
- * the last. Returns false when the view would draw exactly what it drew the last time.
+ * `revision` changes with the instances and the bands. Returns false when the view would draw exactly what it drew the
+ * last time.
  */
 export function collectMassView3D(
   data: MassBlocks3D,
-  levels: MassLevels3D,
+  bands: MassBands3D,
   revision: number,
   frustum: ArrayLike<number>,
   eye: ArrayLike<number>,
-  reach: number,
-  bias: number,
   view: MassView3D,
   picked: MassPicked3D
 ): boolean {
@@ -194,12 +227,10 @@ export function collectMassView3D(
       same = false;
     }
   }
-  if (key[24] !== eyeX || key[25] !== eyeY || key[26] !== eyeZ || key[27] !== reach || key[28] !== bias) {
+  if (key[24] !== eyeX || key[25] !== eyeY || key[26] !== eyeZ) {
     key[24] = eyeX;
     key[25] = eyeY;
     key[26] = eyeZ;
-    key[27] = reach;
-    key[28] = bias;
     same = false;
   }
   if (same) {
@@ -208,13 +239,13 @@ export function collectMassView3D(
   }
   view.revision = revision;
 
-  const count = levels.count,
-    last = count - 1;
-  const limit = Math.min(levels.ends[last]!, reach),
-    limitSquared = limit * limit;
-  for (let level = 0; level < count; level++) {
-    endsSquared[level] = levels.ends[level]! * levels.ends[level]!;
-    fadesSquared[level] = levels.fades[level]! * levels.fades[level]!;
+  const { count, shown } = bands,
+    last = count - 1,
+    limitSquared = count > 0 ? bands.ends[last]! * bands.ends[last]! : 0;
+  for (let band = 0; band < count; band++) {
+    const level = shown[band]!;
+    endsSquared[band] = bands.ends[band]! * bands.ends[band]!;
+    fadesSquared[band] = bands.fades[band]! * bands.fades[band]!;
     levelRangeCounts[level] = 0;
     if (levelRanges[level]!.length < data.blocks * 2) levelRanges[level] = new Uint32Array(data.blocks * 2);
     bucketCounts[level * 2] = bucketCounts[level * 2 + 1] = 0;
@@ -269,10 +300,10 @@ export function collectMassView3D(
     while (near < last && nearest >= endsSquared[near]!) near++;
     const first = starts[block]!,
       end = starts[block + 1]!;
-    const whole = farthest <= fadesSquared[near]! && farthest < limitSquared;
-    const nearLevel = near + bias > last ? last : near + bias;
+    const whole = farthest <= fadesSquared[near]! && farthest < limitSquared,
+      nearLevel = shown[near]!;
 
-    if (whole && (crossing === 0 || nearLevel >= levels.loose)) {
+    if (whole && (crossing === 0 || nearLevel >= bands.loose)) {
       const list = levelRanges[nearLevel]!,
         at = levelRangeCounts[nearLevel]! * 2;
       if (at > 0 && list[at - 2]! + list[at - 1]! === first) list[at - 1]! += end - first;
@@ -314,44 +345,47 @@ export function collectMassView3D(
         dz = z - eyeZ,
         distance = dx * dx + dy * dy + dz * dz;
       if (distance >= limitSquared) continue;
-      let level = near;
-      while (level < last && distance >= endsSquared[level]!) level++;
-      const shown = level + bias > last ? last : level + bias;
-      const next = level + 1 + bias > last ? last : level + 1 + bias;
-      // Two levels that are the same one after the bias have nothing to fade between, except where the last ends.
-      if (distance <= fadesSquared[level]! || (level < last && shown === next)) {
+      let band = near;
+      while (band < last && distance >= endsSquared[band]!) band++;
+      const bucket = shown[band]! * 2;
+      if (distance <= fadesSquared[band]!) {
         picks[found] = row;
         pickFades[found] = 0;
-        pickBuckets[found++] = shown * 2;
-        bucketCounts[shown * 2]!++;
+        pickBuckets[found++] = bucket;
+        bucketCounts[bucket]!++;
         continue;
       }
-      const start = levels.fades[level]!,
-        fade = (Math.sqrt(distance) - start) / (levels.ends[level]! - start);
+      const start = bands.fades[band]!,
+        fade = (Math.sqrt(distance) - start) / (bands.ends[band]! - start);
       picks[found] = row;
       pickFades[found] = fade;
-      pickBuckets[found++] = shown * 2 + 1;
-      bucketCounts[shown * 2 + 1]!++;
-      if (level < last) {
+      pickBuckets[found++] = bucket + 1;
+      bucketCounts[bucket + 1]!++;
+      if (band < last) {
         // Below 0: the level that comes in, which shows the pixels the other has given up.
+        const next = shown[band + 1]! * 2 + 1;
         picks[found] = row;
         pickFades[found] = -fade;
-        pickBuckets[found++] = next * 2 + 1;
-        bucketCounts[next * 2 + 1]!++;
+        pickBuckets[found++] = next;
+        bucketCounts[next]!++;
       }
     }
   }
 
   // Ranges, nearest level first, so that what is close hides what is far before it is shaded.
   let total = 0;
-  for (let level = 0; level < count; level++) total += levelRangeCounts[level]! + 2;
+  for (let band = 0; band < count; band++) total += levelRangeCounts[shown[band]!]! + 2;
   if (view.ranges.length < total * MASS_RANGE_STRIDE_3D)
     view.ranges = new Uint32Array(total * 2 * MASS_RANGE_STRIDE_3D);
-  const ranges = view.ranges,
+  const { ranges, starts: rangeStarts } = view,
     base = picked.used;
   let at = 0,
-    next = base;
-  for (let level = 0; level < count; level++) {
+    next = base,
+    band = 0;
+  for (let level = 0; level < MASS_MAX_LEVELS_3D; level++) {
+    rangeStarts[level * 2] = rangeStarts[level * 2 + 1] = at / MASS_RANGE_STRIDE_3D;
+    if (band >= count || shown[band] !== level) continue;
+    band++;
     const list = levelRanges[level]!;
     for (let i = 0; i < levelRangeCounts[level]!; i++) {
       ranges[at] = level;
@@ -365,6 +399,7 @@ export function collectMassView3D(
       const bucket = level * 2 + fading,
         size = bucketCounts[bucket]!;
       bucketAt[bucket] = next;
+      if (fading === 1) rangeStarts[bucket] = at / MASS_RANGE_STRIDE_3D;
       if (size === 0) continue;
       ranges[at] = level;
       ranges[at + 1] = fading;
@@ -375,7 +410,7 @@ export function collectMassView3D(
       next += size;
     }
   }
-  view.rangeCount = at / MASS_RANGE_STRIDE_3D;
+  view.rangeCount = rangeStarts[MASS_MAX_LEVELS_3D * 2] = at / MASS_RANGE_STRIDE_3D;
   view.pickedFirst = base;
   view.pickedCount = found;
   view.instances = instances + found;

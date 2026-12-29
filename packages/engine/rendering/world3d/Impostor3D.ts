@@ -5,6 +5,9 @@
 // after Engelhardt and Dachsbacher, 2008).
 import { Resource3D, World3DError, requireCount3D, requirePositive3D } from './core3D.js';
 import type { Geometry3D } from './Geometry3D.js';
+import { IMPOSTOR_SHADER_3D } from './massShader3D.js';
+import { Material3D } from './Material3D.js';
+import { createMaterialExtension3D } from './MaterialExtension3D.js';
 import { createPlaneGeometry3D } from './primitives3D.js';
 import { RenderTarget3D, Texture3D } from './Texture3D.js';
 import type { TextureSource3D } from './Texture3D.js';
@@ -193,6 +196,12 @@ function nearestCovered(shares: Float64Array, edge: number): Int32Array {
   }
 }
 
+/** Texels along the edge of an atlas in any of the forms a texture takes, at least one. */
+function impostorAtlasEdge(source: TextureSource3D): number {
+  const width = (source as { readonly width?: unknown }).width;
+  return typeof width === 'number' && width > 0 ? width : 1;
+}
+
 /** A model baked into pictures. Use it as the last level of a mass of instances. */
 export class Impostor3D extends Resource3D {
   readonly grid: number;
@@ -205,6 +214,8 @@ export class Impostor3D extends Resource3D {
   readonly normalDepth: Texture3D;
   /** The quad every instance is drawn on, from -1 to 1; the shader turns it to the viewer. */
   readonly geometry: Geometry3D;
+  /** What the quad is drawn with. Its colour tints the pictures, and its roughness is the one that was baked. */
+  readonly material: Material3D;
 
   constructor(data: ImpostorData3D) {
     super();
@@ -224,12 +235,24 @@ export class Impostor3D extends Resource3D {
     this.color = new Texture3D(data.color, { ...options, colorSpace: 'srgb', name: 'impostor color' });
     this.normalDepth = new Texture3D(data.normalDepth, { ...options, colorSpace: 'linear', name: 'impostor normals' });
     this.geometry = createPlaneGeometry3D({ width: 2, height: 2 });
+    this.material = new Material3D('standard');
+    this.material.name = 'impostor';
+    this.material.metallic = 0;
+    this.material.roughness = this.roughness;
+    // The quad turns to the viewer by itself, also below a mirrored node, where its front would be culled.
+    this.material.side = 'double';
+    this.material.extension = createMaterialExtension3D(IMPOSTOR_SHADER_3D, {
+      // A texel as a share of a picture, and how much of a pixel the model must cover to be drawn there.
+      uniforms: [...this.sphere, this.grid, this.grid / impostorAtlasEdge(data.color), 0.5, 0],
+      textures: { impostorColors: this.color, impostorNormals: this.normalDepth }
+    });
   }
   override dispose(): void {
     if (this.isDisposed) return;
     this.color.dispose();
     this.normalDepth.dispose();
     this.geometry.dispose();
+    this.material.dispose();
     super.dispose();
   }
 }

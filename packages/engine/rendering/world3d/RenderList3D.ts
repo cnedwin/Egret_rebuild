@@ -20,6 +20,8 @@ import {
 import type { Geometry3D } from './Geometry3D.js';
 import { Lod3D, ScreenLayer3D, chooseLod3D, terrainLodHooks3D } from './helpers3D.js';
 import { LIGHT3D_LIMITS, Light3D } from './Light3D.js';
+import type { MassView3D } from './massCull3D.js';
+import { MassInstances3D, eachMassDraw3D, massSource3D } from './MassInstances3D.js';
 import type { Material3D } from './Material3D.js';
 import { frustumIntersectsSphere } from './math3D.js';
 import { InstancedMesh3D, Mesh3D } from './Mesh3D.js';
@@ -40,6 +42,10 @@ export interface RenderItem3D {
   order?: number;
   /** What else must match for meshes to share an instanced draw: layers, receiving shadows, being instanceable at all. */
   group?: number;
+  /** For one level of a mass of instances: what the view shows of it. */
+  mass?: MassView3D | undefined;
+  /** Twice the level, and 1 more for its instances that are fading. */
+  massPart?: number;
 }
 
 /**
@@ -112,6 +118,7 @@ function forget(item: RenderItem3D): void {
   item.mesh = undefined!;
   item.geometry = undefined!;
   item.material = undefined!;
+  item.mass = undefined;
 }
 
 interface Batch {
@@ -171,6 +178,8 @@ export class RenderList3D {
    * same way. 0 draws every mesh on its own.
    */
   autoInstanceThreshold = 8;
+  /** Whether the renderer draws the pictures of impostors; without them the coarsest model stands in their place. */
+  impostors = true;
   /** Set while the pass writes how far things moved: a mesh that moved is drawn on its own, as a batch cannot say so. */
   motion: { moved(mesh: Mesh3D): boolean } | undefined;
   /** How many instanced draws automatic instancing made in the last build, and how many meshes they stand for. */
@@ -686,6 +695,7 @@ export class RenderList3D {
     return view;
   }
   private addMesh(mesh: Mesh3D, camera: Camera3D, layerMask: number, subject: boolean): void {
+    if (mesh instanceof MassInstances3D) return this.addMass(mesh, camera, layerMask);
     // Meshes that build their geometry on demand (batches, camera-facing lines) do it here.
     const prepare = mesh.beforeRender;
     const shape = prepare ? this.prepareMesh(mesh, camera, prepare, subject) : mesh;
@@ -749,6 +759,42 @@ export class RenderList3D {
       }
     } else this.push(mesh, geometry, mesh.materialAt(0), 0, geometry.drawCount, depth, protectedDepth);
   }
+  /** A mass of instances: an item for each level the camera sees, and one more for those of it that are fading. */
+  private addMass(mesh: MassInstances3D, camera: Camera3D, layerMask: number): void {
+    const source = massSource3D(mesh),
+      eye = camera.matrixWorld;
+    mesh.beforeRender?.(camera);
+    this.stats.visited++;
+    const sphere = mesh.worldBoundingSphere;
+    if (!(sphere[3]! >= 0)) return;
+    if (
+      mesh.cullDistance < Infinity &&
+      Math.hypot(sphere[0]! - eye[12]!, sphere[1]! - eye[13]!, sphere[2]! - eye[14]!) - sphere[3]! > mesh.cullDistance
+    ) {
+      this.stats.culled++;
+      return;
+    }
+    // A material that stands in for all others does not draw the pictures of an impostor.
+    if (!source.begin(eye, this.#lodScale, this.#override !== undefined || !this.impostors)) return;
+    if (this.#collectShadows && mesh.castShadow) this.#casters.push(mesh);
+    if ((mesh.layers & layerMask) === 0) return;
+    if (mesh.frustumCulled && !frustumIntersectsSphere(camera.frustum, sphere)) {
+      this.stats.culled++;
+      return;
+    }
+    const seen = source.collect(0, camera.viewProjectionMatrix);
+    if (seen.rangeCount === 0) {
+      this.stats.culled++;
+      return;
+    }
+    mesh.lastDrawnBuild = this.#build;
+    const view = camera.viewMatrix,
+      depth = -(view[2]! * sphere[0]! + view[6]! * sphere[1]! + view[10]! * sphere[2]! + view[14]!);
+    eachMassDraw3D(mesh, seen, (geometry, material, start, count, part) =>
+      // What stands nearest keeps its fine maps on a low quality tier.
+      this.push(mesh, geometry, material, start, count, depth, part < 2 && this.#detail ? camera.near : 0, seen, part)
+    );
+  }
   #override: Material3D | undefined;
   private push(
     mesh: Mesh3D,
@@ -757,7 +803,9 @@ export class RenderList3D {
     start: number,
     count: number,
     depth: number,
-    protectedDepth: number
+    protectedDepth: number,
+    mass?: MassView3D,
+    massPart = 0
   ): void {
     // An invisible material still hides its mesh when the scene overrides materials.
     if (!own.visible) return;
@@ -784,7 +832,19 @@ export class RenderList3D {
       (opaque && mesh.canInstance && !this.motion?.moved(mesh) ? 8589934592 : 0);
     let item = this.#pool[this.#used];
     if (!item) {
-      this.#pool[this.#used] = item = { mesh, geometry, material, start, count, depth, opaque, order, group };
+      this.#pool[this.#used] = item = {
+        mesh,
+        geometry,
+        material,
+        start,
+        count,
+        depth,
+        opaque,
+        order,
+        group,
+        mass,
+        massPart
+      };
       this.#same = false;
     } else {
       if (
@@ -807,6 +867,8 @@ export class RenderList3D {
       item.opaque = opaque;
       item.order = order;
       item.group = group;
+      item.mass = mass;
+      item.massPart = massPart;
     }
     this.#used++;
     if (!opaque) this.transparent.push(item);
