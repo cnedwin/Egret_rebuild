@@ -43,7 +43,7 @@ function textureBytes({ size, format, mipLevelCount = 1, sampleCount = 1 }: Text
     ? format.startsWith('bc1-') || format.startsWith('etc2-rgb8unorm')
       ? 8
       : 16
-    : format === 'rgba16float'
+    : format === 'rgba16float' || format === 'rg32uint'
       ? 8
       : 4;
   let blocks = 0;

@@ -59,6 +59,15 @@ fn customNormal(normal: vec3f, worldPosition: vec3f, uv: vec2f) -> vec3f {
     post: `
 fn customPost(color: vec3f, uv: vec2f) -> vec3f {
     return mix(color, sceneColor(uv), params.custom[0].x) * (1.0 + params.custom[0].y * sceneDepth(uv));
+}`,
+    // Calls everything a list pass has.
+    postPass: `
+fn postPass(color: vec3f, uv: vec2f) -> vec3f {
+    let far = sceneDepth(uv) + rawDepth(uv) + distance(worldPosition(uv), params.cameraPosition.xyz);
+    let facing = sceneNormal(uv) * (1.0 - sceneRoughness(uv));
+    let blurred = sceneColor(uv - sceneVelocity(uv) * params.time.w * params.size.zw * params.resolution.xy);
+    let looked = textureSampleLevel(customTexture0, customTextureSampler, uv, 0.0).rgb * textureLoad(customTexture1, vec2i(0), 0).rgb;
+    return mix(color, blurred + looked, params.custom[15].w) * (1.0 + far * params.custom[0].x) + facing * params.custom[0].y;
 }`
   },
   glsl: {
@@ -85,6 +94,14 @@ vec3 customNormal(vec3 normal, vec3 worldPosition, vec2 uv) {
     post: `
 vec3 customPost(vec3 color, vec2 uv) {
     return mix(color, sceneColor(uv), uPostCustom[0].x) * (1.0 + uPostCustom[0].y * sceneDepth(uv));
+}`,
+    postPass: `
+vec3 postPass(vec3 color, vec2 uv) {
+    float far = sceneDepth(uv) + rawDepth(uv) + distance(worldPosition(uv), uCameraPosition.xyz);
+    vec3 facing = sceneNormal(uv) * (1.0 - sceneRoughness(uv));
+    vec3 blurred = sceneColor(uv - sceneVelocity(uv) * uTime.w * uSize.zw * uResolution.xy);
+    vec3 looked = texture(customTexture0, uv).rgb * texelFetch(customTexture1, ivec2(0), 0).rgb;
+    return mix(color, blurred + looked, uPostCustom[15].w) * (1.0 + far * uPostCustom[0].x) + facing * uPostCustom[0].y;
 }`
   }
 });
@@ -673,6 +690,21 @@ export const WEBGPU_LAYOUTS = Object.freeze({
       { binding: 6, visibility: FRAGMENT, texture: {} }
     ]
   ],
+  // postGraphWebGPU3D.ts: a pass of postProcess.passes.
+  'world3d-post-pass': [
+    [
+      { binding: 0, visibility: FRAGMENT, buffer: {} },
+      { binding: 1, visibility: FRAGMENT, texture: {} },
+      { binding: 2, visibility: FRAGMENT, sampler: {} },
+      { binding: 3, visibility: FRAGMENT, texture: { sampleType: 'depth' } },
+      { binding: 4, visibility: FRAGMENT, texture: {} },
+      { binding: 5, visibility: FRAGMENT, texture: {} },
+      { binding: 6, visibility: FRAGMENT, texture: {} },
+      { binding: 7, visibility: FRAGMENT, texture: {} },
+      { binding: 8, visibility: FRAGMENT, sampler: {} }
+    ]
+  ],
+  'world3d-post-depth': [[{ binding: 0, visibility: FRAGMENT, texture: { sampleType: 'depth' } }]],
   'world3d-sky': [
     [
       { binding: 0, visibility: VERTEX | FRAGMENT, buffer: {} },
@@ -940,6 +972,35 @@ export function enumerateShaderVariants(generators) {
     primitive: { topology: 'triangle-list' }
   });
   const outputs = ['canvas', 'rgba8unorm-srgb', 'rgba8unorm', 'rgba16float'];
+  // The steps of a chain with passes, effects or renderScale. A list pass draws a surface of the chain or the output.
+  addModule('world3d-post', 'post/upscale', 'whole', { pass: 'upscale' }, post.POST_UPSCALE_WGSL_3D, [
+    postPipeline('rgba16float')
+  ]);
+  addModule(
+    'world3d-post',
+    'post/copy',
+    'whole',
+    { pass: 'copy' },
+    post.POST_COPY_WGSL_3D,
+    outputs.map(format => postPipeline(format))
+  );
+  addModule('world3d-post', 'post/depth-copy', 'whole', { pass: 'depth-copy' }, post.POST_DEPTH_COPY_WGSL_3D, [
+    {
+      layout: 'world3d-post-depth',
+      vertex: { entryPoint: 'vertexMain' },
+      fragment: { entryPoint: 'fragmentMain', targets: [] },
+      primitive: { topology: 'triangle-list' },
+      depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'always' }
+    }
+  ]);
+  addModule(
+    'world3d-post',
+    'post/pass',
+    'whole',
+    { pass: 'list' },
+    post.postPassWgsl3D(TEST_HOOKS.wgsl.postPass),
+    outputs.map(format => ({ ...postPipeline(format), layout: 'world3d-post-pass' }))
+  );
   addModule('world3d-post', 'post/ssao', 'whole', { pass: 'ssao' }, post.POST_SSAO_WGSL_3D, [
     postPipeline('rgba8unorm')
   ]);
@@ -971,6 +1032,19 @@ export function enumerateShaderVariants(generators) {
       { pass: 'composite', custom: name },
       post.postCompositeWgsl3D(hook),
       outputs.map(format => postPipeline(format))
+    );
+  for (const [name, hook] of [
+    ['none', undefined],
+    ['custom', TEST_HOOKS.wgsl.post],
+    ...atmospheres.map(atmosphere => [atmosphere.post.key, atmosphere.post.wgsl])
+  ])
+    addModule(
+      'world3d-post',
+      'post/settle-' + name,
+      'whole',
+      { pass: 'settle', custom: name },
+      post.postSettleWgsl3D(hook),
+      [postPipeline('rgba16float')]
     );
   addModule(
     'world3d-sky',
@@ -1016,7 +1090,11 @@ export function enumerateShaderVariants(generators) {
     ['down', post.POST_DOWN_GLSL_3D],
     ['up', post.POST_UP_GLSL_3D],
     ['dof', post.POST_DOF_GLSL_3D],
-    ['fxaa', post.POST_FXAA_GLSL_3D]
+    ['fxaa', post.POST_FXAA_GLSL_3D],
+    ['upscale', post.POST_UPSCALE_GLSL_3D],
+    ['copy', post.POST_COPY_GLSL_3D],
+    ['depth-copy', post.POST_DEPTH_COPY_GLSL_3D],
+    ['pass', post.postPassGlsl3D(TEST_HOOKS.glsl.postPass)]
   ])
     addProgram('world3d-post', 'post/' + name, 'whole', { pass: name }, post.POST_VERTEX_GLSL_3D, fragment);
   for (const [name, hook] of [
@@ -1031,6 +1109,19 @@ export function enumerateShaderVariants(generators) {
       { pass: 'composite', custom: name },
       post.POST_VERTEX_GLSL_3D,
       post.postCompositeGlsl3D(hook)
+    );
+  for (const [name, hook] of [
+    ['none', undefined],
+    ['custom', TEST_HOOKS.glsl.post],
+    ...atmospheres.map(atmosphere => [atmosphere.post.key, atmosphere.post.glsl])
+  ])
+    addProgram(
+      'world3d-post',
+      'post/settle-' + name,
+      'whole',
+      { pass: 'settle', custom: name },
+      post.POST_VERTEX_GLSL_3D,
+      post.postSettleGlsl3D(hook)
     );
   addProgram(
     'world3d-sky',

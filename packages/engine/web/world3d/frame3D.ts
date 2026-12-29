@@ -76,9 +76,16 @@ export interface Renderer3DInfo {
    */
   postSamples?: number;
   /**
-   * What became of the optional things the last frame asked for, by name, such as the engine's larger effects and
-   * materials. A name that is absent was not asked for. A frame is drawn without what is `unavailable` or `failed`
-   * here, so a game reads this to offer another setting.
+   * Size in pixels the last frame's scene was drawn at. It is smaller than the output while `postProcess.renderScale`,
+   * or dynamic resolution inside the chain, makes it so. The built-in renderers set it.
+   */
+  internalWidth?: number;
+  internalHeight?: number;
+  /**
+   * What became of the optional things the last frame asked for, by name: `renderScale`, `msaa` of a post-processed
+   * picture, `pass:` and the key of each pass of `postProcess.passes`, and the engine's larger effects and materials.
+   * A name that is absent was not asked for. A frame is drawn without what is `unavailable` or `failed` here, so a game
+   * reads this to offer another setting.
    */
   features?: Record<string, FeatureStatus3D>;
   /** Live logical byte counts for material 2D textures on this device. Uploads cover replacements only. */

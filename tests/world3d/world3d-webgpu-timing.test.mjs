@@ -183,17 +183,17 @@ test('bounded slots never block draws or publish truncated spans, failed maps re
   await new Promise(resolve => setImmediate(resolve));
   renderer.pollFrameTimings();
   assert.equal(frames[0].gpuTime.status, 'unavailable');
-  const over = capture(33);
-  assert.equal(over.passes[32].gpuTime.status, 'overflow');
+  const over = capture(65);
+  assert.equal(over.passes[64].gpuTime.status, 'overflow');
   assert.equal(writes.at(-1), undefined);
   await settle(
     renderer,
     maps.at(-1),
-    Array.from({ length: 64 }, (_, i) => BigInt(i + 1))
+    Array.from({ length: 128 }, (_, i) => BigInt(i + 1))
   );
   assert.equal(over.gpuTime.status, 'overflow');
-  assert.equal(over.gpuCoverage.ready, 32);
-  assert.equal(over.gpuCoverage.validRatio, 32 / 33);
+  assert.equal(over.gpuCoverage.ready, 64);
+  assert.equal(over.gpuCoverage.validRatio, 64 / 65);
   renderer.dispose();
   assert.equal(frames[1].gpuTime.status, 'unavailable');
   assert.ok(queries.every(q => q.destroyed === 1));
@@ -275,8 +275,8 @@ test('timing buffers share the renderer memory budget and survive only until dis
   const before = renderer.memory.usedBytes;
   assert.equal(renderer.memory.byCategory.readback.bytes, 0);
   capture();
-  assert.equal(renderer.memory.byCategory.readback.bytes, 1024);
-  assert.equal(renderer.memory.usedBytes, before + 1024);
+  assert.equal(renderer.memory.byCategory.readback.bytes, 2048);
+  assert.equal(renderer.memory.usedBytes, before + 2048);
   await settle(renderer, maps[0], [100n, 200n]);
   capture();
   assert.equal(renderer.memory.byCategory.readback.count, 2);

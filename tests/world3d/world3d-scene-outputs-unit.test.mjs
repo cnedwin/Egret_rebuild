@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // UNIT: the normals, roughness and movement that the WebGPU scene pass of a post-processed frame can write beside its
-// color. Nothing public asks for them yet, so the tests set the renderer's own field; everything drawn is public. The
-// device is a stand-in that keeps what it is asked; what the shaders compute needs a real browser.
+// color, asked for by post passes that read them. The one private module is the registry of the engine's own effects,
+// which move where in a pixel the scene is sampled. The device is a stand-in that keeps what it is asked; what the
+// shaders compute needs a real browser.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as w from '@egret/engine/world3d';
 import * as webgpu from '@egret/engine/webgpu/world3d';
+import { POST_EFFECTS_3D } from '../../packages/engine/dist/web/world3d/postEffects3D.js';
 import { recordingDevice } from '../fixtures/world3d-device-recording.mjs';
 
 const NORMAL = 1,
@@ -36,19 +38,27 @@ async function open(t) {
       );
     return { ...seen, pass, targets: pass?.draws.map(draw => draw.pipeline.descriptor.fragment.targets) };
   };
-  return { recording, renderer, scene, camera, add, frame };
+  /** Put a pass into the list that reads these, or none. */
+  const ask = outputs => {
+    const reads = ['normal', 'velocity'].filter((_, bit) => outputs & (1 << bit));
+    renderer.postProcess.passes = outputs
+      ? [webgpu.createPostPass3D({ key: 'reader' + outputs, stage: 'scene', reads, wgsl: READER })]
+      : [];
+  };
+  return { recording, renderer, scene, camera, add, frame, ask };
 }
+const READER = 'fn postPass(color: vec3f, uv: vec2f) -> vec3f { return color; }';
 const shape = targets =>
   targets.slice(1).map(target => target && target.format + (target.writeMask === 0 ? ' kept' : ''));
 
 test('UNIT OX01 a pass has the attachments asked for, and the one it always had when none is', async t => {
-  const { recording, renderer, add, frame } = await open(t);
+  const { recording, renderer, add, frame, ask } = await open(t);
   add(w.createStandardMaterial3D({}));
   const attachments = ({ pass }) =>
     pass.colors.map(at => at && [at.view.texture.format, at.loadOp, at.clearValue && Object.values(at.clearValue)]);
   const color = attachments(frame())[0];
   assert.equal(attachments(frame()).length, 1);
-  renderer.sceneOutputs = NORMAL | MOVEMENT;
+  ask(NORMAL | MOVEMENT);
   const both = frame();
   assert.deepEqual(attachments(both), [
     color,
@@ -61,7 +71,7 @@ test('UNIT OX01 a pass has the attachments asked for, and the one it always had 
   assert.deepEqual([both.pass.colors[1].view.texture, both.pass.colors[2].view.texture], [normals, movement]);
   assert.equal(frame().textures.length, 0);
   // Movement alone keeps its place, and the normals are given back.
-  renderer.sceneOutputs = MOVEMENT;
+  ask(MOVEMENT);
   const moving = frame();
   assert.deepEqual(
     attachments(moving).map(at => at && at[0]),
@@ -69,23 +79,23 @@ test('UNIT OX01 a pass has the attachments asked for, and the one it always had 
   );
   assert.deepEqual(shape(moving.targets[0]), [null, 'rg16float']);
   assert.ok(!recording.live.has(normals) && recording.live.has(movement));
-  renderer.sceneOutputs = 0;
+  ask(0);
   assert.equal(attachments(frame()).length, 1);
   assert.ok(!recording.live.has(movement));
 });
 
 test('UNIT OX02 only the scene pass of the chain writes them', async t => {
-  const { renderer, add, frame } = await open(t);
+  const { renderer, add, frame, ask } = await open(t);
   add(w.createStandardMaterial3D({}));
-  renderer.sceneOutputs = NORMAL | MOVEMENT;
+  ask(NORMAL | MOVEMENT);
   const target = new w.RenderTarget3D(16, 16, { format: 'rgba16f' });
   renderer.postProcess.enabled = false;
   for (const { colors } of [...frame().passes, ...frame(target).passes]) assert.ok(colors.length <= 1);
 });
 
 test('UNIT OX03 a surface seen through leaves what lies behind it, and one without a value wipes it out', async t => {
-  const { renderer, add, frame } = await open(t);
-  renderer.sceneOutputs = NORMAL | MOVEMENT;
+  const { renderer, add, frame, ask } = await open(t);
+  ask(NORMAL | MOVEMENT);
   const written = make => {
     const mesh = make(),
       { pass, targets } = frame();
@@ -122,9 +132,9 @@ test('UNIT OX03 a surface seen through leaves what lies behind it, and one witho
 });
 
 test('UNIT OX04 a mesh is drawn with the matrix that placed it in the last frame', async t => {
-  const { recording, renderer, add, frame } = await open(t),
+  const { recording, renderer, add, frame, ask } = await open(t),
     mesh = add(w.createStandardMaterial3D({}));
-  renderer.sceneOutputs = MOVEMENT;
+  ask(MOVEMENT);
   /** The x of the matrices at float 0 and 28 of the draw's object block. */
   const places = () => {
     const { pass } = frame(),
@@ -148,7 +158,7 @@ test('UNIT OX04 a mesh is drawn with the matrix that placed it in the last frame
 });
 
 test('UNIT OX05 equal meshes are still drawn together, but one that moved is drawn alone', async t => {
-  const { renderer, add, frame } = await open(t),
+  const { renderer, add, frame, ask } = await open(t),
     material = w.createStandardMaterial3D({}),
     geometry = w.createBoxGeometry3D();
   const crates = Array.from({ length: 12 }, (_, i) => {
@@ -161,33 +171,49 @@ test('UNIT OX05 equal meshes are still drawn together, but one that moved is dra
       .pass.draws.map(draw => draw.instances)
       .sort((a, b) => a - b);
   assert.deepEqual(drawn(), [12]);
-  renderer.sceneOutputs = MOVEMENT;
+  ask(MOVEMENT);
   assert.deepEqual(drawn(), [12]);
   crates[4].setPosition(0, 1, 0);
   assert.deepEqual(drawn(), [1, 11]);
   assert.deepEqual(drawn(), [12]);
   // Nobody asks how they moved, so they stay together.
-  renderer.sceneOutputs = NORMAL;
+  ask(NORMAL);
   crates[4].setPosition(0, 0, 0);
   assert.deepEqual(drawn(), [12]);
 });
 
 test('UNIT OX06 multisampling gives way, and the report says so', async t => {
-  const { renderer, add, frame } = await open(t);
+  const { renderer, add, frame, ask } = await open(t);
   add(w.createStandardMaterial3D({}));
   renderer.postProcess.msaa = true;
   assert.equal(frame().pass.draws[0].pipeline.descriptor.multisample.count, 4);
   assert.deepEqual(renderer.info.features, {});
-  renderer.sceneOutputs = NORMAL;
+  ask(NORMAL);
   assert.equal(frame().pass.draws[0].pipeline.descriptor.multisample.count, 1);
-  assert.deepEqual(renderer.info.features, { msaa: 'unavailable' });
+  assert.deepEqual(renderer.info.features, { 'pass:reader1': 'active', msaa: 'unavailable' });
   assert.equal(renderer.info.postSamples, 1);
-  renderer.sceneOutputs = 0;
+  ask(0);
   frame();
   assert.deepEqual(renderer.info.features, {});
 });
 
 test('UNIT OX07 jitter moves the picture and not the shadows', async t => {
+  const jitter = [0, 0];
+  POST_EFFECTS_3D.push(() => ({
+    key: 'mover',
+    stage: 'scene',
+    order: 0,
+    active: () => true,
+    needs: () => 0,
+    prepare: frame => {
+      assert.deepEqual([...frame.jitter], [0, 0], 'each frame starts in the middle of the pixel');
+      frame.jitter.set(jitter);
+    },
+    record() {},
+    forgetDevice() {},
+    dispose() {}
+  }));
+  t.after(() => POST_EFFECTS_3D.pop());
   const { renderer, scene, add, frame } = await open(t),
     sun = w.createDirectionalLight3D({ intensity: 1, castShadow: true });
   sun.setPosition(1, 3, 2);
@@ -206,8 +232,8 @@ test('UNIT OX07 jitter moves the picture and not the shadows', async t => {
     ];
   };
   const [still, shadow] = matrices();
-  renderer.sceneJitter[0] = 0.25;
-  renderer.sceneJitter[1] = -0.5;
+  jitter[0] = 0.25;
+  jitter[1] = -0.5;
   const [moved, sameShadow] = matrices();
   assert.deepEqual(sameShadow, shadow);
   // Every clip x gains a quarter of w, every y loses half of it.
@@ -220,7 +246,7 @@ test('UNIT OX07 jitter moves the picture and not the shadows', async t => {
 });
 
 test('UNIT OX08 pipelines made ahead are those of the pass with its attachments', async t => {
-  const { recording, renderer, scene, camera, add, frame } = await open(t),
+  const { recording, renderer, scene, camera, add, frame, ask } = await open(t),
     smoke = w.createStandardMaterial3D({});
   smoke.alphaMode = 'blend';
   add(w.createStandardMaterial3D({}));
@@ -229,10 +255,10 @@ test('UNIT OX08 pipelines made ahead are those of the pass with its attachments'
   renderer.postProcess.msaa = true;
   frame();
   for (const outputs of [NORMAL, MOVEMENT, NORMAL | MOVEMENT]) {
-    renderer.sceneOutputs = outputs;
+    ask(outputs);
     recording.take();
     assert.equal(await renderer.preparePipelines(scene, camera), true);
-    const made = recording.take().pipelines;
+    const made = recording.take().pipelines.filter(({ descriptor }) => !descriptor.label.startsWith('post/'));
     assert.equal(made.length, 3);
     assert.ok(made.every(({ descriptor }) => (descriptor.multisample?.count ?? 1) === 1));
     assert.deepEqual(frame().pipelines, []);
