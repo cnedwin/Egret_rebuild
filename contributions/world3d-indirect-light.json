@@ -2,8 +2,18 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/rendering/world3d/SkyLight3D.ts",
-      "originRole": "First-party World3D distant light as nine terms, after Ramamoorthi and Hanrahan 2001; independently authored with AI assistance; Apache-2.0.",
+      "path": "examples/open-world/indirect-light.mjs",
+      "originRole": "First-party World3D indirect light example; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/shelter.mjs",
+      "originRole": "First-party open world example house made in code; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/BakeGeometry3D.ts",
+      "originRole": "First-party World3D still triangles and rays for light bakes; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
@@ -17,8 +27,8 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/rendering/world3d/BakeGeometry3D.ts",
-      "originRole": "First-party World3D still triangles and rays for light bakes; independently authored with AI assistance; Apache-2.0.",
+      "path": "packages/engine/rendering/world3d/IndirectLight3D.ts",
+      "originRole": "First-party World3D indirect light that follows sky and sun; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
@@ -27,23 +37,28 @@
       "criticalComment": true
     },
     {
+      "path": "packages/engine/rendering/world3d/ReflectionCaptures3D.ts",
+      "originRole": "First-party World3D reflection probe schedule and table; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "packages/engine/rendering/world3d/ReflectionProbe3D.ts",
       "originRole": "First-party World3D reflection probe choice and box correction, after Lagarde and Zanuttini 2012; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
-      "path": "packages/engine/rendering/world3d/IndirectLight3D.ts",
-      "originRole": "First-party World3D indirect light that follows sky and sun; independently authored with AI assistance; Apache-2.0.",
-      "criticalComment": true
-    },
-    {
-      "path": "packages/engine/web/world3d/hdrCube3D.ts",
-      "originRole": "First-party World3D half-float cube upload for WebGPU and WebGL2; independently authored with AI assistance; Apache-2.0.",
+      "path": "packages/engine/rendering/world3d/SkyLight3D.ts",
+      "originRole": "First-party World3D distant light as nine terms, after Ramamoorthi and Hanrahan 2001; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
       "path": "packages/engine/web/world3d/indirectBuffer3D.ts",
       "originRole": "First-party World3D probe data on the graphics card; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/indirectLight3D.ts",
+      "originRole": "First-party World3D indirect light pass for WebGPU; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {
@@ -59,11 +74,6 @@
     {
       "path": "packages/engine/web/world3d/reflectionPictures3D.ts",
       "originRole": "First-party World3D reflection probe pictures and their blur, after Karis 2013 and Colbert and Krivanek 2007; independently authored with AI assistance; Apache-2.0.",
-      "criticalComment": true
-    },
-    {
-      "path": "examples/open-world/kit/shelter.mjs",
-      "originRole": "First-party open world example house made in code; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {

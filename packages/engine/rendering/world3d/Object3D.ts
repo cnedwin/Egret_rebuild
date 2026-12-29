@@ -382,6 +382,11 @@ export class Scene3D extends Object3D {
    */
   weather: Weather3D | undefined;
   /**
+   * Light probes and reflection probes, which light standard materials in place of the plain ambient light wherever
+   * they reach. The WebGPU renderer draws with them; WebGL2 keeps the plain ambient light.
+   */
+  indirectLight: import('./IndirectLight3D.js').IndirectLight3D | undefined;
+  /**
    * The time in seconds that moving materials and effects are drawn at. Leave it undefined and the renderer keeps its
    * own clock; set it each frame to pause, slow down or repeat what they show, or to draw the same picture twice.
    */

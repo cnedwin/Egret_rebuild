@@ -120,7 +120,7 @@ export class ReflectionPictures3D {
       size: [size, size, 6 * count],
       format: FORMAT,
       mipLevelCount: this.levels,
-      usage: 4 /* TEXTURE_BINDING */ | 16 /* RENDER_ATTACHMENT */ | 1 /* COPY_SRC */
+      usage: 4 /* TEXTURE_BINDING */ | 16 /* RENDER_ATTACHMENT */ | 1 /* COPY_SRC */ | 2 /* COPY_DST */
     });
     this.view = this.texture.createView({ dimension: 'cube-array' });
   }
@@ -223,6 +223,17 @@ export class ReflectionPictures3D {
           }),
           [this.numbers(parts, level, face), sampler, around]
         );
+  }
+  /** Take over the pictures of a smaller array of the same picture size, so that more can join them. */
+  copyFrom(encoder: GPUCommandEncoder, other: ReflectionPictures3D): void {
+    for (let mipLevel = 0; mipLevel < this.levels; mipLevel++) {
+      const edge = this.size >> mipLevel;
+      encoder.copyTextureToTexture({ texture: other.texture, mipLevel }, { texture: this.texture, mipLevel }, [
+        edge,
+        edge,
+        6 * Math.min(this.count, other.count)
+      ]);
+    }
   }
   dispose(): void {
     this.#memory.destroy(this.texture);

@@ -5,6 +5,7 @@
 import { INSTANCE_NORMAL_3D } from '../../rendering/world3d/shaderMath3D.js';
 import { TURN_WGSL_3D } from '../../rendering/world3d/turn3D.js';
 import type { ShaderExtension3D } from '../../rendering/world3d/MaterialExtension3D.js';
+import { INDIRECT_LIGHT_EXTENSION_3D } from './probeShader3D.js';
 import { SCENE_OUTPUTS_3D } from './sceneOutputs3D.js';
 import { extensionDeclarations3D, extensionKey3D, hasSlot3D, needs3D, slot3D } from './shaderExtensions3D.js';
 
@@ -1197,4 +1198,4 @@ fn fragmentMain(@builtin(position) at: vec4f) -> @builtin(frag_depth) f32 {
 export { composeExtensions3D, reachesDepth3D } from './shaderExtensions3D.js';
 export { VELOCITY_EXTENSION_3D } from './sceneOutputs3D.js';
 /** What the scene's capabilities add to the shaders: one line for each that SCENE_EXTENSIONS_3D holds. */
-export const SCENE_SHADER_EXTENSIONS_3D: readonly ShaderExtension3D[] = [];
+export const SCENE_SHADER_EXTENSIONS_3D: readonly ShaderExtension3D[] = [INDIRECT_LIGHT_EXTENSION_3D];

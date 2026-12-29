@@ -190,10 +190,25 @@ test('the sun can be cut from the picture, and numbers past half floats are held
 
 test('tools that read a cube as 8 bits find a small copy', () => {
   const cube = createHdrCubeTexture3D(sky, { size: 128 });
-  assert.equal(cube.faces.length, 6);
-  assert.ok(cube.faces.every(face => face.data instanceof Uint8Array || face.data instanceof Uint8ClampedArray));
-  assert.ok(cube.faces[0].width <= 64);
-  assert.equal(cube.colorSpace, 'srgb');
+  const small = cube.eightBit;
+  assert.equal(small, cube.eightBit);
+  assert.equal(small.faces.length, 6);
+  assert.ok(small.faces.every(face => face.data instanceof Uint8Array));
+  assert.ok(small.faces[0].width <= 64);
+  assert.equal(small.colorSpace, 'srgb');
+});
+
+test('the renderers find its half floats and every level where any cube keeps them', () => {
+  const cube = createHdrCubeTexture3D(sky, { size: 32 });
+  assert.equal(cube.colorSpace, 'linear');
+  cube.faces.forEach((face, side) => {
+    assert.equal(face.width, 32);
+    assert.equal(face.data, cube.levels[0].faces[side]);
+    assert.deepEqual(
+      face.mips,
+      cube.levels.slice(1).map(level => level.faces[side])
+    );
+  });
 });
 
 test('what cannot be made is refused with a way out', () => {

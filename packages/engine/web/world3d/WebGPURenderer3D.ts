@@ -119,7 +119,12 @@ import {
 import type { FrameBinding3D, MaterialBindings3D } from './extensionBindings3D.js';
 import { FeatureReport3D } from './featureReport3D.js';
 import { FrameExtWriter3D, ViewHistory3D } from './frameExt3D.js';
-import { SCENE_EXTENSIONS_3D, type SceneExtension3D, type SceneView3D } from './sceneExtension3D.js';
+import {
+  SCENE_EXTENSIONS_3D,
+  type DrawOwnView3D,
+  type SceneExtension3D,
+  type SceneView3D
+} from './sceneExtension3D.js';
 import {
   SCENE_OUTPUTS_3D,
   SCENE_OUTPUT_TARGETS_3D,
@@ -2110,6 +2115,7 @@ export class WebGPURenderer3D implements Renderer3D {
     view.scene = scene;
     view.camera = camera;
     view.main = !reflection && !outlineMask && output === undefined;
+    view.lights = this.#list;
     // Kept from the first view on that has a use for it, whether or not the next ones do.
     this.#history =
       !reflection &&
@@ -3531,8 +3537,26 @@ export class WebGPURenderer3D implements Renderer3D {
   render(scene: Scene3D, camera: Camera3D, target?: RenderTarget3D): boolean {
     // The mask and HDR scene belong to the outer view. Count its CPU time only once.
     if (this.#inPost) return this.renderView(scene, camera, target);
+    if (!this.#lost && !this.#disposed)
+      for (const extension of this.sceneExtensions) extension.before?.(scene, this.drawOwnView);
     return this.renderMeasuredView(scene, camera, target);
   }
+  /** A view that an extension draws for itself. `#inPost` keeps it from the chain, and from asking for more of them. */
+  private readonly drawOwnView: DrawOwnView3D = (scene, camera, target) => {
+    const { viewport, autoClear, exposure } = this;
+    this.#inPost = true;
+    this.viewport = undefined;
+    this.autoClear = true;
+    this.exposure = 1;
+    try {
+      return this.renderMeasuredView(scene, camera, target) ? this.target(target).colorView : undefined;
+    } finally {
+      this.#inPost = false;
+      this.viewport = viewport;
+      this.autoClear = autoClear;
+      this.exposure = exposure;
+    }
+  };
 
   private renderMeasuredView(
     scene: Scene3D,

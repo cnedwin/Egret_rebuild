@@ -4,8 +4,9 @@
 // needs a graphics card and is not checked here.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { IndirectLight3D, ReflectionProbe3D, Scene3D, World3DError } from '@egret/engine/world3d';
+import { IndirectLight3D, ReflectionProbe3D, Scene3D, SkyLight3D, World3DError } from '@egret/engine/world3d';
 import { INDIRECT_LIGHT_WGSL_3D, writeIndirectFrame3D } from '../../packages/engine/dist/web/world3d/probeShader3D.js';
+import { ReflectionCaptures3D } from '../../packages/engine/dist/rendering/world3d/ReflectionCaptures3D.js';
 import {
   REFLECTION_PROBE_FLOATS_3D,
   bendReflection3D,
@@ -90,35 +91,92 @@ test('a reflection is looked up where its ray meets the wall, in a turned box to
   }
 });
 
-test('a picture counts only once it was taken, comes in over a few frames and follows the light', () => {
+/** A light with nothing but an even sky, and what a renderer does with it once a frame. */
+function lone(...probes) {
   const light = new IndirectLight3D(),
+    captures = new ReflectionCaptures3D(),
     scene = new Scene3D(),
-    row = 8 * 16;
-  light.skyLight = { coefficients: new Float32Array(36).fill(0) };
-  light.skyLight.coefficients.set([1, 1, 1]);
-  light.reflectionProbes.push(east);
-  light.update(scene, [], 0.1);
-  assert.equal(light.tables[row + 11], 0);
-  assert.equal(light.needsCapture(east), true);
-  light.captured(east, 3);
-  assert.equal(light.needsCapture(east), false);
-  light.update(scene, [], 0.1);
-  assert.ok(light.tables[row + 11] > 0 && light.tables[row + 11] < 1);
-  for (let i = 0; i < 5; i++) light.update(scene, [], 0.1);
-  assert.equal(light.tables[row + 11], 1);
-  assert.equal(light.tables[row + 3], 3);
-  assert.ok(Math.abs(light.tables[row + 14] - 1) < 1e-6);
+    dark = { ambient: [0, 0, 0], hemisphereSky: [0, 0, 0], hemisphereGround: [0, 0, 0], directionalLights: [] };
+  light.skyLight = new SkyLight3D().addAmbient(1, 1, 1);
+  light.reflectionProbes.push(...probes);
+  const frame = () => {
+    light.update(scene, dark);
+    captures.update(light);
+  };
+  /** Take the sides that are left; gives them as probe and side. */
+  const take = (most = 100) => {
+    const sides = [];
+    for (let turn; sides.length < most && (turn = captures.next(light)); captures.taken())
+      sides.push([turn.probe, turn.slot, turn.face]);
+    return sides;
+  };
+  return { light, captures, frame, take, row: i => captures.table.subarray(i * 16, i * 16 + 16) };
+}
+
+test('a picture counts only once it was taken, comes in over a few frames and follows the light', () => {
+  const { light, captures, frame, take, row } = lone(east);
+  frame();
+  assert.deepEqual([light.picturesLeft, captures.count, row(0)[11]], [1, 1, 0]);
+  assert.deepEqual(
+    take(),
+    [0, 1, 2, 3, 4, 5].map(face => [east, 0, face])
+  );
+  frame();
+  assert.equal(light.picturesLeft, 0);
+  assert.ok(row(0)[11] > 0 && row(0)[11] < 1);
+  for (let i = 0; i < 25; i++) frame();
+  assert.equal(row(0)[11], 1);
+  assert.ok(Math.abs(row(0)[14] - 1) < 1e-6);
   // Evening: the picture was taken in brighter light.
-  light.skyLight.coefficients.set([0.25, 0.25, 0.25]);
-  light.update(scene, [], 0.1);
-  assert.ok(Math.abs(light.tables[row + 14] - 0.25) < 1e-6);
+  light.skyLight.clear().addAmbient(0.25, 0.25, 0.25);
+  frame();
+  assert.ok(Math.abs(row(0)[14] - 0.25) < 1e-6);
+  assert.deepEqual(take(), [], 'a change of light alone takes no picture');
+  const block = new Float32Array(160);
+  writeIndirectFrame3D(block, 72, 108, light, captures.count, 5);
+  assert.deepEqual([...block.subarray(108, 112)], [0, 1, 5, 0]);
+  assert.equal(block[72], 0.25);
+  // Moved furniture: the old picture shows until the new one is whole.
   east.touch();
-  assert.equal(light.needsCapture(east), true);
-  const frame = new Float32Array(160);
-  writeIndirectFrame3D(frame, 72, 108, light, 5);
-  assert.deepEqual([...frame.subarray(108, 111)], [0, 1, 5]);
-  assert.equal(frame[72], 0.25);
+  frame();
+  assert.equal(light.picturesLeft, 1);
+  assert.equal(take(5).length, 5);
+  frame();
+  assert.equal(row(0)[11], 1);
+  assert.equal(take().length, 1);
 });
+
+test('pictures keep their places while probes come and go, and new ones are taken before stale ones', () => {
+  const { light, captures, frame, take, row } = lone(yard, east);
+  frame();
+  assert.equal(take().length, 12);
+  const place = probe => captures.table[rowOf(captures, light, probe) + 3];
+  frame();
+  const kept = place(yard);
+  yard.touch();
+  light.reflectionProbes.splice(1, 1, west);
+  frame();
+  assert.equal(place(yard), kept);
+  assert.equal(captures.slots, 2);
+  const sides = take();
+  assert.equal(sides[0][0], west);
+  assert.equal(sides[6][0], yard);
+  // One that is moved while it is taken begins again with its first side.
+  west.touch();
+  frame();
+  take(3);
+  west.touch();
+  frame();
+  assert.deepEqual(captures.next(light).face, 0);
+  // Two of one probe are one.
+  light.reflectionProbes.push(west);
+  frame();
+  assert.equal(captures.count, 2);
+  assert.ok(row(0).length === 16);
+});
+/** Where a probe's row begins: rows go by priority and size. */
+const rowOf = (captures, light, probe) =>
+  [...new Set(light.reflectionProbes)].sort(compareReflectionProbes3D).indexOf(probe) * 16;
 
 test('the shader text stands up to the checks for WGSL', () => {
   const { declareColor, irradiance, prefiltered } = INDIRECT_LIGHT_WGSL_3D;
@@ -132,5 +190,6 @@ test('boxes that cannot be are refused', () => {
   assert.throws(() => new ReflectionProbe3D({ min: [0, 0, 0], max: [1, 1, 1], fade: 0 }), World3DError);
   const light = new IndirectLight3D();
   for (let i = 0; i < 17; i++) light.reflectionProbes.push(new ReflectionProbe3D({ min: [0, 0, 0], max: [1, 1, 1] }));
-  assert.throws(() => light.update(new Scene3D(), [], 0.1), /at most 16 reflection probes/);
+  assert.throws(() => new ReflectionCaptures3D().update(light), /at most 16 reflection probes/);
+  assert.throws(() => new ReflectionProbe3D({ min: [0, 0, 0], max: [1, 1, 1], near: 5, far: 2 }), /far must lie/);
 });

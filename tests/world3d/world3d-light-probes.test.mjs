@@ -220,19 +220,27 @@ test('grids that cannot be are refused before any work', () => {
   );
 });
 
+/** The lights without a place, as a renderer gathers them for a view. */
+const distant = more => ({
+  ambient: [0, 0, 0],
+  hemisphereSky: [0, 0, 0],
+  hemisphereGround: [0, 0, 0],
+  directionalLights: [],
+  ...more
+});
+
 test('a scene has its probes follow sky and sun a slice at a time, and rests when nothing changes', () => {
   const scene = room(true),
     volume = bake(scene, { min: [-3.4, 0, -2.4], max: [3.4, 3.4, 4], spacing: 0.8 }, { rays: 32 }),
     indirect = new IndirectLight3D(),
-    ambient = new Light3D('ambient', { intensity: 0.5 }),
     sun = new Light3D('directional', { intensity: 2 }),
-    lights = [ambient, sun];
+    lights = distant({ ambient: [0.5, 0.5, 0.5], directionalLights: [sun] });
   sun.setRotation(-1, 0.4, 0);
-  for (const light of lights) scene.addChild(light);
+  scene.addChild(sun);
   scene.updateWorldMatrices();
   indirect.volumes.push(volume);
   indirect.probesPerFrame = 100;
-  indirect.update(scene, lights, 0.1);
+  indirect.update(scene, lights);
   assert.equal(indirect.changes.all, true);
   let frames = 1;
   const lit = () => {
@@ -241,9 +249,14 @@ test('a scene has its probes follow sky and sun a slice at a time, and rests whe
     return probes;
   };
   let probes = lit();
-  assert.ok(probes <= 100);
+  // The first picture has all the light there is; after that it goes round in slices.
+  assert.equal(probes, volume.probeCount);
+  sun.intensity = 3;
+  indirect.update(scene, lights);
+  probes = lit();
+  assert.equal(probes, 100);
   while (lit() > 0) {
-    indirect.update(scene, lights, 0.1);
+    indirect.update(scene, lights);
     probes += lit();
     frames++;
     assert.ok(frames < 100);
@@ -251,10 +264,10 @@ test('a scene has its probes follow sky and sun a slice at a time, and rests whe
   assert.equal(probes, volume.probeCount);
   assert.equal(indirect.changes.all, false);
   const still = volume.records.slice();
-  indirect.update(scene, lights, 0.1);
+  indirect.update(scene, lights);
   assert.equal(lit(), 0);
   sun.intensity = 4;
-  indirect.update(scene, lights, 0.1);
+  indirect.update(scene, lights);
   assert.equal(lit(), 100);
   assert.notDeepEqual(volume.records, still);
 });
@@ -267,13 +280,13 @@ test('a scene takes the sky from its environment when it can read it', () => {
     indirect = new IndirectLight3D();
   scene.environment = cube;
   scene.environmentIntensity = 0.5;
-  indirect.update(scene, [], 0.1);
+  indirect.update(scene, distant());
   assert.equal(indirect.skyKnown, true);
   assert.ok(Math.abs(indirect.sky.irradiance([0, 0, 0], [0, 1, 0])[0] - 0.5) < 0.01);
   indirect.skyLight = new SkyLight3D().addAmbient(0.2, 0.2, 0.2);
-  indirect.update(scene, [], 0.1);
+  indirect.update(scene, distant());
   assert.ok(Math.abs(indirect.sky.irradiance([0, 0, 0], [0, 1, 0])[0] - 0.2) < 1e-6);
   for (let i = 0; i <= LIGHT_PROBES3D_LIMITS.maxVolumes; i++)
     indirect.volumes.push(new LightProbeVolume3D({ min: [0, 0, 0], max: [1, 1, 1] }));
-  assert.throws(() => indirect.update(scene, [], 0.1), /at most 8 volumes/);
+  assert.throws(() => indirect.update(scene, distant()), /at most 8 volumes/);
 });

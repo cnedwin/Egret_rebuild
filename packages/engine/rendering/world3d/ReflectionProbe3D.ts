@@ -24,6 +24,11 @@ export interface ReflectionProbeOptions3D {
   readonly intensity?: number;
   /** Where boxes overlap the higher one is used first; equal ones go smallest first. */
   readonly priority?: number;
+  /** Which layers the picture shows; all by default. Leave out what moves, and stand-ins that only cast shadows. */
+  readonly layerMask?: number;
+  /** Nearest and farthest distance the picture shows, 0.1 and 1000 by default. */
+  readonly near?: number;
+  readonly far?: number;
   readonly name?: string;
 }
 
@@ -45,6 +50,9 @@ export class ReflectionProbe3D extends Resource3D {
   fade: number;
   intensity: number;
   readonly priority: number;
+  layerMask: number;
+  readonly near: number;
+  readonly far: number;
   constructor(options: ReflectionProbeOptions3D) {
     super();
     if (!options) throw new World3DError('WORLD3D_INPUT_INVALID', 'reflection probe: options with min and max');
@@ -59,6 +67,11 @@ export class ReflectionProbe3D extends Resource3D {
     this.fade = requirePositive3D(options.fade ?? 0.5, 'reflection probe fade');
     this.intensity = requireFinite3D(options.intensity ?? 1, 'reflection probe intensity');
     this.priority = requireFinite3D(options.priority ?? 0, 'reflection probe priority');
+    this.layerMask = requireFinite3D(options.layerMask ?? 0xffffffff, 'reflection probe layerMask');
+    this.near = requirePositive3D(options.near ?? 0.1, 'reflection probe near');
+    this.far = requirePositive3D(options.far ?? 1000, 'reflection probe far');
+    if (this.far <= this.near)
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'reflection probe: far must lie beyond near');
     this.name = options.name ?? '';
   }
   get volume(): number {

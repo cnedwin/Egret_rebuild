@@ -3,7 +3,6 @@
 // change both together. It reads `probeData` (the two tables, then six vec4f a probe), `reflectionProbes`,
 // `frameExt.skyIrradiance` and the first of `frameExt.probeGrid`.
 import type { IndirectLight3D } from '../../rendering/world3d/IndirectLight3D.js';
-import { INDIRECT_TABLE_FLOATS_3D } from '../../rendering/world3d/IndirectLight3D.js';
 import {
   BORROWED_TRUST_3D,
   LEAST_BOUNCE_3D,
@@ -11,7 +10,14 @@ import {
   REACH_BELOW,
   REACH_STEPS
 } from '../../rendering/world3d/LightProbes3D.js';
+import { defineShaderExtension3D, type ShaderExtension3D } from '../../rendering/world3d/MaterialExtension3D.js';
+import { REFLECTION_PROBES3D_LIMITS, REFLECTION_PROBE_FLOATS_3D } from '../../rendering/world3d/ReflectionProbe3D.js';
 import { SKY_LIGHT_TERMS_3D } from '../../rendering/world3d/SkyLight3D.js';
+
+/** Numbers in `probeData` before the reflection probes' table, and before the first probe's record. */
+export const REFLECTION_TABLE_START_3D = LIGHT_PROBES3D_LIMITS.maxVolumes * 16;
+export const PROBE_RECORDS_START_3D =
+  REFLECTION_TABLE_START_3D + REFLECTION_PROBES3D_LIMITS.maxProbes * REFLECTION_PROBE_FLOATS_3D;
 
 const number = (value: number): string => (Number.isInteger(value) ? value + '.0' : String(value));
 
@@ -57,7 +63,7 @@ fn probesAround(position: vec3f, normal: vec3f) -> ProbeLight {
             let corner = vec3f(f32(near & 1u), f32((near >> 1u) & 1u), f32(near >> 2u));
             let index = base + corner;
             let at = u32(origin.w) + u32((index.z * counts.y + index.y) * counts.x + index.x);
-            let record = ${INDIRECT_TABLE_FLOATS_3D / 4}u + at * 6u;
+            let record = ${PROBE_RECORDS_START_3D / 4}u + at * 6u;
             // Seen from the probe, the place lies in the cell across from the probe's own corner.
             let cell8 = 7u - near;
             let reach = probeData[record + 4u + (cell8 >> 2u)][cell8 & 3u];
@@ -134,7 +140,7 @@ fn probePictures(position: vec3f, normal: vec3f, direction: vec3f, roughness: f3
     var left = 1.0;
     let pictures = u32(frameExt.probeGrid[0].y);
     for (var i = 0u; i < pictures && left > 0.001; i++) {
-        let row = ${LIGHT_PROBES3D_LIMITS.maxVolumes * 4}u + i * 4u;
+        let row = ${REFLECTION_TABLE_START_3D / 4}u + i * 4u;
         let taken = probeData[row];
         let size = probeData[row + 1u];
         let middle = probeData[row + 2u];
@@ -167,25 +173,32 @@ export const INDIRECT_LIGHT_WGSL_3D = Object.freeze({
   declareColor: DECLARE,
   irradiance: /* wgsl */ `probeHere = probesAround(input.worldPosition, s.normal);
         if (probeHere.inside > 0.0) {
-            irradiance = mix(irradiance, probeIrradiance(probeHere, s.normal) * material.params.y, probeHere.inside);
+            irradiance = mix(irradiance, probeIrradiance(probeHere, s.normal) * mix(1.0, material.params.y, frameExt.probeGrid[0].w), probeHere.inside);
         }`,
   prefiltered: /* wgsl */ `reflectedLight = probeReflection(probeHere, reflected, reflectedLight / max(material.params.y, 0.0001));
         reflectedLight = probePictures(input.worldPosition, s.normal, reflected, s.roughness, reflectedLight) * material.params.y;`
 } as const);
+export const INDIRECT_LIGHT_EXTENSION_3D: ShaderExtension3D = defineShaderExtension3D({
+  key: 'egret.indirect',
+  wgsl: INDIRECT_LIGHT_WGSL_3D
+});
 
 /**
  * Writes the scene's part of `frameExt`: nine terms of the sky's light at `sky`, and at `grid` how many volumes and
- * reflection probes there are and the last level of the pictures.
+ * reflection probes there are, the last level of the pictures, and how much of the sky a material's own
+ * `environmentIntensity` scales.
  */
 export function writeIndirectFrame3D(
   data: Float32Array,
   sky: number,
   grid: number,
   light: IndirectLight3D,
+  pictures: number,
   lastLevel: number
 ): void {
   for (let i = 0; i < SKY_LIGHT_TERMS_3D * 4; i++) data[sky + i] = light.sky.coefficients[i]!;
-  data[grid] = light.volumeCount;
-  data[grid + 1] = light.reflectionCount;
+  data[grid] = light.volumes.length;
+  data[grid + 1] = pictures;
   data[grid + 2] = lastLevel;
+  data[grid + 3] = light.environmentShare;
 }

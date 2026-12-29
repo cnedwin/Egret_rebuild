@@ -55,17 +55,13 @@ export interface HdrCubeLevel3D {
   readonly faces: readonly Uint16Array[];
 }
 
-/**
- * A cube texture of half floats with every level given. Use it as `scene.environment` and `scene.background`.
- *
- * `faces` holds a small 8-bit copy, for tools that read a cube's pixels and for a renderer that cannot take the
- * half floats; `levels` holds the real picture.
- */
+/** A cube texture of half floats with every level given. Use it as `scene.environment` and `scene.background`. */
 export class HdrCubeTexture3D extends CubeTexture3D {
   /** Largest first, each half the size of the one before. Level i is blurred for roughness i / (levels - 1). */
   readonly levels: readonly HdrCubeLevel3D[];
   /** The same light as nine terms, for lighting probes and diffuse surfaces. */
   readonly light: SkyLight3D;
+  #eightBit: CubeTexture3D | undefined;
   /** `light` is worked out from the levels when it is left out. */
   constructor(levels: readonly HdrCubeLevel3D[], name = 'environment', light?: SkyLight3D) {
     if (!Array.isArray(levels) || levels.length === 0) invalid('levels');
@@ -78,11 +74,16 @@ export class HdrCubeTexture3D extends CubeTexture3D {
       )
         invalid(`level ${i}: six faces of ${levels[0]!.size >> i} by ${levels[0]!.size >> i} half-float texels`);
     });
-    super(eightBitFaces(levels.find(level => level.size <= 64) ?? levels[levels.length - 1]!), {
-      colorSpace: 'srgb',
-      mipmaps: true,
-      name
-    });
+    const { size: edge, faces: largest } = levels[0]!;
+    super(
+      largest.map((data: Uint16Array, face: number) => ({
+        width: edge,
+        height: edge,
+        data,
+        mips: levels.slice(1).map(level => level.faces[face]!)
+      })),
+      { mipmaps: true, name }
+    );
     this.levels = Object.freeze([...levels]);
     this.light = light ?? new SkyLight3D();
     if (light) return;
@@ -97,6 +98,13 @@ export class HdrCubeTexture3D extends CubeTexture3D {
   /** Edge of the largest level in texels. */
   get size(): number {
     return this.levels[0]!.size;
+  }
+  /** A small copy of 8 bits a channel, white where the light is brighter, for tools that take no half floats. */
+  get eightBit(): CubeTexture3D {
+    return (this.#eightBit ??= new CubeTexture3D(
+      eightBitFaces(this.levels.find(level => level.size <= 64) ?? this.levels[this.levels.length - 1]!),
+      { colorSpace: 'srgb', mipmaps: true, name: this.name }
+    ));
   }
   /** Bytes the levels take, here and on the graphics card. */
   get byteLength(): number {

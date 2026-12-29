@@ -5,7 +5,10 @@
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import type { ShaderExtension3D } from '../../rendering/world3d/MaterialExtension3D.js';
 import type { Mesh3D } from '../../rendering/world3d/Mesh3D.js';
+import type { DistantLights3D } from '../../rendering/world3d/IndirectLight3D.js';
+import { IndirectLightPass3D } from './indirectLight3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
+import type { RenderTarget3D } from '../../rendering/world3d/Texture3D.js';
 import type { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 import type { ShaderFeatures3D } from './wgsl3D.js';
 
@@ -17,12 +20,20 @@ export interface SceneView3D {
   readonly camera: Camera3D;
   /** The picture the player sees, and not a mirror image or a target the game draws for itself. */
   readonly main: boolean;
+  /** The lights without a place that shine on the view. */
+  readonly lights: DistantLights3D;
   /** The floats of `frameExt`, already holding what the renderer knows; FRAME_EXT_OFFSETS_3D names the places. */
   readonly frameExt: Float32Array;
 }
 
 /** The buffer of one draw, or undefined for zeros. Called for every draw, without a `this`: keep the buffer while it holds. */
 export type DrawDataSource3D = (mesh: Mesh3D, frame: number) => GPUBuffer | undefined;
+
+/**
+ * Draws the scene as it is into a half-float target: without the post-processing, viewport and exposure of the
+ * picture the game asked for. Gives the finished image, or undefined when nothing could be drawn.
+ */
+export type DrawOwnView3D = (scene: Scene3D, camera: Camera3D, target: RenderTarget3D) => GPUTextureView | undefined;
 
 export interface SceneExtension3D {
   /** Its name in `info.features` of a picture it took part in. */
@@ -41,6 +52,11 @@ export interface SceneExtension3D {
    * and write its part of `view.frameExt`. Work it submits here runs before the view.
    */
   prepare?(view: SceneView3D): void;
+  /**
+   * Called before each picture the game asks for, with nothing being encoded: the place to draw and submit views of
+   * its own. Mirror images and those views themselves do not ask. Keep it cheap for a scene that has no use for it.
+   */
+  before?(scene: Scene3D, draw: DrawOwnView3D): void;
   /** `probeData` in WGSL: read-only storage of vec4f, for fragments. One active extension may give it. */
   storage?(): GPUBuffer | undefined;
   /** `reflectionProbes` in WGSL: a view of dimension cube-array. One active extension may give it. */
@@ -59,4 +75,4 @@ export interface SceneExtension3D {
  * One line for each capability; a renderer makes its own of each and asks them in this order, at most thirty. A
  * constructor makes no GPU object: the first `prepare` does. WEBGPU_ONLY_3D takes a line for each as well.
  */
-export const SCENE_EXTENSIONS_3D: (() => SceneExtension3D)[] = [];
+export const SCENE_EXTENSIONS_3D: (() => SceneExtension3D)[] = [() => new IndirectLightPass3D()];
