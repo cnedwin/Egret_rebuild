@@ -21,6 +21,16 @@ The adapter installs `touch-action: none` on the canvas before the first contact
 
 A `webglcontextlost` event suspends input. `webglcontextrestored` does not automatically resume it: the application must confirm that the renderer and relevant scene resources are ready, then call `input.setInteractive(true)`. Hosts whose device loss is reported through another channel, including WebGPU, must explicitly call `input.setInteractive(false)` when lost and `input.setInteractive(true)` only after readiness is established. This Canvas example does not exercise GPU recovery.
 
+## Open a dialog while two fingers are down
+
+For an existing dialog in a UI layer manager, call `layers.open(id)` then `layers.sync()`. The manager retires contacts when publishing a changed stack. Check the commit result and its `postCommitErrors`. Closing and syncing restores the previous keyboard focus when still eligible.
+
+A new `createUiRoot` needs active input with no contacts. Disabling controls can clear movement while both touches remain captured. For a dialog that takes over the entire input, call [tryCreateModalRoot(options, isCurrent)](modal-handoff.mjs) from the scene's serialized update. Supply the normal root options including `input` and a predicate that checks the request still belongs to the scene. It cancels contacts with `input.cancelAll('suspended')` and checks again before creating the root. If it returns `undefined`, discard a withdrawn request or a closed input. Retry a current request after the host resumes. Then prepare and commit the root, register the modal and open and sync it. Publish only while the request is still current.
+
+When just one control goes away, use `input.cancel(session, 'owner')` for the session saved at press time. Other fingers keep steering. Pointer IDs may be reused. An overlay's empty space can forward a separate gesture to the 3D canvas. Its owner handles its own cancellation.
+
+After building, run `node --test tests/ui/ui-layers.test.mjs tests/input/browser-pointer.test.mjs` to exercise the helper, stale releases, focus and capture.
+
 ## Scope and verification
 
 The example demonstrates the initial multi-pointer input foundation. It is not a reusable joystick, gesture recognizer, full UI system, IME integration or mobile-device qualification. Controlled browser-port tests in `tests/input/browser-pointer.test.mjs` use real public Engine/Scope/display objects, but native browser and physical touch/pen acceptance require separate evidence.

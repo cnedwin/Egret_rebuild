@@ -157,6 +157,8 @@ export interface BrowserGameOptions {
   readonly measureSharedFrames?: boolean;
   /** WebGL2-only: single-page omits the multi-page shader at startup, trading extra draws across pages. */
   readonly webgl2PageBatching?: SharedWebGL2PageBatching;
+  /** WebGL2 loop only. Use one pending frame to reuse a full-size drawing target. Defaults to two. */
+  readonly webgl2MaxPendingFrames?: 1 | 2;
   /** WebGL2-only: `'hardware'` uses GPU `SRGB8_ALPHA8` page textures and TMU filtering; `'exact'` is the default. */
   readonly webgl2Sampling?: 'exact' | 'hardware';
   /** One step of the game, called before each frame with the seconds since the step before. */
@@ -626,7 +628,8 @@ function readGameOptions(options: BrowserGameOptions) {
     clearAlpha = options.clearAlpha ?? 1,
     blendSpace = options.blendSpace ?? 'linear',
     enableEffects = options.effects ?? false,
-    renderMode = options.renderMode ?? 'continuous';
+    renderMode = options.renderMode ?? 'continuous',
+    webgl2MaxPendingFrames = options.webgl2MaxPendingFrames;
   const deviceRatio = (): number => {
     const ratio = Number((globalThis as { readonly devicePixelRatio?: unknown }).devicePixelRatio);
     return ratio > 0 && Number.isFinite(ratio) ? ratio : 1;
@@ -651,6 +654,7 @@ function readGameOptions(options: BrowserGameOptions) {
     (blendSpace !== 'linear' && blendSpace !== 'srgb') ||
     typeof enableEffects !== 'boolean' ||
     (renderMode !== 'continuous' && renderMode !== 'on-demand') ||
+    (webgl2MaxPendingFrames !== undefined && webgl2MaxPendingFrames !== 1 && webgl2MaxPendingFrames !== 2) ||
     (options.textWorkBudgetMs !== undefined &&
       (!Number.isFinite(options.textWorkBudgetMs) || options.textWorkBudgetMs <= 0 || options.textWorkBudgetMs > 16)) ||
     (options.textWorkBudgetWhen !== undefined &&
@@ -724,6 +728,7 @@ function readGameOptions(options: BrowserGameOptions) {
     blendSpace,
     enableEffects,
     renderMode,
+    webgl2MaxPendingFrames,
     frameRate,
     wholeScale,
     pixelRatio,
@@ -752,6 +757,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
     blendSpace,
     enableEffects,
     renderMode,
+    webgl2MaxPendingFrames,
     frameRate,
     wholeScale,
     pixelRatio,
@@ -1088,6 +1094,10 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       host,
       frame: frameNow,
       frameRate,
+      // A press can dirty a retained HUD while its last submission still owns the full-size target.
+      // Let that target retire instead of allocating and synchronously validating another one.
+      // Updates still run and the revision stays dirty until a submission succeeds.
+      ...(webgl2MaxPendingFrames === 1 && backend === 'webgl2' ? { maxPendingFrames: 1 } : {}),
       ...(revision === undefined
         ? // While the Host restores its context or device, nothing is drawn; time and input still advance.
           {

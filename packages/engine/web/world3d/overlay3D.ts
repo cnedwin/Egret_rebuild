@@ -216,6 +216,7 @@ export async function createWorld3DOverlay(
       backend: options.backend ?? 'webgl2',
       clearColor: 0,
       clearAlpha: 0,
+      ...(options.renderMode === 'on-demand' ? { webgl2MaxPendingFrames: 1 } : {}),
       effects: options.effects ?? true,
       ...(options.renderMode === undefined ? {} : { renderMode: options.renderMode }),
       ...(options.hover === undefined ? {} : { hover: options.hover }),

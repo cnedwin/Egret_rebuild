@@ -21,6 +21,16 @@
 
 `webglcontextlost` 事件会暂停输入。`webglcontextrestored` 不会自动恢复输入：应用必须确认渲染器和相关场景资源已就绪，再调用 `input.setInteractive(true)`。通过其他通道报告设备丢失的 Host（包括 WebGPU）必须在丢失时显式调用 `input.setInteractive(false)`，并仅在确认就绪后调用 `input.setInteractive(true)`。此 Canvas 示例不验证 GPU 恢复。
 
+## 双指按住时打开弹窗
+
+如果弹窗已注册到图层管理器，调用 `layers.open(id)` 后执行 `layers.sync()`。管理器会在发布变化后的层栈时结束现有触点。请检查提交结果和 `postCommitErrors`。关闭后再次同步，原键盘焦点仍有效时会恢复。
+
+新建 `createUiRoot` 要求输入处于活动状态且没有触点。禁用控件可以清除移动意图，此时双指仍可能被捕获。弹窗需要接管整个输入时，在场景的串行更新中调用 [tryCreateModalRoot(options, isCurrent)](modal-handoff.mjs)。传入含 `input` 的常规根配置，以及检查请求是否仍属于当前场景的函数。示例调用 `input.cancelAll('suspended')` 后再次检查，再创建根。若返回 `undefined`，已撤销的请求或已关闭的输入应放弃，仍有效的请求可在宿主恢复后重试。成功后准备并提交根，注册模态层，再打开并同步。发布前确认请求仍有效。
+
+只撤下一个控件时，用按下时保存的会话调用 `input.cancel(session, 'owner')`，其他手指可以继续转向。指针 ID 可能复用。叠加层空白区域透传给 3D 画布的手势由场景独立处理取消。
+
+构建后运行 `node --test tests/ui/ui-layers.test.mjs tests/input/browser-pointer.test.mjs`，验证示例、过期抬手、焦点与捕获。
+
 ## 范围与验证
 
 此示例展示首批多指针输入基础能力，不代表可复用摇杆、手势识别器、完整 UI 系统、IME 集成或移动设备认证。`tests/input/browser-pointer.test.mjs` 中的受控浏览器端口测试使用真实的公开 Engine/Scope/显示对象；原生浏览器与实体触摸、笔输入的验收需要单独证据。

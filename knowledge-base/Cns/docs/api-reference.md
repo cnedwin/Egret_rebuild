@@ -1941,7 +1941,7 @@
 | `BrowserInputActions` | 接口 | Input actions driven by the browser's keys, pointers and gamepads: poll them each frame. |
 | `BrowserInputActionsOptions` | 接口 | Where input actions read the browser: which element takes keys and pointers, whether gamepads count, and which keys pass through. |
 | `browserLanguages` | 函数 | The languages the player's browser asks for, most wanted first, such as `['zh-CN', 'en']`; empty where unknown. |
-| `browserSaveStorage` | 函数 | The page's local storage as a save storage, or a memory stand-in where the page has none (a private window, a blocked site): every call is guarded, so a save never throws for want of storage. |
+| `browserSaveStorage` | 函数 | Uses readable local storage even when full, or session memory when access is denied. |
 | `BrowserTextDownloadOptions` | 接口 |  |
 | `BrowserTextFile` | 接口 | A text file explicitly chosen by the player. |
 | `BrowserTextFileOptions` | 接口 |  |

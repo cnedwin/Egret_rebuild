@@ -717,7 +717,7 @@ test('W3G12 normalized and sparse offset data retain their original decoding and
   await assert.rejects(loadGltf3D(excessive.json, { loadBuffer: excessive.loadBuffer }), code('WORLD3D_BUDGET'));
 });
 
-test('W3G13 a decoder-provided aligned view uses its logical range, and non-finite float bits follow the scalar conversion', async () => {
+test('W3G13 a decoder-provided aligned view uses its logical range, and malformed floats cannot enter geometry', async () => {
   const fixture = accessorCopyFixture({ values: [0, -0, 0.125, 1.5, 0, 0, 0.25, 1, 0] });
   const packed = fixture.bytes.subarray(fixture.positionStart, fixture.positionStart + 36);
   const packedView = fixture.json.bufferViews[0];
@@ -743,15 +743,26 @@ test('W3G13 a decoder-provided aligned view uses its logical range, and non-fini
   assert.equal(actual[3], 1.5);
   asset.dispose();
 
-  // Keep the previous DataView -> Float32Array conversion for malformed non-finite inputs.
-  const exceptional = accessorCopyFixture({ values: [0, -0, 0.125, 1.5, 0, 0, 0.25, 1, 0] });
-  exceptional.data.setUint32(exceptional.positionStart + 4, 0x7f800001, true); // signaling NaN
+  // Keep the byte comparison with scalar reads for signed zero and subnormals. A signaling NaN at the
+  // same offset must now be refused by geometry admission, including on the strided scalar path.
+  const values = [0, -0, 0.125, 1.5, 0, 0, 0.25, 1, 0];
+  const finite = accessorCopyFixture({ values });
+  finite.data.setUint32(finite.positionStart, 1, true);
   const reference = new Float32Array(9);
-  for (let i = 0; i < reference.length; i++)
-    reference[i] = exceptional.data.getFloat32(exceptional.positionStart + i * 4, true);
-  const nonFinite = await loadGltf3D(exceptional.json, { loadBuffer: exceptional.loadBuffer });
-  assert.deepEqual(arrayBytes(nonFinite.geometries[0].getAttribute('position').data), arrayBytes(reference));
-  nonFinite.dispose();
+  for (let i = 0; i < reference.length; i++) reference[i] = finite.data.getFloat32(finite.positionStart + i * 4, true);
+  const converted = await loadGltf3D(finite.json, { loadBuffer: finite.loadBuffer });
+  assert.deepEqual(arrayBytes(converted.geometries[0].getAttribute('position').data), arrayBytes(reference));
+  converted.dispose();
+  for (const layout of ['packed', 'strided', 'unaligned']) {
+    const exceptional = accessorCopyFixture({ values, layout });
+    exceptional.data.setUint32(exceptional.positionStart + 4, 0x7f800001, true);
+    const original = exceptional.bytes.slice();
+    await assert.rejects(loadGltf3D(exceptional.json, { loadBuffer: exceptional.loadBuffer }), {
+      code: 'WORLD3D_INPUT_INVALID',
+      detail: /position.*vertex 0.*component 1.*NaN/
+    });
+    assert.deepEqual(exceptional.bytes, original);
+  }
 });
 
 test('W3G region stream defers glTF parsing and image decode to separate stages and closes images on exit', async t => {

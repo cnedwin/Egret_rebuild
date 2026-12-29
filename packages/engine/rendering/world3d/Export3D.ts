@@ -8,7 +8,7 @@ import type { AnimationTrack3D } from './Animation3D.js';
 import { SkinnedInstancedMesh3D } from './AnimationTexture3D.js';
 import { BatchedMesh3D, FatLine3D } from './Batch3D.js';
 import { Camera3D } from './Camera3D.js';
-import { Geometry3D, createIndexArray3D } from './Geometry3D.js';
+import { Geometry3D, createIndexArray3D, glbCornerCount3D } from './Geometry3D.js';
 import type { Attribute3D } from './Geometry3D.js';
 import { GlbMaterials3D, glbCalled, glbListed } from './GlbMaterials3D.js';
 import type { GlbImageSource3D, GlbLoss3D, LoseGlb3D } from './GlbMaterials3D.js';
@@ -460,7 +460,7 @@ class GlbExporter3D {
     for (const range of ranges) {
       const material = list[range.materialIndex] ?? list[0],
         start = Math.max(0, Math.trunc(range.start)),
-        count = Math.trunc(Math.min(range.count, geometry.drawCount - start) / 3) * 3;
+        count = Math.trunc(Math.min(range.count, glbCornerCount3D(geometry) - start) / 3) * 3;
       if (material === undefined) throw glbInvalid('material');
       if (!(count > 0)) continue;
       const kept = this.#keeps(geometry, material),

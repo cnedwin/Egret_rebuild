@@ -389,6 +389,92 @@ test('MP browser keeps signed touch IDs intact through native capture and termin
     assert.equal(input.contacts.length, 0);
   }));
 
+test('MP browser releases one of three controls without stealing the other contacts', async () =>
+  fixture(({ browser, input, notifications, engine, scope, left, right }) => {
+    const wheel = scope.use(new Sprite());
+    wheel.touchEnabled = true;
+    wheel.hitArea = { x: 35, y: 0, width: 30, height: 80 };
+    engine.stage.addChild(wheel);
+    const down = (pointerId, clientX) => browser.emit(browser.canvas, 'pointerdown', { pointerId, clientX });
+    const up = pointerId => browser.emit(browser.window, 'pointerup', { pointerId, buttons: 0 });
+    down(-3, 50);
+    down(4, 170);
+    down(5, 110);
+    assert.deepEqual(
+      notifications.map(event => event.target),
+      [left, right, wheel]
+    );
+    const [steer, throttle, trim] = input.contacts.map(contact => contact.session);
+    assert.equal(input.cancel(throttle, 'owner'), true);
+    up(4);
+    assert.deepEqual([...browser.captures], [-3, 5]);
+    browser.emit(browser.window, 'pointermove', { pointerId: -3, clientX: 170 });
+    browser.emit(browser.window, 'pointermove', { pointerId: 5, clientX: 50 });
+    assert.deepEqual(
+      notifications.slice(-2).map(n => [n.kind, n.contact.session, n.target]),
+      [
+        ['move', steer, left],
+        ['move', trim, wheel]
+      ]
+    );
+    browser.emit(browser.canvas, 'lostpointercapture', { pointerId: 5 });
+    up(5);
+    assert.deepEqual([...browser.captures], [-3]);
+    up(-3);
+    assert.deepEqual(
+      notifications
+        .filter(n => n.kind === 'cancel' || n.kind === 'end')
+        .map(n => [n.contact.session, n.kind, n.reason]),
+      [
+        [throttle, 'cancel', 'owner'],
+        [trim, 'cancel', 'lostcapture'],
+        [steer, 'end', undefined]
+      ]
+    );
+    assert.equal(input.contacts.length, 0);
+    assert.equal(browser.captures.size, 0);
+  }));
+
+test('MP browser modal, pause, rotation and blur release captures once and ignore late ups', async () =>
+  fixture(({ browser, input, notifications }) => {
+    const down = pointerId => browser.emit(browser.canvas, 'pointerdown', { pointerId });
+    const up = pointerId => browser.emit(browser.window, 'pointerup', { pointerId, buttons: 0 });
+    for (const [reason, interrupt] of [
+      ['suspended', () => input.cancelAll('suspended')],
+      ['suspended', () => input.setInteractive(false)],
+      ['viewport', () => browser.emit(browser.window, 'orientationchange')],
+      ['blur', () => browser.emit(browser.window, 'blur')]
+    ]) {
+      notifications.length = 0;
+      down(11);
+      down(12);
+      interrupt();
+      assert.equal(browser.captures.size, 0);
+      assert.equal(input.contacts.length, 0);
+      if (input.state === 'suspended') {
+        down(13);
+        input.setInteractive(true);
+      }
+      up(11);
+      up(12);
+      assert.deepEqual(
+        notifications.map(n => [n.kind, n.contact.session.pointerId, n.reason]),
+        [
+          ['begin', 11, undefined],
+          ['begin', 12, undefined],
+          ['cancel', 11, reason],
+          ['cancel', 12, reason]
+        ]
+      );
+      down(11);
+      up(11);
+      assert.deepEqual(
+        notifications.slice(-2).map(n => n.kind),
+        ['begin', 'end']
+      );
+    }
+  }));
+
 test('MP browser admits both non-primary touches and maps CSS to logical coordinates once', async () =>
   fixture(f => {
     f.browser.emit(f.browser.canvas, 'pointerdown', { pointerId: 10, clientX: 50, clientY: 60 });

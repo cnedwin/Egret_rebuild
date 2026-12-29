@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createEngine, Sprite } from '@egret/engine';
 import * as ui from '@egret/engine/ui';
 import { createPointerInput, createKeyboardInput } from '@egret/engine/input';
+import { tryCreateModalRoot } from '../../examples/multi-pointer/modal-handoff.mjs';
 import { host } from '../helpers/engine.mjs';
 const code = name => error => error.code === name;
 const sample = (x, y, type = 'mouse') => ({
@@ -22,7 +23,7 @@ async function fixture(extra = {}) {
     input = createPointerInput({ engine, scope, width: 400, height: 300 }),
     keyboard = createKeyboardInput({ engine, scope, onFocusChange: change => focusChanges.push(change) }),
     roots = [];
-  async function panel(id, x = 10, y = 10, width = 120, height = 80) {
+  async function panel(id, x = 10, y = 10, width = 120, height = 80, createRoot = ui.createUiRoot) {
     const source = {
       revision: 1,
       records: ['k0', 'k1'].map(key => ({ key, contentVersion: 1, estimatedHeight: 40, value: key })),
@@ -33,7 +34,7 @@ async function fixture(extra = {}) {
       },
       unbind() {}
     };
-    const root = ui.createUiRoot({
+    const root = createRoot({
       engine,
       scope,
       id,
@@ -336,6 +337,102 @@ test('a modal invalidates an older prepared UI token without recreating rows', a
     await f.modal.publish();
     assert.equal(f.modal.root.snapshot().counters.layoutPasses, passes + 1);
     assert.deepEqual(f.layers.snapshot().openStack, []);
+  }));
+
+test('new and prebuilt modals retire held contacts once and admit only fresh presses', async () =>
+  owned(async f => {
+    const { input, keyboard, layers } = f;
+    const cancelled = [];
+    const stop = input.observe(({ kind, contact, reason }) => {
+      if (kind === 'cancel') cancelled.push([contact.session.pointerId, reason]);
+    });
+    const down = (pointerId, x, y) => input.begin({ ...sample(x, y, 'touch'), pointerId });
+    const release = session => input.end(session, { ...sample(180, 110), buttons: 0 });
+    const stick = down(-23, 20, 20);
+    const guard = down(24, 20, 60);
+    assert.ok(stick && guard);
+    f.base.list.focus('k1');
+    await assert.rejects(f.panel('choice'), code('UI_INPUT_BUSY'));
+    assert.equal(input.contacts.length, 2);
+    const choice = await f.panel('choice', 0, 0, 160, 120, options => tryCreateModalRoot(options, () => true));
+    assert.equal(input.state, 'active');
+    assert.equal(input.contacts.length, 0);
+    assert.deepEqual(cancelled, [
+      [-23, 'suspended'],
+      [24, 'suspended']
+    ]);
+    layers.register({
+      id: 'choice',
+      root: choice.root,
+      kind: 'modal',
+      initialFocus: { listId: 'choice-rows', key: 'k0' }
+    });
+    // A third press arrives before the prepared layer takes ownership.
+    const late = down(25, 20, 20);
+    assert.ok(late);
+    layers.open('choice');
+    assert.equal(input.contacts.length, 1);
+    const opened = layers.sync();
+    assert.equal(opened.kind, 'committed');
+    assert.deepEqual(opened.postCommitErrors, []);
+    assert.equal(keyboard.getSnapshot().focusedId, 'choice:k0');
+    assert.deepEqual(cancelled, [
+      [-23, 'suspended'],
+      [24, 'suspended'],
+      [25, 'suspended']
+    ]);
+    assert.equal(input.contacts.length, 0);
+    f.seen.length = 0;
+    for (const old of [stick, guard, late]) assert.equal(release(old), false);
+    assert.deepEqual(f.seen, []);
+    const fresh = down(-23, 180, 110);
+    assert.ok(fresh && fresh !== stick);
+    assert.equal(release(stick), false);
+    assert.equal(release(fresh), true);
+    assert.deepEqual(f.seen, [
+      ['choice', 'k0', 'begin'],
+      ['choice', 'k0', 'end']
+    ]);
+    layers.close('choice');
+    assert.equal(layers.sync().kind, 'committed');
+    assert.equal(keyboard.getSnapshot().focusedId, 'base:k1');
+    stop();
+  }));
+
+test('a modal request respects suspension and withdrawal from a cancellation callback', async () =>
+  owned(async ({ input, engine, scope }) => {
+    const options = {
+      engine,
+      scope,
+      input,
+      id: 'choice',
+      viewport: { width: 100, height: 80 },
+      density: 1,
+      tree: { id: 'answer', kind: 'leaf', explicitWidth: 100, explicitHeight: 80 }
+    };
+    let wanted = true;
+    const create = () => tryCreateModalRoot(options, () => wanted);
+    input.setInteractive(false);
+    assert.throws(() => ui.createUiRoot(options), code('UI_INPUT_BUSY'));
+    assert.equal(create(), undefined);
+    assert.equal(input.state, 'suspended');
+    input.setInteractive(true);
+    const old = input.begin(sample(20, 20));
+    assert.ok(old);
+    const stop = input.observe(({ kind }) => {
+      if (kind === 'cancel') wanted = false;
+    });
+    assert.equal(create(), undefined);
+    assert.equal(wanted, false);
+    assert.equal(input.contacts.length, 0);
+    stop();
+    assert.ok(input.begin(sample(20, 20)));
+    assert.equal(create(), undefined);
+    assert.equal(input.contacts.length, 1);
+    wanted = true;
+    const root = create();
+    assert.equal(root.state, 'open');
+    root.dispose();
   }));
 
 test('contact cancellation can stage another intent without stale layer publication', async () =>

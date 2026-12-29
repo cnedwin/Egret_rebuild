@@ -225,3 +225,149 @@ test('BP a material without depth test neither tests nor writes depth when drawn
     }
   }
 });
+
+// A later mesh can edit the arrays or replace the index after an earlier draw was collected.
+// The recorder observes the upload separately from the device's eventual draw request.
+async function drawProbe(t, backend) {
+  const gpu = backend === 'webgpu';
+  const recorder = gpu ? recordingGPU(t) : recordingGL();
+  const options = { canvas: recorder.canvas, antialias: false };
+  const renderer = gpu
+    ? await createWebGPURenderer3D({ ...options, device: recorder.device })
+    : createWebGL2Renderer3D(options);
+  t.after(() => renderer.dispose());
+  recorder.take();
+  return { renderer, recorder };
+}
+
+for (const backend of ['webgl2', 'webgpu']) {
+  for (const edit of ['failed touch', 'shorter index']) {
+    test(`BP ${backend} refuses a ${edit} in a later mesh hook before uploading the earlier mesh`, async t => {
+      const { renderer, recorder } = await drawProbe(t, backend);
+      const scene = new Scene3D(),
+        eye = camera(),
+        material = createStandardMaterial3D({});
+      const first = scene.addChild(box(material)),
+        second = scene.addChild(box(material));
+      const position = first.geometry.getAttribute('position'),
+        old = position.data[3];
+      const invalid = { code: 'WORLD3D_INPUT_INVALID', detail: /position.*vertex 1/ };
+      second.beforeRender = () => {
+        if (edit === 'shorter index') first.geometry.setIndex([0, 1, 2]);
+        else {
+          position.data[3] = NaN;
+          assert.throws(() => position.touch(), invalid);
+        }
+      };
+      assert.throws(
+        () => renderer.render(scene, eye),
+        edit === 'failed touch'
+          ? invalid
+          : {
+              code: 'WORLD3D_INPUT_INVALID',
+              detail: /index.*36.*3/
+            }
+      );
+      const { uploads, draws, refusals } = recorder.take();
+      const fromPosition = upload => upload.source === position.data || upload.source === position.data.buffer;
+      assert.ok(!uploads.some(fromPosition));
+      assert.deepEqual([draws, refusals], [[], []]);
+      second.beforeRender = undefined;
+      position.data[3] = old;
+      position.touch();
+      assert.equal(renderer.render(scene, eye), true);
+      const repaired = recorder.take();
+      assert.ok(repaired.uploads.some(fromPosition));
+      assert.deepEqual(
+        repaired.draws.map(d => d.count),
+        [edit === 'shorter index' ? 3 : 36, 36]
+      );
+      assert.deepEqual(repaired.refusals, []);
+    });
+  }
+
+  for (const shadow of [false, true]) {
+    test(`BP ${backend} checks the material range before a ${shadow ? 'shadow' : 'color'} draw`, async t => {
+      const { renderer, recorder } = await drawProbe(t, backend);
+      const scene = new Scene3D(),
+        eye = camera(),
+        material = createStandardMaterial3D({});
+      const mesh = scene.addChild(box([material]));
+      if (shadow) {
+        mesh.castShadow = true;
+        scene.addChild(createDirectionalLight3D({ castShadow: true }).setPosition(2, 4, 3));
+      }
+      mesh.geometry.clearGroups().addGroup(0, 39);
+      assert.throws(() => renderer.render(scene, eye), { code: 'WORLD3D_INPUT_INVALID', detail: /index.*39.*36/ });
+      const rejected = recorder.take();
+      assert.deepEqual([rejected.draws, rejected.refusals], [[], []]);
+      mesh.geometry.clearGroups().addGroup(1, 3);
+      assert.equal(renderer.render(scene, eye), true);
+      const fixed = recorder.take();
+      const part = ['canvas', 1, 3];
+      assert.deepEqual(
+        fixed.draws.map(d => [d.pass, d.first, d.count]),
+        shadow ? [['depth-only', 1, 3], part] : [part]
+      );
+      assert.deepEqual(fixed.refusals, []);
+    });
+  }
+
+  test(`BP ${backend} validates vertex subranges only when a material list uses them`, async t => {
+    const { renderer, recorder } = await drawProbe(t, backend);
+    const scene = new Scene3D(),
+      eye = camera(),
+      material = createStandardMaterial3D({});
+    const mesh = scene.addChild(box([material]));
+    const geometry = mesh.geometry.setIndex(undefined);
+    for (const [start, count] of [
+      [22, 3],
+      [-1, 3],
+      [1.5, 3],
+      [0, -3],
+      [0, 4],
+      [0, Infinity]
+    ]) {
+      geometry.clearGroups().addGroup(start, count);
+      assert.throws(() => renderer.render(scene, eye), { code: 'WORLD3D_INPUT_INVALID', detail: /vertex/ });
+    }
+    geometry.topology = 'lines';
+    geometry.clearGroups().addGroup(1, 3);
+    assert.throws(() => renderer.render(scene, eye), { code: 'WORLD3D_INPUT_INVALID', detail: /line/ });
+    assert.deepEqual(recorder.take().draws, []);
+    mesh.material = material;
+    assert.equal(renderer.render(scene, eye), true);
+    assert.deepEqual(
+      recorder.take().draws.map(d => d.count),
+      [geometry.vertexCount]
+    );
+    mesh.material = [material];
+    for (const [topology, count] of [
+      ['lines', 2],
+      ['line-strip', 3],
+      ['points', 1]
+    ]) {
+      geometry.topology = topology;
+      geometry.clearGroups().addGroup(1, count);
+      assert.equal(renderer.render(scene, eye), true);
+      const accepted = recorder.take();
+      assert.deepEqual(
+        accepted.draws.map(d => [d.indexed, d.first, d.count]),
+        [[false, 1, count]]
+      );
+      assert.deepEqual(accepted.refusals, []);
+    }
+  });
+}
+
+test('BP WebGL2 checks a rejected position edit after yielding for a geometry upload', async t => {
+  const { renderer, recorder } = await drawProbe(t, 'webgl2');
+  const geometry = createBoxGeometry3D({}),
+    position = geometry.getAttribute('position');
+  const pending = renderer.prepareGeometries([geometry]);
+  position.data[3] = NaN;
+  const invalid = { code: 'WORLD3D_INPUT_INVALID', detail: /position.*vertex 1/ };
+  assert.throws(() => position.touch(), invalid);
+  await assert.rejects(pending, invalid);
+  assert.deepEqual(recorder.take().uploads, []);
+});

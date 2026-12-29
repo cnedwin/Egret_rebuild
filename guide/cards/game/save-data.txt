@@ -21,19 +21,21 @@ Storage can refuse access in a private window, reject a write when full, or cont
 import { createSaveStore } from '@egret/engine/kit';
 import { browserSaveStorage } from '@egret/engine/web/kit';
 
+const storage = browserSaveStorage();
 const save = createSaveStore({
   key: 'my-game',
   version: 2,
   defaults: () => ({ best: 0, settings: { quality: 'auto', lang: 'auto', volume: 0.8 } }),
   migrations: { 1: old => ({ best: old.best ?? 0, settings: { quality: 'auto', lang: 'auto', volume: 0.8 } }) },
-  storage: browserSaveStorage(),
-  onProblem: problem => console.warn(problem.kind),
+  storage, guard: true,
+  onProblem: p => console.warn(p.kind, p.cause?.name),
 });
 const saved = save.update(data => { data.best = Math.max(data.best, score); });
-if (!saved) console.warn("Progress could not be saved");
+if (!saved) console.warn("Save failed. Check the cause before retrying");
+else if (!storage.persistent) console.warn("Progress is available only during this visit");
 ```
 
-The store keeps `{ version, savedAt, data }` and attempts to preserve unreadable data under `<key>.unread`. On `write-failed`, memory may already include the change. Keep the result visible, retry the write without granting the reward again and verify by reopening. See `save-update-callbacks`.
+Read even at quota. After `unreadable`, stop automatic writes and reopen once access returns. A conflicting save blocks writes. Preserve rejected text under `<key>.unread` before replacement. If the browser reports QuotaExceededError on `write-failed`, free space and retry `save.save()` without repeating the reward. Verify by reopening. See `save-update-callbacks`.
 
 Rules:
 

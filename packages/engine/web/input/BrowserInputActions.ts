@@ -358,8 +358,9 @@ export function createTouchButton(element: HTMLElement, actions: InputActions, b
 }
 
 /**
- * The page's local storage as a save storage, or a memory stand-in where the page has none (a private window, a
- * blocked site): every call is guarded, so a save never throws for want of storage.
+ * Uses readable local storage even when full, or session memory when access is denied.
+ * persistent identifies the backing store. Only a successful write confirms that a save fits.
+ * Storage errors propagate to createSaveStore, which reports a failed write without hiding the old save.
  */
 export function browserSaveStorage(): {
   getItem(key: string): string | null;
@@ -370,27 +371,24 @@ export function browserSaveStorage(): {
   let storage: Storage | undefined;
   try {
     storage = (globalThis as { localStorage?: Storage }).localStorage;
-    const probe = '__egret_probe__';
-    storage?.setItem(probe, probe);
-    storage?.removeItem(probe);
+    // Reading is independent of quota. A write probe could also replace a player's key.
+    storage?.getItem('__egret_probe__');
   } catch {
     storage = undefined;
   }
+  if (storage) {
+    return {
+      persistent: true,
+      getItem: key => storage.getItem(key),
+      setItem: (key, value) => storage.setItem(key, value),
+      removeItem: key => storage.removeItem(key)
+    };
+  }
   const memory = new Map<string, string>();
   return {
-    persistent: storage !== undefined,
-    getItem(key) {
-      if (!storage) return memory.get(key) ?? null;
-      return storage.getItem(key);
-    },
-    setItem(key, value) {
-      if (!storage) return void memory.set(key, value);
-      // Thrown when the storage is full; the save store reports it.
-      storage.setItem(key, value);
-    },
-    removeItem(key) {
-      if (!storage) return void memory.delete(key);
-      storage.removeItem(key);
-    }
+    persistent: false,
+    getItem: key => memory.get(key) ?? null,
+    setItem: (key, value) => void memory.set(key, value),
+    removeItem: key => void memory.delete(key)
   };
 }

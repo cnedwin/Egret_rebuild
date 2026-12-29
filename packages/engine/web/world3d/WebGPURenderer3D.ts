@@ -44,7 +44,7 @@ import {
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
-import { AutoBatchMesh3D, RenderList3D } from '../../rendering/world3d/RenderList3D.js';
+import { AutoBatchMesh3D, RenderList3D, requireDrawRange3D } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
 import {
   CubeTexture3D,
@@ -2341,6 +2341,7 @@ export class WebGPURenderer3D implements Renderer3D {
   ): void {
     const { mesh, geometry, material } = item,
       frame = this.#list.frame;
+    requireDrawRange3D(item);
     const gpu = this.geometry(geometry);
     if (!gpu.position) return;
     const instanced = mesh.isInstanced;

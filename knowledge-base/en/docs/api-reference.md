@@ -1941,7 +1941,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `BrowserInputActions` | interface | Input actions driven by the browser's keys, pointers and gamepads: poll them each frame. |
 | `BrowserInputActionsOptions` | interface | Where input actions read the browser: which element takes keys and pointers, whether gamepads count, and which keys pass through. |
 | `browserLanguages` | function | The languages the player's browser asks for, most wanted first, such as `['zh-CN', 'en']`; empty where unknown. |
-| `browserSaveStorage` | function | The page's local storage as a save storage, or a memory stand-in where the page has none (a private window, a blocked site): every call is guarded, so a save never throws for want of storage. |
+| `browserSaveStorage` | function | Uses readable local storage even when full, or session memory when access is denied. |
 | `BrowserTextDownloadOptions` | interface |  |
 | `BrowserTextFile` | interface | A text file explicitly chosen by the player. |
 | `BrowserTextFileOptions` | interface |  |

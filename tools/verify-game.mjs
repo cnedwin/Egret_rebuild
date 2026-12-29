@@ -49,7 +49,8 @@ export function loadPng() {
     return require('../third-party/pngjs/lib/png.js');
   }
 }
-const TYPES = {
+// Both serving modes use the same types. The staged build still admits only its listed files when supplied.
+export const browserBuildTypes = Object.freeze({
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
@@ -62,10 +63,7 @@ const TYPES = {
   '.wav': 'audio/wav',
   '.mp3': 'audio/mpeg',
   '.ogg': 'audio/ogg',
-  '.m4a': 'audio/mp4'
-};
-export const browserBuildTypes = Object.freeze({
-  ...TYPES,
+  '.m4a': 'audio/mp4',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.ktx2': 'image/ktx2',
@@ -1034,7 +1032,7 @@ export async function verifyGame({
       return;
     }
     response.writeHead(200, {
-      'content-type': (scriptOnly ? browserBuildTypes : TYPES)[path.extname(wanted)] ?? 'application/octet-stream',
+      'content-type': browserBuildTypes[path.extname(wanted)] ?? 'application/octet-stream',
       'cache-control': 'no-store',
       connection: 'close'
     });
