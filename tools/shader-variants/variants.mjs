@@ -571,6 +571,7 @@ export function glslProgram(row, generators, material) {
   const bits = materialWebGL2.MATERIAL_VARIANT_WEBGL2_3D;
   let variant = 0;
   for (const name of GLSL_BITS) if (row[name]) variant |= bits[name];
+  if (row.manyMorphs) variant |= bits.manyMorphs;
   const depthOnly = row.depthOnly;
   const defines = materialWebGL2.buildMaterialDefinesWebGL23D(material, variant, depthOnly);
   const shader = material.shader;
@@ -955,6 +956,27 @@ export function enumerateShaderVariants(generators) {
         program.fragment
       );
     }
+
+  // Meshes that asked to blend more than eight morph targets at once.
+  for (const [kind, flags] of [
+    ['color', ['normal', 'uv', 'morph']],
+    ['maximal', ['normal', 'uv', 'tangent', 'skin', 'morph', 'morphNormals', 'receiveShadow', 'environment', 'fog']],
+    ['depth', ['depthOnly', 'morph', 'skin']]
+  ]) {
+    const program = glslProgram(
+      Object.fromEntries([...flags, 'manyMorphs'].map(name => [name, true])),
+      g,
+      new g.world3d.Material3D('standard')
+    );
+    addProgram(
+      'world3d-material',
+      'material/extension-morphs-' + kind,
+      'extension: morphs ' + kind,
+      { pass: kind, defines: program.defines },
+      program.vertex,
+      program.fragment
+    );
+  }
 
   // World3D post-processing, sky, mipmaps and depth resolve on WebGPU.
   const post = g.post3D,
