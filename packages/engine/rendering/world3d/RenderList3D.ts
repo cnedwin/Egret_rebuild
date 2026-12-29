@@ -178,8 +178,6 @@ export class RenderList3D {
    * same way. 0 draws every mesh on its own.
    */
   autoInstanceThreshold = 8;
-  /** Whether the renderer draws the pictures of impostors; without them the coarsest model stands in their place. */
-  impostors = true;
   /** Set while the pass writes how far things moved: a mesh that moved is drawn on its own, as a batch cannot say so. */
   motion: { moved(mesh: Mesh3D): boolean } | undefined;
   /** How many instanced draws automatic instancing made in the last build, and how many meshes they stand for. */
@@ -775,7 +773,7 @@ export class RenderList3D {
       return;
     }
     // A material that stands in for all others does not draw the pictures of an impostor.
-    if (!source.begin(eye, this.#lodScale, this.#override !== undefined || !this.impostors)) return;
+    if (!source.begin(eye, this.#lodScale, this.#override !== undefined)) return;
     if (this.#collectShadows && mesh.castShadow) this.#casters.push(mesh);
     if ((mesh.layers & layerMask) === 0) return;
     if (mesh.frustumCulled && !frustumIntersectsSphere(camera.frustum, sphere)) {

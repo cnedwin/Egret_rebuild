@@ -60,7 +60,7 @@ shadowDistances: [25, 25]
 
 SHADOW_TABLE
 
-Where a separate low mesh casts for an object that is no mass of instances, as [a simpler model for shadows](world3d.md) describes, three things are easily missed. Reflection probes and mirror cameras see every layer unless their `layerMask` leaves the bit out as well. The casting mesh answers rays until `pickable` is false. And past its `cullDistance` it casts no more, as it is not drawn.
+Where a separate low mesh casts for an object that is no mass of instances, as [simpler models for shadows](world3d.md#simpler-models-for-shadows) describes, three things are easily missed. Reflection probes and mirror cameras see every layer unless their `layerMask` leaves the bit out as well. The casting mesh answers rays until `pickable` is false. And past its `cullDistance` it casts no more, as it is not drawn.
 
 ## Impostors
 
