@@ -6,6 +6,8 @@
 //   surface gradients for summing bumps from several projections: M. Mikkelsen, "Surface Gradient-Based Bump Mapping
 //   Framework", JCGT 9(3), 2020; darkening of wet porous ground: S. Lagarde, "Physically based wet surfaces", 2013;
 //   two offset copies chosen by a slow noise against repetition: I. Quilez, "Texture repetition", 2015.
+import { defineShaderExtension3D } from './MaterialExtension3D.js';
+import type { ShaderExtension3D } from './MaterialExtension3D.js';
 
 /** Rows of four floats in the uniforms of layered ground, as this text reads them. */
 export const TERRAIN_LAYER_UNIFORMS_3D = Object.freeze({
@@ -22,27 +24,18 @@ export const TERRAIN_LAYER_UNIFORMS_3D = Object.freeze({
 } as const);
 const AT = TERRAIN_LAYER_UNIFORMS_3D;
 
-/** What the text calls the resources it reads, so that a test page can supply its own. */
-export interface TerrainLayersNames3D {
-  readonly colors: string;
-  readonly surfaces: string;
-  readonly weights: string;
-  readonly sampler: string;
-  /** Text of the uniform row with that number, a `vec4f`; a number or the text of an `i32`. */
-  readonly row: (index: number | string) => string;
-}
+const row = (index: number | string): string => 'extensionParams[' + index + ']';
 
 /**
- * Functions and structures of layered ground. `pages` is how many RGBA weight pages are read, one for every four
- * layers. The entry is `egretGround(world, uv, normal, dpx, dpy, duvx, duvy, weather)`; `weather` holds wetness and
- * snow, both 0 to 1.
+ * Functions and structures of layered ground. The entry is
+ * `egretGround(world, uv, normal, dpx, dpy, duvx, duvy, weather)`; `weather` holds wetness and snow, both 0 to 1.
  */
-export function terrainLayersWgsl3D(pages: number, names: TerrainLayersNames3D): string {
-  const { colors, surfaces, weights, sampler, row } = names;
+function groundWgsl(): string {
   let choose = '';
-  for (let page = 0; page < pages; page++) {
-    choose += `    page = textureSampleGrad(${weights}, ${sampler}, at, ${page}, ax, ay);\n    total += dot(page, vec4f(1.0));\n`;
-    for (let c = 0; c < 4; c++) choose += `    egretGroundRank(&w, &id, page.${'xyzw'[c]}, ${page * 4 + c}.0);\n`;
+  for (let page = 0; page < 4; page++) {
+    let text = `page = textureSampleLevel(groundWeights, extensionSampler, at, ${page}, level); total += dot(page, vec4f(1.0));`;
+    for (let c = 0; c < 4; c++) text += ` egretGroundRank(&w, &id, page.${'xyzw'[c]}, ${page * 4 + c}.0);`;
+    choose += page === 0 ? `    ${text}\n` : `    if (options.x > ${page * 4}.5) { ${text} }\n`;
   }
   // Written out for each of the three layers: arrays indexed in a loop cost more than the pictures on some hardware.
   let look = '',
@@ -127,11 +120,11 @@ fn egretGroundCopy(layer: i32, at: vec2f) -> vec2f {
 // Colour and height from one side. Where two copies meet, the one that stands higher covers the other.
 fn egretGroundColor(layer: i32, at: vec2f, gx: vec2f, gy: vec2f, down: f32, copy: ptr<function, vec2f>) -> vec4f {
     let t = (*copy).y;
-    let a = textureSampleGrad(${colors}, ${sampler}, at + egretGroundShift((*copy).x, layer, down), layer, gx, gy);
+    let a = textureSampleGrad(groundColors, extensionSampler, at + egretGroundShift((*copy).x, layer, down), layer, gx, gy);
     let standing = (1.0 - t) * (a.a + 0.15);
     // The next copy cannot show here however high it stands, so it is not read.
     if (t * 1.15 <= standing * 0.6) { (*copy).y = 0.0; return a; }
-    let b = textureSampleGrad(${colors}, ${sampler}, at + egretGroundShift((*copy).x + 1.0, layer, down), layer, gx, gy);
+    let b = textureSampleGrad(groundColors, extensionSampler, at + egretGroundShift((*copy).x + 1.0, layer, down), layer, gx, gy);
     let score = vec2f(standing, t * (b.a + 0.15));
     let cover = max(score - max(score.x, score.y) * 0.6, vec2f(0.0));
     let next = cover.y / (cover.x + cover.y);
@@ -140,9 +133,9 @@ fn egretGroundColor(layer: i32, at: vec2f, gx: vec2f, gy: vec2f, down: f32, copy
 }
 fn egretGroundSurface(layer: i32, at: vec2f, gx: vec2f, gy: vec2f, down: f32, first: f32, next: f32) -> vec4f {
     var a = vec4f(0.0);
-    if (next < 1.0) { a = textureSampleGrad(${surfaces}, ${sampler}, at + egretGroundShift(first, layer, down), layer, gx, gy); }
+    if (next < 1.0) { a = textureSampleGrad(groundSurfaces, extensionSampler, at + egretGroundShift(first, layer, down), layer, gx, gy); }
     if (next <= 0.0) { return a; }
-    return mix(a, textureSampleGrad(${surfaces}, ${sampler}, at + egretGroundShift(first + 1.0, layer, down), layer, gx, gy), next);
+    return mix(a, textureSampleGrad(groundSurfaces, extensionSampler, at + egretGroundShift(first + 1.0, layer, down), layer, gx, gy), next);
 }
 // The pictures are projected from above, and on steep ground along x and along z; there they stand upright.
 fn egretGroundLook(layer: i32, scale: f32, sides: vec3f, p: vec3f, px: vec3f, py: vec3f, copies: ptr<function, EgretGroundCopies>) -> vec4f {
@@ -203,9 +196,13 @@ fn egretGround(world: vec3f, uv: vec2f, n: vec3f, dpx: vec3f, dpy: vec3f, duvx: 
     let placed = map.z > 0.5;
     let across = clamp(select(uv, world.xz * area.xy + area.zw, placed), vec2f(0.0), vec2f(1.0));
     let inside = (map.xy - 1.0) / map.xy;
-    let at = across * inside + 0.5 / map.xy;
-    let ax = select(duvx, dpx.xz * area.xy, placed) * inside;
-    let ay = select(duvy, dpy.xz * area.xy, placed) * inside;
+    let ax = select(duvx, dpx.xz * area.xy, placed) * map.xy;
+    let ay = select(duvy, dpy.xz * area.xy, placed) * map.xy;
+    // The sampler repeats, so near a border a smaller level would mix in the opposite side of the land. Half a texel of
+    // the smallest level read is kept clear of it, which takes a level chosen here rather than by the sampler.
+    let level = clamp(0.25 * log2(max(dot(ax, ax) * dot(ay, ay), 1.0)), 0.0, f32(textureNumLevels(groundWeights) - 1));
+    let clear = 0.5 / vec2f(textureDimensions(groundWeights, i32(ceil(level))));
+    let at = clamp(across * inside + 0.5 / map.xy, clear, 1.0 - clear);
     var w = vec4f(0.0);
     var id = vec4f(0.0);
     var total = 0.0;
@@ -281,5 +278,27 @@ ${feel}    // Slow changes of shade from ten to a hundred and fifty metres hide 
     ground.normal = normalize(n + lean - n * dot(n, lean));
     return ground;
 }
+var<private> layeredGround: EgretGround;
 `;
 }
+
+/** What layered ground adds to the shader of a standard material. One text serves any number of layers. */
+export const TERRAIN_LAYERS_PROGRAM_3D: ShaderExtension3D = defineShaderExtension3D({
+  key: 'terrainLayers',
+  uniforms: (AT.layers + 16) * 4,
+  textures: [
+    { name: 'groundColors', kind: '2d-array' },
+    { name: 'groundSurfaces', kind: '2d-array' },
+    { name: 'groundWeights', kind: '2d-array' }
+  ],
+  needs: ['normal', 'uv'],
+  wgsl: {
+    declareColor: groundWgsl(),
+    // The picture in `map` stands in for the layers where they are not drawn; here they take its place.
+    base: `layeredGround = egretGround(input.worldPosition, input.uv, normalize(input.normal), dpx, dpy, duvx, duvy, frameExt.weather.xy);
+        base = vec4f(layeredGround.albedo * material.color.rgb, base.a);`,
+    normal: 'n = layeredGround.normal;',
+    surface: `s.roughness = clamp(layeredGround.roughness * material.surface.y, 0.045, 1.0);
+        occlusion *= layeredGround.occlusion;`
+  }
+});

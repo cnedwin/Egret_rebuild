@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Layered ground: the data format of layers and weights, tools that make weights from a height field and pack the maps
 // of a layer, and the material that draws them. DOM-free.
-import { World3DError, requireCount3D, requireFinite3D, requirePositive3D } from './core3D.js';
+import { World3DError, requireCount3D, requireFinite3D, requirePositive3D, shareResource3D } from './core3D.js';
+import { decodeColorBlocks3D } from './BlockDecode3D.js';
+import { type Material3D, type StandardMaterialOptions3D, createStandardMaterial3D } from './Material3D.js';
+import { createMaterialExtension3D } from './MaterialExtension3D.js';
 import type { HeightField3D } from './Terrain3D.js';
-import { TERRAIN_LAYER_UNIFORMS_3D } from './terrainLayersShader3D.js';
+import { TERRAIN_LAYERS_PROGRAM_3D, TERRAIN_LAYER_UNIFORMS_3D } from './terrainLayersShader3D.js';
+import { Texture3D, isCompressedPixels3D, isTexturePixels3D } from './Texture3D.js';
+import { TextureArray3D } from './TextureArray3D.js';
+import { linearToSrgb, srgbToLinear } from './math3D.js';
 
 /** The most layers one ground can have, and the largest side of a weight map made here. */
 export const TERRAIN_LAYERS3D_LIMITS = Object.freeze({ maxLayers: 16, maxWeightSize: 4096 } as const);
-
-/** Floats in the uniforms of layered ground. */
-export const TERRAIN_LAYER_FLOATS_3D = (TERRAIN_LAYER_UNIFORMS_3D.layers + TERRAIN_LAYERS3D_LIMITS.maxLayers) * 4;
 
 /** How one layer of the ground repeats and joins the others. */
 export interface TerrainLayer3D {
@@ -53,12 +56,12 @@ const share = (value: number | undefined, fallback: number, name: string): numbe
   return result;
 };
 
-/** The uniforms of layered ground, checked; the weight map's size comes from its picture. */
+/** @internal The uniforms of layered ground, checked; the weight map's size comes from its picture. */
 export function terrainLayerUniforms3D(
   settings: TerrainLayersSettings3D,
   weightWidth: number,
   weightHeight: number,
-  out = new Float32Array(TERRAIN_LAYER_FLOATS_3D)
+  out = new Float32Array(TERRAIN_LAYERS_PROGRAM_3D.uniforms)
 ): Float32Array {
   const layers = settings.layers;
   if (!Array.isArray(layers) || layers.length < 1 || layers.length > TERRAIN_LAYERS3D_LIMITS.maxLayers)
@@ -305,4 +308,190 @@ export function packTerrainLayer3D(maps: TerrainLayerMaps3D): {
     surface[i + 3] = occlusion ? occlusion[i]! : 255;
   }
   return { color, surface };
+}
+
+/** Layered ground to make: its pictures, where each layer lies, and the settings of the layers. */
+export interface TerrainLayersMaterialOptions3D
+  extends TerrainLayersSettings3D,
+    Pick<StandardMaterialOptions3D, 'name' | 'color' | 'roughness' | 'environmentIntensity' | 'fog'> {
+  /**
+   * One layer each: sRGB colour with the height in alpha, as `packTerrainLayer3D` gives in `color`. Make it with
+   * `createTextureArray3D(pictures, { anisotropy: 8 })`; tiles share one.
+   */
+  readonly colors: TextureArray3D;
+  /**
+   * One layer each: bumps, roughness and occlusion, as `packTerrainLayer3D` gives in `surface`. Make it with
+   * `createTextureArray3D(pictures, { colorSpace: 'linear', anisotropy: 8 })`. Without it the ground is smooth to
+   * light and entirely rough.
+   */
+  readonly surfaces?: TextureArray3D;
+  /**
+   * Where each layer lies: what `createTerrainWeights3D` made, or an array of RGBA pages made with
+   * `{ colorSpace: 'linear' }`, one for every four layers, whose pages `setLayer` can replace while the game runs.
+   */
+  readonly weights: TerrainWeights3D | TextureArray3D;
+  /**
+   * The picture of the whole ground, laid over it once, where layers are not drawn: on WebGL2 and in native players.
+   * Without it a small one is made from the weights and the average colour of each layer, if those can be read:
+   * plain pixels, and BC1, BC3 or BC7 with levels down to 4 x 4.
+   */
+  readonly map?: Texture3D;
+}
+
+const invalid = (what: string): World3DError => new World3DError('WORLD3D_INPUT_INVALID', what);
+
+/** The average colour of a layer in linear light, or undefined where its picture cannot be read. */
+function averageColor(colors: TextureArray3D, layer: number): readonly [number, number, number] | undefined {
+  const source = colors.layers[layer]!;
+  let { width, height } = colors,
+    data: Uint8Array;
+  if (isTexturePixels3D(source)) data = source.data;
+  else if (isCompressedPixels3D(source) && ['bc1', 'bc3', 'bc7'].includes(source.format)) {
+    const last = source.levels.length - 1;
+    width = Math.max(1, width >> last);
+    height = Math.max(1, height >> last);
+    if (width > 4 || height > 4) return undefined;
+    data = decodeColorBlocks3D(source.format as 'bc1' | 'bc3' | 'bc7', width, height, source.levels[last]!);
+  } else return undefined;
+  // About a thousand texels, taken evenly, tell the average well enough.
+  const across = Math.max(1, Math.floor(width / 32)),
+    down = Math.max(1, Math.floor(height / 32)),
+    sum = [0, 0, 0];
+  let count = 0;
+  for (let y = down >> 1; y < height; y += down)
+    for (let x = across >> 1; x < width; x += across, count++)
+      for (let c = 0; c < 3; c++) sum[c]! += srgbToLinear(data[(y * width + x) * 4 + c]! / 255);
+  return [sum[0]! / count, sum[1]! / count, sum[2]! / count];
+}
+
+const averages = new WeakMap<TextureArray3D, { revision: number; of: ReturnType<typeof averageColor>[] }>();
+/** The ground as one small picture, for backends without layers; undefined where a picture cannot be read. */
+function plainGround(
+  colors: TextureArray3D,
+  weights: TextureArray3D,
+  count: number,
+  whole: boolean
+): Texture3D | undefined {
+  let known = averages.get(colors);
+  if (known?.revision !== colors.revision || known.of.length < count) {
+    known = { revision: colors.revision, of: Array.from({ length: count }, (_, i) => averageColor(colors, i)) };
+    averages.set(colors, known);
+  }
+  const pages: Uint8Array[] = [];
+  for (const page of weights.layers) {
+    if (!isTexturePixels3D(page)) return undefined;
+    pages.push(page.data);
+  }
+  // Without the coordinates of the land the picture is one colour, the average of all.
+  const width = whole ? Math.min(256, weights.width) : 1,
+    height = whole ? Math.min(256, weights.height) : 1,
+    taps = whole ? 1 : 32,
+    data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      let r = 0,
+        g = 0,
+        b = 0,
+        total = 0;
+      for (let tap = 0; tap < taps * taps; tap++) {
+        const u = (x + ((tap % taps) + 0.5) / taps) / width,
+          v = (y + (Math.floor(tap / taps) + 0.5) / taps) / height,
+          at = (Math.floor(v * weights.height) * weights.width + Math.floor(u * weights.width)) * 4;
+        for (let i = 0; i < count; i++) {
+          const share = pages[i >> 2]![at + (i & 3)]!;
+          if (share === 0) continue;
+          const color = known.of[i];
+          if (!color) return undefined;
+          r += color[0] * share;
+          g += color[1] * share;
+          b += color[2] * share;
+          total += share;
+        }
+      }
+      const to = (y * width + x) * 4,
+        scale = total > 0 ? 1 / total : 0;
+      data[to] = Math.round(linearToSrgb(r * scale) * 255);
+      data[to + 1] = Math.round(linearToSrgb(g * scale) * 255);
+      data[to + 2] = Math.round(linearToSrgb(b * scale) * 255);
+      data[to + 3] = 255;
+    }
+  return new Texture3D({ width, height, data }, { name: 'terrain-layers', wrapS: 'clamp', wrapT: 'clamp' });
+}
+
+let plain: TextureArray3D | undefined;
+/** Level, rough and open, for ground without surfaces; every layer reads its one layer. */
+const plainSurface = (): TextureArray3D =>
+  (plain ??= shareResource3D(
+    new TextureArray3D([{ width: 1, height: 1, data: Uint8Array.of(128, 128, 230, 255) }], { colorSpace: 'linear' })
+  ));
+
+/** An array that layered ground reads, checked for what would otherwise only look wrong. */
+function groundArray(value: unknown, name: string, layers: number, colorSpace: 'srgb' | 'linear'): TextureArray3D {
+  if (!(value instanceof TextureArray3D))
+    throw invalid(name + ' is a texture array: make it with createTextureArray3D');
+  if (value.layerCount < layers)
+    throw invalid(`${name} needs ${layers} layers for this ground, not ${value.layerCount}`);
+  if (value.colorSpace !== colorSpace)
+    throw invalid(`${name} must be made with colorSpace '${colorSpace}', not '${value.colorSpace}'`);
+  if (value.flipY) throw invalid(name + ' must be made without flipY: layered ground reads the top row first');
+  return value;
+}
+
+/**
+ * A standard material for ground with up to sixteen layers, each with colour, bumps, roughness and height. Layers meet
+ * along their heights, steep ground is projected from the sides, and `wetness` and `snow` of `scene.weather` lie on it.
+ * Use it on a terrain with `uvScale` 1, or give `area`. WebGPU draws the layers and lists `terrainLayers` in
+ * `renderer.info.features`; WebGL2 lists it as `unavailable` and draws `map`.
+ */
+export function createTerrainLayersMaterial3D(options: TerrainLayersMaterialOptions3D): Material3D {
+  if (!options) throw invalid('layered ground takes colors, weights and layers');
+  const count = Array.isArray(options.layers) ? options.layers.length : 0,
+    pages = Math.ceil(count / 4),
+    given = options.weights;
+  // Checked before anything is made of them.
+  const uniforms = terrainLayerUniforms3D(options, 1, 1);
+  const colors = groundArray(options.colors, 'colors', count, 'srgb'),
+    surfaces = options.surfaces && groundArray(options.surfaces, 'surfaces', count, 'linear');
+  if (options.map?.hasTransform)
+    throw invalid('map lies over the whole ground once: leave its offset, repeat and rotation alone');
+  let weights: TextureArray3D;
+  if (given instanceof TextureArray3D) weights = groundArray(given, 'weights', pages, 'linear');
+  else {
+    if (!given || !Array.isArray(given.pages) || given.pages.length < pages)
+      throw invalid(`weights needs ${pages} pages for ${count} layers: createTerrainWeights3D makes them`);
+    const { width, height } = given;
+    weights = new TextureArray3D(
+      given.pages.map((data: Uint8Array) => ({ width, height, data })),
+      { name: 'terrain-weights', colorSpace: 'linear' }
+    );
+  }
+  uniforms[TERRAIN_LAYER_UNIFORMS_3D.weightMap * 4] = weights.width;
+  uniforms[TERRAIN_LAYER_UNIFORMS_3D.weightMap * 4 + 1] = weights.height;
+  const map = options.map ?? plainGround(colors, weights, count, options.area === undefined),
+    material = createStandardMaterial3D(map ? { ...options, map } : options);
+  material.extension = createMaterialExtension3D(TERRAIN_LAYERS_PROGRAM_3D, {
+    uniforms,
+    textures: {
+      groundColors: colors,
+      groundSurfaces: surfaces ?? plainSurface(),
+      groundWeights: weights
+    }
+  });
+  return material;
+}
+
+/**
+ * Change the settings of layered ground while the game runs: all of them at once, as they were given when it was made.
+ * No shader is compiled again and no picture is sent.
+ */
+export function setTerrainLayers3D(material: Material3D, settings: TerrainLayersSettings3D): void {
+  const extension = material?.extension;
+  if (extension?.program !== TERRAIN_LAYERS_PROGRAM_3D)
+    throw invalid('setTerrainLayers3D takes a material that createTerrainLayersMaterial3D made');
+  const at = TERRAIN_LAYER_UNIFORMS_3D.weightMap * 4,
+    { groundColors, groundWeights } = extension.textures as Record<string, TextureArray3D>;
+  const uniforms = terrainLayerUniforms3D(settings, extension.uniforms[at]!, extension.uniforms[at + 1]!);
+  groundArray(groundColors, 'colors', settings.layers.length, 'srgb');
+  groundArray(groundWeights, 'weights', Math.ceil(settings.layers.length / 4), 'linear');
+  extension.uniforms.set(uniforms);
 }

@@ -483,11 +483,18 @@ export type { WeatherOptions3D } from './Weather3D.js';
 export { TEXTURE_ARRAY3D_LIMITS, TextureArray3D, createTextureArray3D } from './TextureArray3D.js';
 export type { TextureArrayOptions3D } from './TextureArray3D.js';
 
-export { TERRAIN_LAYERS3D_LIMITS, createTerrainWeights3D, packTerrainLayer3D } from './TerrainLayers3D.js';
+export {
+  TERRAIN_LAYERS3D_LIMITS,
+  createTerrainLayersMaterial3D,
+  createTerrainWeights3D,
+  packTerrainLayer3D,
+  setTerrainLayers3D
+} from './TerrainLayers3D.js';
 export type {
   TerrainLayer3D,
   TerrainLayerMaps3D,
   TerrainLayerRule3D,
+  TerrainLayersMaterialOptions3D,
   TerrainLayersSettings3D,
   TerrainWeights3D,
   TerrainWeightsOptions3D
