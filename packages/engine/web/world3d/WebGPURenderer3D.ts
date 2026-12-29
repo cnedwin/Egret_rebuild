@@ -2243,7 +2243,7 @@ export class WebGPURenderer3D implements Renderer3D {
           'WORLD3D_INPUT_INVALID',
           'extension "' + program.key + '" reads ' + program.uniforms + ' uniform floats, not ' + uniforms.length
         );
-      if (this.#view?.main) this.#extensionReport.set(program.key, 'active');
+      if (this.#view?.main) this.#extensionReport.set(program.feature ?? program.key, 'active');
       if (uniforms.length > 0) {
         let params = entry.params;
         if (!params || params.data.length !== uniforms.length) {

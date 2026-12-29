@@ -1,16 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
+// What the public character materials take, and what the renderers ask of a stand-in device for them.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as webgl2 from '@egret/engine/webgl2/world3d';
+import * as webgpu from '@egret/engine/webgpu/world3d';
 import {
   CharacterHead3D,
   CharacterMaterial3D,
+  Mesh3D,
   Object3D,
+  Scene3D,
   Texture3D,
+  createCharacterHead3D,
+  createDirectionalLight3D,
   createEyeMaterial3D,
   createHairMaterial3D,
+  createPerspectiveCamera3D,
+  createPlaneGeometry3D,
   createSilkMaterial3D,
-  createSkinMaterial3D
+  createSkinMaterial3D,
+  disposeSubtree3D
 } from '@egret/engine/world3d';
+import { recordingDevice } from '../fixtures/world3d-device-recording.mjs';
+import { recordingGL } from '../fixtures/world3d-recording.mjs';
 
 const picture = () => new Texture3D({ width: 1, height: 1, data: new Uint8Array(4) });
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-5, `${a} is not ${b}`);
@@ -66,22 +78,134 @@ test('a clone keeps everything and shares no numbers', () => {
   near(silk.color[0], 0.1);
 });
 
-test('dithered hair leaves the edge to the grain', () => {
-  const hair = createHairMaterial3D({ dither: true });
-  assert.equal(hair.alphaMode, 'mask');
-  assert.ok(hair.alphaCutoff < 0.05);
-  assert.equal(hair.get('dither'), 1);
-});
-
 test('a head hands its place on to its materials', () => {
   const object = new Object3D(),
     hair = createHairMaterial3D();
   object.setPosition(1, 2, 3).setRotation(0, Math.PI / 2, 0);
-  const head = new CharacterHead3D(object, { materials: [hair], center: [0, 0.1, 0] });
+  const head = createCharacterHead3D(object, { materials: [hair], center: [0, 0.1, 0] });
+  assert.ok(head instanceof CharacterHead3D);
   const place = [...hair.extension.uniforms.subarray(32, 44)];
   // right, up and forward, each with a component of the middle behind it
   [0, 0, -1, 1, 0, 1, 0, 2.1, 1, 0, 0, 3].forEach((value, i) => near(place[i], value));
   object.setPosition(5, 2, 3);
   assert.equal(head.update(), head);
   near(hair.extension.uniforms[35], 5);
+});
+
+test('a head does not take a middle that is no place', () => {
+  assert.throws(() => createCharacterHead3D(new Object3D(), { materials: [], center: [0, NaN, 0] }), {
+    code: 'WORLD3D_INPUT_INVALID'
+  });
+});
+
+test('switched off, a material keeps what it is told and what it holds', () => {
+  const map = picture(),
+    skin = createSkinMaterial3D({ thicknessMap: map }),
+    head = createCharacterHead3D(new Object3D(), { materials: [skin] });
+  const own = skin.extension;
+  skin.enabled = false;
+  assert.equal(skin.extension, undefined);
+  const off = skin.version;
+  skin.enabled = false;
+  assert.equal(skin.version, off, 'the same again changes nothing');
+  skin.set('thickness', 0.5).setMap('faceShadowMap', picture());
+  skin.stylization = 0.25;
+  head.object.setPosition(3, 0, 0);
+  head.update();
+  const copy = skin.clone();
+  assert.equal(copy.enabled, false);
+  assert.equal(copy.stylization, 0.25);
+  copy.enabled = skin.enabled = true;
+  assert.equal(skin.extension.uniforms, own.uniforms);
+  assert.equal(skin.extension.program, copy.extension.program);
+  assert.deepEqual(Object.keys(skin.maps), ['thicknessMap', 'faceShadowMap']);
+  assert.equal(skin.maps.thicknessMap, map);
+  assert.equal(copy.maps.thicknessMap, map);
+  assert.notEqual(copy.maps, skin.maps);
+  near(skin.extension.uniforms[35], 3);
+  // The maps are the material's also while it is off.
+  skin.enabled = false;
+  const mesh = new Mesh3D(createPlaneGeometry3D(), skin);
+  disposeSubtree3D(mesh);
+  assert.ok(map.isDisposed);
+});
+
+function stage(material) {
+  const scene = new Scene3D(),
+    camera = createPerspectiveCamera3D({ fov: 60, aspect: 2, near: 0.1, far: 50 }),
+    sun = createDirectionalLight3D({ castShadow: true }),
+    mesh = new Mesh3D(createPlaneGeometry3D(), material);
+  camera.setPosition(0, 0, 3);
+  sun.setPosition(1, 3, 2);
+  sun.lookAt(0, 0, 0);
+  mesh.castShadow = mesh.receiveShadow = true;
+  scene.addChild(mesh);
+  scene.addChild(sun);
+  return { scene, camera, mesh };
+}
+const kinds = {
+  characterSkin: () => createSkinMaterial3D({ thicknessMap: picture(), faceShadowMap: picture() }),
+  characterHair: () => createHairMaterial3D({ strandMap: picture() }),
+  characterEye: () => createEyeMaterial3D(),
+  characterSilk: () => createSilkMaterial3D({ threadMap: picture() })
+};
+
+test('WebGPU draws each kind with its shading, and as a standard material while it is off, with pipelines made once', async t => {
+  const recording = recordingDevice(t),
+    renderer = await webgpu.createWebGPURenderer3D({ canvas: recording.canvas, device: recording.device });
+  t.after(() => renderer.dispose());
+  for (const [name, make] of Object.entries(kinds)) {
+    const material = make(),
+      { scene, camera } = stage(material);
+    assert.equal(await renderer.preparePipelines(scene, camera), true);
+    material.enabled = false;
+    assert.equal(await renderer.preparePipelines(scene, camera), true);
+    material.enabled = true;
+    recording.take();
+    const colored = () => {
+      renderer.render(scene, camera);
+      const taken = recording.take();
+      assert.equal(taken.pipelines.length, 0, name + ' was prepared');
+      return taken.draws.filter(draw => draw.pass.colors.length > 0)[0].pipeline.code;
+    };
+    assert.match(colored(), /egretTone/);
+    assert.deepEqual(renderer.info.features, { [name]: 'active' });
+    material.enabled = false;
+    assert.doesNotMatch(colored(), /egretTone|extensionParams/);
+    assert.deepEqual(renderer.info.features, {});
+    material.enabled = true;
+    assert.match(colored(), /egretTone/);
+    // A number goes to the device once, and the style is one of them.
+    material.stylization = 1;
+    renderer.render(scene, camera);
+    const params = write => new Float32Array(write.data).length === 44;
+    assert.equal(recording.take().writes.filter(params).length, 1);
+    renderer.render(scene, camera);
+    assert.equal(recording.take().writes.filter(params).length, 0);
+  }
+});
+
+test('hair is cut in shadows, spread over samples where a pass has them, and grained once the image moves', async t => {
+  const recording = recordingDevice(t),
+    renderer = await webgpu.createWebGPURenderer3D({ canvas: recording.canvas, device: recording.device });
+  t.after(() => renderer.dispose());
+  const { scene, camera } = stage(createHairMaterial3D({ map: picture() }));
+  renderer.render(scene, camera);
+  const { draws } = recording.take(),
+    color = draws.find(draw => draw.pass.colors.length > 0),
+    shadow = draws.find(draw => draw.pass.colors.length === 0);
+  assert.equal(color.pipeline.descriptor.multisample.alphaToCoverageEnabled, true);
+  for (const { pipeline } of [shadow, color]) assert.match(pipeline.code, /frameExt\.jitter != vec4f\(0\.0\)/);
+});
+
+test('WebGL2 draws the standard material beneath and says so', async t => {
+  const { canvas } = recordingGL(),
+    renderer = webgl2.createWebGL2Renderer3D({ canvas });
+  t.after(() => renderer.dispose());
+  for (const [name, make] of Object.entries(kinds)) {
+    const { scene, camera } = stage(make());
+    renderer.render(scene, camera);
+    assert.deepEqual(renderer.info.features, { [name]: 'unavailable' });
+    assert.ok(renderer.info.drawCalls > 0);
+  }
 });

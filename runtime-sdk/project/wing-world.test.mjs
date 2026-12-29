@@ -8,8 +8,8 @@ import test from 'node:test';
 import {
   AnimationTexture3D, Attribute3D, Geometry3D, GpuParticles3D, HeightField3D, InstancedMesh3D, Lod3D, Mesh3D, Object3D, RenderTarget3D, Scene3D,
   Skeleton3D, SkinnedInstancedMesh3D, Texture3D, createAmbientLight3D, createBatchedMesh3D, createBoxGeometry3D, createCustomShader3D, createDirectionalLight3D, createFatLine3D,
-  createGlassMaterial3D, createGradientCubeTexture3D, createGridHelper3D, createLambertMaterial3D, createMatcapMaterial3D,
-  createPerspectiveCamera3D, createPlaneGeometry3D, createPointLight3D, createScreenLayer3D, createSphereGeometry3D,
+  createEyeMaterial3D, createGlassMaterial3D, createGradientCubeTexture3D, createGridHelper3D, createHairMaterial3D, createLambertMaterial3D, createMatcapMaterial3D,
+  createPerspectiveCamera3D, createPlaneGeometry3D, createPointLight3D, createScreenLayer3D, createSilkMaterial3D, createSkinMaterial3D, createSphereGeometry3D,
   createSprite3D, createStandardMaterial3D, createTerrain3D, createToonMaterial3D, createTrail3D, createUnlitMaterial3D, createWater3D
 } from '@egret/engine/world3d';
 
@@ -1161,6 +1161,23 @@ test('worlds with a mirror, a sky and levels of detail draw as well',async()=>{
   shader.shader=createCustomShader3D({key:'unknown',glsl:'vec4 customFragment(vec4 c,vec3 w,vec3 n,vec2 u){return c;}'});
   shader.clearcoat=1;
   assert.deepEqual((await one(shader)).reports,['custom-shader-base-material','clearcoat-as-roughness']);
+});
+
+test('a person keeps the colors and maps of the standard materials beneath skin, hair, eyes and silk',async()=>{
+  const map = image();
+  for (const make of [createSkinMaterial3D,createHairMaterial3D,createEyeMaterial3D,createSilkMaterial3D]) {
+    const material = make({map,roughness:.6,stylization:1}), own = material.extension;
+    material.sheen=0;
+    const {draw,reports,frame} = await one(material);
+    near(draw.color,[1,1,1]);
+    assert.notEqual(draw.map,0);
+    assert.deepEqual(reports,['engine-shader-base-material'],material.kind);
+    assert.equal(frame().length,1);
+    assert.equal(material.extension,own);
+    // Without the shading there is nothing to tell.
+    material.enabled=false;
+    assert.deepEqual((await one(material)).reports,[]);
+  }
 });
 
 // Source check across the hosts. Even two normalized directions can have a dot product one float above 1.

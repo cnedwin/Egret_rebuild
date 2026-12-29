@@ -6,6 +6,8 @@
 // (2015), applied here to the light over a ball, band by band. Hair: the lobes of Marschner et al., "Light Scattering
 // from Human Hair Fibers" (2003). Silk: GGX after Burley (2012) and Heitz (2014); the sheen of Estevez and Kulla (2017).
 
+import { defineShaderExtension3D, type ShaderExtension3D } from './MaterialExtension3D.js';
+
 /** The surfaces of a person that have a reflection model of their own. */
 export type CharacterKind3D = 'skin' | 'hair' | 'eye' | 'silk';
 
@@ -115,16 +117,6 @@ export const CHARACTER_TEXTURES_3D = {
   eye: [],
   silk: ['threadMap']
 } as const satisfies Record<CharacterKind3D, readonly string[]>;
-
-/** One surface as the renderer's slots take it. */
-export interface CharacterProgram3D {
-  readonly key: string;
-  readonly order: number;
-  readonly wgsl: Readonly<Record<string, string>>;
-  readonly textures: readonly { readonly name: string; readonly kind: '2d' }[];
-  readonly uniforms: number;
-  readonly needs: readonly ('tangent' | 'uv')[];
-}
 
 // The names the renderer gives an extension's uniform block, an array of vec4f, and its sampler.
 const BLOCK = 'extensionParams',
@@ -365,7 +357,21 @@ fn egretNoise(at: vec2f) -> f32 { return fract(52.9829189 * fract(dot(at, vec2f(
     (strandMap
       ? `    egretStrand = textureSample(strandMap, ${SAMPLER}, input.uv).rg;\n`
       : '    egretStrand = vec2f(0.5, 1.0);\n'),
-  depth: '    if ($dither > 0.5 && base.a < egretNoise(input.clip.xy)) { discard; }\n',
+  // A pass of several samples a pixel covers the share of them that the strands do. One whose image moves by a part of
+  // a pixel each frame has one sample, so the grain keeps that share of the pixels, another each frame, and temporal
+  // anti-aliasing adds them up. A shadow map is drawn by another matrix, told by its last row, and keeps a clean cut.
+  depth: /* wgsl */ `
+    {
+        let other = frame.viewProjection - frameExt.viewProjection;
+        let same = all(abs(vec4f(other[0].w, other[1].w, other[2].w, other[3].w)) < vec4f(0.0001));
+        let moving = any(frameExt.jitter != vec4f(0.0));
+        if (same && (moving || $dither > 0.5)) {
+            let turn = select(0.0, 5.588238 * (frameExt.time.z % 64.0), moving);
+            if (base.a < max(egretNoise(input.clip.xy + turn), 0.004)) { discard; }
+            base.a = 1.0;
+        }
+    }
+`,
   surface:
     NORMALS +
     threads(directionMap ? 'egretWay' : 'vec2f(0.0, 1.0)') +
@@ -616,9 +622,9 @@ function resolve(kind: CharacterKind3D, text: string): string {
   });
 }
 
-const programs = new Map<string, CharacterProgram3D>();
+const programs = new Map<string, ShaderExtension3D>();
 /** The program of a kind with the maps it has. Materials alike in both share one. */
-export function characterProgram3D(kind: CharacterKind3D, maps: readonly string[]): CharacterProgram3D {
+export function characterProgram3D(kind: CharacterKind3D, maps: readonly string[]): ShaderExtension3D {
   const has = (name: string): boolean => maps.includes(name),
     present = CHARACTER_TEXTURES_3D[kind].filter(has);
   const key = ['character', kind, ...present].join('-');
@@ -632,15 +638,13 @@ export function characterProgram3D(kind: CharacterKind3D, maps: readonly string[
           : kind === 'eye'
             ? eye()
             : silk(has('threadMap'));
-    program = Object.freeze({
+    program = defineShaderExtension3D({
       key,
-      order: 0,
-      wgsl: Object.freeze(
-        Object.fromEntries(Object.entries(pieces).map(([slot, text]) => [slot, resolve(kind, text)]))
-      ),
-      textures: Object.freeze(present.map(name => Object.freeze({ name, kind: '2d' as const }))),
+      feature: 'character' + kind[0]!.toUpperCase() + kind.slice(1),
+      wgsl: Object.fromEntries(Object.entries(pieces).map(([slot, text]) => [slot, resolve(kind, text)])),
+      textures: present.map(name => ({ name, kind: '2d' as const })),
       uniforms: CHARACTER_FLOATS_3D,
-      needs: Object.freeze(kind === 'hair' || kind === 'silk' ? (['uv', 'tangent'] as const) : (['uv'] as const))
+      needs: kind === 'hair' || kind === 'silk' ? ['uv', 'tangent'] : ['uv']
     });
     programs.set(key, program);
   }

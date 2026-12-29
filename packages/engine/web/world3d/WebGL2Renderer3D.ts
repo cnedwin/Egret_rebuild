@@ -1795,7 +1795,8 @@ export class WebGL2Renderer3D implements Renderer3D {
   }
   private applyMaterial(program: Program3D, material: Material3D, depthOnly: boolean, turn: TangentTurn3D): void {
     this.#resources.adaptiveMaps = detailMaterial3D(material, this.#list);
-    if (material.extension) this.#featureReport.set(material.extension.program.key, 'unavailable');
+    const program3D = material.extension?.program;
+    if (program3D) this.#featureReport.set(program3D.feature ?? program3D.key, 'unavailable');
     applyMaterialWebGL23D(this.#gl, program.uniforms, this.#resources, this.#scratch9, material, depthOnly, turn);
   }
   private applyState(material: Material3D, shadow: boolean, mirrored: boolean, coverage = false, mixed = false): void {

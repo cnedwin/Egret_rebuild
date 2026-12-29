@@ -2,14 +2,8 @@
 // Materials for people: skin, hair, eyes and silk. Each is a standard material with a shading of its own on WebGPU and
 // a style from 0, lit as in life, to 1, painted. WebGL2 draws the standard material beneath, set up to come close.
 import { World3DError } from './core3D.js';
-import {
-  Material3D,
-  setColor3D,
-  type ColorInput3D,
-  type Material3D as Base,
-  type StandardMaterialOptions3D
-} from './Material3D.js';
-import { createMaterialExtension3D, defineShaderExtension3D } from './MaterialExtension3D.js';
+import { Material3D, setColor3D, type ColorInput3D, type StandardMaterialOptions3D } from './Material3D.js';
+import { createMaterialExtension3D, type MaterialExtension3D } from './MaterialExtension3D.js';
 import type { Object3D } from './Object3D.js';
 import type { Texture3D } from './Texture3D.js';
 import {
@@ -95,7 +89,10 @@ export interface HairMaterialOptions3D extends StandardMaterialOptions3D, Styliz
   readonly directionMap?: Texture3D;
   /** Red moves the highlight, 0.5 leaves it; green is how open the strand lies. */
   readonly strandMap?: Texture3D;
-  /** Thin the edges by a fine grain rather than a cut; temporal anti-aliasing turns it into soft hair. */
+  /**
+   * Thin the edges by a fine grain in every pass. Without it the edges are cut, spread over the samples where the pass
+   * has several, and the grain comes by itself with temporal anti-aliasing, which turns it into soft hair.
+   */
   readonly dither?: boolean;
 }
 export interface EyeMaterialOptions3D extends StandardMaterialOptions3D, StylizationOptions3D {
@@ -146,10 +143,13 @@ const rgb = new Float32Array(3);
 
 /**
  * A material of `createSkinMaterial3D`, `createHairMaterial3D`, `createEyeMaterial3D` or `createSilkMaterial3D`. The
- * fields of a standard material work as ever; `get` and `set` reach the parameters of its kind.
+ * fields of a standard material work as ever; `get`, `set` and `setMap` reach the parameters and maps of its kind.
  */
 export class CharacterMaterial3D<K extends CharacterKind3D = CharacterKind3D> extends Material3D {
   readonly kind: K;
+  /** The maps of its kind, by name. `setMap` changes them. */
+  readonly maps: Readonly<Record<string, Texture3D | undefined>>;
+  #own: MaterialExtension3D;
   constructor(kind: K, options: StandardMaterialOptions3D = {}) {
     super('standard', options);
     this.kind = kind;
@@ -162,20 +162,32 @@ export class CharacterMaterial3D<K extends CharacterKind3D = CharacterKind3D> ex
       maps = CHARACTER_TEXTURES_3D[kind] as readonly string[],
       textures: Record<string, Texture3D | undefined> = {};
     for (const name of maps) if (given[name] !== undefined) textures[name] = given[name] as Texture3D;
-    this.extension = createMaterialExtension3D(
-      defineShaderExtension3D(characterProgram3D(kind, Object.keys(textures))),
-      {
-        textures
-      }
-    );
+    this.#own = {
+      ...createMaterialExtension3D(characterProgram3D(kind, Object.keys(textures))),
+      textures
+    };
+    this.maps = textures;
+    this.extension = this.#own;
     for (const [name, parameter] of Object.entries(all)) {
       const value = given[name] ?? parameter.value;
       this.#write(name, typeof value === 'boolean' ? Number(value) : (value as ColorInput3D));
     }
   }
+  /**
+   * Whether the shading of its kind is drawn. false draws the standard material beneath, as WebGL2 does; what was set
+   * is kept. Both can be made ready by `preparePipelines`, called once with each.
+   */
+  get enabled(): boolean {
+    return this.extension !== undefined;
+  }
+  set enabled(value: boolean) {
+    if (value === this.enabled) return;
+    this.extension = value ? this.#own : undefined;
+    this.touch();
+  }
   /** From 0, lit as in life, to 1, painted. */
   get stylization(): number {
-    return this.extension!.uniforms[CHARACTER_PARAMETERS_3D[this.kind].stylization.at]!;
+    return this.#own.uniforms[CHARACTER_PARAMETERS_3D[this.kind].stylization.at]!;
   }
   set stylization(value: number) {
     this.#write('stylization', value);
@@ -190,7 +202,7 @@ export class CharacterMaterial3D<K extends CharacterKind3D = CharacterKind3D> ex
           '"; it has ' +
           Object.keys(CHARACTER_PARAMETERS_3D[this.kind]).join(', ')
       );
-    const uniforms = this.extension!.uniforms,
+    const uniforms = this.#own.uniforms,
       { at, min, max } = parameter;
     if (typeof parameter.value === 'number') {
       if (typeof value !== 'number' || !(value >= min && value <= max))
@@ -219,7 +231,7 @@ export class CharacterMaterial3D<K extends CharacterKind3D = CharacterKind3D> ex
       String(name)
     ];
     if (!parameter) throw invalid(this.kind + ' material has no "' + String(name) + '"');
-    const uniforms = this.extension!.uniforms;
+    const uniforms = this.#own.uniforms;
     if (typeof parameter.value === 'number') return uniforms[parameter.at]!;
     const color = out ?? new Float32Array(3);
     for (let i = 0; i < 3; i++) color[i] = uniforms[parameter.at + i]!;
@@ -229,33 +241,38 @@ export class CharacterMaterial3D<K extends CharacterKind3D = CharacterKind3D> ex
   setMap(name: (typeof CHARACTER_TEXTURES_3D)[K][number], texture: Texture3D | undefined): this {
     if (!(CHARACTER_TEXTURES_3D[this.kind] as readonly string[]).includes(name))
       throw invalid(this.kind + ' material has no map "' + String(name) + '"');
-    const extension = this.extension!,
-      had = extension.textures[name] !== undefined,
-      textures = { ...extension.textures, [name]: texture };
-    if (had === (texture !== undefined)) {
-      extension.textures[name] = texture;
-      return this;
-    }
-    const present = Object.keys(textures).filter(key => textures[key] !== undefined);
-    this.extension = {
-      program: defineShaderExtension3D(characterProgram3D(this.kind, present)),
-      uniforms: extension.uniforms,
-      textures
-    };
+    const { program, uniforms, textures } = this.#own;
+    textures[name] = texture;
+    const now = characterProgram3D(
+      this.kind,
+      Object.keys(textures).filter(key => textures[key] !== undefined)
+    );
+    if (now === program) return this;
+    const { enabled } = this;
+    this.#own = { program: now, uniforms, textures };
+    if (enabled) this.extension = this.#own;
     this.touch();
     return this;
   }
   override clone(): CharacterMaterial3D<K> {
     const copy = new CharacterMaterial3D(this.kind),
-      plain: Base = super.clone();
-    for (const key of Object.keys(plain) as (keyof Base)[]) {
+      plain = super.clone(),
+      { program, uniforms } = this.#own;
+    for (const key of Object.keys(plain) as (keyof Material3D)[]) {
       const value = plain[key];
+      // Its own number, shading and maps it has from the constructor.
+      if (['id', 'shading', 'extension', 'maps'].includes(key)) continue;
       // The constructor made the arrays of numbers; they are filled, not swapped.
-      if (key === 'id' || key === 'shading') continue;
       if (value instanceof Float32Array) (copy[key] as Float32Array).set(value);
       else (copy as unknown as Record<string, unknown>)[key] = value;
     }
+    copy.#own = { program, uniforms: uniforms.slice(), textures: Object.assign(copy.maps, this.maps) };
+    copy.extension = this.enabled ? copy.#own : undefined;
     return copy;
+  }
+  /** @internal Twelve floats of a CharacterHead3D. */
+  setHead(place: Float32Array): void {
+    this.#own.uniforms.set(place, CHARACTER_HEAD_AT_3D);
   }
 }
 
@@ -295,6 +312,15 @@ export function createSilkMaterial3D(options: SilkMaterialOptions3D = {}): Chara
   return material;
 }
 
+export interface CharacterHeadOptions3D {
+  /** Those of the head: its skin, hair and eyes. Clothes need none of it. */
+  readonly materials: readonly CharacterMaterial3D[];
+  /** The middle of the head in the object's own space, the origin unless given. */
+  readonly center?: readonly [number, number, number];
+  /** The way the face looks, in the object's own space: [0, 0, 1] unless given. */
+  readonly forward?: readonly [number, number, number];
+  readonly up?: readonly [number, number, number];
+}
 /**
  * Where a head is and faces. Skin with a `faceShadowMap` and hair with `flatten` need it. Call `update` each frame
  * after the head has moved, before the scene is drawn. A material belongs to one head: clone it for another person.
@@ -309,13 +335,7 @@ export class CharacterHead3D {
   constructor(
     /** The head's bone or mesh. */
     object: Object3D,
-    options: {
-      readonly materials: readonly CharacterMaterial3D[];
-      readonly center?: readonly [number, number, number];
-      /** The way the face looks, in the object's own space: [0, 0, 1] unless given. */
-      readonly forward?: readonly [number, number, number];
-      readonly up?: readonly [number, number, number];
-    }
+    options: CharacterHeadOptions3D
   ) {
     this.object = object;
     this.materials = [...options.materials];
@@ -347,9 +367,12 @@ export class CharacterHead3D {
     p[0] = p[5]! * p[10]! - p[6]! * p[9]!;
     p[1] = p[6]! * p[8]! - p[4]! * p[10]!;
     p[2] = p[4]! * p[9]! - p[5]! * p[8]!;
-    for (let i = 0; i < this.materials.length; i++) this.materials[i]!.extension!.uniforms.set(p, CHARACTER_HEAD_AT_3D);
+    for (let i = 0; i < this.materials.length; i++) this.materials[i]!.setHead(p);
     return this;
   }
+}
+export function createCharacterHead3D(object: Object3D, options: CharacterHeadOptions3D): CharacterHead3D {
+  return new CharacterHead3D(object, options);
 }
 const place = new Float32Array(12);
 function unit(at: number): void {
