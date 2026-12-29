@@ -202,7 +202,7 @@ test('characters come over with their skeletons and stand where the nodes stood'
     'loadRigs(game, wing, actors)'
   );
   has(
-    read('src/skins/Main.ts'),
+    read('src/skins/main.ts'),
     // The number that the editor shows is that of `playTimes`, whatever stands beside it.
     `  const hero = armature(ui, cast, {
     in: heroSpot, anchor: [100, 300], x: -100, y: -50, width: 200, height: 300, rig: rigOf('actor-colours'),
@@ -321,7 +321,7 @@ test('what is wrong with one skeleton or atlas keeps no other character back', c
   const ids = json('wing.game.json').slots.map(one => one.id);
   assert.equal(new Set(ids).size, ids.length);
   has(
-    read('src/skins/Main.ts'),
+    read('src/skins/main.ts'),
     ...["rig: rigOf('actor-colours')", "rig: rigOf('actor-boss')", "picture: 'actor-colours-2'"]
   );
 });

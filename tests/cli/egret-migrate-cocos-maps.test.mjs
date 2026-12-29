@@ -253,7 +253,7 @@ test('maps come over with their pictures, and each of their layers is asked of i
     ]
   );
   has(
-    read('src/skins/Main.ts'),
+    read('src/skins/main.ts'),
     "import { mapOf } from '../app/maps.ts';\n",
     "import { tilemap } from '../kit/tilemap.ts';\n",
     `  const yard = tilemap(ui, frame, {
@@ -532,7 +532,7 @@ const wordOf = name => name.replace(/[^a-z\d]+(\w)/gi, (_, letter) => letter.toU
 
 test('every tile, picture and object of a map lies where Cocos has it, and is drawn in its turn', compiles, async t => {
   const { layer, load, mapOf, ui } = await open(t, allMaps()),
-    [{ mainSkin }, { frame }] = await Promise.all(['skins/Main.ts', 'app/frame.ts'].map(load)),
+    [{ mainSkin }, { frame }] = await Promise.all(['skins/main.ts', 'app/frame.ts'].map(load)),
     parts = ui.view(mainSkin, { in: layer, x: 0, y: 0 });
   frame.step(1 / 60);
   await flush();

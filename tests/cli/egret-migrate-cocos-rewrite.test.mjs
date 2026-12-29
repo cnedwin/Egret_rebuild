@@ -549,7 +549,7 @@ export class Greeter extends Component {
     { files } = JSON.parse(read('design/plan.json'));
   assert.match(read('src/i18n/Private_/more.ts'), /from '\.\.\/assets_\/words\.ts'/);
   assert.equal(files.find(one => one.source === 'assets/i18n/assets/Greeter.ts').place, 'src/i18n/assets_/Greeter.ts');
-  assert.match(read('src/skins/backup_/old.ts'), /export (?:const|function) old/i);
+  assert.match(read('src/skins/backup_/Old.ts'), /export (?:const|function) old/i);
   const folders = fs.readdirSync(path.join(out, 'src'), { recursive: true, withFileTypes: true });
   assert.deepEqual(
     folders.filter(one => one.isDirectory() && /^(?:private|assets|backup)$/i.test(one.name)).map(one => one.name),
