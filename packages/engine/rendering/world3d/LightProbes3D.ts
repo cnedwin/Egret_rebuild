@@ -40,6 +40,9 @@ const SECOND_RAYS = 4;
 const MOST_RETURNED = 0.85;
 /** Rounds of smoothing over neighbouring probes that see each other. */
 const SMOOTHING = 2;
+/** Rounds in which light that bounced more than once is passed on, and the mark of a probe that stepped aside. */
+const SPREADING = 12,
+  STEPPED_ASIDE = 64;
 /** The most directions a sun is baked for. */
 const MAX_SUNS = 64;
 /** How far a probe inside a wall steps out of it, in shares of the closest probe spacing. */
@@ -649,13 +652,15 @@ function* bakeVolume(
     suns
   };
   /** For each probe, a bit for every side of the grid on which nothing stands before the next probe. */
-  const open = new Uint8Array(volume.probeCount);
-  const position = [0, 0, 0];
+  const open = new Uint8Array(volume.probeCount),
+    bounces = new Float32Array((volume.probeCount * stride) / 4),
+    position = [0, 0, 0];
   for (let probe = 0; probe < volume.probeCount; probe++) {
     volume.probePosition(position, probe);
     yield* tracer.probe(position);
     probes.records.set(tracer.record, probe * STORED_FLOATS);
     open[probe] = tracer.open;
+    bounces.set(tracer.bounces, (probe * stride) / 4);
     for (let i = 0; i < stride; i++)
       probes.transfer[probe * stride + i] = Math.min(
         Math.max(Math.round(tracer.transfer[i]! / TRANSFER_STEP), -32767),
@@ -664,10 +669,63 @@ function* bakeVolume(
     progress.done = probe + 1;
     yield;
   }
+  yield* spreadBounces(probes, volume, open, bounces);
   for (let round = 0; round < SMOOTHING; round++) yield* smoothLight(probes, volume, open);
   yield* borrowLight(probes, volume.counts);
   volume.adopt(probes);
   return volume;
+}
+
+/**
+ * Adds the light that bounced more than once. Each probe knows how much there is of it where it stands, but not where
+ * it goes: it fills the room. So it is passed on from probe to probe a few times, as far as nothing stands between
+ * them. Left where it arose, it would draw a glow on the wall around every spot of sunlight.
+ */
+function* spreadBounces(
+  probes: BakedProbes,
+  volume: LightProbeVolume3D,
+  open: Uint8Array,
+  bounces: Float32Array
+): Generator<void, void, void> {
+  const { transfer } = probes,
+    { counts, probeCount } = volume,
+    steps = [1, counts[0]!, counts[0]! * counts[1]!],
+    numbers = bounces.length / probeCount,
+    stride = transfer.length / probeCount,
+    sum = new Float64Array(numbers),
+    place = [0, 0, 0];
+  let here: Float32Array = bounces,
+    next: Float32Array = new Float32Array(bounces.length);
+  for (let round = 0; round < SPREADING; round++) {
+    for (let probe = 0; probe < probeCount; probe++) {
+      if ((probe & 255) === 255) yield;
+      place[0] = probe % steps[1]!;
+      place[1] = Math.floor(probe / steps[1]!) % counts[1]!;
+      place[2] = Math.floor(probe / steps[2]!);
+      // One that stepped out of a wall takes what comes past it, and gives nothing back.
+      const aside = (open[probe]! & STEPPED_ASIDE) !== 0;
+      let total = aside ? 0 : 1;
+      for (let k = 0; k < numbers; k++) sum[k] = aside ? 0 : here[probe * numbers + k]!;
+      for (let side = 0; side < 6; side++) {
+        const a = side % 3,
+          far = side >= 3;
+        if (!((open[probe]! >> side) & 1) || (far ? place[a]! + 1 >= counts[a]! : place[a] === 0)) continue;
+        const near = probe + (far ? steps[a]! : -steps[a]!);
+        if (open[near]! & STEPPED_ASIDE || (!aside && !((open[near]! >> ((side + 3) % 6)) & 1))) continue;
+        total++;
+        for (let k = 0; k < numbers; k++) sum[k]! += here[near * numbers + k]!;
+      }
+      for (let k = 0; k < numbers; k++)
+        next[probe * numbers + k] = total > 0 ? sum[k]! / total : here[probe * numbers + k]!;
+    }
+    [here, next] = [next, here];
+  }
+  for (let probe = 0; probe < probeCount; probe++)
+    for (let k = 0; k < numbers; k++) {
+      // Three of the twelve numbers of a source are its mean.
+      const o = probe * stride + Math.floor(k / 3) * SOURCE_NUMBERS + (k % 3);
+      transfer[o] = Math.min(transfer[o]! + Math.round(here[probe * numbers + k]! / TRANSFER_STEP), 32767);
+    }
 }
 
 /**
@@ -686,7 +744,7 @@ function* smoothLight(probes: BakedProbes, volume: LightProbeVolume3D, open: Uin
     place = [0, 0, 0];
   for (let probe = 0; probe < volume.probeCount; probe++) {
     if ((probe & 63) === 63) yield;
-    if (records[probe * STORED_FLOATS + 4]! < 0) continue;
+    if (records[probe * STORED_FLOATS + 4]! < 0 || (open[probe]! & STEPPED_ASIDE) !== 0) continue;
     place[0] = probe % steps[1]!;
     place[1] = Math.floor(probe / steps[1]!) % counts[1]!;
     place[2] = Math.floor(probe / steps[2]!);
@@ -699,6 +757,7 @@ function* smoothLight(probes: BakedProbes, volume: LightProbeVolume3D, open: Uin
       if (far ? place[a]! + 1 >= counts[a]! : place[a] === 0) continue;
       const near = probe + (far ? steps[a]! : -steps[a]!);
       if (!((open[probe]! >> side) & 1) || !((open[near]! >> ((side + 3) % 6)) & 1)) continue;
+      if ((open[near]! & STEPPED_ASIDE) !== 0) continue;
       total++;
       for (let k = 0; k < stride; k++) sum[k]! += source[near * stride + k]!;
       for (let k = 0; k < 4; k++) sky[k]! += seen[near * STORED_FLOATS + k]!;
@@ -755,8 +814,13 @@ class ProbeTracer {
   /** Sky and cells seen, as a bake stores them. */
   readonly record = new Float64Array(12);
   readonly transfer: Float64Array;
-  /** A bit for every side of the grid, -x -y -z +x +y +z, on which nothing stands before the next probe. */
+  /**
+   * A bit for every side of the grid, -x -y -z +x +y +z, on which nothing stands before the next probe. One that
+   * stepped aside has them for the way it went only, and says so.
+   */
   open = 0;
+  /** What light that bounces on adds to the mean of each source, by colour. */
+  readonly bounces: Float64Array;
   readonly #geometry: BakeGeometry3D;
   readonly #directions: Float64Array;
   /** A direction about +Z for each ray, denser toward it, where the light on what the ray met is looked up. */
@@ -784,6 +848,7 @@ class ProbeTracer {
     spacing: ArrayLike<number>
   ) {
     this.transfer = new Float64Array((SKY_SOURCES + suns.length / 3) * SOURCE_NUMBERS);
+    this.bounces = new Float64Array(this.transfer.length / 4);
     this.#suns = suns;
     this.#geometry = geometry;
     this.#far = far;
@@ -1039,10 +1104,11 @@ class ProbeTracer {
       }
     }
     // Light goes on bouncing between the surfaces around a probe, each time losing what they swallow and what leaves
-    // by the openings. The sum of that series is added to the mean, as light that bounced often comes from all sides.
+    // by the openings. The sum of that series is for the mean alone, as light that bounced often comes from all sides.
     for (let c = 0; c < 3; c++) {
-      const again = 1 / (1 - Math.min(returned[c]! / rays, MOST_RETURNED));
-      for (let o = c; o < transfer.length; o += SOURCE_NUMBERS) transfer[o]! *= again;
+      const again = 1 / (1 - Math.min(returned[c]! / rays, MOST_RETURNED)) - 1;
+      for (let o = c; o < transfer.length; o += SOURCE_NUMBERS)
+        this.bounces[(o - c) / (SOURCE_NUMBERS / 3) + c] = transfer[o]! * again;
     }
     this.open = 0;
     // What a probe that stepped aside sees is not what lies between its own place and its neighbours.
@@ -1051,9 +1117,13 @@ class ProbeTracer {
       record[4 + cell] = behind / rays < 0.1 ? this.reach(cell) : -1;
       yield;
     }
-    for (let side = 0; still && side < 6; side++) {
+    if (!still) this.open = STEPPED_ASIDE;
+    for (let side = 0; side < 6; side++) {
       const o = side * 3,
-        step = this.#spacing[side % 3]!;
+        a = side % 3,
+        moved = this.#moved[a]! * (side >= 3 ? 1 : -1);
+      if (!still && moved <= 0) continue;
+      const step = this.#spacing[a]! - moved;
       if (!geometry.trace(hit, px, py, pz, this.#axes[o]!, this.#axes[o + 1]!, this.#axes[o + 2]!, step, false))
         this.open |= 1 << side;
     }

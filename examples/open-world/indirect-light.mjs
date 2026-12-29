@@ -89,13 +89,20 @@ export default {
         })
     );
     scene.indirectLight = light;
+    // Both rooms are taken anew within six frames.
+    light.facesPerFrame = 2;
 
     const white = W.createStandardMaterial3D({ color: 0xc8c8c8, roughness: 0.9 });
     let view = 'red',
-      walking = false;
+      walking = false,
+      started = false;
     lab.onToggle((key, on) => {
       if (key === 'indirect') light.enabled = on;
-      if (key === 'reflections') light.reflectionProbes.splice(0, 9, ...(on ? probes : []));
+      if (key === 'reflections') {
+        light.reflectionProbes.splice(0, 9, ...(on ? probes : []));
+        // New pictures fade in. Here they are waited for, as behind a loading screen, to compare them side by side.
+        for (let i = 0; started && on && i < 30; i++) renderer.render(scene, lab.camera);
+      }
       if (key === 'hdr') scene.background = scene.environment = skies[on];
       if (key === 'evening') {
         const direction = on ? low : noon;
@@ -105,6 +112,9 @@ export default {
         scene.environmentIntensity = on ? 0.22 : 0.7;
         scene.backgroundIntensity = on ? 0.35 : 1;
       }
+      // The probes follow the sky and the sun by themselves. A picture only grows brighter or darker with them, so it
+      // is taken anew when they have changed this much.
+      if (key === 'hdr' || key === 'evening' || key === 'white') for (const probe of probes) probe.touch();
       if (key === 'white') scene.overrideMaterial = on ? white : undefined;
       if (key === 'walk') walking = on;
       if (key === 'green' || key === 'yard') view = lab.isOn('yard') ? 'yard' : lab.isOn('green') ? 'green' : 'red';
@@ -112,6 +122,7 @@ export default {
       renderer.exposure = exposure;
       if (!walking) lab.look(eye, target);
     });
+    started = true;
     lab.onFrame((dt, time) => {
       // WebGL2 says `unavailable` here and keeps the plain ambient light.
       lab.note('indirect light', renderer.info.features.indirectLight ?? 'off');

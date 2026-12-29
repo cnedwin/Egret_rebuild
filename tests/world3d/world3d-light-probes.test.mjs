@@ -160,6 +160,27 @@ test('walking through a doorway darkens the light in small steps', () => {
   assert.ok(largest < start * 0.006, `largest step in 2 mm: ${largest} of ${start}`);
 });
 
+test('a spot of sunlight lights the room and draws no glow on its own wall', () => {
+  const scene = room(true),
+    sky = new SkyLight3D(),
+    direction = [-0.14, 0.15, 1].map(value => value / Math.hypot(0.14, 0.15, 1));
+  // A sill makes a window of the doorway. The sun falls on the wall across from it: x 0 to 1.1 and y 0.4 to 1.6.
+  block(scene, [-0.6, 0, 2], [0.6, 1, 2.2]);
+  const volume = bake(
+      scene,
+      { min: [-3, 0, -2], max: [3, 3, 2], spacing: 0.5 },
+      { rays: 256, suns: [direction], albedo: () => [0.7, 0.7, 0.7] }
+    ),
+    wall = (x, y) => green(volume, [x, y, -2], [0, 0, 1], sky);
+  volume.relight(sky, [{ direction, color: [3, 3, 3] }]);
+  assert.ok(green(volume, [0.5, 1, 1.9], [0, 0, -1], sky) > 0.05, 'what it shines at is lit');
+  // The spot itself sends nothing along its wall: beside it there is only what comes back from the room.
+  const far = wall(-2, 1);
+  for (const x of [-0.5, -0.2, 1.3, 1.6])
+    for (const y of [0.6, 1, 1.4])
+      assert.ok(wall(x, y) < far * 4, `${x}, ${y}: ${wall(x, y).toFixed(3)} beside it, ${far.toFixed(3)} far away`);
+});
+
 test('steps of a bake give what one go gives, and nothing is lit before the end', () => {
   const scene = room(true),
     options = { min: [-3.4, 0, -2.4], max: [3.4, 3.4, 4], spacing: 1.2 },
