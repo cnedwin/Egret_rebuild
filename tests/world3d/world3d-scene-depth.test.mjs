@@ -96,16 +96,24 @@ test('WebGPU attaches the depth of the scene read-only while soft surfaces read 
 });
 
 test('both renderers keep the extra pass for few triangles', async t => {
-  for (const [name, count, taken] of [
+  for (const [name, count, taken, late = false] of [
     ['webgpu', 10000, false],
     ['webgpu', 20000, true],
+    ['webgpu', 20000, false, true],
+    ['webgpu', 40000, true, true],
     ['webgl2', 20000, false],
     ['webgl2', 200000, true]
   ]) {
     const { frame, scene } = name === 'webgpu' ? await gpuStage(t, null) : glStage(t, null);
     const crowd = new w.InstancedMesh3D(box, lit(), count);
     scene.addChild(crowd);
-    assert.equal(frame().words[0] !== 'depth', taken, `${name} with ${count * 12} triangles`);
+    // A sign that is drawn late ends the pass once more.
+    if (late) scene.addChild(mesh(lit({ billboard: true }), 1));
+    assert.equal(
+      frame().words[0] !== 'depth',
+      taken,
+      `${name} with ${count * 12} triangles${late ? ' and a sign' : ''}`
+    );
   }
 });
 
@@ -181,6 +189,14 @@ test('WebGPU takes the depth where a see-through surface splits the pass anyway,
   renderer.postProcess.renderScale = 0.5;
   assert.notEqual(check(32, 16), before);
   assert.ok(!recording.live.has(before));
+  // Two resizes, the first without a copy of the picture, leave that copy as it was and the depth another.
+  pane.material.transmission = 0;
+  renderer.postProcess.renderScale = 1;
+  frame();
+  renderer.postProcess.renderScale = 0.5;
+  frame();
+  pane.material.transmission = 0.5;
+  check(32, 16);
 });
 
 const WAYS = [

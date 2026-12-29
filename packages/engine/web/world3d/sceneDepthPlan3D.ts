@@ -82,7 +82,8 @@ export class SceneDepthPlan3D {
     }
     let copy = this.late || this.patched;
     // Where the pass ends anyway, its depth costs next to nothing, unless something has to be put right.
-    if ((copy || !split) && this.saved < this.minTriangles) return;
+    // What is drawn late ends the pass once more, which takes about as many triangles again to pay for.
+    if ((copy || !split) && this.saved < (this.late ? 2 : 1) * this.minTriangles) return;
     for (let i = 0; i < transparent.length && !copy; i++) {
       const { material } = transparent[i]!;
       // Over the finished picture the same depth image is an attachment that is written.
