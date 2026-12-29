@@ -155,6 +155,7 @@ export function glRecorder({ width = 32, height = 16 } = {}) {
       framebuffer,
       width: viewport[2],
       height: viewport[3],
+      viewport,
       uniforms: { ...program.values }
     });
   const uniformsOf = made =>
@@ -212,7 +213,7 @@ export function glRecorder({ width = 32, height = 16 } = {}) {
     name => {
       if (!/^[A-Z][A-Z0-9_]*$/.test(name))
         return (location, ...values) => {
-          if (/^uniform\d/.test(name) && location?.made)
+          if (/^uniform(?:Matrix)?\d/.test(name) && location?.made)
             location.made.values[location.name] = values.length === 1 && values[0]?.length ? [...values[0]] : values;
         };
       if (!numbers.has(name)) numbers.set(name, 0x10000 + numbers.size);
