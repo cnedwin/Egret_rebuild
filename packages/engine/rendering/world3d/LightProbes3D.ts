@@ -41,8 +41,14 @@ const MOST_RETURNED = 0.85;
 /** Rounds of smoothing over neighbouring probes that see each other. */
 const SMOOTHING = 2;
 /** Rounds in which light that bounced more than once is passed on, and the mark of a probe that stepped aside. */
-const SPREADING = 12,
+const SPREADING = 24,
   STEPPED_ASIDE = 64;
+/**
+ * Surfaces whose plane is nearer than this, in shares of the probe spacing, have a say in what a probe holds, and how
+ * firmly it keeps to the light from everywhere against them.
+ */
+const FIT_REACH = 1.25,
+  FIT_HOLD = 0.05;
 /** The most directions a sun is baked for. */
 const MAX_SUNS = 64;
 /** How far a probe inside a wall steps out of it, in shares of the closest probe spacing. */
@@ -849,6 +855,11 @@ class ProbeTracer {
   readonly #hit: BakeHit3D = { distance: 0, triangle: -1, back: false };
   readonly #normal = new Float64Array(3);
   readonly #returned = new Float64Array(3);
+  /** What each ray met: how far away, -1 for nothing, and the triangle, -1 for the back of one. */
+  readonly #distances: Float64Array;
+  readonly #triangles: Int32Array;
+  /** For each ray, how its light counts in the mean and the three slopes. */
+  readonly #shares: Float64Array;
   readonly #seen = new Float64Array(SKY_SOURCES);
   readonly #shut = new Float64Array(SKY_SOURCES);
 
@@ -869,6 +880,9 @@ class ProbeTracer {
     this.#tight = Math.min(spacing[0]!, spacing[1]!, spacing[2]!);
     // All probes look along the same directions: what error is left then changes slowly from probe to probe.
     this.#directions = new Float64Array(rays * 3);
+    this.#distances = new Float64Array(rays);
+    this.#triangles = new Int32Array(rays);
+    this.#shares = new Float64Array(rays * 4);
     this.#second = new Float64Array(rays * SECOND_RAYS * 3);
     for (let i = 0; i < rays; i++) {
       const y = 1 - (2 * i + 1) / rays,
@@ -1019,6 +1033,72 @@ class ProbeTracer {
     return packReach(best[0]!, best[1]!, best[2]!);
   }
 
+  /**
+   * How much each ray counts in the probe's mean and slopes. Four numbers cannot hold light from everywhere: taken as
+   * they come, a spot of sunlight on a wall takes light away from the very wall it lies on, and gives some to those
+   * beside it. Only a few directions matter though, the ones that the surfaces around the probe face. So the numbers
+   * are fitted, by least squares, to what a surface with each of those normals gathers, and only as far as there are
+   * such surfaces: in the open the light stays as it comes.
+   */
+  private fit(): void {
+    const directions = this.#directions,
+      shares = this.#shares,
+      rays = directions.length / 3,
+      normal = this.#normal,
+      near = Math.max(this.#spacing[0]!, this.#spacing[1]!, this.#spacing[2]!) * FIT_REACH,
+      facing: number[][] = [];
+    for (let ray = 0; ray < rays; ray++) {
+      const x = directions[ray * 3]!,
+        y = directions[ray * 3 + 1]!,
+        z = directions[ray * 3 + 2]!;
+      shares[ray * 4] = 1;
+      shares[ray * 4 + 1] = 3 * x;
+      shares[ray * 4 + 2] = 3 * y;
+      shares[ray * 4 + 3] = 3 * z;
+      if (this.#triangles[ray]! < 0) continue;
+      this.#geometry.normal(normal, this.#triangles[ray]!);
+      const along = normal[0]! * x + normal[1]! * y + normal[2]! * z,
+        weight = (1 - (Math.abs(along) * this.#distances[ray]!) / near) / rays;
+      if (weight <= 0) continue;
+      const way = along > 0 ? -1 : 1,
+        [nx, ny, nz] = [normal[0]! * way, normal[1]! * way, normal[2]! * way];
+      const like = facing.find(f => f[0]! * nx + f[1]! * ny + f[2]! * nz > 0.9);
+      if (like) like[3]! += weight;
+      else if (facing.length < 16) facing.push([nx, ny, nz, weight]);
+    }
+    if (facing.length === 0) return;
+    // Left side: how far the four numbers may leave what comes from everywhere, then each surface's own error.
+    const rows = facing.length + 4,
+      table = Array.from({ length: 4 }, () => new Float64Array(rows));
+    for (let i = 0; i < 4; i++) table[i]![i] = FIT_HOLD * (i === 0 ? 1 : 4 / 27);
+    facing.forEach(([nx, ny, nz, weight], j) => {
+      const terms = [1, (2 / 3) * nx!, (2 / 3) * ny!, (2 / 3) * nz!];
+      for (let i = 0; i < 4; i++) {
+        for (let k = 0; k < 4; k++) table[i]![k]! += weight! * terms[i]! * terms[k]!;
+        table[i]![4 + j] = weight! * terms[i]!;
+      }
+    });
+    // Gauss and Jordan; the left side is symmetric and positive, so no row needs to change places.
+    for (let i = 0; i < 4; i++) {
+      const lead = table[i]!,
+        scale = 1 / lead[i]!;
+      for (let k = i; k < rows; k++) lead[k]! *= scale;
+      for (let other = 0; other < 4; other++) {
+        if (other === i) continue;
+        const row = table[other]!,
+          share = row[i]!;
+        for (let k = i; k < rows; k++) row[k]! -= share * lead[k]!;
+      }
+    }
+    for (let ray = 0; ray < rays; ray++)
+      for (let j = 0; j < facing.length; j++) {
+        const [nx, ny, nz] = facing[j]!,
+          along = nx! * directions[ray * 3]! + ny! * directions[ray * 3 + 1]! + nz! * directions[ray * 3 + 2]!,
+          missed = 4 * Math.max(along, 0) - 1 - 2 * along;
+        for (let out = 0; out < 4; out++) shares[ray * 4 + out]! += table[out]![4 + j]! * missed;
+      }
+  }
+
   *probe(position: ArrayLike<number>): Generator<void, void, void> {
     const { record, transfer } = this,
       geometry = this.#geometry,
@@ -1027,6 +1107,7 @@ class ProbeTracer {
       suns = this.#suns,
       seen = this.#seen,
       shut = this.#shut,
+      shares = this.#shares,
       rays = this.#directions.length / 3,
       place = this.#place;
     this.step(position);
@@ -1039,22 +1120,29 @@ class ProbeTracer {
     let behind = 0;
     const returned = this.#returned.fill(0);
     for (let ray = 0; ray < rays; ray++) {
+      if ((ray & 63) === 63) yield;
+      const d = this.#directions,
+        o = ray * 3,
+        met = geometry.trace(hit, px, py, pz, d[o]!, d[o + 1]!, d[o + 2]!, this.#far, false);
+      this.#distances[ray] = met ? hit.distance : -1;
+      this.#triangles[ray] = met && !hit.back ? hit.triangle : -1;
+    }
+    this.fit();
+    for (let ray = 0; ray < rays; ray++) {
       if ((ray & 7) === 7) yield;
       const dx = this.#directions[ray * 3]!,
         dy = this.#directions[ray * 3 + 1]!,
-        dz = this.#directions[ray * 3 + 2]!;
-      if (!geometry.trace(hit, px, py, pz, dx, dy, dz, this.#far, false)) {
-        record[0]! += 1 / rays;
-        record[1]! += (3 * dx) / rays;
-        record[2]! += (3 * dy) / rays;
-        record[3]! += (3 * dz) / rays;
+        dz = this.#directions[ray * 3 + 2]!,
+        distance = this.#distances[ray]!,
+        triangle = this.#triangles[ray]!;
+      if (distance < 0) {
+        for (let out = 0; out < 4; out++) record[out]! += shares[ray * 4 + out]! / rays;
         continue;
       }
-      if (hit.back) {
+      if (triangle < 0) {
         behind++;
         continue;
       }
-      const triangle = hit.triangle;
       for (let c = 0; c < 3; c++) returned[c]! += geometry.albedo(triangle, c);
       geometry.normal(normal, triangle);
       let [nx, ny, nz] = [normal[0]!, normal[1]!, normal[2]!];
@@ -1067,10 +1155,10 @@ class ProbeTracer {
       const sign = nz >= 0 ? 1 : -1,
         a = -1 / (sign + nz),
         b = nx * ny * a;
-      const lift = 1e-3 + hit.distance * 1e-4,
-        qx = px + dx * hit.distance + nx * lift,
-        qy = py + dy * hit.distance + ny * lift,
-        qz = pz + dz * hit.distance + nz * lift;
+      const lift = 1e-3 + distance * 1e-4,
+        qx = px + dx * distance + nx * lift,
+        qy = py + dy * distance + ny * lift,
+        qz = pz + dz * distance + nz * lift;
       let clear = 0;
       seen.fill(0);
       shut.fill(0);
@@ -1102,7 +1190,7 @@ class ProbeTracer {
         blue = geometry.albedo(triangle, 2) / rays;
       const add = (source: number, light: number): void => {
         for (let out = 0; out < 4; out++) {
-          const share = light * (out === 0 ? 1 : 3 * (out === 1 ? dx : out === 2 ? dy : dz)),
+          const share = light * shares[ray * 4 + out]!,
             o = source * SOURCE_NUMBERS + out * 3;
           transfer[o]! += share * r;
           transfer[o + 1]! += share * g;

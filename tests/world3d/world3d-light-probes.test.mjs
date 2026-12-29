@@ -179,6 +179,15 @@ test('a spot of sunlight lights the room and draws no glow on its own wall', () 
   for (const x of [-0.5, -0.2, 1.3, 1.6])
     for (const y of [0.6, 1, 1.4])
       assert.ok(wall(x, y) < far * 4, `${x}, ${y}: ${wall(x, y).toFixed(3)} beside it, ${far.toFixed(3)} far away`);
+  // Nor does it take light away from around itself: toward it the wall may grow brighter, and not darker again.
+  for (const y of [0.6, 1, 1.4, 2]) {
+    let most = 0;
+    for (let x = -2.7; x < 0; x += 0.15) {
+      const light = wall(x, y);
+      assert.ok(light > most * 0.85, `${x.toFixed(2)}, ${y}: ${light.toFixed(3)} after ${most.toFixed(3)}`);
+      most = Math.max(most, light);
+    }
+  }
 });
 
 test('steps of a bake give what one go gives, and nothing is lit before the end', () => {
