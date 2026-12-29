@@ -60,7 +60,7 @@ A call that is missing throws `NotSupportedError` and names itself. Nothing is s
 ## Limits
 
 - No compute, storage textures, indirect draws, render bundles, occlusion queries or stencil operations: the engine does not use them yet. `mapAsync` reads and does not write.
-- No 2D canvas context, HTML elements, sound, pointer lock, Workers or text input. Text and menus have to be drawn with World3D.
+- No 2D canvas context, HTML elements, sound, pointer lock, full screen, Workers or text input. Text and menus have to be drawn with World3D.
 - Pictures are PNG or JPEG with sides up to 4096. KTX2 files that need a transcoder do not load, because transcoders run in a Worker.
 - Only the D3D12, Vulkan and Metal tiers. The GL tier refuses such a scene.
 - `play3d` draws with WebGL2, so Play games keep the built-in renderer.

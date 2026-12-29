@@ -60,7 +60,7 @@ node runtime-sdk/desktop/package.mjs --scene packed --host egret-desktop --notic
 ## 限制
 
 - 没有计算着色器、存储纹理、间接绘制、渲染包、遮挡查询和模板操作，引擎目前不用它们。`mapAsync` 只能读，不能写。
-- 没有 2D 画布上下文、HTML 元素、声音、指针锁定、Worker 和文字输入。文字和菜单需要用 World3D 画。
+- 没有 2D 画布上下文、HTML 元素、声音、指针锁定、全屏、Worker 和文字输入。文字和菜单需要用 World3D 画。
 - 图片支持 PNG 和 JPEG，边长不超过 4096。需要转码的 KTX2 文件无法加载，因为转码器运行在 Worker 里。
 - 只支持 D3D12、Vulkan 和 Metal，GL 层会拒绝这样的场景。
 - `play3d` 用 WebGL2 绘制，所以 Play 游戏仍用宿主自带的渲染器。
