@@ -69,10 +69,10 @@ test('MA05 the solid that casts for a tree is far lighter than its coarsest mode
     sound(shadow, kind);
     assert.ok(triangles(shadow) * 3 < triangles(levels[2]), `${kind}: ${triangles(shadow)}`);
     assert.equal(shadow.material.alphaMode, 'opaque');
-    const [x0, y0, z0, x1, y1, z1] = levels[0].geometry.boundingBox,
+    const [x0, , z0, x1, y1, z1] = levels[0].geometry.boundingBox,
       own = shadow.geometry.boundingBox;
     assert.ok(own[0] > x0 - 0.3 && own[2] > z0 - 0.3 && own[3] < x1 + 0.3 && own[5] < z1 + 0.3, kind);
-    assert.ok(own[1] < y0 + 0.5 && own[4] > y1 * 0.75 && own[4] < y1 + 0.3, `${kind}: ${own}, ${y0} to ${y1}`);
+    assert.ok(own[1] < 0.5 && own[4] > y1 * 0.75 && own[4] < y1 + 0.3, `${kind}: ${own}, up to ${y1}`);
   }
 });
 
