@@ -19,7 +19,7 @@ Three rules come before all others.
 | Own controls in their old places | `createStarBar(ui, options)`, with the look of the old class | Write what they do |
 | `src/data/` | Tables, and lists of pictures, borders, groups, fonts, clips and skeletons | Nothing |
 | Rules that never touched the engine, `src/sdk/` | The old code as modules | Mend a file that begins with `// @ts-nocheck`; `design.md` says where |
-| `src/app/` | The interface, sounds, skeletons, leaving the game, editing in Wing | Nothing |
+| `src/app/` | The interface, how sharp it is drawn, sounds, skeletons, leaving the game, editing in Wing | Nothing |
 | `src/kit/` | Helpers for motion, pictures, effects and skeletons, yours to change | Nothing |
 | `src/scenes/` | The loading screen, and a gallery of all interfaces | Give the loading screen its old look. Remove the gallery at the end |
 | `assets/`, `slots.json`, `tables.json` | Files as slots under their old resource names, data as tables | Fill the empty slots that `design.md` names |
@@ -50,7 +50,7 @@ curl -s -o ../pages.zip $WING/projects/sample-game/export/source.zip && unzip -q
 egret-migrate review --study ../study --game ../pages --project . --steps ../steps/quests.mjs --out ../review-quests
 ```
 
-In Wing's window, the pages are under **发布与测试 → 其他导出 → 工程源码 ZIP**. Keep them outside the project. `review` says when the project has changed since. It ends with exit code 1 as long as the ledger has gaps, so go by the `status` and the screens in `review.txt`.
+In Wing's window, the pages are under **发布与测试 → 其他导出 → 工程源码 ZIP**. Keep them outside the project. `review` says when the project has changed since. It ends with exit code 1 as long as the ledger has gaps, so go by the `status` and the screens in `review.txt`. Before each press and each picture it brings both games to the same moment of the scene, so one that loads sooner is no difference.
 
 ```js
 // steps/quests.mjs
@@ -77,12 +77,12 @@ export default async player => {
 | Step | What it does |
 | --- | --- |
 | `until(what)`, `gone(what)` | Goes on until the stage shows it, or no longer does |
-| `tapOn(what)`, `dragOn(what, [0, -260])` | Presses or drags it, once nothing lies over it |
+| `tapOn(what)`, `dragOn(what, [0, -260])` | Presses or drags it, once it has its place and nothing lies over it |
 | `step(60)`, `wait(1000)` | Goes on by frames, or by milliseconds |
 | `shot('home')` | Takes a picture in both games, and goes on for 42 frames to see what moves. For two moments of one movement, do the movement twice |
-| `state('coins', read)` | Compares what a function reads in the page. In the new game nothing is global. What it gives `wing.state` is read as in the code after this table; put anything else on `window`, in one small file. Do not compare what changes in every frame |
+| `state('coins', read)` | Compares what a function reads in the page. In the new game nothing is global. What it gives `wing.state` is read as in the code after this table; put anything else on `window`, in one small file. Fields that differ between two plays of the original, such as a time, do not count, and all others have to be alike. In a list of numbers or words one such place leaves out the whole list, so give the numbers that count a name. Do not compare what changes in every frame |
 | `part('shop', run)` | Steps that may fail without stopping those after them |
-| `reload()`, `resize(390, 844)` | Closes the game and opens it again with its save; gives the window another size. What `evaluate` put into the page is gone after `reload`. `await player.page.addInitScript(run)` before it puts it in at every start |
+| `reload()`, `resize(390, 844)` | Closes the game and opens it again with its save; gives the window another size. What `evaluate` put into the page is gone after `reload`. `await player.page.addInitScript(run)` before it puts it in at every start. Go on with `until` after it: from there both games have the same time and chance again |
 | `tap(x, y)`, `down(x, y)`, `move(x, y)`, `up()` | A finger at a place in the page |
 | `shows(what)`, `find(what)`, `evaluate(run)` | Asks whether something is there, where it is, or anything else |
 
@@ -119,12 +119,14 @@ export const GM = {} as { game: PlayGame; wing: WingContext; ui: SkinUi };
 // src/main.ts
 import { wingPlay } from '@egret/wing/runtime';
 import { dressPage } from './app/page.ts';
+import { sharpness } from './app/sharpness.ts';
 import { openSound, playSound } from './app/sound.ts';
 import { engineIsReady, openUi } from './app/ui.ts';
 import { GM } from './core/GM.ts';
 import { SaveData } from './core/SaveData.ts';
 import { screen } from './core/SceneMgr.ts';
 import { registerHome } from './home/HomeScene.ts';
+import { spareFrame } from './kit/frames.ts';
 import { registerLoading } from './scenes/loading.ts';
 import { STAGE } from './stage.ts';
 
@@ -132,7 +134,9 @@ import { STAGE } from './stage.ts';
 dressPage();
 await wingPlay({
   ...STAGE,
-  pixelRatio: engineIsReady ? 'screen' : 1,
+  pixelRatio: engineIsReady ? sharpness() : 1,
+  beforeRender: spareFrame,
+  onError: error => console.error(error),
   pauseButton: false,
   // A game with the ranking of friends of WeChat keeps this line of the template too: onFrameTiming: drawSharedCanvas,
   async setup(game, wing) {
@@ -270,7 +274,6 @@ let covered = false;
 /** Every screen begins with this. */
 export function beginScreen(): ReturnType<typeof lay> {
   const made = (screen = lay());
-  GM.wing.pause.back(() => made.popups.back());
   if (covered) {
     covered = false;
     const cover = curtain(1);
@@ -435,7 +438,7 @@ void Promise.all([loadGroup('first', share => (part = share * 0.9)), prepareEffe
 | The save has a version, and steps from older ones | `wing.progress.configure({ version: 2, migrations: { 1: old => old } })` |
 | Volumes and language are Wing's, also when the window is yours. Write your words again when the language changes | `wing.settings.set({ language: 'en' })`, `wing.settings.onChange(draw, { signal: wing.scenes.scope.signal })` |
 | Music goes on from screen to screen. Effects are read ahead with their group; any other is heard as soon as it has come. No slot of music ends in `-bgm` when there are several | `playMusic('bgm_home_wav', 0.6)`, `playSound('sfx_coin_wav')`, `await loadSounds(GROUPS.first.sounds)` |
-| The back key and Escape close what is open | `wing.pause.back(() => popups.back())` |
+| Only where the original listens for the back key or Escape: they close what is open. Where it does not, write nothing, and they do nothing, as before | `wing.pause.back(() => popups.back())` |
 | Leaving the game is told by one function, on the web and in mini games | `whenAway(wing.scenes.scope, done, draw)` |
 | Wing and the tests read how the game stands | `wing.state({ scene: 'battle', wave: 3, outcome: 'playing' })` |
 | A view with a name can be changed in Wing's editor. The names of views and parts stay, for the changes are kept under them in `layout.json` | `ui.view(homeSkin, { name: 'Home' })` |
@@ -463,7 +466,7 @@ void Promise.all([loadGroup('first', share => (part = share * 0.9)), prepareEffe
 | `SpriteSheet`, `getTexture('coin')` | each part of a sheet has a name of its own: `ui.pictures.art('coin')`. A sheet of more than 1000 parts stays whole, and `design.md` names it. To cut a part from a picture: `const { x, y } = art.value.sourceRect; node.sourceRect = { x: x + 16, y, width: 16, height: 16 }` |
 | `RES.getRes('quests_json')` | `readConfig(wing).quests_json` |
 | `RES.getResByUrl(url)`, `egret.ImageLoader`, a picture from elsewhere | `await game.browser.loadTexture(url)` |
-| A file read while the game runs | `await (await fetch(wing.asset('notice_json')!)).json()` |
+| A file read while the game runs | `await readFile(wing.asset('notice_json')!, 'json')` of `src/kit/files.ts`. When the network of a phone is gone it asks again for a quarter of a minute, and for as long as the phone itself says that it has none. In an installed game what the package lacks is told at once. So do `ui.load`, `loadSounds`, `loadRig` and `loadTiles`: write no retry of your own |
 | `egret.localStorage` | `SaveData` of section 3; `wing.save.set('best', 12)` for one value |
 | `HttpRequest`, `URLLoader`, `URLRequest`, `URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`, then `await reply.json()`. JSON needs `headers: { 'Content-Type': 'application/json' }`. A 404 throws nothing: look at `reply.ok`. From Wing 1.8.0 the same in a mini game, whose domains you register on the console of the platform, and in a native package, which needs `"servers": ["https://…", "wss://…"]` in `release.json` |
 | `egret.WebSocket`, `TYPE_BINARY` | `const socket = new WebSocket(url)`, `socket.binaryType = 'arraybuffer'`, `socket.onmessage = ({ data }) => {}`, `socket.send(bytes)`. The same in a mini game and in a native package, by the rules of `fetch` |
@@ -571,14 +574,14 @@ part.on(pointer.events.move, ({ payload }) => {
 | Grey, or any other matrix | `setEffect(box, { matrix: GRAY })`, with the same 20 numbers as before. Any number of them costs next to nothing and counts for no effect. Do not compute a grey picture pixel by pixel, nor keep a second set of grey ones |
 | `GlowFilter`, `DropShadowFilter` on a still picture | `await haloed(game, art, { color: 0xff9a3c, blur: 18, strength: 2 })` |
 | The same on what moves inside | `setEffect(box, { halo: { color: 0xff9a3c, blur: 18 } })` |
-| `BlurFilter(4, 4)`, `BlurFilter(16, 0)` | `setEffect(box, { blur: 4 })`, `setEffect(box, { blur: 16, blurY: 0 })` |
+| `BlurFilter(4, 4)`, `BlurFilter(16, 0)` | `setEffect(box, { blur: 4 })`, `setEffect(box, { blur: 16, blurY: 0 })`. The blurred ground of a window is taken once, as below |
 | `filters = null` | `setEffect(box)` |
 | `matrix.append(…)`, `matrix.prepend(…)` | they have changed places: write `prepend` for the old `append`, and `append` for the old `prepend` |
 | `scrollRect`, a rectangle as `mask` | `box.clipRect = { x: 0, y: 0, width: 300, height: 200 }` |
 | A shape as `mask` of a picture | `cutOut(game, { art, width: 90, height: 90, layer: box, draw: g => g.drawCircle(45, 45, 44) })`. The edge it cuts is a stair of pixels: cover it with a ring |
 | A shape as `mask` of a group | `box.mask = shape` |
 | `cacheAsBitmap` | leave it out. For a group that fades as one: `setEffect(box, { alpha: 0.5 })` |
-| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`, which may take a second or more in a native export. That is for a picture taken once; for one drawn again and again see the next row |
+| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`, which may take a second or more in a native export. With `blur: 8` it is blurred as it is taken, which costs nothing later and fits into a frame of any window. That is for a picture taken once; for one drawn again and again see the next row |
 | A `RenderTexture` or `BitmapData` that changes again and again: a small map, a drawing, a scratch card | Make one, `const map = await game.browser.createWritableTexture(256, 256)`, and show it as a picture. Then write only what changed: `map.value.write({ x, y, width: 16, height: 16 }, pixels)`, straight RGBA. Do not make a new one each time |
 | A flash, a shine, a dissolve, water, a running outline, which the original made of clips, copies of a picture or counted pixels | A shader: the material of `createShaderMaterial2D` is drawn with the picture, the filter of `createShaderFilter2D` works on a group. The card `custom-shaders` of the engine's guide has thirteen that are ready. No clip in its place, and no pixels counted in every frame |
 | `CustomFilter` | `box.filters = [createSweepFilter()]` from `src/shaders/`, which holds the source as it was, and `advanceSweep(filter, seconds)` in every frame. No still picture and no clip in its place: `review` refuses what does not move. One that is not there: `box.filters = [new CustomFilter(vertex, fragment, { uTime: 0 })]` from `@egret/2d`, both sources copied as they are, and in every frame `filter.uniforms.uTime = seconds` |
@@ -595,10 +598,10 @@ part.on(pointer.events.move, ({ payload }) => {
 | `Tween.removeTweens(node)`, `pauseTweens` | `stopMoves(game, node)`, `move(game, node, []).paused = true` |
 | `new Timer(1000, 3)` | `repeat(game, { seconds: 1, times: 3, owner: box, call: count => {} })` |
 | `egret.setTimeout` | `repeat(game, { seconds: 0.5, times: 1, owner: box, call: draw })` |
-| `setInterval`, `setTimeout` of the browser | not `repeat`, which calls once a frame at most: an interval of 35 ms becomes 50. Steps of `Math.floor(ms)` milliseconds in `update`, as in the code after this table |
+| `setInterval`, `setTimeout` of the browser | not `repeat`, which goes by the pictures of the screen, 60 a second: an interval of 35 ms becomes 50. Steps of `Math.floor(ms)` milliseconds in `update`, as in the code after this table |
 | `ENTER_FRAME`, `startTick`, `callLater` | `update(seconds)` of the screen, and its end |
-| `stage.frameRate`, `data-frame-rate` | `frameRate` in `src/stage.ts`, and `game.frameRate = 30` at any time. It says how often the game is drawn at most, and changes no speed. What the old game counted in frames is done in steps as long as its frames; the code after this table shows how |
-| `egret.getTimer()` | `game.time * 1000`, which stands still in a pause |
+| `stage.frameRate`, `data-frame-rate` | `frameRate` in `src/stage.ts`, and `game.frameRate = 30` at any time. It says how often the game is drawn at most, and changes no speed: `move`, `repeat` and `clip` still go 60 times a second. What the old game counted in frames is done in steps as long as its frames; the code after this table shows how |
+| `egret.getTimer()` | `timer(game)` of `src/kit/motion.ts`, in whole milliseconds as before; when a finger comes between two frames it tells that moment. `game.time * 1000` has parts of a millisecond, and what the old code added up from frame to frame then happens a frame later now and then |
 | `MovieClip`, `gotoAndPlay('burst', 1)` | `clip(game, { file: CLIPS.mc_fog_json, name: 'fog', art, layer: box, onEnd: done }).play('burst', 1)` |
 | `FRAME_LABEL`, `LOOP_COMPLETE`, `gotoAndStop(3)`, `frameRate` | `onLabel: name => {}`, `onLap: draw`, `mc.stop(3)`, `mc.rate = 10`. `mc.frame` and `mc.frames` tell where it is |
 | `particle.GravityParticleSystem`, `tiled.TMXTilemap` | the next part, “Particles and maps of Tiled” |
@@ -667,7 +670,8 @@ A map comes over in the JSON form of Tiled. The property `slot` in it says which
 | `fadeIn('walk', 0.2)`; on some bones only | `hero.play('walk', { fade: 0.2 })`; `hero.overlay('arm', 'wave', { bones: ['arm_r'] })` |
 | `gotoAndStopByProgress('attack', 0.5)` | `hero.hold('attack', 0.5)` |
 | `timeScale`, for one or for all | `hero.speed = 1.5`, `cast.speed = 2`, `cast.paused = true` |
-| `slot.displayIndex = 1`, `= -1` | `hero.show('hat', 1)`, `hero.show('hat', null)` |
+| `slot.displayIndex = 1`, `= -1` | `hero.show('hat', 1, { lasts: false })`, `hero.show('hat', null, { lasts: false })`: until a clip turns the slot to another picture |
+| The same after `slot.displayController = 'none'` | `hero.show('hat', 1)`: through all clips |
 | `slot.display = node` | `hero.attach(spark, 'fx')` |
 | `bone.offset`, `invalidUpdate()`, `bone.global` | `hero.nudge('head', { rotation: 10 })`, in degrees; `hero.bone('head')` |
 | `FRAME_EVENT`, `LOOP_COMPLETE`, `COMPLETE` | `hero.onEvent(({ name }) => {})`, `hero.onLoop(done)`, `hero.onEnd(done)` |
@@ -689,12 +693,13 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 | Matter | What Egret 5 does |
 | --- | --- |
 | Time | Tweens count whole milliseconds and begin to move in the next frame. A loop shows its end, then its first values. Of two tweens on one number, the older has the last word |
-| Timers | One call a frame at most, counted from the last: 36 ms are three frames at 60 a second |
+| Timers and tweens | They go by the pictures of the screen, 60 a second, also in a game that is drawn 30 times, so twice in one of its frames. A timer counts from its last call: 36 ms are three pictures, or 50 ms |
+| Figures | A clip stands on its first pose in the frame in which it begins, and moves from the next picture of the screen on, by whole milliseconds. `cast.update(seconds)` sees to that wherever it stands in `update` |
 | Order in a frame, in the new game | `move`, then `repeat` and `clip`, then `game.after`, then `update`, then the drawing |
 | Lines of words | A line is as high as its largest letters. A centred line starts at a whole number. Where a height is given, a line whose middle lies outside is left out. From 5.4 on no line begins with a digit. Before, it may: for such a game `src/app/ui.ts` gives `neverFirst` |
 | Pressing | Down and up on the same thing is a tap, wherever the finger was between. The look stays pressed until the finger is lifted, also when it has slid away. A row and the button in it both hear the tap: `onButton` tells them apart |
-| Scrolling | Begins after 5 units, goes half as fast beyond the end and springs back in 0.3 s. A press stops it, and without a movement still taps the row |
-| Bars and sliders | A bar takes 0.5 s for its whole range and stops at whole numbers; `step: 0` lets it stop anywhere. A press on the track of a slider lets the thumb glide there |
+| Scrolling | Begins after 5 units, goes half as fast beyond the end and springs back in 0.3 s. A press stops it, and without a movement still taps the row. A list of Egret 5 let go of a finger that left it. Here it follows on, which is better and stays so |
+| Bars and sliders | A bar takes 0.5 s for its whole range and stops at whole numbers; `step: 0` lets it stop anywhere. When a new value came while it still ran, it jumped to the one before first. So a bar that is set in every frame, such as one for time, simply follows: give it `seconds: 0`. A press on the track of a slider lets the thumb glide there |
 | Lists | A new `dataProvider` goes to the top, so set `scroll.scrollY = 0`; `replaceAll` stays where it was. A pressed row stays pressed wherever the finger goes, until the list scrolls. Rows are used again for other items: write everything in `onShow`, also what is usual |
 
 `game.tween`, `game.every` and `game.text` count and place otherwise. Use them for what is new, not for what is compared.
@@ -721,11 +726,12 @@ The skins and `src/kit` already do what Egret 5 did. Know it all the same, for c
 - Setting `value`, `isOn` or `selected` in code calls nothing back.
 - Give additive blending through `look`, not through `node.blendMode`. It does not work on a node with an effect.
 - Egret 5 masks first and filters then, Egret 7 the other way round: put the mask on an inner node and the effect on an outer one.
+- Egret 5 painted a group at twice its size before a shader drew it, which left it a little blurred on an ordinary screen. Egret 7 draws it sharp. Do not copy the blur.
 - **Prepare only pictures the opening scene will show.** Keep `prepareEffects(game)` in the loading screen. Then `prepareFirstPictures` requests up to four distinct texture pages from images already loaded. A refusal stops preparation and leaves uploads to the draw. For your own shaders use `await prepareShaders2D(game, [material])`.
 - Effects are measured on the stage. For a scaled node pass its `scale`.
 - `touchChildren = false` needs a `hitArea`. An error inside `pointer.observe` is told to the page, as one that nobody caught, and the touch goes on.
 - Words changed in `update` are drawn a frame later. Numbers that roll are `ui.digits`.
-- `pixelRatio: 'screen'` in `main.ts` stays. Without it a unit has two pixels at most, and in a window larger than the design words and pictures are blurred. Egret 5 drew every pixel of the screen.
+- `pixelRatio: sharpness()`, `beforeRender: spareFrame` and `onError` in `main.ts` stay. Without the first a unit has two pixels at most, and in a window larger than the design words and pictures are blurred. With a fixed `'screen'` instead the game stops when a phone is turned: the engine settles the canvas once, and Egret 5 did it anew for every window. The second keeps the game in motion where a frame holds more than the engine draws. Without the third nobody can tell why a game has stopped: the player reads only that it can go on.
 - `game.text` sits lower than an old label at the same `y`. `ui.label` sits where the old one did.
 - The old (0, 0) is the corner of the window, the new one that of the design. `ui.screen()` is as large as the window.
 - `wing.slot2d` lets a still picture breathe. Use `picture` or `ui.picture`.

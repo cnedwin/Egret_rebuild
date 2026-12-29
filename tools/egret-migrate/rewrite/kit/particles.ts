@@ -1,7 +1,7 @@
 // The particle systems of Egret 5, from the files of its editor: what `particle.GravityParticleSystem` shows, with the
 // same numbers for each particle after every frame.
 import { Mesh2D, Sprite, createTexturedGeometry2D, type PlayGame, type Rectangle2D } from '@egret/2d';
-import { repeat } from './motion.ts';
+import { repeat, timer } from './motion.ts';
 import { look, type Art, type Look } from './picture.ts';
 
 type Varied =
@@ -121,8 +121,7 @@ export function particles(game: PlayGame, options: ParticleOptions): Particles {
     left = 0,
     owed = 0,
     at = 0;
-  const now = (): number => Math.floor(game.engine.clock.elapsedSeconds * 1000 + 0.001),
-    swing = (): number => random() * 2 - 1,
+  const swing = (): number => random() * 2 - 1,
     vary = (name: Varied): number => all[name] + all[`${name}Variance`] * swing();
 
   /** The order in which the numbers are drawn is that of Egret 5. */
@@ -208,7 +207,7 @@ export function particles(game: PlayGame, options: ParticleOptions): Particles {
     else mesh.setContent(art, geometry);
   }
   function step(): void {
-    const time = now(),
+    const time = timer(game),
       passed = time - at;
     at = time;
     if (left > 0) {
@@ -249,7 +248,7 @@ export function particles(game: PlayGame, options: ParticleOptions): Particles {
     start(seconds = -1) {
       if (!(all.emissionRate > 0)) return;
       left = seconds < 0 ? Infinity : seconds * 1000;
-      at = now();
+      at = timer(game);
       // Asked for anew each time: `game.restart` calls off what runs, also for a layer that outlives it.
       halt?.();
       halt = repeat(game, { seconds: 0, owner: view, call: step });

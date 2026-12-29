@@ -6,7 +6,7 @@ Egret Migrate 停下来或需要提醒时，会给出一个诊断码。本页逐
 
 ## 诊断码出现在哪里
 
-命令失败时，退出码为 1，并在标准错误里写一行 JSON：
+命令失败时，退出码为 1，并在标准错误里写一行 JSON。直接在终端里运行 `auto`、`guard` 和 `web` 时，它们用文字说明原因，最后写上诊断码。JSON 是这样的：
 
 ```json
 {"status":"failed","diagnostic":{"code":"…","message":"…","details":{}},"next":"…"}
@@ -19,13 +19,36 @@ Egret Migrate 停下来或需要提醒时，会给出一个诊断码。本页逐
 - 对 5.3 工程，`convert` 把没有解决的问题集中写在 `MIGRATE_REVIEW_REQUIRED` 的 `details.reasons` 和 `details.diagnostics` 里。
 - `convert` 做出来的游戏在运行时会抛出以 `LEGACY_` 开头的诊断码。请在浏览器控制台或被拒绝的 Promise 里，查看错误对象的 `code`。`port` 做出来的游戏运行在自己的白鹭 5 模块上，不会抛出这些诊断码。
 
-不以 `STUDY_`、`REWRITE_`、`REVIEW_`、`PORT_`、`COMPARE_`、`MIGRATE_` 或 `LEGACY_` 开头的错误码来自 Node.js。`ERR_PARSE_ARGS_UNKNOWN_OPTION` 表示命令没有这个参数，`ENOENT` 表示文件或目录不存在，`EEXIST` 表示输出目录已经存在。
+不以 `AUTO_`、`GUARD_`、`WEB_`、`STUDY_`、`REWRITE_`、`REVIEW_`、`PORT_`、`COMPARE_`、`MIGRATE_` 或 `LEGACY_` 开头的错误码来自 Node.js。`ERR_PARSE_ARGS_UNKNOWN_OPTION` 表示命令没有这个参数，`ENOENT` 表示文件或目录不存在，`EEXIST` 表示输出目录已经存在。
 
 移到白鹭 7 有三条路线。`rewrite` 建出一个新的白鹭 7 工程，游戏的行为在里面重新写。`port` 保持工程原样，由白鹭 7 画出舞台。`convert` 把工程改写成白鹭 7 的显示对象，只接受它认识的写法。下文写着“改用 `port`”时，运行这条命令，工程不需要为此修改：
 
 ```sh
 egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 ```
+
+## auto、guard 和 web
+
+`auto` 会运行下面的 `study`、`rewrite` 和 `review`。它们出错时，`auto` 的诊断码是 `AUTO_STEP`，`message` 以那条命令的名字开头，后面是它的原话。`guard` 自己做对照，所以会直接带着 `REVIEW_OUTPUT`、`COMPARE_BROWSER` 这样的诊断码结束。解决原因以后，再运行同一条命令；`auto` 会从原来的地方继续。
+
+| 诊断码 | 工具发现了什么 | 怎么办 |
+| --- | --- | --- |
+| `AUTO_ARGUMENTS` | 某个参数用不了：`--source` 的目录里没有 `egretProperties.json`，`--run` 的目录是另一次迁移的，或者 `--steps` 的文件不存在、和别的重名、引用了它文件夹以外的文件。 | 按 `message` 改正。在旧工程的文件夹里运行时，不需要写 `--source` 和 `--out`。 |
+| `AUTO_OUTPUT` | 新工程的目录或迁移目录里已经有别的东西，放在了旧工程里面，或者做到一半的新工程不在原来的地方了。 | 按 `message` 说的，用 `--out` 或 `--run` 指定旧工程以外的新目录，或者把新工程搬回原处。 |
+| `AUTO_RUNNING` | 另一个进程正在做这次迁移，`message` 写着是哪个，还有它的网页地址。 | 打开那个网页看，或者先用 Ctrl+C 让它停下。如果那个进程其实是别的程序，就删掉迁移目录里的 `running.json`。 |
+| `AUTO_STATE` | 迁移目录是别的版本写的，记录格式不一样。 | 用开始时的那个版本继续，或者换一个新目录重新开始。 |
+| `AUTO_GIT` | 没有装 Git，或者比 2.34 旧；新工程被收进了更大的 Git 仓库；或者 Git 拒绝了新工程里的某一步。 | 安装或更新 [Git](https://git-scm.com)，然后新开一个终端，再运行同一条命令。如果已经装了，照 `message` 说的做，例如关掉正在占用某个文件的程序。 |
+| `AUTO_INSTALL` | npm 没能装好某个工具，或者装好了却不能用。`message` 里写着是哪一种原因：连不上网、磁盘满了、没有写入的权限，或者网上暂时没有这个文件。断网和刚发布的文件会先自己再试几次。 | 按 `message` 说的做，再点**再试一次**，或者重新运行 `auto`，已经下好的不用再下。也可以自己装好这个包，再用 `--typescript`、`--playwright`、`--engine` 或 `--wing` 指定它的位置。 |
+| `AUTO_BROWSER` | 电脑上没有 Chrome 或 Edge，下载浏览器也没有成功。 | 检查网络，再运行同一条命令。也可以自己装一个 Chrome 或 Edge。 |
+| `AUTO_WING` | `--wing` 指定的地方没有 Egret Wing，或者它没有启动，或者拒绝了请求。 | 看迁移目录里的 `wing/wing.log`。 |
+| `AUTO_ENGINE` | Wing 没能取回工程需要的引擎。 | 检查网络，再运行一次。 |
+| `AUTO_AGENT` | 这台电脑上没有能写游戏的 Agent，或者 `--agent` 写的是别的东西。 | 装好 Claude Code、Codex 或 WorkBuddy 的命令行，再运行一次。`--agent` 可以写 `claude`、`codex`、`workbuddy`，或一个导出函数的模块。 |
+| `AUTO_ORIGINAL` | 原作运行不起来，没有东西可以对照。 | `message` 写着原因，办法见 [port：会停下的问题](#port会停下的问题)。用 `--old` 可以改玩一份能运行的旧版。 |
+| `AUTO_STEP` | `auto` 运行的某条命令没有给出报告就结束了。 | `message` 里是它最后的话。再运行一次 `auto`，会从这一步接着做。 |
+| `AUTO_EXPORT` | Wing 导出的网页没能解开。 | 再运行一次。如果还是这样，请连同 Wing 的版本号反馈给我们。 |
+| `GUARD_INPUT` | 工程不是 Wing 工程，或者不在 Git 里；`--from` 写的版本不存在；或者 `design/steps` 里没有步骤脚本。 | 按 `message` 改正。 |
+| `WEB_INPUT` | 这个文件夹不是 Egret Wing 的工程。 | 在新工程的文件夹里运行 `web`，或者用 `--project` 指出它。 |
+| `WEB_OUTPUT` | 要放网页的文件夹已经存在，里面是别的东西。里面的文件一个也没有动。 | 用 `--out` 换一个文件夹。 |
 
 ## study、rewrite 和 review
 
@@ -42,10 +65,10 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `STUDY_NOT_BEGUN` | 出现在报告的 `stops` 里：游戏的网页打开了，但游戏没有启动，或者步骤脚本一张图也没有拍。出了什么错，写在 `message` 里；没有出错，就是在等网址里的参数、登录或服务器。 | 看读懂目录里的截图。用 `--query 名字=值` 把网页需要的参数传进去，每个参数写一次；或者写一份能越过这一步的步骤脚本，再重新读懂。步骤脚本用 `await player.shot('start')` 拍图。 |
 | `REWRITE_INPUT` | `--study` 不是 `study` 写出的目录，或者是另一款游戏的，`--source` 是已发布的网页版，或者 `--id` 里有小写字母、数字和连字符以外的字符。 | 按 `message` 改正对应的参数。没有源码的游戏不能重写，请改用 `port`。 |
 | `REWRITE_TYPESCRIPT` | 没有找到 TypeScript 5，读源码要用它。 | 运行 `npm install --save-dev typescript@5.9.3`，或用 `--typescript <5.x 模块>` 指定。其他主版本不能用。 |
-| `REWRITE_OUTPUT` | 输出目录已经存在，或者在旧工程里面。 | 换一个旧工程外面的新目录。 |
+| `REWRITE_OUTPUT` | 输出目录里已经有东西，或者在旧工程里面。 | 换一个旧工程外面的新目录。 |
 | `REVIEW_INPUT` | `--study` 不是 `study` 写出的目录，`--game` 或 `--project` 不是目录，`--game` 里既没有网页版也没有工程，或者 `--steps` 指定的文件不合要求。 | 按 `message` 改正对应的参数。在 Wing 里导出网页版，用 `--game` 指定它的目录，用 `--project` 指定工程。 |
 | `REVIEW_LEDGER` | 工程里的 `design/ledger.json` 不是有效的 JSON。 | 改正语法。 |
-| `REVIEW_OUTPUT` | 输出目录已经存在。 | 换一个新目录。 |
+| `REVIEW_OUTPUT` | `review` 或 `guard` 的输出目录已经存在。 | 换一个新目录。 |
 
 ## 着色器
 
@@ -155,6 +178,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | 诊断码 | 工具发现了什么 | 怎么办 |
 | --- | --- | --- |
 | `MIGRATE_ARGUMENTS` | 缺少必填参数，没有这个命令，取值超出范围，或者两个参数不能同时使用。也可能是命令需要 esbuild、Playwright 或白鹭 7 浏览器文件，却没有找到。 | 按 `message` 处理：它会写明缺了什么或哪里拼错了，并给出这条命令的参数。`egret-migrate doctor` 会列出缺少的工具。 |
+| `MIGRATE_NODE` | 这台电脑上的 Node.js 太旧。`auto`、`guard` 和 `web` 一开始就检查，其他命令在用到它没有的功能时才会停下。 | 从 [nodejs.org](https://nodejs.org) 安装 Node.js 26 或更新的版本，重新打开终端，再运行同一条命令。 |
 | `MIGRATE_FAILED` | 错误本身没有诊断码。例如参数指定的文件里 JSON 损坏，或者 `--steps` 文件有语法错误。 | 看 `message`，它是原始错误的文字。 |
 
 ## convert、inspect 与 gap-report

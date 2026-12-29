@@ -388,6 +388,14 @@ test(
     assert.match(text, /const btnOpen = ui\.button\(\{[^}]*skin: goldSkin/s);
     // A control that the code makes without a skin has that of the theme, as before.
     assert.match(read('src/app/ui.ts'), /^ {4}skins: THEME,$/m);
+    for (const line of ['loadPatiently(made)', 'moveWithScreen(made)', 'watchFrames(game)'])
+      assert.ok(read('src/app/ui.ts').includes(`\n  ${line};\n`), line);
+    for (const line of [
+      'pixelRatio: engineIsReady ? sharpness() : 1',
+      'beforeRender: spareFrame',
+      'onError: error => console.error(error)'
+    ])
+      assert.ok(read('src/main.ts').includes(`\n  ${line},\n`), line);
     assert.match(read('src/skins/theme.ts'), /^export const THEME = \{\n {2}button: goldSkin,\n {2}toggle: tickSkin/m);
     const bar = read('src/CoinBar.ts');
     assert.match(bar, /^import \{ coinBarSkin \} from '\.\/skins\/CoinBar\.ts';$/m);
@@ -507,7 +515,7 @@ class Friends extends egret.Sprite {
       },
       alone
     );
-    assert.deepEqual(kitOf(out), ['effects.ts', 'motion.ts', 'picture.ts', 'shading.ts']);
+    assert.deepEqual(kitOf(out), ['effects.ts', 'files.ts', 'frames.ts', 'motion.ts', 'picture.ts', 'shading.ts']);
     assert.equal(read('src/main.ts'), template);
   }
 );
@@ -576,6 +584,31 @@ test('the plan speaks the language of the game', compiles, async () => {
     });
   assert.match(read('design.md'), /^# Lantern Stall：从白鹭 5\.4\.1 到白鹭 7$/m);
 });
+
+// Break caught: whoever shared the page of a game in Chinese sent along “A game of Egret 5, rewritten for Egret 7.”
+test(
+  'the notes speak the language of whoever goes on, and the game says of itself what it always did',
+  compiles,
+  async () => {
+    const files = small('5.4.1'),
+      begun = async (words, more) => {
+        const { read } = await begin(
+          { ...files, 'index.html': project['index.html'].replace('</title>', `</title>${words}`) },
+          { ...alone, ...more }
+        );
+        // Egret Wing takes the subtitle for the page, and the summary where there is none.
+        const [game, whole] = ['wing.game.json', 'wing.project.json'].map(file => JSON.parse(read(file)));
+        assert.deepEqual([game.subtitle, whole.subtitle], [game.summary, game.summary]);
+        return [read('design.md').split('\n')[0], game];
+      };
+    const [title, game] = await begun('<meta name="description" content="Light every lamp.">', { notes: 'zh-CN' });
+    assert.match(title, /^# Lantern Stall：从白鹭/);
+    assert.deepEqual([game.summary, game.language], ['Light every lamp.', 'en']);
+    const [other, silent] = await begun('', { language: 'zh-CN', notes: 'en' });
+    assert.match(other, /^# Lantern Stall: from Egret/);
+    assert.deepEqual([silent.summary, silent.language], ['', 'zh']);
+  }
+);
 
 test(
   'rules that came over run, with the libraries they ask for, however those say what they are',
@@ -1218,6 +1251,21 @@ test(
   }
 );
 
+// Break caught: whoever had made the folder for the new project beforehand, and stood in it, had to name another one.
+test('an empty folder takes the new project, and is there and empty when nothing came of it', compiles, async () => {
+  const source = folder(small('5.4.1')),
+    study = folder({ 'ledger.json': alone.study['ledger.json'] }),
+    // What goes wrong here does so when a few files are written already.
+    broken = folder({ 'ledger.json': alone.study['ledger.json'], 'shaders.json': '{' }),
+    made = folder(),
+    away = path.join(folder(), 'new');
+  for (const out of [made, away])
+    await assert.rejects(beginRewrite({ source, study: broken, out, typescript: compiler }), SyntaxError);
+  assert.deepEqual([fs.readdirSync(made), fs.existsSync(away)], [[], false]);
+  await beginRewrite({ source, study, out: made, typescript: compiler });
+  assert.ok(fs.existsSync(path.join(made, 'wing.project.json')));
+});
+
 test('a folder that is there already is left alone, and what cannot be begun from is refused with its reason', async () => {
   const source = folder(small('5.4.1')),
     study = folder({ 'ledger.json': alone.study['ledger.json'] }),
@@ -1284,10 +1332,18 @@ const kit = () =>
       }),
       load = file => import(pathToFileURL(path.join(dir, file)).href);
     fs.cpSync(path.join(root, 'tools/egret-migrate/rewrite/kit'), path.join(dir, 'kit'), { recursive: true });
+    // Motion reads a page clock of this file's own. It goes on with the frames, as the clock of a real page does.
+    const motion = path.join(dir, 'kit/motion.ts');
+    fs.writeFileSync(
+      path.join(dir, 'kit/page-clock.mjs'),
+      'export const page = { now: 0 };\nexport const performance = { now: () => page.now };\n'
+    );
+    fs.writeFileSync(motion, `import { performance } from './page-clock.mjs';\n${fs.readFileSync(motion, 'utf8')}`);
     const [egret, ...files] = await Promise.all(
       [
         'node_modules/@egret/2d/index.js',
-        ...['motion', 'picture', 'effects', 'shared-canvas'].map(name => `kit/${name}.ts`)
+        'kit/page-clock.mjs',
+        ...['motion', 'picture', 'effects', 'frames', 'shared-canvas'].map(name => `kit/${name}.ts`)
       ].map(load)
     );
     /** Another copy of a file, with a state of its own. */
@@ -1296,7 +1352,7 @@ const kit = () =>
   })());
 /** A game that has a stage and a clock and little else: `frames(10)` lets half a second pass. */
 async function kitGame(t) {
-  const { egret } = await kit(),
+  const { egret, page } = await kit(),
     engine = await egret.createEngine({ host: host().adapter }),
     scope = engine.createScope(),
     { assets, stage } = engine,
@@ -1317,7 +1373,10 @@ async function kitGame(t) {
   assets.register(images, { load: async () => egret.createTexture(paper()), dispose: texture => texture.dispose() });
   let at = 0;
   const frames = count => {
-    for (let i = 0; i < count; i++) engine.advanceTime((at += 1 / 20));
+    for (let i = 0; i < count; i++) {
+      page.now += 1000 / 20;
+      engine.advanceTime((at += 1 / 20));
+    }
   };
   engine.advanceTime(0);
   return { egret, game, stage, frames, add };
@@ -1455,6 +1514,113 @@ test('a photograph with a density of its own may be the first thing that a game 
     { game, add } = await kitPage(t),
     lamp = add(game.ui, 'lamp');
   assert.deepEqual((await photograph(game, lamp, { width: 10, height: 10, density: 2 })).seen, ['lamp']);
+});
+
+// Break caught: on a tablet the ground behind the window with the result was sharper than in the original. An agent had it
+// blurred as it was taken, at half a pixel to a unit. The engine blurs by whole units, and made 3 pixels of what is 4.
+test('a photograph is blurred as it is taken, as much on a screen of any density, and nothing runs in from beside it', async t => {
+  const { photograph } = await kit(),
+    { game, stage, add } = await kitPage(t),
+    box = add(game.ui, 'box'),
+    draw = game.browser.drawFrame,
+    part = { x: 2, y: 1, width: 10, height: 20 };
+  let taken;
+  game.browser.drawFrame = (...given) => {
+    const holder = stage.getChildAt(stage.numChildren - 1);
+    if (!game.ui.visible) {
+      const sheet = holder.getChildAt(0);
+      taken = {
+        units: holder.renderEffect.blurRadius,
+        scale: holder.scaleX,
+        clip: { ...sheet.clipRect },
+        inside: sheet.getChildAt(0)
+      };
+    }
+    return draw(...given);
+  };
+  for (const [screen, shot, units, density] of [
+    [1, { density: 0.5, blur: 8 }, 4, 0.5],
+    [2, { density: 0.5, blur: 8 }, 2, 0.5],
+    // Three pixels are the least that a unit has there, and at half a pixel to a unit they were 6 units, not 8.
+    [3, { density: 0.5, blur: 8 }, 1, 3 / 8],
+    [3, { blur: 4 }, 4, 3],
+    [3, { blur: 20 }, 5, 15 / 20]
+  ]) {
+    Object.assign(game.canvas, { width: 40 * screen, height: 40 * screen });
+    // Its density is measured once for every game.
+    const { width, height } = await photograph({ ...game }, box, { ...part, ...shot });
+    assert.deepEqual(
+      [width, height],
+      [10, 20].map(side => Math.ceil(side * density))
+    );
+    assert.deepEqual(taken, { units, scale: density / screen, clip: part, inside: box });
+    // What the engine makes of it is what was asked for.
+    assert.equal(Math.min(16, Math.ceil(units * screen)) / density, shot.blur);
+    assert.deepEqual([box.parent, box.renderEffect], [game.ui, undefined]);
+  }
+});
+
+// Break caught: a scene had a glow on a part of it, and the ground behind the window over it was taken sharp. The blur of a
+// photograph is the largest effect of all, so it was the first to go. The frame that held too much was counted as one of
+// the game besides, and the scene lost its glow as well.
+test('a photograph that holds too much is taken with fewer pixels and as blurred, and the game keeps its effects', async t => {
+  const { photograph, watchFrames, spareFrame } = await kit(),
+    { game, stage, add } = await kitPage(t),
+    scene = add(game.ui, 'scene'),
+    /** The blur of each photograph that was tried, whether the panel and the fog had their light, and whether it was drawn. */
+    taken = [];
+  let refusedFrames = 0;
+  const part = (name, height) => {
+      const one = add(scene, name);
+      one.graphics.beginFill(0xffffff).drawRect(0, 0, 40, height).endFill();
+      return one;
+    },
+    panel = part('panel', 12),
+    fog = part('fog', 40),
+    shine = { glow: { color: 0xffcc66, blur: 4, strength: 1 } };
+  panel.renderEffect = shine;
+  Object.assign(game.browser, {
+    getFrameUsage: () => ({ refusedFrames }),
+    drawFrame({ clearAlpha }) {
+      const holder = stage.getChildAt(stage.numChildren - 1),
+        isPhoto = clearAlpha === 0,
+        worn = [isPhoto && holder.renderEffect && 1, panel.renderEffect && 0.3, fog.renderEffect && 1],
+        // Each takes as much as it is large, and all of them may take little more than the canvas.
+        held = worn.reduce((sum, one) => sum + (one || 0), 0) * (isPhoto ? holder.scaleX ** 2 : 1),
+        isDrawn = !stage.visible || !scene.visible || held < 1.2;
+      if (isPhoto) taken.push([holder.renderEffect?.blurRadius, ...worn.slice(1).map(Boolean), isDrawn]);
+      if (!isDrawn) refusedFrames++;
+      return isDrawn ? {} : undefined;
+    }
+  });
+  watchFrames(game);
+  const blurred = await photograph(game, scene, { width: 40, height: 40, blur: 8 });
+  assert.deepEqual(taken, [
+    [8, true, false, false],
+    [7, true, false, true]
+  ]);
+  // Seven pixels are as much of it as eight are of the larger one.
+  assert.deepEqual([blurred.width, blurred.height], [35, 35]);
+  spareFrame();
+  assert.ok(panel.renderEffect, 'the game has drawn all of its own frames');
+
+  // One that is not blurred goes without the largest effects of what it shows, as every frame would. The player does not
+  // see this scene.
+  taken.length = 0;
+  fog.renderEffect = shine;
+  scene.visible = false;
+  const sharp = await photograph(game, scene, { width: 40, height: 40 });
+  assert.deepEqual(taken, [
+    [undefined, true, true, false],
+    [undefined, true, false, true]
+  ]);
+  spareFrame();
+  assert.deepEqual([sharp.width, ...[panel, fog].map(one => one.renderEffect?.glow.color)], [40, 0xffcc66, 0xffcc66]);
+
+  // The least blur that there is cannot be taken with fewer pixels. It stays, and what is in the picture gives way.
+  taken.length = 0;
+  await photograph(game, scene, { width: 40, height: 40, blur: 1 });
+  assert.deepEqual(taken.at(-1), [1, false, false, true]);
 });
 
 test('an installed game paints its photograph itself, and shows and stops nothing for it', async t => {

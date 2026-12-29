@@ -4809,5 +4809,17 @@
         }
       }
     }
+  },
+  "turns": {
+    "about": "In each, the game chose by itself what the slot `eye` of `hero` shows: `turn` set `displayIndex`, `own` set `displayController` to `none`, `fade` is `fadeIn`. `does` goes by the step before which it was done, 60 a second, and `index` says from which step on the slot stood at which number.",
+    "stays while the clip says nothing of it": {"steps":110,"does":{"0":["play","idle"],"5":["turn",1],"75":["play","walk"],"90":["turn",2],"100":["fade","idle",0.2]},"index":[[0,0],[5,1],[90,2]]},
+    "goes when the clip changes the slot": {"steps":110,"does":{"0":["play","swap"],"5":["turn",2]},"index":[[0,0],[5,2],[12,1],[22,2],[37,0],[49,1],[59,2],[74,0],[87,1],[97,2]]},
+    "goes when the clip changes the slot, from another place": {"steps":110,"does":{"0":["play","swap"],"12":["turn",0],"40":["turn",2]},"index":[[0,0],[12,1],[22,2],[37,0],[40,2],[49,1],[59,2],[74,0],[87,1],[97,2]]},
+    "to nothing": {"steps":110,"does":{"0":["play","idle"],"5":["turn",-1],"30":["play","attack"],"40":["turn",-1]},"index":[[0,0],[5,-1]]},
+    "before any clip": {"steps":110,"does":{"0":["turn",1],"3":["play","idle"],"9":["turn",1]},"index":[[0,1]]},
+    "and the same clip begins anew": {"steps":110,"does":{"0":["play","idle"],"5":["turn",1],"20":["play","idle"]},"index":[[0,0],[5,1]]},
+    "at once with the clip": {"steps":110,"does":{"0":["play","idle","turn",1],"20":["turn",2,"play","walk"],"40":["play","swap","turn",2]},"index":[[0,1],[20,2],[52,1],[62,2],[77,0],[89,1],[99,2]]},
+    "after a clip that has ended": {"steps":110,"does":{"0":["play","none"],"30":["turn",1]},"index":[[0,-1],[30,1]]},
+    "controlled by the game": {"steps":110,"does":{"0":["own","play","idle"],"5":["turn",1],"20":["play","walk"],"30":["play","swap"]},"index":[[0,0],[5,1]]}
   }
 }

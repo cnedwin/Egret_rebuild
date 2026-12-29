@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Egret Migrate</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%2317424a'/%3E%3Cpath d='M6 19c6-6 13-7 19-4l4 1-4 2c-6 4-13 5-19 1z' fill='%23fff'/%3E%3Cpath d='m25 14 6 2-6 1z' fill='%23e9a820'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/style.css">
+<header class="river">
+  <svg id="land" class="land" viewBox="0 0 1200 150" preserveAspectRatio="none" aria-hidden="true">
+    <path class="hill far" d="M0 74C90 40 160 62 250 58s150-34 250-20 170 34 280 22 190-40 270-26 110 18 150 10v106H0z"/>
+    <path class="hill near" d="M0 96c60-22 120-26 190-10s90 30 160 30h480c70 0 100-18 170-32s150-12 200 6v60H0z"/>
+  </svg>
+  <svg class="ripples" viewBox="0 0 1200 42" preserveAspectRatio="none" aria-hidden="true"><path class="ripple" d="M0 4h1200M0 38h1200"/></svg>
+  <div class="head">
+    <div class="names"><h1 id="title">Egret Migrate</h1><p id="headline" aria-live="polite"></p></div>
+    <div class="controls" hidden><button id="asks" class="asks" hidden></button><button id="call" hidden></button><button id="pause"></button><button id="stop"></button><button id="language"></button></div>
+  </div>
+  <div class="course">
+    <ol id="stones"></ol>
+    <div id="bird" class="bird">
+      <svg class="flying" viewBox="-14 -26 142 92" aria-hidden="true">
+        <g class="wing back"><path d="M66 38C62 14 50-4 32-20c4 14 4 26 10 40 4 10 10 18 20 22z"/></g>
+        <path class="legs" d="M22 44-8 48M22 46-7 52"/>
+        <path class="plume" d="M20 42C34 32 60 30 80 37c7 3 8 8 1 11-20 8-45 6-61-6zM26 41 4 37l9 8z"/>
+        <path class="neck" d="M78 43c13 5 19-2 13-8-4-5 0-9 7-8"/>
+        <ellipse class="plume" cx="101" cy="27" rx="6.5" ry="4.6"/>
+        <path class="beak" d="m106 25 21 3-21 2.4z"/><circle class="eye" cx="102.5" cy="26" r="1.1"/>
+        <g class="wing front"><path d="M72 38C64 8 44-10 16-22c8 14 12 26 22 40 8 12 16 20 28 24z"/><path class="vane" d="M58 32C48 18 38 6 26-8M50 32C42 22 36 12 30 4"/></g>
+      </svg>
+      <svg class="standing" viewBox="-4 0 84 110" aria-hidden="true">
+        <path class="legs" d="M30 68v38M37 68l8 12-12 5"/>
+        <path class="plume" d="M12 58c8-15 30-16 40-4-4 17-24 21-38 13-7-2-12 1-18 8 3-11 10-14 16-17z"/>
+        <path class="neck" d="M45 55c12-8 8-18 0-25-7-7-3-17 6-18"/>
+        <ellipse class="plume" cx="54" cy="11" rx="6.5" ry="4.8"/>
+        <path class="beak" d="m59 9 20 4-20 2z"/><circle class="eye" cx="55.5" cy="10" r="1.1"/>
+      </svg>
+      <span id="wait" class="wait" hidden></span>
+    </div>
+  </div>
+</header>
+<main hidden>
+  <div id="theatre"><section class="theatre">
+    <figure class="phone" id="left"><div class="glass"><img alt=""></div><figcaption></figcaption></figure>
+    <div class="between"><p id="press" class="press"></p><div id="act"></div></div>
+    <figure class="phone" id="right"><div class="glass"><img class="plan" alt=""><img class="drawn" alt=""><i class="edge"></i></div><figcaption></figcaption></figure>
+  </section></div>
+  <section id="ahead" class="ahead" hidden><h2></h2><p></p><p></p><ol></ol></section>
+  <aside>
+    <section id="inbox" class="inbox" hidden><h2></h2><ol></ol></section>
+    <section id="desks" class="desks"></section>
+    <section id="decided" class="decided" hidden><h2></h2><p></p><ul></ul><button id="more-decided" class="quiet"></button></section>
+    <section id="known" class="known" hidden><h2></h2><ul></ul></section>
+    <section class="story"><div class="story-head"><h2 id="story-title"></h2><button id="more" class="quiet"></button></div><ol id="story"></ol></section>
+  </aside>
+  <section class="album">
+    <div class="album-head"><h2 id="album-title"></h2><p id="album-count"></p><p id="album-old" class="old" hidden></p><div id="tabs" class="tabs" role="tablist"></div></div>
+    <div id="strips" class="strips"></div>
+    <div id="pieces" class="pieces" hidden></div>
+  </section>
+</main>
+<dialog id="viewer" class="viewer">
+  <div class="viewer-head"><h2></h2><div class="tabs" role="tablist"></div><button class="close"></button></div>
+  <div class="viewer-body">
+    <div class="canvas"><button class="turn back"></button><div class="pair"><img class="one" alt=""><img class="two" alt=""><i class="handle"><b></b></i><span class="tag old"></span><span class="tag new"></span></div><button class="turn on"></button></div>
+    <div class="panel"></div>
+  </div>
+</dialog>
+<p id="unsent" class="unsent" role="alert" hidden></p>
+<form id="talk" class="talk" hidden><textarea name="text" rows="1" autocomplete="off"></textarea><button></button></form>
+<script type="module" src="/app.mjs"></script>
+</html>

@@ -151,12 +151,13 @@ export function judgeMoments({ old, next, moments = [], still = false }) {
 /**
  * What the game itself showed while it was played: whether the shader was worn at all, and whether its numbers moved as
  * those of the original did. `worn` are the numbers at each look, one list for every filter. `wasWorn` tells whether the
- * original wore it in the same steps, where anything was played.
+ * original wore it in the same steps, where anything was played. A single look tells nothing about how they move.
  */
 export function judgeUse({ worn = [], still = false, wasWorn }) {
   if (!worn.length) return { status: wasWorn ? 'missing' : 'unseen' };
-  const moved = worn.some(looks => new Set(looks.map(one => JSON.stringify(one))).size > 1);
-  return { status: moved || still ? 'moves' : 'stands still', filters: worn.length };
+  const moved = worn.some(looks => new Set(looks.map(one => JSON.stringify(one))).size > 1),
+    status = moved || still ? 'moves' : worn.some(looks => looks.length > 1) ? 'stands still' : 'glimpsed';
+  return { status, filters: worn.length };
 }
 
 /** A shader that draws right by itself is not done while the game does not wear it, or never moves it. */

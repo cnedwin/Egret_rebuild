@@ -4,9 +4,23 @@ English | [简体中文](README.zh-CN.md)
 
 Egret Migrate is a local command-line tool and agent skill that turns classic Egret 5 web games into Egret 7 games. Keep the old project and its runnable browser build alongside the new one.
 
-Migrate 1.6.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to check which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
+## Have a whole game rewritten with one command
+
+Install [Node.js](https://nodejs.org) 26 or newer, [Git](https://git-scm.com) 2.34 or newer and one coding agent: Claude Code, Codex or WorkBuddy. The desktop app of ChatGPT or Claude is enough as well, because it brings Codex or Claude Code along. Then run this in the folder of the old project:
+
+```sh
+npx --yes @egret/migrate@1.7.0 auto
+```
+
+If Windows says that running scripts is disabled, write `npx.cmd` in place of `npx`, or use the Command Prompt.
+
+It plays the original by itself, has the agents of your computer write the game anew as a project of Egret 7 for Wing, and then plays the same steps in both games until they agree. You can watch in the browser, and play both games there at the end. The new project goes beside the old one, which is not changed. A small game takes about an hour and a large one several hours, on the allowance of your own agent. If you only want to rewrite a game, you need not read any further. [Have a whole game rewritten](AUTO.md) tells what happens on the way, what the page shows, and the options.
 
 ## Choose a route
+
+Migrate 1.7.0 targets Engine 7.6.0 by default. `auto`, `guard` and `web` bring the engine along. The other commands take the one that you provide: `egret-migrate doctor` tells which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
+
+To go step by step yourself, or only to have the old game run again, there are three routes:
 
 | | `rewrite` | `port` | `convert` |
 | --- | --- | --- | --- |
@@ -18,10 +32,10 @@ Migrate 1.6.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to che
 | Changing the game later | Edit the new project, in Wing or in its code | Edit the old project and port it again. Wing and the exports to mini-games, native apps and the desktop do not take a port | Edit the new project |
 | Guide | [Rewrite an Egret 5 game](REWRITE.md) | [Port an Egret 5 game](PORT.md) | [The convert route](#the-convert-route) |
 
-Start with `rewrite`:
+To rewrite a game yourself, start with `study` and `rewrite`:
 
 ```sh
-npm install --save-dev --save-exact @egret/migrate@1.6.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
+npm install --save-dev --save-exact @egret/migrate@1.7.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
 npx egret-migrate doctor
 npx egret-migrate study --source ./old-game --out ./study
 npx egret-migrate rewrite --source ./old-game --study ./study --out ./new-game
@@ -49,7 +63,7 @@ Inspect counts the original resource pages. Check `engineReview.hosts` in the co
 
 ## Check the display features of a converted project
 
-The standard `@egret/2d@7.6.0` bundle and the Studio preset on its own both omit the optional `display` entry. Run these commands in the folder where you installed `@egret/migrate@1.6.0` above. Set `ENGINE_ROOT` to the absolute path of the built engine checkout at tag `v7.6.0` and `ESBUILD` to the absolute path of the installed esbuild module. Use the engine checkout only to package the bundle. It still contains Migrate 1.5.0.
+The standard `@egret/2d@7.6.0` bundle and the Studio preset on its own both omit the optional `display` entry. Run these commands in the folder where you installed `@egret/migrate@1.7.0` above. Set `ENGINE_ROOT` to the absolute path of the built engine checkout at tag `v7.6.0` and `ESBUILD` to the absolute path of the installed esbuild module. Use the engine checkout only to package the bundle. It still contains Migrate 1.5.0.
 
 ```sh
 OUT="$PWD/engine76"
@@ -77,7 +91,7 @@ Pixel masks need a single readable RGBA page and local dimensions up to 4,096 pe
 
 `RenderTexture.drawToTexture` keeps its synchronous raster path. For an explicit Web GPU snapshot in adapted code, use `await texture.drawToTextureAsync(sprite, rect, 1)` on a bundle with `createRenderTexture2D`. This Migrate extension reads pixels back for `getPixel32`, `toDataURL` and bitmap reuse. Use a node already bound to this engine. A node removed from this stage remains eligible. The call waits for an idle host when available. Use it for occasional captures within 2,048 pixels per side. Existing crops outside a smaller snapshot disappear until they fit again. Check the boolean result and handle rejection. Failure keeps the previous successful picture. Dispose the texture when done. A missing snapshot entry rejects with `LEGACY_TEXTURE_SOURCE_UNSUPPORTED`.
 
-Migrate 1.6.0 targets Egret 7.6.0 by default for new conversions in the CLI and agent skill. Automatic discovery only selects local `egret2d.mjs` or `@egret/2d` builds marked 7.6.0. Use `--engine` or `EGRET_MIGRATE_ENGINE` to select another build and give its version, for example `--engine ./egret2d-7.4.0.mjs --engine-version 7.4.0`. `rebuild` keeps the pinned engine. To change it, follow the [migration checks](#check-an-egret-760-migration) with `upgrade` and retest gameplay and saves in a fresh directory.
+Migrate 1.7.0 targets Egret 7.6.0 by default for new conversions in the CLI and agent skill. Automatic discovery only selects local `egret2d.mjs` or `@egret/2d` builds marked 7.6.0. Use `--engine` or `EGRET_MIGRATE_ENGINE` to select another build and give its version, for example `--engine ./egret2d-7.4.0.mjs --engine-version 7.4.0`. `rebuild` keeps the pinned engine. To change it, follow the [migration checks](#check-an-egret-760-migration) with `upgrade` and retest gameplay and saves in a fresh directory.
 
 Rebuilds pinned to 7.3.2, 7.4.0 or 7.5.0 still support qualifying standalone RES KTX2 images. When upgrading to 7.6.0, keep the old directory and compare project IDs. Save progress in the old game, then load it in the upgraded game using the same browser profile, scheme, host and port.
 
@@ -174,10 +188,10 @@ Use the project's real readiness property and namespaces. Each theme build recor
 
 ## Install and run
 
-Download the CLI archive from the [Migrate 1.6.0 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.6.0), or install `@egret/migrate@1.6.0` from public npm or `@cnedwin/egret-migrate@1.6.0` from GitHub Packages. The CLI can export the bundled skill for Codex, Claude Code or WorkBuddy.
+Download the CLI archive from the [Migrate 1.7.0 release](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.7.0), or install `@egret/migrate@1.7.0` from public npm or `@cnedwin/egret-migrate@1.7.0` from GitHub Packages. The CLI can export the bundled skill for Codex, Claude Code or WorkBuddy.
 
 ```text
-npm install --save-exact @egret/migrate@1.6.0
+npm install --save-exact @egret/migrate@1.7.0
 npx --no-install egret-migrate skill --out ./.claude/skills
 ```
 
@@ -185,7 +199,7 @@ From an Egret source checkout with built packages, you can also pack the local C
 
 ```text
 node tools/egret-migrate/pack.mjs --esbuild <esbuild-module> --npm <npm-cli.js> --out <new-package-dir>
-npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.6.0.tgz
+npm install --prefix <tool-folder> <new-package-dir>/egret-migrate-1.7.0.tgz
 ```
 
 Use the installed `egret-migrate` command or invoke `node <tool-folder>/node_modules/@egret/migrate/bin.mjs` directly. The CLI works outside the engine checkout. Supply a pinned Egret 7 `egret2d.mjs` (7.0.2 or later; from 7.2.0 a repeat fill of a sheet frame tiles, and on 7.0 it is stretched), an installed esbuild module, Playwright with Chromium and, for preview, qrcode-generator 2.0.4. These tools are selected explicitly.
@@ -302,7 +316,7 @@ For a LAN test, choose a private local address and install the [qrcode-generator
 
 ## Check an Egret 7.6.0 migration
 
-Run `egret-migrate --version` to confirm 1.6.0. From a built checkout you can use `node tools/egret-migrate/bin.mjs` in place of `egret-migrate`. Work on a copy and keep the original release playable. The commands assume that esbuild and Playwright are installed and the scenario is trusted.
+Run `egret-migrate --version` to confirm 1.7.0. From a built checkout you can use `node tools/egret-migrate/bin.mjs` in place of `egret-migrate`. Work on a copy and keep the original release playable. The commands assume that esbuild and Playwright are installed and the scenario is trusted.
 
 ```sh
 egret-migrate doctor --engine ./egret2d.mjs

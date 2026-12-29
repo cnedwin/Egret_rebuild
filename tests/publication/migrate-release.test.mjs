@@ -292,6 +292,25 @@ function checkRewrite(dir, bin, typescript) {
   );
 }
 
+/** The command that runs all others brings its page, its guides and the process for steps that nobody has read. */
+function checkAuto(dir, bin) {
+  const home = path.dirname(bin),
+    source = path.join(dir, 'no-game');
+  fs.mkdirSync(source);
+  for (const file of ['index.html', 'style.css', 'app.mjs', 'play.html', 'play.mjs'])
+    assert.ok(fs.statSync(path.join(home, 'auto/page', file)).size, file);
+  // The page takes its words from the same file as the command.
+  for (const file of ['auto/words.mjs', 'rewrite/steps-child.mjs', 'AUTO.md', 'AUTO.zh-CN.md'])
+    assert.ok(fs.statSync(path.join(home, file)).size, file);
+  const call = (...args) => spawnSync(process.execPath, [bin, ...args], { cwd: dir, encoding: 'utf8' }),
+    help = call('auto', '--help').stdout;
+  assert.match(help, /egret-migrate auto\n/);
+  assert.ok(fs.existsSync(/(?:The guide: |全部说明：)(.*)/.exec(help)[1]), 'the guide that the help names is there');
+  const run = call('auto', '--source', source, '--out', path.join(dir, 'x'), '--no-open');
+  assert.equal(run.status, 1);
+  assert.equal(JSON.parse(run.stderr.trim().split('\n').at(-1)).diagnostic.code, 'AUTO_ARGUMENTS', run.stderr);
+}
+
 test('source-bound Egret Migrate packages carry unified CLI, Agent skill and subpath bridges', async t => {
   const esbuild = resolveEsbuildModule();
   if (!esbuild) {
@@ -308,9 +327,9 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       sourceCommit: commit,
       out
     });
-    assert.equal(manifest.version, '1.6.0');
+    assert.equal(manifest.version, '1.7.0');
     assert.equal(manifest.sourceCommit, commit);
-    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.6.0.zip');
+    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.7.0.zip');
     assert.equal(sha(fs.readFileSync(path.join(out, manifest.skillArchive.file))), manifest.skillArchive.sha256);
     assert.deepEqual(
       manifest.packages.map(p => p.name),
@@ -401,6 +420,7 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
         bin,
         process.env.EGRET_MIGRATE_TYPESCRIPT
       );
+      checkAuto(fs.realpathSync(path.join(temp, 'unpacked-' + pkg.registry)), bin);
       if (process.env.EGRET_MIGRATE_TYPESCRIPT)
         checkRewrite(
           fs.realpathSync(path.join(temp, 'unpacked-' + pkg.registry)),

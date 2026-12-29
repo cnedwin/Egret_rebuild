@@ -51,7 +51,9 @@ export async function packMigrate(options) {
       'DIAGNOSTICS.md',
       'DIAGNOSTICS.zh-CN.md',
       'REWRITE.md',
-      'REWRITE.zh-CN.md'
+      'REWRITE.zh-CN.md',
+      'AUTO.md',
+      'AUTO.zh-CN.md'
     ])
   ];
   fs.mkdirSync(out);
@@ -102,6 +104,10 @@ export async function packMigrate(options) {
       // What `rewrite` puts into the project it begins.
       for (const name of ['template', 'template-actors', 'template-friends', 'kit'])
         fs.cpSync(path.join(here, 'rewrite', name), path.join(stage, 'rewrite', name), { recursive: true });
+      // The process in which steps run that nobody has read, and the page of a migration.
+      fs.copyFileSync(path.join(here, 'rewrite/steps-child.mjs'), path.join(stage, 'rewrite/steps-child.mjs'));
+      fs.cpSync(path.join(here, 'auto/page'), path.join(stage, 'auto/page'), { recursive: true });
+      fs.copyFileSync(path.join(here, 'auto/words.mjs'), path.join(stage, 'auto/words.mjs'));
       fs.copyFileSync(path.join(root, 'LICENSE'), path.join(stage, 'LICENSE'));
       fs.copyFileSync(path.join(root, 'NOTICE'), path.join(stage, 'NOTICE'));
       fs.copyFileSync(path.join(root, 'third-party/pngjs-7.0.0.LICENSE'), path.join(stage, 'pngjs.LICENSE'));
@@ -142,6 +148,7 @@ export async function packMigrate(options) {
           'basis',
           'classic',
           'rewrite',
+          'auto',
           'skill',
           'LICENSE',
           'NOTICE',

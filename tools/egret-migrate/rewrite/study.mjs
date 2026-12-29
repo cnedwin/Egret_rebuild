@@ -10,11 +10,15 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isFile, isInside, readClassicProject, withoutQuery } from '../classic-project.mjs';
 import { createFileNames, openBrowser, openSide, playerOf, storageOf, tour, viewOf } from '../compare.mjs';
+import { rm } from '../files.mjs';
 import { hash, json, refuse } from '../inspect.mjs';
 import { findCompiler, portProject } from '../port.mjs';
+import { exportsOf, playConfined } from './confined.mjs';
 import { countsOf, createRunCheck } from './coverage.mjs';
+import { createLive, framesIn } from './live.mjs';
 import { drawnPictures, namesToAsk } from './drawn.mjs';
-import { hearSounds, playedSounds, printSounds, stampEvents } from './game-page.mjs';
+import { exploreGame } from './explore.mjs';
+import { hearSounds, playedSounds, printSounds, stampEvents, turnChance } from './game-page.mjs';
 import { keysUnder, readResources } from './resources.mjs';
 import { describeStage, outline } from './scene-page.mjs';
 import { readSkin } from './skins.mjs';
@@ -77,9 +81,10 @@ function linkSkins(units, skins, themes) {
 
 /**
  * Steps files with the names that their pictures get. A file may also export `storage`, what the browser kept for the
- * game when the player comes back to it, and `query`, what follows the address of the page, such as `guide=0`.
+ * game when the player comes back to it, and `query`, what follows the address of the page, such as `guide=0`. Files
+ * that are `confined` do not come into this process.
  */
-export async function loadSteps(files, code) {
+export async function loadSteps(files, code, confined = false) {
   const loaded = [],
     names = createFileNames();
   for (const [index, file] of [files ?? []]
@@ -87,18 +92,18 @@ export async function loadSteps(files, code) {
     .map(one => path.resolve(one))
     .entries()) {
     if (!isFile(file)) refuse(code, `There is no steps file ${file}.`);
-    const steps = await import(pathToFileURL(file).href).catch(error =>
+    const steps = await (confined ? exportsOf(file) : import(pathToFileURL(file).href)).catch(error =>
         refuse(code, `${file} cannot be read: ${error.message}`)
       ),
-      { default: run, storage, query } = steps;
+      { storage, query } = steps,
+      run = confined ? steps.plays && (player => playConfined(file, player)) : steps.default;
     if (typeof run !== 'function')
       refuse(code, `${file} is no steps file: it exports no default function that takes a player.`);
     // Two files of one name lie in two folders.
-    const name = path.basename(file).replace(/\.\w+$/, '');
+    const name = path.basename(file).replace(/\.\w+$/, ''),
+      text = fs.readFileSync(file, 'utf8');
     loaded.push({
-      run,
-      storage,
-      query,
+      ...{ run, storage, query, frames: framesIn(text), print: hash(text).slice(0, 16) },
       name: names(loaded.some(one => one.name === name) ? `${name}-${index + 1}` : name)
     });
   }
@@ -114,13 +119,19 @@ export function queryOf({ query: given }, own) {
 }
 
 /**
+ * How many ways a computer plays at the same time. One of them has three pages open, which take four cores, and between
+ * two and three gigabytes where a phone is shown. The agents and the rest of the computer need some, too.
+ */
+export const lanesFor = (cores, memory) => Math.max(1, Math.min(3, cores >> 2, Math.floor(memory / 7.5 / 2 ** 30)));
+
+/**
  * Plays some steps files at the same time, as many as this computer bears, and gives the results in order. Every page has
  * a clock of its own, so none of them notices the others.
  */
 export async function abreast(steps, play) {
   const results = [],
     waiting = [...steps.entries()],
-    lanes = Math.max(1, Math.min(3, os.availableParallelism() >> 2));
+    lanes = lanesFor(os.availableParallelism(), os.totalmem());
   await Promise.all(
     Array.from({ length: lanes }, async () => {
       for (let next = waiting.shift(); next; next = waiting.shift()) results[next[0]] = await play(next[1], next[0]);
@@ -136,7 +147,7 @@ export async function inNewFolder(given, code, fill) {
   try {
     return await fill(out);
   } catch (error) {
-    fs.rmSync(out, { recursive: true, force: true });
+    rm(out);
     throw error;
   }
 }
@@ -189,10 +200,17 @@ export function noteRuns(unit, checks) {
   // What nothing names may still be asked for by a name that is put together, as in `cards[name]()`.
   if (unit.methods.some(one => ran(one.probe))) delete unit.unused;
   for (const one of unit.does) {
-    let has = ran(one.probe);
+    let has = ran(one.probe),
+      by = has ? (ran.by?.(one.probe) ?? []) : [];
     // A button that waits to be pressed did nothing yet.
-    if (has && one.answer !== undefined) has = checks.get(one.answer?.[0])?.(one.answer[1]);
+    if (has && one.answer !== undefined) {
+      const answers = checks.get(one.answer?.[0]);
+      has = answers?.(one.answer[1]);
+      by = has ? (answers.by?.(one.answer[1]) ?? []) : [];
+    }
     if (has !== undefined) one.ran = has;
+    // The steps that came here, so that one part of the game can be compared by itself.
+    if (by.length) one.by = by;
     if (has) delete one.unused;
     else if (unit.unused) one.unused = true;
   }
@@ -466,9 +484,25 @@ export function blankLedger(units) {
   };
 }
 
+const textsOf = owner =>
+  keysUnder(owner).filter(key => /\.(?:ts|exml|json|xml|txt)$/.test(key) && !NOT_SKINS.test(key));
+
+/** Tells whether the project itself holds some words, and neither chance nor a player has put them together. */
+function holdsWords(owner) {
+  const all = textsOf(owner)
+      .map(key => fs.readFileSync(path.join(owner, key), 'utf8'))
+      .join('\n')
+      .replace(/\\n|\s+/g, ' '),
+    known = new Map();
+  return text => {
+    if (!known.has(text)) known.set(text, all.includes(text));
+    return known.get(text);
+  };
+}
+
 /** Words of the project that may name a picture that no list holds. Those of the sources and skins come first. */
 function wordsOf(owner, known) {
-  const files = keysUnder(owner).filter(key => /\.(?:ts|exml|json|xml|txt)$/.test(key) && !NOT_SKINS.test(key)),
+  const files = textsOf(owner),
     isData = key => Number(!/\.(?:ts|exml)$/.test(key));
   return namesToAsk(
     files.sort((one, other) => isData(one) - isData(other)).map(key => fs.readFileSync(path.join(owner, key), 'utf8')),
@@ -500,20 +534,38 @@ export function settingsOf(written, ran = {}) {
   );
 }
 
+/** Opens the original. Where its page does not open there is nothing to play. */
+async function openOriginal(browser, shared) {
+  const side = await openSide(browser, 'old', { ...shared, classic: true });
+  if (!side.failures.length) return side;
+  await side.close();
+  throw new Error(side.failures[0]);
+}
+
 /** Plays the original once and keeps pictures of what it shows, what it plays and which of its code ran. */
-async function playOnce(browser, { run, name, storage }, { options, several, out, start, keys, words, ...shared }) {
+async function playOnce(
+  browser,
+  { run, name, storage, isFound },
+  { options, several, out, start, keys, words, ...shared }
+) {
   const milliseconds = (options.seconds ?? 300) * 1000,
     counted = [],
     scenes = [],
     shaders = [];
   const count = page => page.coverage.startJSCoverage({ resetOnNavigation: false });
-  const side = await openSide(browser, 'old', {
-    ...{ ...shared, classic: true, view: viewOf(options.view, start), density: options.density ?? 1 },
+  const side = await openOriginal(browser, {
+    ...{ ...shared, view: viewOf(options.view, start), density: options.density ?? 1 },
     ...{ language: options.language ?? 'zh-CN', control: controlOf(options, storage), milliseconds, keys },
     ...{ out: path.join(out, 'pictures'), prefix: '' },
     // `level` may have a picture `2-start`, and `level-2` one called `start`.
     fileOf: label => shared.fileOf(several ? `${name}: ${label}` : label),
-    before: async page => (await preparePage(page), await page.addInitScript(watchShaders), await count(page))
+    async before(page) {
+      await preparePage(page);
+      await page.addInitScript(watchShaders);
+      // A way that only holds with the luck of the exploration would not hold in the new game either.
+      if (isFound) await page.addInitScript(turnChance);
+      await count(page);
+    }
   });
   const sounds = listenTo(side),
     { shot, reload } = side;
@@ -598,6 +650,7 @@ async function play(options, steps, shared) {
   const servers = [],
     runs = steps.length ? steps : [{ name: 'tour' }],
     browser = await openBrowser(options, 'gpu'),
+    live = options.live && createLive(options.live),
     fileOf = createFileNames();
   fs.mkdirSync(path.join(shared.out, 'pictures'));
   let played;
@@ -610,7 +663,8 @@ async function play(options, steps, shared) {
         servers,
         fileOf,
         several: runs.length > 1,
-        query: queryOf(options, one.query)
+        query: queryOf(options, one.query),
+        live: live?.way(index, runs.length, one.frames)
       }).catch(({ message }) => ({
         // As when a page never finishes loading. What the others saw and what was read stay.
         ...{ scenes: [], sounds: [], counted: [], drawn: [], shaders: [], errors: [], unanswered: [], frames: 0 },
@@ -624,7 +678,8 @@ async function play(options, steps, shared) {
   const all = name => played.flatMap(one => one[name]),
     drawn = new Map(all('drawn').map(one => [one.name, one]));
   return {
-    ...{ scenes: all('scenes'), sounds: all('sounds'), counted: all('counted'), shaders: all('shaders') },
+    ...{ scenes: all('scenes'), sounds: all('sounds'), shaders: all('shaders') },
+    counted: played.map(({ counted }, i) => ({ steps: runs[i].name, counted })),
     drawn: [...drawn.values()].map(({ name, width, height, png }) => {
       const file = `drawn/${fileOf(name)}.png`;
       fs.mkdirSync(path.join(shared.out, 'drawn'), { recursive: true });
@@ -635,6 +690,55 @@ async function play(options, steps, shared) {
     unanswered: [...new Set(all('unanswered'))],
     ...{ frames: played.reduce((sum, one) => sum + one.frames, 0), engine: played.find(one => one.engine)?.engine },
     settings: played[0]?.settings
+  };
+}
+
+/**
+ * Has the tool find its own ways through the original, writes them into `steps/` and gives them as steps to play. The
+ * folder is not there when it found none.
+ */
+async function explore(options, { out, root, start, keys, holds }) {
+  const servers = [],
+    milliseconds = (options.explore ?? 180) * 1000,
+    live = options.live && createLive(options.live),
+    browser = await openBrowser(options, 'gpu');
+  let found;
+  try {
+    found = await exploreGame({
+      ...{ milliseconds, live, holds, pause: LATER.reduce((sum, frames) => sum + frames) },
+      tell: line => options.tell?.(`Exploring: ${line}`),
+      open: () =>
+        openOriginal(browser, {
+          live: live?.way(0, 1, 0),
+          ...{ root, out, servers, keys, milliseconds, fileOf: createFileNames() },
+          ...{ view: viewOf(options.view, start), density: options.density ?? 1 },
+          ...{ language: options.language ?? 'zh-CN', control: controlOf(options), query: queryOf(options) },
+          before: preparePage
+        })
+    });
+  } finally {
+    for (const server of await Promise.all(servers)) server.close();
+    await browser.close().catch(() => {});
+  }
+  const files = found.files.map(({ name, text }) => {
+    const file = path.join(out, 'steps', `${name}.mjs`);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+    return file;
+  });
+  const { screens, left, trouble, dropped } = found;
+  return {
+    steps: (await loadSteps(files, 'STUDY_INPUT')).map(one => ({ ...one, isFound: true })),
+    told: {
+      screens: screens.map(one => ({
+        name: one.title,
+        parts: one.parts,
+        presses: one.presses.size,
+        deep: one.path.length
+      })),
+      ...{ files: found.files.map(({ name, screens: shows }) => ({ file: `steps/${name}.mjs`, screens: shows })) },
+      ...{ left, trouble, dropped }
+    }
   };
 }
 
@@ -683,7 +787,7 @@ export const studyProject = options => inNewFolder(options.out, 'STUDY_OUTPUT', 
 
 async function studyInto(out, options) {
   const began = Date.now(),
-    steps = await loadSteps(options.steps, 'STUDY_INPUT'),
+    steps = await loadSteps(options.steps, 'STUDY_INPUT', options.confined),
     project = readClassicProject(options.source, options),
     { owner } = project;
   if (!project.kind) refuse('STUDY_SOURCE', project.problems[0].message, { problems: project.problems });
@@ -712,16 +816,24 @@ async function studyInto(out, options) {
       : { units: [], outside: [], uses: new Map(), problems: [], shaders: [] };
   const { themes, problems: unread } = readThemes(owner);
   linkSkins(found.units, skins, themes);
-  const pictures = [...items.values()].filter(one => one.type === 'image').map(one => one.name),
+  const named = type => [...items.values()].filter(one => one.type === type).map(one => one.name),
+    pictures = named('image'),
+    fonts = [...items.values()].filter(one => one.type === 'font' || one.holds === 'font').map(one => one.name),
     web = old ?? path.join(out, 'original', 'web');
-  let seen = null;
+  let seen = null,
+    explored;
   if (old || !built.stops.length)
     try {
+      const keys = [...pictures, ...fonts, ...parts.keys()].filter(name => !name.includes('.'));
+      if (options.explore) {
+        explored = await explore(options, { out, root: web, start: page, keys, holds: holdsWords(owner) });
+        steps.push(...explored.steps);
+      }
       seen = await play(options, steps, {
         out,
         root: web,
         start: page,
-        keys: [...pictures, ...parts.keys()].filter(name => !name.includes('.')),
+        keys,
         words: wordsOf(owner, name => items.has(name) || parts.has(name))
       });
     } catch (error) {
@@ -733,7 +845,10 @@ async function studyInto(out, options) {
   // One check for each source. A build that somebody else compiled holds other text, and then nothing is known.
   const checks = new Map();
   for (const script of seen ? built.scripts : []) {
-    const runs = script.text.trim() ? countsOf(seen.counted, script.text) : [];
+    const found = script.text.trim()
+        ? seen.counted.map(one => ({ ...one, runs: countsOf(one.counted, script.text) }))
+        : [],
+      runs = found.flatMap(one => one.runs);
     if (runs.length && script.map)
       checks.set(
         script.source,
@@ -741,6 +856,7 @@ async function studyInto(out, options) {
           ts: compiler.ts,
           script,
           runs,
+          names: found.flatMap(one => one.runs.map(() => one.steps)),
           source: fs.readFileSync(path.join(owner, script.source), 'utf8')
         })
       );
@@ -794,6 +910,7 @@ async function studyInto(out, options) {
       })),
       ...{ errors: seen.errors, failures: seen.failures, unanswered: seen.unanswered }
     },
+    ...(explored && { explored: explored.told }),
     ...{ notes: built.notes, problems: [...problems, ...broken, ...unread, ...found.problems] }
   };
   const write = (name, text) => {
@@ -828,6 +945,7 @@ async function studyInto(out, options) {
       ...{ pictures: seen.scenes.length, drawn: drawn.length },
       failures: seen.failures
     }),
+    ...(explored && { explored: explored.told }),
     ...(shaders.length && { shaders: shaders.map(({ name, status }) => ({ name, status })) }),
     ...{ skins: skins.length, resources: resources.length, outside: found.outside.map(one => one.name) },
     ...{ problems: ledger.problems, seconds: Math.round((Date.now() - began) / 100) / 10 }

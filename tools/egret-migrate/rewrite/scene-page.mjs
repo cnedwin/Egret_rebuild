@@ -26,7 +26,8 @@ export function describeStage(keys) {
       } catch {
         continue;
       }
-      if (found instanceof egret.Texture) textures.set(key, found), textures.set(found, key);
+      if ([egret.Texture, egret.BitmapFont].some(kind => kind && found instanceof kind))
+        textures.set(key, found), textures.set(found, key);
     }
   const pictureOf = object => {
     if (typeof object.source === 'string') return object.source;
@@ -205,7 +206,10 @@ export function describeStage(keys) {
         const [x, y] = [side(4, Math.min), side(5, Math.min)];
         told.ink = boxAround(object, { x, y, width: ends(4) - x, height: ends(5) - y });
       }
-      return { ...told, text: object.text, bitmapFont: typeof object.font === 'string' ? object.font : true };
+      return {
+        ...{ ...told, text: object.text },
+        bitmapFont: typeof object.font === 'string' ? object.font : (textures.get(object.font) ?? true)
+      };
     }
     if (is(object, 'egret.Bitmap')) {
       told.picture = pictureOf(object);
@@ -270,6 +274,10 @@ export function describeStage(keys) {
     }
     if (object.numParticles !== undefined && object.emissionRate !== undefined)
       told.particles = { now: object.numParticles, every: object.emissionRate };
+    // A map has a thousand tiles and more, in one holder for those that stand still and one for the others. How many
+    // there are says enough, and leaves room for what lies on the map.
+    if (is(object, 'tiled.TMXLayer'))
+      return { ...told, tiles: object.$children.reduce((sum, holder) => sum + (holder.numChildren ?? 0), 0) };
     const children = (object.$children ?? []).map(child => describe(child)).filter(Boolean);
     if (children.length) told.children = children;
     return told;
@@ -322,6 +330,7 @@ export function outline({ stage, tree, cut }) {
     if (node.runs) says.push('runs ' + JSON.stringify(node.runs));
     if (node.bitmapFont) says.push(`bitmap font ${node.bitmapFont}`);
     if (node.picture) says.push(`picture ${node.picture}`);
+    if (node.tiles) says.push(`${node.tiles} tiles`);
     if (node.grid) says.push(`grid ${node.grid.join(',')}`);
     if (node.fill) says.push(node.fill);
     if (node.rect)

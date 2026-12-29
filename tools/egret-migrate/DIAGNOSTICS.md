@@ -6,7 +6,7 @@ Egret Migrate gives a code whenever it stops or has something to point out. For 
 
 ## Where a code appears
 
-A command that fails ends with exit code 1 and writes one line of JSON to standard error:
+A command that fails ends with exit code 1 and writes one line of JSON to standard error. At a terminal, `auto`, `guard` and `web` say the reason in words and put the code after it. The JSON looks like this:
 
 ```json
 {"status":"failed","diagnostic":{"code":"…","message":"…","details":{}},"next":"…"}
@@ -19,13 +19,36 @@ Look up `code` on this page. `message` and `details` name the file, line or valu
 - For a 5.3 project, `convert` collects its open points in `details.reasons` and `details.diagnostics` of `MIGRATE_REVIEW_REQUIRED`.
 - A game made with `convert` throws errors with a `LEGACY_` code while it runs. Read `code` on the error in the browser console or in the rejected Promise. A game made with `port` runs on its own Egret 5 modules and does not throw these.
 
-A code without the prefix `STUDY_`, `REWRITE_`, `REVIEW_`, `PORT_`, `COMPARE_`, `MIGRATE_` or `LEGACY_` comes from Node.js. `ERR_PARSE_ARGS_UNKNOWN_OPTION` is an option that the command does not have, `ENOENT` is a file or folder that does not exist, and `EEXIST` is an output folder that exists already.
+A code without the prefix `AUTO_`, `GUARD_`, `WEB_`, `STUDY_`, `REWRITE_`, `REVIEW_`, `PORT_`, `COMPARE_`, `MIGRATE_` or `LEGACY_` comes from Node.js. `ERR_PARSE_ARGS_UNKNOWN_OPTION` is an option that the command does not have, `ENOENT` is a file or folder that does not exist, and `EEXIST` is an output folder that exists already.
 
 There are three routes to Egret 7. `rewrite` begins a new Egret 7 project, in which the behaviour of the game is written anew. `port` keeps the project as it is and lets Egret 7 draw it. `convert` rewrites the project for Egret 7 display objects and takes only the forms it knows. Where a row below says "use `port`", run this command. The project needs no change for it:
 
 ```sh
 egret-migrate port --source <project or published web build> --out <new directory>
 ```
+
+## auto, guard and web
+
+`auto` runs `study`, `rewrite` and `review` below. When one of them fails, the code of `auto` is `AUTO_STEP`, and `message` begins with the name of that command and gives its words. `guard` compares by itself, so it ends with codes such as `REVIEW_OUTPUT` or `COMPARE_BROWSER`. After you have settled the cause, run the same command again. `auto` goes on where it was.
+
+| Code | What the tool found | What to do |
+| --- | --- | --- |
+| `AUTO_ARGUMENTS` | An option cannot be used: the folder of `--source` has no `egretProperties.json`, that of `--run` belongs to another migration, or a file of `--steps` is missing, has the name of another one or imports something outside its folder. | Correct what `message` names. In the folder of the old project, neither `--source` nor `--out` is needed. |
+| `AUTO_OUTPUT` | The new project or the folder of the migration already holds something else, or lies in the old project. Or a new project that was begun is no longer in its place. | Name a new folder outside with `--out` or `--run`, or move the new project back, as `message` says. |
+| `AUTO_RUNNING` | Another process works on this migration. `message` names it, and the address of its page. | Look at that page, or stop the process with Ctrl+C first. If that process is something else, delete `running.json` in the folder of the migration. |
+| `AUTO_STATE` | The folder of the migration was written by a version that keeps its notes in another form. | Go on with the version that began it, or begin in a new folder. |
+| `AUTO_GIT` | Git is missing or older than 2.34, the new project belongs to a larger repository by now, or Git refused a step in it. | Install or update [Git](https://git-scm.com), open a new terminal, and run the same command there. Otherwise do what `message` says, for instance close a program that holds a file open. |
+| `AUTO_INSTALL` | npm could not install a tool, or it cannot be used afterwards. `message` says why: no connection, a full disk, a folder that may not be written to, or a file that is not on the network yet. It tries again by itself for a while when the connection was lost or a file was released just now. | Do what `message` says and press **Try again**, or run `auto` again. What was fetched is kept. You can also install the package yourself and say where it is with `--typescript`, `--playwright`, `--engine` or `--wing`. |
+| `AUTO_BROWSER` | This computer has no Chrome or Edge, and a browser could not be fetched. | Check the network and run the same command again, or install Chrome or Edge yourself. |
+| `AUTO_WING` | Egret Wing was not found under `--wing`, did not start, or refused a request. | Read `wing/wing.log` in the folder of the migration. |
+| `AUTO_ENGINE` | Wing could not fetch the engine that the project needs. | Check the network and run the command again. |
+| `AUTO_AGENT` | There is no agent on this computer to write the game, or `--agent` names something else. | Install the command line of Claude Code, Codex or WorkBuddy, and run the command again. `--agent` takes `claude`, `codex`, `workbuddy` or a module that exports a function. |
+| `AUTO_ORIGINAL` | The original does not run, so there is nothing to compare with. | `message` names the cause, and [port: what stops it](#port-what-stops-it) says what to do. With `--old` it plays a build that runs. |
+| `AUTO_STEP` | One of the commands that `auto` runs ended without a report. | `message` has its last words. Run `auto` again: it goes on with this step. |
+| `AUTO_EXPORT` | The pages that Wing exported cannot be unpacked. | Run the command again. If it stays, report it with the version of Wing. |
+| `GUARD_INPUT` | The project is not one of Wing or not in Git, `--from` names no version of it, or `design/steps` has no steps. | Correct what `message` names. |
+| `WEB_INPUT` | The folder is no project of Egret Wing. | Run `web` in the folder of the new project, or name it with `--project`. |
+| `WEB_OUTPUT` | The folder for the web site exists and holds something else than this game. Nothing in it was touched. | Name another folder with `--out`. |
 
 ## study, rewrite and review
 
@@ -42,10 +65,10 @@ What keeps the original from running does not stop `study`. The `README.md` that
 | `STUDY_NOT_BEGUN` | In `stops` of the report: the page of the game opened, but no game came up in it, or the steps took no picture of it. `message` says what went wrong. If nothing did, the page waits for parameters in its address, for a login or for a server. | Look at the pictures of the study. Pass what the page needs with `--query name=value`, once for each, or write a steps file that gets past it, and study the game again. A steps file takes a picture with `await player.shot('start')`. |
 | `REWRITE_INPUT` | `--study` is not a folder that `study` wrote or is of another game, `--source` is a published build, or `--id` has something else than small letters, digits and hyphens. | Correct the option that `message` names. Without its sources a game cannot be rewritten: use `port`. |
 | `REWRITE_TYPESCRIPT` | TypeScript 5 was not found, and the sources are read with it. | Run `npm install --save-dev typescript@5.9.3`, or pass `--typescript <5.x module>`. Other major versions do not work. |
-| `REWRITE_OUTPUT` | The output folder exists already, or lies inside the old project. | Name a new folder outside the project. |
+| `REWRITE_OUTPUT` | The output folder already holds something, or lies inside the old project. | Name a new folder outside the project. |
 | `REVIEW_INPUT` | `--study` is not a folder that `study` wrote, `--game` or `--project` is not a folder, `--game` holds neither web pages nor a project, or a file given with `--steps` does not fit. | Correct the option that `message` names. Export the web pages of the game in Wing, pass their folder with `--game` and the project with `--project`. |
 | `REVIEW_LEDGER` | `design/ledger.json` of the project is not valid JSON. | Correct the syntax. |
-| `REVIEW_OUTPUT` | The output folder exists already. | Name a new folder. |
+| `REVIEW_OUTPUT` | The output folder of `review` or `guard` exists already. | Name a new folder. |
 
 ## Shaders
 
@@ -155,6 +178,7 @@ The renderer counts these engine warnings in `renderer.diagnostics.warnings`.
 | Code | What the tool found | What to do |
 | --- | --- | --- |
 | `MIGRATE_ARGUMENTS` | A required option is missing, the command does not exist, a value is out of range, or two options exclude each other. Or the command needs esbuild, Playwright or an Egret 7 browser bundle and did not find it. | Follow `message`: it names what is missing or misspelled and gives the options of the command. `egret-migrate doctor` shows which tools are missing. |
+| `MIGRATE_NODE` | The Node.js of this computer is too old. `auto`, `guard` and `web` look first, and the other commands stop once they need something that it does not have. | Install Node.js 26 or newer from [nodejs.org](https://nodejs.org), open the terminal anew, and run the same command again. |
 | `MIGRATE_FAILED` | An error that has no code of its own. Examples are damaged JSON in a file given as an option, and a `--steps` file with a syntax error. | Read `message`, which is the text of the original error. |
 
 ## convert, inspect and gap-report

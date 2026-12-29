@@ -205,6 +205,22 @@ const withoutMarkupComments = html =>
     part.startsWith('<!--') ? ' '.repeat(part.length) : part
   );
 
+/** What a game is called: as its page has it, unless that is what every new project begins with, or as its folder is named. */
+export function titleIn(html, owner) {
+  const title = /<title>\s*([^<]*?)\s*<\/title>/i.exec(html)?.[1];
+  return title && !/^egret$/i.test(title) ? title : path.basename(owner);
+}
+
+/** What a page says of its game to a search engine and to whoever shares it, or nothing. */
+export function summaryIn(html) {
+  const meta = [...withoutMarkupComments(html).matchAll(/<meta\b[^>]*>/gi)].find(([one]) =>
+      /\bname\s*=\s*(["'])description\1/i.test(one)
+    )?.[0],
+    said = /\bcontent\s*=\s*(["'])(.*?)\1/is.exec(meta ?? '')?.[2].trim() ?? '';
+  // Every new project of Egret 5 begins with this one.
+  return /^egret$/i.test(said) ? '' : said;
+}
+
 /** How the page starts the game: through manifest.json, or with script elements it lists itself. */
 export function readPage(html) {
   const markup = withoutMarkupComments(html);

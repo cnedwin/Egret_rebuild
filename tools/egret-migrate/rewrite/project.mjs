@@ -8,7 +8,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deliveredFiles, filesUnder, isFile, isFolder, isInside, readClassicProject } from '../classic-project.mjs';
+import {
+  deliveredFiles,
+  filesUnder,
+  isFile,
+  isFolder,
+  isInside,
+  readClassicProject,
+  summaryIn,
+  titleIn
+} from '../classic-project.mjs';
+import { rm } from '../files.mjs';
 import { json, refuse } from '../inspect.mjs';
 import { findCompiler } from '../port.mjs';
 import { borderNote, takeAssets } from './assets.mjs';
@@ -397,12 +407,16 @@ function listText(names, indent) {
 const key = name => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : `'${name.replace(/'/g, "\\'")}'`);
 
 export async function beginRewrite(options) {
-  const out = path.resolve(options.out);
-  if (fs.existsSync(out)) refuse('REWRITE_OUTPUT', 'The output folder exists. Name a new one.');
+  const out = path.resolve(options.out),
+    // Somebody may have made it beforehand, or stand in it.
+    isMade = isFolder(out);
+  if (isMade ? fs.readdirSync(out).length : fs.existsSync(out))
+    refuse('REWRITE_OUTPUT', 'The output folder holds something. Name a new one.');
   try {
     return await begin(options, out);
   } catch (error) {
-    fs.rmSync(out, { recursive: true, force: true });
+    if (isMade) for (const name of fs.readdirSync(out)) rm(path.join(out, name));
+    else rm(out);
     throw error;
   }
 }
@@ -450,9 +464,11 @@ async function begin(options, out) {
     .flatMap(unit => unit.words)
     .concat(ledger.skins.flatMap(skin => skin.words ?? []))
     .join('');
-  const chinese = options.language ? /^zh/.test(options.language) : /[\u4e00-\u9fff]/.test(words),
+  const isChineseGame = options.language ? /^zh/.test(options.language) : /[\u4e00-\u9fff]/.test(words),
+    // Whoever goes on with the game reads the notes, and need not speak its language.
+    chinese = options.notes ? /^zh/.test(options.notes) : isChineseGame,
     say = (en, zh) => (chinese ? zh : en);
-  const title = options.title ?? (/<title>\s*([^<]*?)\s*<\/title>/i.exec(html)?.[1] || path.basename(owner)),
+  const title = options.title ?? titleIn(html, owner),
     projectId =
       options.id ??
       (path
@@ -699,7 +715,7 @@ async function begin(options, out) {
       write(name, withFriends(name, ofItsTime(name, fs.readFileSync(file, 'utf8'))));
     }
   // Wing writes these anew whenever it opens and checks the project.
-  write('.gitignore', 'types/\n.wing/health.json');
+  write('.gitignore', '/types/\n/.wing/health.json\n/node_modules/');
   // These parts of the kit are for games that have such things, or whose code asks for them.
   const asksFor = name => own.some(file => new RegExp(`\\b${name}\\.[A-Z]`).test(readText(file))),
     unused = [
@@ -1097,14 +1113,16 @@ async function begin(options, out) {
   }
   const portrait = height >= width,
     now = new Date().toISOString();
-  const subtitle = say('A game of Egret 5, rewritten for Egret 7.', '由白鹭 5 重写为白鹭 7 的游戏。');
+  // Players see this when somebody shares or searches for the page, the subtitle before the summary. It is what the
+  // original said of itself, or nothing.
+  const summary = summaryIn(html);
   write(
     'wing.project.json',
     json({
       ...{
         id: projectId,
         title,
-        subtitle,
+        subtitle: summary,
         mode: '2d',
         aspect: portrait ? '9:16' : '16:9',
         width,
@@ -1132,11 +1150,11 @@ async function begin(options, out) {
     'wing.game.json',
     json({
       title,
-      subtitle,
+      subtitle: summary,
       controls: '',
       genre: 'casual',
-      summary: subtitle,
-      language: chinese ? 'zh' : 'en',
+      summary,
+      language: isChineseGame ? 'zh' : 'en',
       slots: assets.slots
     })
   );
@@ -1179,9 +1197,40 @@ async function begin(options, out) {
       ? file
       : (own[0] ?? freePlace(file));
   };
-  const anew = modules
-    .filter(one => !pure.has(one.file))
-    .map(({ file, from, uses }) => ({ file, uses, source: posix(path.relative(owner, from)) }));
+  const sourceOf = new Map(modules.map(one => [one.file, posix(path.relative(owner, one.from))])),
+    unitOf = new Map(ledger.units.map(unit => [unit.class, unit.file])),
+    anew = modules
+      .filter(one => !pure.has(one.file))
+      .map(({ file, uses }) => ({ file, uses, source: sourceOf.get(file) }));
+  // The same plan for a program, which sorts the files into pieces of work (`auto/plan.mjs`).
+  write(
+    'design/plan.json',
+    json({
+      schemaVersion: 1,
+      ...{ version: project.version ?? null, engine: options.engineVersion, kept },
+      files: anew.map(({ file, uses, source }) => {
+        const units = ledger.units.filter(unit => unit.file === source);
+        return {
+          ...{ source, original: `design/original/${file}.ts` },
+          // On many disks `Main.ts` and the `main.ts` of the template are one file.
+          place: units.some(unit => unit.kind === 'entry') ? 'src/main.ts' : `${placeOf(file, source)}.ts`,
+          kinds: [...new Set(units.map(unit => unit.kind))],
+          classes: units.map(unit => unit.class).filter(Boolean),
+          units: units.map(unit => unit.id),
+          lines: units.reduce((sum, unit) => sum + (unit.lines ?? 0), 0),
+          things: units.reduce((sum, unit) => sum + unit.does.length, 0),
+          uses: uses.filter(one => one !== file).map(one => sourceOf.get(one)),
+          extends: [...new Set(units.flatMap(unit => unit.extends).map(name => unitOf.get(name)))].filter(
+            one => one && one !== source
+          ),
+          skins: [...new Set(units.flatMap(unit => unit.skins).map(name => views.names.get(nameOf(name))?.file))]
+            .filter(Boolean)
+            .map(one => `${one}.ts`),
+          steps: [...new Set(units.flatMap(unit => unit.does.flatMap(one => one.by ?? [])))]
+        };
+      })
+    })
+  );
   write(
     'design.md',
     briefText({

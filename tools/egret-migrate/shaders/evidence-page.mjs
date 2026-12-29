@@ -107,7 +107,8 @@ export function tellShaders(more = 0) {
       sheet = texture && [texture.$sourceWidth ?? texture._sourceWidth, texture.$sourceHeight ?? texture._sourceHeight];
     let alpha = 1,
       isCached = false;
-    for (let at = object; at; at = at.parent) {
+    // The stage itself has neither, and a debug build of Egret 5 warns when it is asked.
+    for (let at = object; at && at !== object.stage; at = at.parent) {
       alpha *= at.alpha ?? 1;
       if (at !== object && at.cacheAsBitmap) isCached = true;
     }

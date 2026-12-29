@@ -1,27 +1,53 @@
-# Egret Migrate 迁移 CLI 与 AI Agent 技能包
+# Egret Migrate：把白鹭 5 游戏变成白鹭 7 游戏
 
 [English](README.md) | 简体中文
 
-`egret-migrate` 把经典白鹭 5 网页游戏变成**白鹭引擎 7** 的游戏。它既是命令行工具，也是供 Codex、Claude Code、WorkBuddy 等 AI 编码 Agent 使用的技能。
-
-| 命令 | 得到什么 |
-| --- | --- |
-| `study`、`rewrite`、`review` | 真正的白鹭 7 游戏：一个可以继续开发的 [Egret Wing](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) 工程。图片、声音、数据、界面、骨骼（龙骨 2 到 5.6）、粒子和 Tiled 地图按规则转换，微信好友排行沿用原来的排行程序，游戏的行为由您或 Agent 对着原作重新写 |
-| `port`、`compare` | 原样运行的老游戏，仍带着自己的白鹭 5 模块，由白鹭 7 画出舞台。它还是白鹭 5 工程：要改就改旧源码，再移植一次 |
-| `inspect`、`convert`、`verify` | 只用到受支持接口的工程，按规则改用白鹭 7 的显示对象 |
-
-Migrate 1.6.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本机找到的引擎。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
+`egret-migrate` 把经典白鹭 5 网页游戏变成**白鹭引擎 7** 的游戏：画面和玩法照原样，代码换成白鹭 7 的，以后可以继续开发。你只要运行一条命令，重写和对照都由它调用你电脑上的 AI 来做。
 
 ## 重写一款游戏
 
+电脑上要有这三样：
+
+- [Node.js](https://nodejs.org) 26 或更新的版本。运行 `node --version` 能看到现在是几，比 26 小就到官网下载安装包装上；
+- [Git](https://git-scm.com) 2.34 或更新的版本。运行 `git --version` 能看到现在是几；
+- 一个编程 Agent，也就是会自己写代码的 AI：Claude Code、Codex 或 WorkBuddy。装着 ChatGPT 或 Claude 的桌面应用也行，里面就带着 Codex 或 Claude Code。工具自己会找到它，不用另外配置。
+
+然后一条命令就够了。在旧工程的文件夹里运行，也就是有 `egretProperties.json` 的那个文件夹：
+
 ```sh
-npm install --save-dev --save-exact @egret/migrate@1.6.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
+npx --yes @egret/migrate@1.7.0 auto
+```
+
+Windows 上如果提示“禁止运行脚本”，把 `npx` 换成 `npx.cmd`，或者改用“命令提示符”。
+
+它自己玩一遍原作，再让 Agent 照着重写，直到新旧两个游戏玩起来一样。新工程放在旧工程旁边，旧工程不会改动。过程可以在浏览器里看着，做完就能在那里试玩新旧两个游戏，还会有一个可以直接放到网站上的文件夹。
+
+第一次要先下载约 300 MB 的工具，以后不用再下。之后小游戏约一小时，大游戏要好几个小时。用的是你自己的 Agent 额度：包月的账号不另外收钱；按量付费的话，实测一款 20 个类的小游戏，Claude Code 干的那部分约合 35 美元，做完以后再提一个小要求约合 1 到 2 美元。电脑上有几种 Agent 时会一起用，只想用一种就加上 `--agent codex`、`--agent claude` 或 `--agent workbuddy`。
+
+**只想重写一款游戏，看到这里就够了。** 它会做什么、哪里可以由你参与，见[自动重写整个游戏](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/AUTO.zh-CN.md)。
+
+## 还能做什么
+
+| 命令 | 得到什么 |
+| --- | --- |
+| `auto` | 上面说的：一条命令重写整个游戏，并和原作逐屏对照 |
+| `guard`、`web` | 给重写好的游戏用。`guard` 在改动以后把前后两个版本各玩一遍，指出玩家会注意到什么；`web` 做出可以直接放到网站上的文件夹 |
+| `study`、`rewrite`、`review` | 同样的白鹭 7 游戏，由你一步一步来做：一个可以继续开发的 [Egret Wing](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) 工程。Egret Wing 是做白鹭 7 游戏的工具，能改、能预览，也能导出到各个平台。图片、声音、数据、界面、骨骼（龙骨 2 到 5.6）、粒子和 Tiled 地图按规则转换，微信好友排行沿用原来的排行程序，游戏的行为由你或 Agent 对着原作重新写 |
+| `port`、`compare` | 原样运行的老游戏，仍带着自己的白鹭 5 模块，由白鹭 7 画出舞台。它还是白鹭 5 工程：要改就改旧源码，再移植一次 |
+| `inspect`、`convert`、`verify` | 只用到受支持接口的工程，按规则改用白鹭 7 的显示对象 |
+
+Migrate 1.7.0 默认使用引擎 7.6.0。`auto`、`guard` 和 `web` 自己会准备好引擎，其余命令要你先备好：运行 `npx --yes @egret/migrate@1.7.0 doctor` 核对本机找到的是哪一个。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
+
+一步一步重写时这样开始：
+
+```sh
+npm install --save-dev --save-exact @egret/migrate@1.7.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
 npx egret-migrate doctor
 npx egret-migrate study --source ./old-game --out ./study
 npx egret-migrate rewrite --source ./old-game --study ./study --out ./new-game
 ```
 
-`study` 读完源码，在浏览器里实际玩一遍原作，列出游戏做的每一件事。`rewrite` 建出新工程，一打开就能看到老游戏的全部界面，工程里的 `design.md` 写着还有什么要重写。每写好一部分，就用 `review` 让新旧两版执行相同的步骤，指出哪张画面、哪句文字、哪个声音不同。每一步的做法见[重写白鹭 5 游戏](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/REWRITE.zh-CN.md)。
+`study` 读完源码，在浏览器里实际玩一遍原作，列出游戏做的每一件事。`rewrite` 建出新工程，一打开就能看到老游戏的全部界面，工程里的 `design.md` 写着还有什么要重写。每写好一部分，就用 `review` 让新旧两版执行相同的步骤，指出哪张画面、哪句文字、哪个声音不同。每一步的做法见[重写白鹭 5 游戏](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/REWRITE.zh-CN.md)。
 
 ## 让老游戏继续运行
 
@@ -30,26 +56,28 @@ npx egret-migrate port --source ./old-game --out ./ported
 npx egret-migrate compare --ported ./ported --old ./old-game --out ./compared
 ```
 
-`./ported/web` 就是移植好的网页游戏，`./compared/index.html` 并排显示两边的画面。支持白鹭 5.1.0 到 5.4.1 的工程和已发布的网页版。选项、步骤脚本和限制见[移植白鹭 5 游戏](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/PORT.zh-CN.md)。
+`./ported/web` 就是移植好的网页游戏，`./compared/index.html` 并排显示两边的画面。支持白鹭 5.1.0 到 5.4.1 的工程和已发布的网页版。选项、步骤脚本和限制见[移植白鹭 5 游戏](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/PORT.zh-CN.md)。
 
-全部报错代码见[诊断码说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/DIAGNOSTICS.zh-CN.md)。
+全部报错代码见[诊断码说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/DIAGNOSTICS.zh-CN.md)。
 
 ## 面向 AI 编码 Agent（Codex / Claude Code / WorkBuddy）快速上手
 
+`egret-migrate` 也是供编程 Agent 使用的技能：导出以后，它们就知道每条命令该怎样用。
+
 只有成功转换到龙骨 7 的工程才会复制命令行包内的三个龙骨 7.1.2 播放模块。这三个文件与 7.1.0 和 7.1.1 逐字节一致。技能 ZIP 仅含指引。
 
-经典工程声明了 dragonBones 时，在 `inspect` 和 `convert` 中都传入 `--auto-bones`，检查 `conversion.json` 的 `original.bones[].playback`。名称有歧义时通过 `--bones` 提供核对后的 RES 三元组映射。在单组映射中添加 `"compatibilityOnly": true` 可保留原有播放器。详见[转换规则和浏览器验证](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/README.zh-CN.md)。
+经典工程声明了 dragonBones 时，在 `inspect` 和 `convert` 中都传入 `--auto-bones`，检查 `conversion.json` 的 `original.bones[].playback`。名称有歧义时通过 `--bones` 提供核对后的 RES 三元组映射。在单组映射中添加 `"compatibilityOnly": true` 可保留原有播放器。详见[转换规则和浏览器验证](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/README.zh-CN.md)。
 
-从 [Migrate 1.6.0 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.6.0) 下载 CLI 归档和便携技能 ZIP。要通过公共 npm 安装 CLI，请运行下面的命令。
+从 [Migrate 1.7.0 发行页](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.7.0) 下载 CLI 归档和便携技能 ZIP。要通过公共 npm 安装 CLI，请运行下面的命令。
 
 ```sh
-npm install --save-exact @egret/migrate@1.6.0
+npm install --save-exact @egret/migrate@1.7.0
 ```
 
 使用 GitHub Packages 时，在项目的 `.npmrc` 中加入 `@cnedwin:registry=https://npm.pkg.github.com`，并用有读取权限的账号登录 GitHub Packages。让 `@egret` 继续使用公共 npm，以便安装引擎。
 
 ```sh
-npm install --save-exact @cnedwin/egret-migrate@1.6.0
+npm install --save-exact @cnedwin/egret-migrate@1.7.0
 ```
 
 一键将内置 Agent 技能导出到 Agent 的 `skills/` 目录（例如 `~/.codex/skills`、`./.claude/skills` 或 WorkBuddy 技能目录）：
@@ -107,6 +135,8 @@ egret-migrate doctor --engine ./migrate-engine/egret2d.mjs
 
 ## 常用 CLI 命令
 
+在装了这个包的文件夹里，前面加上 `npx`。在别处，把 `egret-migrate` 写成 `npx --yes @egret/migrate@1.7.0`。
+
 ```sh
 egret-migrate --version
 egret-migrate doctor
@@ -125,4 +155,4 @@ egret-migrate upgrade --source <白鹭7新工程> --out <体验升级工程> --p
 
 通过 `convert` 生成的白鹭 7 工程已自动内置所需兼容桥接模块，无需额外安装其他兼容包即可独立运行。高阶手工组装场景也可按需从本包直接导入 `@egret/migrate/web`、`@egret/migrate/protocol`、`@egret/migrate/theme-factories`、`@egret/migrate/android` 或 `@egret/migrate/scene`。
 
-完整命令参数与适用边界详见：[Egret Migrate 中文说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/README.zh-CN.md)。
+完整命令参数与适用边界详见：[Egret Migrate 中文说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/README.zh-CN.md)。

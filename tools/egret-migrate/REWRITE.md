@@ -6,9 +6,11 @@ Egret Migrate helps you turn a classic Egret 5 web game into a genuine Egret 7 g
 
 Pictures, sounds, data, interfaces and skeletons come over by rule. What the game does is written anew, by you or by a coding agent, with the original beside it. Then both games play the same steps, and a report compares them screen by screen.
 
+[`auto`](AUTO.md) goes the way below by itself, with the coding agents on your computer. This guide is for doing it step by step, and for finishing by hand what `auto` set aside.
+
 This is programming work. If your game only has to run again and will hardly change, take [`port`](PORT.md): it is much quicker, but the result stays an Egret 5 project.
 
-Migrate 1.6.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to check which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
+Migrate 1.7.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to check which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
 
 ## The way in short
 
@@ -33,7 +35,7 @@ Migrate 1.6.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to che
 | Egret Wing 1.8.0 or newer | [How to install it](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) |
 
 ```sh
-npm install --save-dev --save-exact @egret/migrate@1.6.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
+npm install --save-dev --save-exact @egret/migrate@1.7.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
 npx egret-migrate doctor
 ```
 
@@ -76,7 +78,7 @@ Each file plays in a page of its own and begins like a new player. It finds thin
 | Step | What it does |
 | --- | --- |
 | `until(what)`, `gone(what)` | Goes on until the stage shows it, or no longer does |
-| `tapOn(what)`, `dragOn(what, [0, -260])` | Presses or drags it, once nothing lies over it |
+| `tapOn(what)`, `dragOn(what, [0, -260])` | Presses or drags it, once it has its place and nothing lies over it |
 | `step(60)`, `wait(1000)` | Goes on by frames, or by milliseconds |
 | `shot('shop')` | Takes a picture, and goes on for 42 frames, which is 0.7 seconds, to see what moves by itself |
 
@@ -94,7 +96,7 @@ Without a browser, `study` still reads all the sources, in a few seconds, or hal
 npx egret-migrate rewrite --source ./old-game --study ./study --out ./new-game --id old-game
 ```
 
-`--id` takes small letters, digits and hyphens. The address of every asset and the save depend on it, so choose it once. `--title` names the game, and `--language en` or `zh-CN` sets the language of the notes. `--open-data-context <folder>` names the program that draws the ranking of friends of WeChat, when the project has several or keeps it somewhere else.
+`--id` takes small letters, digits and hyphens. The address of every asset and the save depend on it, so choose it once. `--title` names the game, and `--language en` or `zh-CN` says which language it speaks; without it, the words of the game tell. `design.md` and the other notes are in that language too, unless `--notes en` or `--notes zh-CN` asks for another one. `--open-data-context <folder>` names the program that draws the ranking of friends of WeChat, when the project has several or keeps it somewhere else.
 
 | In the original | In the new project |
 | --- | --- |
@@ -164,7 +166,7 @@ listQuest.fill(rows(), {
 root.own(on('quest', () => (listQuest.items = rows())));
 ```
 
-[The reference](skill/rewrite.md) has tables from the old code to the new, the rules of a Wing project, what the old engine really does, and a small common layer that runs. It is written for coding agents and serves people as well. To let an agent do the work, install the [skill](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/README.md#use-with-an-agent) and tell it which game to rewrite.
+[The reference](skill/rewrite.md) has tables from the old code to the new, the rules of a Wing project, what the old engine really does, and a small common layer that runs. It is written for coding agents and serves people as well. To let an agent do the work, install the [skill](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/README.md#use-with-an-agent) and tell it which game to rewrite.
 
 Show the game in Wing's window only while it runs. When a file is half written and the stage reports an error, Wing tries to repair the game by itself and may replace `game.mjs`; see [Questions](#questions).
 
@@ -206,6 +208,8 @@ npx egret-migrate review --study ./study --game ./pages --project ./new-game \
   --steps ./steps/start.mjs --steps ./steps/shop.mjs --out ./review
 ```
 
+Both games are always compared at the same moment of a scene: before each press and each picture they are brought as far in it as each other, however long either took to load it. The steps need no waits for that.
+
 `index.html` in the output shows the pictures of both games side by side with what differs: places, words, colours and sounds. `review.txt` says the same as text.
 
 | Status of a picture | Meaning |
@@ -225,9 +229,11 @@ A picture, a sound or a value that you changed on purpose gets its reason in the
 
 Shaders are compared by themselves too: Egret 5 of the original and the new project draw the same picture with the same numbers, at three moments or more. A shader passes only when the pictures agree at each moment and both sides move. The report names the graphics card; what software drew says nothing of the devices of players. `--engine <egret2d.mjs>` names another build of Egret 7 than the one in `--game`; with it and the project as `--game`, the shaders are compared before anything is exported.
 
-Compare every way through the game: the first start, each window, a round won and a round lost, coming back with an old save. Do it at the size of the design and as a phone shows it too, for example with `--view 390x844 --density 3`: in a window of the size of the design with one pixel to a unit nobody sees whether words are blurred. `pixelRatio: 'screen'` in `src/main.ts` keeps them sharp in every window, so leave it there. Give `--view` even numbers: Egret 5 makes its canvas even, and at an odd size the edges differ for that alone.
+Compare every way through the game: the first start, each window, a round won and a round lost, coming back with an old save. Do it at the size of the design and as a phone shows it too, for example with `--view 390x844 --density 3`: in a window of the size of the design with one pixel to a unit nobody sees whether words are blurred. `pixelRatio: sharpness()` in `src/main.ts` keeps them sharp in the window that the game is opened in, and keeps the game drawing once a phone is turned, so leave it there. Give `--view` even numbers: Egret 5 makes its canvas even, and at an odd size the edges differ for that alone.
 
 The rewrite is drawn with WebGPU where the browser has it, and the report says at the top what it was. WeChat mini games and many phones have WebGL 2 only, and `--backend webgl2` compares that.
+
+`--turned` opens the window on its side and turns it once the first screen is there, as when somebody turns a phone while playing. It shows places that a game works out from the size of its window as it begins, and never again.
 
 ## 5. Go on in Wing
 
