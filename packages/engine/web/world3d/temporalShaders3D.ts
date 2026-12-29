@@ -99,6 +99,15 @@ fn sampleHistory(uv: vec2f) -> vec4f {
     return vec4f(clamp(sum / (up + left + centre + right + down), low - spare, high + spare), tapCentre.a);
 }
 
+// How far, in uv, what a drawn pixel shows has moved: as the scene wrote it, or by the camera alone; and the last
+// frame's distance along the view.
+fn motionAt(pixel: vec2i, uv: vec2f, depth: f32) -> vec3f {
+    let before = temporal.reproject * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth * 2.0 - 1.0, 1.0);
+    let written = textureLoad(sceneVelocity, pixel, 0).xy;
+    let camera = uv - vec2f(before.x / before.w * 0.5 + 0.5, 0.5 - before.y / before.w * 0.5);
+    return vec3f(select(camera, written, abs(written.x) < 2.0), before.w);
+}
+
 struct Gathered {
     @location(0) color: vec4f,
     @location(1) memory: vec2u,
@@ -175,14 +184,22 @@ ${['vec2f(0.0)', 'vec2f(-1.0, 0.0)', 'vec2f(1.0, 0.0)', 'vec2f(0.0, -1.0)', 'vec
     let edge = smoothstep(0.004, 0.02, bend / nearest);
 
     // Motion of the nearest thing around, so that the soft rim of a moving shape goes along with it.
-    let clip = vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, nearestDepth * 2.0 - 1.0, 1.0);
-    let before = temporal.reproject * clip;
-    var motion = uv - vec2f(before.x / before.w * 0.5 + 0.5, 0.5 - before.y / before.w * 0.5);
-    let written = textureLoad(sceneVelocity, nearestPixel, 0).xy;
-    if (abs(written.x) < 2.0) { motion = written; }
+    let moved = motionAt(nearestPixel, uv, nearestDepth);
+    let motion = moved.xy;
     let previousUv = uv - motion;
     let motionPixels = motion * temporal.shown.xy;
     let speed = length(motionPixels);
+    // What lies behind an edge. When it passes by, the edge must not keep its color.
+    var passing = 0.0;
+    if (edge > 0.0) {
+        let least = min(min(around.x, around.y), min(around.z, around.w));
+        var side = select(vec2i(0, 1), vec2i(0, -1), around.z == least);
+        side = select(side, vec2i(1, 0), around.y == least);
+        side = select(side, vec2i(-1, 0), around.x == least);
+        let behind = clamp(select(pixel + side, pixel, n4 <= least), vec2i(0), last);
+        let away = motionAt(behind, uv, textureLoad(sceneDepth, behind, 0)).xy - motion;
+        passing = smoothstep(2.0, 6.0, length(away * temporal.shown.xy));
+    }
 
     let spread = 1.0 / weights.z;
     mean *= spread;
@@ -208,7 +225,7 @@ ${['vec2f(0.0)', 'vec2f(-1.0, 0.0)', 'vec2f(1.0, 0.0)', 'vec2f(0.0, -1.0)', 'vec
         let nearBefore = unpackNearness(memory.x >> 16u);
         // Something else was here: at another distance, and moving another way. Either alone means nothing, since a
         // thin thing comes and goes between frames, and a surface may speed up.
-        let expected = select(nearest / max(before.w, 1.0e-4), nearest, temporal.inverseDepth.z > 0.5);
+        let expected = select(nearest / max(moved.z, 1.0e-4), nearest, temporal.inverseDepth.z > 0.5);
         let apart = length(unpackMotion(memory.x & 0xffffu) - motionPixels);
         covered = 1.0 - smoothstep(0.02, 0.06, abs(nearBefore / expected - 1.0)) * smoothstep(0.75, 2.0, apart);
         // The brightness around the pixel hardly depends on the shift, less so than the colors do on themselves. When it
@@ -241,7 +258,7 @@ ${['vec2f(0.0)', 'vec2f(-1.0, 0.0)', 'vec2f(1.0, 0.0)', 'vec2f(0.0, -1.0)', 'vec
     let excess = max(abs(lead.x) / half.x, max(abs(lead.y) / half.y, abs(lead.z) / half.z));
     let clipped = select(kept, middle + lead / max(excess, 1.0), excess > 1.0);
     // While the colors around still show, now and then, what the history holds, a thin thing may keep it.
-    sure = select(max(sure - 1.0 / temporal.limits.z, 0.0), 1.0, excess <= 1.05 && covered > 0.5);
+    sure = select(max(sure - 1.0 / temporal.limits.z, 0.0), 1.0, excess <= 1.05 && covered > 0.5) * (1.0 - passing);
     let still = (1.0 - 0.4 * smoothstep(0.1, 0.6, speed)) * (1.0 - smoothstep(4.0, 16.0, speed));
     let hold = thin * smoothstep(0.0, 0.4, sure) * covered * still;
     let cut = length(clipped - kept) * (1.0 - hold);
