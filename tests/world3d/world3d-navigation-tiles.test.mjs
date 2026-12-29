@@ -665,6 +665,21 @@ test('agents walk around an obstacle put down in front of them and never through
   crowd.dispose();
 });
 
+test('an agent takes a new way as soon as something lands on its path far ahead', () => {
+  const mesh = make();
+  mesh.addGeometry(square(40));
+  finish(mesh);
+  const crowd = createTiledNavCrowd3D(mesh),
+    agent = crowd.addAgent({ position: [-30, 0, 0] });
+  agent.setTarget([30, 0, 0]);
+  play(mesh, crowd, 30);
+  assert.equal(agent.remaining.length, 1);
+  mesh.addObstacle({ shape: 'box', position: [12, 1, 0], size: [2, 2, 14], yaw: 0 });
+  play(mesh, crowd, 5);
+  assert.ok(agent.position[0] < -20);
+  assert.ok(agent.remaining.length > 1 && agent.remaining.some(point => Math.abs(point[2]) > 7));
+});
+
 test('agents that meet at a corner from both sides do not hold each other there', () => {
   // Without a way out, a pair in each of these two rounds pushes each other back and forth for ever.
   for (const skip of [18, 37]) {
