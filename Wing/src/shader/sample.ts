@@ -159,6 +159,29 @@ export async function requestPicture({ frame, origin }: SampleStage, url: string
   }
 }
 
+/**
+ * When a picture that moves all the time may be drawn again. Without a graphics card the processor draws it, and the page
+ * stands still until a frame is there: its panels answer in what is left between two frames. So a frame is followed by a
+ * rest as long as the page stood still for it. With a graphics card that is over before the next refresh of the screen.
+ */
+function framePace() {
+  const { port1, port2 } = new MessageChannel();
+  let next = 0;
+  // The page takes a message when it is done with the frame, the picture of its canvas included.
+  port1.onmessage = ({ data: began }) => {
+    const now = performance.now();
+    next = now + (now - began);
+  };
+  return {
+    due: () => performance.now() >= next,
+    drew(began: number) {
+      next = Infinity;
+      port2.postMessage(began);
+    },
+    close: () => port1.close()
+  };
+}
+
 export async function openSample(
   canvas: HTMLCanvasElement,
   backend: Backend,
@@ -175,8 +198,23 @@ export async function openSample(
     blendSpace: 'srgb',
     effects: true,
     pixelRatio: Math.min(2, window.devicePixelRatio || 1),
+    // Time goes on at every refresh of the screen; what is drawn is up to the pace.
+    renderMode: 'on-demand',
+    autoStart: false,
+    update: () => {
+      if (seen && pace.due()) game.invalidate();
+    },
+    onFrameTiming: ({ callbackStartMs, outcome }: { callbackStartMs: number; outcome: string }) => {
+      if (outcome === 'submitted') pace.drew(callbackStartMs);
+    },
     onWarning: () => {},
     onError: (error: unknown) => onError(String((error as Error)?.message ?? error))
+  });
+  const pace = framePace();
+  // Nobody sees a sample that its panel has scrolled away.
+  let seen = true;
+  const view = new IntersectionObserver(entries => {
+    seen = entries.at(-1)!.isIntersecting;
   });
   const { scope } = game;
   const holder = scope.use(new kit.Sprite());
@@ -191,6 +229,8 @@ export async function openSample(
   ground.scaleX = ground.scaleY = SIZE / 24;
   game.stage.addChild(ground);
   game.stage.addChild(holder);
+  view.observe(canvas);
+  game.loop.start();
   const lifetime = new AbortController();
   const loadPicture = async (url: string) => {
     const { width, height, pixels } = await requestPicture(stageHost, url, lifetime.signal);
@@ -306,6 +346,8 @@ export async function openSample(
       closed = true;
       lifetime.abort();
       window.clearTimeout(measuring);
+      view.disconnect();
+      pace.close();
       game.dispose();
     }
   };

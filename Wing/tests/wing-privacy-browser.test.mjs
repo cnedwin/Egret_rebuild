@@ -143,7 +143,19 @@ test('the project hub never requires consent and only actions after consent reac
   );
   const play = async () => {
     const box = await by('main-stage-iframe').boundingBox();
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    // The browser sends the pointer by the picture on the screen, which may still show what covered the stage until now.
+    // A person waits to see the game: so does this, for the stage to feel the pointer.
+    await stage.evaluate(() => {
+      window.pointed = false;
+      window.addEventListener('pointermove', () => (window.pointed = true), { once: true, capture: true });
+    });
+    for (let n = 0; !(await stage.evaluate(() => window.pointed)); n++) {
+      assert.ok(n < 200, 'the stage never felt the pointer');
+      await page.mouse.move(x, y + (n % 2));
+      await page.waitForTimeout(25);
+    }
+    await page.mouse.click(x, y);
   };
   await play();
   await by('dock-tab-shader').click();

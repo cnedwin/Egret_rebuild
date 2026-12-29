@@ -171,15 +171,23 @@ test('Each official template keeps its opening action on the painted key when th
           }
           return totals;
         };
-        const initial = await counts();
-        assert.ok(Object.keys(initial).length > 0);
-        await control.dispose();
-        await page.evaluate(() => window.__wingController.wing.scenes.goto('title'));
-        control = await opening();
-        const current = await counts();
-        for (const [location, count] of Object.entries(current)) {
-          assert.ok(count <= Math.max(1, initial[location] ?? 0), id + ' left duplicate handlers at ' + location);
-        }
+        let before = await counts();
+        assert.ok(Object.keys(before).length > 0);
+        const leftByRestart = async () => {
+          await control.dispose();
+          await page.evaluate(() => window.__wingController.wing.scenes.goto('title'));
+          control = await opening();
+          const after = await counts();
+          const left = Object.keys(after).filter(location => after[location] > Math.max(1, before[location] ?? 0));
+          before = after;
+          return left;
+        };
+        let left = await leftByRestart();
+        // Lamplit Verse opens a canvas of its own for the faces of its slips just after its title first shows, which on
+        // a slow computer may be after the first count, and keeps it. The engine listens for that canvas as well.
+        const ofCanvas = location => location.startsWith('document/visibilitychange/');
+        if (id === 'lamplit-verse' && left.length && left.every(ofCanvas)) left = await leftByRestart();
+        assert.deepEqual(left, [], id + ' left duplicate handlers');
         await session.detach();
       }
       const titleScope = await page.evaluateHandle(() => window.__wingController.wing.scenes.scope);

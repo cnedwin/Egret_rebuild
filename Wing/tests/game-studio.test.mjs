@@ -2975,7 +2975,8 @@ for (const name of fs.existsSync(REPLAYS) ? fs.readdirSync(REPLAYS).sort() : [])
         height: project.height,
         autoplaySeconds: 10
       });
-      assert.equal(seen.bootError, '', name);
+      // A playtest that broke off has no word of the start, and says why.
+      assert.equal(seen.bootError, '', `${name} ${seen.skipped ?? ''}`);
       assert.ok(seen.autoplay?.samples > 0, `${name} reports its state while it plays itself`);
       t.diagnostic(
         `${name}: ${seen.errors.length} page errors; self-play ${seen.autoplay.ended ? 'reached an end' : 'no end'}`

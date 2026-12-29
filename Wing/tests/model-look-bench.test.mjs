@@ -9,15 +9,16 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import test from 'node:test';
-import { benchBrowserOptions, openBench } from '../server/model-look-browser.mjs';
+import { LOOK_PAGE_MS, SLOW_TIMES, benchBrowserOptions, openBench, timeIsUp } from '../server/model-look-browser.mjs';
 import { MODULE_URL, mostlyIn } from '../server/model-look-bundle.mjs';
-import { LOOK_USAGE, askForLook, requestFrom } from '../server/model-look-client.mjs';
+import { ANSWER_MS, LOOK_USAGE, askForLook, requestFrom } from '../server/model-look-client.mjs';
 import { answerMessage, lookServerConfig } from '../server/model-look-mcp.mjs';
 import { THIN_SHARE, looseIn, piecesOf, thinPlaces } from '../server/model-look-measure.mjs';
 import {
   LOOKS_PER_TURN,
   LOOK_FOLDER,
   LOOK_SCRIPT,
+  WAITING,
   describeLook,
   jpegSize,
   lendModelLook,
@@ -463,6 +464,113 @@ test('without a browser a module still compiles or not, and the agent is told pl
   assert.match(failed.error, /the browser did not start/);
 });
 
+test('a page is stopped for what it does and not by the clock alone', () => {
+  // What the page had of the processor at each moment, and what the process had that draws for it.
+  const work = (...rows) => rows.map(([at, page, drawn = 0]) => ({ at, page, drawn }));
+  const loop = [18_000, 20_000, 20_500].map(at => [at, at - 300]);
+  assert.equal(timeIsUp(20_000, 20_000, work(...loop.slice(0, 2))), null, 'a loop has not had its time yet');
+  assert.equal(timeIsUp(20_000, 20_500, work(...loop)), 'busy');
+  const waits = work([18_000, 900], [20_000, 940]);
+  assert.equal(timeIsUp(20_000, 19_900, waits), null, 'every page has its time');
+  assert.equal(timeIsUp(20_000, 20_000, waits), 'still');
+  // The page waits for its picture, which another process draws on the processor.
+  const draws = work([18_000, 900, 4000], [20_000, 940, 5200]);
+  assert.equal(timeIsUp(20_000, 20_000, draws), null);
+  // A busy computer gives a loop a third of a processor.
+  const starved = [
+    [58_000, 19_200],
+    [59_900, 19_800]
+  ];
+  assert.equal(timeIsUp(20_000, 59_900, work(...starved)), null);
+  assert.equal(timeIsUp(20_000, 60_000, work(...starved, [60_000, 19_830])), 'slow');
+  // A browser that tells nothing leaves the clock.
+  assert.deepEqual(
+    [20_000, 59_900, 60_000].map(at => timeIsUp(20_000, at, [])),
+    [null, null, 'slow']
+  );
+});
+
+test('a page is paused and asked itself what it holds, when its browser does not tell in time', async t => {
+  // What a page prints without end comes before the browser's answers. Here none ever comes.
+  const { chromium } = await import('playwright-core');
+  const never = () => new Promise(() => {});
+  const nothing = async () => {};
+  const heard = new Map();
+  const session = {
+    on: (name, hear) => heard.set(name, hear),
+    once: (name, hear) => heard.set(name, hear),
+    async send(method) {
+      if (method === 'Debugger.pause') setImmediate(heard.get('Debugger.paused'), { callFrames: [] });
+      return method === 'Runtime.getHeapUsage' ? { totalSize: 2 * 1024 ** 3 } : {};
+    }
+  };
+  const page = { setDefaultTimeout() {}, on() {}, once() {}, addInitScript: nothing, goto: never };
+  const context = {
+    newPage: async () => page,
+    newCDPSession: async () => session,
+    routeWebSocket: nothing,
+    route: nothing,
+    close: nothing
+  };
+  t.mock.method(chromium, 'launch', async () => ({
+    isConnected: () => true,
+    newContext: async () => context,
+    newBrowserCDPSession: async () => ({ send: never, detach: nothing }),
+    close: nothing
+  }));
+  const bench = openBench({ browserPath: 'a browser', pageMs: 5000, sealed: true });
+  t.after(() => bench.close());
+  assert.deepEqual(await bench.run({ dir: '', engineFile: '', code: '' }, never), { crashed: true });
+});
+
+test('an agent is told whether a module waits, works on, or the computer is slow, and keeps numbers without their picture', async t => {
+  const dir = game(t);
+  let asked;
+  const page = {
+    async evaluate(work) {
+      if (typeof work === 'string') return '[]';
+      // A picture that is never drawn.
+      if (String(work).includes('.draw(')) return new Promise(() => asked());
+      return String(work).includes('standIn') ? undefined : { models: [{ name: 'knight', triangles: 40 }] };
+    }
+  };
+  const stops = (late, frames = []) => ({
+    async run(_, work) {
+      const look = { said: ['log: 3 legs'], errors: [], refused: new Set(), absent: new Set(), pending: 0, quiet: 0 };
+      const drawing = new Promise(resolve => {
+        asked = resolve;
+      });
+      work({ ...page }, look);
+      await drawing;
+      return { late, frames, sofar: look.sofar };
+    }
+  });
+  const look = (bench, more) => lookAtModel(dir, { model: 'src/models/knight.ts', ...more }, { bench });
+  const seen = await look(stops('slow'));
+  assert.deepEqual(
+    [seen.ok, seen.picture, seen.models[0].name, seen.said],
+    [true, undefined, 'knight', ['log: 3 legs']]
+  );
+  assert.match(
+    describeLook(seen),
+    /knight: .* 40 triangles[^]*No picture: this computer did not get it drawn in time\./
+  );
+  // The module's own code, called for the picture, is at fault for what it does there. One of these lines is its own.
+  const lines = Array.from({ length: 40 }, (_, at) => ({ url: MODULE_URL, line: at + 1, column: 1 }));
+  const drawn = await look(stops('slow', lines));
+  assert.deepEqual([drawn.ok, drawn.models], [false, []]);
+  assert.match(drawn.error, /still running at src\/models\/knight\.ts:1: a loop that does not end/);
+  // Without numbers there is only what kept the page.
+  const lost = late => look({ run: async () => ({ late, frames: [] }) });
+  assert.match((await lost('still')).error, /was stopped: it waits for something that never comes/);
+  assert.match(
+    (await lost('busy')).error,
+    /was stopped, still at work: a loop that does not end, or far too much work/
+  );
+  assert.match((await lost('slow')).error, /this computer is slow[^]*no fault of the module/);
+  assert.doesNotMatch((await lost('slow')).error, /never comes|does not end/);
+});
+
 test('a file is written where its folder is when it is written, not where it was when the look was asked for', async t => {
   const dir = game(t, { 'assets/out/note.txt': 'the game' });
   const outside = game(t);
@@ -657,6 +765,13 @@ test('an agent whose Wing does not answer is told so and goes on', async t => {
   assert.ok(await until(() => fs.readdirSync(folder).some(name => name.endsWith('.request.json'))));
   for (const name of fs.readdirSync(folder)) fs.rmSync(path.join(folder, name));
   assert.match((await asking).text, /took the request and did not answer/);
+  // It took it, and the build ended: that is told at once.
+  const left = askForLook(dir, { model: 'a.ts' }, { takeMs: 5000, answerMs: 60_000, everyMs: 10 });
+  assert.ok(await until(() => fs.readdirSync(folder).some(name => name.endsWith('.request.json'))));
+  fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  assert.match((await left).text, /Wing is not answering looks now/);
+  // The last of those that wait has its answer too, on a computer where each takes as long as it may.
+  assert.ok(ANSWER_MS >= WAITING * SLOW_TIMES * LOOK_PAGE_MS);
 });
 
 /** Puts a request file into the folder as an agent's program could, and waits for its answer. */

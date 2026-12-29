@@ -3137,6 +3137,34 @@ function createWingController(mode, initialConfig, kit = null) {
     return false;
   }
 
+  /** When the screen's frame began, and how long after the one before it that was noted, in milliseconds. */
+  let [frameAt, frameGap] = [0, 0];
+
+  /** Notes the frame the screen is in. Every callback of one frame reads the same time. */
+  function noteFrame() {
+    const at = typeof document === 'undefined' ? undefined : document.timeline?.currentTime;
+    if (at === frameAt || !Number.isFinite(at)) return;
+    frameGap = at - frameAt;
+    frameAt = at;
+  }
+
+  /**
+   * Draws the world of a 3D game into `layer`, its canvas, for a frame that went without it. The world has a loop of
+   * its own, which draws nothing in a frame that comes more than a quarter of a second after the last, as on a busy
+   * computer. In any other frame the game itself holds a world that is not there: it stays as its player sees it.
+   */
+  function drawWorld(layer) {
+    const app = runtime.mode === '3d' ? runtime.rawGame.app : null;
+    const view = app?.view;
+    if (!view || view.isDisposed || view.paused || view.renderer.canvas !== layer) return false;
+    if (frameGap <= app.engine.clock.maxDeltaSeconds * 1000) return false;
+    try {
+      return view.renderer.render(view.scene, view.camera);
+    } catch {
+      return false; // The game's own loop tells what is wrong with its world.
+    }
+  }
+
   /**
    * Draws the stage as the player sees it into `ctx`, `width` by `height`: every canvas on the page that is not marked
    * `data-wing-overlay`, in document order, where it shows over the game's canvas. A 3D game draws its world on a
@@ -3161,7 +3189,7 @@ function createWingController(mode, initialConfig, kit = null) {
       if (layer.dataset.wingOverlay !== undefined || !layer.width || !layer.height) continue;
       const box = layer.getBoundingClientRect();
       if (!box.width || !box.height) continue;
-      if (!showing) showing = showsPixels(layer);
+      if (!showing) showing = showsPixels(layer) || (drawWorld(layer) && showsPixels(layer));
       ctx.drawImage(layer, (box.left - frame.left) * sx, (box.top - frame.top) * sy, box.width * sx, box.height * sy);
     }
     return showing ? 'drawn' : 'blank';
@@ -3171,9 +3199,13 @@ function createWingController(mode, initialConfig, kit = null) {
   function afterNextFrame() {
     // The browser may have discarded the drawing buffer of a retained frame.
     if (runtime.retainPausedFrame) runtime.rawGame?.invalidate?.();
-    return new Promise(resolve =>
-      typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => resolve()) : resolve()
-    );
+    return new Promise(resolve => {
+      if (typeof requestAnimationFrame !== 'function') return resolve();
+      requestAnimationFrame(() => {
+        noteFrame();
+        resolve();
+      });
+    });
   }
 
   /**
@@ -8070,6 +8102,7 @@ function createWingController(mode, initialConfig, kit = null) {
   }
 
   function stepInstrumentation(dt) {
+    noteFrame();
     if (Number.isFinite(dt) && dt > 0) feelSeconds += dt;
     if (!runtime.inFrame) {
       runtime.inFrame = true;

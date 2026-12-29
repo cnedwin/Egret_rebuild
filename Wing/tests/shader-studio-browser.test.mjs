@@ -57,7 +57,9 @@ async function open(t, { template = false, prepare, fileTimings = false } = {}) 
     await server?.close().catch(() => {});
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 5 });
   });
-  fs.cpSync(path.join(root, 'games', 'five-lanterns'), dir, { recursive: true });
+  // The template's pictures take sixteen megabytes, and every save makes a version of the project with all it holds.
+  const kept = prepare === singleObject ? from => path.basename(path.dirname(from)) !== 'assets' : () => true;
+  fs.cpSync(path.join(root, 'games', 'five-lanterns'), dir, { recursive: true, filter: kept });
   prepare?.(dir);
   server = await startWorkbenchServer({
     home,
@@ -133,100 +135,108 @@ async function open(t, { template = false, prepare, fileTimings = false } = {}) 
     api
   };
 }
+/** Runs in the stage: what its game has done by now, told once it is `ready`, or after `ms`. */
+async function stageState({ pick, reload, ms }) {
+  const end = performance.now() + ms;
+  for (;;) {
+    const controller = window.__wingController;
+    const runtime = controller?.runtime;
+    const game = runtime?.rawGame;
+    const loop = game?.browser?.loop;
+    const snapshot = loop?.snapshot();
+    const timing = game?.browser?.getStartupTiming?.();
+    const assets = performance.getEntriesByType('resource').filter(one => one.name.includes('/assets/'));
+    const state = {
+      url: location.href,
+      document: performance.timeOrigin,
+      navigation: performance.getEntriesByType('navigation')[0]?.type,
+      connected: document.body?.isConnected === true,
+      error: window.__stageBootError,
+      loop: loop?.state,
+      paused: {
+        studio: runtime?.pausedByStudio,
+        hub: runtime?.hubVisible,
+        preview: runtime?.previewPaused,
+        modal: runtime?.modalPaused,
+        shell: runtime?.shellPaused,
+        game: game?.paused
+      },
+      updates: runtime?.frameCount ?? 0,
+      frames: snapshot?.frames ?? 0,
+      ageMs: Math.round(performance.now()),
+      scene: controller?.wing?.scenes?.current,
+      setupDone: Boolean(runtime?.stepOne),
+      assets: assets.length,
+      lastAsset: assets.at(-1)?.name.split('/').at(-1)?.split('?')[0],
+      engineOpenMs: timing?.engineOpenMs,
+      firstSubmitMs: timing?.firstSubmitMs,
+      lastSerial: game?.browser?.host?.getStatus().lastSerial,
+      hit: !pick || Boolean(game && runtime.frameCount && controller.pickEntity(innerWidth / 2, innerHeight * 0.87))
+    };
+    // location.reload() keeps both the URL and the frame. A sibling or the old document cannot satisfy this wait.
+    const reloaded =
+      !reload || (state.document !== reload.document && state.url === reload.url && state.navigation === 'reload');
+    const drawn = state.updates > 0 && state.frames > 0 && Number.isFinite(state.firstSubmitMs);
+    state.ready = state.connected && reloaded && drawn && state.hit;
+    if (state.ready || state.error || performance.now() >= end) return state;
+    await new Promise(done => setTimeout(done, 50));
+  }
+}
+
 // The library can load while the frame is still navigating. Wait for the game itself, and for a hit
-// at the intended drop point when dragging. A body from the preceding navigation can disappear here.
+// at the intended drop point when dragging. The stage looks for itself and answers once: where the processor draws, it
+// hears a question only between two frames, and one asked in short tries of several questions each may draw for a
+// minute and never be heard to the end.
 async function stageReady(page, { pick = false, frame = 'main-stage-iframe', reload } = {}) {
   const iframe = page.getByTestId(frame);
   const started = Date.now();
   const until = started + 60000;
-  const timeout = () => Math.max(1, Math.min(2000, until - Date.now()));
+  const left = () => Math.max(1, until - Date.now());
   let last, navigationError, observedMs;
   let attempts = 0;
   while (Date.now() < until) {
     attempts++;
-    let owner, target, result;
+    let owner, target, unheard;
     let moved = false;
     const navigating = one => {
       if (one === target) moved = true;
     };
     try {
-      // A busy renderer may submit frames while the repeated nested body locator times out.
-      // Probe the actual content frame and verify its owner again before trusting the result.
-      owner = await iframe.elementHandle({ timeout: timeout() });
+      owner = await iframe.elementHandle({ timeout: left() });
       target = await owner.contentFrame();
       if (!target) {
         await page.waitForTimeout(100);
         continue;
       }
       page.on('framenavigated', navigating);
-      result = await target.waitForFunction(
-        pick => {
-          const body = document.body;
-          if (!body) return false;
-          const controller = window.__wingController;
-          const runtime = controller?.runtime;
-          const game = runtime?.rawGame;
-          const loop = game?.browser?.loop;
-          const snapshot = loop?.snapshot();
-          const timing = game?.browser?.getStartupTiming?.();
-          const assets = performance.getEntriesByType('resource').filter(one => one.name.includes('/assets/'));
-          return {
-            url: location.href,
-            document: performance.timeOrigin,
-            navigation: performance.getEntriesByType('navigation')[0]?.type,
-            connected: body.isConnected && body.ownerDocument === document,
-            error: window.__stageBootError,
-            loop: loop?.state,
-            paused: {
-              studio: runtime?.pausedByStudio,
-              hub: runtime?.hubVisible,
-              preview: runtime?.previewPaused,
-              modal: runtime?.modalPaused,
-              shell: runtime?.shellPaused,
-              game: game?.paused
-            },
-            updates: runtime?.frameCount ?? 0,
-            frames: snapshot?.frames ?? 0,
-            ageMs: Math.round(performance.now()),
-            scene: controller?.wing?.scenes?.current,
-            setupDone: Boolean(runtime?.stepOne),
-            assets: assets.length,
-            lastAsset: assets.at(-1)?.name.split('/').at(-1)?.split('?')[0],
-            engineOpenMs: timing?.engineOpenMs,
-            firstSubmitMs: timing?.firstSubmitMs,
-            lastSerial: game?.browser?.host?.getStatus().lastSerial,
-            hit:
-              !pick || Boolean(game && runtime.frameCount && controller.pickEntity(innerWidth / 2, innerHeight * 0.87))
-          };
-        },
-        pick,
-        { timeout: timeout() }
-      );
-      last = await result.jsonValue();
+      // A document that goes away meanwhile rejects, and the next one is asked.
+      const state = await Promise.race([
+        target.evaluate(stageState, { pick, reload, ms: left() }),
+        new Promise(done => {
+          unheard = setTimeout(done, left() + 2000);
+        })
+      ]);
       observedMs = Date.now() - started;
+      if (!state) break;
+      last = state;
       last.expected = await iframe.evaluate((el, original) => (el === original ? el.src : null), owner, {
-        timeout: timeout()
+        timeout: left() + 2000
       });
     } catch (error) {
-      // The old body can disappear between resolving the iframe and checking the document.
+      // The old document can disappear between resolving the iframe and its answer.
       if (!/TimeoutError|execution context was destroyed|detached|navigation/i.test(String(error))) throw error;
       navigationError = error.message.split('\n')[0];
       await page.waitForTimeout(100);
       continue;
     } finally {
-      await Promise.all([result?.dispose(), owner?.dispose()]);
+      clearTimeout(unheard);
       page.off('framenavigated', navigating);
+      await owner?.dispose();
     }
-    if (Date.now() >= until) break;
     if (moved || target.isDetached() || target.url() !== last.url) continue;
-    const current =
-      last.connected && last.url === last.expected && new URL(last.url).searchParams.get('project') === 'five-lanterns';
+    const current = last.url === last.expected && new URL(last.url).searchParams.get('project') === 'five-lanterns';
     if (current && last.error) assert.fail(last.error);
-    // location.reload() keeps both the URL and the frame. A sibling or the old document cannot satisfy this wait.
-    const reloaded =
-      !reload || (last.document !== reload.document && last.url === reload.url && last.navigation === 'reload');
-    if (current && reloaded && last.updates > 0 && last.frames > 0 && Number.isFinite(last.firstSubmitMs) && last.hit)
-      return { ...last, observedMs, attempts };
+    if (current && last.ready) return { ...last, observedMs, attempts };
     await page.waitForTimeout(100);
   }
   const problem = pick ? 'no object at the shader drop point' : 'five-lanterns did not draw a frame';
@@ -491,7 +501,8 @@ async function holdCheck(page, endpoint, source) {
   const release = Promise.withResolvers();
   await page.route(endpoint, async route => {
     if (route.request().postDataJSON().source !== source) return route.continue();
-    const response = await route.fetch();
+    // The server lets go of an idle socket after some seconds, and may do so just as this request takes it.
+    const response = await route.fetch({ maxRetries: 2 });
     await release.promise;
     await route.fulfill({ response });
   });
@@ -567,6 +578,72 @@ test('saving before the first check keeps mistakes off the stage and previews th
   await page.locator('[data-testid=shader-live][data-state=ready]').waitFor();
   assert.equal(stages(), loaded);
   assert.deepEqual([asked, errors], [[], []]);
+});
+
+test('a sample whose frames are slow leaves the page half of its time, and is drawn only in sight', {
+  skip,
+  timeout: 120_000
+}, async t => {
+  const all = await open(t, { prepare: singleObject });
+  const { page, id, errors } = all;
+  // The workbench's own engine, each of whose frames holds the page as one does that the processor draws.
+  const FRAME_MS = 120;
+  const workbench = new URL(page.url()).origin;
+  await page.route(
+    url => url.origin === workbench && url.pathname === '/vendor/egret/egret2d.mjs' && !url.search,
+    route =>
+      route.fulfill({
+        contentType: 'text/javascript',
+        body: `import { createBrowserGame as open } from '/vendor/egret/egret2d.mjs?engine';
+export * from '/vendor/egret/egret2d.mjs?engine';
+export async function createBrowserGame(options) {
+  const beforeRender = () => { for (const end = performance.now() + ${FRAME_MS}; performance.now() < end; ); };
+  const game = await open({ ...options, beforeRender });
+  window.sampleLoop = game.loop;
+  return game;
+}
+`
+      })
+  );
+  await withEffect(all, 'dissolve');
+  await page.locator('[data-testid=shader-sample][data-state=drawing]').waitFor();
+  const canvas = id('shader-sample').locator('canvas');
+  /** Scrolls the panel until the sample is in sight, or out of it. */
+  const show = shown =>
+    canvas.evaluate((el, shown) => {
+      const pane = el.closest('.sh-scroll');
+      const { top, bottom } = pane.getBoundingClientRect();
+      const inSight = () => el.getBoundingClientRect().bottom > top && el.getBoundingClientRect().top < bottom;
+      if (shown) el.scrollIntoView({ block: 'center' });
+      for (const to of shown ? [] : [0, pane.scrollHeight]) if (inSight()) pane.scrollTop = to;
+      return inSight();
+    }, shown);
+  const framesIn = ms =>
+    page.evaluate(async ms => {
+      const { frames } = window.sampleLoop.snapshot();
+      const began = performance.now();
+      await new Promise(done => setTimeout(done, ms));
+      return { drawn: window.sampleLoop.snapshot().frames - frames, ms: performance.now() - began };
+    }, ms);
+  const moves = async () => {
+    const { frames } = await page.evaluate(() => window.sampleLoop.snapshot());
+    await page.waitForFunction(frames => window.sampleLoop.snapshot().frames > frames + 1, frames);
+  };
+
+  assert.equal(await show(true), true);
+  await moves();
+  const seen = await framesIn(3000);
+  assert.ok(2 * FRAME_MS * (seen.drawn - 1) <= seen.ms, `${seen.drawn} frames in ${Math.round(seen.ms)} ms`);
+
+  assert.equal(await show(false), false);
+  // The browser tells the sample of it after a refresh of the page, and one more frame may have begun by then.
+  await page.evaluate(async () => {
+    for (let n = 0; n < 4; n++) await new Promise(done => requestAnimationFrame(done));
+  });
+  assert.equal((await framesIn(1500)).drawn, 0, 'nobody sees it');
+  assert.equal(await show(true), true);
+  await moves();
+  assert.deepEqual(errors, []);
 });
 
 async function putOn({ page, id, until, read }) {

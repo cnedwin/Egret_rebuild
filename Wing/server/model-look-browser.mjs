@@ -14,18 +14,30 @@ import { BENCH_ORIGIN, ENGINE_URL, GAME_URL, MODULE_URL } from './model-look-bun
 import { findBrowser } from './playtest.mjs';
 import { projectFile, validSegment } from './project-modules.mjs';
 
-/** How long one look may take in the page: what is not done by then is stopped where it stands. */
+/** How long one look may take in the page: what is not done by then is stopped where it stands (`timeIsUp`). */
 export const LOOK_PAGE_MS = 20_000;
+/**
+ * How many times as long a page may take that is still at work by then and has not had that much of the processor
+ * itself. The picture of a small model takes two seconds, and eight times as long on a slow and busy computer without a
+ * graphics card: there the processor draws it, and its page stands still meanwhile.
+ */
+export const SLOW_TIMES = 3;
+/** How often such a page is looked at, and for how long it does how small a share of nothing when it only waits. */
+const WORK_ASKS_MS = 500;
+const STILL_MS = 2000;
+const STILL_SHARE = 0.05;
 /** How long the browser may take to start, and to close when asked. */
 const START_MS = 20_000;
 const CLOSE_MS = 4000;
 /** The largest file of the game's `assets/` a look loads, and how long it waits for the last of them. */
 const ASSET_BYTES = 64 * 1024 * 1024;
 const ASSETS_MS = 4000;
-/** What a page of a sealed bench may hold in its heap and its arrays, its browser in all, and how often each is asked. */
+/** What a page of a sealed bench may hold in its heap and its arrays, its browser in all, and how often that is asked. */
 const SEALED_BYTES = 1.5 * 1024 ** 3;
 const SEALED_BROWSER_BYTES = 3 * 1024 ** 3;
 const SEALED_ASKS_MS = 500;
+/** How often a page is asked itself whose browser holds little, for what a system short of memory has put away. */
+const SEALED_PAUSE_MS = 5000;
 /** How often the profiler notes what the page runs, in microseconds: two hundred times in a second. */
 const SAMPLE_US = 5000;
 /** What the module printed: the lines and the characters kept of it. */
@@ -114,6 +126,64 @@ function heldBy(program, ids) {
   });
 }
 
+/**
+ * Why the time of a page is up that was given `ms`, `at` this long after it began, or null while it may go on. `work`
+ * tells what of the processor had gone into it at some moments until now, `{ at, page, drawn }` in milliseconds: what
+ * the page had, and what the process had that draws for it.
+ *
+ * - `busy`: the page has worked its whole time, as a module without an end does.
+ * - `still`: neither did anything of late, as when a module waits for something that never comes.
+ * - `slow`: they were at work until the last, and have had `SLOW_TIMES` the time.
+ */
+export function timeIsUp(ms, at, work) {
+  if (at < ms) return null;
+  const now = work.at(-1);
+  if (now?.page >= ms) return 'busy';
+  const before = work.findLast(one => now.at - one.at >= STILL_MS);
+  if (before && now.page + now.drawn - before.page - before.drawn < STILL_SHARE * (now.at - before.at)) return 'still';
+  return at >= ms * SLOW_TIMES ? 'slow' : null;
+}
+
+/** Watches the time of a page that was given `ms`: `up` resolves with why it is up (`timeIsUp`), `end` watches no more. */
+function timeOf(system, ms) {
+  const began = Date.now();
+  // A browser that does not tell in time has its page held to the longest time alone.
+  const ask = () =>
+    Promise.race([
+      system.send('SystemInfo.getProcessInfo').then(({ processInfo }) => processInfo),
+      after(STILL_MS, null)
+    ]).catch(() => null);
+  const work = [];
+  let timer;
+  let ended = false;
+  const up = new Promise(resolve => {
+    const first = ask();
+    const look = async () => {
+      // An earlier page of the same browser has had its share before this one began.
+      const before = new Map((await first)?.map(({ id, cpuTime }) => [id, cpuTime]));
+      const now = await ask();
+      const at = Date.now() - began;
+      // The browser's other processes answer the bench, and have work of their own.
+      const had = kind =>
+        now
+          .filter(({ type }) => type === kind)
+          .reduce((sum, { id, cpuTime }) => sum + (cpuTime - (before.get(id) ?? 0)) * 1000, 0);
+      if (now) work.push({ at, page: had('renderer'), drawn: had('GPU') });
+      const why = timeIsUp(ms, at, work);
+      if (why) resolve(why);
+      else if (!ended) timer = setTimeout(look, WORK_ASKS_MS);
+    };
+    timer = setTimeout(look, Math.max(0, ms - STILL_MS));
+  });
+  return {
+    up,
+    end() {
+      ended = true;
+      clearTimeout(timer);
+    }
+  };
+}
+
 /** Starts the browser: `{ browser }`, or `{ missing }` with why there is none. */
 async function launch(browserPath) {
   if (!browserPath) return { missing: 'no Microsoft Edge, Google Chrome or Chromium is installed on this machine' };
@@ -150,10 +220,11 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, 
   /**
    * Opens the bench's page for the game in `dir` with the bundle `code`, and has `work(page, look)` use it; `look` tells
    * what the page did meanwhile, and in `until` when it has to be done. Resolves with `{ done }`, work's answer, or with
-   * `{ missing }` without a browser, `{ late, frames }` when the page was not done in time, `frames` being where it ran,
-   * `{ crashed }`, or `{ left }` when the module took the page to another address. `ms` is the time this page has, when
-   * it is not the bench's. `look.sampled()`, which a sealed bench does not have, tells what the page has run until then,
-   * as V8's profiler samples it (`mostlyIn`); a look takes about a twentieth longer for it.
+   * `{ missing }` without a browser, `{ late, frames, sofar }` when the page was not done in time, `late` being why
+   * (`timeIsUp`), `frames` where it ran and `sofar` what work had left in the look by then, `{ crashed }`, or `{ left }`
+   * when the module took the page to another address. `ms` is the time this page has, when it is not the bench's.
+   * `look.sampled()`, which a sealed bench does not have, tells what the page has run until then, as V8's profiler
+   * samples it (`mostlyIn`); a look takes about a twentieth longer for it.
    */
   async function run({ dir, engineFile, code, ms = pageMs }, work) {
     if (closed) return { missing: 'the bench has closed' };
@@ -168,8 +239,8 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, 
     }
     const look = { said: [], errors: [], refused: new Set(), absent: new Set(), pending: 0, quiet: Date.now() };
     let context;
-    let timer;
-    let asking;
+    let system;
+    let time;
     let finished = false;
     try {
       context = await browser.newContext({
@@ -198,6 +269,7 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, 
         await session.send('Profiler.start');
         look.sampled = async () => (await session.send('Profiler.stop')).profile;
       }
+      system = await browser.newBrowserCDPSession();
       if (sealed) {
         // A sealed page has no second window or worker to take these from. What WebAssembly holds is in no count, and
         // WebRTC looks for a name by asking the local network, past the proxy and the policy.
@@ -212,28 +284,38 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, 
           if (totalSize + backingStorageSize > SEALED_BYTES) gone({ crashed: true });
           else session.send('Debugger.resume').catch(() => {});
         });
-        asking = setInterval(() => session.send('Debugger.pause').catch(() => {}), SEALED_ASKS_MS);
         // A page keeps much outside its heap: canvases, WebGL, the texts of its document, messages nobody reads. All of
-        // it shows in what the system says the browser holds.
+        // it shows in what the system says the browser holds. The page is paused and asked for its share once that is as
+        // much as a page may hold, or the system does not tell, and seldom otherwise: V8 runs a loop far slower after a
+        // pause in it, and paused twice a second a page took up to 41 seconds on a slow computer for the work of 1.3.
+        let asked = Date.now();
         const weigh = async () => {
-          const system = await browser.newBrowserCDPSession();
           while (!finished) {
-            const { processInfo } = await system.send('SystemInfo.getProcessInfo');
-            const held = await heldBy(
-              browserPath,
-              processInfo.map(({ id }) => id)
-            );
+            // The answer waits behind what the page prints, for as long as the page goes on. A page that is paused
+            // takes no more meanwhile, so one whose browser does not answer soon is paused as where nobody tells.
+            const told = await Promise.race([
+              system.send('SystemInfo.getProcessInfo').catch(() => null),
+              after(STILL_MS, null)
+            ]);
+            const held = told
+              ? await heldBy(
+                  browserPath,
+                  told.processInfo.map(({ id }) => id)
+                ).catch(() => 0)
+              : 0;
             if (held > SEALED_BROWSER_BYTES) gone({ crashed: true });
+            else if (!held || held > SEALED_BYTES || Date.now() - asked >= SEALED_PAUSE_MS) {
+              asked = Date.now();
+              session.send('Debugger.pause').catch(() => {});
+            }
             await after(SEALED_ASKS_MS);
           }
-          await system.detach();
         };
-        weigh().catch(() => {});
+        weigh();
       }
       look.until = Date.now() + ms;
-      const late = new Promise(resolve => {
-        timer = setTimeout(resolve, ms, { late: true });
-      });
+      time = timeOf(system, ms);
+      const late = time.up.then(why => ({ late: why }));
       // Closed under work that is late, the page fails it with nobody waiting for it.
       const working = (async () => {
         await page.goto(`${BENCH_ORIGIN}${GAME_URL}`);
@@ -255,12 +337,12 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, 
         lost,
         late
       ]);
-      if (outcome.late) outcome.frames = await stopped(session, scripts);
+      if (outcome.late) Object.assign(outcome, { frames: await stopped(session, scripts), sofar: look.sofar });
       return outcome;
     } finally {
       finished = true;
-      clearTimeout(timer);
-      clearInterval(asking);
+      time?.end();
+      system?.detach().catch(() => {});
       // A page in an endless loop is stopped above. One that still does not close takes its browser with it.
       const ended = context
         ? await Promise.race([

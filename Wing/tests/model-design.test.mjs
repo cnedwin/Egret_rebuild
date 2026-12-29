@@ -741,6 +741,22 @@ test('a module goes back once with its error, and parts take over after two or w
   assert.equal(requests.length, 1);
 });
 
+test('parts have time of their own after modules that took all there was', async t => {
+  let passed = 0;
+  const now = Date.now;
+  t.mock.method(Date, 'now', () => now() + passed);
+  // Each module runs for as long as a slow computer may take over it, and the answers are slow as well.
+  const late = () => {
+    passed += 200_000;
+    return inBlock('broken');
+  };
+  const { requests, run } = planning(t, [late, late, shape], stubModules());
+  const draft = await run('preview', { prompt: '青铜飞鱼' });
+  assert.equal(draft.route, 'parts');
+  assert.equal(draft.instead, 'code');
+  assert.equal(requests.length, 3);
+});
+
 test('a change to a model made from code changes its module, before and after the model is applied', async t => {
   const modules = stubModules();
   const { answers, requests, run, manifest, dir } = planning(t, [inBlock('first'), 'DONE'], modules);
@@ -1068,7 +1084,9 @@ test('the art panel rotates a compiled model and requests confirmation before re
     assert.equal(await modal.getByText('按四视图精修').count(), 0);
     await page.route('**/model-design', async route => {
       if (route.request().postDataJSON().action !== 'preview') return route.continue();
-      const response = await route.fetch();
+      // The server lets go of an idle socket after some seconds, and may do so just as this request takes it.
+      // A preview is written nowhere, so it may be asked for again.
+      const response = await route.fetch({ maxRetries: 2 });
       await route.fulfill({
         response,
         json: {

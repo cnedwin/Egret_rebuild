@@ -544,7 +544,9 @@ test('the window stays with the import it shows, and a check answers for the fol
   await view('running').waitFor();
   // The answer to the press comes after the window heard that the import stopped, and is older than that.
   await page.route('**/api/egret5/imports/*/stop', async route => {
-    const response = await route.fetch();
+    // The server lets go of an idle socket after some seconds, and may do so just as this request takes it.
+    // A stop may be asked for twice: an import that no longer runs stays as it is.
+    const response = await route.fetch({ maxRetries: 2 });
     await view('stopped').waitFor();
     await route.fulfill({ response });
   });
@@ -558,7 +560,7 @@ test('the window stays with the import it shows, and a check answers for the fol
   // The answer about the first folder comes only when another one was asked about.
   let answer;
   await page.route('**/api/egret5/check', async route => {
-    const response = await route.fetch();
+    const response = await route.fetch({ maxRetries: 2 });
     if (route.request().postDataJSON().source === boat) await new Promise(resolve => (answer = resolve));
     await route.fulfill({ response });
   });

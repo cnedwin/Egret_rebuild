@@ -908,7 +908,14 @@ export async function startPreview({
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
     try {
-      res.setHeader('Content-Security-Policy', "frame-ancestors 'self' " + frameAncestors().join(' '));
+      const ancestors = frameAncestors();
+      res.setHeader('Content-Security-Policy', "frame-ancestors 'self' " + ancestors.join(' '));
+      // Asks the browser for a process of the previews' own, away from the page that frames them. Only its port tells a
+      // preview from the workbench, and a browser puts such pages on one thread unless asked: a game that draws without
+      // a graphics card, or never comes out of a loop, then holds every panel of the workbench. A stage that nothing
+      // frames stays with the pages that it frames itself, as the seats of an online game: a click there right after
+      // the player changed seats went to the seat shown before.
+      if (ancestors.length) res.setHeader('Origin-Agent-Cluster', '?1');
       if (!acceptsAuthority(req, [req.socket.localAddress])) {
         res.writeHead(403).end();
         return;

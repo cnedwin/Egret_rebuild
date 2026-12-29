@@ -772,6 +772,12 @@ export default function App() {
     report: notify
   });
   const liveStage = stageDelivery.current.stage;
+  const staged = !!previewOrigin && !!(editorKey || stageDraft);
+  // A game's frame goes with it. Previews have a process of their own, and a frame that leaves it for a moment and is
+  // back is lost to whoever drives the browser from outside, as the browser tests do.
+  const stageFrame = useRef({ staged, count: 0 });
+  if (stageFrame.current.staged && !staged) stageFrame.current.count++;
+  stageFrame.current.staged = staged;
   // The previous stage's measurements must not stand in for a new project or preview.
   useEffect(() => {
     setTelemetry({});
@@ -848,6 +854,12 @@ export default function App() {
   }
 
   const editorCoverRef = useRef(false);
+  // A note is written about a game that goes on under it: what the player does meanwhile is recorded.
+  const notingRef = useRef(false);
+  function tellCover() {
+    const visible = editorCoverRef.current;
+    postToStage({ type: 'editor-cover', stage: liveStage, visible, playing: visible && notingRef.current });
+  }
   const browsingAssets = dockTab === 'assets' && uiMode !== 'retro';
   useEffect(() => {
     postToStage({ type: 'asset-workspace', active: browsingAssets });
@@ -2038,7 +2050,7 @@ export default function App() {
         if (shareUsage) postToStage({ type: 'observe-play', stage: liveStage, active: true });
         // The hub can open before a newly navigated stage has installed its listener.
         if (projectHubOpen) postToStage({ type: 'hub-visible', stage: liveStage, visible: true });
-        if (editorCoverRef.current) postToStage({ type: 'editor-cover', stage: liveStage, visible: true });
+        if (editorCoverRef.current) tellCover();
         if (browsingAssets) postToStage({ type: 'asset-workspace', active: true });
         setStageError('');
         // A scene can be selected before its asynchronous setup installs the audit player.
@@ -3398,9 +3410,15 @@ export default function App() {
   );
   useEffect(() => {
     editorCoverRef.current = editorCovered;
+    notingRef.current = quickSparkOpen;
     if (!previewOrigin || stageDraft || inRetro) return;
-    postToStage({ type: 'editor-cover', stage: liveStage, visible: editorCovered });
-    if (editorCovered || projectHubOpen || !projectIs3d) return;
+    tellCover();
+    if (editorCovered) {
+      // A stage that rests takes its game up again after twenty seconds in which nobody told it to go on resting.
+      const telling = window.setInterval(tellCover, 8000);
+      return () => window.clearInterval(telling);
+    }
+    if (projectHubOpen || !projectIs3d) return;
     let last = -Infinity;
     const notifyActivity = (event: Event) => {
       if (!event.isTrusted) return;
@@ -3427,7 +3445,7 @@ export default function App() {
     return () => {
       for (const name of events) window.removeEventListener(name, notifyActivity);
     };
-  }, [previewOrigin, stageDraft, inRetro, projectIs3d, liveStage, editorCovered, projectHubOpen]);
+  }, [previewOrigin, stageDraft, inRetro, projectIs3d, liveStage, editorCovered, quickSparkOpen, projectHubOpen]);
 
   const pinnedSet = useMemo(() => {
     return new Set<string>((bundle?.pins || []).map((p: PinEntry) => p.key));
@@ -4383,12 +4401,13 @@ export default function App() {
                 </div>
               )}
               <iframe
+                key={stageFrame.current.count}
                 ref={mainIframeRef}
                 data-testid="main-stage-iframe"
                 title="Egret 7 主舞台"
                 sandbox="allow-scripts allow-same-origin"
                 src={
-                  !previewOrigin || (!editorKey && !stageDraft)
+                  !staged
                     ? undefined
                     : stageDraft
                       ? `${previewOrigin}/stage.html?project=${encodeURIComponent(stageDraft.studioId)}&draft=1&t=${stageDraft.token}`

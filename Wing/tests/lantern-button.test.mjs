@@ -78,8 +78,11 @@ test('Lantern Bay moves the face, caption and touch target of the opening button
     await play.locator('#egret-boot-splash').waitFor({ state: 'detached' });
     await play.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.ok((await play.evaluate(() => window.__wingController.getShownWords())).includes('小满首摊'));
-    // Look for the gold face independently of the control's label and hit area.
+    // Look for the gold face independently of the control's label and hit area. Without a graphics card, a game that
+    // goes on drawing leaves the browser no time for a picture: it stands still for this one.
+    await play.evaluate(() => window.__wingController.runtime.rawGame.browser.loop.stop());
     const { width, rgba } = decodePngToRgba(await play.screenshot());
+    await play.evaluate(() => window.__wingController.runtime.rawGame.browser.loop.start());
     const gold = y => {
       let count = 0;
       for (let row = y - 15; row < y + 15; row++) {

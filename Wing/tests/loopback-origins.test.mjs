@@ -34,8 +34,13 @@ test('previews name only loopback origins CSP can express, and a page opened at 
   const app = await createWingServer({ homeDir: home, gamesRoot: path.join(home, 'games'), port: 0 });
   try {
     const { previewOrigin } = await (await fetch(app.url + '/api/bootstrap')).json();
-    const policy = (await fetch(previewOrigin + '/stage.html')).headers.get('content-security-policy');
-    assert.equal(policy, `frame-ancestors 'self' http://localhost:${app.port} http://127.0.0.1:${app.port}`);
+    const { headers } = await fetch(previewOrigin + '/stage.html');
+    assert.equal(
+      headers.get('content-security-policy'),
+      `frame-ancestors 'self' http://localhost:${app.port} http://127.0.0.1:${app.port}`
+    );
+    // The port alone keeps no page on a thread of its own: the preview has to ask for one.
+    assert.equal(headers.get('origin-agent-cluster'), '?1');
 
     const moved = await request(app.port, '/?project=five-lanterns', {
       Host: `[::1]:${app.port}`,

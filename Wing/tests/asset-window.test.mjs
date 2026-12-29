@@ -208,7 +208,8 @@ test('large asset lists release distant media, keep focused controls and yield s
   ]);
   // Supply a local review receipt instead of commissioning a cloud model.
   await page.route('**/api/projects/snow-shrine-3d', async route => {
-    const response = await route.fetch();
+    // The server lets go of an idle socket after some seconds, and may do so just as this request takes it.
+    const response = await route.fetch({ maxRetries: 2 });
     const json = await response.json();
     json.modelReview = {
       expectedSlots: [],
@@ -302,7 +303,9 @@ test('a slow sound keeps the template slot busy until its own response, then ope
   const pending = Promise.withResolvers();
   const release = Promise.withResolvers();
   await page.route('**/slots/sfx-select/generate', async route => {
-    const response = await route.fetch();
+    // The server lets go of an idle socket after some seconds, and may do so just as this request takes it.
+    // The server makes the sound of one operation once, and answers the same operation again with that sound.
+    const response = await route.fetch({ maxRetries: 2 });
     pending.resolve(await response.json());
     await release.promise;
     await route.fulfill({ response });

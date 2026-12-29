@@ -488,7 +488,7 @@ Wing 1.9.0 为 12 款离线模板内置白鹭引擎 7.6.0 和配套类型声明�
 
 使用 Node.js 26.7.0，可在本地目录运行 `npm install --ignore-scripts @egret/wing@1.9.0` 从 npm 安装。使用 GitHub Packages 的用户，在已配置 `@cnedwin:registry=https://npm.pkg.github.com` 并具有包读取权限的环境中运行 `npm install --ignore-scripts @cnedwin/egret-wing@1.9.0`。任选其一安装后，运行 `npx --no-install egret-wing` 启动。
 
-**编辑时的 3D 预览。** 默认 3D 主舞台在暂停或被对话框遮挡时保留画面，记录灵感时继续采集操作。截图、回放和试玩使用游戏原有画质。指向编辑器控件、编辑或写入模板时，绘制缓慢的视图也可以短暂让出资源，正在进行的游戏输入优先。自定义水面反射等离屏绘制可在 `game.app.view?.paused` 为真时跳过额外绘制，继续运行游戏逻辑。已有工程保留自己的代码。显式帧回调、历史对照、草稿和导出的游戏沿用原来的绘制策略。
+**编辑时的 3D 预览。** 默认 3D 主舞台在暂停或被对话框遮挡时保留画面。电脑画得慢时，比如没有显卡，对话框打开期间整个游戏都会歇着，关掉后接着运行。记录灵感时游戏照常运行，并继续采集操作。截图、回放和试玩使用游戏原有画质。指向编辑器控件、编辑或写入模板时，绘制缓慢的视图也可以短暂让出资源，正在进行的游戏输入优先。自定义水面反射等离屏绘制可在 `game.app.view?.paused` 为真时跳过额外绘制，继续运行游戏逻辑。已有工程保留自己的代码。显式帧回调、历史对照、草稿和导出的游戏沿用原来的绘制策略。
 
 **保存本地版本。** 试玩满意后，点一次「保存为版本」，Wing 就会为当前游戏创建一次本地 Git 提交并自动命名，不影响其他工程。普通保存不会创建提交。打开「历史」可以试玩旧版，或将旧版恢复为新的个人副本。首次为内置模板保存版本时，Wing 会先创建个人副本。版本不会自动推送。
 
@@ -496,7 +496,7 @@ Wing 1.9.0 为 12 款离线模板内置白鹭引擎 7.6.0 和配套类型声明�
 
 Windows x64 用户可从发行页下载 `EgretWing-Setup-1.9.0-x64.exe` 和 `SHA256SUMS.txt`。安装包尚未签名，运行前请核对 SHA-256。macOS 用户可下载该标签对应的源码，按下文启动。[Wing 发行列表](https://github.com/cnedwin/Egret_rebuild/releases?q=wing-v) · [Wing 1.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.1) · [Wing 1.8.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.0) · [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0) · [Wing 1.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.6.0)
 
-在引擎仓库中进入 Wing 目录。编辑服务和 MCP 在本机运行，游戏试玩使用独立来源。打开手机二维码面板，可在同一局域网分享所选游戏的只读试玩。剧场构建、单文件 HTML、游戏源码 ZIP 和小游戏 ZIP 都携带引擎发行许可及声明。
+在引擎仓库中进入 Wing 目录。编辑服务和 MCP 在本机运行，游戏试玩使用独立来源，浏览器支持时还有自己的进程，所以游戏陷进死循环时工作台不会跟着卡住。打开手机二维码面板，可在同一局域网分享所选游戏的只读试玩。剧场构建、单文件 HTML、游戏源码 ZIP 和小游戏 ZIP 都携带引擎发行许可及声明。
 
 **通过 MCP 编辑实际导出的源码。** 先用 `projectId` 调用 `wing_get_project`，核对入口 `entry`、可编辑文件 `editableFiles` 和版本 `baseVersion`。TypeScript 工程默认在 `sourceFiles` 中返回 `src/main.ts`。需要其他模块时传入 `paths`，例如两份文件都在列表中时可用 `["src/main.ts", "src/score.ts"]`。请在同一版本上编辑。
 

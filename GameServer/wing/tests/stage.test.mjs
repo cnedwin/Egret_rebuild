@@ -26,6 +26,8 @@ test('the real Wing stage exposes a fixed project and no credentials or server m
   assert.deepEqual(parseInvitations(url.hash), links());
   const boot = await fetch(stage.origin + '/games-live/egs/boot.json');
   assert.equal((await boot.json()).onlineChecks, 4);
+  // The seats share its process. In another one, a click right after a change of seats goes to the seat shown before.
+  assert.equal((await fetch(entry)).headers.get('origin-agent-cluster'), null);
   for (const asset of [entry, '/games-live/egs/game.mjs', '/games-live/egs/invitations.mjs']) {
     const response = await fetch(new URL(asset, entry));
     assert.equal(response.status, 200);
