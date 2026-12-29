@@ -1731,19 +1731,20 @@ export class WebGL2Renderer3D implements Renderer3D {
     count: 0,
     depth: 0
   };
+  /** Apart from `drawDepth`, whose every call would otherwise make room for what the callback here holds on to. */
+  private drawMassDepth(mesh: MassInstances3D, slot: number): void {
+    const mass = massSource3D(mesh).view(slot + 1),
+      of = { ...this.depthItem, mesh, mass, massPart: 0 };
+    eachMassDraw3D(mesh, mass, (geometry, material, start, count, massPart) => {
+      if (geometry.topology === 'triangles' && material.visible && !material.isDisposed && !material.billboard)
+        this.draw(Object.assign(of, { geometry, material, start, count, massPart }), 0, 'shadow');
+    });
+  }
   private drawDepth(mesh: Mesh3D, slot: number): void {
     const geometry = mesh.geometry,
       item = this.depthItem,
       groups = geometry.groups;
-    if (mesh instanceof MassInstances3D) {
-      const mass = massSource3D(mesh).view(slot + 1),
-        of = { mesh, geometry, material: item.material, start: 0, count: 0, depth: 0, mass, massPart: 0 };
-      eachMassDraw3D(mesh, mass, (geometry, material, start, count, massPart) => {
-        if (geometry.topology === 'triangles' && material.visible && !material.isDisposed && !material.billboard)
-          this.draw(Object.assign(of, { geometry, material, start, count, massPart }), 0, 'shadow');
-      });
-      return;
-    }
+    if (mesh instanceof MassInstances3D) return this.drawMassDepth(mesh, slot);
     if (geometry.topology !== 'triangles') return;
     item.mesh = mesh;
     item.geometry = geometry;

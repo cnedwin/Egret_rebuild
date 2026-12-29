@@ -3333,20 +3333,26 @@ export class WebGPURenderer3D implements Renderer3D {
     count: 0,
     depth: 0
   };
+  /** Apart from `drawDepth`, whose every call would otherwise make room for what the callback here holds on to. */
+  private drawMassDepth(
+    pass: GPURenderPassEncoder,
+    mesh: MassInstances3D,
+    slot: number,
+    flags: { fog: boolean; environment: boolean }
+  ): void {
+    const mass = massSource3D(mesh).view(slot + 1),
+      of = { ...this.depthItem, mesh, mass, massPart: 0 };
+    eachMassDraw3D(mesh, mass, (geometry, material, start, count, massPart) => {
+      if (geometry.topology === 'triangles' && material.visible && !material.isDisposed && !material.billboard)
+        this.draw(pass, Object.assign(of, { geometry, material, start, count, massPart }), 'depth', flags);
+    });
+  }
   private drawDepth(pass: GPURenderPassEncoder, mesh: Mesh3D, slot: number): void {
     const geometry = mesh.geometry,
       item = this.depthItem,
       groups = geometry.groups,
       flags = { fog: false, environment: false };
-    if (mesh instanceof MassInstances3D) {
-      const mass = massSource3D(mesh).view(slot + 1),
-        of = { mesh, geometry, material: item.material, start: 0, count: 0, depth: 0, mass, massPart: 0 };
-      eachMassDraw3D(mesh, mass, (geometry, material, start, count, massPart) => {
-        if (geometry.topology === 'triangles' && material.visible && !material.isDisposed && !material.billboard)
-          this.draw(pass, Object.assign(of, { geometry, material, start, count, massPart }), 'depth', flags);
-      });
-      return;
-    }
+    if (mesh instanceof MassInstances3D) return this.drawMassDepth(pass, mesh, slot, flags);
     if (geometry.topology !== 'triangles') return;
     item.mesh = mesh;
     item.geometry = geometry;
