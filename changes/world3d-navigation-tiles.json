@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "World3D finds ways through large worlds",
+    "body": "`createTiledNavMesh3D` builds walkable ground in tiles around the players, in a worker or in slices of half a millisecond. Obstacles rebuild only the tiles they touch, and paths and `createTiledNavCrowd3D` use jumps, ladders and teleports by cost and ability, with a hand-over for the game's own actions. See [navigation for large worlds](docs/world3d-navigation-tiles.md)."
+  },
+  "zh": {
+    "title": "World3D 支持大世界导航",
+    "body": "`createTiledNavMesh3D` 在玩家周围分格建好能走的地面，工作放在后台线程，或者每帧半毫秒分段完成。障碍物只重建碰到的几格；路径和 `createTiledNavCrowd3D` 会按代价和能力使用跳跃、梯子和传送，并能把角色交给游戏播放自己的动作。详见[大世界的导航](docs/world3d-navigation-tiles.md)。"
+  },
+  "guide": ["world3d-navigation-tiles"]
+}
