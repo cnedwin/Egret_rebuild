@@ -3,7 +3,7 @@
 // mouse buttons, gamepads, focus loss, touch sticks and buttons, and storage.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createInputActions } from '@egret/engine/kit';
+import { createInputActions, createSaveStore } from '@egret/engine/kit';
 import {
   bindBrowserInputActions,
   browserSaveStorage,
@@ -273,4 +273,153 @@ test('GB07 with skipPrevented a key a focused control already took presses no ac
     delete globalThis.addEventListener;
     delete globalThis.removeEventListener;
   }
+});
+
+// Like GB05, replace the page port only during synchronous calls and never touch the machine's saves.
+function withStorage(port, check) {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { value: port, configurable: true });
+  try {
+    check();
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
+  }
+}
+
+test('browser saves read and migrate at quota, report failed writes, and retry without losing the original', () => {
+  const original = ' { "version":1, "data":{"level":8,"name":"阿雪"} } ';
+  const entries = new Map([['run', original], ['__egret_probe__', 'player data']]);
+  const quota = new DOMException('test storage full', 'QuotaExceededError');
+  let full = true;
+  const writes = [];
+  withStorage({
+    getItem: key => entries.get(key) ?? null,
+    setItem(key, value) {
+      writes.push(key);
+      if (full) throw quota;
+      entries.set(key, value);
+    },
+    removeItem: key => entries.delete(key)
+  }, () => {
+    const problems = [];
+    const open = storage => createSaveStore({
+      key: 'run', version: 2, storage,
+      defaults: () => ({ stage: 0 }),
+      migrations: { 1: old => ({ stage: old.level, name: old.name }) },
+      onProblem: p => problems.push(p)
+    });
+    const storage = browserSaveStorage();
+    assert.equal(storage.getItem('run'), original);
+    assert.equal(storage.persistent, true, 'backed by localStorage even when full');
+    assert.deepEqual(writes, [], 'opening storage never writes a probe');
+    const run = open(storage);
+    assert.equal(run.loadedVersion, 1);
+    assert.deepEqual(run.data, { stage: 8, name: '阿雪' });
+    assert.equal(problems.length, 1);
+    assert.equal(problems[0].kind, 'write-failed');
+    assert.equal(problems[0].cause, quota);
+    assert.equal(run.save(), false);
+    assert.throws(() => storage.setItem('run', 'bad'), error => error === quota);
+    assert.equal(entries.get('run'), original);
+    assert.equal(open(browserSaveStorage()).data.stage, 8);
+    assert.equal(entries.get('run'), original);
+    full = false;
+    assert.equal(run.save(), true);
+    const migrated = entries.get('run');
+    assert.equal(open(browserSaveStorage()).loadedVersion, 2);
+    assert.equal(entries.get('__egret_probe__'), 'player data');
+    full = true;
+    assert.equal(run.update(data => { data.stage++; }), false);
+    assert.equal(problems.at(-1).cause, quota);
+    assert.equal(entries.get('run'), migrated);
+    assert.equal(open(browserSaveStorage()).data.stage, 8);
+    full = false;
+    assert.equal(run.save(), true);
+    assert.equal(open(browserSaveStorage()).data.stage, 9);
+    storage.removeItem('run');
+    assert.deepEqual([...entries], [['__egret_probe__', 'player data']]);
+  });
+});
+
+test('a transient read failure on the save key cannot turn defaults into a replacement save', () => {
+  const denied = new DOMException('key temporarily unavailable', 'SecurityError');
+  const original = ' { "version": 1, "data": { "best": 5000 } } ';
+  for (const guard of [false, true]) {
+    const entries = new Map([['run', original]]);
+    let blocked = true;
+    withStorage({
+      getItem(key) {
+        if (blocked && key !== '__egret_probe__') throw denied;
+        return entries.get(key) ?? null;
+      },
+      setItem: (key, value) => entries.set(key, value),
+      removeItem: key => entries.delete(key)
+    }, () => {
+      const problems = [];
+      const open = key => createSaveStore({ key, guard, version: 1, defaults: () => ({ best: 0 }),
+        storage: browserSaveStorage(), onProblem: problem => problems.push(problem) });
+      const run = open('run');
+      const blank = open('new');
+      assert.equal(problems[0].kind, 'unreadable');
+      assert.equal(run.save(), false);
+      assert.equal(problems.at(-1).cause, denied);
+      blocked = false;
+      assert.equal(run.update(data => { data.best = 1; }), false);
+      assert.equal(problems.at(-1).cause.code, 'SAVE_STORE_CONFLICT');
+      assert.equal(run.save(), false);
+      assert.deepEqual([...entries], [['run', original]]);
+      assert.equal(open('run').data.best, 5000);
+      assert.equal(blank.save({ best: 1 }), true);
+      assert.equal(open('new').data.best, 1);
+    });
+  }
+});
+
+test('a failed first recovery write does not let a retry clobber a newly available save', () => {
+  const original = '{"version":1,"data":{"stage":99}}';
+  const problems = [];
+  let blocked = true, full = true, slot = null;
+  const storage = {
+    getItem() {
+      if (blocked) throw new DOMException('temporarily blocked', 'SecurityError');
+      return slot;
+    },
+    setItem(key, value) {
+      if (full) throw new DOMException('full', 'QuotaExceededError');
+      slot = value;
+    },
+    removeItem() { slot = null; }
+  };
+  const open = () => createSaveStore({ key: 'recovery', storage, version: 1,
+    defaults: () => ({ stage: 0 }), onProblem: p => problems.push(p) });
+  const game = open();
+  assert.equal(problems[0].kind, 'unreadable');
+  blocked = false;
+  assert.equal(game.save(), false);
+  assert.equal(problems.at(-1).cause.name, 'QuotaExceededError');
+  full = false;
+  slot = original;
+  assert.equal(game.save(), false);
+  assert.equal(problems.at(-1).cause.code, 'SAVE_STORE_CONFLICT');
+  assert.equal(slot, original);
+  assert.equal(open().data.stage, 99);
+});
+
+test('denied browser reads use isolated memory without writing to the inaccessible store', () => {
+  const denied = new DOMException('test read blocked', 'SecurityError');
+  const writes = [];
+  withStorage({
+    getItem() { throw denied; },
+    setItem: key => writes.push(key),
+    removeItem: key => writes.push(key)
+  }, () => {
+    const storage = browserSaveStorage();
+    assert.equal(storage.persistent, false);
+    storage.setItem('run', 'temporary');
+    assert.equal(storage.getItem('run'), 'temporary');
+    assert.equal(browserSaveStorage().getItem('run'), null);
+    storage.removeItem('run');
+    assert.deepEqual(writes, []);
+  });
 });

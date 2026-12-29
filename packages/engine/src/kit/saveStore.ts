@@ -220,9 +220,11 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
   let known: string | null = null;
   let good: string | null = null;
   let newer = false;
+  let readFailed = false;
   try {
     text = storage.getItem(key);
   } catch (cause) {
+    readFailed = true;
     report('unreadable', cause);
   }
   known = text;
@@ -298,6 +300,21 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
       );
       return false;
     }
+    // A failed read gives us no evidence that the slot was empty. On recovery let the game
+    // reopen the existing save instead of overwriting it with defaults, even without guard.
+    if (readFailed) {
+      let current: string | null;
+      try {
+        current = storage.getItem(key);
+      } catch (cause) {
+        report('write-failed', cause);
+        return false;
+      }
+      if (current !== null) {
+        report('write-failed', new EgretError('SAVE_STORE_CONFLICT'));
+        return false;
+      }
+    }
     if (guard) {
       let loss: string | undefined;
       try {
@@ -358,6 +375,7 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
     if (replace) data = next;
     try {
       storage.setItem(key, text);
+      readFailed = false;
       known = text;
       return true;
     } catch (cause) {
@@ -397,6 +415,7 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
         storage.removeItem(key);
         // The key holds nothing now, so no save of a newer version either: the next write is a first one.
         known = null;
+        readFailed = false;
         good = null;
         newer = false;
         if (guard) storage.removeItem(key + '.bak');

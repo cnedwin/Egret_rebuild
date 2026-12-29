@@ -11,7 +11,7 @@ const fixed = new URL(import.meta.url).searchParams.has('fixed') || new URLSearc
 const asks = new URL(import.meta.url).searchParams.has('ask');
 const tall = fixed ? 64 : 44;
 
-await play({
+const game = await play({
   width: 480,
   height: 270,
   fit: 'expand',
@@ -39,3 +39,9 @@ await play({
     if (asks) ask();
   }
 });
+
+const query = new URLSearchParams(location.search);
+if (query.has('inspect') && globalThis.__egretAgent === undefined) {
+  const { showHitMap } = await import('./hit-map.mjs');
+  game.scope.use(showHitMap({ minimum: Number(query.get('minimum') ?? 44) }));
+}

@@ -33,6 +33,7 @@ Rules:
 - Places are in game units under any screen fit; `localX` and `localY` are the sprite's own.
 - The dragged sprite stays where it is and a ghost follows the finger over everything; change the data in `drop`, not on release.
 - The innermost target that accepts the data takes it; give `accepts` rather than checking in `drop`.
+- When a new modal must take over an entire pointer input, cancel its current contacts with `cancelAll('suspended')`, then recheck the scene and input before creating the root. For a single control, cancel just its session. See `examples/multi-pointer/modal-handoff.mjs`.
 - A long press waits on the game's clock, so it does not fire while the game is paused.
 - Outside `play`, `createGestures` and `createDragAndDrop` of `@egret/engine/web/gestures` take a pointer input and a scope; they add no page listener, so a mini game host can feed them.
 

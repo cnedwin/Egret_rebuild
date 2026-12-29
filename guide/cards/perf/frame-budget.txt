@@ -46,5 +46,6 @@ Rules:
 - Name the sections after the game's parts (`rules`, `view`, `draw`). Jelly Pandas times rules, view and drawing apart in its `?stats=1` readout for this reason.
 - Give `createEngineProbe` the Host and loop the game makes itself to split the engine's share into `clock`, `capture` and `submit`. `createBrowserGame` makes them inside, so only frame pacing is seen there.
 - A 3D game made with `createWorld3DApp` can show `createWorld3DStats` instead: frame time, the game's laps, draw calls, triangles and lights dropped.
+- In the World3D example, use `?trace=1` for bounded timing. Align loading, input, 3D and HUD callbacks on the same clock. A CPU submission does not establish GPU completion or presentation. Repeat without tracing for the comparison.
 - Compare before and after on the same device, quality and scene, and write both numbers in the commit. A desktop number says nothing about a phone.
 - The monitor measures main-thread time. GPU time appears only where the World3D WebGL2 renderer measured it.

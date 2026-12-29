@@ -41,6 +41,9 @@ const useWebGPU = new URLSearchParams(location.search).get('backend') === 'webgp
 const backend = await (useWebGPU ? import('@egret/engine/webgpu/world3d') : import('@egret/engine/webgl2/world3d'));
 const { createOrbitControls3D, createWorld3DHost, createWorld3DView, startWorld3DLoop } = backend;
 
+const trace = new URLSearchParams(location.search).get('trace') === '1'
+  ? (await import('./loading-trace.mjs')).loadingTrace({ enabled: true, createFrameTrace3D: backend.createFrameTrace3D })
+  : undefined;
 const canvas = document.querySelector('#stage');
 const status = document.querySelector('#status');
 const report = text => {
@@ -158,6 +161,7 @@ async function main() {
   link.textContent = useWebGPU ? 'WebGL2' : 'WebGPU';
   link.href = useWebGPU ? '?' : '?backend=webgpu';
 
+  const sceneStart = trace && performance.now();
   const scene = new Scene3D();
   const sky = createGradientCubeTexture3D([70, 120, 210], [200, 215, 235], [70, 66, 62], 64);
   scene.background = sky;
@@ -312,7 +316,9 @@ async function main() {
     lastError ||= event.error.message;
     report('GPU error: ' + event.error.message);
   });
+  trace?.span('scene', sceneStart, performance.now());
   const view = createWorld3DView(engine, scope, {
+    ...(trace && { onFrameTiming: trace.onFrameTiming }),
     renderer,
     scene,
     camera,
@@ -344,6 +350,7 @@ async function main() {
   });
   canvas.addEventListener('click', event => {
     if (Math.hypot(event.clientX - pressX, event.clientY - pressY) > 4) return;
+    trace?.span('pick-input', performance.now(), undefined, { frame: frames });
     const rect = canvas.getBoundingClientRect();
     raycaster.setFromCamera(
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -354,6 +361,7 @@ async function main() {
     if (selected) selected.material.setEmissive(0x000000);
     selected = hit?.object;
     if (selected) selected.material.setEmissive(0x334422);
+    trace?.span('selection-updated', performance.now(), undefined, { frame: frames });
   });
   const toggle = (id, apply) => {
     const button = document.querySelector(id);
@@ -375,6 +383,7 @@ async function main() {
     }
   });
 
+  trace?.span('controls-bound', performance.now());
   const loop = startWorld3DLoop(engine, cause => {
     lastError = String(cause?.stack ?? cause);
     report('Stopped: ' + (cause?.message ?? cause));
@@ -400,7 +409,9 @@ async function main() {
     },
     backend: useWebGPU ? 'webgpu' : 'webgl2',
     readTarget: () => renderer.readRenderTargetPixels(target),
+    ...(trace && { trace: () => trace.report() }),
     async dispose() {
+      trace?.dispose();
       loop.dispose();
       view.dispose();
       await engine.dispose();
@@ -409,6 +420,7 @@ async function main() {
 }
 
 main().catch(cause => {
+  trace?.dispose();
   report('Failed: ' + (cause?.message ?? cause));
   globalThis.__world3dExample = { frames: 0, error: String(cause?.stack ?? cause) };
 });

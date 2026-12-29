@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-29",
+  "en": {
+    "title": "Keep saves readable at quota and catch invalid 3D meshes before drawing",
+    "body": "The browser save adapter can still read existing progress when storage is full. Check the save result before reporting success. World3D rejects non-finite attributes and incomplete triangle and line lists. Fix the reported generator or edit before retrying. Directory and build verification now agree on WebAssembly and image and font types. Examples cover modal input handoff, tracing, scene preparation, touch targets, chapter downloads and delayed portraits."
+  },
+  "zh": {
+    "title": "存储写满时仍能读档，绘制前发现非法 3D 网格",
+    "body": "浏览器存储写满后仍可读取原有进度。请依据本次保存结果提示成功或失败。World3D 会拒绝非有限属性值、不完整的三角形和线段列表，请先修正报错位置的生成公式或编辑数据再重试。目录与构建验证统一了 WebAssembly、图片和字体响应类型。新增示例涵盖模态输入交接、分阶段计时、场景预热、触控热区、章节下载和异步立绘。"
+  },
+  "guide": [
+    "save-data",
+    "model-in-code",
+    "frame-budget",
+    "prepare-programs",
+    "gestures"
+  ]
+}

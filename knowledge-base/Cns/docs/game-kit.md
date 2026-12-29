@@ -64,12 +64,13 @@ const save = createSaveStore({
     2: old => ({ ...old, settings: { quality: 'auto' } }),
   },
   storage: browserSaveStorage(),
+  guard: true,
   onProblem: problem => console.warn(problem.kind),
 });
 save.update(data => { data.tier = 2; });
 ```
 
-存档保存为 `{ version, savedAt, data }`。旧存档逐步升级并写回。读不出、没通过 `validate`、比当前版本新，或比最早的升级步骤还旧的存档，从 `defaults` 重新开始，原文保存在 `<key>.unread` 下，不会丢失。存储拒绝写入（例如已满）时返回 `false` 并报告给 `onProblem`，不会抛出异常。`export()` 和 `import(text)` 用于手动导出导入。
+存档保存为 `{ version, savedAt, data }`。旧存档逐步升级并写回。读不出、没通过 `validate`、比当前版本新，或比最早的升级步骤还旧的存档，从 `defaults` 重新开始。取得原文时会尝试备份到 `<key>.unread`，空间不足可能导致备份失败。若读取存档键时抛出异常，应暂停自动保存，等权限恢复后重新打开存档。即使未开启保护，写入前也必须先确认该位置为空。若已有存档，会报告 `write-failed`，原因为 `SAVE_STORE_CONFLICT`。存储拒绝写入（例如已满）时返回 `false` 并报告给 `onProblem`，不会抛出异常。`export()` 和 `import(text)` 用于手动导出导入。
 
 **`update(change)`** 要么原地修改数据、不返回值，要么返回新数据。返回的值必须通过 `validate`（默认要求是对象），原地修改后的数据也一样；不通过时什么也不写入，内存里的存档保持原样，返回 `false`，并以 `invalid` 报告给 `onProblem`。请把修改写成块体：`data => (data.tier = 2)` 这样的箭头函数会返回 `2`，会被拒绝。`save(next)` 对 `next` 做同样的检查。修改是在副本上做的，副本通过检查后才成为存档数据，所以被拒绝的修改、或中途抛错的修改，都不会改动内存里的存档；每次 update 之后 `save.data` 是一个新对象，请重新读取，不要留着旧的引用。
 
@@ -89,7 +90,7 @@ const save = createSaveStore({ key: 'canal', version: 1, defaults: fresh, storag
 
 `shape.validate` 先补全：旧版本的存档会在任意层级补上默认值里有、它缺少的字段，自己已有的值不会丢失。然后按默认值的形状检查：数字仍须是有限的数字，文字仍是文字，真假值仍是真假值，列表仍是列表，表仍是表，并且至少有默认值的那些字段。默认值是 `null` 的字段可以是任何值。规则以字段路径为键，用点连接各级名字，`*` 代表列表的每个元素或表的每个字段。规则可以是允许的值的列表、一个范围（`{ int, min, max }`），也可以是自己写的检查函数。`shape.problems(data)` 以 `路径: 应当是什么` 的形式列出数据不合形状之处，供测试使用。`shape.fill(data)` 只做补全。
 
-`browserSaveStorage()` 是页面的本地存储；页面没有可用存储时（无痕窗口、被屏蔽的站点）改用内存，`persistent` 说明是哪一种。`createMemorySaveStorage()` 是供测试使用的同类存储。
+即使站点空间已满，也应打开 `browserSaveStorage()`。它只检查读取权限，不写探测键。旧档仍能读取、迁移。读权限被拒绝时，每个适配器各用自己的临时内存。`persistent` 表示是否使用本地存储。提示玩家已持久保存前，还要确认 `save()` 或 `update()` 返回成功。配额用尽时，原文仍可读取，`onProblem` 会收到 `write-failed`。腾出空间后用 `save()` 重试当前进度，重复执行 `update()` 可能重复发奖。直接调用 `setItem` 时，调用方要处理异常。测试可使用 `createMemorySaveStorage()`。
 
 ### 玩家文件的导入和导出
 

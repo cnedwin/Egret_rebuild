@@ -64,12 +64,13 @@ const save = createSaveStore({
     2: old => ({ ...old, settings: { quality: 'auto' } }),
   },
   storage: browserSaveStorage(),
+  guard: true,
   onProblem: problem => console.warn(problem.kind),
 });
 save.update(data => { data.tier = 2; });
 ```
 
-A save is kept as `{ version, savedAt, data }`. An older save is brought up to date step by step and written back. A save that cannot be read, fails `validate`, is newer than the build, or is older than the oldest step starts again from `defaults`. The old text is kept under `<key>.unread`, so nothing is lost. A write that the storage refuses, as when it is full, returns `false` and is reported to `onProblem`; it never throws. `export()` and `import(text)` move a save by hand.
+A save is kept as `{ version, savedAt, data }`. An older save is brought up to date step by step and written back. A save that cannot be read, fails `validate`, is newer than the build, or is older than the oldest step starts again from `defaults`. If the old text was available, the store tries to keep it under `<key>.unread`. Backup can fail at quota. If reading the key threw, stop automatic saves and reopen when access returns. Even with the guard off, a write must first confirm that this slot is empty. An existing entry reports `write-failed` with `SAVE_STORE_CONFLICT`. A write that the storage refuses, as when it is full, returns `false` and is reported to `onProblem`; it never throws. `export()` and `import(text)` move a save by hand.
 
 **`update(change)`** either edits the data in place and returns nothing, or returns the new data. What it returns must pass `validate` (by default: be an object), and so must the data after an edit in place; otherwise nothing is written, the save is left as it was in memory, `false` is returned and `onProblem` hears `invalid`. Write the change as a block: an arrow such as `data => (data.tier = 2)` returns `2`, which is refused. `save(next)` checks `next` the same way. The change is made on a copy, which becomes the data only once it passes, so a refused change, or one that throws halfway, leaves the save in memory exactly as it was; `save.data` is a new object after an update, so read it again rather than keeping the old one.
 
@@ -89,7 +90,7 @@ const save = createSaveStore({ key: 'canal', version: 1, defaults: fresh, storag
 
 `shape.validate` fills the data first: a save from an older build gets every field the defaults have that it lacks, at any depth, without losing its own. It then holds the data to the defaults' shape: a number stays a finite number, words stay words, true or false stays true or false, a list stays a list and a table stays a table with at least the defaults' fields. A default of `null` takes anything. The rules are keyed by the path of a field, its names joined by dots, with `*` for every element of a list or every field of a table. A rule is a list of the values allowed, a range (`{ int, min, max }`), or a check of one's own. `shape.problems(data)` lists where data breaks the shape, as `path: what it should be`, for a test. `shape.fill(data)` only fills.
 
-`browserSaveStorage()` is the page's local storage, or memory where the page has none (a private window, a blocked site); `persistent` says which. `createMemorySaveStorage()` is the same for tests.
+Open `browserSaveStorage()` even when the site has run out of space. It checks read access without writing a probe. Readable saves still load and migrate. With access denied, each adapter has its own temporary memory. `persistent` identifies the backing store. Check it **and** the result of `save()` or `update()` before confirming a durable save. On quota failure the old text remains readable, `onProblem` receives `write-failed`, and the new data can be retried with `save()` after space is freed. Repeating the reward in `update()` could grant it twice. Raw `setItem` errors propagate to the caller. Use `createMemorySaveStorage()` for tests.
 
 ### Importing and exporting a player's text file
 

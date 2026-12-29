@@ -616,6 +616,34 @@ test('World3D geometry preparation yields, deduplicates and reuses the real firs
   }
 });
 
+test('a failed touch between scheduling and upload blocks preparation and draw until repaired', async () => {
+  const f = geometryPreparationFixture(),
+    geometry = f.mesh.geometry,
+    position = geometry.getAttribute('position'),
+    scene = new Scene3D(),
+    camera = createPerspectiveCamera3D({ aspect: 1 });
+  camera.setPosition(0, 0, 6).lookAt(0, 0, 0);
+  scene.addChild(f.mesh);
+  try {
+    const pending = f.renderer.prepareGeometries([geometry]);
+    const before = position.data[0], invalid = code('WORLD3D_INPUT_INVALID');
+    position.data[0] = NaN;
+    assert.throws(() => position.touch(), invalid);
+    await assert.rejects(pending, invalid);
+    assert.throws(() => f.renderer.render(scene, camera), invalid);
+    assert.equal(geometryWrites(f.writes, geometry).length, 0);
+    assert.equal(f.draws, 0);
+    position.data[0] = before;
+    position.touch();
+    await f.renderer.prepareGeometries([geometry]);
+    assert.equal(f.renderer.render(scene, camera), true);
+    assert.equal(f.draws, 1);
+    assert.equal(geometryWrites(f.writes, geometry).length, geometryArrays(geometry).length);
+  } finally {
+    f.dispose();
+  }
+});
+
 test('World3D geometry preparation aborts before or between slices and keeps completed cache entries', {
   timeout: 3000
 }, async () => {

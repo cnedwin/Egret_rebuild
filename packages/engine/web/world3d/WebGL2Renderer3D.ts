@@ -564,6 +564,8 @@ export class WebGL2Renderer3D implements Renderer3D {
           check();
           const geometry = inputs[cursor]!;
           if (geometry.isDisposed) throw new World3DError('WORLD3D_DISPOSED', 'geometry preparation input');
+          // A rejected edit can occur while this slice is waiting. Apply the draw guard before its first upload.
+          void geometry.drawCount;
           resources.geometry(geometry);
           cursor++;
           check();
