@@ -91,16 +91,16 @@ Object.assign(sun.shadow, { far: 3, cascadeDistance: 2.5, bias: 0.0004, normalBi
 
 ## Cost
 
-GPU time of all passes together on an Apple M4 Pro, WebGPU, the scene drawn at the canvas size, median of 40 to 60 frames, two runs. Compare the columns; as passes overlap, they are not the time of a frame.
+GPU time of all passes together on an Apple M4 Pro, WebGPU, the scene drawn at the canvas size, medians of 40 to 60 frames, two or three runs. Compare the columns; as passes overlap, they are not the time of a frame.
 
 | Scene of the example | Canvas | Standard materials | Character materials | Difference |
 | --- | --- | --- | --- | --- |
-| One person, half the screen | 2560 × 1440 | 2.2 ms | 2.8 to 2.9 ms | 0.6 to 0.7 ms |
+| One person, half the screen | 2560 × 1440 | 2.2 to 2.4 ms | 2.8 to 2.9 ms | 0.5 to 0.7 ms |
 | Twelve people | 2560 × 1440 | 3.0 ms | 3.5 ms | 0.5 ms |
-| One person, half the screen | 1920 × 1080 | 2.0 ms | 2.4 ms | 0.4 ms |
-| Twelve people | 1920 × 1080 | 2.7 ms | 3.0 ms | 0.3 ms |
+| One person, half the screen | 1920 × 1080 | 2.0 ms | 2.4 ms | 0.4 to 0.5 ms |
+| Twelve people | 1920 × 1080 | 2.6 to 2.7 ms | 3.0 ms | 0.3 to 0.4 ms |
 
-Of the difference for one person at 2560 × 1440, skin takes about 0.3 ms, hair and silk 0.2 ms each, and the eyes too little to tell from the error of 0.07 ms. The painted look costs the same as the lifelike one. The time follows the pixels that people cover, so `postProcess.renderScale` lowers it.
+Of the difference for one person at 2560 × 1440, skin takes about 0.3 ms, hair and silk 0.2 ms each, and the eyes too little to tell from the error of 0.07 ms. The painted look costs the same as the lifelike one. The more of the screen people cover, the more it takes.
 
 Skin with `thickness`, and hair, look at the sun's shadow a second time where they are in shade. Cards of hair lie over each other, so people farther away need fewer of them.
 
