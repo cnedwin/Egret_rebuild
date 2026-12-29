@@ -2,7 +2,7 @@
 id: temporal-antialiasing
 title: Hair, grass and wire that flicker in a 3D game, and a scene drawn at two thirds
 applies: [world3d]
-triggers: [createTemporalAA3D, "postProcess.temporal", sharpness, "temporal anti-aliasing", TAA, upscaling, "supersampling", "edges flicker", "hair shimmers", "grass flickers", "ghost after a camera cut", "blurry when the camera moves", "时间抗锯齿", "超采样", "头发闪烁", "草地闪烁", "画面有拖影", "切镜头残影", "降低内部分辨率"]
+triggers: [createTemporalAA3D, "postProcess.temporal", sharpness, "temporal anti-aliasing", "TAA and upscaling", "supersampling", "edges flicker", "hair shimmers", "grass flickers", "ghost after a camera cut", "blurry when the camera moves", "时间抗锯齿", "超采样", "头发闪烁", "草地闪烁", "画面有拖影", "切镜头残影", "降低内部分辨率"]
 local: [temporal, reset, now, shown]
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-temporal.md, line: 1, commit: 5bd2ca52a4b41d3e240b5d5700ba78b7bbc6382f, pin: 5bd2ca52a4b41d3e240b5d5700ba78b7bbc6382f }
