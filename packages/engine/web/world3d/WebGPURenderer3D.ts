@@ -87,7 +87,13 @@ import {
   viewToneMapping3D,
   writeFrameBlock3D
 } from './frame3D.js';
-import { chainSettings3D, createPostProcessSettings3D, outlineActive3D, postViewFromCamera3D } from './post3D.js';
+import {
+  chainSettings3D,
+  createPostProcessSettings3D,
+  outlineActive3D,
+  POST_DEPTH_COPY_WGSL_3D,
+  postViewFromCamera3D
+} from './post3D.js';
 import type { PostProcessSettings3D } from './post3D.js';
 import { WebGPUFrameRecorder3D, type WebGPUFrameMetrics3D } from './webGPUFrameMetrics3D.js';
 import { PostChainWebGPU3D } from './postWebGPU3D.js';
@@ -98,6 +104,7 @@ import { postEnvironment3D } from './postEffects3D.js';
 import type { MutablePostFrame3D } from './postEffects3D.js';
 import { PostPlan3D, sceneOutputsOf3D } from './postPlan3D.js';
 import { RenderFeatureRunner3D } from './renderFeatures3D.js';
+import { coversAlike3D, keepsAlpha3D, LATE_3D, PATCH_3D, SceneDepthPlan3D } from './sceneDepthPlan3D.js';
 import type { Renderer3D, Renderer3DInfo, ToneMapping3D } from './frame3D.js';
 import {
   DEPTH_RESOLVE_WGSL_3D,
@@ -628,6 +635,19 @@ export class WebGPURenderer3D implements Renderer3D {
   #sceneDepth: { texture: GPUTexture; view: GPUTextureView; buffer: GPUBuffer; frame: FrameBinding3D } | undefined;
   /** True while the frame being drawn has a depth image of its solid geometry. */
   #softDepth = false;
+  /** Where that image comes from. */
+  private readonly sceneDepthPlan = new SceneDepthPlan3D('webgpu');
+  /** Copies the scene's depth into that image. */
+  #depthCopy:
+    | {
+        readonly layout: GPUBindGroupLayout;
+        readonly pipeline: GPURenderPipeline;
+        source: GPUTextureView;
+        group: GPUBindGroup;
+      }
+    | undefined;
+  /** The frame group with the scene's own depth, for the pass that has it attached read-only. */
+  #sharedFrame: { depth: GPUTextureView; of: FrameBinding3D; frame: FrameBinding3D } | undefined;
   #sceneDepthSerial = 0;
   #skins = new WeakMap<Mesh3D, SkinGpu>();
   readonly #samplers = new Map<string, GPUSampler>();
@@ -872,6 +892,8 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#history = undefined;
     this.#depthResolve = undefined;
     this.#sceneDepth = undefined;
+    this.#depthCopy = undefined;
+    this.#sharedFrame = undefined;
     this.#shadowTexture = this.#shadowView = undefined;
     this.#frame = undefined;
     this.#frameKey = '';
@@ -3416,6 +3438,98 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#metrics.end(pass, true);
     this.resetPassState();
   }
+  /** Whether the scene gives an item the depth the pass before it would: see SceneDepthPlan3D. */
+  private readonly drawsItsDepth = (item: RenderItem3D): boolean => {
+    if (!coversAlike3D(item)) return false;
+    const { shader, extension, alphaMode } = item.material;
+    if (shader && (hookDiscards3D(shader.wgsl) || hookDiscards3D(shader.wgslNormal))) return false;
+    const program = extension?.program,
+      { extensions } = this.#selection;
+    let cuts = alphaMode === 'mask' || program?.wgsl.depth !== undefined,
+      kept = program === undefined || keepsAlpha3D(program);
+    for (const { extension: added } of extensions) {
+      if (!added) continue;
+      cuts ||= added.wgsl.depth !== undefined;
+      kept &&= keepsAlpha3D(added);
+    }
+    return kept || !cuts;
+  };
+  /**
+   * Take the depth of what the scene has drawn so far for its soft surfaces, and add what the scene leaves out or
+   * draws after it.
+   */
+  private copySceneDepth(
+    encoder: GPUCommandEncoder,
+    source: GPUTextureView,
+    width: number,
+    height: number,
+    list: RenderList3D
+  ): void {
+    const device = this.device,
+      depth = this.#sceneDepth!;
+    let copy = this.#depthCopy;
+    if (!copy || copy.source !== source) {
+      const layout =
+        copy?.layout ??
+        device.createBindGroupLayout({
+          entries: [{ binding: 0, visibility: SHADER_STAGE.FRAGMENT, texture: { sampleType: 'depth' } }]
+        });
+      let pipeline = copy?.pipeline;
+      if (!pipeline) {
+        const module = device.createShaderModule({ code: POST_DEPTH_COPY_WGSL_3D, label: 'depth copy' });
+        pipeline = device.createRenderPipeline({
+          label: 'depth copy',
+          layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+          vertex: { module, entryPoint: 'vertexMain' },
+          fragment: { module, entryPoint: 'fragmentMain', targets: [] },
+          primitive: { topology: 'triangle-list' },
+          depthStencil: { format: SHADOW_FORMAT, depthWriteEnabled: true, depthCompare: 'always' }
+        });
+      }
+      copy = this.#depthCopy = {
+        layout,
+        pipeline,
+        source,
+        group: device.createBindGroup({ layout, entries: [{ binding: 0, resource: source }] })
+      };
+    }
+    const pass = this.#metrics.begin(
+      encoder,
+      {
+        colorAttachments: [],
+        depthStencilAttachment: { view: depth.view, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' }
+      },
+      'depth-prepass',
+      width,
+      height,
+      'depth-prepass',
+      undefined,
+      'copy'
+    );
+    pass.setPipeline(copy.pipeline);
+    pass.setBindGroup(0, copy.group);
+    pass.draw(3);
+    this.#metrics.record(1);
+    if (this.sceneDepthPlan.patched) {
+      const { roles } = this.sceneDepthPlan,
+        none = { fog: false, environment: false };
+      this.resetPassState();
+      this.bindFrame(pass, depth.frame);
+      for (let i = 0; i < roles.length; i++)
+        if (roles[i]! & PATCH_3D) this.draw(pass, list.opaque[i]!, 'scene-depth', none);
+    }
+    this.#metrics.end(pass);
+  }
+  /** The frame's group with the depth of the scene in place of an image of its own. */
+  private sharedFrame(depth: GPUTextureView): FrameBinding3D {
+    const of = this.#frame!;
+    if (this.#sharedFrame?.of !== of || this.#sharedFrame.depth !== depth) {
+      const entries = of.entries.map(entry => (entry.binding === 7 ? { binding: 7, resource: depth } : entry));
+      const group = this.device.createBindGroup({ layout: this.#frameLayout, entries });
+      this.#sharedFrame = { depth, of, frame: { entries, group, depth: false } };
+    }
+    return this.#sharedFrame.frame;
+  }
   private colorFormat(kind: PassKind): GPUTextureFormat {
     return kind === 'target' ? TARGET_FORMAT : kind === 'hdr' || kind === 'hdr-msaa' ? HDR_FORMAT : this.#format;
   }
@@ -3661,13 +3775,25 @@ export class WebGPURenderer3D implements Renderer3D {
       this.info.lightsTiled = tiled;
     }
     device.queue.writeBuffer(this.#frameBuffer, 0, this.#frameData);
-    // Surfaces that fade near solid geometry read its depth, drawn once before the frame.
+    // Surfaces that fade near solid geometry read its depth, drawn once before the frame or taken from the scene.
     const soft = list.transparent.some(item => item.material.softness > 0);
+    // See-through surfaces read a copy of everything drawn before them, which splits the pass in two.
+    const grab = list.transparent.some(
+      item =>
+        item.material.transmission > 0 &&
+        item.material.shading === 'standard' &&
+        !(after && drawsAfterPost3D(item.material))
+    );
+    const depthPlan = this.sceneDepthPlan,
+      reuses = soft && kind === 'hdr' && target === this.#post?.scene && !this.viewport && !scene.clippingPlanes.length;
+    if (reuses) depthPlan.update(list, after !== undefined, grab, this.drawsItsDepth);
+    const depthSource = reuses ? depthPlan.source : 'draw',
+      ownDepth = soft && depthSource !== 'share';
     const softWidth = target ? target.width : this.#context.getCurrentTexture().width,
       softHeight = target ? target.height : this.#context.getCurrentTexture().height;
     this.prepareView(target, softWidth, softHeight);
     if (
-      soft &&
+      ownDepth &&
       (!this.#sceneDepth ||
         this.#sceneDepth.texture.width !== softWidth ||
         this.#sceneDepth.texture.height !== softHeight)
@@ -3690,12 +3816,12 @@ export class WebGPURenderer3D implements Renderer3D {
       this.#sceneDepthSerial++;
     }
     this.#softDepth = soft;
-    const sceneDepthView = soft ? this.#sceneDepth!.view : atlas;
+    const sceneDepthView = ownDepth ? this.#sceneDepth!.view : atlas;
     // The frame and transmission groups both sample the atlas. Rebind when replacing the one-texel view.
     const frameKey =
       (this.#smallShadowAtlas ? 'fallback|' : 'atlas|') +
       (environment ? scene.environment!.id + ':' + scene.environment!.version : '-') +
-      (soft ? '|d' + this.#sceneDepthSerial : '');
+      (ownDepth ? '|d' + this.#sceneDepthSerial : '');
     if (!this.#frame || this.#frameKey !== frameKey) {
       this.#frame = this.createFrame(atlas, environment, this.#white, sceneDepthView);
       this.#frameKey = frameKey;
@@ -3785,12 +3911,15 @@ export class WebGPURenderer3D implements Renderer3D {
       }
       this.#metrics.end(pass);
     }
-    if (soft) {
+    if (ownDepth) {
       const depth = this.#sceneDepth!;
       // The depth-only frame block holds a view-projection matrix followed by the view matrix.
       if (jittered) device.queue.writeBuffer(depth.buffer, 0, this.#frameData, FRAME_OFFSETS_3D.viewProjection, 16);
       else device.queue.writeBuffer(depth.buffer, 0, camera.viewProjectionMatrix);
       device.queue.writeBuffer(depth.buffer, 64, camera.viewMatrix);
+    }
+    if (ownDepth && depthSource === 'draw') {
+      const depth = this.#sceneDepth!;
       this.resetPassState();
       const pass = this.#metrics.begin(
         encoder,
@@ -3838,13 +3967,6 @@ export class WebGPURenderer3D implements Renderer3D {
       return false;
     };
     if (after) this.#afterPostFlags = { fog: scene.fog !== undefined, environment: environment !== undefined };
-    // See-through surfaces read a copy of everything drawn before them, which splits the pass in two.
-    const grab = list.transparent.some(
-      item =>
-        item.material.transmission > 0 &&
-        item.material.shading === 'standard' &&
-        !(after && drawsAfterPost3D(item.material))
-    );
     const loadOp: GPULoadOp = this.autoClear ? 'clear' : 'load';
     if (target) {
       const entry = this.target(target),
@@ -3879,7 +4001,7 @@ export class WebGPURenderer3D implements Renderer3D {
     const split = features !== undefined && features.wants('opaque'),
       over = features !== undefined && features.wants('transparent');
     const finalDepthOp: GPUStoreOp = target?.depthTexture || over ? 'store' : 'discard';
-    const depthStoreOp: GPUStoreOp = grab || split ? 'store' : finalDepthOp;
+    const depthStoreOp: GPUStoreOp = grab || split || depthSource !== 'draw' ? 'store' : finalDepthOp;
     let pass = this.#metrics.begin(
       encoder,
       {
@@ -3918,7 +4040,31 @@ export class WebGPURenderer3D implements Renderer3D {
         };
     const flags = { fog: scene.fog !== undefined, environment: environment !== undefined };
     this.bindFrame(pass, this.#frame);
-    for (const item of list.opaque) if (drawn(item)) this.draw(pass, item, kind, flags);
+    const late = depthSource === 'copy' && depthPlan.late,
+      { roles } = depthPlan;
+    for (let i = 0; i < list.opaque.length; i++) {
+      const item = list.opaque[i]!;
+      if (drawn(item) && !(late && roles[i]! & LATE_3D)) this.draw(pass, item, kind, flags);
+    }
+    if (late) {
+      // Their own depth is not what soft surfaces should see, so it is taken before they are drawn.
+      this.#metrics.end(pass);
+      this.copySceneDepth(encoder, depthView, outputWidth, outputHeight, list);
+      pass = this.#metrics.begin(
+        encoder,
+        {
+          colorAttachments: [{ ...colorAttachment, loadOp: 'load' }, ...this.outputAttachments('load')],
+          depthStencilAttachment: { view: depthView, depthLoadOp: 'load', depthStoreOp: 'store' }
+        },
+        'color',
+        outputWidth,
+        outputHeight,
+        'color'
+      );
+      this.resetPassState();
+      this.bindFrame(pass, this.#frame);
+      for (let i = 0; i < roles.length; i++) if (roles[i]! & LATE_3D) this.draw(pass, list.opaque[i]!, kind, flags);
+    }
     if (background instanceof CubeTexture3D && !background.isDisposed) {
       this.drawSkybox(pass, background, scene.backgroundIntensity, camera, kind);
       this.resetPassState();
@@ -3926,16 +4072,23 @@ export class WebGPURenderer3D implements Renderer3D {
     }
     // A pass that would only load and store the picture is not worth its bandwidth.
     let open = true;
-    if (split) {
+    const share = depthSource === 'share',
+      stop = split || share || (depthSource === 'copy' && !late);
+    // What soft surfaces read may be attached as they are drawn, as long as nothing writes it.
+    const depthKept: GPURenderPassDepthStencilAttachment = share
+      ? { view: depthView, depthReadOnly: true }
+      : { view: depthView, depthLoadOp: 'load', depthStoreOp: finalDepthOp };
+    if (stop) {
       this.#metrics.end(pass);
-      runFeatures!('opaque');
+      if (depthSource === 'copy' && !late) this.copySceneDepth(encoder, depthView, outputWidth, outputHeight, list);
+      if (split) runFeatures!('opaque');
       open = !grab && list.transparent.some(item => !after || !drawsAfterPost3D(item.material));
       if (open) {
         pass = this.#metrics.begin(
           encoder,
           {
             colorAttachments: [{ ...colorAttachment, loadOp: 'load' }, ...this.outputAttachments('load')],
-            depthStencilAttachment: { view: depthView, depthLoadOp: 'load', depthStoreOp: finalDepthOp }
+            depthStencilAttachment: depthKept
           },
           'color',
           outputWidth,
@@ -3944,11 +4097,11 @@ export class WebGPURenderer3D implements Renderer3D {
         );
         frame(pass);
         this.resetPassState();
-        this.bindFrame(pass, this.#frame);
+        this.bindFrame(pass, share ? this.sharedFrame(depthView) : this.#frame);
       }
     }
     if (grab) {
-      if (!split) this.#metrics.end(pass);
+      if (!stop) this.#metrics.end(pass);
       open = true;
       const format = this.colorFormat(kind);
       let entry = this.#grabs.get(kind);
@@ -3966,20 +4119,17 @@ export class WebGPURenderer3D implements Renderer3D {
         });
         this.#grabs.set(kind, (entry = { texture, view: texture.createView(), frame: undefined, key: '' }));
       }
-      if (!entry.frame || entry.key !== frameKey) {
-        entry.frame = this.createFrame(atlas, environment, entry.view, sceneDepthView);
-        entry.key = frameKey;
+      const key = share ? frameKey + '|s' + target!.version : frameKey;
+      if (!entry.frame || entry.key !== key) {
+        entry.frame = this.createFrame(atlas, environment, entry.view, share ? depthView : sceneDepthView);
+        entry.key = key;
       }
       encoder.copyTextureToTexture({ texture: outputTexture }, { texture: entry.texture }, [outputWidth, outputHeight]);
       pass = this.#metrics.begin(
         encoder,
         {
           colorAttachments: [{ ...colorAttachment, loadOp: 'load' }, ...this.outputAttachments('load')],
-          depthStencilAttachment: {
-            view: depthView,
-            depthLoadOp: 'load',
-            depthStoreOp: finalDepthOp
-          }
+          depthStencilAttachment: depthKept
         },
         'color',
         outputWidth,
