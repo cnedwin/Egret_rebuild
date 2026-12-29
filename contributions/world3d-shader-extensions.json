@@ -98,6 +98,22 @@
     {
       "path": "guide/cards/world3d/shader-textures.txt",
       "originRole": "First-party World3D topic card on shader textures, texture arrays and weather; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-shader-textures.md",
+      "originRole": "First-party English guide to textures in World3D shaders, texture arrays and weather; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-shader-textures.md",
+      "originRole": "First-party Chinese guide to textures in World3D shaders, texture arrays and weather; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-shader-extensions.md",
+      "originRole": "First-party English guide to World3D shader extensions for work on the engine; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-shader-extensions.md",
+      "originRole": "First-party Chinese guide to World3D shader extensions for work on the engine; independently authored with AI assistance; Apache-2.0."
     }
   ],
   "documents": [

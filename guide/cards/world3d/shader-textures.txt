@@ -2,8 +2,8 @@
 id: shader-textures
 title: Textures of your own in a 3D shader, texture arrays, and the weather of a scene
 applies: [world3d]
-triggers: [createCustomShader3D, createTextureArray3D, createWeather3D, "scene.weather", "scene.time", customTexture0, setLayer, "shader needs a second texture", "splat map", "ground of several kinds", "texture array", "wind", "wet ground", "着色器里用自己的贴图", "贴图数组", "多种地面混合", "天气", "风", "下雨", "info.features"]
-local: [ground, material, customFragment, near, next, kind, at]
+triggers: [createCustomShader3D, createTextureArray3D, createWeather3D, "scene.weather", "scene.time", customTexture0, "replace one layer", "shader needs a second texture", "splat map", "ground of several kinds", "texture array", "wind", "wet ground", "着色器里用自己的贴图", "贴图数组", "多种地面混合", "天气", "风", "下雨", "info.features"]
+local: [textureSample, ground, material, customFragment, near, next, kind, at]
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-shader-textures.md, line: 1, commit: 4337f273be9b388565456e078a57c8eb002de723, pin: 4337f273be9b388565456e078a57c8eb002de723 }
 engine: 4337f273be9b388565456e078a57c8eb002de723
