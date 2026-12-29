@@ -49,6 +49,8 @@ const MAX_SUNS = 64;
 const FARTHEST_STEP = 0.6;
 /** Trust given to a probe inside something solid once it has borrowed its neighbours' light: a last resort. */
 export const BORROWED_TRUST_3D = 0.002;
+/** What each of the eight probes around a place loses of its share, so that the many with next to none need no reading. */
+export const LEAST_SHARE_3D = 0.002;
 
 /** Where a grid of probes lies and how close the probes are. Metres, in the world. */
 export interface LightProbeVolumeOptions3D {
@@ -415,7 +417,6 @@ export class LightProbeVolume3D extends Resource3D {
       base[a] = Math.min(Math.floor(cell), counts[a]! - 2);
       part[a] = cell - base[a]!;
     }
-    mixed.fill(0);
     let total = 0;
     for (let near = 0; near < 8; near++) {
       let weight = 1,
@@ -443,10 +444,20 @@ export class LightProbeVolume3D extends Resource3D {
       const facing = (toward / Math.max(Math.sqrt(length), step)) * 0.5 + 0.5;
       weight *= reach < 0 ? BORROWED_TRUST_3D : Math.max(open * open * open * (facing * facing + 0.05), 1e-4);
       total += weight;
-      for (let i = 0; i < 16; i++) mixed[i]! += records[o + i]! * weight;
+      places[near] = o;
+      weights[near] = weight;
     }
     if (total < 1e-9) return 0;
-    for (let i = 0; i < 16; i++) mixed[i]! /= total;
+    mixed.fill(0);
+    let kept = 0;
+    for (let near = 0; near < 8; near++) {
+      const weight = weights[near]! - total * LEAST_SHARE_3D,
+        o = places[near]!;
+      if (weight <= 0) continue;
+      kept += weight;
+      for (let i = 0; i < 16; i++) mixed[i]! += records[o + i]! * weight;
+    }
+    for (let i = 0; i < 16; i++) mixed[i]! /= kept;
     return inside;
   }
 }
@@ -479,6 +490,8 @@ const MAGIC = 0x33505045,
   FORMAT_VERSION = 1,
   HEADER_BYTES = 56;
 const mixed = new Float64Array(16),
+  places = new Uint32Array(8),
+  weights = new Float64Array(8),
   scratchTable = new Float32Array(16),
   corner = new Float64Array(3),
   local = new Float64Array(3),

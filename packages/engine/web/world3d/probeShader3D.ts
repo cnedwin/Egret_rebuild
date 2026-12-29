@@ -5,6 +5,7 @@
 import type { IndirectLight3D } from '../../rendering/world3d/IndirectLight3D.js';
 import {
   BORROWED_TRUST_3D,
+  LEAST_SHARE_3D,
   LEAST_BOUNCE_3D,
   LIGHT_PROBES3D_LIMITS,
   REACH_BELOW,
@@ -59,6 +60,8 @@ fn probesAround(position: vec3f, normal: vec3f) -> ProbeLight {
         var green = vec4f(0.0);
         var blue = vec4f(0.0);
         var total = 0.0;
+        var records: array<u32, 8>;
+        var weights: array<f32, 8>;
         for (var near = 0u; near < 8u; near++) {
             let corner = vec3f(f32(near & 1u), f32((near >> 1u) & 1u), f32(near >> 2u));
             let index = base + corner;
@@ -77,13 +80,24 @@ fn probesAround(position: vec3f, normal: vec3f) -> ProbeLight {
             let trust = select(max(clear * clear * clear * (toward * toward + 0.05), 0.0001), ${number(BORROWED_TRUST_3D)}, reach < 0.0);
             let weight = shares.x * shares.y * shares.z * trust;
             total += weight;
+            records[near] = record;
+            weights[near] = weight;
+        }
+        if (total < 1e-9) { continue; }
+        // About half of the probes lie behind the surface: their light is not even read. What the others lose keeps
+        // the light without a step where one comes to count.
+        var kept = 0.0;
+        for (var near = 0u; near < 8u; near++) {
+            let weight = weights[near] - total * ${number(LEAST_SHARE_3D)};
+            if (weight <= 0.0) { continue; }
+            let record = records[near];
+            kept += weight;
             sky += probeData[record] * weight;
             red += probeData[record + 1u] * weight;
             green += probeData[record + 2u] * weight;
             blue += probeData[record + 3u] * weight;
         }
-        if (total < 1e-9) { continue; }
-        let scaled = share / total;
+        let scaled = share / kept;
         found.sky += sky * scaled;
         found.red += red * scaled;
         found.green += green * scaled;

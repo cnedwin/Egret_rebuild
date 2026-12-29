@@ -280,7 +280,8 @@ test('UNIT IL08 its memory stays level while it is used and comes back when its 
   settle(scene, camera);
   for (let i = 0; i < 3; i++) renderer.render(scene, camera);
   const full = recording.live.size,
-    bytes = renderer.info.memory?.usedBytes;
+    bytes = renderer.memory.usedBytes;
+  assert.ok(bytes > 0);
   assert.ok(full > bare);
   for (let i = 0; i < 60; i++) {
     if (i % 10 === 5) light.reflectionProbes[0].touch();
@@ -290,7 +291,7 @@ test('UNIT IL08 its memory stays level while it is used and comes back when its 
   light.enabled = true;
   settle(scene, camera);
   assert.equal(recording.live.size, full);
-  assert.equal(renderer.info.memory?.usedBytes, bytes);
+  assert.equal(renderer.memory.usedBytes, bytes);
   // More probes than there was room for: the pictures move to a larger array, and are not taken again.
   for (let i = 0; i < 5; i++)
     light.reflectionProbes.push(new w.ReflectionProbe3D({ min: [-1, 0, -1], max: [1, 1 + i, 1] }));
@@ -368,4 +369,21 @@ test('UNIT IL11 WebGL2 draws the plain ambient light and says so', t => {
 test('a saved scene says that it leaves its indirect light out', () => {
   const { scene } = stage();
   assert.deepEqual(w.serializeScene3D(scene).skipped, ['indirectLight']);
+});
+
+test('UNIT a captured cube holds the light itself, without the exposure of the view, on WebGPU', async t => {
+  const { recording, renderer } = await open(t, { exposure: 4 }),
+    { scene } = stage();
+  scene.indirectLight = undefined;
+  scene.background = new w.CubeTexture3D(
+    Array.from({ length: 6 }, () => ({ width: 1, height: 1, data: new Uint8Array([128, 128, 128, 255]) }))
+  );
+  // This device reads nothing back, so the capture ends after its first side.
+  await assert.rejects(webgpu.captureCubeTexture3D(renderer, scene, [0, 1, 0], { size: 4 }));
+  // The sky's block: a matrix, then its intensity, whether light stays linear, the exposure and the tone curve.
+  const skies = recording.take().writes.filter(({ data }) => data?.byteLength === 80);
+  assert.equal(skies.length, 1);
+  const [{ data }] = skies;
+  assert.equal(new Float32Array(data)[18], 1);
+  assert.equal(renderer.exposure, 4);
 });
