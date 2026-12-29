@@ -21,6 +21,12 @@ export function createExampleServer(repository=root){
   if(relative.startsWith('vendor/spine-core/'))relative=spineDependency+relative.slice('vendor/spine-core/'.length);
   // The public example uses the same pinned owner through a short import-map alias.
   if(relative.startsWith('vendor/robust-predicates/'))relative=dependency+relative.slice('vendor/robust-predicates/'.length);
+  // The scenes of the open world examples are the modules in its folder, so adding one changes no shared list.
+  if(relative==='examples/open-world/examples.json'){
+   let entries;try{entries=fs.readdirSync(path.join(repository,'examples/open-world'),{withFileTypes:true});}catch{return finish(404,'Not served');}
+   const names=entries.filter(entry=>entry.isFile()&&/^[\w-]+\.mjs$/.test(entry.name)&&entry.name!=='lab.mjs').map(entry=>entry.name.slice(0,-4)).sort();
+   const body=JSON.stringify(names);response.writeHead(200,{'Content-Type':types['.json'],'Cache-Control':'no-store'});response.end(request.method==='HEAD'?undefined:body);return;
+  }
   // Only this example's generated manifest/artifact layout is exposed under work.
   const allowed=/^work\/font-resources\/run-[A-Za-z0-9]{6}\/(?:browser-config\.json|build\/generations\/[a-f0-9]{64}\/manifest\.json|build\/blobs\/sha256\/[a-f0-9]{64})$/.test(relative)
    ||/^examples\/sequence-reset\/(?:index\.html|main\.mjs)$/.test(relative)
@@ -31,6 +37,7 @@ export function createExampleServer(repository=root){
    ||/^examples\/prepared-subtree\/(?:index\.html|main\.mjs|scene\.mjs)$/.test(relative)
    ||/^examples\/isometric-map\/(?:index\.html|main\.mjs)$/.test(relative)
    ||/^examples\/world3d\/(?:index\.html|main\.mjs|prepare-transition\.mjs|loading-trace\.mjs|README(?:\.zh-CN)?\.md)$/.test(relative)
+   ||/^examples\/open-world\/(?:[\w-]+\/)*[\w.-]+\.(?:html|mjs|json|md)$/.test(relative)
    ||/^examples\/authored-scene3d\/(?:index\.html|main\.mjs|room-glb\.mjs)$/.test(relative)
    ||/^examples\/textured-scene3d\/(?:index\.html|main\.mjs|room-glb\.mjs)$/.test(relative)
    ||/^examples\/mobile\/(?:index\.html|style\.css|main\.mjs|viewport\.mjs|resources\.mjs|pointers\.mjs|panels\.mjs)$/.test(relative)

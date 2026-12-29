@@ -1,0 +1,509 @@
+// SPDX-License-Identifier: Apache-2.0
+// A person made in code: head, hands, clothes, a long coat and hair over a skeleton with finger, coat and hair bones.
+// Each surface is a sheet of points bent into a tube, so its triangle count can be set, and each point follows the
+// bones nearest to it. The rest pose stands with the arms down and faces +Z; the figure is 1.8 metres tall.
+
+const TAU = Math.PI * 2;
+const mix = (a, b, t) => a + (b - a) * t;
+const bump = (x, center, width) => Math.exp(-(((x - center) / width) ** 2));
+/** Reads a curve given as [position, value…] rows, smoothly. */
+function curve(rows, x) {
+  let i = 1;
+  while (i < rows.length - 1 && rows[i][0] < x) i++;
+  const a = rows[i - 1],
+    b = rows[i],
+    t = Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0]))),
+    s = t * t * (3 - 2 * t);
+  return a.slice(1).map((value, k) => mix(value, b[k + 1], s));
+}
+
+/** Name, parent and place of every bone, `count` in all: 64 for the body, the rest in the coat and the hair. */
+function boneRows(count) {
+  const rows = [];
+  const add = (name, parent, x, y, z) => {
+    rows.push({ name, parent: rows.findIndex(row => row.name === parent), at: [x, y, z] });
+    return name;
+  };
+  add('hips', '', 0, 0.98, 0);
+  add('spine1', 'hips', 0, 1.08, 0);
+  add('spine2', 'spine1', 0, 1.2, 0);
+  add('spine3', 'spine2', 0, 1.33, 0);
+  add('neck1', 'spine3', 0, 1.48, -0.01);
+  add('neck2', 'neck1', 0, 1.54, 0);
+  add('head', 'neck2', 0, 1.6, 0.01);
+  add('jaw', 'head', 0, 1.6, 0.05);
+  for (const [side, s] of [
+    ['L', 1],
+    ['R', -1]
+  ]) {
+    add('eye' + side, 'head', s * 0.032, 1.68, 0.09);
+    add('clavicle' + side, 'spine3', s * 0.04, 1.45, 0);
+    add('upperArm' + side, 'clavicle' + side, s * 0.18, 1.44, -0.01);
+    add('upperTwist' + side, 'upperArm' + side, s * 0.215, 1.3, -0.01);
+    add('foreArm' + side, 'upperArm' + side, s * 0.25, 1.16, -0.01);
+    add('foreTwist' + side, 'foreArm' + side, s * 0.275, 1.03, 0);
+    add('hand' + side, 'foreArm' + side, s * 0.3, 0.91, 0.015);
+    for (let finger = 0; finger < 5; finger++) {
+      const z = finger === 0 ? 0.06 : 0.052 - finger * 0.019,
+        x = s * (finger === 0 ? 0.29 : 0.312),
+        y = finger === 0 ? 0.875 : 0.825,
+        long = [0.026, 0.028, 0.031, 0.029, 0.023][finger];
+      let parent = 'hand' + side;
+      for (let joint = 0; joint < 3; joint++)
+        parent = add(`finger${finger}${joint}${side}`, parent, x + s * joint * 0.002, y - joint * long, z);
+    }
+    add('thigh' + side, 'hips', s * 0.095, 0.93, 0);
+    add('thighTwist' + side, 'thigh' + side, s * 0.1, 0.72, 0);
+    add('shin' + side, 'thigh' + side, s * 0.105, 0.51, 0);
+    add('shinTwist' + side, 'shin' + side, s * 0.108, 0.3, -0.01);
+    add('foot' + side, 'shin' + side, s * 0.11, 0.09, -0.02);
+    add('toe' + side, 'foot' + side, s * 0.115, 0.03, 0.11);
+  }
+  const strands = (name, parent, number, joints, place) => {
+    for (let strand = 0; strand < number; strand++) {
+      let last = parent;
+      for (let joint = 0; joint < joints; joint++)
+        last = add(`${name}${strand}_${joint}`, last, ...place(strand / number, joint / (joints - 1)));
+    }
+  };
+  const spare = count - rows.length,
+    coat = Math.floor((spare * 0.64) / 5),
+    hair = Math.floor((spare - coat * 5) / 4);
+  strands('coat', 'hips', coat, 5, (around, down) => coatPoint((around + 0.5 / coat) * TAU, down));
+  strands('hair', 'head', hair, 4, (around, down) =>
+    hairPoint(Math.PI + ((around + 0.5 / hair) * 1.5 - 0.75) * Math.PI, 0.3 + down * 0.7)
+  );
+  while (rows.length < count) add('spare' + rows.length, 'hips', 0, 0.98, 0);
+  return rows;
+}
+
+/** The coat's skirt: open at the front, from the waist down to the calf. `around` is 0 at +Z. */
+function coatPoint(around, down) {
+  const folds = 1 + 0.07 * down * Math.sin(around * 9) + 0.03 * down * Math.sin(around * 23 + 1),
+    x = mix(0.158, 0.27, down ** 0.8) * folds,
+    z = mix(0.125, 0.25, down ** 0.8) * folds;
+  return [Math.sin(around) * x, mix(1.06, 0.42, down), Math.cos(around) * z];
+}
+/** Hair from the crown down to the shoulders. `around` is 0 at the face. */
+function hairPoint(around, down) {
+  const over = Math.min(down / 0.5, 1) * 1.65,
+    fall = Math.max(0, down - 0.5) * 2;
+  const strand = 1 + 0.025 * Math.sin(around * 31) + 0.015 * Math.sin(around * 67 + down * 9),
+    ring = Math.sin(over) * strand * (1 + 0.12 * fall * Math.sin(fall * 2.6)),
+    // The hairline rises over the forehead.
+    front = Math.max(0, Math.cos(around)) ** 2;
+  return [
+    Math.sin(around) * ring * 0.091,
+    1.705 + Math.cos(over) * 0.122 - fall * 0.21 * (1 - front),
+    Math.cos(around) * ring * 0.112 - 0.002 - 0.012 * fall
+  ];
+}
+
+function headPoint(u, v) {
+  const polar = v * Math.PI,
+    around = u * TAU,
+    ring = Math.sin(polar),
+    up = Math.cos(polar);
+  let x = Math.sin(around) * ring,
+    z = Math.cos(around) * ring;
+  const front = Math.max(0, z),
+    low = Math.max(0, -up);
+  // The jaw narrows, the back of the head stays round, and the face carries a brow, nose, lips and chin.
+  x *= 0.078 * (1 - 0.3 * low * low) * (1 + 0.04 * bump(up, -0.1, 0.25) * front);
+  z *= (z > 0 ? 0.096 : 0.1) * (1 - (z > 0 ? 0.1 : 0.35) * low * low);
+  const face = front ** 3,
+    wide = x / 0.078;
+  z +=
+    face *
+    (0.021 * bump(wide, 0, 0.11 + 0.1 * Math.max(0, 0.1 - up)) * bump(up, -0.14, 0.16) +
+      0.006 * bump(up, 0.17, 0.09) * bump(Math.abs(wide), 0.34, 0.3) -
+      0.012 * bump(up, 0.05, 0.09) * bump(Math.abs(wide), 0.4, 0.17) +
+      0.007 * bump(up, -0.43, 0.035) * bump(wide, 0, 0.26) +
+      0.007 * bump(up, -0.52, 0.04) * bump(wide, 0, 0.22) -
+      0.004 * bump(up, -0.475, 0.018) * bump(wide, 0, 0.26) +
+      0.009 * bump(up, -0.78, 0.13) * bump(wide, 0, 0.3));
+  // Ears.
+  const ear = bump(up, -0.05, 0.2) * bump(z, -0.004, 0.016);
+  x += Math.sign(x) * ear * 0.014;
+  return [x, 1.7 + up * 0.125, z + 0.012];
+}
+/** A tube along a curve of rows [t, x, y, z, half width, half depth]. */
+function tube(rows, detail) {
+  return (u, v) => {
+    const [x, y, z, wide, deep] = curve(rows, v),
+      around = u * TAU,
+      grow = 1 + (detail ? detail(u, v) : 0);
+    return [x + Math.sin(around) * wide * grow, y, z + Math.cos(around) * deep * grow];
+  };
+}
+/** The same tube, closed at its end by drawing the last tenth in to a round tip. */
+function finger(rows) {
+  const open = tube(rows);
+  return (u, v) => {
+    const body = Math.min(v / 0.85, 1),
+      tip = Math.max(0, (v - 0.85) / 0.15),
+      point = open(u, body),
+      middle = curve(rows, body),
+      shrink = Math.sqrt(Math.max(0, 1 - tip * tip));
+    return [mix(middle[0], point[0], shrink), point[1] - tip * middle[3] * 0.9, mix(middle[2], point[2], shrink)];
+  };
+}
+
+/** Every surface: its material, share of the triangles, how many times longer it is than round, bones and points. */
+function sheets(rows) {
+  const list = [];
+  const named = (...parts) =>
+    rows.map((row, i) => (parts.some(part => row.name.startsWith(part)) ? i : -1)).filter(i => i >= 0);
+  const add = (material, share, aspect, bones, point) =>
+    list.push({ material, share, aspect, bones: named(...bones), point });
+  add('skin', 0.2, 0.8, ['neck2', 'head', 'jaw'], headPoint);
+  add(
+    'skin',
+    0.02,
+    0.6,
+    ['spine3', 'neck', 'head'],
+    tube([
+      [0, 0, 1.4, -0.005, 0.075, 0.062],
+      [0.4, 0, 1.49, 0, 0.056, 0.056],
+      [1, 0, 1.63, 0.005, 0.052, 0.058]
+    ])
+  );
+  const wrinkle = (scale, depth) => (u, v) =>
+    depth *
+    (Math.sin(v * scale + Math.sin(u * TAU * 2) * 1.7) + 0.5 * Math.sin(v * scale * 2.3 + Math.sin(u * TAU * 3 + 1)));
+  add(
+    'coat',
+    0.13,
+    1.1,
+    ['spine', 'hips', 'clavicle', 'neck1'],
+    tube(
+      [
+        [0, 0, 1.0, 0, 0.165, 0.13],
+        [0.18, 0, 1.08, 0, 0.152, 0.118],
+        [0.5, 0, 1.25, 0.005, 0.172, 0.13],
+        [0.75, 0, 1.38, 0, 0.185, 0.125],
+        [0.88, 0, 1.445, -0.008, 0.15, 0.1],
+        [1, 0, 1.51, -0.005, 0.068, 0.07]
+      ],
+      wrinkle(26, 0.012)
+    )
+  );
+  add('coat', 0.13, 0.55, ['coat'], (u, v) => coatPoint(mix(0.16, TAU - 0.16, u), v));
+  add('hair', 0.12, 0.7, ['head', 'hair'], (u, v) => hairPoint(u * TAU, v));
+  add(
+    'trousers',
+    0.03,
+    0.4,
+    ['hips', 'spine1', 'thigh'],
+    tube([
+      [0, 0, 1.06, 0, 0.145, 0.112],
+      [0.6, 0, 0.94, -0.005, 0.166, 0.128],
+      [1, 0, 0.84, 0, 0.14, 0.1]
+    ])
+  );
+  for (const [side, s] of [
+    ['L', 1],
+    ['R', -1]
+  ]) {
+    add(
+      'coat',
+      0.05,
+      2.6,
+      ['clavicle' + side, 'upperArm' + side, 'upperTwist' + side, 'foreArm' + side, 'foreTwist' + side],
+      tube(
+        [
+          [0, s * 0.13, 1.475, -0.01, 0.03, 0.05],
+          [0.1, s * 0.17, 1.44, -0.01, 0.066, 0.072],
+          [0.3, s * 0.21, 1.32, -0.01, 0.055, 0.064],
+          [0.55, s * 0.25, 1.16, -0.01, 0.046, 0.052],
+          [0.7, s * 0.268, 1.07, -0.003, 0.046, 0.05],
+          [1, s * 0.297, 0.92, 0.012, 0.04, 0.044]
+        ],
+        wrinkle(48, 0.035)
+      )
+    );
+    add(
+      'skin',
+      0.012,
+      1.1,
+      ['foreTwist' + side, 'hand' + side, `finger10${side}`, `finger20${side}`, `finger30${side}`, `finger40${side}`],
+      finger([
+        [0, s * 0.292, 0.95, 0.01, 0.02, 0.026],
+        [0.35, s * 0.302, 0.89, 0.016, 0.017, 0.036],
+        [0.8, s * 0.31, 0.835, 0.012, 0.015, 0.041],
+        [1, s * 0.313, 0.812, 0.012, 0.011, 0.038]
+      ])
+    );
+    for (let f = 0; f < 5; f++) {
+      const bones = rows.filter(row => row.name.startsWith('finger' + f) && row.name.endsWith(side)).map(row => row.at),
+        [a, b, c] = bones,
+        size = f === 0 ? 0.0105 : 0.0092;
+      const row = (t, p, scale) => [t, p[0], p[1], p[2], size * scale, size * scale];
+      add(
+        'skin',
+        0.005,
+        2.4,
+        [`finger${f}0${side}`, `finger${f}1${side}`, `finger${f}2${side}`],
+        finger([
+          [0, a[0] - s * 0.002, a[1] + 0.022, a[2] - (f === 0 ? 0.014 : 0), size, size],
+          row(0.3, a, 1.02),
+          row(0.6, b, 0.95),
+          row(0.85, c, 0.86),
+          row(1, [c[0], c[1] - 0.02, c[2]], 0.8)
+        ])
+      );
+    }
+    add(
+      'trousers',
+      0.055,
+      2.4,
+      ['hips', 'thigh' + side, 'thighTwist' + side, 'shin' + side, 'shinTwist' + side],
+      tube(
+        [
+          [0, s * 0.082, 0.97, 0, 0.08, 0.1],
+          [0.12, s * 0.09, 0.87, -0.004, 0.087, 0.1],
+          [0.5, s * 0.103, 0.56, 0, 0.061, 0.066],
+          [0.66, s * 0.106, 0.42, -0.012, 0.06, 0.066],
+          [1, s * 0.11, 0.14, -0.015, 0.05, 0.054]
+        ],
+        wrinkle(40, 0.03)
+      )
+    );
+    add('boots', 0.025, 0.9, ['shinTwist' + side, 'foot' + side, 'toe' + side], (u, v) => {
+      // The leg of the boot, then the foot, whose rings turn from level to upright as they run forward.
+      const around = u * TAU;
+      if (v < 0.45) {
+        const t = v / 0.45,
+          x = mix(0.06, 0.047, t),
+          z = mix(0.064, 0.056, t);
+        return [s * 0.11 + Math.sin(around) * x, mix(0.32, 0.09, t), -0.018 + Math.cos(around) * z];
+      }
+      const t = (v - 0.45) / 0.55,
+        tilt = Math.min(1, t / 0.35) * (Math.PI / 2),
+        close = Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.72) / 0.28) ** 2)),
+        wide = mix(0.047, 0.05, t) * close,
+        tall = mix(0.056, 0.03, Math.min(1, t * 1.3)) * close;
+      const forward = mix(-0.018, 0.2, t),
+        y = mix(0.09, 0.034, Math.min(1, t * 1.6));
+      const c = Math.cos(around) * tall;
+      return [
+        s * 0.112 + Math.sin(around) * wide,
+        Math.max(0.002, y + c * Math.sin(tilt)),
+        forward + c * Math.cos(tilt)
+      ];
+    });
+  }
+  return list;
+}
+
+/** Points, normals, tangents, bones and weights of one surface at the given number of triangles. */
+function fill(sheet, triangles, rows, ends, out) {
+  const quads = triangles / 2,
+    across = Math.max(6, Math.round(Math.sqrt(quads / sheet.aspect))),
+    along = Math.max(2, Math.round(quads / across)),
+    first = out.positions.length / 3,
+    e = 1e-3;
+  const near = sheet.bones.map(() => 0),
+    order = sheet.bones.map((_, i) => i);
+  for (let j = 0; j <= along; j++)
+    for (let i = 0; i <= across; i++) {
+      const u = i / across,
+        v = Math.min(Math.max(j / along, 1e-4), 1 - 1e-4),
+        p = sheet.point(u, v);
+      const a = sheet.point(u + e, v),
+        b = sheet.point(u - e, v),
+        c = sheet.point(u, Math.min(v + e, 1)),
+        d = sheet.point(u, Math.max(v - e, 0));
+      const tx = a[0] - b[0],
+        ty = a[1] - b[1],
+        tz = a[2] - b[2],
+        bx = c[0] - d[0],
+        by = c[1] - d[1],
+        bz = c[2] - d[2];
+      let nx = by * tz - bz * ty,
+        ny = bz * tx - bx * tz,
+        nz = bx * ty - by * tx;
+      const length = Math.hypot(nx, ny, nz) || 1;
+      nx /= length;
+      ny /= length;
+      nz /= length;
+      const along3 = Math.hypot(tx, ty, tz) || 1;
+      out.positions.push(p[0], p[1], p[2]);
+      out.normals.push(nx, ny, nz);
+      out.tangents.push(tx / along3, ty / along3, tz / along3, -1);
+      out.uvs.push(u * Math.max(1, Math.round(4 / sheet.aspect)) * 0.5, v * 2);
+      // Four nearest bones, each as the line from its joint to its child's.
+      sheet.bones.forEach((bone, k) => {
+        const from = rows[bone].at,
+          to = ends[bone];
+        const vx = to[0] - from[0],
+          vy = to[1] - from[1],
+          vz = to[2] - from[2],
+          size = vx * vx + vy * vy + vz * vz;
+        const t =
+          size > 0
+            ? Math.min(1, Math.max(0, ((p[0] - from[0]) * vx + (p[1] - from[1]) * vy + (p[2] - from[2]) * vz) / size))
+            : 0;
+        near[k] =
+          (p[0] - from[0] - vx * t) ** 2 + (p[1] - from[1] - vy * t) ** 2 + (p[2] - from[2] - vz * t) ** 2 + 1e-5;
+      });
+      order.sort((l, r) => near[l] - near[r]);
+      let sum = 0;
+      const weights = [0, 1, 2, 3].map(k => {
+        const weight = k < order.length ? near[order[k]] ** -2.5 : 0;
+        sum += weight;
+        return weight;
+      });
+      for (let k = 0; k < 4; k++) {
+        out.joints.push(k < order.length ? sheet.bones[order[k]] : 0);
+        out.weights.push(weights[k] / sum);
+      }
+    }
+  const row = across + 1;
+  for (let j = 0; j < along; j++)
+    for (let i = 0; i < across; i++) {
+      const at = first + j * row + i;
+      out.indices.push(at, at + row, at + 1, at + 1, at + row, at + row + 1);
+    }
+}
+
+const models = new WeakMap();
+function model(W, triangles, count) {
+  if (!models.has(W)) models.set(W, new Map());
+  const cache = models.get(W),
+    key = triangles + '/' + count;
+  if (cache.has(key)) return cache.get(key);
+  const rows = boneRows(count);
+  const ends = rows.map((row, i) => {
+    const child = rows.find(other => other.parent === i);
+    if (row.name === 'head') return [0, 1.78, 0.01];
+    return child ? child.at : [row.at[0], row.at[1] - 0.03, row.at[2]];
+  });
+  const list = sheets(rows),
+    total = list.reduce((sum, sheet) => sum + sheet.share, 0),
+    parts = {};
+  for (const sheet of list) {
+    const out = (parts[sheet.material] ??= {
+      positions: [],
+      normals: [],
+      tangents: [],
+      uvs: [],
+      joints: [],
+      weights: [],
+      indices: []
+    });
+    fill(sheet, (triangles * sheet.share) / total, rows, ends, out);
+  }
+  const geometries = Object.entries(parts).map(([material, out]) => {
+    const geometry = W.createGeometry3D(out);
+    geometry.setAttribute('tangent', new W.Attribute3D(new Float32Array(out.tangents), 4));
+    geometry.setAttribute('joints', new W.Attribute3D(new Uint16Array(out.joints), 4));
+    geometry.setAttribute('weights', new W.Attribute3D(new Float32Array(out.weights), 4));
+    return { material, geometry, triangles: out.indices.length / 3 };
+  });
+  const made = { rows, geometries };
+  cache.set(key, made);
+  return made;
+}
+
+/**
+ * Makes one figure. `triangles` is close to what is drawn; `bones` is 64 to 1024; `coat`, `hair` and `skin` are
+ * colours; `phase` sets it apart from its neighbours. Returns its node, skeleton, meshes by material, bones by name
+ * and `update(time)`.
+ */
+export function createFigure(
+  W,
+  kit,
+  {
+    triangles = 20000,
+    bones: count = 160,
+    skin = 0xc68e6d,
+    coat = 0x39445a,
+    trousers = 0x2d2b2a,
+    hair = 0x2a1c14,
+    boots = 0x1f1712,
+    phase = 0,
+    speed = 0
+  } = {}
+) {
+  if (!(count >= 64 && count <= 1024)) throw new Error('A figure has 64 to 1024 bones');
+  const { rows, geometries } = model(W, triangles, count);
+  const object = new W.Object3D(),
+    bones = [],
+    byName = {},
+    meshes = {};
+  object.name = 'figure';
+  for (const row of rows) {
+    const bone = new W.Bone3D(),
+      from = row.parent < 0 ? [0, 0, 0] : rows[row.parent].at;
+    bone.name = row.name;
+    bone.setPosition(row.at[0] - from[0], row.at[1] - from[1], row.at[2] - from[2]);
+    (row.parent < 0 ? object : bones[row.parent]).addChild(bone);
+    bones.push(bone);
+    byName[row.name] = bone;
+  }
+  kit.cloth ??= kit.surface({ color: 0xffffff, vary: 0.12, size: 256, grain: 64, strength: 0.5, seed: 7 });
+  const looks = {
+    skin: { color: skin, roughness: 0.48 },
+    coat: { ...kit.cloth, color: coat, roughness: 1, side: 'double' },
+    trousers: { ...kit.cloth, color: trousers, roughness: 1 },
+    hair: { color: hair, roughness: 0.42, side: 'double' },
+    boots: { color: boots, roughness: 0.35 }
+  };
+  object.updateWorldMatrices();
+  const skeleton = new W.Skeleton3D(bones);
+  for (const { material, geometry } of geometries) {
+    const mesh = new W.Mesh3D(geometry, W.createStandardMaterial3D({ metallic: 0, ...looks[material] }));
+    mesh.name = material;
+    mesh.castShadow = mesh.receiveShadow = true;
+    object.addChild(mesh);
+    mesh.bind(skeleton);
+    meshes[material] = mesh;
+  }
+  const sway = rows
+    .map((row, i) => ({ bone: bones[i], hair: row.name.startsWith('hair'), order: i }))
+    .filter((_, i) => /^(coat|hair)\d+_/.test(rows[i].name));
+  const fingers = bones.filter(bone => /^finger[1-4]/.test(bone.name));
+  const turn = (name, x, y, z) => byName[name].setRotation(x, y, z);
+  const figure = {
+    object,
+    skeleton,
+    meshes,
+    bones: byName,
+    speed,
+    triangles: geometries.reduce((sum, part) => sum + part.triangles, 0),
+    /** Poses the figure at `time` seconds; it walks on the spot, so move `object` to take it somewhere. */
+    update(time) {
+      const go = figure.speed,
+        t = time * 5.2 + phase,
+        breath = Math.sin(time * 1.6 + phase);
+      const step = Math.sin(t) * go;
+      byName.hips.setPosition(0, 0.98 + (Math.cos(t * 2) * 0.012 - 0.018) * go, 0);
+      turn('hips', 0, step * 0.08, 0);
+      turn('spine1', 0.02 * go + breath * 0.006, -step * 0.06, 0);
+      turn('spine2', breath * 0.008, -step * 0.06, 0);
+      turn('spine3', breath * 0.01, -step * 0.05, 0);
+      turn('neck2', 0, step * 0.05, 0);
+      turn('head', 0.02 * breath, Math.sin(time * 0.6 + phase * 3) * 0.3 * (1 - go * 0.6), 0);
+      turn('thighL', -step * 0.5, 0, 0);
+      turn('thighR', step * 0.5, 0, 0);
+      turn('shinL', (Math.max(0, Math.cos(t)) * 0.85 + 0.06) * go, 0, 0);
+      turn('shinR', (Math.max(0, -Math.cos(t)) * 0.85 + 0.06) * go, 0, 0);
+      turn('footL', -step * 0.12, 0, 0);
+      turn('footR', step * 0.12, 0, 0);
+      turn('upperArmL', step * 0.42, 0, 0.06 + breath * 0.01);
+      turn('upperArmR', -step * 0.42, 0, -0.06 - breath * 0.01);
+      turn('foreArmL', -0.16 - 0.25 * go - Math.max(0, -step) * 0.25, 0, 0);
+      turn('foreArmR', -0.16 - 0.25 * go - Math.max(0, step) * 0.25, 0, 0);
+      for (let i = 0; i < fingers.length; i++)
+        fingers[i].setRotation(0, 0, fingers[i].name.endsWith('L') ? -0.22 : 0.22);
+      for (let i = 0; i < sway.length; i++) {
+        const part = sway[i],
+          swing = Math.sin(time * 2.1 + phase + part.order * 0.7) * (part.hair ? 0.025 : 0.02 + 0.03 * go);
+        part.bone.setRotation(swing + (part.hair ? 0 : 0.03 * go), 0, swing * 0.6);
+      }
+    }
+  };
+  figure.update(0);
+  return figure;
+}

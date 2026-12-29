@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "examples/open-world/index.html",
+      "originRole": "First-party bilingual list of the open world examples, read from the example server; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/open-world/lab.html",
+      "originRole": "First-party bilingual page that opens one open world example with its switches and timing; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/open-world/lab.mjs",
+      "originRole": "First-party shared script of the open world examples: the address parameters, fixed steps, switches, picture and timing of a scene through the public World3D entries; independently authored with AI assistance; the seeded number stream follows the public-domain mulberry32; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/kit.mjs",
+      "originRole": "First-party ground, sky, sun, houses, rocks and trees made in code for the open world examples; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/figure.mjs",
+      "originRole": "First-party skinned person made in code for the open world examples, with a settable number of triangles and bones; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/empty.mjs",
+      "originRole": "First-party smallest open world example, to copy for a new one; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/figures.mjs",
+      "originRole": "First-party stress scene of twelve skinned people with shadows and ambient occlusion; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/open-world-lab.mjs",
+      "originRole": "First-party opt-in tool that takes pictures and timings of an open world example in a headless browser for each set of switches; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
