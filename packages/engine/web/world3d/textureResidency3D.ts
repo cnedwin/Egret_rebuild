@@ -301,6 +301,12 @@ export class TextureResidency3D {
       for (const layer of material.splat.layers) this.use(layer, adaptive);
       this.use(material.splat.weights, false);
     }
+    const own = material.shader?.textures;
+    if (own) for (const texture of own) this.use(texture, false);
+    const extension = material.extension;
+    if (extension)
+      for (const { name, kind } of extension.program.textures)
+        if (kind === '2d') this.use(extension.textures[name] as Texture3D | undefined, false);
   }
   private use(texture: Texture3D | undefined, adaptive: boolean): void {
     if (!texture) return;

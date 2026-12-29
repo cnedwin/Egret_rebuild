@@ -66,6 +66,7 @@ import type { GeometryGpu3D, Program3D, ProgramRequest3D } from './gpuResources3
 import {
   applyMaterialWebGL23D,
   buildMaterialDefinesWebGL23D,
+  customTexturesGlsl3D,
   MATERIAL_VARIANT_WEBGL2_3D as V
 } from './materialWebGL23D.js';
 import { MAX_MORPH_INFLUENCES_3D, SKYBOX_SHADER_3D, TEXTURE_UNITS_3D, buildMaterialShader3D } from './shaders3D.js';
@@ -1684,13 +1685,25 @@ export class WebGL2Renderer3D implements Renderer3D {
     // The vertex hook is given these places already; only a hook that runs for the pixels needs them carried on.
     if (material.shader?.objectSpace === true && (custom !== undefined || customNormal !== undefined))
       defines.push('OBJECT_SPACE');
+    // One key may come with other pictures, never with another number of them in one program.
+    const pictures = (custom ?? customVertex ?? customNormal) ? (material.shader?.textures?.length ?? 0) : 0,
+      declared = customTexturesGlsl3D(pictures);
+    if (pictures > 0) defines.push('CUSTOM_TEXTURES ' + pictures);
     return {
       key:
         defines.join(' ') +
         (custom === undefined && customVertex === undefined && customNormal === undefined
           ? ''
           : '|' + material.shader!.key),
-      sources: () => buildMaterialShader3D(defines, custom, customVertex, customNormal)
+      sources: () =>
+        pictures === 0
+          ? buildMaterialShader3D(defines, custom, customVertex, customNormal)
+          : buildMaterialShader3D(
+              defines,
+              custom === undefined ? undefined : declared + custom,
+              customVertex === undefined ? undefined : declared + customVertex,
+              customNormal === undefined || custom !== undefined ? customNormal : declared + customNormal
+            )
     };
   }
   private applyMaterial(program: Program3D, material: Material3D, depthOnly: boolean, turn: TangentTurn3D): void {

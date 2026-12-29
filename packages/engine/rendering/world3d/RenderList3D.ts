@@ -126,7 +126,13 @@ function opaqueMaterial(material: Material3D): boolean {
   return !(material.isTransparent || material.transmission > 0);
 }
 function foldable(material: Material3D): boolean {
-  return !material.billboard && !material.screenSpace && !material.wireframe;
+  return (
+    !material.billboard &&
+    !material.screenSpace &&
+    !material.wireframe &&
+    // The storage an extension reads of each draw belongs to its mesh.
+    !material.extension?.program.drawData.length
+  );
 }
 
 /** Whether a representative draw can acquire a matrix-only batch when enough meshes enter view. */

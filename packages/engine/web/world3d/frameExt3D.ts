@@ -2,6 +2,10 @@
 // The second uniform block of a view, `frameExt` in WGSL: what motion, weather and indirect light need beyond the
 // frame block that every draw reads. Bound only by pipelines with an extension, and written only for views that have
 // one, so a scene without them uploads what it always has.
+import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
+import { World3DError } from '../../rendering/world3d/core3D.js';
+import { mat4Invert } from '../../rendering/world3d/math3D.js';
+import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 
 /** Floats in the block. */
 export const FRAME_EXT_FLOATS_3D = 160;
@@ -53,3 +57,112 @@ export const FRAME_EXT_COLOR_WGSL_3D = /* wgsl */ `@group(0) @binding(10) var<st
 @group(0) @binding(11) var reflectionProbes: texture_cube_array<f32>;
 @group(0) @binding(12) var<storage, read> previousData: array<vec4f>;
 `;
+
+/** Gusts pass about every five seconds. The phase is a plain multiple of the time, so the same time gives the same gust. */
+export const GUST_RADIANS_A_SECOND_3D = 1.25;
+/** The most the renderer's own clock moves between two views, so a game that rested does not leap. */
+const LONGEST_STEP = 0.25;
+
+/** What a camera's main view was drawn with. */
+interface ViewMoment3D {
+  readonly viewProjection: Float32Array;
+  readonly wind: Float32Array;
+  seconds: number;
+}
+interface CameraHistory3D {
+  now: ViewMoment3D;
+  last: ViewMoment3D;
+  frames: number;
+}
+const moment = (): ViewMoment3D => ({ viewProjection: new Float32Array(16), wind: new Float32Array(4), seconds: 0 });
+
+/**
+ * Fills the block. Only main views move a camera's history on; in a mirror, or a target the game draws for itself, the
+ * last frame is this one, so nothing there appears to have moved.
+ */
+export class FrameExtWriter3D {
+  readonly data = new Float32Array(FRAME_EXT_FLOATS_3D);
+  #histories = new WeakMap<Camera3D, CameraHistory3D>();
+  readonly #still: ViewMoment3D = moment();
+  readonly #inverse = new Float32Array(16);
+  #clock = 0;
+  #read: number | undefined;
+
+  #seconds(scene: Scene3D): number {
+    if (scene.time !== undefined) {
+      if (!Number.isFinite(scene.time))
+        throw new World3DError('WORLD3D_INPUT_INVALID', 'scene.time must be seconds or undefined, not ' + scene.time);
+      return scene.time;
+    }
+    const read = performance.now();
+    if (this.#read !== undefined) this.#clock += Math.min(Math.max((read - this.#read) / 1000, 0), LONGEST_STEP);
+    this.#read = read;
+    return this.#clock;
+  }
+  #moment(into: ViewMoment3D, scene: Scene3D, camera: Camera3D): void {
+    const { weather } = scene,
+      { wind } = into;
+    into.viewProjection.set(camera.viewProjectionMatrix);
+    into.seconds = this.#seconds(scene);
+    wind[0] = weather ? weather.windDirection[0] : 1;
+    wind[1] = weather ? weather.windDirection[1] : 0;
+    wind[2] = weather?.windStrength ?? 0;
+    wind[3] = into.seconds * GUST_RADIANS_A_SECOND_3D;
+  }
+  /** Write everything the renderer knows of a view; what others own starts at 0. Once for each view. */
+  write(
+    scene: Scene3D,
+    camera: Camera3D,
+    main: boolean,
+    width: number,
+    height: number,
+    outputWidth: number,
+    outputHeight: number
+  ): void {
+    const { data } = this,
+      F = FRAME_EXT_OFFSETS_3D,
+      still = this.#still;
+    let now = still,
+      last = still,
+      frames = 0;
+    if (main) {
+      let history = this.#histories.get(camera);
+      if (!history) {
+        this.#histories.set(camera, (history = { now: moment(), last: moment(), frames: 0 }));
+        now = last = history.now;
+      } else {
+        now = history.last;
+        last = history.now;
+        history.now = now;
+        history.last = last;
+      }
+      frames = history.frames++;
+    }
+    this.#moment(now, scene, camera);
+    data.fill(0);
+    data.set(now.viewProjection, F.viewProjection);
+    data.set(last.viewProjection, F.previousViewProjection);
+    if (mat4Invert(this.#inverse, now.viewProjection)) data.set(this.#inverse, F.inverseViewProjection);
+    data[F.size] = width;
+    data[F.size + 1] = height;
+    data[F.size + 2] = outputWidth;
+    data[F.size + 3] = outputHeight;
+    data[F.time] = now.seconds;
+    data[F.time + 1] = last.seconds;
+    data[F.time + 2] = frames;
+    data[F.time + 3] = Math.max(now.seconds - last.seconds, 0);
+    const { weather } = scene;
+    if (weather) {
+      data[F.weather] = weather.wetness;
+      data[F.weather + 1] = weather.snow;
+      data[F.weather + 2] = weather.rain;
+      data[F.weather + 3] = weather.gustiness;
+    }
+    data.set(now.wind, F.wind);
+    data.set(last.wind, F.previousWind);
+  }
+  /** Forget the cameras: the next view of each has no last frame. */
+  clear(): void {
+    this.#histories = new WeakMap();
+  }
+}

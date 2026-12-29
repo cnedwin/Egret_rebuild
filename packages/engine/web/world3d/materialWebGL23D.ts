@@ -36,6 +36,13 @@ export const MATERIAL_VARIANT_WEBGL2_3D = Object.freeze({
   discardFar: 67108864,
   discardNear: 134217728
 } as const);
+const CUSTOM_TEXTURE_NAMES = ['customTexture0', 'customTexture1', 'customTexture2', 'customTexture3'] as const;
+/** The declarations of a custom shader's own textures, which go before its hooks in either stage. */
+export function customTexturesGlsl3D(count: number): string {
+  let text = '';
+  for (let index = 0; index < count; index++) text += '\nuniform highp sampler2D ' + CUSTOM_TEXTURE_NAMES[index] + ';';
+  return text;
+}
 const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
 /** Preserve define order because the renderer uses it as part of the linked-program key. */
@@ -160,6 +167,11 @@ export function applyMaterialWebGL23D(
   }
   if (u['uSprite']) gl.uniform4f(u['uSprite'], material.rotation, material.sizeAttenuation ? 1 : 0, 0, 0);
   if (u['uPointSize']) gl.uniform2f(u['uPointSize'], material.pointSize, material.sizeAttenuation ? 1 : 0);
+  // The hooks that move vertices or cut pixels run for depth as well.
+  const own = material.shader?.textures;
+  if (own)
+    for (let index = 0; index < own.length; index++)
+      if (u[CUSTOM_TEXTURE_NAMES[index]!]) resources.bindTexture(TEXTURE_UNITS_3D.customTexture + index, own[index]!);
   if (depthOnly) return;
   const e = material.emissiveIntensity;
   if (u['uEmissive'])

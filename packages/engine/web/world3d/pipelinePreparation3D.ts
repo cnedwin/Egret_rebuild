@@ -75,6 +75,7 @@ export function* preparationDraws3D(
       !material.billboard &&
       !material.screenSpace &&
       !material.wireframe &&
+      !material.extension?.program.drawData.length &&
       (shadow ? !Array.isArray(mesh.material) : !transparent(material));
     const group = possible ? [geometry.id, material.id, shadow, shadow ? false : mesh.receiveShadow].join('/') : '';
     if (group) sizes.set(group, (sizes.get(group) ?? 0) + 1);

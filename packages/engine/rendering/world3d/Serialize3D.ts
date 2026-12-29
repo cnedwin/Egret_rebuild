@@ -38,7 +38,10 @@ export interface SceneDocument3D {
   readonly materials: readonly Json[];
   readonly textures: readonly Json[];
   readonly skeletons: readonly Json[];
-  /** Names of nodes that were written as plain objects because their type cannot be saved. */
+  /**
+   * Names of nodes that were written as plain objects because their type cannot be saved, and, as "material" and the
+   * name, materials written without the shading their factory gave them, such as layered ground.
+   */
   readonly skipped: readonly string[];
 }
 /** How a scene is saved: the key each texture is saved by. */
@@ -259,6 +262,7 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
       const id = texture(value[field]);
       if (id !== undefined) entry[field] = id;
     }
+    if (value.extension) skipped.push('material ' + (value.name || value.extension.program.key));
     materialIds.set(value, materials.length);
     materials.push(entry);
     return materials.length - 1;

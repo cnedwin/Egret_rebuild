@@ -322,7 +322,11 @@ export class GpuResources3D {
       uShadowMap: TEXTURE_UNITS_3D.shadow,
       uBoneTexture: TEXTURE_UNITS_3D.bones,
       uMorphTexture: TEXTURE_UNITS_3D.morph,
-      uSceneColor: TEXTURE_UNITS_3D.sceneColor
+      uSceneColor: TEXTURE_UNITS_3D.sceneColor,
+      customTexture0: TEXTURE_UNITS_3D.customTexture,
+      customTexture1: TEXTURE_UNITS_3D.customTexture + 1,
+      customTexture2: TEXTURE_UNITS_3D.customTexture + 2,
+      customTexture3: TEXTURE_UNITS_3D.customTexture + 3
     };
     // Preparation runs between draws, so keep the program tracked by the renderer bound.
     const previous = restoreProgram ? (gl.getParameter(gl.CURRENT_PROGRAM) as WebGLProgram | null) : undefined;

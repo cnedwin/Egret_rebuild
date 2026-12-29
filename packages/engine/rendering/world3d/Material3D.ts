@@ -2,8 +2,9 @@
 // Surface descriptions consumed by the first-party shader library. All color
 // values are linear RGB; factories accept 0xRRGGBB sRGB hex for convenience.
 import { Resource3D, World3DError } from './core3D.js';
+import type { MaterialExtension3D } from './MaterialExtension3D.js';
 import { colorFromHex } from './math3D.js';
-import type { Texture3D } from './Texture3D.js';
+import { Texture3D } from './Texture3D.js';
 
 /**
  * A fragment hook that post-processes a material's shaded color. Supply the
@@ -35,6 +36,14 @@ import type { Texture3D } from './Texture3D.js';
  *   normals gives the facet's, towards the camera
  *   `objectSlopeToWorld(slope, normal)`: the slope of a height over `objectPosition` as a vector along the surface in
  *   the world, to take from the normal for relief that turns with the model
+ *
+ * With `textures`, up to four pictures of your own can be read in every hook, under names that do not change:
+ *   GLSL:  texture(customTexture0, uv) to customTexture3
+ *   WGSL:  textureSample(customTexture0, customTextureSampler, uv) to customTexture3; in a vertex hook, or after a
+ *          branch, textureSampleLevel or textureSampleGrad
+ * WGSL has one sampler for all of them, with the wrapping, filters and anisotropy of the first, so give them the same.
+ * Coordinates are used as they are: `offset`, `repeat` and `rotation` belong to `material.map`. The picture of a
+ * RenderTarget3D has its first row at the top on WebGPU and at the bottom on WebGL2.
  */
 export interface CustomShader3D {
   /** Identifies the source; materials with the same key share compiled programs. */
@@ -53,7 +62,14 @@ export interface CustomShader3D {
   readonly objectSpace?: boolean;
   /** Four vec4 parameters, written by the application (time, colors, thresholds). */
   readonly uniforms: Float32Array;
+  /**
+   * The pictures the hooks read, as described above. An entry may be replaced by another texture at any time; how many
+   * there are stays.
+   */
+  readonly textures?: Texture3D[];
 }
+/** The most textures a custom shader takes, on both renderers. */
+const MAX_CUSTOM_TEXTURES = 4;
 /** Makes a material drawn by shaders of your own. */
 export function createCustomShader3D(input: {
   readonly key: string;
@@ -69,6 +85,7 @@ export function createCustomShader3D(input: {
   readonly wgslNormal?: string;
   readonly objectSpace?: boolean;
   readonly uniforms?: ArrayLike<number>;
+  readonly textures?: readonly Texture3D[];
 }): CustomShader3D {
   if (!input || typeof input.key !== 'string' || input.key.length === 0 || /[\s|/]/.test(input.key))
     throw new World3DError('WORLD3D_INPUT_INVALID', 'shader key');
@@ -86,6 +103,14 @@ export function createCustomShader3D(input: {
     throw new World3DError('WORLD3D_INPUT_INVALID', 'shader source');
   if (input.objectSpace !== undefined && typeof input.objectSpace !== 'boolean')
     throw new World3DError('WORLD3D_INPUT_INVALID', 'shader objectSpace');
+  const textures = input.textures === undefined ? [] : input.textures;
+  if (!Array.isArray(textures) || textures.some(texture => !(texture instanceof Texture3D)))
+    throw new World3DError('WORLD3D_INPUT_INVALID', 'textures of shader "' + input.key + '" must be Texture3D');
+  if (textures.length > MAX_CUSTOM_TEXTURES)
+    throw new World3DError(
+      'WORLD3D_BUDGET',
+      'shader "' + input.key + '" takes at most 4 textures, not ' + textures.length
+    );
   const uniforms = new Float32Array(16);
   if (input.uniforms) uniforms.set(Array.from(input.uniforms).slice(0, 16));
   return Object.freeze({
@@ -100,6 +125,7 @@ export function createCustomShader3D(input: {
     ...(input.glslNormal === undefined ? {} : { glslNormal: input.glslNormal }),
     ...(input.wgslNormal === undefined ? {} : { wgslNormal: input.wgslNormal }),
     ...(input.objectSpace === true ? { objectSpace: true } : {}),
+    ...(textures.length === 0 ? {} : { textures: Object.seal([...textures]) as Texture3D[] }),
     uniforms
   });
 }
@@ -232,6 +258,11 @@ export class Material3D extends Resource3D {
   /** Optional fragment hook. Call touch() after assigning a different shader. */
   shader: CustomShader3D | undefined;
   /**
+   * @internal What one of the engine's own material factories adds to the WebGPU shader. WebGL2 leaves it out. Call
+   * touch() after assigning another program.
+   */
+  extension: MaterialExtension3D | undefined;
+  /**
    * Baked lighting added to the indirect light of lit materials. It is sampled
    * with the texture's `channel`, normally 1 for a second, non-overlapping UV set.
    */
@@ -357,6 +388,13 @@ export class Material3D extends Resource3D {
     copy.specular.set(this.specular);
     copy.sheenColor.set(this.sheenColor);
     copy.attenuationColor.set(this.attenuationColor);
+    const extension = this.extension;
+    if (extension)
+      copy.extension = {
+        program: extension.program,
+        uniforms: extension.uniforms.slice(),
+        textures: { ...extension.textures }
+      };
     return copy;
   }
 }

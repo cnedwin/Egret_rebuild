@@ -28,8 +28,10 @@ export type {
 /** Bindings of the material group past the default ones. */
 export const EXTENSION_BINDINGS_3D = Object.freeze({
   params: 15,
-  /** Four textures: those of the material's extension, then those of its custom shader. */
+  /** The first of an extension's textures; the next ones follow it up to 19. */
   textures: 16,
+  /** The first of a custom shader's own, which follow it down: a pass that leaves out either finds the other in place. */
+  customTexture0: 19,
   sampler: 20,
   customSampler: 21
 } as const);
@@ -148,7 +150,7 @@ export function extensionDeclarations3D(f: ShaderFeatures3D): string {
   if (customTextures > 0) {
     text += '\n';
     for (let index = 0; index < customTextures; index++)
-      text += `@group(1) @binding(${binding++}) var customTexture${index}: texture_2d<f32>;\n`;
+      text += `@group(1) @binding(${EXTENSION_BINDINGS_3D.customTexture0 - index}) var customTexture${index}: texture_2d<f32>;\n`;
     text += `@group(1) @binding(${EXTENSION_BINDINGS_3D.customSampler}) var customTextureSampler: sampler;\n`;
   }
   text += slot3D(f, 'declare');
