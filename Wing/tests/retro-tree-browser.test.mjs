@@ -21,6 +21,17 @@ test('Retro keeps nested widgets, multi-selection edits and optional display set
   const id = 'lantern-bay-market';
   const dir = path.join(gamesRoot, id);
   fs.cpSync(path.join(ROOT_DIR, 'games', id), dir, { recursive: true });
+  // The lanterns of this market shine by the time. Engine 7.6.0 goes on drawing such a picture while the game rests.
+  // Without a graphics card the processor draws it, on Windows with a higher priority than this process and the page
+  // have, and a save waited seconds for its turn. A later engine rests, and the lanterns shine in this test again.
+  const { version } = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'studio-engine.json'), 'utf8'));
+  if (version === '7.6.0') {
+    const main = path.join(dir, 'src', 'main.ts');
+    const lit = fs.readFileSync(main, 'utf8');
+    const plain = lit.replace('void prepareMarketShaders(game);', '');
+    assert.notEqual(plain, lit);
+    fs.writeFileSync(main, plain);
+  }
   const app = await createWingServer({ port: 0, gamesRoot, protectTemplates: false, engineSources: null });
   t.after(() => app.close());
   const browser = await chromium.launch({ executablePath, headless: true });
