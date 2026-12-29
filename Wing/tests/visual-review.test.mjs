@@ -504,7 +504,7 @@ test('a slow game stands still for its picture once it shows something new, and 
     }
   });
   /** Takes one picture of a page whose loop makes `frames`, one of them at a time, and tells how it stood meanwhile. */
-  async function pictured({ drawn = [], frames = [{ frames: 1 }], splash = 0, state = 'running', fails, view }) {
+  async function pictured({ drawn = [], frames = [{ frames: 1 }], splash = 0, state = 'running', fails, view, next }) {
     const world = { view, renderer: { info: { frame: 3 } } };
     const loop = {
       state,
@@ -540,7 +540,12 @@ test('a slow game stands still for its picture once it shows something new, and 
     const picture = await takePicture(page, { type: 'png' }).catch(error => error);
     assert.deepEqual(seen.options, { type: 'png' });
     const counted = globalThis.window.__wingDrawn?.length;
-    return { ...seen, picture, after: loop.state, counted, stood: stoodStillFor(page) };
+    const stood = stoodStillFor(page);
+    if (next) {
+      next();
+      await takePicture(page, { type: 'png' });
+    }
+    return { ...seen, picture, after: loop.state, counted, stood, stoodAfter: stoodStillFor(page) };
   }
   const now = performance.now();
   const quick = Array.from({ length: 20 }, (_, at) => now + at);
@@ -574,6 +579,11 @@ test('a slow game stands still for its picture once it shows something new, and 
   view.paused = true;
   assert.equal((await pictured({ view })).passed, 1);
   assert.equal(view.paused, true);
+  // So does one that its game holds after a picture. The pauses of a page add up.
+  view.paused = false;
+  const twice = await pictured({ view, frames: [{ ...step, world: 1 }], next: () => void (view.paused = true) });
+  assert.equal(view.paused, true);
+  assert.ok(twice.stoodAfter >= twice.stood + 15, `${twice.stood}, ${twice.stoodAfter}`);
   // A quick game, one that rests already and a page nobody counts are pictured as they are.
   for (const [given, state] of [
     [{ drawn: quick }, 'running'],

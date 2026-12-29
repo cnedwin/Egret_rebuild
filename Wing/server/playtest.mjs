@@ -1165,6 +1165,7 @@ async function selfPlay(
         settledAt = Date.now() + 1000;
       }
     }
+    const elapsed = Math.round(played() / 1000);
     // A self-play that ended, or ran out, before a reading away from its pictures has its frame rate read once more,
     // after the last picture settles: a run on a slow machine may show its screens and end within a few seconds.
     if (!lowestFps) {
@@ -1210,7 +1211,6 @@ async function selfPlay(
     drawing = false;
     const firstState = await page.evaluate(() => ({ ...(window.__wingPlaytestFirstState || {}) })).catch(() => ({}));
     const runtimeErrors = await page.evaluate(() => (window.__wingController?.runtime?.errors || []).map(String));
-    const elapsed = Math.round((Date.now() - started) / 1000);
     // The self-play's own errors, before the walk opens screens out of their order on the same page: the walk reports
     // what it met by screen.
     const ownErrors = [...new Set([...errors, ...runtimeErrors])].slice(0, 12);
