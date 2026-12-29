@@ -121,8 +121,8 @@ export default {
           mesh.syncMorphWeights();
         });
       else geometries = giveAllShapes(W, face).map(mesh => mesh.geometry);
-      // The sky does not reach into a mouth.
-      face.children.find(mesh => mesh.name === 'mouth').material.environmentIntensity = 0.3;
+      // The light that skin and teeth pass on is not worked out, so a mouth in its own shadow would show the sky alone.
+      face.children.find(mesh => mesh.name === 'mouth').receiveShadow = false;
       const wound = new W.Mesh3D(shawl, knit);
       wound.receiveShadow = true;
       // The sheet of the shawl closes behind the neck.
