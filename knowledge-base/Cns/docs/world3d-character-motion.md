@@ -84,6 +84,7 @@ pose.update(seconds);
 ```js
 const skull = { joint: 'head', radius: 0.1, start: [0, 0.1, 0] };
 const thigh = { joint: 'thighL', radius: 0.09, end: [0, -0.42, 0] };
+// Three strips stand for the whole skirt here.
 const springs = createSpringBones3D(character, {
   colliders: [skull, thigh],
   chains: [

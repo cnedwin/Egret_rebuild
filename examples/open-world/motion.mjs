@@ -4,6 +4,8 @@
 // one part away. The marks on the ground are where the clip plants the feet.
 import { WALK, createWalker, stepMarks } from './motion/walker.mjs';
 
+const PARTS = ['travel', 'layers', 'look', 'hand', 'springs', 'wind'];
+
 export default {
   title: 'Character motion / 角色动作',
   toggles: [
@@ -45,6 +47,15 @@ export default {
 
     const { object, springs } = walker,
       crowd = [];
+    /** One part of one walker, on or off. */
+    const set = (who, key, on) => {
+      if (key === 'travel') who.on.travel = on;
+      if (key === 'layers') who.breathing.weight = on ? 1 : 0;
+      if (key === 'look') who.look.weight = on ? 1 : 0;
+      if (key === 'hand') who.hand.weight = on ? 1 : 0;
+      if (key === 'springs') who.springs.weight = on ? 1 : 0;
+      if (key === 'wind') who.springs.wind.set(on ? [-3.5, 0, 0.8] : [0, 0, 0]);
+    };
     /** Eleven more, each on a circle of its own and at its own place in the stride. */
     const gather = () => {
       for (let i = 1; i < 12; i++) {
@@ -54,6 +65,7 @@ export default {
         place.addChild(other.object);
         scene.addChild(place);
         other.look.target = light;
+        for (const key of PARTS) set(other, key, lab.isOn(key));
         other.update(i * 0.37);
         crowd.push({ walker: other, place });
       }
@@ -87,15 +99,9 @@ export default {
     });
     lab.note('chains and links / 弹簧链与节', `${springs.chainCount} / ${springs.linkCount}`);
     lab.onToggle((key, on) => {
-      if (key === 'travel') walker.on.travel = on;
-      if (key === 'layers') {
-        walker.breathing.weight = on ? 1 : 0;
-        blows = on;
-      }
-      if (key === 'look') walker.look.weight = on ? 1 : 0;
-      if (key === 'hand') walker.hand.weight = on ? 1 : 0;
-      if (key === 'springs') springs.weight = on ? 1 : 0;
-      if (key === 'wind') springs.wind.set(on ? [-3.5, 0, 0.8] : [0, 0, 0]);
+      set(walker, key, on);
+      for (const other of crowd) set(other.walker, key, on);
+      if (key === 'layers') blows = on;
       if (key === 'follow') follow = on;
       if (key === 'crowd') {
         if (on && crowd.length === 0) gather();
