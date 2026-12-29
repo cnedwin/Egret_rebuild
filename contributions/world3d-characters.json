@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/characterShader3D.ts",
+      "originRole": "First-party World3D shader text for skin, hair, eyes and silk; written from the published models of Burley (2012, 2015), Marschner et al. (2003), Heitz (2014) and Estevez and Kulla (2017) with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/characters.mjs",
+      "originRole": "First-party example of the character materials; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/person.mjs",
+      "originRole": "First-party generator of a head, hair, clothes and their textures for examples; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
