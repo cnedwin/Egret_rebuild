@@ -36,4 +36,4 @@ ground.setLayer(2, wetMud); // uploads this layer alone
 - `renderer.info.features` says `active`, `unavailable` (this backend draws without it) or `failed` for each optional capability the picture asked for.
 - In TypeScript: `TextureArrayOptions3D` and `WeatherOptions3D` go in; `TextureArray3D` in `CustomShader3D.textures` and `Weather3D` in `Scene3D.weather` come out, beside `Scene3D.time`. `Renderer3DInfo.features` maps names to `FeatureStatus3D`.
 
-自定义着色最多带四张自己的贴图；多种地面用 `createTextureArray3D` 合成一张，换一层用 `setLayer`。
+自定义着色最多带四张自己的贴图；多种地面用 `createTextureArray3D` 合成一张，换一层用 `TextureArray3D.setLayer`。
