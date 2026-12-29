@@ -100,6 +100,39 @@ A goal over ground that is not loaded gives a path with `beyond: true` to the ed
 
 Coordinates are plain world units. The ground is worked out from whole cell numbers, so a tile is the same whatever was loaded before it, and a rebuilt tile is the same as in a mesh built at once. A tile stores places as cell numbers and heights in single precision, so nothing gets coarser far from the origin.
 
+## The same ways in every run
+
+Rules that play in fixed steps, for a replay, a saved game or a test, need the same path every time, though a worker is sometimes quick and sometimes slow. Make the mesh with `replayable: true`:
+
+```js
+const navMesh = createTiledNavMesh3D({ port: worker, loadRadius: 100, replayable: true });
+
+// In a fixed step of the rules:
+navMesh.update(player.position, 0);                    // the focus moves with the rules, not with the picture
+const ticket = { due: step + 6, done: false, path: undefined };
+navMesh.requestPath(from, to).then(path => { ticket.path = path; ticket.done = true; });
+
+// In every frame: navMesh.update();  and at step ticket.due, wait while ticket.done is false.
+```
+
+Each `requestPath` is then answered from the changes, connections and focus given before it and none given after it, and only once all the ground near the focus is built. Points, cost and connections come out the same to the last bit with a worker, in slices on the page at any `frameBudgetMs`, and in Node. What is held depends only on the tile each focus is in, so a mesh made anew for a saved game, given the same ground, obstacles and connections in the same order, finds the same ways as one that has been played on for hours.
+
+`settled` says whether every change made so far is in the mesh, with the ground near the focus built. It works with and without the option; `whenChangesApplied()` does not wait for new ground. `pendingPaths` counts the paths that have not come back. `findPath`, `raycast`, `moveAlong` and a crowd read the tiles in place, so ask them in a fixed step only when it may go on:
+
+```js
+if (!navMesh.settled || navMesh.pendingPaths > 0) return; // wait: call navMesh.update() and look again next frame
+crowd.update(1 / 30);
+```
+
+It holds for the same build of the engine, the same options, the same calls in the same order, and the focus given at the same steps. It does not hold:
+
+- where the numbers put in differ. `Math.sin`, `Math.cos` and `Math.atan2` gave other last digits in Node 26 than in Edge 159; `Math.sqrt` and `Math.hypot` gave the same;
+- between browsers with different JavaScript engines. The engine of Safari gave other last digits, and a last digit can decide between two ways of nearly one length;
+- for a crowd that is stepped without waiting, with steps of varying length, or while `stats.skippedTiles` is above 0;
+- without the option while anything still changes. A mesh that waits until it is `settled` before each request, and changes nothing until the answer is there, gave the same paths without it.
+
+The price is waiting. Riding 12 metres a second across the 2 km world with a worker, a path took 17 milliseconds at the median either way, and 34 instead of 18 at the 95th percentile; 69 tiles were held instead of 57. In slices of half a millisecond on the page the work could not keep up at that speed, and paths came seconds late. Use a worker, or call `navMesh.update(undefined, Infinity)` in the step that has to wait, which finishes everything at once.
+
 ## Options and limits
 
 | Option | Default | Meaning |
@@ -112,6 +145,7 @@ Coordinates are plain world units. The ground is worked out from whole cell numb
 | `loadRadius` | Infinity | Distance around a focus within which tiles are held |
 | `maxTiles` | 1024 | Most tiles held at once; `stats.skippedTiles` counts those left out |
 | `frameBudgetMs` | 0.5 | Time `update` may take |
+| `replayable` | false | Paths alike in every run; see above |
 
 - Detail smaller than a cell is lost: a gap narrower than the body and two cells may be closed. With the defaults the ground beside boxes set at random angles began 0.51 to 1.06 from them, for a radius of 0.4; at other sizes it may come up to about a tenth of the radius nearer than the radius.
 - Ground costs, such as avoiding mud, are not part of it. Neither are connections found automatically, nor tiles built beforehand and saved to a file.
@@ -123,8 +157,8 @@ Coordinates are plain world units. The ground is worked out from whole cell numb
 
 `createDebugGeometry(center, radius, 'lines')` gives the outlines of the ground's rectangles and `'triangles'` its surface. It is for looking, not for every frame: 100 around a place takes some tens of milliseconds. `stats` counts tiles, bytes, waiting work, the time of the last `update` and the milliseconds from the last change until it was in place.
 
-`examples/open-world/navigation.mjs` is a village with a ditch, a bridge, jumps and a barricade. `examples/open-world/navigation-world.mjs` rides across 2 km of hills with 30,000 trees and rocks while boulders land ahead.
+`examples/open-world/navigation.mjs` is a village with a ditch, a bridge, jumps and a barricade. `examples/open-world/navigation-world.mjs` rides across 2 km of hills with 30,000 trees and rocks while boulders land ahead. `examples/open-world/navigation-replay.mjs` plays one crowd twice, in a worker and on the page, and shows how far apart they get with and without `replayable`.
 
-`tests/world3d/world3d-navigation-tiles.test.mjs` compares ground rebuilt after random changes with meshes built at once at other tile sizes and in another order, cell by cell, and paths with a search over single cells. It also checks obstacles, connections, moving tiles, the worker and the crowd.
+`tests/world3d/world3d-navigation-tiles.test.mjs` compares ground rebuilt after random changes with meshes built at once at other tile sizes and in another order, cell by cell, and paths with a search over single cells. It also checks obstacles, connections, moving tiles, the worker and the crowd. `tests/world3d/world3d-navigation-replay.test.mjs` plays the same rules at different speeds, with late answers and in a worker, and compares every number.
 
 The ground is found by the published method of the Recast library: solids sampled in columns, walkable tops with headroom, ledges taken away, and the rest drawn in by the body's radius. Paths are pulled tight with the simple stupid funnel algorithm. Both are by Mikko Mononen; no code of theirs is used.
