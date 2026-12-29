@@ -221,3 +221,23 @@ test('W3LIP05 the command line writes a track, and says what is wrong', () => {
     fs.rmSync(folder, { recursive: true });
   }
 });
+
+test('W3LIP06 sounds that follow closer than a millisecond still make a track a cutscene takes', () => {
+  // As a careless table has them: sounds of a third of a millisecond, whose keys round to one time.
+  const track = trackFromTiming(
+      [
+        { start: 0.1, end: 0.6, sound: 'AA1' },
+        { start: 0.6, end: 0.6003, sound: 'T' },
+        { start: 0.6003, end: 0.6006, sound: 'M' },
+        { start: 0.6006, end: 0.8, sound: 'OW' }
+      ],
+      { face: 'hero', at: 1.00005 }
+    ),
+    { times, shapes } = track.curves;
+  for (let i = 1; i < times.length; i++) assert.ok(times[i] > times[i - 1], times[i - 1] + ', ' + times[i]);
+  for (const values of Object.values(shapes)) {
+    assert.equal(values.length, times.length);
+    assert.equal(values.at(-1), 0);
+  }
+  parseCutscene3D({ format: 'egret-cutscene', version: 1, duration: 5, tracks: [track] });
+});

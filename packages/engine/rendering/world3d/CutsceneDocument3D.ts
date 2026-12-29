@@ -43,6 +43,7 @@ export interface CutsceneFollow3D {
 }
 /** Handheld camera movement that is the same every time it plays. */
 export interface CutsceneShake3D {
+  /** A whole number; two shots with different ones do not move alike. Default 1. */
   readonly seed?: number;
   /** Largest turn in radians; default 0.008. */
   readonly turn?: number;
@@ -319,6 +320,8 @@ export class Cutscene3D {
 type Json = Record<string, unknown>;
 /** The sum of a time and a duration misses the time that follows it by a rounding error: 1.1 + 2.2 is not 3.3. */
 const ROUNDING = 1e-6;
+/** Past this, positions and matrices leave what 32-bit numbers hold, and a picture would be made of NaN. */
+const LARGEST = 1e15;
 function fail(where: string, problem: string, code: 'WORLD3D_INPUT_INVALID' | 'WORLD3D_BUDGET'): never {
   throw new World3DError(code, 'cutscene ' + where + ': ' + problem);
 }
@@ -352,9 +355,15 @@ function list(value: unknown, where: string, max: number, least = 1): readonly u
 function number(value: unknown, where: string, min = -Infinity, max = Infinity): number {
   if (typeof value !== 'number' || !Number.isFinite(value))
     return invalid(where, 'must be a number, not ' + shown(value));
+  if (Math.abs(value) > LARGEST) invalid(where, 'is ' + value + '; numbers go up to ' + LARGEST);
   if (value < min || value > max)
     invalid(where, 'is ' + value + (value < min ? '; the least is ' + min : '; the most is ' + max));
   return value;
+}
+function whole(value: unknown, fallback: number, where: string): number {
+  const given = optional(value, fallback, where);
+  if (!Number.isSafeInteger(given)) invalid(where, 'is ' + given + '; it must be a whole number');
+  return given;
 }
 function optional(value: unknown, fallback: number, where: string, min = -Infinity, max = Infinity): number {
   return value === undefined ? fallback : number(value, where, min, max);
@@ -372,7 +381,7 @@ function flag(value: unknown, fallback: boolean, where: string): boolean {
 function vector(value: unknown, where: string): CutsceneVector3D {
   if (!Array.isArray(value) || value.length !== 3 || !value.every(part => Number.isFinite(part)))
     return invalid(where, 'must be three numbers, not ' + shown(value));
-  return [value[0], value[1], value[2]];
+  return [number(value[0], where + '[0]'), number(value[1], where + '[1]'), number(value[2], where + '[2]')];
 }
 
 interface CurveRules {
@@ -436,7 +445,8 @@ class Reader {
       else {
         if (!Array.isArray(one) || one.length !== size || !one.every(part => Number.isFinite(part)))
           invalid(at, 'must be ' + size + ' numbers, not ' + shown(one));
-        for (let part = 0; part < size; part++) values[i * size + part] = (one as number[])[part]!;
+        for (let part = 0; part < size; part++)
+          values[i * size + part] = number((one as number[])[part], at + '[' + part + ']');
         if (rules.turn && size === 4) this.straighten(values, i, at);
       }
     }
@@ -508,7 +518,7 @@ class Reader {
       if (shot['shake'] !== undefined) {
         const from = record(shot['shake'], at + '.shake', ['seed', 'turn', 'shift', 'frequency']);
         shake = {
-          seed: optional(from['seed'], 1, at + '.shake.seed'),
+          seed: whole(from['seed'], 1, at + '.shake.seed'),
           turn: optional(from['turn'], 0.008, at + '.shake.turn', 0, 1),
           shift: optional(from['shift'], 0.01, at + '.shake.shift', 0),
           frequency: optional(from['frequency'], 0.7, at + '.shake.frequency', 0, 30)
@@ -608,10 +618,11 @@ class Reader {
     if (track['curves'] !== undefined) {
       const at = where + '.curves',
         from = record(track['curves'], at, ['times', 'shapes']),
-        times = Float64Array.from(list(from['times'], at + '.times', CUTSCENE3D_LIMITS.maxKeys) as number[]);
+        given = list(from['times'], at + '.times', CUTSCENE3D_LIMITS.maxKeys),
+        times = new Float64Array(given.length);
       times.forEach((_, i) => {
         const key = at + '.times[' + i + ']';
-        this.time((from['times'] as unknown[])[i], key, i > 0 ? times[i - 1]! : 0, 'key ' + (i - 1));
+        times[i] = this.time(given[i], key, i > 0 ? times[i - 1]! : 0, 'key ' + (i - 1));
         if (i > 0 && times[i] === times[i - 1]) invalid(key, 'is ' + times[i] + ', the same as key ' + (i - 1));
       });
       const columns = record(from['shapes'], at + '.shapes', FACE_SHAPES_3D),
@@ -721,7 +732,7 @@ export function parseCutscene3D(source: string | CutsceneDocument3D): Cutscene3D
 
   list(root['tracks'], 'tracks', CUTSCENE3D_LIMITS.maxTracks).forEach((entry, index) => {
     const type = (entry as Json | null)?.['type'] as CutsceneTrack3D['type'],
-      fields = Object.hasOwn(TRACK_FIELDS, String(type)) ? TRACK_FIELDS[type] : undefined;
+      fields = typeof type === 'string' && Object.hasOwn(TRACK_FIELDS, type) ? TRACK_FIELDS[type] : undefined;
     let where = 'tracks[' + index + ']';
     if (!fields)
       return invalid(

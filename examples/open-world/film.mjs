@@ -197,7 +197,9 @@ export default {
     const begin = (time, playing) => {
       if (player && player.state !== 'ready') player.stop();
       heard = [];
+      const rate = player?.rate ?? 1;
       player = make();
+      player.rate = rate;
       if (time > 0) player.seek(time);
       if (playing) player.play();
       page?.show(player);

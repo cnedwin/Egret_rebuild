@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Cutscenes: the strict document, the same picture after any jump, the rules of events, and what is given back.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import test from 'node:test';
+import * as world3d from '@egret/engine/world3d';
 import {
   Mesh3D,
   Object3D,
@@ -699,4 +701,149 @@ test('W3CUT14 each spoken line may have its own mouth track: tracks of one layer
   near([face.value('mouthSmileLeft')], [0.4]);
   const idle = { type: 'face', face: name, layer: 'idle', weight: 1 };
   refused(film([idle, idle]), 'tracks[1]', 'the layer "idle"', 'already does');
+});
+
+test('W3CUT15 an event that throws while others are caught up keeps none of them from happening', () => {
+  const make = () => {
+    const scene = stage(),
+      player = createCutscenePlayer3D(full(), {
+        ...scene.options,
+        onEvent: event => {
+          scene.options.onEvent(event);
+          if (event.name === 'gift') throw new Error('mine');
+        }
+      });
+    return { scene, player, heard: scene.heard, before: scene.read() };
+  };
+  const skipped = make();
+  skipped.player.play();
+  assert.throws(() => skipped.player.skip(), /mine/);
+  assert.deepEqual(skipped.heard.events, ['gift*', 'late gift*']);
+  assert.deepEqual(skipped.heard.ends, ['skipped']);
+  assert.equal(skipped.player.state, 'ended');
+  near(skipped.scene.camera.position, [9, 9, 9]);
+  const jumped = make();
+  assert.throws(() => jumped.player.seek(9), /mine/);
+  assert.deepEqual(jumped.heard.events, ['gift*', 'late gift*']);
+  assert.equal(jumped.player.time, 9);
+  assert.equal(jumped.player.state, 'paused');
+  // What is thrown before the events are reached, here by the sounds and the subtitles, only puts them off.
+  for (const leave of [player => player.skip(), player => player.seek(9)]) {
+    const scene = stage(),
+      player = createCutscenePlayer3D(full(), {
+        ...scene.options,
+        sound: {
+          start() {},
+          stop() {
+            throw new Error('no sound');
+          }
+        }
+      }).play();
+    player.update(2.6);
+    assert.throws(() => leave(player), /no sound/);
+    player.update(0);
+    assert.deepEqual(scene.heard.events, ['start', 'gift', 'step', 'late gift*']);
+  }
+});
+
+test('W3CUT16 clips that move different numbers of the weights of one mesh touch nothing else', () => {
+  const root = node('a'),
+    mesh = faceMesh(['a', 'b', 'c', 'd']),
+    arm = node('arm', root);
+  mesh.name = 'mesh';
+  root.addChild(mesh);
+  arm.setPosition(7, 8, 9);
+  mesh.morphWeights.fill(0.75);
+  const clip = (name, targetName, path, key) =>
+      createAnimationClip3D({ name, tracks: [{ targetName, path, times: [0, 1], values: [...key, ...key] }] }),
+    clips = [
+      clip('two', 'mesh', 'weights', [0.5, 0.5]),
+      clip('arm', 'arm', 'position', [1, 2, 3]),
+      clip('four', 'mesh', 'weights', [0.125, 0.25, 0.375, 0.5])
+    ];
+  const player = createCutscenePlayer3D(
+    film(clips.map(({ name }) => ({ type: 'animation', actor: 'a', clips: [{ clip: name, time: 0, duration: 10 }] }))),
+    { actors: { a: { root, clips } } }
+  ).seek(5);
+  near(arm.position, [1, 2, 3]);
+  near(mesh.morphWeights, [0.125, 0.25, 0.375, 0.5]);
+  player.stop();
+  near(arm.position, [7, 8, 9]);
+  near(mesh.morphWeights, [0.75, 0.75, 0.75, 0.75]);
+});
+
+test('W3CUT17 numbers a picture cannot be made of, and stage parts of the wrong kind, are refused by name', () => {
+  refused(film([{ type: 'camera', shots: [shot(0, { position: [0, 1e39, 0] })] }]), 'shots[0].position[1]', '1e+39');
+  refused(
+    film([{ type: 'camera', shots: [shot(0, { lookAt: { object: 'hero', offset: [1e300, 0, 0] } })] }]),
+    'lookAt.offset[0]'
+  );
+  refused(film([{ type: 'camera', shots: [shot(0, { shake: { seed: 0.4 } })] }]), 'shake.seed', 'whole number');
+  // JSON may hold an object that cannot be written as text.
+  refused(film([{ type: JSON.parse('{"toString":1,"valueOf":1}') }]), 'tracks[0].type');
+  refused(
+    film([
+      {
+        type: 'face',
+        face: 'hero',
+        layer: 'x',
+        curves: { times: [0, JSON.parse('{"toString":1,"valueOf":1}')], shapes: { jawOpen: [0, 0] } }
+      }
+    ]),
+    'curves.times[1]'
+  );
+  const wrong = (options, ...words) =>
+    assert.throws(
+      () =>
+        createCutscenePlayer3D(
+          film([
+            { type: 'animation', actor: 'hero', clips: [{ clip: 'wave', time: 0, duration: 1 }] },
+            { type: 'face', face: 'hero', layer: 'x', cues: [{ pose: { jawOpen: 1 }, time: 0, duration: 1 }] }
+          ]),
+          { ...stage().options, ...options }
+        ),
+      error => error instanceof World3DError && words.every(word => error.message.includes(word))
+    );
+  wrong({ actors: { hero: { root: node('hero') } } }, '"hero"', '`clips`');
+  wrong({ actors: { hero: { root: { scene: node('hero') }, clips: [] } } }, '"hero"', '`root`');
+  wrong({ faces: { hero: node('hero') } }, '"hero"', 'createFacePlayer3D');
+});
+
+test('W3CUT18 the code of the guide plays the JSON of the guide', () => {
+  for (const language of ['en', 'Cns']) {
+    const guide = fs.readFileSync(
+        new URL(`../../knowledge-base/${language}/docs/world3d-cutscene.md`, import.meta.url),
+        'utf8'
+      ),
+      json = /```json\n([^]*?)```/.exec(guide)[1],
+      code = /```js\n([^]*?)```/
+        .exec(guide)[1]
+        .replace(/^import (\{.*\}) from .*$/m, 'const $1 = world3d;')
+        .replace(/^const cutscene = .*$/m, 'const cutscene = parseCutscene3D(json);'),
+      scene = stage(),
+      given = [],
+      stands = {
+        world3d,
+        json,
+        camera: scene.camera,
+        renderer: { postProcess: scene.lens },
+        canvas: { height: 1080 },
+        scene: scene.root,
+        hero: scene.hero,
+        gltf: { animations: scene.clips.map((clip, i) => ({ ...clip, name: ['stand', 'walk'][i] })) },
+        heroFace: scene.face,
+        sparks: scene.emitter,
+        subtitle: {},
+        bag: { add: item => given.push(item) },
+        controls: { enable: () => given.push('controls') },
+        deltaSeconds: 5
+      };
+    node('heroHead', scene.hero);
+    const player = new Function(...Object.keys(stands), code + '\nreturn player;')(...Object.values(stands));
+    assert.equal(player.time, 5);
+    assert.ok(stands.subtitle.textContent.length > 0);
+    assert.equal(scene.emitter.visible, true);
+    player.skip();
+    assert.deepEqual(given, ['letter', 'controls']);
+  }
 });

@@ -72,8 +72,14 @@ export function reduceFrames(times, frames, tolerance = 0.02) {
 
 /** A face track of a cutscene from frames: shapes that never move are left out. */
 export function mouthTrack(times, frames, { face, layer = 'mouth', at = 0, name } = {}) {
-  const reduced = reduceFrames(times, frames),
-    round = (value, places) => Number(value.toFixed(places)),
+  const round = (value, places) => Number(value.toFixed(places)),
+    // Milliseconds are fine enough, but two frames closer than that would become two keys at one time.
+    placed = times.map(time => round(time + at, 3)),
+    apart = placed.map((_, i) => i).filter(i => i === placed.length - 1 || placed[i] < placed[i + 1]),
+    reduced = reduceFrames(
+      apart.map(i => placed[i]),
+      apart.map(i => frames[i])
+    ),
     shapes = {};
   MOUTH_SHAPES.forEach((shape, i) => {
     const values = reduced.frames.map(frame => round(Math.min(1, Math.max(0, frame[i])), 3));
@@ -86,6 +92,6 @@ export function mouthTrack(times, frames, { face, layer = 'mouth', at = 0, name 
     ...(name ? { name } : {}),
     face,
     layer,
-    curves: { times: reduced.times.map(time => round(time + at, 3)), shapes }
+    curves: { times: reduced.times, shapes }
   };
 }

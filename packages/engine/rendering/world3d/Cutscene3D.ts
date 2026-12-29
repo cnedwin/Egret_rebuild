@@ -21,8 +21,8 @@ import type {
   CutsceneSound3D,
   CutsceneSubtitle3D
 } from './CutsceneDocument3D.js';
-import { FACE_SHAPES_3D } from './Face3D.js';
-import type { FaceLayer3D, FacePlayer3D } from './Face3D.js';
+import { FACE_SHAPES_3D, FacePlayer3D } from './Face3D.js';
+import type { FaceLayer3D } from './Face3D.js';
 import {
   mat4Decompose,
   mat4Invert,
@@ -207,7 +207,9 @@ class ActorPose {
         let slot = this.#slots.find(entry => entry.node === node && entry.path === track.path);
         if (!slot) {
           const last = this.#slots[this.#slots.length - 1];
-          this.#slots.push((slot = { node, path: track.path, at: last ? last.at + last.size : 0, size: track.size }));
+          // Clips may move different numbers of a mesh's weights; the slot has room for all of them.
+          const size = track.path === 'weights' ? (node as Mesh3D).morphWeights.length : track.size;
+          this.#slots.push((slot = { node, path: track.path, at: last ? last.at + last.size : 0, size }));
         }
         if (track.size > this.#scratch.length) this.#scratch = new Float32Array(track.size);
         tracks.push({ track, slot, hint: { index: 0 } });
@@ -552,6 +554,8 @@ export class CutscenePlayer3D {
   readonly #happened: Uint8Array;
   readonly #things = new Set<object>();
   #next = 0;
+  /** A jump or a skip has yet to deliver its `catchUp` events: a callback that threw came before them. */
+  #owed = false;
   #time = 0;
   #rate = 1;
   #state: CutsceneState3D = 'ready';
@@ -571,6 +575,10 @@ export class CutscenePlayer3D {
         invalid(animation.where + '.actor: the player was given no actor "' + animation.actor + '"');
       let pose = actors.get(actor);
       if (!pose) {
+        if (!(actor.root instanceof Object3D) || !Array.isArray(actor.clips))
+          invalid(
+            'actors: "' + animation.actor + '" must have a `root`, which is an Object3D, and `clips`, which is a list'
+          );
         actors.set(actor, (pose = new ActorPose(actor)));
         this.#actors.push(pose);
         this.#things.add(actor.root);
@@ -587,6 +595,8 @@ export class CutscenePlayer3D {
       const face = own(faces, track.face) ?? invalid('faces: the player was given no face "' + track.face + '"');
       let tracks = byFace.get(face);
       if (!tracks) {
+        if (!(face instanceof FacePlayer3D))
+          invalid('faces: "' + track.face + '" must be a face player; make one with createFacePlayer3D');
         byFace.set(face, (tracks = new FaceTracks(face)));
         this.#faces.push(tracks);
         this.#things.add(face);
@@ -709,10 +719,17 @@ export class CutscenePlayer3D {
     const turn = ++this.#turn;
     this.#time = this.duration;
     this.#next = this.#moments.length;
+    this.#owed = true;
     this.#silence();
     if (turn !== this.#turn) return this;
     this.#picture();
-    if (this.#catchUp(turn)) this.#finish('skipped');
+    try {
+      if (this.#catchUp(turn)) this.#finish('skipped');
+    } catch (cause) {
+      // The game's own mistake does not leave the cutscene standing at its end with the camera.
+      if (turn === this.#turn) this.#finish('skipped');
+      throw cause;
+    }
     return this;
   }
   /** Give everything back now. Before the end nothing is kept. */
@@ -728,7 +745,7 @@ export class CutscenePlayer3D {
     if (this.#state !== 'playing') return;
     const turn = this.#turn,
       to = (this.#time = Math.min(this.duration, this.#time + delta * this.#rate));
-    if (!this.#show(turn)) return;
+    if (!this.#show(turn) || (this.#owed && !this.#catchUp(turn))) return;
     while (this.#next < this.#moments.length && this.#content.events[this.#next]!.time <= to) {
       const index = this.#next++;
       if (!this.#deliver(index, 0, turn)) return;
@@ -751,6 +768,7 @@ export class CutscenePlayer3D {
     this.#turn++;
     this.#time = 0;
     this.#next = 0;
+    this.#owed = false;
     this.#happened.fill(0);
     for (const actor of this.#actors) actor.capture();
     for (const object of this.#objects) object.capture();
@@ -761,16 +779,32 @@ export class CutscenePlayer3D {
     const turn = ++this.#turn,
       { events } = this.#content;
     this.#time = time;
+    this.#owed = true;
     this.#next = events.length;
     while (this.#next > 0 && events[this.#next - 1]!.time >= time) this.#next--;
     this.#silence();
     if (turn === this.#turn && this.#show(turn)) this.#catchUp(turn);
   }
-  /** Deliver the events with `catchUp` that lie behind the playhead and have not happened. False when overtaken. */
+  /**
+   * Deliver the events with `catchUp` that lie behind the playhead and have not happened. False when overtaken. A
+   * callback that throws keeps none of the others from happening; what it threw first is thrown on at the end.
+   */
   #catchUp(turn: number): boolean {
-    for (let i = 0; i < this.#next; i++)
-      if (this.#content.events[i]!.catchUp && !this.#deliver(i, 1, turn)) return false;
-    return true;
+    let failed = false,
+      failure: unknown;
+    for (let i = 0; i < this.#next && turn === this.#turn; i++) {
+      if (!this.#content.events[i]!.catchUp) continue;
+      try {
+        this.#deliver(i, 1, turn);
+      } catch (cause) {
+        if (!failed) failure = cause;
+        failed = true;
+      }
+    }
+    const last = turn === this.#turn;
+    if (last) this.#owed = false;
+    if (failed) throw failure;
+    return last;
   }
   #deliver(index: number, kind: 0 | 1, turn: number): boolean {
     if (this.#content.events[index]!.catchUp && this.#happened[index]) return true;

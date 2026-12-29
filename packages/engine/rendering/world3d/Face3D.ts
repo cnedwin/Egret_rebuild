@@ -2,7 +2,7 @@
 // Facial expression on morph targets: the 52 shape names most face rigs and capture tools share, layers of them
 // (expression, mouth, blinking, gaze) mixed without leaving 0 to 1, and a mapping onto the targets a model has.
 // What a face shows is a function of its layers and its time alone, so a cutscene may jump to any moment.
-import { World3DError, requireCount3D, requireFinite3D } from './core3D.js';
+import { World3DError, requireFinite3D } from './core3D.js';
 import { hash3D, smooth3D } from './cutsceneCurves3D.js';
 import { Mesh3D } from './Mesh3D.js';
 import type { Object3D } from './Object3D.js';
@@ -106,7 +106,7 @@ const BLINK = [at('eyeBlinkLeft'), at('eyeBlinkRight')] as const,
 
 /** Blinking and small eye movements that run by themselves. */
 export interface FaceIdleOptions3D {
-  /** Two faces with different seeds do not blink together. */
+  /** A whole number: two faces with different ones do not blink together. Default 1. */
   readonly seed?: number;
   /** Mean seconds from one blink to the next; default 4. */
   readonly blinkEvery?: number;
@@ -207,6 +207,11 @@ export class FacePlayer3D {
     const idle = options.idle === false ? undefined : (options.idle ?? {});
     this.#seed = requireFinite3D(idle?.seed ?? 1, 'face idle seed');
     this.#blinkEvery = requireFinite3D(idle?.blinkEvery ?? 4, 'face idle blinkEvery');
+    if (!Number.isSafeInteger(this.#seed))
+      throw new World3DError(
+        'WORLD3D_INPUT_INVALID',
+        'face idle seed is ' + this.#seed + '; it must be a whole number'
+      );
     this.#gaze = clampUnit(requireFinite3D(idle?.gaze ?? 0.12, 'face idle gaze'));
     if (this.#blinkEvery < 1)
       throw new World3DError('WORLD3D_INPUT_INVALID', 'face idle blinkEvery must be 1 second or more');
@@ -283,7 +288,15 @@ export class FacePlayer3D {
   layer(name: string): FaceLayer3D {
     for (const layer of this.#layers) if (layer.name === name) return layer;
     if (typeof name !== 'string' || name.length === 0) throw new World3DError('WORLD3D_INPUT_INVALID', 'layer name');
-    requireCount3D(this.#layers.length + 1, 'face layers', FACE3D_LIMITS.maxLayers);
+    if (this.#layers.length >= FACE3D_LIMITS.maxLayers)
+      throw new World3DError(
+        'WORLD3D_BUDGET',
+        'face: "' +
+          name +
+          '" is one layer more than the ' +
+          FACE3D_LIMITS.maxLayers +
+          ' of a face; use a name again, also across cutscenes: a face keeps every layer it was given'
+      );
     const layer = new FaceLayer3D(name);
     this.#layers.push(layer);
     return layer;

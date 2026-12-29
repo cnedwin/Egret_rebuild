@@ -102,6 +102,10 @@ try {
   await page.getByRole('button', { name: /Play/ }).click();
   await page.waitForTimeout(500);
   const running = await state();
+  // A switch makes a new player, which must run at the speed the page shows.
+  await page.getByRole('combobox').selectOption('0.5');
+  await page.evaluate(() => window.lab.set({ lips: false }));
+  const rate = await page.evaluate(() => window.lab.context.film.player.rate);
   await page.getByRole('button', { name: /Skip/ }).click();
   await page.waitForTimeout(300);
   await page.screenshot({ path: path.join(options.output, `${options.backend}-after-skip.png`) });
@@ -109,11 +113,16 @@ try {
     slid,
     rested,
     running,
+    rate,
     skipped: await state(),
     events: await page.locator('#status').textContent()
   };
   report.controlsWork =
-    slid.time === 7.5 && rested.time === 7.5 && running.time > 7.5 && report.controls.skipped.state === 'ended';
+    slid.time === 7.5 &&
+    rested.time === 7.5 &&
+    running.time > 7.5 &&
+    rate === 0.5 &&
+    report.controls.skipped.state === 'ended';
   report.errors.push(...(await page.evaluate(() => window.lab.errors)));
 } catch (error) {
   report.errors.push(String(error?.message ?? error));

@@ -9,7 +9,7 @@
 ## 播放一段
 
 ```js
-import { createCutscenePlayer3D, createFacePlayer3D, parseCutscene3D } from '@egret/engine/world3d';
+import { createCutscenePlayer3D, createParticleEffect3D, parseCutscene3D } from '@egret/engine/world3d';
 
 const cutscene = parseCutscene3D(await (await fetch('letter.json')).text());
 const player = createCutscenePlayer3D(cutscene, {
@@ -18,7 +18,7 @@ const player = createCutscenePlayer3D(cutscene, {
   screenHeight: canvas.height,
   root: scene, // 在这里按名字找物体
   actors: { hero: { root: hero, clips: gltf.animations } },
-  faces: { hero: heroFace },
+  faces: { hero: heroFace }, effects: { sparks: createParticleEffect3D(sparks) }, // heroFace 的做法见“表情”一节
   onSubtitle: line => (subtitle.textContent = line?.text ?? ''),
   onEvent: event => event.name === 'letter-given' && bag.add(event.data.item),
   onEnd: reason => controls.enable()
@@ -67,7 +67,7 @@ player.update(deltaSeconds);
 - 会变的值写成一串关键帧 `{ "time", "value", "ease" }`。`ease` 属于它所在的那个起点：`linear`、`step`、`smooth`、`in`、`out`，还有穿过各个关键帧而不停顿的 `spline`。
 - 一个镜头持续到下一个镜头开始，下一个直接切入，不插值。镜头有 `position`（写了 `from` 就从那个物体算起）；`lookAt`、`rotation`、`quaternion` 三选一；另外可以写 `roll`，以及 `fov` 或 `focalLength`（毫米，画幅高 24 毫米）。
 - `focus` 是一个距离或一个物体。虚化程度由焦距、光圈 `aperture` 和距离算出，写进渲染器的 `dof`、`dofFocus`、`dofRange`、`dofRadius`。渲染器的虚化是一条斜坡，半径最多 24 像素，所以特别大的光圈只能接近。
-- `shake` 是手持晃动，由 `seed` 决定，每次都一样。
+- `shake` 是手持晃动，由 `seed`（整数）决定，每次都一样。
 - 靠后的动作片段，以及同一个角色靠后的轨道，会在淡入淡出时盖在前面的之上。`mask` 写节点名字，这条轨道就只动这些节点和它们下面的部分。
 - 物体轨道在父节点的空间里移动物体。`keep` 让物体保持过场结束时的样子，例如打开的门。
 
@@ -87,7 +87,7 @@ player.update(deltaSeconds);
 | `skip` 跳过 | 剩下的不发生 | 剩下的全部补发，然后过场结束 |
 | `stop` 中止 | 都不发生 | 都不发生 |
 
-正好在跳到的那一刻的事件，等继续播放时触发。播完以后再 `play` 是新的一次。游戏少了就不行的事要写 `catchUp`，例如拿到道具、门解锁；脚步声、闪光之类不用写。
+正好在跳到的那一刻的事件，等继续播放时触发。播完以后再 `play` 或 `seek` 是新的一次，带 `catchUp` 的事件会再发一遍，所以发道具之前要先看玩家是不是已经有了。游戏少了就不行的事要写 `catchUp`，例如拿到道具、门解锁；脚步声、闪光之类不用写。
 
 字幕和声音不算事件。每次跳转之后，`onSubtitle` 会收到新时刻的那一句，没有就是 `undefined`；声音接口会被告知 `stop` 已经过去的，并从正确的位置 `start` 应该听到的。
 
@@ -110,7 +110,7 @@ face.update(deltaSeconds);
 
 `FACE_SHAPES_3D` 是大多数面部模型通用的 52 个名字，从 `eyeBlinkLeft` 到 `tongueOut`，左右以角色自己为准。模型里的变形目标按名字自动对应，忽略大小写、前缀和 `_L` 这种写法。左右合用一个目标的模型，两边各出一半。`face.unmatched` 列出这个模型没有的形状。
 
-几层相加不会超过 1：两层都把眼睛闭上一半，合起来是闭上四分之三。互相矛盾的形状会让步：闭着的眼睛不会同时瞪大，撮圆的嘴唇不会同时拉宽。`idle` 层会自己眨眼、轻微转动眼睛；写 `idle: false` 就没有这一层。
+几层相加不会超过 1：两层都把眼睛闭上一半，合起来是闭上四分之三。互相矛盾的形状会让步：闭着的眼睛不会同时瞪大，撮圆的嘴唇不会同时拉宽。`idle` 层会自己眨眼、轻微转动眼睛；写 `idle: false` 就没有这一层。过场接管一张脸时，各层都从零开始，`idle` 按完整的权重算；角色睡着或倒下时，要写一条权重为 0 的 `idle` 轨道，否则会眨眼。
 
 不管模型有多少变形目标，渲染器在一个网格上只混合最强的 **8** 个。脸会让较弱的先淡出，所以不会突然跳一下；`face.leftOut` 说明少了几个。一边说话一边笑很容易超过 8 个。请把眉毛、眼睛和牙齿做成单独的网格，左右总是一起动的形状合用一个目标。
 
@@ -126,7 +126,7 @@ node tools/lip-sync.mjs labels.txt --text --face hero --at 4.2 --out mouth.json
 
 输入 16 kHz 以上的 WAV 时，它找出响度、音高和口腔最低的两个共振峰，分辨张嘴、圆唇、扁唇、闭嘴和静音，背后没有训练过的模型。输入时间表时它知道得更多，例如 m、b、p 要闭上嘴唇：JSON 条目写 `{ "start", "end", "sound" }`，音素用 ARPAbet 或 IPA；也可以用 `text` 写单词或拼音；还可以是一行行的 `开始 结束 标签`。没有拼音的汉字，每个字只是张合一次。
 
-下面是在**用代码合成的语音**上量的，五种嗓音，16 kHz 和 48 kHz 各一遍：环境噪声至少比人声低 23 dB 时，每 10 毫秒一格，有 91% 到 97% 的格子口型判断正确；噪声只低 14 到 22 dB 时是 73% 到 92%。最弱的是女声 “bed” 里的那个元音，经常被听成张嘴。**没有在真人录音上试过。** 不支持音乐、几个人同时说话和电话音质。
+下面是在**用代码合成的语音**上量的，五种嗓音，16 kHz 和 48 kHz 各一遍：环境噪声至少比人声低 23 dB 时，每 10 毫秒一格，有 91% 到 97% 的格子口型判断正确；噪声只低 14 到 22 dB 时是 73% 到 92%。最弱的是女声 “bed” 里的那个元音，经常被听成张嘴。**没有在真人录音上试过。** 电脑朗读的句子里，大多数元音它分得清，但两个元音之间的 m 很少会把嘴闭上；需要闭嘴时请用时间表。不支持音乐、几个人同时说话和电话音质。
 
 ## 开销和限制
 

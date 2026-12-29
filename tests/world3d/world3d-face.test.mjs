@@ -178,3 +178,13 @@ test('W3FACE06 blinks come at a natural rate, close both eyes, and are the same 
   again.show();
   for (const shape of FACE_SHAPES_3D) assert.equal(again.value(shape), 0);
 });
+
+test('W3FACE07 a seed that would be cut to another, and a layer too many, are refused with the reason', () => {
+  const mesh = faceMesh(['eyeBlinkLeft']);
+  for (const seed of [0.2, 0.7])
+    assert.throws(() => createFacePlayer3D(mesh, { idle: { seed } }), /WORLD3D_INPUT_INVALID.*whole number/);
+  const face = createFacePlayer3D(mesh);
+  for (let i = 1; i < FACE3D_LIMITS.maxLayers; i++) face.layer('layer ' + i);
+  assert.throws(() => face.layer('one more'), /WORLD3D_BUDGET.*"one more".*16/);
+  assert.equal(face.layer('layer 1').name, 'layer 1');
+});
