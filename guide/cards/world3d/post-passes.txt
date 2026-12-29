@@ -2,8 +2,8 @@
 id: post-passes
 title: Several full-screen passes in a 3D game, and a scene drawn smaller than the canvas
 applies: [world3d]
-triggers: [createPostPass3D, postPassFromCustom3D, renderScale, "postProcess.passes", internalWidth, "info.features", "screen-space effect", "world position from depth", "lower resolution", "upscale", "后期处理", "全屏效果", "高度雾", "内部分辨率", "两个后期怎么排序", "画面太慢想降分辨率"]
-local: [mist, uv, color, order, postPass, worldPosition, sceneColor, sceneDepth, rawDepth, sceneNormal, sceneRoughness, sceneVelocity]
+triggers: [createPostPass3D, cameraVelocity, "ink lines", "edge detection", "轮廓线", "描边线闪烁", postPassFromCustom3D, renderScale, "postProcess.passes", internalWidth, "info.features", "screen-space effect", "world position from depth", "lower resolution", "upscale", "后期处理", "全屏效果", "高度雾", "内部分辨率", "两个后期怎么排序", "画面太慢想降分辨率"]
+local: [mist, uv, color, order, postPass, worldPosition, sceneColor, sceneDepth, rawDepth, sceneNormal, sceneRoughness, sceneVelocity, cameraVelocity]
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-post-passes.md, line: 1, commit: 7c3a142bcf99d527a7ac72b584bbdc4fe96d9b33, pin: 7c3a142bcf99d527a7ac72b584bbdc4fe96d9b33 }
 engine: 7c3a142bcf99d527a7ac72b584bbdc4fe96d9b33
@@ -28,7 +28,9 @@ renderer.postProcess.renderScale = 0.75;
 ```
 
 - `stage`: `scene` is linear light at the scene's size, `hdr` linear light before bloom, `display` the finished sRGB picture. Smaller `order` first.
-- Shaders may call `sceneColor`, `sceneDepth`, `rawDepth`, `worldPosition`, `sceneNormal`, `sceneRoughness` and `sceneVelocity`. `uv` is top-down in WGSL, bottom-up in GLSL.
+- Shaders may call `sceneColor`, `sceneDepth`, `rawDepth`, `worldPosition`, `sceneNormal`, `sceneRoughness`, `sceneVelocity` and `cameraVelocity`. `uv` is top-down in WGSL, bottom-up in GLSL.
+- On WebGPU, reading normals, roughness or `sceneVelocity` turns multisampling off; depth, positions and `cameraVelocity` do not. Draw lines from depth and normals in the `scene` stage: in `display` they flicker when an effect smooths over time.
+- `renderer.preparePipelines(scene, camera, undefined, { ...renderer.postProcess, passes: [mist] })` prepares a pass before it is turned on. With `renderer.viewport` each view runs the passes over its own part.
 - `POST_PASS_LIMITS_3D`: 64 `uniforms`, 2 `textures`. Write into `mist.uniforms` at any time; `mist.enabled = false` skips it.
 - `postPassFromCustom3D(atmosphere.post)` puts an older hook into the list.
 - `PostProcessSettings3D.renderScale` 0.5 to 1 draws fewer pixels and enlarges them; signs with `toneMapped = false` stay sharp. `createWorld3DApp` then varies this size, not the canvas.

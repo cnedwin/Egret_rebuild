@@ -102,8 +102,8 @@ import type { PostProcessSettings3D } from './post3D.js';
 import { WebGPUFrameRecorder3D, type WebGPUFrameMetrics3D } from './webGPUFrameMetrics3D.js';
 import { PostChainWebGPU3D } from './postWebGPU3D.js';
 import type { PostExtras3D } from './postWebGPU3D.js';
-import { PostViews3D } from './postFrame3D.js';
-import type { PostViewState3D } from './postFrame3D.js';
+import { PostParts3D, PostViews3D } from './postFrame3D.js';
+import type { PostPart3D, PostViewState3D } from './postFrame3D.js';
 import { postEnvironment3D } from './postEffects3D.js';
 import type { MutablePostFrame3D } from './postEffects3D.js';
 import { PostPlan3D, sceneOutputsOf3D } from './postPlan3D.js';
@@ -651,6 +651,7 @@ export class WebGPURenderer3D implements Renderer3D {
   #shadowView: GPUTextureView | undefined;
   #frame: FrameBinding3D | undefined;
   /** The frame group with the soft surfaces' depth image at the output's size, for draws after the chain. */
+  readonly #postParts = new PostParts3D();
   #resizedFrame: { depth: GPUTextureView; of: FrameBinding3D; frame: FrameBinding3D } | undefined;
   /** Copies of the output for see-through surfaces, one per kind of output. */
   readonly #grabs = new Map<
@@ -1549,8 +1550,13 @@ export class WebGPURenderer3D implements Renderer3D {
       return { color, colorView: color.createView(), depth, depthView: depth?.createView() };
     });
     if (entry) {
-      this.#memory.destroy(entry.color);
-      this.#memory.destroy(entry.depth);
+      if (category === 'post') {
+        this.#memory.park(entry.color);
+        this.#memory.park(entry.depth);
+      } else {
+        this.#memory.destroy(entry.color);
+        this.#memory.destroy(entry.depth);
+      }
       entry.color = color;
       entry.colorView = colorView;
       entry.depth = depth;
@@ -2212,7 +2218,7 @@ export class WebGPURenderer3D implements Renderer3D {
       const current = this.sceneTextures[index],
         wanted = (outputs & (1 << index)) !== 0;
       if (wanted ? current?.texture.width === width && current.texture.height === height : !current) return;
-      this.#memory.destroy(current?.texture);
+      this.#memory.park(current?.texture);
       this.sceneTextures[index] = undefined;
       if (!wanted) return;
       const texture = this.#memory.texture(this.device, 'targets', {
@@ -2526,14 +2532,7 @@ export class WebGPURenderer3D implements Renderer3D {
     const active = this.activeExtensions(scene, camera),
       selection = this.select(active, outputs),
       afterwards = this.select(active, 0);
-    const chain = post
-      ? this.postChain().warm(
-          plan,
-          settings,
-          target ? (target.format === 'rgba16f' ? HDR_FORMAT : TARGET_FORMAT) : this.#format,
-          multisampled
-        )
-      : undefined;
+    const chain = post ? this.warmChain(plan, settings, target, multisampled) : undefined;
     // Answered below; until then a refusal is not one that nobody handles.
     chain?.catch(() => undefined);
     const inputs = new Map<Geometry3D, PipelineInputs3D>();
@@ -2598,6 +2597,25 @@ export class WebGPURenderer3D implements Renderer3D {
     return true;
   }
 
+  /** The post chain's part of preparePipelines, which waits for all of it. */
+  private async warmChain(
+    plan: PostPlan3D,
+    settings: PostProcessSettings3D,
+    target: RenderTarget3D | undefined,
+    multisampled: boolean
+  ): Promise<void> {
+    const format = target ? (target.format === 'rgba16f' ? HDR_FORMAT : TARGET_FORMAT) : this.#format,
+      { device } = this,
+      chain = this.postChain().warm(plan, settings, format, multisampled);
+    if (multisampled && !this.#depthResolve) {
+      const [layout, descriptor] = this.describeDepthResolve(),
+        made = device.createRenderPipelineAsync(descriptor);
+      // Both are waited for, so that a refusal of either is handled.
+      const [pipeline] = await Promise.all([made, chain]);
+      // The device may have gone in the meantime, and its pipeline with it.
+      if (this.#device === device) this.#depthResolve ??= { layout, source: undefined, group: undefined, pipeline };
+    } else await chain;
+  }
   private cancelCompilation(): void {
     for (const job of this.#pendingPipelines.values()) if (job !== 'refused') job.finish();
     this.#pendingPipelines.clear();
@@ -3446,9 +3464,29 @@ export class WebGPURenderer3D implements Renderer3D {
     return this.#multisample;
   }
   private releaseMultisample(): void {
-    this.#memory.destroy(this.#multisample?.color);
-    this.#memory.destroy(this.#multisample?.depth);
+    this.#memory.park(this.#multisample?.color);
+    this.#memory.park(this.#multisample?.depth);
     this.#multisample = undefined;
+  }
+  private describeDepthResolve(): [GPUBindGroupLayout, GPURenderPipelineDescriptor] {
+    const { device } = this,
+      layout = device.createBindGroupLayout({
+        entries: [
+          { binding: 0, visibility: SHADER_STAGE.FRAGMENT, texture: { sampleType: 'depth', multisampled: true } }
+        ]
+      }),
+      module = device.createShaderModule({ code: DEPTH_RESOLVE_WGSL_3D, label: 'depth resolve' });
+    return [
+      layout,
+      {
+        label: 'depth resolve',
+        layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+        vertex: { module, entryPoint: 'vertexMain' },
+        fragment: { module, entryPoint: 'fragmentMain', targets: [] },
+        primitive: { topology: 'triangle-list' },
+        depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'always' }
+      }
+    ];
   }
   /** Write the first sample of each pixel of a multisampled depth image into a single-sampled depth attachment. */
   private resolveDepth(
@@ -3460,24 +3498,12 @@ export class WebGPURenderer3D implements Renderer3D {
   ): void {
     const device = this.device;
     if (!this.#depthResolve) {
-      const layout = device.createBindGroupLayout({
-        entries: [
-          { binding: 0, visibility: SHADER_STAGE.FRAGMENT, texture: { sampleType: 'depth', multisampled: true } }
-        ]
-      });
-      const module = device.createShaderModule({ code: DEPTH_RESOLVE_WGSL_3D, label: 'depth resolve' });
+      const [layout, descriptor] = this.describeDepthResolve();
       this.#depthResolve = {
         layout,
         source: undefined,
         group: undefined,
-        pipeline: device.createRenderPipeline({
-          label: 'depth resolve',
-          layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
-          vertex: { module, entryPoint: 'vertexMain' },
-          fragment: { module, entryPoint: 'fragmentMain', targets: [] },
-          primitive: { topology: 'triangle-list' },
-          depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'always' }
-        })
+        pipeline: device.createRenderPipeline(descriptor)
       };
     }
     const pass = this.#metrics.begin(
@@ -3770,7 +3796,7 @@ export class WebGPURenderer3D implements Renderer3D {
         });
         return { texture, view: texture.createView(), buffer, frame: this.createDepthFrame(buffer) };
       });
-      this.#memory.destroy(this.#sceneDepth?.texture);
+      this.#memory.park(this.#sceneDepth?.texture);
       this.#memory.destroy(this.#sceneDepth?.buffer);
       this.#sceneDepth = next;
       this.#sceneDepthSerial++;
@@ -4152,17 +4178,40 @@ export class WebGPURenderer3D implements Renderer3D {
     // Nothing of the application is kept between frames.
     frame.scene = frame.camera = frame.view = undefined!;
   }
+  /** Draw what the chain works on. A view with a part of the output fills all of it. */
+  private renderPart(scene: Scene3D, camera: Camera3D, into: RenderTarget3D, part: PostPart3D | undefined): boolean {
+    if (!part) return this.render(scene, camera, into);
+    const { viewport, autoClear } = this;
+    this.viewport = undefined;
+    this.autoClear ||= !this.#postParts.same;
+    try {
+      return this.render(scene, camera, into);
+    } finally {
+      this.viewport = viewport;
+      this.autoClear = autoClear;
+    }
+  }
   /** Draw the scene into the half-float chain target, then post-process into the output. */
   private renderPost(scene: Scene3D, camera: Camera3D, target: RenderTarget3D | undefined): boolean {
     if (target?.isDisposed) throw new World3DError('WORLD3D_DISPOSED', 'render target');
     const current = target ? undefined : this.#context.getCurrentTexture();
-    const width = target ? target.width : current!.width,
-      height = target ? target.height : current!.height;
+    const fullWidth = target ? target.width : current!.width,
+      fullHeight = target ? target.height : current!.height;
+    let width = fullWidth,
+      height = fullHeight;
     const post = this.postChain();
     post.open();
     const plan = this.#plan,
       report = this.#planReport;
     plan.update(this.postProcess, Math.max(width, 1), Math.max(height, 1), report);
+    let part: PostPart3D | undefined;
+    if (plan.extended) part = this.#postParts.of(this.viewport, width, height, target, this.autoClear);
+    else this.#postParts.forget();
+    if (part) {
+      ({ width, height } = part);
+      plan.fit(width, height);
+    }
+    this.#memory.turn(part !== undefined);
     const { innerWidth, innerHeight } = plan,
       outputs = sceneOutputsOf3D(plan.needs);
     this.info.internalWidth = innerWidth;
@@ -4195,7 +4244,7 @@ export class WebGPURenderer3D implements Renderer3D {
       // The counters describe the scene, not this helper pass.
       const counted = { ...this.info };
       try {
-        if (this.render(scene, camera, post.mask)) maskView = this.target(post.mask).colorView;
+        if (this.renderPart(scene, camera, post.mask, part)) maskView = this.target(post.mask).colorView;
       } finally {
         this.#inPost = false;
         this.#postTarget = undefined;
@@ -4223,7 +4272,7 @@ export class WebGPURenderer3D implements Renderer3D {
     chain.height = height;
     chain.target = target;
     try {
-      if (!this.render(scene, camera, post.scene)) {
+      if (!this.renderPart(scene, camera, post.scene, part)) {
         untoned.length = 0;
         return false;
       }
@@ -4243,8 +4292,10 @@ export class WebGPURenderer3D implements Renderer3D {
         frame: this.#frameExt.data,
         environment: this.#postEnvironment,
         normal: undefined,
-        velocity: undefined
+        velocity: undefined,
+        part
       };
+      extras.part = part;
       extras.scene = scene;
       extras.view = viewState;
       extras.normal = this.sceneTextures[0]?.view;
@@ -4282,14 +4333,18 @@ export class WebGPURenderer3D implements Renderer3D {
     if (extras) extras.scene = undefined;
     try {
       if (untoned.length > 0) {
-        const resized = innerWidth !== width || innerHeight !== height;
+        const resized = part !== undefined || innerWidth !== width || innerHeight !== height;
         this.drawAfterPost(
           encoder,
           untoned,
           output,
-          resized ? post.resizeDepth('after', encoder, sceneEntry.depthView!, width, height) : sceneEntry.depthView!,
+          resized
+            ? post.resizeDepth('after', encoder, sceneEntry.depthView!, fullWidth, fullHeight, part)
+            : sceneEntry.depthView!,
           target,
-          resized ? this.resizedFrame(encoder, post, untoned, width / innerWidth, width, height) : this.steadyFrame()
+          resized
+            ? this.resizedFrame(encoder, post, untoned, width / innerWidth, fullWidth, fullHeight, part)
+            : this.steadyFrame()
         );
       }
     } finally {
@@ -4309,20 +4364,26 @@ export class WebGPURenderer3D implements Renderer3D {
     items: readonly RenderItem3D[],
     ratio: number,
     width: number,
-    height: number
+    height: number,
+    part: PostPart3D | undefined
   ): FrameBinding3D {
     this.steadyFrame();
-    if (this.info.lightsTiled > 0) {
+    if (this.info.lightsTiled > 0 || part) {
       const data = this.#frameData,
         at = FRAME_OFFSETS_3D;
       data[at.tileGrid + 2]! *= ratio;
-      data[at.tileGrid + 3]! *= ratio;
-      data[at.tileInfo + 3]! *= ratio;
+      // The scene of a part starts at its own corner, the output's pixels at the output's.
+      data[at.tileGrid + 3] = part ? part.x : data[at.tileGrid + 3]! * ratio;
+      data[at.tileInfo + 3] = part ? part.y : data[at.tileInfo + 3]! * ratio;
+      if (part) {
+        data[at.clipInfo + 2] = part.width / width;
+        data[at.clipInfo + 3] = part.height / height;
+      }
       this.device.queue.writeBuffer(this.#frameBuffer, 0, data);
     }
     const frame = this.#frame!;
     if (!this.#softDepth || !items.some(item => item.material.softness > 0)) return frame;
-    const depth = post.resizeDepth('soft', encoder, this.#sceneDepth!.view, width, height);
+    const depth = post.resizeDepth('soft', encoder, this.#sceneDepth!.view, width, height, part);
     if (this.#resizedFrame?.depth !== depth || this.#resizedFrame.of !== frame) {
       const entries = frame.entries.map(entry => (entry.binding === 7 ? { binding: 7, resource: depth } : entry));
       this.#resizedFrame = {
@@ -4529,6 +4590,7 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#memory.destroy(this.#sceneDepth?.texture);
     this.#memory.destroy(this.#sceneDepth?.buffer);
     this.#sceneDepth = undefined;
+    this.#memory.unpark();
     try {
       this.#context.unconfigure();
     } catch {
