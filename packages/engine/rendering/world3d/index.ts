@@ -395,3 +395,56 @@ export { SPRING_BONES3D_LIMITS, SpringBones3D, createSpringBones3D } from './Spr
 export type { SpringBonesOptions3D, SpringChain3D, SpringCollider3D, SpringTuning3D } from './SpringBones3D.js';
 export { PoseStack3D, createPoseStack3D } from './PoseStack3D.js';
 export type { PoseStep3D } from './PoseStack3D.js';
+export {
+  CUTSCENE3D_LIMITS,
+  CUTSCENE_FORMAT_3D,
+  CUTSCENE_VERSION_3D,
+  Cutscene3D,
+  parseCutscene3D,
+  type CutsceneAnimationTrack3D,
+  type CutsceneCameraTrack3D,
+  type CutsceneClip3D,
+  type CutsceneCurve3D,
+  type CutsceneDocument3D,
+  type CutsceneEase3D,
+  type CutsceneEffectTrack3D,
+  type CutsceneEvent3D,
+  type CutsceneEventTrack3D,
+  type CutsceneFaceTrack3D,
+  type CutsceneFollow3D,
+  type CutsceneKey3D,
+  type CutsceneObjectTrack3D,
+  type CutscenePose3D,
+  type CutsceneShake3D,
+  type CutsceneShot3D,
+  type CutsceneSound3D,
+  type CutsceneSoundTrack3D,
+  type CutsceneSubtitle3D,
+  type CutsceneSubtitleTrack3D,
+  type CutsceneTrack3D,
+  type CutsceneVector3D
+} from './CutsceneDocument3D.js';
+export {
+  CutscenePlayer3D,
+  createCutscenePlayer3D,
+  createParticleEffect3D,
+  type CutsceneActor3D,
+  type CutsceneEffect3D,
+  type CutsceneEnd3D,
+  type CutsceneLens3D,
+  type CutsceneMoment3D,
+  type CutscenePlayerOptions3D,
+  type CutsceneSoundPort3D,
+  type CutsceneState3D
+} from './Cutscene3D.js';
+export {
+  FACE3D_LIMITS,
+  FACE_SHAPES_3D,
+  FaceLayer3D,
+  FacePlayer3D,
+  createFacePlayer3D,
+  type FaceIdleOptions3D,
+  type FaceOptions3D,
+  type FacePose3D,
+  type FaceShape3D
+} from './Face3D.js';

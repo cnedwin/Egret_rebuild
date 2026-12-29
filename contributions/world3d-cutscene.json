@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/Cutscene3D.ts",
+      "originRole": "First-party cutscene player of World3D: camera shots, actors, faces, objects, effects, sounds, subtitles and events shown from the time alone; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/CutsceneDocument3D.ts",
+      "originRole": "First-party cutscene document of World3D, its types and its strict reader; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/Face3D.ts",
+      "originRole": "First-party face player of World3D: layers over 52 commonly used face shape names, blinks and small eye movements; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/cutsceneCurves3D.ts",
+      "originRole": "First-party key curves, eases, splines and seeded handheld movement of World3D cutscenes; the spline is the published Catmull-Rom form; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/lip-sync.mjs",
+      "originRole": "First-party command that writes the mouth track of a cutscene from a WAV file or a table of times; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/lip-sync/analyze.mjs",
+      "originRole": "First-party signal analysis that tells kinds of mouth apart by loudness, pitch and formants, after J. Makhoul, Linear Prediction (1975), with vowel formants published by Peterson and Barney (1952) and Hillenbrand and others (1995); independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/lip-sync/poses.mjs",
+      "originRole": "First-party mouth shapes of the kinds of sound and the keys between them; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/lip-sync/timing.mjs",
+      "originRole": "First-party reader of tables of sounds, words and pinyin with times; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/lip-sync/wav.mjs",
+      "originRole": "First-party reader of WAV files for the lip-sync command; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/film.mjs",
+      "originRole": "First-party example of a fifteen second cutscene with a slider, two people, faces, subtitles and events; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/film/cast.mjs",
+      "originRole": "First-party two people of the film example, their clothes and clips, made in code; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/film/head.mjs",
+      "originRole": "First-party head with face shapes for the film example, made in code; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/film/lines.mjs",
+      "originRole": "First-party spoken lines of the film example as sounds with times; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/film/make.mjs",
+      "originRole": "First-party script that writes the film of the example; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/film/speech.mjs",
+      "originRole": "First-party small formant speech synthesizer for the film example and the lip-sync tests, after D. H. Klatt, Software for a cascade/parallel formant synthesizer (1980); independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/film/verify.mjs",
+      "originRole": "First-party headless check that the film example looks the same played, jumped to and repeated; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/film/film.json",
+      "originRole": "First-party film of the example, written by its make.mjs; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-cutscene.test.mjs",
+      "originRole": "First-party behavior tests of cutscenes; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-face.test.mjs",
+      "originRole": "First-party behavior tests of face shapes; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-lip-sync.test.mjs",
+      "originRole": "First-party behavior tests of the lip-sync command on synthetic speech; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-film-example.test.mjs",
+      "originRole": "First-party tests of the film example without a picture; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-cutscene.json",
+      "originRole": "First-party bilingual changelog entry for cutscenes, faces and lip sync; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/cutscene.txt",
+      "originRole": "First-party topic text about cutscene in World3D; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/cutscene-file.txt",
+      "originRole": "First-party topic text about cutscene file in World3D; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/face-shapes.txt",
+      "originRole": "First-party topic text about face shapes in World3D; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-cutscene.md",
+      "originRole": "First-party English guide to cutscenes, faces and lip sync in World3D; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-cutscene.md",
+      "originRole": "First-party Chinese guide to cutscenes, faces and lip sync in World3D; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-cutscene.md",
+      "zh": "knowledge-base/Cns/docs/world3d-cutscene.md"
+    }
+  ]
+}
