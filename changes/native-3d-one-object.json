@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "One 3D object no longer stops a packaged game",
+    "body": "In a game packaged for Android, iOS, HarmonyOS or PC, some healthy 3D objects stopped the game and are now drawn: one placed on a `Terrain3D`, such as a decal of `terrain.createDecal()` or a mesh with several materials; a part of a character with more than 56 bones that draws only some of the vertices it shares with other parts; a mesh with several materials, one of which covers nothing but triangles without area; and a `GpuParticles3D` that casts shadows and whose own `beforeRender` writes `count`. A material that a `beforeRender` puts on for the first time could stop it as well, and is now worn from the next frame on. A character that is drawn in several parts, because it has several materials or many bones, now stands where it was bound, and a mesh with vertex colors above 1 follows a change of its index. An object that computes its shape for each frame, such as a trail, a wide line, a batch or one with a `beforeRender` of its own, is now missing alone when a value is not a number, and so is a character with a damaged bone. Each comes back once its values are good again. A `BatchedMesh3D` with a damaged color is refused in every frame until it is mended, in a browser as well. It used to turn into other triangles from the second frame on."
+  },
+  "zh": {
+    "title": "一个 3D 物体不再让打包好的游戏停掉",
+    "body": "打包成安卓、苹果、鸿蒙或电脑版的游戏里，有几种本来没有问题的 3D 物体会让游戏停掉，现在都能画出来：放在 `Terrain3D` 上面的物体，例如 `terrain.createDecal()` 做的贴花，或者有几种材质的模型；骨头多于 56 根的角色里，和别的部件共用顶点、自己只画其中一部分的部件；有几种材质的模型，其中一种材质只覆盖了没有面积的三角形；会投影、并且自带的 `beforeRender` 会写 `count` 的 `GpuParticles3D`。`beforeRender` 里第一次换上的材质也可能让游戏停掉，现在从下一帧起生效。因为有几种材质或骨头很多而分成几块画的角色，现在会站在绑定骨架时的位置；顶点颜色超过 1 的模型换了索引以后，画面会跟着变。每帧现算形状的物体，例如拖尾、粗线、合批物体，或者自带 `beforeRender` 的物体，算出“不是数字”的值时，现在只有它自己不显示；骨头数据坏掉的角色也一样。数值恢复后，它们会重新画出来。颜色坏掉的 `BatchedMesh3D` 在改好之前每一帧都会被拒绝，在浏览器里也一样；以前从第二帧起会变成错乱的三角形。"
+  },
+  "guide": {
+    "files": [
+      "packages/engine/rendering/world3d/Batch3D.ts"
+    ],
+    "internal": "No name or option changes. A batch with damaged data stays due, so half of it is never drawn. One that is too large is refused once, as before."
+  }
+}

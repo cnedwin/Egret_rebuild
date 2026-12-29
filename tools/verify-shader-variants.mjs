@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { canonicalTextBytes, fingerprintFile } from './lib/file-identity.mjs';
 import { checkPlaywrightPackages, isAllowedNode, NODE_RULE } from './lib/tool-versions.mjs';
 import { GENERATOR_MODULES, loadShaderGenerators } from './shader-variants/sources.mjs';
-import { enumerateShaderVariants, WEBGPU_LAYOUTS } from './shader-variants/variants.mjs';
+import { enumerateShaderVariants } from './shader-variants/variants.mjs';
 import { lintWgsl } from './shader-variants/wgsl-lint.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -31,8 +31,10 @@ export const CENSUS_INPUTS = Object.freeze([
   'tools/verify-shader-variants.mjs',
   'tools/shader-variants/census-page.mjs',
   'tools/shader-variants/design.mjs',
+  'tools/shader-variants/extensions.mjs',
   'tools/shader-variants/page.html',
   'tools/shader-variants/sources.mjs',
+  'tools/shader-variants/test-extension.mjs',
   'tools/shader-variants/variants.mjs',
   'tools/shader-variants/wgsl-lint.mjs',
   ...Object.values(GENERATOR_MODULES)
@@ -80,7 +82,7 @@ async function run(args) {
   const enumerated = enumerateShaderVariants(generators);
   const lint = enumerated.webgpu.map(variant => ({ id: variant.id, findings: lintWgsl(variant.code) }));
   const served = JSON.stringify({
-    layouts: WEBGPU_LAYOUTS,
+    layouts: enumerated.layouts,
     webgpu: enumerated.webgpu.map(({ id, code, pipelines }) => ({ id, code, pipelines })),
     webgl2: enumerated.webgl2.map(({ id, vertex, fragment }) => ({ id, vertex, fragment }))
   });

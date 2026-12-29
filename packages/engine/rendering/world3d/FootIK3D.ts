@@ -5,17 +5,19 @@ import { World3DError } from './core3D.js';
 import { Object3D } from './Object3D.js';
 import { Skeleton3D } from './Mesh3D.js';
 import {
+  length3D as vec3Length,
+  normalize3D as vec3Normalize,
+  normalizeTurn3D as quatNormalize
+} from './poseMath3D.js';
+import {
   EPSILON_3D,
   quatIdentity,
   quatMultiply,
-  quatNormalize,
   quatSlerp,
   vec3Add,
   vec3Copy,
   vec3Cross,
   vec3Dot,
-  vec3Length,
-  vec3Normalize,
   vec3Scale,
   vec3Set,
   vec3Sub,
@@ -154,13 +156,14 @@ export class FootIK3D {
     quatIdentity(parent);
     let scale = 1;
     for (let node: Object3D | undefined = ankle; node; node = node.parent) {
-      const s = node.scale;
+      const s = node.scale,
+        q = node.quaternion;
       if (
         !(s[0]! > 0) ||
         !Number.isFinite(s[0]) ||
         s[0] !== s[1] ||
         s[0] !== s[2] ||
-        !node.quaternion.every(Number.isFinite)
+        !Number.isFinite(q[0]! + q[1]! + q[2]! + q[3]!)
       )
         invalid('foot IK requires positive uniform scale and finite rotations');
       if (node !== ankle) scale *= s[0]!;

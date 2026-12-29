@@ -8,9 +8,10 @@ import { Material3D } from './Material3D.js';
 import { Mesh3D } from './Mesh3D.js';
 import { Object3D, Scene3D } from './Object3D.js';
 import { CubeTexture3D, RenderTarget3D, Texture3D } from './Texture3D.js';
+import { TextureArray3D } from './TextureArray3D.js';
 
 /** A resource that a subtree can own. */
-export type OwnedResource3D = Geometry3D | Material3D | Texture3D | CubeTexture3D | AnimationTexture3D;
+export type OwnedResource3D = Geometry3D | Material3D | Texture3D | CubeTexture3D | TextureArray3D | AnimationTexture3D;
 /** How a subtree is disposed: what to leave alone, and whether it leaves its parent. */
 export interface DisposeSubtreeOptions3D {
   /**
@@ -25,14 +26,14 @@ export interface DisposeSubtreeOptions3D {
 export interface DisposedResources3D {
   readonly geometries: readonly Geometry3D[];
   readonly materials: readonly Material3D[];
-  readonly textures: readonly (Texture3D | CubeTexture3D)[];
+  readonly textures: readonly (Texture3D | CubeTexture3D | TextureArray3D)[];
   readonly animations: readonly AnimationTexture3D[];
 }
 
 interface Uses {
   readonly geometries: Set<Geometry3D>;
   readonly materials: Set<Material3D>;
-  readonly textures: Set<Texture3D | CubeTexture3D>;
+  readonly textures: Set<Texture3D | CubeTexture3D | TextureArray3D>;
   readonly animations: Set<AnimationTexture3D>;
 }
 const uses = (): Uses => ({
@@ -44,10 +45,14 @@ const uses = (): Uses => ({
 
 function addTexture(value: unknown, into: Uses): void {
   // A render target's texture is the target's own.
-  if (value instanceof CubeTexture3D || (value instanceof Texture3D && !(value.source instanceof RenderTarget3D)))
+  if (
+    value instanceof CubeTexture3D ||
+    value instanceof TextureArray3D ||
+    (value instanceof Texture3D && !(value.source instanceof RenderTarget3D))
+  )
     into.textures.add(value);
 }
-/** A material and every texture it holds, in its fields, in arrays of them and in objects such as `splat`. */
+/** A material and every texture it holds, in its fields, in arrays of them and in objects such as `splat` and `shader`. */
 function addMaterial(material: Material3D, into: Uses): void {
   if (into.materials.has(material)) return;
   into.materials.add(material);
@@ -60,6 +65,7 @@ function addMaterial(material: Material3D, into: Uses): void {
       }
     else addTexture(value, into);
   }
+  for (const texture of Object.values(material.extension?.textures ?? {})) addTexture(texture, into);
 }
 /** What one node uses: a mesh's geometry and materials, a scene's background, environment and override material. */
 function addNode(node: Object3D, into: Uses): void {
@@ -105,7 +111,8 @@ export function disposeSubtree3D(root: Object3D, options: DisposeSubtreeOptions3
     if (kept instanceof Object3D) kept.traverse(node => addNode(node, outside));
     else if (kept instanceof Geometry3D) outside.geometries.add(kept);
     else if (kept instanceof Material3D) addMaterial(kept, outside);
-    else if (kept instanceof Texture3D || kept instanceof CubeTexture3D) outside.textures.add(kept);
+    else if (kept instanceof Texture3D || kept instanceof CubeTexture3D || kept instanceof TextureArray3D)
+      outside.textures.add(kept);
     else if (kept instanceof AnimationTexture3D) outside.animations.add(kept);
     else throw new World3DError('WORLD3D_INPUT_INVALID', 'keep');
   }

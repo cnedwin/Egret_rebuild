@@ -4,7 +4,7 @@
 // real width that always faces the camera.
 import type { Camera3D } from './Camera3D.js';
 import { World3DError, requireFinite3D } from './core3D.js';
-import { Attribute3D, Geometry3D, createIndexArray3D } from './Geometry3D.js';
+import { Attribute3D, GEOMETRY3D_LIMITS, Geometry3D, createIndexArray3D } from './Geometry3D.js';
 import { Material3D } from './Material3D.js';
 import type { ColorInput3D } from './Material3D.js';
 import { mat3NormalFromMat4, mat4Identity } from './math3D.js';
@@ -122,7 +122,6 @@ export class BatchedMesh3D extends Mesh3D {
   /** Rebuild the combined buffers now instead of at the next frame. */
   flush(): void {
     if (!this.#dirty) return;
-    this.#dirty = false;
     let vertexTotal = 0,
       indexTotal = 0,
       anyUv = false,
@@ -138,7 +137,12 @@ export class BatchedMesh3D extends Mesh3D {
       vertexTotal += item.positions.length / 3;
       indexTotal += item.indices.length;
     }
-    if (vertexTotal > BATCH3D_LIMITS.maxVertices) throw new World3DError('WORLD3D_BUDGET', 'batch vertices');
+    const crowded = vertexTotal > BATCH3D_LIMITS.maxVertices;
+    if (crowded || indexTotal > GEOMETRY3D_LIMITS.maxIndices) {
+      // Told once for each change. The last batch that fitted goes on being drawn.
+      this.#dirty = false;
+      throw new World3DError('WORLD3D_BUDGET', crowded ? 'batch vertices' : 'index count');
+    }
     const geometry = this.geometry;
     // An empty batch keeps one degenerate triangle so the geometry stays valid; it draws nothing.
     const positions = new Float32Array(Math.max(vertexTotal, 3) * 3),
@@ -202,6 +206,8 @@ export class BatchedMesh3D extends Mesh3D {
     else geometry.removeAttribute('color');
     geometry.setIndex(indices.length > 0 ? indices : createIndexArray3D(3, 3));
     geometry.invalidateBounds();
+    // Buffers with a damaged value are refused on the way here. The batch stays due, so half of it is never drawn.
+    this.#dirty = false;
   }
   override beforeRender(): void {
     this.flush();

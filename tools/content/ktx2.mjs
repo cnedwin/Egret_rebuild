@@ -206,6 +206,11 @@ function load() {
   return loading;
 }
 
+/** The reviewed Basis Universal modules as `{ encoder: { instance }, transcoder: { instance } }`, for other tools. */
+export function loadBasisModules() {
+  return load();
+}
+
 const said = messages => (messages.length ? ': ' + messages.join(' / ') : '');
 
 /** UASTC 4x4 KTX2 bytes for page bytes, with the premultiplied flag set when the file has alpha. */
