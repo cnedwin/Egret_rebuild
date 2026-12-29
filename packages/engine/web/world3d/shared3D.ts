@@ -96,3 +96,4 @@ export type {
   FrameReport3D,
   FrameTrace3D
 } from './frameTrace3D.js';
+export { bakeInBackground3D, pictureAlbedo3D, type BackgroundBakeOptions3D } from './probeBake3D.js';

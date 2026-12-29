@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/SkyLight3D.ts",
+      "originRole": "First-party World3D distant light as nine terms, after Ramamoorthi and Hanrahan 2001; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/BakeTask3D.ts",
+      "originRole": "First-party World3D bakes cut into small steps; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/EnvironmentMap3D.ts",
+      "originRole": "First-party World3D half-float environments blurred by roughness, after Karis 2013; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/BakeGeometry3D.ts",
+      "originRole": "First-party World3D still triangles and rays for light bakes; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/LightProbes3D.ts",
+      "originRole": "First-party World3D light probe grids, after Sloan et al. 2002 and Majercik et al. 2019; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/ReflectionProbe3D.ts",
+      "originRole": "First-party World3D reflection probe choice and box correction, after Lagarde and Zanuttini 2012; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/IndirectLight3D.ts",
+      "originRole": "First-party World3D indirect light that follows sky and sun; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/hdrCube3D.ts",
+      "originRole": "First-party World3D half-float cube upload for WebGPU and WebGL2; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/indirectBuffer3D.ts",
+      "originRole": "First-party World3D probe data on the graphics card; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/probeBake3D.ts",
+      "originRole": "First-party World3D bakes run between frames; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/probeShader3D.ts",
+      "originRole": "First-party World3D probe lighting in WGSL; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/reflectionPictures3D.ts",
+      "originRole": "First-party World3D reflection probe pictures and their blur, after Karis 2013 and Colbert and Krivanek 2007; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/shelter.mjs",
+      "originRole": "First-party open world example house made in code; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-hdr-environment.test.mjs",
+      "originRole": "First-party World3D half-float environment test; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-light-probes.test.mjs",
+      "originRole": "First-party World3D light probe test; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-reflection-probe-unit.test.mjs",
+      "originRole": "First-party World3D reflection probe unit test; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
