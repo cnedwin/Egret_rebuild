@@ -1,0 +1,94 @@
+# World3D textures for desktop graphics cards
+
+English | [简体中文](../../Cns/docs/world3d-desktop-textures.md)
+
+Large, realistic open worlds need more texture detail than graphics memory holds. World3D offers three things for it: BC5 normal maps, BC6H light, and textures whose large levels are read while the game runs. Nothing changes for a game that uses none of them.
+
+## BC5 normal maps
+
+A BC5 file stores the two slopes of a normal map, and the shader works out the third direction. It takes a quarter of the memory of RGBA8. Use it as any normal map:
+
+```js
+import { createStandardMaterial3D } from '@egret/engine/world3d';
+import { loadTexture3D } from '@egret/engine/webgpu/world3d';
+
+const normalMap = await loadTexture3D('/stone-normal.ktx2', { colorSpace: 'linear' });
+const stone = createStandardMaterial3D({ normalMap, normalScale: 0.8 });
+```
+
+`normalScale` and `invertNormalMapY` work as before. A glTF file may name a BC5 file as its `normalTexture` through `KHR_texture_basisu`. Basis Universal normal maps are transcoded as before, to BC7 on a desktop card, because the transcoder that ships with the project cannot put red and green into the two halves of a BC5 block.
+
+## BC6H light
+
+BC6H stores light above 1 at one byte a texel. `parseKtx23D` reads such a file, and `parseKtx2Cube3D` reads six faces for `CubeTexture3D`, which `scene.background` and `scene.environment` take. A material reads it as `map`, `emissiveMap` or `lightMap`. Textures also take half floats, `{ width, height, data: Uint16Array }` with four values a texel, and KTX2 files that hold them.
+
+BC5, BC6H and half floats hold linear data. Leave `colorSpace` out or give `'linear'`; `'srgb'` is refused.
+
+Where a card has neither format, the renderer decodes the blocks: BC5 to RGBA8, and BC6H to half floats, which keep light above 1. It starts at the level 1024 texels wide, so the texture is softer and never missing. `renderer.supportsCompressedFormat('bc5')` says which way it goes, and `decodeBlockTexture3D` does the same on request.
+
+## Encode the files
+
+```text
+node tools/encode-textures3d.mjs stone-normal.png --format bc5 --flip-y --check
+node tools/encode-textures3d.mjs stone.png --format bc7 --flip-y
+node tools/encode-textures3d.mjs sky.hdr --format bc6h --cube 512
+```
+
+Every file holds all its smaller levels. Normal maps are averaged as directions and brought back to full length, and colours are averaged in linear light. `--check` reads the file back and prints its distance from the picture.
+
+`loadTexture3D` turns a PNG over, and nothing can turn blocks over. Give `--flip-y` for textures on the engine's own shapes, and leave it out for a glTF model.
+
+## Textures that stream
+
+```js
+import { createStandardMaterial3D } from '@egret/engine/world3d';
+import { loadStreamedTexture3D } from '@egret/engine/webgpu/world3d';
+
+renderer.textureStreaming.budgetBytes = 512 * 1024 * 1024;
+const map = await loadStreamedTexture3D('/stone.ktx2', { wrapS: 'repeat', wrapT: 'repeat' });
+const wall = createStandardMaterial3D({ map });
+```
+
+The texture opens with its levels of 128 texels and smaller. From then on each frame works out how many texels fall on a pixel of the nearest place that shows it, reads the levels that are missing, two at a time, and gives levels back when the budget is needed elsewhere. A new level fades in over `fadeSeconds`.
+
+The file is plain KTX2 without supercompression, so the server needs only range requests. A server that sends whole files works, and the whole file then stays in memory. `createStreamedTexture3D` takes a function in place of an address, for packages and generated pictures.
+
+| `renderer.textureStreaming` | Meaning | Default |
+| --- | --- | --- |
+| `budgetBytes` | Memory for all streamed textures, replacements under way included | 256 MiB |
+| `uploadBytesPerFrame` | Most bytes handed to the card in one frame | 4 MiB |
+| `uploadMsPerFrame` | Uploading stops for the frame after this time | 1 |
+| `maxReads` | Reads at one time | 4 |
+| `fadeSeconds` | How long a level takes to come in | 0.3 |
+| `detailBias` | Levels coarser, or finer when below 0 | 0 |
+
+`detailScale` on a texture asks for more or less detail for it alone.
+
+`renderer.info.textureStreaming` says what happens. `residentBytes` and `pendingBytes` are the memory held and on its way. `budgetBias` is above 0 while the budget is too small for the view, and every texture is then that many levels coarser. `unsupported` counts textures whose format the card lacks: they stay at their small levels. Give `supports: renderer.supportsCompressedFormat.bind(renderer)` to be refused instead. `failures` and `lastError` describe reads that failed; they are tried again after a pause that grows to 30 seconds.
+
+## Limits
+
+- The small levels are never given up. A texture that comes into sight brings them at once, so many at a time can pass the budget for some frames.
+- WebGPU copies the levels it has into the larger texture. WebGL2 cannot copy blocks, and reads and uploads every level of the new texture.
+- Work moves on only in frames that are drawn.
+- Particles and shapes placed by a custom shader say nothing about their size: their textures are read in full, as the budget allows.
+- A streamed texture is saved in a scene only by its key: give `textureKey` to `serializeScene3D`. Its pixels cannot be replaced, and `flipY` is refused.
+- Sides that are powers of two stream. A file with other sides opens only when it is small.
+- Signed BC5 and BC6H files are refused.
+
+## Measured
+
+An Apple M4 Pro with Microsoft Edge 159, headless, at 1920 x 1080, on 2026-12-30, while other work ran on the machine. The scene `examples/open-world/textures.mjs` walks for 42 seconds past forty 4096 x 4096 textures, 640 MiB in all, with a budget of 512 MiB. Two runs on each backend agreed.
+
+| | WebGPU | WebGL2 |
+| --- | --- | --- |
+| Most memory held, replacements included | 510 MiB | 510 MiB |
+| Longest CPU time of one frame's uploads | 1.1 ms | 1.0 ms |
+| Most bytes in one frame | 3.75 MiB | 4 MiB |
+| Longest time from frame to frame | 16.8 ms | 16.8 ms |
+
+The times hold while the display paces the frames. With the browser's frame limit switched off, uploads wait for the card and took up to 99 ms in one run.
+
+A 1024 x 1024 cobble map drawn at 1280 x 720 from RGBA8 and from BC5 differed by 0.65 of 255 on average. 1.9% of the values differed by more than 8, at the edges of stones. The two took 5,592,404 and 1,398,128 bytes.
+
+Windows with a graphics card of its own, Safari and Firefox were not tried.

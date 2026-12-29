@@ -38,8 +38,6 @@ export interface Ktx2Info3D {
    * samples in it rather than in the file's own.
    */
   readonly colorSpace?: TextureColorSpace3D;
-  /** 'normal' when the caller reads the texture as a normal map, whose third channel need not be stored. */
-  readonly usage?: 'normal';
 }
 /** A transcoded KTX2 texture: its pixels and color space. */
 export interface Ktx2Result3D {
@@ -57,8 +55,6 @@ export interface Ktx2Options3D {
    * picks a format the device samples in it.
    */
   readonly colorSpace?: TextureColorSpace3D;
-  /** Give 'normal' for a normal map. It is passed to `transcode`, which may then pick a two-channel format. */
-  readonly usage?: 'normal';
 }
 /** A KTX2 cube map: its six faces in +X, -X, +Y, -Y, +Z, -Z order, as `CubeTexture3D` takes them, and their color space. */
 export interface Ktx2CubeResult3D {
@@ -200,8 +196,7 @@ export async function parseKtx23D(bytes: Uint8Array, options: Ktx2Options3D = {}
         levels,
         file: bytes,
         ...(options.maxEdge === undefined ? {} : { firstLevel }),
-        ...(colorSpace === undefined ? {} : { colorSpace }),
-        ...(options.usage === undefined ? {} : { usage: options.usage })
+        ...(colorSpace === undefined ? {} : { colorSpace })
       });
       if (options.maxEdge !== undefined && Math.max(result.source.width, result.source.height) > options.maxEdge)
         throw new World3DError('WORLD3D_BUDGET', 'ktx2: transcoder exceeded maxEdge');

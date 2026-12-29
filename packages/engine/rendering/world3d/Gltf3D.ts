@@ -470,9 +470,8 @@ class GltfReader {
   }
 
   // ---- textures and materials ------------------------------------------------
-  private image(index: number, basis: boolean, normal: boolean): Promise<TextureSource3D> {
-    // A transcoder may give a normal map two channels only, which no other map can read: such a picture is kept apart.
-    let pending = this.imageCache.get(index) ?? (normal ? this.imageCache.get(-1 - index) : undefined);
+  private image(index: number, basis: boolean): Promise<TextureSource3D> {
+    let pending = this.imageCache.get(index);
     if (pending) return pending;
     const def = this.json.images?.[index] ?? fail('image ' + index);
     const decode = this.options.decodeImage;
@@ -496,14 +495,13 @@ class GltfReader {
         const maxEdge = this.options.maxKtx2Edge;
         const result = await parseKtx23D(bytes, {
           ...(transcode ? { transcode } : {}),
-          ...(maxEdge === undefined ? {} : { maxEdge }),
-          ...(normal ? { usage: 'normal' as const } : {})
+          ...(maxEdge === undefined ? {} : { maxEdge })
         });
         this.imageColorSpace.set(index, result.colorSpace);
         if (this.options.keepImageBytes) keepEncodedImage3D(result.source, bytes);
         return result.source;
       })();
-      this.imageCache.set(normal && transcode ? -1 - index : index, pending);
+      this.imageCache.set(index, pending);
       return pending;
     }
     if (!decode) throw new World3DError('WORLD3D_GLTF_UNSUPPORTED', 'decodeImage is required for textured assets');
@@ -530,8 +528,7 @@ class GltfReader {
   private async texture(
     info: Json | undefined,
     colorSpace: TextureColorSpace3D,
-    secondSet = false,
-    normal = false
+    secondSet = false
   ): Promise<Texture3D | undefined> {
     if (!info || typeof info.index !== 'number') return undefined;
     const transform = info.extensions?.KHR_texture_transform;
@@ -540,7 +537,7 @@ class GltfReader {
     if (texCoord !== 0 && !(texCoord === 1 && secondSet))
       throw new World3DError('WORLD3D_GLTF_UNSUPPORTED', 'texture coordinate set ' + texCoord);
     const key = info.index + ':' + colorSpace + ':' + texCoord + ':' + (transform ? JSON.stringify(transform) : '');
-    const cached = this.textureCache.get(key) ?? (normal ? this.textureCache.get('normal:' + key) : undefined);
+    const cached = this.textureCache.get(key);
     if (cached) return cached;
     const def = this.json.textures?.[info.index] ?? fail('texture ' + info.index);
     const imageIndex: number | undefined = def.extensions?.KHR_texture_basisu?.source ?? def.source;
@@ -550,7 +547,7 @@ class GltfReader {
     const wrap = (mode: number | undefined): TextureWrap3D =>
       mode === 33071 ? 'clamp' : mode === 33648 ? 'mirror' : 'repeat';
     const min = sampler.minFilter as number | undefined;
-    const image = await this.image(imageIndex, def.extensions?.KHR_texture_basisu?.source !== undefined, normal);
+    const image = await this.image(imageIndex, def.extensions?.KHR_texture_basisu?.source !== undefined);
     // A compressed chain carries its own mip levels; none can be generated for it.
     const storedLevels = isCompressedPixels3D(image) ? image.levels.length : 0;
     const texture = new Texture3D(image, {
@@ -573,8 +570,7 @@ class GltfReader {
     }
     texture.channel = texCoord === 1 ? 1 : 0;
     this.textures.push(texture);
-    const paired = isCompressedPixels3D(image) && image.format === 'bc5';
-    this.textureCache.set((normal && paired ? 'normal:' : '') + key, texture);
+    this.textureCache.set(key, texture);
     return texture;
   }
   /** `tangents`: the primitive's own tangents give the directions of a normal map. */
@@ -634,7 +630,7 @@ class GltfReader {
     const [map, metallicRoughness, normal, occlusion, emissive] = await Promise.all([
       this.texture(pbr.baseColorTexture, 'srgb'),
       this.texture(pbr.metallicRoughnessTexture, 'linear'),
-      this.texture(def.normalTexture, 'linear', false, true),
+      this.texture(def.normalTexture, 'linear'),
       this.texture(def.occlusionTexture, 'linear', true),
       this.texture(def.emissiveTexture, 'srgb', true)
     ]);

@@ -51,7 +51,8 @@ export class TextureStreamingSettings3D {
   #detailBias = 0;
   /**
    * Bytes that streamed textures may hold on the graphics card, replacements under way included; 256 MiB by default.
-   * Only the levels a texture is opened with are never given up for it.
+   * The levels a texture is opened with are never given up for it: a texture that comes into sight brings them at once,
+   * and room is made for them after.
    */
   get budgetBytes(): number {
     return this.#budgetBytes;
@@ -112,7 +113,7 @@ export interface TextureStreamingInfo3D {
   readonly pendingBytes: number;
   /** The most the two have been together. */
   readonly peakBytes: number;
-  /** Textures seen lately that are still coarser than they should be. 0 when all is as sharp as the budget allows. */
+  /** Textures seen lately that are still coarser than they should be, or easing in. 0 when all is as sharp as the budget allows. */
   readonly waiting: number;
   readonly loading: number;
   /** Levels by which every texture is kept coarser than the screen shows, so that the budget holds. */
@@ -301,9 +302,9 @@ export class TextureStreaming3D {
   advance(now: number): void {
     const counts = this.#counts;
     counts.frameUploadBytes = counts.frameUploadMs = 0;
-    if (this.#pages.size === 0) return;
     const elapsed = Math.min(Math.max(now - this.#time, 0), 100) / 1000;
     this.#time = now;
+    if (this.#pages.size === 0) return;
     this.#frame++;
     this.#plan();
     this.#ease(elapsed);
@@ -351,7 +352,7 @@ export class TextureStreaming3D {
     let waiting = 0;
     for (const page of this.#pages.values()) {
       page.target = this.#level(page, bias);
-      if (page.target < page.first) waiting++;
+      if (page.target < page.first || page.fade > page.goal) waiting++;
     }
     this.#counts.waiting = waiting;
   }

@@ -30,8 +30,6 @@ export interface LoadOptions3D {
 export interface TextureLoadOptions3D extends TextureOptions3D, LoadOptions3D {
   readonly transcodeKtx2?: Ktx2Options3D['transcode'];
   readonly maxKtx2Edge?: number;
-  /** Give 'normal' for a normal map: `transcodeKtx2` may then pick BC5. A normal map also needs `colorSpace: 'linear'`. */
-  readonly usage?: 'normal';
 }
 /** glTF loading options: download limits plus the optional KTX2, meshopt and Draco decoders. */
 export interface GltfUrlLoadOptions3D
@@ -157,7 +155,6 @@ function textureOptions(options: TextureLoadOptions3D): TextureOptions3D {
     schedule: _schedule,
     maxKtx2Edge: _edge,
     transcodeKtx2: _transcode,
-    usage: _usage,
     ...rest
   } = options;
   return rest;
@@ -175,8 +172,7 @@ export async function loadTexture3D(url: string, options: TextureLoadOptions3D =
       parseKtx23D(bytes, {
         ...(options.transcodeKtx2 ? { transcode: options.transcodeKtx2 } : {}),
         ...(options.maxKtx2Edge === undefined ? {} : { maxEdge: options.maxKtx2Edge }),
-        ...(options.colorSpace === undefined ? {} : { colorSpace: options.colorSpace }),
-        ...(options.usage === undefined ? {} : { usage: options.usage })
+        ...(options.colorSpace === undefined ? {} : { colorSpace: options.colorSpace })
       })
     );
     checkActive(options);

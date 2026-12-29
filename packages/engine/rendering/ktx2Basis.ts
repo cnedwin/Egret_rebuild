@@ -97,16 +97,12 @@ export function basisFlag(file: BasisFile, name: string): boolean {
   const value = callBasis(file, name);
   return value === true || value === 1;
 }
-/**
- * Transcodes levels `first` to `end - 1` of a file whose transcoding has started, each into an array of its own.
- * `channels` names the two channels of the file that a two-channel target stores; the module chooses when left out.
- */
+/** Transcodes levels `first` to `end - 1` of a file whose transcoding has started, each into an array of its own. */
 export function transcodeBasisLevels(
   file: BasisFile,
   target: number,
   first: number,
-  end: number,
-  channels: readonly [number, number] = [-1, -1]
+  end: number
 ): Uint8Array<ArrayBuffer>[] {
   const levels: Uint8Array<ArrayBuffer>[] = [];
   for (let level = first; level < end; level++) {
@@ -114,7 +110,7 @@ export function transcodeBasisLevels(
     if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0)
       throw new Ktx2TranscodeError('output', 'level ' + level + ' has no transcoded size');
     const pixels = new Uint8Array(size);
-    if (!callBasis(file, 'transcodeImage', pixels, level, 0, 0, target, 0, channels[0], channels[1]))
+    if (!callBasis(file, 'transcodeImage', pixels, level, 0, 0, target, 0, -1, -1))
       throw new Ktx2TranscodeError('level', 'level ' + level + ' could not be transcoded');
     levels.push(pixels);
   }
