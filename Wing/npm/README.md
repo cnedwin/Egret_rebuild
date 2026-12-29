@@ -52,3 +52,5 @@ Run `npx --no-install egret-wing mobile --help` to check mobile export options. 
 In the desktop app, an update from the full npm package refreshes the engine and templates. A lightweight signed ZIP reuses those from the base installation. Both keep your existing EGS host. EGS 0.8.3 from Wing 1.8.1 still works offline. To upgrade a host managed by Wing, finish the match, choose **检查更新 → 更新 EGS** and confirm. If the download fails verification, the current room stays open. A successful upgrade starts a new room.
 
 Updating the host leaves the project’s engine and client dependencies unchanged. Pair `@egret/egs-client` 0.8.4 with Engine 7.6.0, 0.8.3 with 7.5.0 and 0.8.2 with 7.4.0.
+
+Usage statistics are off by default. Use **More → Privacy and usage statistics** to opt in for this channel or withdraw and delete its random ID. Desktop and npm use separate settings. Set `EGRET_WING_TELEMETRY=0` before launch to block both. See [usage statistics](https://github.com/cnedwin/Egret_rebuild/blob/main/Wing/docs/TELEMETRY_SERVER.md).

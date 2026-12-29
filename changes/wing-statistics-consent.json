@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-28",
+  "en": {
+    "title": "Choose whether to share usage statistics in Wing",
+    "body": "Desktop and npm workbenches each ask for a separate choice and start with sharing off. Under More, open Privacy and usage statistics to see the categories or withdraw consent. Turning sharing off removes the local identifier for that channel. Wing never sends project names, paths, code or conversation text in these reports."
+  },
+  "zh": {
+    "title": "在 Wing 里分别管理桌面版和 npm 版的使用统计",
+    "body": "两个渠道的统计默认关闭。可在「更多 → 隐私与使用统计」查看上报范围，单独决定是否参与。关闭后会删除本渠道的本地标识。统计不包含项目名称、路径、代码或对话内容。"
+  }
+}
