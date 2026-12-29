@@ -58,7 +58,15 @@ levels: [
 shadowDistances: [25, 25]
 ```
 
-SHADOW_TABLE
+In the example below, four cascades reach 260 units. WebGPU at 2560 × 1440 on an Apple M4 Pro, camera still:
+
+| Casting | Triangles in shadow maps | Median frame |
+| --- | --- | --- |
+| As shown in the picture | 18.8 million | 31.6 ms |
+| Leaves within 25 units, solid lumps beyond | 5.0 million | 10.8 ms |
+| No shadows | 0 | 6.4 ms |
+
+Cut-out leaves cost a shadow map more than their number of triangles says. With the coarsest leaves in place of lumps from 25 to 50 units, the frame took 16.2 instead of 10.4 ms for 0.7 million more triangles. The lumps show in the light on a crown: past 25 units its shaded core looks smoother.
 
 Where a separate low mesh casts for an object that is no mass of instances, as [simpler models for shadows](world3d.md#simpler-models-for-shadows) describes, three things are easily missed. Reflection probes and mirror cameras see every layer unless their `layerMask` leaves the bit out as well. The casting mesh answers rays until `pickable` is false. And past its `cullDistance` it casts no more, as it is not drawn.
 
@@ -73,7 +81,15 @@ Where a separate low mesh casts for an object that is no mass of instances, as [
 
 ## What it costs
 
-COST_TABLE
+The example draws 200,000 trees and nine houses on four square kilometres. About 58,000 are in view and 25,000 in the shadow maps. Milliseconds from frame to frame on an Apple M4 Pro, median / 95th percentile, camera walking, drawn at the size of the canvas without post passes:
+
+| | WebGPU, 2560 × 1440 | WebGL2, 2560 × 1440 | WebGPU, 1920 × 1080 | WebGL2, 1920 × 1080 |
+| --- | --- | --- | --- | --- |
+| Everything on | 10.9 / 12.8 | 13.1 / 14.7 | 8.8 / 11.3 | 11.3 / 14.0 |
+| Without shadows, camera still | 6.4 / 8.9 | 6.1 / 8.5 | 3.7 / 6.3 | 3.8 / 6.3 |
+| The trees as `InstancedMesh3D` of the coarsest model | 183.1 / 187.4 | 205.6 / 251.9 | | |
+
+Other programs ran on the machine, so compare the rows and do not take them for a promise. `render()` took 1.1 ms of the CPU on WebGPU and 0.8 ms on WebGL2 while walking, and 0.3 ms while standing still.
 
 `mass.stats` says how many instances and draws the last picture and its shadow maps took. `renderer.info.features` holds `mass` and `impostor` with `active` when they were in the picture.
 
