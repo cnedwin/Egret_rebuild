@@ -245,19 +245,24 @@ export class NavTileStore3D {
       place.x = this.outX;
       place.y = this.outY;
       place.z = this.outZ;
-      tile.ends.push({ link, end: place });
+      // In the order of their numbers, not of their arrival: of two ways at one price a search takes the first it meets.
+      let at = tile.ends.length;
+      while (at > 0 && tile.ends[at - 1]!.link.record.id > link.record.id) at--;
+      tile.ends.splice(at, 0, { link, end: place });
     }
   }
   /** Find the ground again for every connection with an end on or beside a tile that changed. */
   #attachNear(tile: Tile): void {
     if (this.#links.size === 0) return;
     for (const link of this.#links.values()) {
-      const { from, to, snap } = link.record;
+      const { from, to, snap } = link.record,
+        // An end just short of the tile takes part of its height from the tile's first cells.
+        reach = snap + this.config.cell;
       if (
         link.from.tile === tile ||
         link.to.tile === tile ||
-        this.#beside(tile, from[0], from[2], snap) ||
-        this.#beside(tile, to[0], to[2], snap)
+        this.#beside(tile, from[0], from[2], reach) ||
+        this.#beside(tile, to[0], to[2], reach)
       ) {
         this.#detach(link);
         this.#attach(link);

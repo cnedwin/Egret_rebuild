@@ -26,6 +26,7 @@ import {
 import type { CustomPost3D, PostProcessSettings3D, PostView3D } from './post3D.js';
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { FRAME_EXT_OFFSETS_3D } from './frameExt3D.js';
+import type { PostPart3D } from './postFrame3D.js';
 import type { PostPassNode3D } from './postPass3D.js';
 import { isPostPass3D } from './postPlan3D.js';
 import type { PostPlan3D, PostStep3D } from './postPlan3D.js';
@@ -49,6 +50,8 @@ export interface PostExtrasWebGL23D {
   camera: Camera3D;
   /** The frame's numbers, laid out as FRAME_EXT_OFFSETS_3D says. */
   readonly frame: Float32Array;
+  /** Where in the output the view's picture goes, when that is not all of it. */
+  part: PostPart3D | undefined;
 }
 
 export class PostChainWebGL23D {
@@ -77,6 +80,9 @@ export class PostChainWebGL23D {
   // The picture of an extended plan, and the surfaces it moves through.
   readonly #pictures: (Surface & { used: number })[] = [];
   #picture: WebGLTexture | null = null;
+  /** What this frame's picture goes to, and which part of it is the view's. */
+  #output: WebGLFramebuffer | null = null;
+  #part: PostPart3D | undefined;
   #width = 1;
   #height = 1;
   #frame = 0;
@@ -123,7 +129,14 @@ export class PostChainWebGL23D {
       u = program.uniforms;
     gl.useProgram(program.program);
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-    gl.viewport(0, 0, width, height);
+    const part = framebuffer === this.#output ? this.#part : undefined;
+    if (part) {
+      if (part.clear) {
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      }
+      gl.viewport(part.x, part.bottom, part.width, part.height);
+    } else gl.viewport(0, 0, width, height);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, source);
     if (u['uSource']) gl.uniform1i(u['uSource'], 0);
@@ -356,6 +369,8 @@ export class PostChainWebGL23D {
     this.#aoOn = false;
     this.#custom = undefined;
     this.#outline = maskTexture ? settings : undefined;
+    this.#output = output;
+    this.#part = extras?.part;
     const useAo = settings.ssao && depthTexture !== undefined && settings.ssaoIntensity > 0;
     // Allocate before binding the shared units: allocation binds on the active unit.
     // The built-in composite samples only red. A custom shader can read every channel.
@@ -548,6 +563,7 @@ export class PostChainWebGL23D {
       this.bindAt(6, null);
       this.bindAt(5, null);
       this.#picture = null;
+      this.#part = undefined;
       draws += this.#draws;
     }
     gl.activeTexture(gl.TEXTURE4);
