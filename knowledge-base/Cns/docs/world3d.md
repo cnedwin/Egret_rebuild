@@ -206,6 +206,8 @@ function updatePose(dt: number, landed: boolean, plantWeight: number) {
 
 `createBoneSocket3D` 按骨架中唯一的骨骼名称建立子节点，可以单独调节局部偏移。挂载物跟随最终姿态，不增加蒙皮关节。调用 `socket.removeFromParent()` 解下挂点，挂载物仍由调用方管理。
 
+根运动、叠加层、注视、手扶兵器和飘动的头发，见[动画片段之上的角色动作](world3d-character-motion.md)。过场、脸部形状和口型，见[过场、表情和口型](world3d-cutscene.md)。
+
 ## 拾取
 
 `Raycaster3D` 与子树求交，返回按距离排序的命中结果，包含世界坐标点、面索引、插值 UV 和实例索引。它先检测包围球，遵循材质面向和层掩码，并可在每个网格的首个命中处停止。三角形数达到 512 的几何体通过一棵包围盒层级来查找，它在第一次拾取时建立，位置或索引改变后重建，因此拾取密集网格只需几十次三角形测试，而不是每个三角形一次。`pickable = false` 的网格不参与拾取；拖尾和 GPU 粒子发射器默认如此，因为它们绘制出来的形状并不是自身的几何体。`setFromCamera` 由归一化设备坐标构造射线，射线从近平面出发。
@@ -420,6 +422,8 @@ glTF 法线贴图的绿色指向图片上方，而 `v` 朝下。文件里的切�
 
 glTF 不接受、但修正后不会丢失内容的数据会被修正：法线、切线和旋转归一化；权重缩放到总和为 1，若因此有变化则会告知。非有限数值、没有对应顶点的索引、没有对应骨骼的关节，以及类型错误的选项会以 `WORLD3D_INPUT_INVALID` 拒绝；超过 4 GiB 的文件以 `WORLD3D_BUDGET` 拒绝。
 
+BC5 法线贴图、BC6H 光照图，以及按显存预算逐级加载的 4K 贴图，见 [World3D 的电脑显卡贴图](world3d-desktop-textures.md)。
+
 ## 资源与场景保存
 
 `registerWorld3DAssets(engine.assets, options)` 注册 `GLTF_ASSET_3D`、`TEXTURE_ASSET_3D`、`CUBE_TEXTURE_ASSET_3D` 和 `SCENE_ASSET_3D` 的提供者。用 `engine.assets.acquire(createAssetRef(GLTF_ASSET_3D, url))` 获取。租约按引用计数：并发请求共用一次加载，取消会中止下载，最后一次释放会销毁该资源创建的全部面向 GPU 的对象。立方体纹理的 id 含有 `{face}`，依次替换为 `px`、`nx`、`py`、`ny`、`pz`、`nz`。
@@ -561,6 +565,8 @@ worker.onmessage = ({ data }) => world.createBody({ type: 'static', shape: { typ
 `findGridPath3D(width, height, cost, start, end)` 在有限正代价（包括小数）下搜索瓦片网格的最低代价路线。斜向移动的代价为目标格代价的 √2 倍，且不能穿越阻挡拐角。`maxVisited` 约束搜索范围。导航网格根据三角形代价选择并简化可行通道，空间索引的三角形到网格单元总引用数上限为 8,388,608。
 
 导航网格按传入的三角形原样使用：不做体素化，也不向内收缩，因此可行走的三角形本身应当与墙保持距离，或者在寻路时传入 `agentRadius`。角色之间只靠简单的互相推开来避让，不预测碰撞；也没有跳跃、梯子这类网格外连接。
+
+大世界请用[分块导航](world3d-navigation-tiles.md)：它只在玩家周围建立可走的地面，支持会移动的障碍物、跳跃点、梯子和后台线程。
 
 ## 地形与水面
 

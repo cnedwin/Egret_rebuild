@@ -1,0 +1,43 @@
+---
+id: cutscene
+title: Play a cutscene over a 3D world and give the camera back
+applies: [world3d]
+triggers: [createCutscenePlayer3D, CutscenePlayer3D, "cutscene", "skip the cutscene", "story event lost after skip", "camera stuck after cutscene", "scrub a timeline", "过场动画", "剧情镜头", "跳过剧情丢道具", "切镜头", "拖动进度条"]
+local: [heroFace, heroModel, sparks, subtitle, voices, bag, controls, letter]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-cutscene.md, line: 9, commit: 17ec108ea9cbd2510fb315fe1ae6cf136928352a, pin: 17ec108ea9cbd2510fb315fe1ae6cf136928352a }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-cutscene.md, line: 80, commit: 17ec108ea9cbd2510fb315fe1ae6cf136928352a, pin: 17ec108ea9cbd2510fb315fe1ae6cf136928352a }
+engine: 17ec108ea9cbd2510fb315fe1ae6cf136928352a
+---
+
+# Play a cutscene over a 3D world and give the camera back
+
+```js
+import { createCutscenePlayer3D, createParticleEffect3D, parseCutscene3D } from '@egret/engine/world3d';
+
+const player = createCutscenePlayer3D(parseCutscene3D(letter), {
+  camera,
+  lens: renderer.postProcess, // for `focus`; post-processing must be on
+  screenHeight: canvas.height,
+  root: scene, // finds objects by name
+  actors: { hero: { root: heroModel.scene, clips: heroModel.animations } },
+  faces: { hero: heroFace }, // see face-shapes
+  effects: { sparks: createParticleEffect3D(sparks) },
+  sound: { start: (cue, from, rate) => voices.play(cue.sound, from, rate), stop: cue => voices.stop(cue.sound) },
+  onSubtitle: line => (subtitle.textContent = line?.text ?? ''),
+  onEvent: event => event.name === 'letter-given' && bag.add('letter'),
+  onEnd: () => controls.enable()
+}).play();
+player.update(deltaSeconds); // each frame, after everything else that moves the scene
+```
+
+- `seek(seconds)` shows exactly what playing to that time shows; on an idle player it begins and stands still, so a slider needs nothing else. `rate`, `pause()`, `skip()`, `stop()` and `holdAtEnd` do the rest.
+- **Give `catchUp` to every event the game cannot do without.** `skip` and jumps forward drop ordinary events, and deliver those once with `caughtUp: true`. `stop` delivers nothing.
+- At the end, on `skip` and on `stop`, camera, lens, bones, faces and objects go back; then `onEnd` is called. Only object tracks with `keep` stay.
+- Two running cutscenes cannot have the same thing. Pause your own mixer on the same bones.
+- `player.inactive` lists what has no listener, such as `focus` without `lens`.
+- Your own `CutsceneEffect3D` must draw from the seconds it is given, never from the last call.
+
+Types: `CutscenePlayer3D`, `CutscenePlayerOptions3D`, `CutsceneActor3D`, `CutsceneLens3D`, `CutsceneSoundPort3D`, `CutsceneMoment3D`, `CutsceneState3D`, `CutsceneEnd3D`.
+
+中文补充：跳过剧情后道具没拿到，是事件少写了 `catchUp`。JSON 的写法见 cutscene-file，表情见 face-shapes。

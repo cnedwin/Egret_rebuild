@@ -30,6 +30,7 @@ mod save;
 mod shader2d;
 mod text;
 mod typing;
+mod webgpu;
 mod world3d;
 
 use std::path::{Path, PathBuf};
@@ -128,6 +129,14 @@ struct Options {
     /// window does, and `inline` where a frame first asks, as offscreen runs
     /// do so that their frames are the same however fast the machine is.
     shader_threads: Option<bool>,
+    /// `--renderer webgpu` gives the script WebGPU and a page, though the
+    /// scene does not ask for them.
+    webgpu: bool,
+    /// What a page of the scene has after the `?` of its address, in place of
+    /// what the scene says.
+    search: Option<String>,
+    /// Headless: the frame before which the script loses its GPU device.
+    lose_device: Option<u32>,
 }
 
 fn usage() -> ! {
@@ -136,7 +145,7 @@ fn usage() -> ! {
         \x20      [--screenshot out.png] [--report out.json] [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced]\n\
         \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2|auto] [--power high|low]\n\
         \x20      [--swapchain auto|srgb|linear] [--no-dialog] [--test-ca ca.pem] [--warm-pipelines on|off] [--shader-build threads|inline]\n\
-        \x20      [--texture-budget MIB]\n\
+        \x20      [--texture-budget MIB] [--renderer auto|webgpu] [--search ?NAME=VALUE] [--lose-device FRAME]   (headless)\n\
         \x20      [--tap FRAME:X:Y ...]   (headless, logical coordinates) [--fixed-step] [--v8-flags \"...\"]\n\
         \x20      [--mouse FRAME:move|down|up:X:Y[:left|middle|right|back|forward] ...] [--mouse FRAME:leave ...]\n\
         \x20      [--wheel FRAME:X:Y:DX:DY ...]   (headless, logical coordinates)\n\
@@ -157,6 +166,7 @@ fn parse_options() -> Options {
         v8_flags: None, fixed_step: false,
         post: true, post_look: None, supersample: None, power: wgpu::PowerPreference::HighPerformance,
         linear_swapchain: None, dialog: true, test_ca: None, warm_pipelines: true, shader_threads: None,
+        webgpu: false, search: None, lose_device: None,
     };
     let mut args = std::env::args().skip(1);
     let mut scene = None;
@@ -188,6 +198,9 @@ fn parse_options() -> Options {
             "--warm-pipelines" => options.warm_pipelines = match value().as_str() { "on" => true, "off" => false, _ => usage() },
             "--shader-build" => options.shader_threads = Some(match value().as_str() { "threads" => true, "inline" => false, _ => usage() }),
             "--post-look" => options.post_look = Some(value()),
+            "--renderer" => options.webgpu = match value().as_str() { "auto" => false, "webgpu" => true, _ => usage() },
+            "--search" => options.search = Some(Some(value()).filter(|search| search.starts_with('?')).unwrap_or_else(|| usage())),
+            "--lose-device" => options.lose_device = Some(value().parse().unwrap_or_else(|_| usage())),
             "--supersample" => options.supersample = Some(match value().as_str() {
                 "1" => Supersample::Fixed(1),
                 "2" => Supersample::Fixed(2),
@@ -250,7 +263,7 @@ fn parse_options() -> Options {
         options.frames = Some(120);
     }
     // A window plays its sound on the output device.
-    if options.audio_out.is_some() && !options.headless {
+    if (options.audio_out.is_some() || options.lose_device.is_some()) && !options.headless {
         usage();
     }
     options
@@ -304,6 +317,8 @@ fn default_save_dir(scene: &Path) -> PathBuf {
 
 struct SceneFile {
     frame_rate: f64,
+    /// The scene names its frame rate, rather than having the usual one.
+    frame_rate_set: bool,
     /// The scene's `post` value: false, or an object of look fields.
     post: Option<json::Value>,
     /// The scene's `supersample` value.
@@ -317,6 +332,11 @@ struct SceneFile {
     icon: Option<PathBuf>,
     /// The size a game was designed in, if it fills whatever window it has.
     fills: Option<(u32, u32)>,
+    /// The scene brings the browser renderer: its script has WebGPU and a
+    /// page, which opens with this size and this query.
+    webgpu: bool,
+    size: Option<(u32, u32)>,
+    search: Option<String>,
 }
 
 /// A file name of the scene's folder that its icon may have.
@@ -334,15 +354,19 @@ fn valid_id(id: &str) -> bool {
 fn read_scene_file(scene: &Path) -> SceneFile {
     let text = std::fs::read_to_string(scene.join("desktop-scene.json")).unwrap_or_default();
     let value = json::parse(&text).unwrap_or(json::Value::Null);
-    let frame_rate = value.get("frameRate").and_then(|v| v.as_f64()).filter(|r| (1.0..=240.0).contains(r)).unwrap_or(60.0);
+    let frame_rate = value.get("frameRate").and_then(|v| v.as_f64()).filter(|r| (1.0..=240.0).contains(r));
     let id = value.get("id").and_then(|v| v.as_str()).filter(|id| valid_id(id)).map(str::to_string);
     let title = value.get("title").and_then(|v| v.as_str()).map(str::trim)
         .filter(|title| (1..=128).contains(&title.chars().count()) && !title.chars().any(char::is_control))
         .map(str::to_string);
     let icon = value.get("icon").and_then(|v| v.as_str()).filter(|name| valid_icon_name(name)).map(|name| scene.join(name));
     let side = |name: &str| value.get(name).and_then(|v| v.as_f64()).filter(|side| (1.0..=4096.0).contains(side)).map(|side| side as u32);
-    let fills = matches!(value.get("dynamicViewport"), Some(json::Value::Bool(true))).then(|| side("width").zip(side("height"))).flatten();
-    SceneFile { frame_rate, post: value.get("post").cloned(), supersample: value.get("supersample").cloned(), id, title, icon, fills }
+    let size = side("width").zip(side("height"));
+    let fills = if matches!(value.get("dynamicViewport"), Some(json::Value::Bool(true))) { size } else { None };
+    let webgpu = value.get("renderer").and_then(|v| v.as_str()) == Some("webgpu");
+    let search = value.get("search").and_then(|v| v.as_str()).map(str::to_string);
+    SceneFile { frame_rate: frame_rate.unwrap_or(60.0), frame_rate_set: frame_rate.is_some(), post: value.get("post").cloned(), supersample: value.get("supersample").cloned(), id, title, icon, fills,
+        webgpu, size, search }
 }
 
 /// The size a window opens with, in pixels: that of the game, smaller on a
@@ -549,9 +573,10 @@ fn shader_threads(options: &Options, gpu: &gpu::Gpu, windowed: bool) -> usize {
     if options.shader_threads.unwrap_or(windowed) { shader2d::build_threads(&gpu.device) } else { 0 }
 }
 
+/// The script engine with the services of the host, before the scene runs.
 /// `world3d` says the GPU draws World3D; the scene then declares it. A game
 /// that fills the window has `room`.
-fn load_runtime(options: &Options, text_density: f64, world3d: bool, room: Option<room::Room>) -> Result<js::Runtime, String> {
+fn open_runtime(options: &Options, text_density: f64, world3d: bool, room: Option<room::Room>) -> Result<js::Runtime, String> {
     let assets = assets::Assets::open(&options.scene)?;
     let save_dir = options.save_dir.clone().unwrap_or_else(|| default_save_dir(&options.scene));
     let save = save::SaveStore::open(&save_dir);
@@ -576,13 +601,25 @@ fn load_runtime(options: &Options, text_density: f64, world3d: bool, room: Optio
         state.network = Some(net::Network::start(profile, net::Tls::new(options.test_ca.as_deref())?)?);
     }
     let mut runtime = js::Runtime::new(state, options.v8_flags.as_deref());
-    let read = |name: &str| std::fs::read_to_string(options.scene.join(name)).map_err(|error| format!("{name}: {error}"));
     runtime.run_script("prelude.js", PRELUDE)?;
     if options.headless && options.fixed_step {
         runtime.run_script("fixed-step.js", FIXED_STEP)?;
     }
-    runtime.run_script("bootstrap.js", &read("bootstrap.js")?)?;
-    runtime.run_script("scene.js", &read("scene.js")?)?;
+    runtime.run_script("bootstrap.js", &read_script(options, "bootstrap.js")?)?;
+    Ok(runtime)
+}
+
+fn read_script(options: &Options, name: &str) -> Result<String, String> {
+    std::fs::read_to_string(options.scene.join(name)).map_err(|error| format!("{name}: {error}"))
+}
+
+fn run_scene(options: &Options, runtime: &mut js::Runtime) -> Result<(), String> {
+    runtime.run_script("scene.js", &read_script(options, "scene.js")?)
+}
+
+fn load_runtime(options: &Options, text_density: f64, world3d: bool, room: Option<room::Room>) -> Result<js::Runtime, String> {
+    let mut runtime = open_runtime(options, text_density, world3d, room)?;
+    run_scene(options, &mut runtime)?;
     Ok(runtime)
 }
 
@@ -690,6 +727,9 @@ struct Measure {
     /// The report's `swapchain` value, as JSON: the window's format and
     /// whether the surface or the present shader encodes sRGB.
     swapchain: Option<String>,
+    /// The report's `webgpu` value, as JSON, of a scene that brings the
+    /// browser renderer.
+    webgpu: Option<String>,
 }
 
 fn texel_bytes(format: wgpu::TextureFormat) -> u64 {
@@ -787,6 +827,9 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
     }
     if let Some(swapchain) = &measure.swapchain {
         fields.push(format!("\"swapchain\":{swapchain}"));
+    }
+    if let Some(webgpu) = &measure.webgpu {
+        fields.push(format!("\"webgpu\":{webgpu}"));
     }
     fields.push(format!("\"post\":{}", measure.post.as_deref().unwrap_or("null")));
     fields.push(format!("\"frames\":{}", measure.frames));
@@ -2115,10 +2158,14 @@ fn main() {
         };
         std::process::exit(code);
     }
+    let scene_file = read_scene_file(&options.scene);
+    if options.webgpu || scene_file.webgpu {
+        std::process::exit(if options.headless { webgpu::run_headless(options, scene_file, process_start) }
+            else { webgpu::run_window(options, scene_file, process_start) });
+    }
     if options.headless {
         std::process::exit(run_headless(options, process_start));
     }
-    let scene_file = read_scene_file(&options.scene);
     let (look, mode) = post_look(&options, &scene_file).and_then(|look| Ok((look, supersample(&options, &scene_file)?)))
         .unwrap_or_else(|error| {
             eprintln!("egret: {error}");

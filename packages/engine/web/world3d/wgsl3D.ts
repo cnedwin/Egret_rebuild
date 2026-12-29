@@ -4,6 +4,9 @@
 // The lighting model mirrors the GLSL library in shaders3D.ts.
 import { INSTANCE_NORMAL_3D } from '../../rendering/world3d/shaderMath3D.js';
 import { TURN_WGSL_3D } from '../../rendering/world3d/turn3D.js';
+import type { ShaderExtension3D } from '../../rendering/world3d/MaterialExtension3D.js';
+import { SCENE_OUTPUTS_3D } from './sceneOutputs3D.js';
+import { extensionDeclarations3D, extensionKey3D, hasSlot3D, needs3D, slot3D } from './shaderExtensions3D.js';
 
 export interface ShaderFeatures3D {
   readonly shading: 'unlit' | 'lambert' | 'phong' | 'standard' | 'toon' | 'matcap';
@@ -29,6 +32,8 @@ export interface ShaderFeatures3D {
   readonly emissiveFromTarget?: boolean;
   readonly lightFromTarget?: boolean;
   readonly normalMap: boolean;
+  /** The normal map stores its two slopes only: the third direction follows from their length. */
+  readonly normalTwoChannel?: boolean;
   readonly metallicRoughnessMap: boolean;
   readonly occlusionMap: boolean;
   readonly emissiveMap: boolean;
@@ -74,6 +79,12 @@ export interface ShaderFeatures3D {
   readonly depthHook?: boolean;
   /** The fragment or normal hook reads the geometry's own coordinates, carried in two varyings. */
   readonly objectSpace?: boolean;
+  /** What the scene and the material add to the module, in order; composeExtensions3D makes the list. */
+  readonly extensions?: readonly ShaderExtension3D[];
+  /** The textures the material's own hooks have, customTexture0 and on, packed by customTextures3D. */
+  readonly customTextures?: number;
+  /** What the module writes besides the color, as SCENE_OUTPUTS_3D bits. Velocity comes with its extension. */
+  readonly outputs?: number;
 }
 
 export const MAX_MORPH_INFLUENCES_WGSL_3D = 8;
@@ -252,12 +263,21 @@ function vertexSource(f: ShaderFeatures3D): string {
       '@location(11) instance3: vec4f'
     );
   if (f.instanceColor) inputs.push('@location(12) instanceColor: vec4f');
+  // An extension is given these whether the geometry has them or not.
+  const vertexInputs =
+    f.extensions === undefined
+      ? ''
+      : `let vertexUv = ${f.uv ? 'input.uv' : 'vec2f(0.0)'};
+    let vertexColor = ${f.vertexColor ? 'input.color' : 'vec4f(1.0)'};
+    let vertexTangent = ${f.tangent ? 'input.tangent' : 'vec4f(1.0, 0.0, 0.0, 1.0)'};
+    `;
+  if (needs3D(f, 'instance')) inputs.push('@builtin(instance_index) instanceIndex: u32');
   return /* wgsl */ `
 struct VertexInput {
     ${inputs.join(',\n    ')},
 }
 struct VertexOutput {
-    @builtin(position) clip: vec4f,${f.objectSpace ? '\n    @location(6) objectPosition: vec3f,\n    @location(7) objectNormal: vec3f,' : ''}
+    @builtin(position) clip: vec4f,${f.objectSpace ? '\n    @location(6) objectPosition: vec3f,\n    @location(7) objectNormal: vec3f,' : ''}${slot3D(f, 'varyings')}
     @location(0) worldPosition: vec3f,
     @location(1) normal: vec3f,
     @location(2) uv: vec2f,
@@ -314,7 +334,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     let bakedWeights = bakedBlend(u32(input.instanceAnimation.w) % 2048u - 1u, input.instanceAnimation, input.instanceAnimation2);
     for (var i = 0; i < object.morph.z; i++) {
         position += morphDelta(i, 0, input.vertexIndex) * bakedWeights[i / 4][i % 4];
-        ${f.morphNormals && (!f.depthOnly || f.customVertexWgsl !== undefined) ? 'normal += morphDelta(i, 1, input.vertexIndex) * bakedWeights[i / 4][i % 4];' : ''}
+        ${f.morphNormals && (!f.depthOnly || f.customVertexWgsl !== undefined || needs3D(f, 'normal')) ? 'normal += morphDelta(i, 1, input.vertexIndex) * bakedWeights[i / 4][i % 4];' : ''}
     }`
         : f.morph
           ? /* wgsl */ `
@@ -322,11 +342,11 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
         let targetIndex = object.morphIndices[i / 4][i % 4];
         let weight = object.morphWeights[i / 4][i % 4];
         position += morphDelta(targetIndex, 0, input.vertexIndex) * weight;
-        ${f.morphNormals && (!f.depthOnly || f.customVertexWgsl !== undefined) ? 'normal += morphDelta(targetIndex, 1, input.vertexIndex) * weight;' : ''}
+        ${f.morphNormals && (!f.depthOnly || f.customVertexWgsl !== undefined || needs3D(f, 'normal')) ? 'normal += morphDelta(targetIndex, 1, input.vertexIndex) * weight;' : ''}
     }`
           : ''
     }
-    var model = object.model;
+    ${vertexInputs}${slot3D(f, 'vertexLocal')}var model = object.model;
     var normalMatrix = mat3x3f(object.normal0.xyz, object.normal1.xyz, object.normal2.xyz);
     ${
       f.skinning
@@ -441,7 +461,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     normalMatrix = transpose(mat3x3f(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz));`
         : ''
     }
-    var output: VertexOutput;
+    ${previousPlace(f)}${slot3D(f, 'vertexWorld')}var output: VertexOutput;
     var clip = frame.viewProjection * world;
     ${f.screenSpace ? '// Positions are already in normalized device coordinates; depth is remapped below.\n    clip = vec4f(position.xy, -1.0, 1.0);' : ''}
     // Matrices follow OpenGL clip conventions; WebGPU depth spans [0, 1].
@@ -476,9 +496,63 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     if (!particleAlive) { output.clip = vec4f(2.0, 2.0, 2.0, 1.0); }`
         : ''
     }
-    return output;
+    ${slot3D(f, 'vertexOutput')}return output;
 }
 `;
+}
+
+/**
+ * Where the vertex was in the last frame, for draws that write it: placed by the last matrix, through the same hook.
+ * Instances and skins start from where they are, and an extension that knows better says so.
+ */
+function previousPlace(f: ShaderFeatures3D): string {
+  if (!((f.outputs ?? 0) & SCENE_OUTPUTS_3D.velocity)) return '';
+  if (f.instancing || f.skinning || f.billboard) return 'previousWorld = world;\n    ';
+  return `previousWorld = object.bind * vec4f(position, 1.0);
+    ${
+      f.customVertexWgsl === undefined
+        ? ''
+        : `previousWorld = vec4f(customVertex(previousWorld.xyz, position, normal, ${f.uv ? 'input.uv' : 'vec2f(0.0)'}, ${f.vertexColor ? 'input.color' : 'vec4f(1.0)'}), 1.0);
+    `
+    }`;
+}
+/** What a color module gives back: its color, or that with what the pass wants to know of the surface. */
+function outputsSource(f: ShaderFeatures3D): string {
+  const outputs = f.outputs ?? 0,
+    O = SCENE_OUTPUTS_3D;
+  if (outputs === 0) return '';
+  return `struct SceneOutput {
+    @location(0) color: vec4f,${outputs & (O.normal | O.noNormal) ? '\n    @location(1) surface: vec4f,' : ''}${outputs & (O.velocity | O.noVelocity) ? '\n    @location(2) velocity: vec2f,' : ''}
+}
+`;
+}
+function outputValue(f: ShaderFeatures3D, color: string): string {
+  const outputs = f.outputs ?? 0;
+  if (outputs === 0) return `return ${color};`;
+  return `var written: SceneOutput;
+    written.color = ${color};
+    ${
+      outputs & SCENE_OUTPUTS_3D.normal
+        ? `var folded = s.normal.xy / (abs(s.normal.x) + abs(s.normal.y) + abs(s.normal.z));
+    if (s.normal.z < 0.0) { folded = (1.0 - abs(folded.yx)) * select(vec2f(-1.0), vec2f(1.0), folded >= vec2f(0.0)); }
+    written.surface = vec4f(folded * 0.5 + 0.5, ${f.shading === 'standard' ? 's.roughness, (2.0 + s.metallic) / 3.0' : '1.0, 2.0 / 3.0'});
+    `
+        : outputs & SCENE_OUTPUTS_3D.noNormal
+          ? 'written.surface = vec4f(0.0);\n    '
+          : ''
+    }${
+      outputs & SCENE_OUTPUTS_3D.velocity
+        ? `// A point that was behind the camera has no place on the last screen: the pixel says so, as a cleared one does.
+    written.velocity = vec2f(4.0);
+    if (input.previousClip.w > 0.0) {
+        let moved = input.currentClip.xy / input.currentClip.w - input.previousClip.xy / input.previousClip.w;
+        written.velocity = clamp(moved * vec2f(0.5, -0.5), vec2f(-1.5), vec2f(1.5));
+    }
+    `
+        : outputs & SCENE_OUTPUTS_3D.noVelocity
+          ? 'written.velocity = vec2f(4.0);\n    '
+          : ''
+    }return written;`;
 }
 
 /** WebGPU keeps the rows of a rendered image from the top down: a target is read with its coordinates turned over. */
@@ -541,11 +615,11 @@ function fragmentSource(f: ShaderFeatures3D): string {
     return /* wgsl */ `
 @fragment
 fn fragmentMain(input: VertexOutput${oneSide ? ', @builtin(front_facing) frontFacing: bool' : ''}) {${f.objectSpace ? readObjectSpace(f) : ''}
-    ${f.customWgsl !== undefined ? 'surfacePixel = input.clip.xy;' : ''}
+    ${f.customWgsl !== undefined || hasSlot3D(f, 'depth') ? 'surfacePixel = input.clip.xy;' : ''}
     var base = material.color * input.color;
     ${f.map ? 'base *= textureSample(mapTexture, mapSampler, ' + rows(f.mapFromTarget, 'input.uv') + ');' : ''}
     ${oneSide ? 'let nearSide = frontFacing != (input.tangent.w > 32.0);\n    ' + oneSide : ''}
-    ${f.alphaMask ? 'if (base.a < material.params.x) { discard; }' : ''}
+    ${slot3D(f, 'depth')}${f.alphaMask ? 'if (base.a < material.params.x) { discard; }' : ''}
     ${f.customWgsl !== undefined ? "// The hook runs for its discard, given the unlit color; a blended surface keeps the hook's alpha.\n    base.a = customFragment(base, input.worldPosition, normalize(input.normal), " + hookRows(f, 'customFragment') + ').a;' : ''}
     ${f.alphaBlend ? 'if (base.a < 0.5) { discard; }' : ''}
 }
@@ -592,6 +666,11 @@ fn fragmentMain(input: VertexOutput${oneSide ? ', @builtin(front_facing) frontFa
         lit = lit * (1.0 - coatFresnel) + ca2 / (PI * cd * cd) * (0.25 / max(vh * vh, 0.0001)) * coatFresnel * PI;
     }
     return lit * radiance * nl;`;
+  // An extension that shades multiplies the light by its visibility itself, so it can soften or keep a shadow.
+  const ownShade = lit && hasSlot3D(f, 'shade'),
+    see = ownShade ? 'lightVisible = visible;\n        ' : '',
+    timesVisible = ownShade ? '' : ' * visible',
+    ownReflected = hasSlot3D(f, 'prefiltered');
   return /* wgsl */ `
 const PI = 3.141592653589793;
 struct Surface {
@@ -684,11 +763,11 @@ fn rangeFalloff(dist: f32, range: f32) -> f32 {
     let window = clamp(1.0 - ratio * ratio * ratio * ratio, 0.0, 1.0);
     return inverseSquare * window * window;
 }
-fn shade(s: Surface, l: vec3f, radiance: vec3f) -> vec3f {
+${ownShade ? '// How much of the light at hand reaches the surface past its shadows; shade multiplies by it.\nvar<private> lightVisible: f32 = 1.0;\nfn shadeDefault' : 'fn shade'}(s: Surface, l: vec3f, radiance: vec3f) -> vec3f {
     let nl = max(dot(s.normal, l), 0.0);
     if (nl <= 0.0) { return vec3f(0.0); }
     ${lit ? shade : 'return vec3f(0.0);'}
-}
+}${ownShade ? '\nfn shade(s: Surface, l: vec3f, radiance: vec3f) -> vec3f {' + slot3D(f, 'shade') + '}' : ''}
 fn toneMap(input: vec3f) -> vec3f {
     var color = input * frame.output.z;
     if (frame.output.w > 1.5) {
@@ -702,7 +781,7 @@ fn encodeSrgb(input: vec3f) -> vec3f {
     return mix(color * 12.92, 1.055 * pow(color, vec3f(1.0 / 2.4)) - 0.055, step(vec3f(0.0031308), color));
 }
 @fragment
-fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -> @location(0) vec4f {
+fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -> ${f.outputs ? 'SceneOutput' : '@location(0) vec4f'} {
     // Implicit-derivative operations run first, before any non-uniform control flow.
     surfacePixel = input.clip.xy;${f.objectSpace ? readObjectSpace(f) : ''}
     // An instance or a bone that mirrors turns the winding, which is set for a whole draw.
@@ -750,7 +829,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     }`
         : ''
     }
-    ${f.normalMap ? 'let normalSample = textureSample(normalTexture, normalSampler, ' + rows(f.normalFromTarget, 'input.uv') + ').xyz;' : ''}
+    ${slot3D(f, 'base')}${f.normalMap ? 'let normalSample = textureSample(normalTexture, normalSampler, ' + rows(f.normalFromTarget, 'input.uv') + ').xyz;' : ''}
     ${f.metallicRoughnessMap ? 'let mrSample = textureSample(metallicRoughnessTexture, metallicRoughnessSampler, ' + rows(f.metallicRoughnessFromTarget, 'input.uv') + ');' : ''}
     ${f.occlusionMap ? 'let occlusionSample = textureSample(occlusionTexture, occlusionSampler, ' + rows(f.occlusionFromTarget, f.occlusionUv1 ? 'input.uv1' : 'input.uv') + ').r;' : ''}
     ${f.lightMap ? 'let lightSample = textureSample(lightTexture, lightSampler, ' + rows(f.lightFromTarget, f.lightUv1 ? 'input.uv1' : 'input.uv') + ').rgb;' : ''}
@@ -766,14 +845,15 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     }
     ${oneSide ? '// Some instances or bones mirror and some do not, so no culling fits them all.\n    ' + oneSide : ''}
     ${
-      f.alphaToCoverage
+      slot3D(f, 'depth') +
+      (f.alphaToCoverage
         ? /* wgsl */ `
     // The cut is spread over about a pixel, and the multisampled pass covers that share of the pixel's samples.
     let alphaCoverage = clamp((base.a - material.params.x) / max(fwidth(base.a), 0.0001) + 0.5, 0.0, 1.0);
     if (alphaCoverage <= 0.0) { discard; }`
         : f.alphaMask
           ? 'if (base.a < material.params.x) { discard; }'
-          : ''
+          : '')
     }
     for (var plane = 0; plane < i32(frame.clipInfo.x); plane++) {
         if (dot(input.worldPosition, frame.clipPlanes[plane].xyz) + frame.clipPlanes[plane].w < 0.0) { discard; }
@@ -792,7 +872,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     ${
       f.normalMap
         ? /* wgsl */ `
-    var mapped = normalSample * 2.0 - 1.0;
+    var mapped = normalSample * 2.0 - 1.0;${f.normalTwoChannel ? '\n    mapped.z = sqrt(max(1.0 - dot(mapped.xy, mapped.xy), 0.0));' : ''}
     // The sign of the scale along v says which way the map's green points.
     mapped = vec3f(mapped.xy * vec2f(material.surface.z, material.uvRow0.w), mapped.z);
     ${
@@ -834,7 +914,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
         : ''
     }
     ${f.customNormalWgsl !== undefined ? 'n = normalize(customNormal(n, input.worldPosition, ' + (f.uv ? hookRows(f, 'customNormal') : 'vec2f(0.0)') + '));' : ''}
-    s.normal = n;
+    ${slot3D(f, 'normal')}s.normal = n;
     s.view = normalize(frame.cameraPosition.xyz - input.worldPosition);
     s.albedo = base.rgb;
     s.metallic = material.surface.x;
@@ -888,12 +968,12 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
         * (s.f0 + (1.0 - s.f0) * pow(1.0 - clamp(dot(s.normal, s.view), 0.0, 1.0), 5.0)) * material.sprite.w;`
         : ''
     }
-    var diffuseAlbedo = s.albedo;
+    ${slot3D(f, 'surface')}var diffuseAlbedo = s.albedo;
     ${f.shading === 'standard' ? 'diffuseAlbedo *= 1.0 - s.metallic;' : ''}
     var irradiance = frame.ambient.rgb + mix(frame.hemisphereGround.rgb, frame.hemisphereSky.rgb, s.normal.y * 0.5 + 0.5);
     ${f.environment ? 'irradiance += textureSampleLevel(environmentMap, environmentSampler, s.normal, frame.output.y).rgb * frame.output.x * material.params.y;' : ''}
     ${f.lightMap ? 'irradiance += lightSample * material.extra.x;' : ''}
-    color = diffuseAlbedo * irradiance * occlusion;
+    ${slot3D(f, 'irradiance')}color = diffuseAlbedo * irradiance * occlusion;
     ${
       f.shading === 'standard' && !f.reflectionMap
         ? /* wgsl */ `
@@ -906,11 +986,11 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
             : // The ambient and hemisphere light stand in for a missing environment map, so metals do not go black.
               'let prefiltered = (frame.ambient.rgb + mix(frame.hemisphereGround.rgb, frame.hemisphereSky.rgb, reflected.y * 0.5 + 0.5)) * material.params.y;'
         }
-        // Analytic approximation of the split-sum environment BRDF.
+        ${ownReflected ? 'var reflectedLight = prefiltered;\n        ' + slot3D(f, 'prefiltered') : ''}// Analytic approximation of the split-sum environment BRDF.
         let r = s.roughness * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.04, -0.04);
         let a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
         let scaleBias = vec2f(-1.04, 1.04) * a004 + r.zw;
-        color += prefiltered * (s.f0 * scaleBias.x + scaleBias.y) * occlusion;
+        color += ${ownReflected ? 'reflectedLight' : 'prefiltered'} * (s.f0 * scaleBias.x + scaleBias.y) * occlusion;
     }`
         : ''
     }
@@ -927,14 +1007,14 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
         }`
             : ''
         }
-        color += shade(s, -frame.directionalDirection[i].xyz, frame.directionalColor[i].rgb) * visible;
+        ${see}color += shade(s, -frame.directionalDirection[i].xyz, frame.directionalColor[i].rgb)${timesVisible};
     }
     for (var i = 0; i < pointCount; i++) {
         let toLight = frame.pointPosition[i].xyz - input.worldPosition;
         let dist = length(toLight);
         var visible = 1.0;
         ${f.receiveShadow ? 'if (f32(i) == frame.pointShadow.x) { visible = pointShadowFactor(i32(frame.pointShadow.y), -toLight, input.worldPosition, s.normal); }' : ''}
-        color += shade(s, toLight / max(dist, 0.0001), frame.pointColor[i].rgb * rangeFalloff(dist, frame.pointPosition[i].w)) * visible;
+        ${see}color += shade(s, toLight / max(dist, 0.0001), frame.pointColor[i].rgb * rangeFalloff(dist, frame.pointPosition[i].w))${timesVisible};
     }
     // Point lights past the eight: only those whose range reaches this pixel's screen tile are visited.
     if (frame.tileInfo.x > 0.5) {
@@ -950,7 +1030,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
             let toLight = lightPosition.xyz - input.worldPosition;
             let dist = length(toLight);
             if (dist >= lightPosition.w) { continue; }
-            color += shade(s, toLight / max(dist, 0.0001), lightColor.rgb * rangeFalloff(dist, lightPosition.w));
+            ${ownShade ? 'lightVisible = 1.0;\n            ' : ''}color += shade(s, toLight / max(dist, 0.0001), lightColor.rgb * rangeFalloff(dist, lightPosition.w));
         }
     }
     for (var i = 0; i < spotCount; i++) {
@@ -960,7 +1040,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
         let cone = smoothstep(frame.spotCone[i].x, frame.spotCone[i].y, dot(-l, frame.spotDirection[i].xyz));
         var visible = 1.0;
         ${f.receiveShadow ? 'if (cone > 0.0 && frame.spotDirection[i].w >= 0.0) { visible = shadowFactor(i32(frame.spotDirection[i].w), input.worldPosition, s.normal); }' : ''}
-        color += shade(s, l, frame.spotColor[i].rgb * rangeFalloff(dist, frame.spotPosition[i].w) * cone) * visible;
+        ${see}color += shade(s, l, frame.spotColor[i].rgb * rangeFalloff(dist, frame.spotPosition[i].w) * cone)${timesVisible};
     }`
         : ''
     }
@@ -973,13 +1053,14 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     color += emissive;`
     }
     ${
-      f.customWgsl !== undefined
+      slot3D(f, 'lit') +
+      (f.customWgsl !== undefined
         ? /* wgsl */ `
     let customized = customFragment(vec4f(color, base.a), input.worldPosition, normalize(input.normal), ${hookRows(f, 'customFragment')});
     color = customized.rgb;
     base.a = customized.a;
     ${f.transmission ? "// On a see-through material the hook's alpha is how much still passes: 0 covers what lies behind.\n    through *= clamp(customized.a, 0.0, 1.0);" : ''}`
-        : ''
+        : '')
     }
     ${
       f.fog
@@ -1006,7 +1087,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     ${f.reflectionMap ? 'color += mirrored * mirrorClear;' : ''}
     ${f.linearOutput ? 'color = max(color, vec3f(0.0));' : 'color = encodeSrgb(color);'}
     ${f.premultipliedAlpha ? 'color *= base.a;' : ''}
-    return vec4f(color, ${f.alphaBlend ? 'base.a' : f.alphaToCoverage ? 'alphaCoverage' : '1.0'});
+    ${slot3D(f, 'output')}${outputValue(f, `vec4f(color, ${f.alphaBlend ? 'base.a' : f.alphaToCoverage ? 'alphaCoverage' : '1.0'})`)}
 }
 `;
 }
@@ -1014,8 +1095,12 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
 /** Assemble the complete WGSL module for one material variant. */
 export function buildMaterialWgsl3D(features: ShaderFeatures3D): string {
   return (
-    (features.depthOnly ? DEPTH_FRAME + (features.customWgsl !== undefined ? DEPTH_HOOK : '') : FRAME) +
+    (features.depthOnly
+      ? DEPTH_FRAME + (features.customWgsl !== undefined || features.extensions !== undefined ? DEPTH_HOOK : '')
+      : FRAME) +
     SHARED +
+    extensionDeclarations3D(features) +
+    outputsSource(features) +
     (features.objectSpace ? OBJECT_SPACE : '') +
     (features.customVertexWgsl ?? '') +
     '\n' +
@@ -1034,7 +1119,7 @@ export function shaderFeatureKey3D(features: ShaderFeatures3D): string {
     if (name !== 'shading' && (features as unknown as Record<string, unknown>)[name] === true) key += ' ' + name;
   }
   if (features.customKey !== undefined) key += ' custom:' + features.customKey;
-  return key;
+  return key + extensionKey3D(features);
 }
 
 /** Full-screen triangle sampling a cube map along the view ray, drawn at the far plane. */
@@ -1107,3 +1192,9 @@ fn fragmentMain(@builtin(position) at: vec4f) -> @builtin(frag_depth) f32 {
     return textureLoad(source, vec2i(at.xy), 0);
 }
 `;
+
+// The shader census and its lint read the generators through this module alone.
+export { composeExtensions3D, reachesDepth3D } from './shaderExtensions3D.js';
+export { VELOCITY_EXTENSION_3D } from './sceneOutputs3D.js';
+/** What the scene's capabilities add to the shaders: one line for each that SCENE_EXTENSIONS_3D holds. */
+export const SCENE_SHADER_EXTENSIONS_3D: readonly ShaderExtension3D[] = [];

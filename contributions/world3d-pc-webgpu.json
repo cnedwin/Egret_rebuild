@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/mod.rs",
+      "originRole": "First-party WebGPU binding of the desktop host: numbered native objects, tickets for asynchronous answers and what a run reports; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/tables.rs",
+      "originRole": "First-party names, formats, features and limits of WebGPU as wgpu has them, with their unit tests; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/jobs.rs",
+      "originRole": "First-party worker threads that build pipelines, read files and decode pictures for the desktop host's WebGPU binding; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/resources.rs",
+      "originRole": "First-party adapters, devices, buffers, textures, pipelines and error scopes of the desktop host's WebGPU binding; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/encode.rs",
+      "originRole": "First-party command encoders and the replay of recorded render passes in the desktop host's WebGPU binding; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/canvas.rs",
+      "originRole": "First-party canvas contexts of the desktop host's WebGPU binding and their way into a window or a picture; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/run.rs",
+      "originRole": "First-party headless run of a scene that brings the browser renderer to the desktop host; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/window.rs",
+      "originRole": "First-party window of a scene that brings the browser renderer to the desktop host; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/webgpu.js",
+      "originRole": "First-party script half of the desktop host's WebGPU binding; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/page.js",
+      "originRole": "First-party parts of a page that World3D and a game's input need in the desktop host; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/webgpu/entry.mjs",
+      "originRole": "First-party entry that starts a scene module in the desktop host or in a page; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/webgpu/prepare.mjs",
+      "originRole": "First-party packer of a scene for the desktop host's browser renderer; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/webgpu/example.mjs",
+      "originRole": "First-party runner of the open world examples in the desktop host; the seeded number stream follows the public-domain mulberry32; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/webgpu/compare.mjs",
+      "originRole": "First-party opt-in tool that compares pictures and timings of a packed scene in the desktop host and a headless browser; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/webgpu/check.mjs",
+      "originRole": "First-party scene that asks the desktop host's WebGPU and page what a World3D game asks; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/webgpu/verify.mjs",
+      "originRole": "First-party opt-in headless check of the desktop host's browser renderer on a real GPU; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/webgpu/webgpu.test.mjs",
+      "originRole": "First-party unit tests of the script half of the desktop host's WebGPU binding over a stand-in host; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/courtyard.mjs",
+      "originRole": "First-party open world example of a courtyard with textured things, houses, people, shadows, fog and a post chain; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/draw-calls.mjs",
+      "originRole": "First-party open world example that measures 2,000 and 10,000 separate draws; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-pc-webgpu.md",
+      "originRole": "First-party English guide to the browser's World3D renderer in the desktop host; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-pc-webgpu.md",
+      "originRole": "First-party Chinese guide to the browser's World3D renderer in the desktop host; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-pc-webgpu.json",
+      "originRole": "First-party changelog entry for the browser's World3D renderer in the desktop host; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/world3d-pc-webgpu.txt",
+      "originRole": "First-party topic card for the browser's World3D renderer in the desktop host; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-pc-webgpu.md",
+      "zh": "knowledge-base/Cns/docs/world3d-pc-webgpu.md"
+    }
+  ]
+}

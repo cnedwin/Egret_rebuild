@@ -69,7 +69,7 @@ async function webgpuCensus(input) {
               fragment: {
                 module,
                 ...spec.fragment,
-                targets: spec.fragment.targets.map(t => ({ ...t, format: target(t.format) }))
+                targets: spec.fragment.targets.map(t => t && { ...t, format: target(t.format) })
               }
             }
           : {}),
@@ -88,7 +88,7 @@ async function webgpuCensus(input) {
           ? messageOf(pipeline.reason) + (pipeline.reason?.reason ? ' (' + pipeline.reason.reason + ')' : '')
           : (messageOf(validationError.value) ?? messageOf(internalError.value));
       return {
-        format: spec.fragment?.targets.map(t => target(t.format)) ?? [],
+        format: spec.fragment?.targets.map(t => t && target(t.format)) ?? [],
         samples: spec.multisample?.count ?? 1,
         error
       };
@@ -147,6 +147,7 @@ async function webgl2Census(input) {
   const debug = gl.getExtension('WEBGL_debug_renderer_info');
   const SAMPLER_CUBE = 0x8b60,
     SAMPLER_2D_SHADOW = 0x8b62,
+    SAMPLER_2D_ARRAY = 0x8dc1,
     INTEGER_TYPES = new Set([0x1404, 0x8b53, 0x8b54, 0x8b55]),
     UNSIGNED_TYPES = new Set([0x1405, 0x8dc6, 0x8dc7, 0x8dc8]);
   // One small target, and one texture of each kind the programs sample.
@@ -175,6 +176,10 @@ async function webgl2Census(input) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+  const array = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, array);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 1, 1, 2);
+  gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   const buffers = [];
   const results = await inSlices(input.webgl2, PROGRAMS_AT_ONCE, async variant => {
     // Compile and link as gpuResources3D and webgl2Native do, and let parallel compilation finish first.
@@ -233,14 +238,17 @@ async function webgl2Census(input) {
               ? 'cube'
               : active.type === SAMPLER_2D_SHADOW
                 ? 'shadow'
-                : [0x8b5e, 0x8dca, 0x8dd2].includes(active.type)
-                  ? '2d'
-                  : undefined;
+                : active.type === SAMPLER_2D_ARRAY
+                  ? 'array'
+                  : [0x8b5e, 0x8dca, 0x8dd2].includes(active.type)
+                    ? '2d'
+                    : undefined;
           if (!kind) continue;
           for (let element = 0; element < active.size; element++) {
             const name = active.size > 1 ? active.name.replace(/\[0\]$/, '') + '[' + element + ']' : active.name;
             gl.activeTexture(gl.TEXTURE0 + unit);
             if (kind === 'cube') gl.bindTexture(gl.TEXTURE_CUBE_MAP, cube);
+            else if (kind === 'array') gl.bindTexture(gl.TEXTURE_2D_ARRAY, array);
             else gl.bindTexture(gl.TEXTURE_2D, kind === 'shadow' ? shadow : texture2D);
             gl.uniform1i(gl.getUniformLocation(program, name), unit++);
           }

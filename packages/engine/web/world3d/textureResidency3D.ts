@@ -3,12 +3,19 @@
 import { detailMaterial3D, detailMip3D, detailTexture3D, detailTier3D } from '../../rendering/world3d/detail3D.js';
 import type { Renderer3DInfo } from './frame3D.js';
 import type { Material3D } from '../../rendering/world3d/Material3D.js';
+import { StreamedTexture3D } from '../../rendering/world3d/StreamedTexture3D.js';
+import {
+  TextureStreaming3D,
+  type StreamAllocation3D,
+  type StreamBackend3D,
+  type TextureStreamingSettings3D
+} from './textureStreaming3D.js';
 import type { RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import {
   COMPRESSED_BLOCK_BYTES_3D,
   isCompressedPixels3D,
-  type CompressedPixels3D,
-  type Texture3D
+  Texture3D,
+  type CompressedPixels3D
 } from '../../rendering/world3d/Texture3D.js';
 
 // These are logical material allocations, not a guess at free physical memory. Leave room for both copies.
@@ -18,7 +25,7 @@ const release = 48 * MiB;
 const peakLimit = 96 * MiB;
 const uploadLimit = 8 * MiB;
 
-export interface TextureAllocation3D {
+export interface TextureAllocation3D extends StreamAllocation3D {
   bytes: number;
   firstMip: number;
   revision: number;
@@ -111,6 +118,8 @@ function sourceIntact(page: Page): boolean {
 const adaptiveMaterial: (material: Material3D, view: RenderList3D) => boolean = detailMaterial3D;
 
 export class TextureResidency3D {
+  /** Textures read level by level from their files. They have a budget and counters of their own. */
+  readonly streaming: TextureStreaming3D;
   readonly #pages = new Map<Texture3D, Page>();
   #pending: Transfer | undefined;
   #frame = 0;
@@ -131,8 +140,12 @@ export class TextureResidency3D {
   constructor(
     readonly owner: object,
     readonly prepare: (texture: Texture3D, source: CompressedPixels3D) => TextureReplacement3D,
-    readonly evict: (texture: Texture3D) => void
-  ) {}
+    readonly evict: (texture: Texture3D) => void,
+    stream: StreamBackend3D,
+    settings: TextureStreamingSettings3D
+  ) {
+    this.streaming = new TextureStreaming3D(owner, stream, settings);
+  }
 
   get info(): NonNullable<Renderer3DInfo['textureResidency']> {
     const counts = this.#counts;
@@ -166,6 +179,11 @@ export class TextureResidency3D {
 
   register(texture: Texture3D, entry: TextureAllocation3D, width: number, height: number, levels: number): void {
     if (entry.bytes) this.release(texture, entry);
+    if (texture instanceof StreamedTexture3D) {
+      entry.revision = ++this.#revision;
+      this.streaming.register(texture, entry);
+      return;
+    }
     entry.bytes = byteSize(width, height, levels, texture.source);
     entry.firstMip = 0;
     entry.revision = ++this.#revision;
@@ -189,7 +207,13 @@ export class TextureResidency3D {
     }
   }
 
+  /** A streamed chain took the place of another: bindings made for the old one are out of date. */
+  revise(entry: TextureAllocation3D): void {
+    entry.revision = ++this.#revision;
+  }
+
   release(texture: Texture3D, entry: TextureAllocation3D): void {
+    this.streaming.release(texture);
     if (this.#pending?.page.texture === texture) this.finish(false);
     const page = this.#pages.get(texture);
     this.#counts.fullBytes -= page?.full ?? entry.bytes;
@@ -200,6 +224,7 @@ export class TextureResidency3D {
 
   /** A lost device owns its old handles. Late promises only update their detached proof, never this cache. */
   clear(lost: boolean): void {
+    this.streaming.clear(lost);
     if (!lost) this.finish(false);
     this.#pending = undefined;
     this.#pages.clear();
@@ -301,6 +326,12 @@ export class TextureResidency3D {
       for (const layer of material.splat.layers) this.use(layer, adaptive);
       this.use(material.splat.weights, false);
     }
+    const own = material.shader?.textures;
+    if (own) for (const texture of own) if (texture instanceof Texture3D) this.use(texture, false);
+    const extension = material.extension;
+    if (extension)
+      for (const { name, kind } of extension.program.textures)
+        if (kind === '2d') this.use(extension.textures[name] as Texture3D | undefined, false);
   }
   private use(texture: Texture3D | undefined, adaptive: boolean): void {
     if (!texture) return;

@@ -225,7 +225,7 @@ Wing 1.8.1 的原生适配层包含以下替代效果。已有的原生宿主可
 | `image-limit`<br>`texture-mip-budget`<br>`linear-color-to-srgb` | 一个场景容纳 95 张图像，使用环境图时为 89 张。超出后先去掉遮蔽和粗糙度贴图，最后才去掉底色贴图。大图会缩小，线性颜色图会转换。 |
 | `environment-left-out`<br>`one-sky-image`<br>`sky-as-flat-color` | 天空和环境共用一张立方体图像，各面为正方形，边长是 2 的幂且不超过 1,024 像素。 |
 | `lines-and-points-left-out`<br>`screen-layer-left-out`<br>`clipping-planes-left-out`<br>`custom-particles-left-out` | 细线、点、平面屏幕图层和使用未知着色器的粒子不显示，裁剪平面不生效。线条请使用 `createFatLine3D`，平面图层请使用游戏界面。 |
-| `broken-geometry-left-out`<br>`broken-object-left-out`<br>`broken-instance-left-out`<br>`broken-rig-as-rigid` | 顶点位置或变换含非有限数值，或索引超出顶点范围的对象，修复之前不显示。没有可用关节和权重的骨架不产生运动。 |
+| `broken-geometry-left-out`<br>`broken-object-left-out`<br>`broken-instance-left-out`<br>`broken-rig-as-rigid` | 顶点位置、变换或骨骼含非有限数值，或索引超出顶点范围的对象，修复之前不显示。分成几块绘制的角色，只缺少由这样的骨骼带动的那几块。没有可用关节和权重的骨架不产生运动。 |
 | `particles-as-cpu-instances`<br>`crowd-as-posed-instances` | 内置 GPU 粒子在 CPU 上运动。使用烘焙动画的实例化人群停在第一段动画的第一个姿势。需要活动的角色请使用普通蒙皮网格。 |
 | `geometry-in-pieces` | 画面不变，分多次绘制。一次绘制容纳 16 MiB 顶点和 56 个活动关节。 |
 | `instance-limit`<br>`frame-limit` | 一个实例组显示 16,384 个实例。一帧容纳 128 种几何体共 64 MiB、4,096 次绘制、64 组共 24,576 个实例和 2,048 个公告板。占屏幕最小的对象先省略。 |
