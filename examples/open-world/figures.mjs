@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // A stress scene: twelve skinned people of about 120,000 triangles and 160 bones each in a square between houses. The
 // sun's cascades, a lamp's shadow and the depth pass that ambient occlusion needs each draw them again.
-const COATS = [0x39445a, 0x6d2f2b, 0x54603f, 0x8a6a3e, 0x4b3a55, 0x2f5a5c];
-const SKINS = [0xd9a583, 0xb97f5c, 0x8a5a3d, 0xe0b596];
+const COATS = [0x2f3645, 0x5a2a26, 0x434a35, 0x6e5a3a, 0x3d3344, 0x2c4647];
+const SKINS = [0xc08a6a, 0x9c6748, 0x6f452e, 0xc99b7e];
 const HAIRS = [0x2a1c14, 0x120e0c, 0x6a4526, 0x8d8378];
 
 export default {
@@ -16,9 +16,10 @@ export default {
   setup(lab) {
     const { kit, renderer, scene } = lab;
     const sunWay = [0.55, 0.5, 0.45];
+    renderer.exposure = 0.8;
     kit.addSky({ sun: sunWay });
     kit.addGround({ size: 300, color: 0x8b8272, tile: 3, segments: 160 });
-    const sun = kit.addSun({ direction: sunWay, cascades: 3, distance: 60 });
+    const sun = kit.addSun({ direction: sunWay, cascades: 3, distance: 90 });
     const { createSpotLight3D } = lab.need('createSpotLight3D');
     const lamp = createSpotLight3D({
       color: 0xffc98a,
@@ -40,6 +41,8 @@ export default {
         floors: 2 + Math.floor(lab.random() * 3),
         bays: 4 + Math.floor(lab.random() * 3),
         depth: 4,
+        tiles: true,
+        roof: [0x7a4634, 0x6b4a3c, 0x5a5550][Math.floor(lab.random() * 3)],
         color: [0xb9a88c, 0xa5988a, 0xc2b7a0, 0x9c7f69][Math.floor(lab.random() * 4)]
       });
       if (row < 4) {

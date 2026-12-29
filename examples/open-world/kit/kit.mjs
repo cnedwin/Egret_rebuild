@@ -144,7 +144,10 @@ export function createKit({ world3d: W, scene, seeded }) {
       return figure;
     },
 
-    /** A house with recessed windows and glass: `floors` high and `bays` windows wide and deep. */
+    /**
+     * A house with recessed windows and glass, `floors` high and `bays` by `depth` windows. `tiles: true` lays every
+     * roof tile as its own shape, which takes a house from about 2,000 triangles to 60,000 and more.
+     */
     addHouse(options = {}) {
       const house = createHouse(W, kit, options);
       scene.addChild(house);
@@ -252,9 +255,23 @@ export function createKit({ world3d: W, scene, seeded }) {
   return kit;
 }
 
-function createHouse(W, kit, { floors = 3, bays = 5, depth = 4, bay = 2.4, floor = 3.2, color = 0xb9a88c, seed = 5 }) {
-  const parts = [0, 1].map(() => ({ positions: [], normals: [], uvs: [], indices: [] }));
-  const [wall, glass] = parts;
+function createHouse(
+  W,
+  kit,
+  {
+    floors = 3,
+    bays = 5,
+    depth = 4,
+    bay = 2.4,
+    floor = 3.2,
+    color = 0xb9a88c,
+    roof = 0x7a4634,
+    tiles = false,
+    seed = 5
+  }
+) {
+  const parts = [0, 1, 2].map(() => ({ positions: [], normals: [], uvs: [], indices: [] }));
+  const [wall, glass, cover] = parts;
   /** A quad from four corners, counter-clockwise from outside, textured at one repeat every 3 metres. */
   const quad = (part, a, b, c, d) => {
     const u = b.map((value, axis) => value - a[axis]),
@@ -324,8 +341,9 @@ function createHouse(W, kit, { floors = 3, bays = 5, depth = 4, bay = 2.4, floor
       b = [s * (w + eave), low, s * (d + eave)],
       c = [s * (w + eave), ridge, 0],
       e = [-s * (w + eave), ridge, 0];
-    quad(wall, a, b, c, e);
-    quad(wall, b, a, [a[0], low - 0.18, a[2]], [b[0], low - 0.18, b[2]]);
+    quad(cover, a, b, c, e);
+    quad(cover, b, a, [a[0], low - 0.18, a[2]], [b[0], low - 0.18, b[2]]);
+    if (tiles) addTiles(cover, a, b, e);
     const gable = wall.positions.length / 3;
     wall.positions.push(s * w, top, s * d, s * w, top, -s * d, s * w, ridge - 0.1, 0);
     wall.normals.push(s, 0, 0, s, 0, 0, s, 0, 0);
@@ -334,16 +352,56 @@ function createHouse(W, kit, { floors = 3, bays = 5, depth = 4, bay = 2.4, floor
   }
   const house = new W.Object3D();
   house.name = 'house';
-  const maps = (kit.plaster ??= kit.surface({ color: 0xffffff, vary: 0.25, grain: 12, strength: 0.6, seed }));
+  const maps = (kit.plaster ??= kit.surface({ color: 0xe8e8e8, vary: 0.08, grain: 48, strength: 0.35, seed }));
   const materials = [
     W.createStandardMaterial3D({ ...maps, color, roughness: 1, metallic: 0, side: 'double' }),
-    W.createStandardMaterial3D({ color: 0x1b2730, roughness: 0.12, metallic: 0 })
+    W.createStandardMaterial3D({ color: 0x1b2730, roughness: 0.12, metallic: 0 }),
+    W.createStandardMaterial3D({ color: roof, roughness: 0.85, metallic: 0, side: 'double' })
   ];
   parts.forEach((part, index) => {
     const mesh = new W.Mesh3D(W.createGeometry3D(part), materials[index]);
-    mesh.castShadow = index === 0;
+    mesh.castShadow = index !== 1;
     mesh.receiveShadow = true;
     house.addChild(mesh);
   });
   return house;
+}
+
+/** Rows of half-round tiles on a slope from `a` to `b` along the eave and up to `e`, each row over the one below. */
+function addTiles(part, a, b, e) {
+  const sub = (p, q) => p.map((value, axis) => value - q[axis]),
+    across = sub(b, a),
+    up = sub(e, a),
+    wide = Math.hypot(...across),
+    high = Math.hypot(...up);
+  const x = across.map(value => value / wide),
+    y = up.map(value => value / high),
+    z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+  const columns = Math.round(wide / 0.2),
+    rows = Math.round(high / 0.3),
+    pitch = wide / columns,
+    course = high / rows,
+    arc = 8;
+  for (let row = 0; row < rows; row++)
+    for (let column = 0; column < columns; column++) {
+      const first = part.positions.length / 3;
+      for (const [along, lift] of [
+        [-0.04, 0.05],
+        [course, 0.015]
+      ])
+        for (let i = 0; i <= arc; i++) {
+          const turn = (i / arc) * Math.PI,
+            side = (column + 0.5) * pitch - Math.cos(turn) * pitch * 0.5,
+            out = Math.sin(turn) * pitch * 0.32 + lift;
+          for (let axis = 0; axis < 3; axis++) {
+            part.positions.push(a[axis] + x[axis] * side + y[axis] * (row * course + along) + z[axis] * out);
+            part.normals.push(-x[axis] * Math.cos(turn) + z[axis] * Math.sin(turn));
+          }
+          part.uvs.push(i / arc, along);
+        }
+      for (let i = 0; i < arc; i++) {
+        const at = first + i;
+        part.indices.push(at, at + 1, at + arc + 2, at, at + arc + 2, at + arc + 1);
+      }
+    }
 }

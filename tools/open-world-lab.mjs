@@ -10,6 +10,7 @@
 // sets are timed in turns, forwards and backwards, so that a machine that warms up slows every set alike. The frame
 // rate is not held to the display's. A run ends within a minute: when time is short it takes fewer turns, and the
 // report says how many. It writes <set>.png and report.json.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -132,7 +133,10 @@ async function run(options) {
           return window.lab.shot();
         }, set.on);
         set.picture = `${index}-${set.name.replace(/[^\w-]+/g, '+')}.png`;
-        fs.writeFileSync(path.join(options.output, set.picture), Buffer.from(url.split(',')[1], 'base64'));
+        const bytes = Buffer.from(url.split(',')[1], 'base64');
+        // Two runs of one address draw the same pixels, so equal digests mean equal pictures.
+        set.sha256 = createHash('sha256').update(bytes).digest('hex');
+        fs.writeFileSync(path.join(options.output, set.picture), bytes);
       }
       const each = Math.ceil(options.frames / TURNS);
       let turns = 0,
@@ -153,20 +157,24 @@ async function run(options) {
       }
       report.turns = turns;
       report.complete = turns === TURNS;
-      for (const { name, on, picture, rows } of sets) {
+      for (const { name, on, picture, sha256, rows } of sets) {
         const last = rows.at(-1),
           all = key => summary(rows.flatMap(row => row[key]));
         report.sets.push({
           name,
           on: Object.keys(on).filter(key => on[key]),
           picture,
+          sha256,
           // Milliseconds. `frame` is from one frame to the next; `render` is the CPU inside render().
           frame: all('interval'),
           update: all('update'),
           render: all('render'),
-          // The passes' own times added up. Passes may overlap on the GPU, so the sum can exceed the frame.
+          // From the start of render() until the GPU was done, with one frame at a time in flight.
+          alone: all('alone'),
+          // The GPU's own clock, from the first pass to the last. None when the passes ran over one another.
           gpu: all('gpu'),
-          gpuSpan: all('gpuSpan'),
+          // The passes' own times added up. Where passes overlap this counts time twice: compare it between sets only.
+          gpuPasses: all('gpuPasses'),
           gpuTiming: last.gpuStatus,
           // Medians of each turn: far apart means the machine was busy, so measure again.
           frameByTurn: rows.map(row => summary(row.interval).median),
@@ -207,10 +215,14 @@ console.log(
     `load ${report.load.before.toFixed(1)} to ${report.load.after.toFixed(1)}`
 );
 const pair = value => (value ? `${value.median} / ${value.p95}` : 'none');
+const gpuText = set => {
+  if (set.gpu) return `GPU ${pair(set.gpu)} ms`;
+  return set.gpuPasses ? `GPU no whole time, passes added up ${pair(set.gpuPasses)} ms` : `GPU ${set.gpuTiming}`;
+};
 for (const set of report.sets)
   console.log(
     `  ${set.name}: frame ${pair(set.frame)} ms, render() ${pair(set.render)} ms, ` +
-      `GPU ${set.gpu ? pair(set.gpu) + ' ms' : set.gpuTiming}, ${set.triangles} triangles, ${set.drawCalls} draws`
+      `alone ${pair(set.alone)} ms, ${gpuText(set)}, ${set.triangles} triangles, ${set.drawCalls} draws`
   );
 for (const line of [...report.errors, ...report.console]) console.error('  ' + line);
 if (report.errors.length > 0 || report.sets.length === 0) process.exitCode = 1;

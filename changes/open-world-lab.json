@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "Open world example scenes with pictures and timings",
+    "body": "`examples/open-world/` opens World3D scenes made in code on either backend, with switches, a fixed step and a stress scene of twelve skinned people. `tools/open-world-lab.mjs` takes pictures and timings of a scene for each set of switches in a headless browser."
+  },
+  "zh": {
+    "title": "开放世界示例场景，可截图和计时",
+    "body": "`examples/open-world/` 可在两个后端上打开由代码生成的 World3D 场景，带有开关和固定步长，并包含十二个蒙皮人物的压力场景。`tools/open-world-lab.mjs` 在无头浏览器中为每组开关截图和计时。"
+  }
+}

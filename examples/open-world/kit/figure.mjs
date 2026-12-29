@@ -6,15 +6,25 @@
 const TAU = Math.PI * 2;
 const mix = (a, b, t) => a + (b - a) * t;
 const bump = (x, center, width) => Math.exp(-(((x - center) / width) ** 2));
-/** Reads a curve given as [position, value…] rows, smoothly. */
+/** Reads a curve given as [position, value…] rows: cubic between rows, its slope at a row set by the rows beside it. */
 function curve(rows, x) {
   let i = 1;
   while (i < rows.length - 1 && rows[i][0] < x) i++;
   const a = rows[i - 1],
     b = rows[i],
-    t = Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0]))),
-    s = t * t * (3 - 2 * t);
-  return a.slice(1).map((value, k) => mix(value, b[k + 1], s));
+    before = rows[i - 2] ?? a,
+    after = rows[i + 1] ?? b,
+    span = b[0] - a[0],
+    t = Math.min(1, Math.max(0, (x - a[0]) / span)),
+    out = [];
+  for (let k = 1; k < a.length; k++) {
+    const from = ((b[k] - before[k]) / (b[0] - before[0])) * span,
+      to = ((after[k] - a[k]) / (after[0] - a[0])) * span;
+    out.push(
+      a[k] * (1 + 2 * t) * (1 - t) ** 2 + from * t * (1 - t) ** 2 + b[k] * t * t * (3 - 2 * t) + to * t * t * (t - 1)
+    );
+  }
+  return out;
 }
 
 /** Name, parent and place of every bone, `count` in all: 64 for the body, the rest in the coat and the hair. */
@@ -84,18 +94,21 @@ function coatPoint(around, down) {
     z = mix(0.125, 0.25, down ** 0.8) * folds;
   return [Math.sin(around) * x, mix(1.06, 0.42, down), Math.cos(around) * z];
 }
-/** Hair from the crown down to the shoulders. `around` is 0 at the face. */
+/** Hair from the crown: to the hairline over the forehead, past the ears at the sides, to the neck behind. */
 function hairPoint(around, down) {
-  const over = Math.min(down / 0.5, 1) * 1.65,
-    fall = Math.max(0, down - 0.5) * 2;
-  const strand = 1 + 0.025 * Math.sin(around * 31) + 0.015 * Math.sin(around * 67 + down * 9),
-    ring = Math.sin(over) * strand * (1 + 0.12 * fall * Math.sin(fall * 2.6)),
-    // The hairline rises over the forehead.
-    front = Math.max(0, Math.cos(around)) ** 2;
+  const front = Math.max(0, Math.cos(around)),
+    // How far down over the skull the sheet lies, as an angle from the crown, before it hangs free.
+    reach = mix(1.85, 1.02, Math.min(1, front * 1.5)),
+    over = Math.min(down / 0.6, 1) * reach,
+    fall = Math.max(0, (down - 0.6) / 0.4),
+    hang = 0.15 * (1 - Math.min(1, front * 1.6));
+  const strand = 1 + (0.02 * Math.sin(around * 41) + 0.012 * Math.sin(around * 97 + down * 7)) * Math.min(1, down * 4),
+    // The front edge curls back under itself instead of ending in the air.
+    ring = Math.sin(over) * strand * (1 - 0.06 * front * fall);
   return [
-    Math.sin(around) * ring * 0.091,
-    1.705 + Math.cos(over) * 0.122 - fall * 0.21 * (1 - front),
-    Math.cos(around) * ring * 0.112 - 0.002 - 0.012 * fall
+    Math.sin(around) * ring * (0.088 + 0.006 * fall),
+    1.7 + Math.cos(over) * 0.138 - fall * hang,
+    Math.cos(around) * ring * 0.114 + 0.008 - 0.02 * fall * (1 - front)
   ];
 }
 
@@ -154,8 +167,11 @@ function sheets(rows) {
   const list = [];
   const named = (...parts) =>
     rows.map((row, i) => (parts.some(part => row.name.startsWith(part)) ? i : -1)).filter(i => i >= 0);
-  const add = (material, share, aspect, bones, point) =>
-    list.push({ material, share, aspect, bones: named(...bones), point });
+  const add = (material, share, aspect, bones, point) => {
+    // With few bones there are no coat strands; the skirt then hangs from the hips.
+    const near = named(...bones);
+    list.push({ material, share, aspect, bones: near.length > 0 ? near : named('hips'), point });
+  };
   add('skin', 0.2, 0.8, ['neck2', 'head', 'jaw'], headPoint);
   add(
     'skin',
@@ -274,15 +290,15 @@ function sheets(rows) {
       const around = u * TAU;
       if (v < 0.45) {
         const t = v / 0.45,
-          x = mix(0.06, 0.047, t),
-          z = mix(0.064, 0.056, t);
+          x = mix(0.067, 0.05, t),
+          z = mix(0.071, 0.058, t);
         return [s * 0.11 + Math.sin(around) * x, mix(0.32, 0.09, t), -0.018 + Math.cos(around) * z];
       }
       const t = (v - 0.45) / 0.55,
         tilt = Math.min(1, t / 0.35) * (Math.PI / 2),
         close = Math.sqrt(Math.max(0, 1 - Math.max(0, (t - 0.72) / 0.28) ** 2)),
-        wide = mix(0.047, 0.05, t) * close,
-        tall = mix(0.056, 0.03, Math.min(1, t * 1.3)) * close;
+        wide = mix(0.05, 0.052, t) * close,
+        tall = mix(0.058, 0.03, Math.min(1, t * 1.3)) * close;
       const forward = mix(-0.018, 0.2, t),
         y = mix(0.09, 0.034, Math.min(1, t * 1.6));
       const c = Math.cos(around) * tall;
@@ -444,7 +460,7 @@ export function createFigure(
   }
   kit.cloth ??= kit.surface({ color: 0xffffff, vary: 0.12, size: 256, grain: 64, strength: 0.5, seed: 7 });
   const looks = {
-    skin: { color: skin, roughness: 0.48 },
+    skin: { color: skin, roughness: 0.55 },
     coat: { ...kit.cloth, color: coat, roughness: 1, side: 'double' },
     trousers: { ...kit.cloth, color: trousers, roughness: 1 },
     hair: { color: hair, roughness: 0.42, side: 'double' },
@@ -461,7 +477,13 @@ export function createFigure(
     meshes[material] = mesh;
   }
   const sway = rows
-    .map((row, i) => ({ bone: bones[i], hair: row.name.startsWith('hair'), order: i }))
+    .map((row, i) => ({
+      bone: bones[i],
+      hair: row.name.startsWith('hair'),
+      order: i,
+      // The top joint of a coat strand goes along with the leg beneath it, so that the knee stays inside.
+      leg: /^coat\d+_0$/.test(row.name) ? Math.max(-1, Math.min(1, row.at[0] / 0.1)) : 0
+    }))
     .filter((_, i) => /^(coat|hair)\d+_/.test(rows[i].name));
   const fingers = bones.filter(bone => /^finger[1-4]/.test(bone.name));
   const turn = (name, x, y, z) => byName[name].setRotation(x, y, z);
@@ -485,10 +507,10 @@ export function createFigure(
       turn('spine3', breath * 0.01, -step * 0.05, 0);
       turn('neck2', 0, step * 0.05, 0);
       turn('head', 0.02 * breath, Math.sin(time * 0.6 + phase * 3) * 0.3 * (1 - go * 0.6), 0);
-      turn('thighL', -step * 0.5, 0, 0);
-      turn('thighR', step * 0.5, 0, 0);
-      turn('shinL', (Math.max(0, Math.cos(t)) * 0.85 + 0.06) * go, 0, 0);
-      turn('shinR', (Math.max(0, -Math.cos(t)) * 0.85 + 0.06) * go, 0, 0);
+      turn('thighL', -step * 0.42, 0, 0);
+      turn('thighR', step * 0.42, 0, 0);
+      turn('shinL', (Math.max(0, Math.cos(t)) * 0.7 + 0.06) * go, 0, 0);
+      turn('shinR', (Math.max(0, -Math.cos(t)) * 0.7 + 0.06) * go, 0, 0);
       turn('footL', -step * 0.12, 0, 0);
       turn('footR', step * 0.12, 0, 0);
       turn('upperArmL', step * 0.42, 0, 0.06 + breath * 0.01);
@@ -500,7 +522,7 @@ export function createFigure(
       for (let i = 0; i < sway.length; i++) {
         const part = sway[i],
           swing = Math.sin(time * 2.1 + phase + part.order * 0.7) * (part.hair ? 0.025 : 0.02 + 0.03 * go);
-        part.bone.setRotation(swing + (part.hair ? 0 : 0.03 * go), 0, swing * 0.6);
+        part.bone.setRotation(swing - step * part.leg * 0.4, 0, swing * 0.6);
       }
     }
   };

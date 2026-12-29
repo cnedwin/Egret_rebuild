@@ -46,6 +46,7 @@ function fail(message) {
   const box = element('failure');
   box.textContent = handle.error;
   box.hidden = false;
+  element('status').textContent = 'Stopped / 已停止';
   running = false;
 }
 
@@ -173,7 +174,9 @@ function gpuOf(metrics) {
     // Two equal stamps are a pass too short for the clock, not a missing one.
     else if (pass.gpuTime.status !== 'equal') status = pass.gpuTime.status;
   }
-  return { status, sum, span: metrics.gpuTime?.status === 'ready' ? metrics.gpuTime.milliseconds : undefined };
+  // The whole frame's span; the engine gives none when passes ran over one another, as they do on tile-based GPUs.
+  const span = metrics.passes.length === 1 && status === 'ready' ? sum : metrics.gpuTime?.milliseconds;
+  return { status, sum, span };
 }
 
 /**
@@ -210,14 +213,18 @@ function measure({ frames = 60, warm = 8, gpuFrames = 12 } = {}) {
     }
     await gpuIdle();
     const gpu = [],
-      span = [];
+      span = [],
+      alone = [];
     let passes = [],
       totals = { triangles: renderer.info.triangles, drawCalls: renderer.info.drawCalls },
       gpuStatus = 'disabled';
     for (let i = 0; i < gpuFrames; i++) {
       await nextFrame();
       advance(STEP);
-      const metrics = renderer.measureFrame(draw, { gpuTiming: true });
+      const start = performance.now(),
+        metrics = renderer.measureFrame(draw, { gpuTiming: true });
+      await gpuIdle();
+      alone.push(performance.now() - start);
       const pending = () => {
         renderer.pollFrameTimings();
         return metrics.passes.some(pass => pass.gpuTime.status === 'pending');
@@ -242,7 +249,18 @@ function measure({ frames = 60, warm = 8, gpuFrames = 12 } = {}) {
     }
     if (gpu.length > 0) gpuStatus = 'ready';
     if (wasRunning) loop();
-    return { interval, update, render, gpu, gpuSpan: span, gpuStatus, ...totals, passes, notes: { ...notes } };
+    return {
+      interval,
+      update,
+      render,
+      alone,
+      gpuPasses: gpu,
+      gpu: span,
+      gpuStatus,
+      ...totals,
+      passes,
+      notes: { ...notes }
+    };
   });
 }
 
@@ -299,7 +317,7 @@ function loop() {
 function status(timing) {
   const lines = [
     `${handle.info.backend} · ${canvas.width} × ${canvas.height} · ${timing}`,
-    `${renderer.info.triangles.toLocaleString('en')} triangles / 三角形 · ${renderer.info.drawCalls} draws / 绘制`
+    `${renderer.info.triangles.toLocaleString('en')} triangles in view / 视野内三角形 · ${renderer.info.drawCalls} draws / 绘制`
   ];
   for (const [key, value] of Object.entries(notes)) lines.push(`${key}: ${value}`);
   element('status').textContent = lines.join('\n');
@@ -468,7 +486,7 @@ async function open() {
     if (!orbit) return;
     canvas.removeEventListener('pointerdown', take);
     canvas.removeEventListener('wheel', take);
-    const controls = web.createOrbitControls3D(camera, canvas, { target: orbit });
+    const controls = web.createOrbitControls3D(camera, canvas, { target: orbit, damping: 0, maxPolarAngle: 1.54 });
     frameCallbacks.push(() => controls.update());
     canvas.dispatchEvent(new event.constructor(event.type, event));
     if (frozen) loop();
