@@ -2,6 +2,10 @@
   "schemaVersion": 1,
   "files": [
     {
+      "path": "changes/world3d-indirect-light.json",
+      "originRole": "First-party changelog entry for World3D indirect light; AI-assisted; Apache-2.0."
+    },
+    {
       "path": "examples/open-world/indirect-light.mjs",
       "originRole": "First-party World3D indirect light example; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
@@ -10,6 +14,18 @@
       "path": "examples/open-world/kit/shelter.mjs",
       "originRole": "First-party open world example house made in code; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "guide/cards/world3d/indirect-light.txt",
+      "originRole": "First-party topic card on World3D indirect light; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-indirect-light.md",
+      "originRole": "First-party Chinese guide to World3D indirect light; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-indirect-light.md",
+      "originRole": "First-party English guide to World3D indirect light; AI-assisted; Apache-2.0."
     },
     {
       "path": "packages/engine/rendering/world3d/BakeGeometry3D.ts",
@@ -97,5 +113,10 @@
       "criticalComment": true
     }
   ],
-  "documents": []
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-indirect-light.md",
+      "zh": "knowledge-base/Cns/docs/world3d-indirect-light.md"
+    }
+  ]
 }

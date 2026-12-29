@@ -20,13 +20,20 @@ const WAY = [
 /** Layer of what the bake and the rooms' pictures leave out: each ball would hide half of its own room. */
 const BALLS = 2;
 
+const LENGTHS = WAY.slice(1).map((point, i) => Math.hypot(point[0] - WAY[i][0], point[1] - WAY[i][1]));
+const LENGTH = LENGTHS.reduce((sum, length) => sum + length, 0);
+
+/** The place this share of the way along it, corners cut; straight on before its start and past its end. */
 function walkTo(along) {
-  const lengths = WAY.slice(1).map((point, i) => Math.hypot(point[0] - WAY[i][0], point[1] - WAY[i][1]));
-  let left = along * lengths.reduce((sum, length) => sum + length, 0),
-    leg = 0;
-  while (leg < lengths.length - 1 && left > lengths[leg]) left -= lengths[leg++];
-  const share = Math.min(left / lengths[leg], 1);
-  return [0, 1].map(a => WAY[leg][a] + (WAY[leg + 1][a] - WAY[leg][a]) * share);
+  const place = [0, 0],
+    steps = 9;
+  for (let i = 0; i < steps; i++) {
+    let left = (along + (i / (steps - 1) - 0.5) * 0.12) * LENGTH,
+      leg = 0;
+    while (leg < LENGTHS.length - 1 && left > LENGTHS[leg]) left -= LENGTHS[leg++];
+    for (const a of [0, 1]) place[a] += (WAY[leg][a] + ((WAY[leg + 1][a] - WAY[leg][a]) * left) / LENGTHS[leg]) / steps;
+  }
+  return place;
 }
 
 export default {
@@ -132,8 +139,8 @@ export default {
       const phase = (time % 16) / 8,
         along = phase < 1 ? phase : 2 - phase,
         [x, z] = walkTo(along),
-        [ax, az] = walkTo(Math.min(along + 0.12, 1));
-      lab.look([x, 1.6, z], [ax + (along > 0.88 ? 1 : 0), 1.35, az]);
+        [ax, az] = walkTo(along + 0.14);
+      lab.look([x, 1.6, z], [ax, 1.35, az]);
     });
   }
 };
