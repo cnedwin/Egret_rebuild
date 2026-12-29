@@ -102,7 +102,8 @@ Other programs ran on the machine, so compare the rows and do not take them for 
 ## Limits
 
 - An instance has no motion or skeleton of its own; use `InstancedMesh3D` or `SkinnedInstancedMesh3D` for things that move. A vertex hook of the material, such as wind, runs for each instance at its own place.
-- One scale for all three axes, so that normals and the sizes of shadows stay right.
+- One scale for all three axes, so that normals and the sizes of shadows stay right. Scale the node of a mass alike on all axes too when its last level is an impostor: models stretch with the node, pictures do not.
+- Places and sizes go up to 1e12; `setInstance` refuses what 32-bit numbers cannot hold.
 - `overrideMaterial` draws models only, and the coarsest one stands where pictures would.
 - Navigation, physics and `.glb` export leave a mass out. Scene files list it under `skipped`.
 

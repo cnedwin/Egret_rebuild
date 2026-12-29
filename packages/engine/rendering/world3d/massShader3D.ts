@@ -223,7 +223,8 @@ export const IMPOSTOR_SHADER_3D: ShaderExtension3D = defineShaderExtension3D({
     output.impostorAt = impostorAt;
     output.impostorEye = impostorEye;
     output.impostorCell = impostorCell;
-    output.tangent = vec4f(model[0].xyz, output.tangent.w);
+    // Below 0 under a mirrored node, where the third axis points the other way.
+    output.tangent = vec4f(model[0].xyz, determinant(mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz)));
     output.normal = model[1].xyz;
 `,
     base: READ + '    base = vec4f(base.rgb * impostorColor.rgb, base.a);\n',
@@ -231,7 +232,8 @@ export const IMPOSTOR_SHADER_3D: ShaderExtension3D = defineShaderExtension3D({
     normal: /* wgsl */ `
     let impostorX = normalize(input.tangent.xyz);
     let impostorY = normalize(input.normal);
-    n = normalize(impostorX * impostorNormal.x + impostorY * impostorNormal.y + cross(impostorX, impostorY) * impostorNormal.z);
+    let impostorZ = cross(impostorX, impostorY) * sign(input.tangent.w);
+    n = normalize(impostorX * impostorNormal.x + impostorY * impostorNormal.y + impostorZ * impostorNormal.z);
 `,
     // The quad stands in the middle of the model, where the model's own shadow is. A light that seems hidden is asked
     // for again where the surface in the picture lies.

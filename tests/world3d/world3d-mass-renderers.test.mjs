@@ -339,3 +339,25 @@ test('MR09 WebGL2 draws a mass on, off, in a target and after a lost context, an
     'the rows were uploaded anew'
   );
 });
+
+test('MR10 under a mirrored node the third axis of an impostor turns round with it, on both backends', async t => {
+  const gpu = await onWebGPU(t),
+    gl = onWebGL2(t);
+  for (const { renderer } of [gpu, gl]) {
+    const { scene, camera, mass } = wood();
+    mass.setScale(-1, 1, 1);
+    renderer.render(scene, camera);
+  }
+  const [wgsl] = passesOf(gpu.recording)
+      .picture.filter(({ count }) => count === 6)
+      .map(({ pipeline }) => pipeline.code),
+    [glsl] = gl
+      .take()
+      .picture.filter(({ count }) => count === 6)
+      .map(({ code }) => code);
+  // The normals of the pictures are told by two axes of the node; the third is their cross product times this sign.
+  assert.match(wgsl, /output\.tangent = vec4f\(model\[0\]\.xyz, determinant\(/);
+  assert.match(wgsl, /cross\(impostorX, impostorY\) \* sign\(input\.tangent\.w\)/);
+  assert.match(glsl, /vImpostorAcross = vec4\(model\[0\]\.xyz, determinant\(mat3\(model\)\)\);/);
+  assert.match(glsl, /cross\(x, y\) \* sign\(vImpostorAcross\.w\)/);
+});

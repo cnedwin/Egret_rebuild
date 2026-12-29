@@ -45,7 +45,7 @@ bool egretMassHidden() {
 const IMPOSTOR_VERTEX = /* glsl */ `
 uniform vec4 uImpostor[2];       // xyz: centre, w: radius; x: grid, y: one texel as a share of a picture, z: cut
 out vec3 vImpostorAt;
-out vec3 vImpostorAcross;
+out vec4 vImpostorAcross;         // the first axis, and below 0 where a mirrored node turns the third one round
 flat out vec4 vImpostorEye;
 flat out vec4 vImpostorCell;
 vec3 egretImpostorViewer(vec3 center, float radius) {
@@ -84,7 +84,7 @@ uniform vec4 uImpostor[2];
 uniform highp sampler2D customTexture0;
 uniform highp sampler2D customTexture1;
 in vec3 vImpostorAt;
-in vec3 vImpostorAcross;
+in vec4 vImpostorAcross;
 flat in vec4 vImpostorEye;
 flat in vec4 vImpostorCell;
 vec4 impostorColor;
@@ -120,8 +120,8 @@ void egretImpostorRead() {
     float total = shares.x + shares.y + shares.z;
     vec3 part = shares / max(total, 1.0e-5);
     impostorColor = vec4(a.rgb * part.x + b.rgb * part.y + c.rgb * part.z, total);
-    vec3 own = an * part.x + bn * part.y + cn * part.z, x = normalize(vImpostorAcross), y = normalize(vNormal);
-    impostorNormal = normalize(x * own.x + y * own.y + cross(x, y) * own.z);
+    vec3 own = an * part.x + bn * part.y + cn * part.z, x = normalize(vImpostorAcross.xyz), y = normalize(vNormal);
+    impostorNormal = normalize(x * own.x + y * own.y + cross(x, y) * sign(vImpostorAcross.w) * own.z);
     // Shadows, lights and fog are taken where the surface in the picture lies, not on the quad in its middle.
     impostorPlace = vWorldPosition + normalize(uCameraPosition.xyz - vWorldPosition) * (ah * part.x + bh * part.y + ch * part.z) * vImpostorEye.w;
 }
@@ -150,7 +150,7 @@ export function massSources3D(sources: ShaderSources3D, fading: boolean, imposto
       '\n    vec4 world = model * vec4(position, 1.0);\n',
       '    world = vec4(egretImpostorCorner(model, position.xy), 1.0);\n'
     );
-    vertex = put(vertex, '\n    vUv1 = aUv1;\n', '    vNormal = model[1].xyz;\n    vImpostorAcross = model[0].xyz;\n');
+    vertex = put(vertex, '\n    vUv1 = aUv1;\n', '    vNormal = model[1].xyz;\n    vImpostorAcross = vec4(model[0].xyz, determinant(mat3(model)));\n');
     // The slopes of the picture's place are asked for before any pixel is given up.
     fragment = put(
       fragment,
