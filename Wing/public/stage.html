@@ -1050,6 +1050,10 @@
       if (!msg || msg.target !== 'egret-wing-stage') return;
       const ctrl = window.__wingController;
       if (!ctrl) return;
+      if (msg.type === 'observe-play') {
+        if (livePreview && msg.stage === stage) observePlay(msg.active === true);
+        return;
+      }
       if (msg.type === 'template-write-active') {
         // Renew only a hold we still own. Input, focus or the end of the wait wins even if a message was in flight.
         if (livePreview && msg.stage === stage && ctrl.runtime.mode === '2d' && waiting.has('workbench') &&
@@ -1346,22 +1350,31 @@
       }
     }
 
-    // Loading an agent draft does not mean it has been played. Report one trusted
-    // interaction after boot, with no key, pointer position or other input data.
+    // Loading is not playing. The editor always needs the first trusted action for its draft indicator.
+    // For the main preview it requests this signal only after opt-in. No key or pointer data crosses the frame.
     let ready = false;
-    if (!retro && params.get('draft') === '1') {
-      const tried = e => {
-        const runtime = window.__wingController?.runtime;
-        if (!ready || !runtime?.rawGame || runtime.pausedByStudio || runtime.replaying || !e.isTrusted) return;
-        if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
-        if (['Shift', 'Control', 'Meta', 'Alt', 'Tab'].includes(e.key)) return;
+    let played = false;
+    const draft = !retro && params.get('draft') === '1';
+    function tried(e) {
+      const runtime = window.__wingController?.runtime;
+      if (!ready || !runtime?.rawGame || runtime.pausedByStudio || runtime.replaying || !e.isTrusted) return;
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+      if (['Shift', 'Control', 'Meta', 'Alt', 'Tab'].includes(e.key)) return;
+      played = true;
+      observePlay(false);
+      const type = draft ? 'draft-input' : 'play-input';
+      window.parent.postMessage({ source: 'egret-wing-stage', ...(stage ? { stage } : {}), type }, '*');
+    }
+    function observePlay(active) {
+      if (active && !played) {
+        window.addEventListener('keydown', tried, true);
+        window.addEventListener('pointerdown', tried, true);
+      } else {
         window.removeEventListener('keydown', tried, true);
         window.removeEventListener('pointerdown', tried, true);
-        window.parent.postMessage({ source: 'egret-wing-stage', ...(stage ? { stage } : {}), type: 'draft-input' }, '*');
-      };
-      window.addEventListener('keydown', tried, true);
-      window.addEventListener('pointerdown', tried, true);
+      }
     }
+    if (draft) observePlay(true);
 
     try {
       if (retro && !window.__WING_RETRO_STAGE__) throw Error('无法隔离编辑舞台的存档，已停止预览。');

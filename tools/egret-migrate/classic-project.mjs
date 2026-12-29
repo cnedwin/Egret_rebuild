@@ -221,6 +221,16 @@ export function summaryIn(html) {
   return /^egret$/i.test(said) ? '' : said;
 }
 
+/** What a page asks for around its stage: words and numbers alone, as they go into the code of a new project. */
+export function viewportIn(html) {
+  const meta = /<meta\b[^>]*\bname\s*=\s*["']?viewport\b[^>]*>/i.exec(html)?.[0];
+  return (/\bcontent\s*=\s*(["'])([^"']*)\1/i.exec(meta)?.[2] ?? '')
+    .split(/[,;]/)
+    .map(one => one.replaceAll(/\s/g, ''))
+    .filter(one => /^[\w-]+=[\w.-]+$/.test(one))
+    .join(',');
+}
+
 /** How the page starts the game: through manifest.json, or with script elements it lists itself. */
 export function readPage(html) {
   const markup = withoutMarkupComments(html);

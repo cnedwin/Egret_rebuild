@@ -44,6 +44,7 @@ async function bootFromRoot(targetRootDir) {
   // The engine's releases are read from npm, and from GitHub when npm cannot be reached (`EGRET_WING_ENGINE_OFFLINE=1`
   // reads neither).
   return serverMod.createWingServer({
+    workbenchLaunch: true,
     port,
     baseRootDir: BASE_ROOT_DIR,
     mobileEnv,

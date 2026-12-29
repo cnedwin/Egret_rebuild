@@ -27,7 +27,7 @@ The 12 templates in [Wing 1.9.0](wing-mobile-builds.md) use the standard Studio 
 
 ## What's new in 7.6.0
 
-Migrate 1.6.0 targets Engine 7.6.0 for new projects. Use `doctor` to check whether the selected build includes the optional `display` module. `rebuild` keeps the recorded engine version. Run `upgrade` in a new directory and check saved progress on the same origin.
+Migrate 1.7.0 targets Engine 7.6.0 for new projects. Use `doctor` to check whether the selected build includes the optional `display` module. `rebuild` keeps the recorded engine version. Run `upgrade` in a new directory and check saved progress on the same origin.
 
 Import the features you need from `@egret/engine/display`. Existing projects keep their display order and geometric hit tests by default. When building a single file, pass `--with display` or `--with studio,display` to `tools/pack-single-file.mjs` and use that same engine for all imports.
 

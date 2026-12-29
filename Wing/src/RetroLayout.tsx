@@ -78,6 +78,7 @@ type Props = EditorProps & {
   origin: string;
   files: Source[];
   onOpenSource: (path: string, line: number, code?: string) => void;
+  onAddSkin?: () => void;
 };
 const devices = ['390×844', '360×640', '768×1024', '844×390', '1280×720', '1920×1080'];
 
@@ -99,6 +100,7 @@ export function RetroLayout({
   origin,
   files,
   onOpenSource,
+  onAddSkin,
   onState,
   onContext,
   onSaved,
@@ -416,6 +418,7 @@ export function RetroLayout({
       }
     }
     commit({ ...draft, uiWidgets: [...widgets, entry] });
+    if (kind === 'skin') onAddSkin?.();
     select(entry.id);
     filter('');
   }

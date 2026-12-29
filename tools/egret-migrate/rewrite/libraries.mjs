@@ -97,9 +97,20 @@ export const needsClassicEngine = text =>
 /**
  * `scripts` are the texts of a library in the order they are loaded, and `names` what it gives to the page. `before` are
  * the libraries it asks for, as addresses to import, and `shared` the names that a later one looks for on the page.
- * `loose` are the names that it sets without a declaration, which no module may do.
+ * `loose` are the names that it sets without a declaration, which no module may do. `isPlugin` tells a script that Cocos
+ * loads ahead of the game: it finds no loader of modules there, so that it gives itself to the page, and it finds the page
+ * under all of its names.
  */
-export function libraryModule({ title, scripts, names, before = [], shared = new Set(), loose = [], say = en => en }) {
+export function libraryModule({
+  title,
+  scripts,
+  names,
+  before = [],
+  shared = new Set(),
+  loose = [],
+  isPlugin = false,
+  say = en => en
+}) {
   const text = scripts
       .map(one =>
         one
@@ -130,13 +141,17 @@ export function libraryModule({ title, scripts, names, before = [], shared = new
     // A file may hold several libraries, and each of them hands itself over.
     'const _handed = [{}];',
     'const _module = { get exports() { return _handed[_handed.length - 1]; }, set exports(one) { _handed.push(one); } };',
-    'const _own = function (module, exports) {',
+    isPlugin
+      ? 'const _own = (function (self, window, global, module, exports, require, define) { return function () {'
+      : 'const _own = function (module, exports) {',
     ...(loose.length ? [`  var ${loose.join(', ')};`] : []),
     '  // ---- the library ----',
     text,
     '  // ---- the end of the library ----',
     `  return { ${list.map(name => `${name}: typeof ${name} === 'undefined' ? undefined : ${name}`).join(', ')} };`,
-    '}.call(globalThis, _module, _module.exports);',
+    isPlugin
+      ? '}.call(this); }).call(globalThis, globalThis, globalThis, globalThis);'
+      : '}.call(globalThis, _module, _module.exports);',
     `const _names = [${list.map(name => `'${name}'`).join(', ')}],`,
     '  _known = name => _own[name] ?? _handed.map(one => one?.[name]).filter(one => one !== undefined).pop() ?? globalThis[name],',
     // Many a library is itself what it gives to a loader of modules.

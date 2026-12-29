@@ -4,6 +4,8 @@ English | [简体中文](AUTO.zh-CN.md)
 
 `egret-migrate auto` takes an Egret 5 game from its old project to a project of Egret 7 in one command: it looks and plays as before, and its code is that of Egret 7. It plays the original to learn what is in it, begins the new project, has coding agents write it piece by piece, and holds both games side by side until they agree. A coding agent is an AI that writes code by itself, such as Codex or Claude Code. You can watch both games in the browser while it works, and it asks you nothing on the way.
 
+It takes 2D games of Cocos Creator 3.8 as well. [What is different for them](COCOS.md) has a page of its own.
+
 It does by itself what [the rewrite guide](REWRITE.md) has you do step by step. The result is the same: an ordinary project of Egret Wing without anything of the old engine in it. Egret Wing is where games of Egret 7 are made: you open a project there to change it, to try it, and to export it for each platform.
 
 ## Begin
@@ -13,9 +15,9 @@ You need these:
 - [Node.js](https://nodejs.org) 26 or newer. `node --version` in a terminal tells which one you have. If it is older than 26, install a new one from their page.
 - [Git](https://git-scm.com) 2.34 or newer. `git --version` tells which one you have.
 - One coding agent: [Claude Code](https://claude.com/claude-code) 2.1.314 or newer, [Codex](https://openai.com/codex), or the command line of WorkBuddy, [CodeBuddy Code](https://www.workbuddy.ai/docs/cli/). The desktop app of ChatGPT or Claude is enough as well, because it brings Codex or Claude Code along. The tool finds the ones that you have and calls them itself, so there is no model to set up and no key to enter.
-- The sources of the game.
+- The sources of the game. For one of Cocos Creator, [a build for the web](COCOS.md#before-you-begin) as well.
 
-Say the folder of the old project is called `boats` and holds `egretProperties.json`. Open a terminal in that folder and run:
+Say the folder of the old project is called `boats`. It is the one with `egretProperties.json`, and for a game of Cocos Creator the one with `assets` and `package.json`. Open a terminal in that folder and run:
 
 ```sh
 npx --yes @egret/migrate@1.7.0 auto
@@ -25,7 +27,7 @@ If Windows says that running scripts is disabled, write `npx.cmd` in place of `n
 
 The new project goes beside it, as `boats-egret7`. The old one is only read. The [workbench](#the-workbench) opens in your browser. You can close it and come back at any time. The terminal shows its address. At the end you can play both games from there, and a folder beside the project, `boats-egret7-web`, is ready to go [on your web site](#put-it-on-your-web-site).
 
-**The first time it fetches its tools.** They are about 300 MB (TypeScript, Playwright, Egret 7.6.0 and Egret Wing), go into `~/.egret-migrate`, and are not fetched again. A computer without Edge or Chrome gets a browser of about 260 MB as well.
+**The first time it fetches its tools.** They are about 300 MB (TypeScript, Playwright, Egret 7.6.0 and Egret Wing), go into `~/.egret-migrate` (on Windows `%LOCALAPPDATA%\egret-migrate`), and are not fetched again. A computer without Edge or Chrome gets a browser of about 260 MB as well.
 
 **How long it takes.** That depends on the game: a small one of 20 classes took about an hour when it was measured, and a large one of 127 source files with some 9,100 lines took just under nine hours with four agents at once (`--workers 4`). The page and the terminal always say about how long it takes yet. While both games are compared, each way through them takes about 3 GB of memory in the browser. The tool plays as many ways at once as the memory of the computer allows, so more of it saves time.
 
@@ -40,7 +42,7 @@ Where downloads are slow, take a mirror, for example `npx --yes --registry=https
 | Stage | What it does |
 | --- | --- |
 | Tools | Finds or installs what is needed, and the agents |
-| Study | Compiles the old game and plays it by itself. It presses everything it finds on every screen, and plays along where something moves. What is done one after another from the opening of the game is a way through it, and each way is kept as a steps file. In the end it knows what the game does, and which of it ran |
+| Study | Compiles the old game, or takes its build for the web, and plays it by itself. It presses everything it finds on every screen, and plays along where something moves. What is done one after another from the opening of the game is a way through it, and each way is kept as a steps file. In the end it knows what the game does, and which of it ran |
 | Look for the rest | An agent reads the code that never ran and writes steps that lead there: a lost round, a full bag, a save from yesterday. It is left out when little is missing |
 | Begin the project | `rewrite` brings over pictures, sounds, data, interfaces and skeletons |
 | Write and compare | The files are sorted into pieces: first what is needed everywhere, in several pieces if it is large, then each screen or window with what only it uses. Several agents write at the same time, each in a folder of its own and out of the way of the others |
@@ -50,11 +52,11 @@ A piece becomes part of the game when all of this holds:
 
 - the type check finds nothing, and all tests pass;
 - for every thing that the old files do it is written down which place of the new code does it. This table is `design/ledger.json` in the project;
-- no line uses or imitates `egret.*`, `eui.*` or `RES.*`, switches the type check off, or takes `any`;
+- no line uses or imitates `egret.*`, `eui.*`, `RES.*` or `cc.*`, switches the type check off, or takes `any`;
 - no file of another piece was touched;
 - a second agent, which did not write it, compared it with the old code, and whatever grave it found was given back to be mended. It goes through all of it twice at most. What it finds the second time is looked at once more after it was mended, and what is still not right stands in the report for you to try.
 
-Once all pieces on a way through the game are there, both games play it with the same steps, and what looks, sounds or counts differently goes back to an agent with the pictures. Then every interface is looked at twice more. The first time the window is opened on its side, and turned upright once the first screen is there, as when somebody turns a phone while playing. It is longer than usual then. A game that lies is turned the other way. The second time it is the sharp screen of a phone, drawn with WebGL 2, which is all that mini games and many phones have. In the end all ways are played once more. A way that the original itself does not play to its end in another window is left out there, and the report names it.
+Once all pieces on a way through the game are there, both games play it with the same steps, and what looks, sounds or counts differently goes back to an agent with the pictures. Where several ways show the same fault, one agent mends it, and the others are played again after that. Then every interface is looked at twice more. The first time the window is opened on its side, and turned upright once the first screen is there, as when somebody turns a phone while playing. It is longer than usual then. A game that lies is turned the other way. The second time it is the sharp screen of a phone, drawn with WebGL 2, which is all that mini games and many phones have. In the end all ways are played once more. A way that the original itself does not play to its end in another window is left out there, and the report names it.
 
 An agent that brings nothing further thinks it through anew, then the other agent tries, and then the piece is set aside with the reason while the rest goes on. A difference that two agents in a row call beyond mending is set aside with their reasons too. Pieces set aside are the only ones that wait for you. If such a piece passes the type check and the tests, what is written of it joins the game all the same, so that the rest can go on.
 
@@ -113,7 +115,8 @@ The exit code is 0 for `finished` and `planned`, and 1 for the others. When it c
 | `--workers 3` | So many pieces at the same time. The default is 2 |
 | `--explore 1800` | So many seconds the tool plays the original by itself. The default is 900 |
 | `--steps ways/boss.mjs` | A way through the game that you wrote, compared like the others. It may also be added after the migration began |
-| `--until plan` | Stops once the project is begun and the pieces are laid out, before an agent writes anything |
+| `--until plan` | Stops once the project is begun and the pieces are laid out, before an agent writes any of the game. An agent may look for the rest of the original before that, which uses some of its allowance. Add `--no-scout` to leave it out |
+| `--anyway` | Goes on with a game of Cocos Creator that has models in 3D or animations of Spine, which cannot be brought over. Without it such a game is not begun |
 | `--no-judge`, `--no-scout` | Leaves out the second agent, or the agent that looks for the rest. `--judge` and `--scout` bring them back in a later run. Once the new project is begun it is too late for `--scout`: add a way of your own with `--steps` |
 | `--no-open`, `--port 4900` | Does not open the page, or gives it this port. A port that is taken is replaced by another |
 | `--stay` | Leaves the page open when the run has ended. In a terminal that is the default |
@@ -154,7 +157,7 @@ The folder of the migration, `boats-egret7-migration`, holds its progress, its p
 
 **The saves of those who played before.** They lie in the browser of each player, which gives them only to the same web site. Put the new game on the site of the old one, and it finds them. On another site everybody begins anew.
 
-**The devices of your players.** The new game asks for more than the old one: iOS 16.4 on an iPhone or iPad, and elsewhere a browser of October 2021 or later (Chrome or Edge 94, Firefox 93). It does not begin on anything older, and the player reads so. If many of yours still have old phones, keep the old page for them as well.
+**The devices of your players.** The new game asks for more than the old one: iOS 16.4 on an iPhone or iPad, Safari 16.4 on a Mac, and elsewhere a browser of October 2021 or later (Chrome or Edge 94, Firefox 93). It does not begin on anything older, and the player reads so. If many of yours still have old phones, keep the old page for them as well.
 
 **Icon, summary and version.** The icon of the page is the first letter of the name, or the picture called `icon` where the project has one. The summary is that of the old page, and the version begins at 2.0.0. Both are changed in Egret Wing: open the new project, go to **发布与测试** (publish and test) and fill in “上架信息” (store details).
 

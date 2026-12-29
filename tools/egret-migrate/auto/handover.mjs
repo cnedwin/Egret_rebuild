@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { json } from '../inspect.mjs';
+import { originOf } from '../origins/index.mjs';
 import { chainOf } from './alike.mjs';
 import { filesAt, readJson, textIn } from './gates.mjs';
 import { acceptedIn, isPiece } from './jobs.mjs';
@@ -167,8 +168,8 @@ function guideText({ run, folder }, say, project) {
   return `${say('## Going on with this game', '## 怎样继续做这款游戏')}
 
 ${say(
-  `${run.title} was an Egret 5 game. \`egret-migrate auto\` had it written anew for Egret ${run.engine}. No old engine and no imitation of it is in here: this is an ordinary project of Egret Wing.`,
-  `${run.title} 原来是白鹭 5 的游戏，由 \`egret-migrate auto\` 用白鹭 ${run.engine} 重新写成。这里没有旧引擎，也没有模仿它的代码，就是一个普通的 Egret Wing 工程。`
+  `${run.title} was a game of ${originOf(run).name[0]}. \`egret-migrate auto\` had it written anew for Egret ${run.engine}. No old engine and no imitation of it is in here: this is an ordinary project of Egret Wing.`,
+  `${run.title} 原来是${originOf(run).name[1]} 的游戏，由 \`egret-migrate auto\` 用白鹭 ${run.engine} 重新写成。这里没有旧引擎，也没有模仿它的代码，就是一个普通的 Egret Wing 工程。`
 )}
 
 ${say(
@@ -263,8 +264,8 @@ function readmeText({ run, folder }, say, project, web) {
     beside = place => path.relative(project, place).split(path.sep).join('/'),
     block = command => `\n\n\`\`\`sh\n${command}\n\`\`\``;
   return `${say(
-    `A game of Egret ${run.engine}. Egret Migrate had it written anew after the original, which was made with Egret 5.`,
-    `这是一款白鹭 ${run.engine} 的游戏，由 Egret Migrate 照着原来的白鹭 5 版本重新写成。`
+    `A game of Egret ${run.engine}. Egret Migrate had it written anew after the original, which was made with ${originOf(run).name[0]}.`,
+    `这是一款白鹭 ${run.engine} 的游戏，由 Egret Migrate 照着原来的${originOf(run).name[1]} 版本重新写成。`
   )}
 
 ${say(
@@ -494,12 +495,14 @@ function notePlay({ run, folder }, project) {
       online
     }).filter(([, value]) => value !== undefined),
     migration = path.relative(project, folder),
-    { names } = notesOf(project);
+    { names } = notesOf(project),
+    { id } = run.origin ?? {};
   fs.mkdirSync(path.dirname(path.join(project, PLAY)), { recursive: true });
   fs.writeFileSync(
     path.join(project, PLAY),
     json({
       schemaVersion: 1,
+      ...(id && id !== 'egret5' && { origin: id }),
       ...(!path.isAbsolute(migration) && { migration: migration.split(path.sep).join('/') }),
       ...(given.length && { with: Object.fromEntries(given) }),
       ...(lacks.length && { lacks }),

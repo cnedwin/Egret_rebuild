@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-`egret-migrate` turns classic Egret 5 web games into games of **Egret Engine 7**. They look and play as before, and their code is that of Egret 7, so that you can go on developing them. You run one command, and it has the AI on your computer do the writing and the comparing.
+`egret-migrate` turns classic Egret 5 web games, and 2D games of Cocos Creator 3.8, into games of **Egret Engine 7**. They look and play as before, and their code is that of Egret 7, so that you can go on developing them. You run one command, and it has the AI on your computer do the writing and the comparing.
 
 ## Rewrite a game
 
@@ -12,7 +12,7 @@ You need three things on your computer:
 - [Git](https://git-scm.com) 2.34 or newer. `git --version` tells which one you have;
 - a coding agent, which is an AI that writes code by itself: Claude Code, Codex or WorkBuddy. The desktop app of ChatGPT or Claude is enough as well, because it brings Codex or Claude Code along. The tool finds it by itself, and there is nothing to set up.
 
-Then one command does it. Run it in the folder of the old project, the one with `egretProperties.json`:
+Then one command does it. Run it in the folder of the old project, the one with `egretProperties.json`. For a game of Cocos Creator that is the one with `assets` and `package.json`, and it has to hold [a build for the web](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/COCOS.md):
 
 ```sh
 npx --yes @egret/migrate@1.7.0 auto
@@ -140,9 +140,12 @@ In a folder where the package is installed, put `npx` in front of these. Anywher
 ```sh
 egret-migrate --version
 egret-migrate doctor
-egret-migrate study --source <Egret-5-project> --out <new-folder> [--steps <steps.mjs>] [--view 720x1280] [--query name=value]
-egret-migrate rewrite --source <Egret-5-project> --study <study-folder> --out <new-project> [--id <project-id>] [--title <name>]
-egret-migrate review --study <study-folder> --game <built-web-game> --out <new-folder> [--project <new-project>] [--steps <steps.mjs>] [--view 720x1280] [--backend webgpu|webgl2] [--engine <egret2d.mjs>]
+egret-migrate auto [--source <Egret-5-or-Cocos-3.8-project>] [--out <new-project>] [--old <running-build>] [--agent claude|codex|codebuddy]
+egret-migrate guard [--project <new-project>] [--keep]
+egret-migrate web [--project <new-project>] [--out <folder>]
+egret-migrate study --source <Egret-5-or-Cocos-3.8-project> --out <new-folder> [--old <running-build>] [--steps <steps.mjs>] [--view 720x1280] [--query name=value]
+egret-migrate rewrite --source <Egret-5-or-Cocos-3.8-project> --study <study-folder> --out <new-project> [--old <running-build>] [--id <project-id>] [--title <name>]
+egret-migrate review --study <study-folder> --game <built-web-game> --out <new-folder> [--project <new-project>] [--old <running-build>] [--steps <steps.mjs>] [--view 720x1280] [--backend webgpu|webgl2] [--engine <egret2d.mjs>]
 egret-migrate port --source <Egret-5-project-or-web-build> --out <new-folder> [--release] [--classic-modules <Egret-5-release>] [--backend webgl2|webgpu|auto]
 egret-migrate compare --ported <port-folder> --out <new-folder> [--old <running-old-build>] [--steps <steps.mjs>] [--view 720x1280] [--density 1]
 egret-migrate gap-report --source <Egret-5-project> --merge-manifests --auto-bones

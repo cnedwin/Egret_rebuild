@@ -161,7 +161,7 @@ function progressOf(job) {
     known = furthest.get(job.id),
     before = known?.steps === steps ? known.part : 0,
     // The short steps between two long ones bring nothing further.
-    part = ['checking', 'joining', 'queued'].includes(job.status) ? before : Math.max(before, partOf(job));
+    part = ['checking', 'joining', 'queued', 'waiting'].includes(job.status) ? before : Math.max(before, partOf(job));
   furthest.set(job.id, { steps, part });
   return after(steps) + (after(steps + 1) - after(steps)) * part;
 }
@@ -200,14 +200,12 @@ const /** Whether somebody works on it now, and hears what is said here. */
 
 const weight = job => (isPiece(job) ? 40 + job.lines : 60);
 function writtenPart() {
-  const all = run.jobs.reduce((sum, job) => sum + weight(job), 0),
-    done = run.jobs.reduce(
-      (sum, job) =>
-        sum +
-        weight(job) *
-          (['done', 'aside'].includes(job.status) ? 1 : ACTIVE.includes(job.status) ? progressOf(job) * 0.95 : 0),
-      0
-    );
+  const partIn = job => {
+      if (['done', 'aside'].includes(job.status)) return 1;
+      return ACTIVE.includes(job.status) || job.behind ? progressOf(job) * 0.95 : 0;
+    },
+    all = run.jobs.reduce((sum, job) => sum + weight(job), 0),
+    done = run.jobs.reduce((sum, job) => sum + weight(job) * partIn(job), 0);
   return all ? done / all : 0;
 }
 const jobName = (job, most) => nameOfJob(job, chinese, most);
@@ -400,10 +398,13 @@ function call() {
 
 /* The river */
 
+/** What the game was made with. A migration that was begun by an earlier tool moves Egret 5. */
+const fromName = n => (run.origin?.name ?? ['Egret 5', '白鹭 5'])[n];
+
 function drawRiver() {
   const going = isLive() && !run.paused && !run.waiting,
     at = course();
-  text($('title'), run.title ?? say('Egret 5 to Egret 7', '白鹭 5 到白鹭 7'));
+  text($('title'), run.title ?? say(`${fromName(0)} to Egret 7`, `${fromName(1)} 到白鹭 7`));
   text($('headline'), headline());
   document.title = `${run.title ?? 'Egret Migrate'} · ${of(RUN_WORDS[statusNow()])}`;
   document.body.classList.toggle('going', going);
@@ -579,7 +580,7 @@ function drawAhead() {
 let turn = 0;
 function drawTheatre() {
   const [left, right] = [$('left'), $('right')],
-    oldGame = say('Egret 5, the original', '白鹭 5 原作'),
+    oldGame = say(`${fromName(0)}, the original`, `${fromName(1)} 原作`),
     newGame = say(`Egret ${run.engine}, written anew`, `白鹭 ${run.engine} 新作`),
     stage = stageNow(),
     isStill = isIdle(),
@@ -823,8 +824,8 @@ const quoteOf = job =>
 /** Why a run could not go on, by its code. The message itself is shown with it. */
 const FAILURES = {
   AUTO_ORIGINAL: [
-    'The old game hardly runs by itself, so there is nothing to compare with. It may wait for a server, a saved game or a parameter.',
-    '原作自己几乎跑不起来，没有东西可以对照。它可能在等服务器、存档或网址参数。'
+    'The old game cannot be compared with as it is. It hardly runs by itself, or its build for the web does not fit.',
+    '原作现在还没法拿来对照：它自己几乎跑不起来，或者网页版不合适。'
   ],
   AUTO_AGENT: [
     'No AI on this computer can write the game.',
@@ -1330,6 +1331,7 @@ const wayWords = job => {
   }
   if (job.status === 'aside') return say('waits for you', '等你看');
   if (!isIdle() && ACTIVE.includes(job.status)) return of(STATUS_WORDS[job.status]);
+  if (job.behind) return say('waits for what is mended elsewhere', '等别处改好再对照');
   return say('not compared yet', '还没对照');
 };
 const frame = key =>

@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { MIGRATE_VERSION } from '../../tools/egret-migrate/pack.mjs';
 import { packMigrateRelease } from '../../tools/pack-migrate-release.mjs';
+import { fileOf, made, node, sceneText } from '../fixtures/migrate-cocos/editor.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -245,27 +246,17 @@ function checkPort(dir, bin, typescript) {
   }
 }
 
-// Begin a rewrite with the installed package alone. Without the modules of its engine the game is read and not played,
-// so this needs no browser.
-function checkRewrite(dir, bin, typescript) {
-  const source = path.join(dir, 'game-to-rewrite');
-  const write = (name, data) => {
-    const file = path.join(source, name);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data));
-  };
-  write('egretProperties.json', { engineVersion: '5.3.10', compilerVersion: '5.3.10', modules: [{ name: 'egret' }] });
-  write('tsconfig.json', { compilerOptions: { target: 'es5', outDir: 'bin-debug' }, include: ['src'] });
-  write(
-    'index.html',
-    '<!DOCTYPE html>\n<html><body><div class="egret-player" data-entry-class="Main" data-content-width="320" ' +
-      'data-content-height="480" data-scale-mode="fixedWidth"></div></body></html>\n'
-  );
-  write('src/Main.ts', 'class Main { public static readonly title: string = "rewrite"; }\n');
-  write(
-    'resource/HomeSkin.exml',
-    '<e:Skin class="HomeSkin" xmlns:e="http://ns.egret.com/eui"><e:Label id="title"/></e:Skin>'
-  );
+/**
+ * Begins the rewrite of a small game with the installed package alone, and gives the folder of the new project. Without the
+ * modules of its engine, or a build of it, the game is read and not played, so this needs no browser.
+ */
+function rewriteWith(bin, typescript, dir, name, files) {
+  const [source, study, out] = ['game', 'study', 'rewritten'].map(one => path.join(dir, `${name}-${one}`));
+  for (const [file, data] of Object.entries(files)) {
+    const place = path.join(source, file);
+    fs.mkdirSync(path.dirname(place), { recursive: true });
+    fs.writeFileSync(place, typeof data === 'string' || data instanceof Uint8Array ? data : JSON.stringify(data));
+  }
   const env = { ...process.env };
   for (const name of Object.keys(env)) if (name.startsWith('EGRET_MIGRATE_')) delete env[name];
   const run = (command, ...args) => {
@@ -276,20 +267,45 @@ function checkRewrite(dir, bin, typescript) {
     );
     return { status, stderr, report: status === null || !stdout ? null : JSON.parse(stdout) };
   };
-  const study = path.join(dir, 'study'),
-    out = path.join(dir, 'rewritten'),
-    read = run('study', '--out', study);
+  const read = run('study', '--out', study);
   assert.deepEqual([read.status, read.report?.status], [1, 'incomplete'], read.stderr);
   const begun = run('rewrite', '--study', study, '--out', out);
   assert.equal(begun.status, 0, begun.stderr);
-  assert.deepEqual([begun.report.stage, begun.report.skins], [[320, 480, 'fixedWidth'], 1]);
-  // What every new project begins with lies in the package beside the commands.
+  return { out, report: begun.report };
+}
+
+/** What every new project begins with, and the guide for whoever goes on with it, lie in the package beside the commands. */
+function checkRewrite(dir, bin, typescript) {
+  const guide = name => fs.readFileSync(path.join(path.dirname(bin), 'skill', name), 'utf8'),
+    egret = rewriteWith(bin, typescript, dir, 'egret', {
+      'egretProperties.json': { engineVersion: '5.3.10', compilerVersion: '5.3.10', modules: [{ name: 'egret' }] },
+      'tsconfig.json': { compilerOptions: { target: 'es5', outDir: 'bin-debug' }, include: ['src'] },
+      'index.html':
+        '<!DOCTYPE html>\n<html><body><div class="egret-player" data-entry-class="Main" data-content-width="320" ' +
+        'data-content-height="480" data-scale-mode="fixedWidth"></div></body></html>\n',
+      'src/Main.ts': 'class Main { public static readonly title: string = "rewrite"; }\n',
+      'resource/HomeSkin.exml':
+        '<e:Skin class="HomeSkin" xmlns:e="http://ns.egret.com/eui"><e:Label id="title"/></e:Skin>'
+    });
+  assert.deepEqual([egret.report.stage, egret.report.skins], [[320, 480, 'fixedWidth'], 1]);
   for (const file of ['game.mjs', 'src/main.ts', 'src/app/ui.ts', 'src/kit/motion.ts', 'src/skins/resource/Home.ts'])
-    assert.ok(fs.existsSync(path.join(out, file)), file);
-  assert.equal(
-    fs.readFileSync(path.join(out, 'design/how.md'), 'utf8'),
-    fs.readFileSync(path.join(path.dirname(bin), 'skill/rewrite.md'), 'utf8')
-  );
+    assert.ok(fs.existsSync(path.join(egret.out, file)), file);
+  assert.equal(fs.readFileSync(path.join(egret.out, 'design/how.md'), 'utf8'), guide('rewrite.md'));
+
+  const cocos = rewriteWith(bin, typescript, dir, 'cocos', {
+    ...made('3.8.8', 'quest'),
+    'settings/v2/packages/project.json': { general: { designResolution: { width: 720, height: 1280 } } },
+    ...fileOf('assets/home.scene', 'scene', sceneText([node('Canvas', { children: [node('hint')] })])),
+    ...fileOf(
+      'assets/Main.ts',
+      'typescript',
+      "import { _decorator, Component } from 'cc';\n@_decorator.ccclass('Main')\nexport class Main extends Component {}\n"
+    )
+  });
+  assert.deepEqual([cocos.report.stage, cocos.report.skins], [[720, 1280, 'fixedWidth'], 1]);
+  for (const file of ['game.mjs', 'src/main.ts', 'src/app/frame.ts', 'src/kit/tween.ts', 'src/skins/home.ts'])
+    assert.ok(fs.existsSync(path.join(cocos.out, file)), file);
+  assert.equal(fs.readFileSync(path.join(cocos.out, 'design/how.md'), 'utf8'), guide('rewrite-cocos.md'));
 }
 
 /** The command that runs all others brings its page, its guides and the process for steps that nobody has read. */
@@ -300,7 +316,14 @@ function checkAuto(dir, bin) {
   for (const file of ['index.html', 'style.css', 'app.mjs', 'play.html', 'play.mjs'])
     assert.ok(fs.statSync(path.join(home, 'auto/page', file)).size, file);
   // The page takes its words from the same file as the command.
-  for (const file of ['auto/words.mjs', 'rewrite/steps-child.mjs', 'AUTO.md', 'AUTO.zh-CN.md'])
+  for (const file of [
+    'auto/words.mjs',
+    'rewrite/steps-child.mjs',
+    'AUTO.md',
+    'AUTO.zh-CN.md',
+    'COCOS.md',
+    'COCOS.zh-CN.md'
+  ])
     assert.ok(fs.statSync(path.join(home, file)).size, file);
   const call = (...args) => spawnSync(process.execPath, [bin, ...args], { cwd: dir, encoding: 'utf8' }),
     help = call('auto', '--help').stdout;
@@ -357,6 +380,8 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       'egret-migrate/NOTICE',
       'egret-migrate/README.md',
       'egret-migrate/README.zh-CN.md',
+      'egret-migrate/rewrite-cocos.md',
+      'egret-migrate/rewrite-cocos.zh-CN.md',
       'egret-migrate/rewrite.md',
       'egret-migrate/rewrite.zh-CN.md',
       'egret-migrate/SKILL.md',
@@ -445,7 +470,7 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
         assert.ok(instructions.includes('KTX2') && instructions.includes('Basis Universal 2.50'));
       }
 
-      for (const edition of ['rewrite.md', 'rewrite.zh-CN.md'])
+      for (const edition of ['rewrite', 'rewrite-cocos'].flatMap(one => [`${one}.md`, `${one}.zh-CN.md`]))
         assert.equal(
           fs.readFileSync(path.join(skillsOut, 'egret-migrate', edition), 'utf8'),
           fs.readFileSync(path.join(extracted, 'skill', edition), 'utf8')

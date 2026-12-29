@@ -1,6 +1,6 @@
 # Choose the product and host
 
-- [migrate-web](../cards/workflow/migrate-web.txt) · engine web · Move an Egret 5 game to a checked Egret 7 browser bundle.
+- [migrate-web](../cards/workflow/migrate-web.txt) · engine web · Move an Egret 5 or Cocos Creator game to Egret 7.
 - [egs-session](../cards/workflow/egs-session.txt) · engine web · Reconnect a player to an EGS room.
 - [rsdk-portable](../cards/workflow/rsdk-portable.txt) · engine world3d · Prepare a portable game for a native RSDK host.
 - [wing-scene](../cards/workflow/wing-scene.txt) · engine web · Own callbacks and delayed assets for one Wing screen.

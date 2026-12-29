@@ -5,9 +5,9 @@
  */
 const chinese = (localStorage.getItem('migrate-language') ?? navigator.language).startsWith('zh'),
   say = (en, zh) => (chinese ? zh : en),
-  { title, view, engine, games } = await (await fetch('/play/about')).json(),
+  { title, view, engine, from, games } = await (await fetch('/play/about')).json(),
   NAMES = {
-    old: say('Egret 5, the original', '白鹭 5 原作'),
+    old: say(`${from[0]}, the original`, `${from[1]} 原作`),
     new: say(`Egret ${engine}, written anew`, `白鹭 ${engine} 新作`),
     both: say('Side by side', '并排')
   },

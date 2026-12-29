@@ -135,7 +135,12 @@ test('the help names every option, and each one that it names is there', t => {
 test('somebody at a terminal is told in words what is wrong, and a program in JSON', t => {
   const cwd = folder(t);
   for (const [args, code, zh, en] of [
-    [['auto'], 'MIGRATE_ARGUMENTS', /这个文件夹里没有白鹭 5 的工程/, /holds no Egret 5 project/],
+    [
+      ['auto'],
+      'MIGRATE_ARGUMENTS',
+      /^这个文件夹里没有能重写的旧工程：白鹭 5 的工程里有 egretProperties\.json/,
+      /^This folder holds no old project that can be moved: a project of Egret 5 has an egretProperties\.json/
+    ],
     [['auto', '--sorce', 'x'], 'ERR_PARSE_ARGS_UNKNOWN_OPTION', /^--sorce 写得不对.*--help/, /--sorce/],
     [['guard'], 'GUARD_INPUT', /没有 Egret Wing 的工程/, /no project of Egret Wing/],
     [['web'], 'WEB_INPUT', /没有 Egret Wing 的工程/, /no project of Egret Wing/],

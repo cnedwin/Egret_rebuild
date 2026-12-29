@@ -27,7 +27,7 @@
 ## 2. 一步一步来
 
 1. **先看。** 把 `design.md` 读完，把 `design/original/screens` 里的图都看一遍。原作本身在 `study` 写出的 `original/web` 目录里，用任何一个本机网页服务器都能运行。这样打开时，画面由白鹭 7 来画；截图和 `review` 用的是原作自己的渲染器。两者不一样时，以截图为准。复制一份，把里面的 `js/egret7-classic.js` 清空，在你的浏览器里也由它自己来画。
-先核对工程记录的引擎版本和 Wing 实际载入的版本。Wing 1.8.0 和 1.8.1 自带引擎 7.5.0。要验证 7.6.0，先在 Wing 中准备匹配的引擎和类型文件。下面的版本切换步骤需要在 Wing 能取到该版本后执行。
+先核对工程记录的引擎版本和 Wing 实际载入的版本。Wing 1.9.0 自带引擎 7.6.0，新工程用的就是它。Wing 1.8.0 和 1.8.1 自带的是 7.5.0。请使用 Wing 1.9.0 或更新版本。下面选引擎的那一步仍然要做，`types/` 是它写出来的。
 
 2. **把工程目录交给 Git，让 Wing 先取回引擎 7.6.0，然后才在它的窗口里打开工程。** 下面的命令会取回引擎，并写出类型检查要用的 `types/`。第一屏是图廊：用方向键翻，每份界面都和它的截图比一比。
 3. **写步骤脚本。** 步骤脚本像玩家一样玩游戏，同一份脚本既玩原作，也玩新游戏。它按画面上显示的内容找东西。游戏里能走的每条路都写一份：第一次进入、每个窗口、赢一局、输一局、切到别的应用再回来、带着旧存档回来。
@@ -582,7 +582,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | 用图形做一组东西的 `mask` | `box.mask = shape` |
 | `cacheAsBitmap` | 去掉。整组一起变淡的：`setEffect(box, { alpha: 0.5 })` |
 | `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`，原生导出里可能要等一秒以上。加上 `blur: 8` 就在拍的时候模糊好，之后不再花力气，多大的窗口都放得下。只拍一次的用它；每隔一会儿重画的，用下一行的办法 |
-| 反复改的 `RenderTexture`、`BitmapData`：小地图、涂抹、刮开 | 只建一次 `const map = await game.browser.createWritableTexture(256, 256)`，当图用；之后只写改过的一块：`map.value.write({ x, y, width: 16, height: 16 }, pixels)`，像素是不预乘的 RGBA。不要每次新建一张 |
+| 反复改的 `RenderTexture`、`BitmapData`：小地图、涂抹、刮开 | 只建一次 `const map = await game.browser.createWritableTexture(256, 256)`，把 `map as unknown as Art` 当图用（`Art` 是 `src/kit/picture.ts` 里的类型）；之后只写改过的一块：`map.value.write({ x, y, width: 16, height: 16 }, pixels)`，像素是不预乘的 RGBA。不要每次新建一张 |
 | 一段闪白、流光、溶解、水波、描边，原作用序列帧、多份图或逐像素计算做的 | 着色器：材质 `createShaderMaterial2D` 随图一起画，滤镜 `createShaderFilter2D` 作用于一组。引擎说明卡 `custom-shaders` 里有十三个现成的，先挑最近的改。不要用序列帧顶替，也不要每帧用代码算像素 |
 | `CustomFilter` | `box.filters = [createSweepFilter()]`，来自 `src/shaders/`，源码原样保留；每帧调用 `advanceSweep(filter, seconds)`。不能拿静态图或序列帧顶替，画面不动的 `review` 不给通过。那里没有的，自己写 `box.filters = [new CustomFilter(vertex, fragment, { uTime: 0 })]`，来自 `@egret/2d`，两段源码照抄；每帧写 `filter.uniforms.uTime = seconds` |
 | 世界里的 `TextField`、`BitmapText` | `ui.label({ in: box, text: 'Hello', size: 24 })`、`ui.digits({ in: box, text: 12, font: 'num_dmg_fnt' })` |
@@ -684,7 +684,7 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 | `sound.play(0, 1)`、`channel.volume` | `playSound('sfx_coin_wav', 0.8)` |
 | 音乐，`play(12, 0)`、`channel.position` | `playMusic('bgm_home_wav', 0.6, 12)`、`musicTime()`；`setMusicVolume(0.3)`、`holdMusic(true)`、`stopMusic()` |
 | 用 `SOUND_COMPLETE` 让音乐重新开始 | 不用写：`playMusic` 自己会循环 |
-| 音效播完的 `SOUND_COMPLETE` | 在 `src/app/sound.ts` 里，`mixer.play(sound, { volume: 0.8 })` 会给出这一次的声音：`void voice.ended.then(done)` |
+| 一直循环、到 `channel.stop()` 才停的音效，音效播完的 `SOUND_COMPLETE` | `const rain = startSound('sfx_rain_wav', { volume: 0.5, loop: true })`，之后 `rain.setVolume(0.2)`、`rain.pause()`、`rain.resume()`、`rain.stop()`。`rain.ended` 是一个 promise：自己放完给 true，中途被停给 false |
 
 ## 5. 哪些要保留，白鹭 7 做不到什么
 

@@ -7,8 +7,12 @@
  * Runs before the page's own scripts and gives it a clock that only `__compare.step` moves. A frame begins once every
  * load has ended, so a load takes no time, and two runs of a game see the same time, the same random numbers and the
  * same order of events. Sound is noted and not played.
+ *
+ * With `isFine` the page hears the fractions of its clock. An engine that counts its frames by dividing the time by the
+ * length of one leaves out every third of them where the clock only tells whole milliseconds. A ten millionth more keeps
+ * such a division from ending just below the next whole number.
  */
-export function controlPage({ seed, epoch, storage, online }) {
+export function controlPage({ seed, epoch, storage, online, isFine = false }) {
   const realNow = performance.now.bind(performance),
     real = {
       setTimeout: setTimeout.bind(window),
@@ -60,7 +64,8 @@ export function controlPage({ seed, epoch, storage, online }) {
     return lastId;
   };
   window.cancelAnimationFrame = id => void frames.delete(id);
-  performance.now = () => now;
+  const told = () => (isFine ? exact * (1 + 1e-7) : now);
+  performance.now = told;
   // Both count from here, so that their milliseconds end at the same moments.
   Object.defineProperty(performance, 'timeOrigin', { get: () => epoch, configurable: true });
   const RealDate = Date,
@@ -270,7 +275,11 @@ export function controlPage({ seed, epoch, storage, online }) {
   }
 
   // Sound keeps the page's time: it ends when its length has passed, whether or not this computer can play it.
-  const note = (name, loop, volume) => sounds.push([Math.round(now), name, loop, Math.round(volume * 100) / 100]);
+  const note = (name, loop, volume, wait = 0) => {
+    const row = [Math.round(now + wait), name, loop, Math.round(volume * 100) / 100];
+    sounds.push(row);
+    return row;
+  };
   const fileName = address => {
     const name = address.split('/').pop();
     try {
@@ -380,6 +389,9 @@ export function controlPage({ seed, epoch, storage, online }) {
       }
     });
   }
+  // Physics and skeletons may come as a module that the browser compiles in its own time.
+  for (const name of ['compile', 'compileStreaming', 'instantiate', 'instantiateStreaming'])
+    wrap(window.WebAssembly, name, promised);
   const AudioContexts = [window.AudioContext, window.webkitAudioContext].filter(Boolean);
   if (AudioContexts.length) {
     wrap(BaseAudioContext.prototype, 'decodeAudioData', original => {
@@ -424,30 +436,55 @@ export function controlPage({ seed, epoch, storage, online }) {
           };
         });
     }
-    const nodes = new WeakMap();
+    const playing = new WeakMap(),
+      Memory = window.OfflineAudioContext,
+      // A context that draws sound into memory has a time of its own, and nobody hears it.
+      isMemory = ({ context }) => Memory !== undefined && context instanceof Memory,
+      /** Milliseconds from now to a moment of a context. */
+      leftTo = ({ context }, moment) => Math.max(0, (moment - context.currentTime) * 1000);
     const finish = node => {
-      timers.delete(nodes.get(node));
-      nodes.delete(node);
+      playing.delete(node);
       node.dispatchEvent(new Event('ended'));
     };
-    AudioBufferSourceNode.prototype.start = function (_when, offset = 0) {
-      const length = this.buffer?.duration ?? 0;
-      note(`${Math.round(length * 1000)} ms`, this.loop, 1);
-      if (this.loop) nodes.set(this, 0);
-      else
-        nodes.set(
-          this,
-          later(() => finish(this), ((length - offset) * 1000) / (this.playbackRate?.value || 1))
-        );
+    /** What sounds from a moment on, for so many seconds or until it is stopped. */
+    const begin = (node, name, when, seconds) => {
+      const wait = leftTo(node, when),
+        length = wait + seconds * 1000,
+        row = note(name, seconds === Infinity, 1, wait);
+      const timer = seconds === Infinity ? 0 : later(() => finish(node), length);
+      playing.set(node, { row, timer, began: now, from: now + wait, to: now + length });
     };
-    AudioBufferSourceNode.prototype.stop = function () {
-      if (!nodes.has(this)) return;
-      timers.delete(nodes.get(this));
-      nodes.set(
-        this,
-        later(() => finish(this), 1)
-      );
+    const end = (node, when) => {
+      const one = playing.get(node),
+        to = now + leftTo(node, when);
+      if (!one || to >= one.to) return;
+      timers.delete(one.timer);
+      Object.assign(one, { to, timer: later(() => finish(node), to - now) });
+      // It was told at once when it ends, so it never goes round.
+      if (one.began === now) Object.assign(one.row, { 2: false, 4: (to - one.from) / 1000 });
     };
+    wrap(window.AudioBufferSourceNode?.prototype, 'start', original => {
+      return function (when = 0, offset = 0, most = Infinity) {
+        if (isMemory(this)) return original.apply(this, arguments);
+        const length = this.buffer?.duration ?? 0,
+          seconds = Math.min(this.loop ? Infinity : length - offset, most) / (this.playbackRate?.value || 1);
+        begin(this, `${Math.round(length * 1000)} ms`, when, seconds);
+      };
+    });
+    wrap(window.OscillatorNode?.prototype, 'start', original => {
+      return function (when = 0) {
+        if (isMemory(this)) return original.call(this, when);
+        begin(this, `${this.type} ${Math.round(this.frequency.value)} Hz`, when, Infinity);
+      };
+    });
+    for (const kind of [window.AudioBufferSourceNode, window.OscillatorNode])
+      wrap(kind?.prototype, 'stop', original => {
+        return function (when = 0) {
+          if (isMemory(this)) return original.call(this, when);
+          end(this, when);
+        };
+      });
+    wrap(Memory?.prototype, 'startRendering', promised);
   }
 
   const turn = new MessageChannel(),
@@ -540,7 +577,7 @@ export function controlPage({ seed, epoch, storage, online }) {
       }
       const asked = [...frames.values()];
       frames.clear();
-      for (const callback of asked) run(callback, now);
+      for (const callback of asked) run(callback, told());
       moveStyles();
       for (const look of window.__compare.after)
         try {

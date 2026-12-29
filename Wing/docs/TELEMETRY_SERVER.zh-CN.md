@@ -1,69 +1,45 @@
-# 白鹭官网（egret.com）Wing 桌面版统计接收服务部署说明
+# Wing 使用统计
 
-Wing 桌面版（Windows / macOS / Linux 桌面客户端，`EGRET_WING_DESKTOP_SHELL=1`）在**创建项目**与**发布构建（打包输出）**两个环节会异步发送一条约 280 字节的统计请求至 `https://www.egret.com/api/wing/telemetry`。
+[English](TELEMETRY_SERVER.md)
 
-- **采集与归属口径**：
-  - **独立用户严格去重**：通过持久化与本机指纹派生的稳定 `userId` 去重（覆盖安装、热更新或重装不会重复计数），每位独立用户的**创建项目明细**与**发布构建平台明细**均精确归属到该用户。
-  - **客户端操作系统版本与真实 IP**：上报完整的操作系统名称与版本号（如 `Windows 11 Home China 10.0.26300`、`macOS 15.2`、`Ubuntu 24.04 LTS` 及架构 `x64`/`arm64`），并由官网接收端通过连接/Nginx 反代记录真实客户端 `ip` 及历史使用 IP 列表。
-  - **零业务代码泄露与非阻塞保障**：不上报用户的项目标题、本地路径、代码、提示词或密钥；断网或官网维护时 3 秒超时静默忽略，零阻塞。
-- **用户侧本地开关**：设置环境变量 `EGRET_WING_TELEMETRY=0` 或在 `~/.egret-wing/telemetry.json` 中将 `"enabled"` 设为 `false` 即可关闭上报。
+## 如何选择
 
----
+使用统计默认关闭。可以保持关闭、略过提示，或在「更多 → 隐私与使用统计」中自行选择。同意只对当前渠道生效。即使共用 Wing 设置目录，桌面版和 npm 版也使用不同的随机标识。关闭统计仍可使用全部编辑功能。
 
-## 1. 一键脚本部署（推荐）
+关闭后，工作台立即停止发送，尽量取消在途请求，并将本渠道的配置替换为不带标识的关闭记录。其他工作台会在发送前复查设置。已经送达的请求无法撤回。以后再次同意会生成新标识，未同意期间的操作不会补发。若关闭设置保存失败，当前工作台会暂停发送，但其他工作台或重启后仍可能发送。请重新读取设置，重试关闭并确认本地标识已删除。
 
-只需将以下 **2 个文件** 上传到 `www.egret.com` 服务器的任意同一目录（例如 `/tmp/`）：
-- [official-telemetry-server.mjs](../scripts/official-telemetry-server.mjs)（单文件零依赖接收与报表程序）
-- [deploy-official-telemetry.sh](../scripts/deploy-official-telemetry.sh)（Linux 一键部署脚本）
+`EGRET_WING_HOME`（默认 `~/.egret-wing`）下的 `usage-v2-desktop.json` 和 `usage-v2-npm.json` 分别记录两个渠道的选择。启动前设置 `EGRET_WING_TELEMETRY=0` 可同时禁止两个渠道。旧版 `telemetry.json` 中的 `"enabled": false` 也会禁止发送。旧版的自动开启设置和设备标识都不能用来开启 v2。已经安装的旧版本仍沿用各自的行为。
 
-然后在服务器上执行一条命令：
+### 多个窗口同时操作
 
-```bash
-sudo bash deploy-official-telemetry.sh
-```
+同一渠道的工作台共用一份选择记录。每次写入都会增加本地计数 `generation`，即使连续选择关闭。修复损坏的设置时计数可能重新起算，工作台还会在本机检查关闭记录是否已被替换。每个工作台根据已读取的选择生成临时校验值，开启统计和提交浏览器事件时通过本机请求头 `X-Wing-Consent` 核对。选择变化后，过期的开启请求和迟到事件会被拒绝。请重新读取设置后再选择。关闭操作无需校验值。计数和校验值均不发往统计服务。
 
----
+若无法读取设置，Wing 会提示状态未确认，仍提供重新读取和关闭入口。遇到写入失败时，请先确认关闭已保存，再退出工作台。
 
-## 2. 配置官网 Nginx 反向代理（传递真实客户端 IP）
+## 发送哪些信息
 
-脚本跑完后，把下面 8 行 `location` 块粘贴进 `www.egret.com` 的 Nginx `server { ... }` 站点配置中（`X-Real-IP` 与 `X-Forwarded-For` 用于向接收端传递真实用户公网 IP）：
+只有本机服务会向 `https://www.egret.com/api/wing/usage/v2` 发送 JSON POST。每条记录包含协议版本 `v`（2）、本设置目录和渠道的随机 UUIDv4 标识 `id`、每次新生成的 UUIDv4 事件标识 `eid`、渠道 `channel`、事件 `event`、Wing 版本 `version` 和系统类别 `os`（windows、macos、linux 或 other）。只有下表中带分类的事件包含 `dimension`。仅导出包含 `result`。
 
-```nginx
-location /api/wing/telemetry {
-    proxy_pass http://127.0.0.1:4790;
-    proxy_http_version 1.1;
-    proxy_set_header Host $host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    client_max_body_size 4k;
-}
-```
+请求体不含项目名、项目标识、路径、代码、输入内容、对话、模型细节、凭据、本地时间、IP 地址和详细系统信息。网络连接会让接收方网络看到来源地址。v2 统计服务应排除原始 IP 记录，事件最多保留 35 个自然日。这两点须由接收端单独落实。客户端不在磁盘排队，不补发、不重试、不携带凭据、不跟随重定向。过载、退出、超时或断网可能造成漏计。
 
-重载 Nginx 即刻生效：
+## 各项统计口径
 
-```bash
-sudo nginx -t && sudo systemctl reload nginx
-```
+| 事件 | 记录条件 |
+| --- | --- |
+| `first_open`、`open` | 分别在首次主动同意和此后每次成功启动工作台时记录。同一次启动中撤回后再次授权会生成新的标识，计作另一次授权。安装软件、刷新浏览器、看门狗重启都不计入。 |
+| `create` | 项目已生成或接管。`new` 包含分步和恢复创建，`fork` 包含自动复制和试做，`import` 包含白鹭 5 导入和首次接管外部目录。每个进程在本机最多记住 512 个项目标识来过滤重复通知。后续构建仍可能失败。 |
+| `project_open` | 已确认同意时，编辑器首次显示项目或切换项目，包括重新载入工作台后恢复上次项目。后台载入大厅及同一编辑器内的状态刷新不计。 |
+| `edit`、`play` | 已覆盖的编辑器保存成功，或试玩舞台载入后首次观察到有效输入。试玩信号不等同于局数，不能证明通关或帧率表现。 |
+| `agent` | 每个构建任务首次出现命令行 Agent 或模型调用的进度通知时计一次。按当前任务、在建项目或唯一的新建任务匹配，无法匹配的通知逐次记录。调用可能失败。 |
+| `feature` | 工作台中与骨骼、联机、着色器、皮肤或玩法工具相关的操作。统计反映对应入口的使用情况。本机接口另接受 `other` 分类，当前界面只使用上述五类。 |
+| `export` | 文件响应结束、本机打包完成或小游戏预览与开发工具操作返回。结果为 `ok` 或 `fail`，平台分为 web、wechat、douyin、android、ios、harmony、desktop 或 other。源码 ZIP 和单文件试玩包计入 web，角色 ZIP 计入 other。服务端交付文件不能证明文件已落盘、安装成功、签名、上传或上架。 |
 
----
+桌面宿主设置 `EGRET_WING_DESKTOP_SHELL=1`。未带此标记的常规 `egret-wing` 工作台启动入口计入 npm，包括 GitHub Packages。渠道描述宿主的启动方式，无法据此判断实际下载来源。单独执行命令行操作、独立 stdio MCP、CI、开发代理、测试或基准服务都不会向官网发送。通过已同意的工作台使用 HTTP MCP 导出时，导出计入该工作台。
 
-## 3. 日常查看统计数据与单用户归属明细
+活跃日按接收方在 UTC+8 当日收到的事件计算，不发送后台心跳。数据只反映接收方观察到的、已同意的安装环境，不能据此推算自然人数、总安装量或独立游戏数。
 
-### 方式一：登录服务器一行命令直出中文报表
+## 本机验证与旧版本
 
-```bash
-egret-wing-stats                        # 查看近 10 天全局汇总 + 每位独立用户的 OS/IP/创建/发布归属明细
-egret-wing-stats 30                     # 查看近 30 天报表
-egret-wing-stats 30 --user=550e8400     # 按 userId（支持前缀匹配）单独查看某位用户的详细行为
-egret-wing-stats 10 --json              # 输出包含完整 users 归属数组的结构化 JSON
-```
+在 Wing 目录运行 `node --test tests/desktop-telemetry.test.mjs`。测试使用临时设置目录、本机回环接收器或测试发送器。包入口测试按发行目录装配注册表入口，不安装或发布版本。
 
-### 方式二：在本地电脑随时通过 HTTPS 远程查看
-
-```bash
-# 纯文本中文看板（含全局统计 + 独立用户归属明细 + 逐日趋势）
-curl -H "Authorization: Bearer 你的密钥" "https://www.egret.com/api/wing/telemetry/stats?days=10&format=text"
-
-# 按 userId 前缀查看特定用户的完整事件时间线（JSON）
-curl -H "Authorization: Bearer 你的密钥" "https://www.egret.com/api/wing/telemetry/stats?days=30&user=550e8400"
-```
+[v1 接收器](../scripts/official-telemetry-server.mjs)和[部署脚本](../scripts/deploy-official-telemetry.sh)用于原有的 `/api/wing/telemetry` 协议。该协议接受设备派生标识和系统细节，接收器可以记录来源 IP。旧数据应与 v2 分开。这版客户端不调用旧端点，失败时也不会回退到它。

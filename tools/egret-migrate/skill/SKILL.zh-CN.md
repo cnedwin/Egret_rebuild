@@ -1,6 +1,6 @@
 ---
 name: egret-migrate
-description: 使用本地 Egret Migrate CLI 把经典白鹭 5 网页游戏变成真正的白鹭 7 游戏。先读懂并运行原作，再建出 Wing 工程，照原作重写行为，最后逐屏对照。适用于白鹭 5 迁移、重写、移植、升级和迁移报告。
+description: 使用本地 Egret Migrate CLI 把经典白鹭 5 网页游戏和 Cocos Creator 3.8 的 2D 游戏变成真正的白鹭 7 游戏。先读懂并运行原作，再建出 Wing 工程，照原作重写行为，最后逐屏对照。适用于白鹭 5 迁移、重写、移植、升级和迁移报告，以及把 Cocos Creator 游戏搬到白鹭 7。
 ---
 
 # 把白鹭 5 游戏变成白鹭 7 游戏
@@ -13,9 +13,11 @@ description: 使用本地 Egret Migrate CLI 把经典白鹭 5 网页游戏变成
 
 - **`auto`** 自己完成整个重写，由 Claude Code、Codex 或 WorkBuddy 来写，用户在网页上看着。用户想要的是把游戏做完，而不是和你一起一步步做时，提出这个办法。它会消耗 Agent 的额度，要跑好几个小时，所以由用户决定，并请用户在自己的终端里启动：`npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game`。说明在包里的 `AUTO.zh-CN.md`。它以 `needs you` 结束时，从迁移目录里的 `report.md` 出发，按下面的步骤接着手工做完。
 
+**Cocos Creator 3.8** 的 2D 游戏用 `rewrite` 或 `auto`，命令一样；`port` 和 `convert` 只用于白鹭 5。它要有一份用现在的源码构建的「Web 手机端」网页版，放在工程的 `build` 文件夹里，或者每条命令都用 `--old` 指出来。构建要用编辑器，所以请用户来做。3D 模型和 Spine 动画带不过来：游戏里用到时 `auto` 会停下，加上 `--anyway` 才会丢下它们往下做，这要由用户决定。这份技能里说到 EXML、RES 或龙骨的地方，在 Cocos 游戏里对应什么，看包里的 `COCOS.zh-CN.md`；新工程的 `design/how.md` 是 `skill/rewrite-cocos.zh-CN.md`。
+
 动手之前，先告诉用户这条路线会得到什么、要花多少功夫。重写是编程工作：`study` 会数出有多少文件、做了多少事。如果用户只想看到旧游戏跑起来，就提出 `port`，由用户选择。
 
-需要查选项或报错代码时，阅读已安装的 `@egret/migrate` 包里的 `REWRITE.zh-CN.md`、`PORT.zh-CN.md` 和 `DIAGNOSTICS.zh-CN.md`。
+需要查选项或报错代码时，阅读已安装的 `@egret/migrate` 包里的 `REWRITE.zh-CN.md`、`COCOS.zh-CN.md`、`PORT.zh-CN.md` 和 `DIAGNOSTICS.zh-CN.md`。
 
 在输出目录旁边建一份 `migration-notes.md`，不要放进原工程。记录源工程路径、版本、每条命令及结果、未解决的问题和下一步，每做完一步就更新。接手别人的迁移时，先读这份记录，再接着做。同一个问题试了三次仍没有进展时停下，写明试过什么，并询问用户。
 
@@ -48,13 +50,13 @@ egret-migrate rewrite --source ./old-game --study ./study --out ./new-game --id 
 
 `--id` 只能用小写字母、数字和连字符。每个素材的地址和存档都用到它，所以一次定好。
 
-先核对工程记录的引擎版本和 Wing 实际载入的版本。Wing 1.8.0 和 1.8.1 自带引擎 7.5.0。要验证 7.6.0，先在 Wing 中准备匹配的引擎和类型文件。先用 Git 保存工程。舞台启动出错时检查 `game.mjs`，如被替换则从 Git 恢复。
+先核对工程记录的引擎版本和 Wing 实际载入的版本。Wing 1.9.0 自带引擎 7.6.0，新工程用的就是它。Wing 1.8.0 和 1.8.1 自带的是 7.5.0。请使用 Wing 1.9.0 或更新版本。先用 Git 保存工程。舞台启动出错时检查 `game.mjs`，如被替换则从 Git 恢复。
 
 **完成标准：** Wing 能打开这个目录，图廊里的每份界面都和截图一样，类型检查通过，`design.md` 里要留意的都已经处理或记下，目录已经交给 Git。
 
 ### 3. 重写游戏
 
-照新工程里的 `design/how.md` 做，它就是包里的 `skill/rewrite.zh-CN.md`：Wing 工程的规则、旧写法到新写法的对照表、旧引擎的真实行为，以及一份能用的小公共层。简单说：
+照新工程里的 `design/how.md` 做，它就是包里的 `skill/rewrite.zh-CN.md`，Cocos 游戏是 `skill/rewrite-cocos.zh-CN.md`：Wing 工程的规则、旧写法到新写法的对照表、旧引擎的真实行为，以及一份能用的小公共层。简单说：
 
 - 先写公共层：文字、事件、存档、声音、切换画面、窗口、加载画面。再按 `design.md` 的顺序写各个文件，放在它写明的地方，类和方法的名字不变。
 - 每个文件都对着截图，把旧代码从头到尾读一遍。数字和文字从表里取。规则写成不引用引擎的模块，并配上测试。
@@ -81,7 +83,7 @@ egret-migrate review --study ./study --game ./pages --project ./new-game --steps
 
 ### 5. 在 Wing 里继续
 
-拿掉图廊和没有用到的槽位，运行 Wing 自己的工程检查。导出网页、单个 HTML 文件、小游戏或安装包，每一种都要启动看看：各个平台有各自的条件。Android、iOS、鸿蒙和电脑的安装包需要 Wing 1.8.0 或更新版本，以及各平台自己的工具。安装包里一帧最多画 8 个效果或任意形状的遮罩，文字没有投影，所以每个画面都要在安装包里再看一遍。其余见[打包说明](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/wing-mobile-builds.md)。
+拿掉图廊和没有用到的槽位，运行 Wing 自己的工程检查。导出网页、单个 HTML 文件、小游戏或安装包，每一种都要启动看看：各个平台有各自的条件。安装包需要各平台自己的工具，还要和工程的引擎版本配套。引擎 7.6.0 配 Wing 1.9.0，Android、iOS 和鸿蒙用 RSDK 1.3.1，电脑版用桌面播放器 0.2.1。安装包里一帧最多画 8 个效果或任意形状的遮罩，文字没有投影，所以每个画面都要在安装包里再看一遍。其余见[打包说明](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/wing-mobile-builds.md)。
 
 **完成标准：** Wing 没有查出错误；网页版在普通浏览器里不带可控时钟也能玩；在旧游戏的地址下，真实存档的副本能够读取，不能读取的话写进报告；报告写好了。
 

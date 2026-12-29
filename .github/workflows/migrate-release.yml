@@ -113,6 +113,8 @@ jobs:
           fi
           printf 'version=%s\ncommit=%s\n' "$version" "$commit" >> "$GITHUB_OUTPUT"
           node --test tests/cli/egret-migrate-{port,study,review,rewrite,rewrite-assets,rewrite-code,rewrite-skins}.test.mjs
+          # The other jobs have no TypeScript 5, so what these say of a game of Cocos Creator is seen here alone.
+          node --test tests/cli/egret-migrate-cocos-{bones,maps,read,rewrite,scripts,take,views}.test.mjs
           EGRET_MIGRATE_ESBUILD="$bundler" node --test tests/publication/migrate-release.test.mjs
           node tools/pack-migrate-release.mjs --esbuild "$bundler" --version "$version" \
             --source-commit "$commit" --out "$RUNNER_TEMP/release"
@@ -164,13 +166,21 @@ jobs:
           (cd "$release" && jq -r '(.skillArchive, .packages[]) | "\(.sha256)  \(.file)"' migrate-release.json | sha256sum -c --strict &&
             sha256sum -c SHA256SUMS)
           cat > "$RUNNER_TEMP/notes.md" <<EOF
-          **Egret Migrate $VERSION** · turns classic Egret 5 web games into games of Egret 7. \`study\` reads and plays the original, \`rewrite\` begins a project of Egret Wing with its pictures, data, interfaces and skeletons, and \`review\` compares the two games screen by screen. \`port\` keeps an old game running as it is, and \`convert\` moves supported projects by rule. With a skill for AI coding agents (Codex / Claude Code / WorkBuddy).
+          **Egret Migrate $VERSION** · turns 2D games of Egret 5 and Cocos Creator 3.8 into games of Egret 7. Run \`npx --yes @egret/migrate@$VERSION auto\` in the folder of the old project. It plays the original, begins a project of Egret Wing with its pictures, data, interfaces and skeletons, has the Codex, Claude Code or WorkBuddy on your computer write the rest, and compares both games screen by screen. After a change, \`guard\` plays the game as it was and as it is, and \`web\` makes the folder for your web site. [How it goes](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/tools/egret-migrate/AUTO.md) · [Games of Cocos Creator](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/tools/egret-migrate/COCOS.md)
 
-          Install \`@egret/migrate@$VERSION\` from npm (or \`@cnedwin/egret-migrate@$VERSION\` from GitHub Packages), then run \`npx --no-install egret-migrate skill --out ./.claude/skills\` or unpack \`egret-migrate-skill-$VERSION.zip\` into your agent skills directory. Source commit: \`$SOURCE_COMMIT\`. [Migration guide](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/tools/egret-migrate/README.md).
+          Models in 3D and animations of Spine in a game of Cocos Creator cannot be brought over. \`auto\` names them before it begins.
 
-          **白鹭迁移工具 Egret Migrate $VERSION** · 把白鹭 5 网页游戏变成白鹭 7 游戏。\`study\` 读懂并运行原作；\`rewrite\` 建出 Egret Wing 工程，把图片、数据、界面和骨骼转过去；\`review\` 逐屏对照新旧两版。\`port\` 让老游戏原样运行；\`convert\` 按规则转换受支持的工程。附带供 Codex / Claude Code / WorkBuddy 使用的技能包。
+          To go step by step, use \`study\`, \`rewrite\` and \`review\`. For games of Egret 5, \`port\` keeps the old game running as it is, and \`convert\` moves supported projects by rule. To teach a coding agent all of this, run \`npx --yes @egret/migrate@$VERSION skill --out ./.claude/skills\`, or unpack \`egret-migrate-skill-$VERSION.zip\` into its skills directory.
 
-          从公共 npm 安装 \`@egret/migrate@$VERSION\`（或从 GitHub Packages 安装 \`@cnedwin/egret-migrate@$VERSION\`），执行 \`npx --no-install egret-migrate skill --out ./.claude/skills\` 或解压 \`egret-migrate-skill-$VERSION.zip\` 即可接入编码 Agent。源码提交：\`$SOURCE_COMMIT\`。[中文迁移指南](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/tools/egret-migrate/README.zh-CN.md)。
+          npm: \`@egret/migrate@$VERSION\` · GitHub Packages: \`@cnedwin/egret-migrate@$VERSION\` · Source commit: \`$SOURCE_COMMIT\` · [Migration guide](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/tools/egret-migrate/README.md)
+
+          **白鹭迁移工具 Egret Migrate $VERSION** · 把白鹭 5 和 Cocos Creator 3.8 的 2D 游戏变成白鹭 7 游戏。在旧工程的文件夹里运行 \`npx --yes @egret/migrate@$VERSION auto\`：它把原作实际玩一遍，建出 Egret Wing 工程，把图片、数据、界面和骨骼转过去，再让你电脑上的 Codex、Claude Code 或 WorkBuddy 写完其余的代码，最后逐屏对照新旧两版。改过游戏以后，\`guard\` 把前后两版各玩一遍来核对，\`web\` 做出可以直接放到网站上的文件夹。[怎样运行](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/tools/egret-migrate/AUTO.zh-CN.md) · [Cocos Creator 的游戏](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/tools/egret-migrate/COCOS.zh-CN.md)
+
+          Cocos Creator 游戏里的 3D 模型和 Spine 动画带不过来，\`auto\` 开始之前就会说明。
+
+          想一步一步来，就用 \`study\`、\`rewrite\` 和 \`review\`。白鹭 5 的游戏还可以用 \`port\` 原样运行，或用 \`convert\` 按规则转换受支持的工程。要让编程 Agent 学会这些，执行 \`npx --yes @egret/migrate@$VERSION skill --out ./.claude/skills\`，或把 \`egret-migrate-skill-$VERSION.zip\` 解压到它的技能目录。
+
+          公共 npm：\`@egret/migrate@$VERSION\` · GitHub Packages：\`@cnedwin/egret-migrate@$VERSION\` · 源码提交：\`$SOURCE_COMMIT\` · [中文迁移指南](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/tools/egret-migrate/README.zh-CN.md)
           EOF
           meta="$RUNNER_TEMP/release-api.json"
           if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > "$meta" 2> "$RUNNER_TEMP/release-error"; then

@@ -1,35 +1,37 @@
 ---
 id: migrate-web
-title: Move an Egret 5 game to a checked Egret 7 browser bundle
+title: Move an Egret 5 or Cocos Creator game to Egret 7
 applies: [engine, web]
-triggers: ["egret migrate", "egret 5 migration", "rewrite an egret 5 game", "port an egret 5 game", "egret-migrate study", "egret-migrate port", "port refused", "重写白鹭 5 游戏", "移植白鹭 5 游戏", "migration report", "migrate engine features", "migrate res unsupported", "白鹭5迁移", "白鹭 5 升级", "旧项目迁移", "迁移报告", "dragonbones migration", "龙骨迁移", "migrate verify bones"]
+triggers: ["egret migrate", "egret 5 migration", "rewrite an egret 5 game", "port an egret 5 game", "cocos creator migration", "egret-migrate auto", "egret-migrate study", "egret-migrate port", "port refused", "重写白鹭 5 游戏", "移植白鹭 5 游戏", "Cocos 迁移", "migration report", "migrate engine features", "migrate res unsupported", "白鹭5迁移", "白鹭 5 升级", "旧项目迁移", "迁移报告", "dragonbones migration", "龙骨迁移", "migrate verify bones"]
 local: []
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: tools/egret-migrate/README.md, line: 206, commit: 34299ab11cca321aac39e3529e320a5d6ca3bc12, pin: 34299ab11cca321aac39e3529e320a5d6ca3bc12 }
+  - { repo: cnedwin/Egret_rebuild, path: tools/egret-migrate/AUTO.md, line: 28, commit: 43184feef5840871601d9acec20b5326d49c8830, pin: 43184feef5840871601d9acec20b5326d49c8830 }
   - { repo: cnedwin/Egret_rebuild, path: tools/egret-migrate/README.md, line: 192, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
-engine: 34299ab11cca321aac39e3529e320a5d6ca3bc12
+engine: 43184feef5840871601d9acec20b5326d49c8830
 ---
 
-# Move an Egret 5 game to a checked Egret 7 browser bundle
+# Move an Egret 5 or Cocos Creator game to Egret 7
 
-Keep the original playable. `egret-migrate` has three routes.
+Keep the original playable. `egret-migrate` has four routes.
 
-**Rewrite**, the default: a genuine Egret 7 game as a Wing project, made from the sources.
+**Auto**, when the user wants the whole game done: `npx --yes @egret/migrate auto` in the folder of a 2D game of Egret 5 or Cocos Creator 3.8. It plays the original, has the coding agents of this computer write a new Wing project and compares both games. It runs for hours on their allowance, so let the user decide and start it. The same command goes on after a stop. Later `guard` plays the game before and after a change, and `web` makes the folder for a site.
 
-1. `study --source ./old-game --out ./study` reads the original and plays it. Add `--steps` files until each entry under "Not reached yet" in its README.md has a reason.
+**Rewrite**, the same by your own hand:
+
+1. `study --source ./old-game --out ./study` reads and plays the original. Add `--steps` files until each entry under "Not reached yet" in its README.md has a reason.
 2. `rewrite --source ./old-game --study ./study --out ./new-game` begins the project: assets, skins as code, tables and skeletons. `design.md` lists the files that are left.
 3. Write those anew after `design/original`, in that order. Never imitate the old API; card `eui-to-skin-ui` says what each part of EUI becomes. Answer every entry of `design/ledger.json`.
 4. Export the web pages, then `review --study ./study --game ./pages --project ./new-game --steps ./play.mjs --out ./review`. Accept only `same` or `close` and a complete ledger.
 
-Its screens need engine 7.5.0. Native apps do not show them yet. `REWRITE.md` and `skill/rewrite.md` of `@egret/migrate` say how each step is done.
+A Cocos game needs its Web Mobile build. Models in 3D and Spine stay behind: `auto` stops there unless given `--anyway`. `AUTO.md`, `REWRITE.md` and `COCOS.md` of `@egret/migrate` have the details.
 
-**Port**, when the game only has to run again or only a published build is left: `port --source ./old-game --out ./ported` keeps its code and Egret 5 modules (5.1.0 to 5.4.1), and Egret 7 draws the stage. On PORT_REFUSED settle every entry of `details.problems`. Check with `compare --ported ./ported --old ./old-game --steps ./play.mjs --out ./compared`. A `covered` picture checks nothing. The result stays an Egret 5 project: Wing, native players and mini-game packages do not take it.
+**Port**, when an Egret 5 game only has to run again: `port --source ./old-game --out ./ported` keeps its code and Egret 5 modules (5.1.0 to 5.4.1), and Egret 7 draws the stage. On PORT_REFUSED settle every entry of `details.problems`. Check with `compare --ported ./ported --old ./old-game --steps ./play.mjs --out ./compared`. The result stays an Egret 5 project: Wing, native players and mini-game packages do not take it.
 
 **Convert**, to go on with an earlier conversion: run `doctor`, `gap-report` and `inspect` on a copy, then `convert --strict-api` into a new directory.
 
-- MIGRATE_ENGINE_FEATURES: compare the reported features with the bundle. Migrate 1.5.0 targets 7.5.0 by default. `rebuild` keeps the pinned engine, `upgrade` changes it in a fresh directory. Bundles of one version can differ in bitmap font and text editing support.
+- MIGRATE_ENGINE_FEATURES: compare the reported features with the bundle. `rebuild` keeps the pinned engine, `upgrade` changes it in a fresh directory.
 - MIGRATE_RES_UNSUPPORTED: inspect the named resource and how the game loads it. Do not silently drop it.
-- RES `image` files ending in `.ktx2` need a bundle with KTX2 support. Check `ktx2` in `conversion.json` and keep `web/basis/` with its licences. Keep PNGs for atlases, fonts, pixel reads and native targets.
-- DragonBones 5.x: pass `--auto-bones` or one reviewed `--bones` map. Read `original.bones[].playback` per rig, preserve each `compat` reason, and test events, loops and slot order. To keep an old rig, set `"compatibilityOnly": true`. For MIGRATE_VERIFY_BONES rebuild into a fresh folder and check the player, skeleton, atlas and page hashes.
+- RES `image` files ending in `.ktx2` need a bundle with KTX2 support. Keep PNGs for atlases, fonts, pixel reads and native targets.
+- DragonBones 5.x: pass `--auto-bones` or one reviewed `--bones` map. Preserve each `compat` reason, and test events, loops and slot order. To keep an old rig, set `"compatibilityOnly": true`. For MIGRATE_VERIFY_BONES rebuild into a fresh folder and check the player, skeleton, atlas and page hashes.
 
-Compare the first action, round end, restart and restored save in both games. Conversion alone does not establish parity.
+Compare the first action, round end, restart and restored save in both games.

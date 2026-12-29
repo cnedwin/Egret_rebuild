@@ -532,7 +532,7 @@ See [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for the full directory map an
 
 The full Windows installer includes the local server. The npm and GitHub Packages distributions omit the prebuilt host. Use an existing service or build one from source as described below.
 
-The desktop shell reports creation and export events to egret.com with a persistent identifier derived from device information and OS details. Set `EGRET_WING_TELEMETRY=0` before launch to disable this. See [telemetry details](./docs/TELEMETRY_SERVER.md).
+Usage statistics are off by default. Use **More → Privacy and usage statistics** to opt in for this channel or withdraw and delete its random ID. Desktop and npm use separate settings. Set `EGRET_WING_TELEMETRY=0` before launch to block both. See [usage statistics](./docs/TELEMETRY_SERVER.md).
 
 1. In **New**, describe an online game, or open **更多设置** and tick **联机游戏 · EGS**. Clear the checkbox for local pass-and-play. Direct and guided creation remember the choice. Wing prepares the local service alongside creation. Single-player projects do not request an installation.
 2. Open **More → Multiplayer service**. Wing checks the loopback EGS endpoint on port 8787, or the port in `EGS_LOCAL_PORT`. It tests both `/healthz` and a WebSocket handshake at `/v1/socket`. It leaves external rooms running. A health reply identifies protocol 1, not the server release or a player's seat. If disconnected, choose **连接本地服务** to start or connect to a local host. Use **检查更新** to compare its version with the stable npm release.

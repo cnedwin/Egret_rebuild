@@ -101,7 +101,7 @@ const OPTIONS = {
   auto: [
     [
       ['Often used', '常用'],
-      ['--source <folder>', 'the Egret 5 project, if it is not the folder you are in', '旧工程，不写就是当前文件夹'],
+      ['--source <folder>', 'the old project, if it is not the folder you are in', '旧工程，不写就是当前文件夹'],
       ['--out <folder>', 'where the new project goes', '新工程放在哪里，不写就放在旧工程旁边'],
       ['--show', 'only look at the page of a migration, and change nothing', '只看这次迁移的网页，什么也不改'],
       ['--note <text>', 'a word for the AI, or something you want otherwise', '给写代码的 AI 留话，或者提新的要求'],
@@ -120,13 +120,22 @@ const OPTIONS = {
       ['--query <a=b>', 'a parameter in its address', '网址参数'],
       ['--storage <json>', 'a saved game', '一份存档'],
       ['--page <index.html>', 'another page to begin with', '换一个启动页'],
-      ['--old <folder>', 'a build that runs, instead of compiling the sources', '一份能运行的旧版，不再编译源码'],
+      [
+        '--old <folder>',
+        'a build that runs, if this tool is not to compile or find one itself',
+        '一份能运行的旧版，不写就自己编译，或在工程里找'
+      ],
       ['--classic-modules <folder>', 'a release of Egret 5 for modules it lacks', '缺少引擎模块时，从这份白鹭 5 里取'],
       ['--open-data-context <folder>', 'the ranking of friends of a WeChat game', '微信好友排行榜的目录'],
       ['--online', 'let both games reach the network', '让两个游戏能联网']
     ],
     [
       ['How it works', '怎样做'],
+      [
+        '--anyway',
+        'go on though models in 3D or Spine animations stay behind',
+        '有带不过来的 3D 模型或 Spine 动画，也照样做'
+      ],
       ['--explore <900>', 'seconds in which it plays the original by itself', '自己玩原作的秒数'],
       ['--model <agent=model>', 'the model of an AI', '某个 AI 用的模型'],
       ['--effort <level>', 'how hard the AI thinks', 'AI 的思考深度'],
@@ -206,20 +215,25 @@ const OPTIONS = {
 };
 const ABOUT = {
   auto: me => [
-    `Rewrites an Egret 5 game as a project of Egret 7, from the first look to the last comparison.
+    `Rewrites a game of Egret 5 or of Cocos Creator 3.8 as a project of Egret 7, from the first look to the last
+comparison.
 
 Run it in the folder of the old project:
   ${me} auto
 
 The new project goes beside it, as <old project>-egret7. The old one is only read. You can watch in the browser, and
-nothing waits for you. After a stop, the same command goes on from there.`,
-    `把白鹭 5 的旧工程重写成白鹭 7 的新工程，从研究原作一直做到新旧对照。
+nothing waits for you. After a stop, the same command goes on from there.
+
+A game of Cocos Creator has to run in a browser first. Make a build for Web Mobile with Debug ticked, in its editor.`,
+    `把白鹭 5 或 Cocos Creator 3.8 的旧工程重写成白鹭 7 的新工程，从研究原作一直做到新旧对照。
 
 在旧工程的文件夹里运行：
   ${me} auto
 
 新工程放在它旁边，名字是 <旧工程>-egret7。旧工程只读，不会改动。进度在浏览器里看，中途不用回答什么。
-停下以后，再运行同一条命令就从原来的地方继续。`
+停下以后，再运行同一条命令就从原来的地方继续。
+
+Cocos Creator 的游戏要先有一份能在浏览器里玩的网页版：在编辑器里构建「Web 手机端」，并勾上「调试模式」。`
   ],
   guard: me => [
     `Plays the game as it is now against the one that was kept last, and shows what a player would notice.

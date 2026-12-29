@@ -8,6 +8,8 @@ Egret Migrate 帮你把白鹭 5 的网页游戏变成真正的白鹭 7 游戏。
 
 [`auto`](AUTO.zh-CN.md) 会用你电脑上的编码 Agent，把下面的步骤自己走完。这份指南适合想一步一步来的时候，也适合亲手做完 `auto` 放下的部分。
 
+Cocos Creator 3.8 的 2D 游戏也走同样的步骤。开始前要准备什么、哪里不一样，见[另一页](COCOS.zh-CN.md)。
+
 这是一份编程工作。如果只想让游戏重新跑起来，以后也很少改，请用 [`port`](PORT.zh-CN.md)：它快得多，但结果仍是白鹭 5 工程。
 
 Migrate 1.7.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本机找到的引擎。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
@@ -32,7 +34,7 @@ Migrate 1.7.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本
 | 白鹭 5 模块，5.1.0 到 5.4.1 | 工程的 `libs/modules`。没有这个目录时，运行一次 `egret build -e`，或传入 `--classic-modules <某个白鹭 5 版本的目录>` |
 | TypeScript 5 | `typescript@5.9.3`，或 `--typescript <模块>` |
 | `playwright-core` 和 Chrome 或 Edge | 用来玩游戏，需要一台有显卡的电脑。`--executable` 可以指定别的 Chromium 浏览器 |
-| Egret Wing 1.8.0 或更新版本 | [安装方法](https://github.com/cnedwin/Egret_rebuild/blob/main/README.zh-CN.md#用-egret-wing-试玩并改造模板) |
+| Egret Wing 1.9.0 或更新版本 | [安装方法](https://github.com/cnedwin/Egret_rebuild/blob/main/README.zh-CN.md#用-egret-wing-试玩并改造模板) |
 
 ```sh
 npm install --save-dev --save-exact @egret/migrate@1.7.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
@@ -135,12 +137,12 @@ export function toastSkin(ui: SkinUi, root: SkinBox) {
 
 要同时运行重写后的皮肤和转换后的显示功能，可用 `--with migrate-full,display,skin` 构建。在 `doctor` 中确认 `engine.features.skinUi` 为真。仅有 `display` 的引擎包可能缺少 `createSkinUi`。
 
-先核对工程记录的引擎版本和 Wing 实际载入的版本。Wing 1.8.0 和 1.8.1 自带引擎 7.5.0。要验证 7.6.0，先在 Wing 中准备匹配的引擎和类型文件。
+先核对工程记录的引擎版本和 Wing 实际载入的版本。Wing 1.9.0 自带引擎 7.6.0，就是 `rewrite` 写进工程的版本。Wing 1.8.0 和 1.8.1 自带的是 7.5.0。请使用 Wing 1.9.0 或更新版本。
 
 1. 把新目录交给 Git，启动 Wing。
 2. 在 **项目主页** 展开 **项目存放位置**，在 **打开电脑上已有的游戏文件夹** 里填新游戏的目录，点 **打开**。目录留在原处。
 
-7.6.0 尚不可用时，可在 7.5.0 工程中核对皮肤和已有功能。验收记录应写明实际使用的引擎。
+舞台上如果只有一行 `Egret 7.5+ · createSkinUi …`，说明 Wing 用的引擎早于 7.5.0。请更新 Wing，或在 Wing 里为这个工程选引擎 7.6.0。
 
 第一屏是全部界面的图廊。用底部的两个按钮翻页，把每份界面和原作的图比一比。
 
@@ -251,7 +253,7 @@ npx egret-migrate review --study ./study --game ./pages --project ./new-game \
 
 ## 限制
 
-- **手机和电脑的安装包。** 引擎 7.5.0 工程的原生移动导出配套 RSDK 1.3.0，电脑版使用桌面宿主 0.2.0。引擎 7.6.0 工程请等对应平台的移动套件发布，核对 `kit.json` 中的 `engineVersion` 为 `7.6.0` 后再导出。导出电脑版时，使用含 `runtime-sdk/desktop` 的完整源码，核对 `Wing/vendor/studio-engine.json` 中的引擎版本与工程一致，并确认宿主的源码摘要匹配。安装包里一帧最多画 8 个效果或任意形状的遮罩，文字有描边，没有投影。其余不同之处见[打包说明](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/wing-mobile-builds.md#原生播放器里的-2d-游戏和皮肤界面)。
+- **手机和电脑的安装包。** 配套工具要和工程的引擎版本对上。新工程用引擎 7.6.0，配 Wing 1.9.0；Android、iOS 和鸿蒙用 [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1)，电脑版用[桌面播放器 0.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.1)。引擎 7.5.0 的工程配 Wing 1.8.x、RSDK 1.3.0 和桌面播放器 0.2.0。导出前核对 `kit.json` 中的 `engineVersion` 与工程的引擎一致。手机套件里没有桌面工具。导出电脑版时，把 `EGRET_RSDK_ROOT` 设为含 `runtime-sdk/desktop` 的完整源码目录，并先构建好。引擎 7.6.0 用标签 `wing-v1.9.0` 的源码：其中的 `Wing/vendor/studio-engine.json` 写着 7.6.0，源码也和播放器一致。安装包里一帧最多画 8 个效果或任意形状的遮罩，文字有描边，没有投影。其余不同之处见[打包说明](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/wing-mobile-builds.md#原生播放器里的-2d-游戏和皮肤界面)。
 - **效果。** 自定义着色器滤镜连源码一起搬过来，见[着色器](#着色器)。会移动顶点、要读第二张图的要人工改。变灰和别的颜色矩阵也由着色器随图上色，要多少个都行。其余的效果和任意形状的遮罩一帧最多 32 个。每种滤镜和遮罩怎样写，参考文档里都有。
 - **不是每个像素都相同。** 文字和柔和的边缘由另一个引擎绘制，`close` 已经考虑到这一点。原作自己每次玩都不一样的地方，例如随机飞散的火花，报告只能要求重写版做到原作两次运行都有的样子，这样的画面请自己看图。
 - **写在代码里的九宫边。** 代码给图片规定的九宫边，`rewrite` 会读出来。图片或数字要到运行时才知道的，`design.md` 写明在哪一行，由你来填。

@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-Egret Migrate is a local command-line tool and agent skill that turns classic Egret 5 web games into Egret 7 games. Keep the old project and its runnable browser build alongside the new one.
+Egret Migrate is a local command-line tool and agent skill that turns classic Egret 5 web games and 2D games of Cocos Creator 3.8 into Egret 7 games. Keep the old project and its runnable browser build alongside the new one.
 
 ## Have a whole game rewritten with one command
 
@@ -16,6 +16,8 @@ If Windows says that running scripts is disabled, write `npx.cmd` in place of `n
 
 It plays the original by itself, has the agents of your computer write the game anew as a project of Egret 7 for Wing, and then plays the same steps in both games until they agree. You can watch in the browser, and play both games there at the end. The new project goes beside the old one, which is not changed. A small game takes about an hour and a large one several hours, on the allowance of your own agent. If you only want to rewrite a game, you need not read any further. [Have a whole game rewritten](AUTO.md) tells what happens on the way, what the page shows, and the options.
 
+A game of Cocos Creator needs a build for the web beside its sources. [Rewrite a game of Cocos Creator 3.8](COCOS.md) tells how to make one, and what comes over.
+
 ## Choose a route
 
 Migrate 1.7.0 targets Engine 7.6.0 by default. `auto`, `guard` and `web` bring the engine along. The other commands take the one that you provide: `egret-migrate doctor` tells which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
@@ -26,11 +28,11 @@ To go step by step yourself, or only to have the old game run again, there are t
 | --- | --- | --- | --- |
 | Choose it when | You want to go on developing the game | The old game has to run again soon and will hardly change | You go on with an earlier conversion |
 | What happens | Pictures, sounds, data, interfaces and skeletons come over by rule. You or a coding agent write what the game does anew, with the original beside it | The project stays as it is. Egret 7 draws the stage in place of the classic renderer | The old sources are moved by rule onto Egret 7 display objects and its project store |
-| What it takes | Web projects with their sources, for Egret 5.1.0 to 5.4.1, and programming work | Web projects and published web builds for Egret 5.1.0 to 5.4.1, with their own modules and third-party libraries | Projects that use only the supported APIs, skins and resources |
+| What it takes | Web projects with their sources, for Egret 5.1.0 to 5.4.1 or Cocos Creator 3.8 in 2D, and programming work | Web projects and published web builds for Egret 5.1.0 to 5.4.1, with their own modules and third-party libraries | Projects that use only the supported APIs, skins and resources |
 | Does it look and play as before | `review` compares both games screen by screen and lists what is still missing | Yes, and `compare` checks it picture by picture | Closely. Text, layout and timing can differ |
 | What you get | An Egret 7 game as a project of Wing | A web game that still contains the classic modules | An editable Egret 7 project without them |
 | Changing the game later | Edit the new project, in Wing or in its code | Edit the old project and port it again. Wing and the exports to mini-games, native apps and the desktop do not take a port | Edit the new project |
-| Guide | [Rewrite an Egret 5 game](REWRITE.md) | [Port an Egret 5 game](PORT.md) | [The convert route](#the-convert-route) |
+| Guide | [Rewrite an Egret 5 game](REWRITE.md), [a game of Cocos Creator](COCOS.md) | [Port an Egret 5 game](PORT.md) | [The convert route](#the-convert-route) |
 
 To rewrite a game yourself, start with `study` and `rewrite`:
 

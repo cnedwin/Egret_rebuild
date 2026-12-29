@@ -15,9 +15,11 @@ import { beginVersions, keep, openFolder, takeOver } from '../../tools/egret-mig
 import { handOver } from '../../tools/egret-migrate/auto/handover.mjs';
 import {
   afresh,
+  isPiece,
   lateWays,
   mindsShaders,
   takeUp,
+  signsOf,
   troublesOf,
   workThrough,
   writeParts
@@ -34,6 +36,7 @@ import { aboutIn, copyWays, nameWays, pressedIn, tapsIn, waysIn } from '../../to
 import { isNews, nameOfJob, nameOfWay, wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
 import { TARGET_ENGINE_VERSION } from '../../tools/egret-migrate/compat/versions.mjs';
 import { rm } from '../../tools/egret-migrate/files.mjs';
+import { ORIGINS } from '../../tools/egret-migrate/origins/index.mjs';
 import { exportsOf, playConfined } from '../../tools/egret-migrate/rewrite/confined.mjs';
 import { nameOnStage, stepsOf } from '../../tools/egret-migrate/rewrite/explore.mjs';
 import { createLive, framesIn } from '../../tools/egret-migrate/rewrite/live.mjs';
@@ -880,7 +883,8 @@ test('a piece is held to its types, its tests, its ledger, the rules and its own
   const game = await begunGame(t),
     piece = game.pieces.find(one => one.id === 'a'),
     work = await openFolder(game.project, path.join(game.dir, 'work/a'), 'a'),
-    check = () => checkPiece({ ...game, folder: work, piece, blank: game.blank });
+    { habits } = ORIGINS.egret5,
+    check = () => checkPiece({ ...game, folder: work, piece, blank: game.blank, habits });
   writePart(game.project, work, piece);
   assert.ok(fs.existsSync(path.join(work, 'types/egret.d.ts')), 'the types of the engine are there');
   // The file itself, and the one thing that it does.
@@ -941,11 +945,11 @@ test('two versions of one line are told and settled, and what others wrote is no
   put(game.project, { 'src/core/Shared.ts': 'export const yours = 1;\n', 'src/b/B.ts': 'export {};\n' });
   await keep(game.project, 'Yours');
   assert.deepEqual((await takeOver(game.project, work)).conflicts, ['src/core/Shared.ts']);
-  const found = await checkPiece({ ...game, folder: work, piece });
+  const found = await checkPiece({ ...game, folder: work, piece, habits: [] });
   assert.deepEqual([found.counts.marks, found.changed.includes('src/b/B.ts')], [1, false]);
   assert.ok(fs.existsSync(path.join(work, 'src/b/B.ts')), 'the work of others stays');
   put(work, { 'src/core/Shared.ts': 'export const mine = 1;\nexport const yours = 1;\n' });
-  assert.equal((await checkPiece({ ...game, folder: work, piece })).open, 0);
+  assert.equal((await checkPiece({ ...game, folder: work, piece, habits: [] })).open, 0);
   assert.equal(await keep(work, 'Both'), true);
 });
 
@@ -1226,6 +1230,250 @@ test('a game that cannot be played is tried once more, and then an agent hears w
   });
   assert.deepEqual([way.status, way.turns, broken, played.length], ['done', 1, 2, 3]);
   assert.match(told[0].prompt, /could not be played:[^]*Wing cannot build the pages: src\/a\/A\.ts/);
+});
+
+// Break caught: four agents each moved the same file, because each way through the game had stopped for want of it, and
+// three of them then met what the first had done.
+test('what stops several ways is mended once, and whoever meets it later hears what helped', async t => {
+  const steps = ['01', '02', '03'],
+    game = await begunGame(t, {
+      steps,
+      files: Object.fromEntries(steps.map(name => [`design/steps/${name}.mjs`, 'cake\n']))
+    }),
+    { state } = game,
+    { run } = state,
+    [told, waited] = [[], []],
+    { note } = state;
+  state.note = (code, more) => {
+    if (code === 'stands-back') waited.push([more.job, more.by]);
+    note(code, more);
+  };
+  await workThrough(
+    state,
+    kitOf(
+      game,
+      ({ prompt, folder: work }) => {
+        const id = path.basename(work);
+        if (!id.startsWith('way-'))
+          return (
+            writeAll(
+              work,
+              run.jobs.find(one => one.id === id)
+            ),
+            { text: '', session: 's' }
+          );
+        told.push([id, prompt]);
+        if (id === 'way-01') {
+          put(work, { 'src/a/A.ts': 'export const done = 2;\n' });
+          return { text: 'MENDED: The game opens.', session: 's' };
+        }
+        put(work, { [`design/steps/${id.slice(4)}.mjs`]: 'cake-whole\n' });
+        return { text: 'MENDED: The cake has another name.', session: 's' };
+      },
+      {
+        workers: 3,
+        async play(job, [file]) {
+          if (!read(game.project, 'src/a/A.ts').includes('2')) throw new Error('Wing cannot build the pages');
+          const out = path.join(game.dir, 'run/reviews', `${job.id}-${job.plays ?? 0}`),
+            isLost = file !== '01.mjs' && read(game.project, `design/steps/${file}`) === 'cake\n',
+            why = `Error: Nothing on the stage shows {"picture":"cake"}.\n    at ${file}:8`;
+          put(out, { 'review.txt': 'Result.\n' });
+          return { ...same, ...rest, out, ...(isLost && { failures: { old: [], new: [why] } }) };
+        }
+      }
+    )
+  );
+  assert.deepEqual(
+    run.jobs.filter(one => one.kind === 'walk').map(one => [one.id, one.status, one.turns]),
+    steps.map(name => [`way-${name}`, 'done', 1])
+  );
+  // What nobody can play for is mended by one of them. The others play again after that.
+  assert.deepEqual(waited, [
+    ['way-02', ['01', '01']],
+    ['way-03', ['01', '01']],
+    ['way-03', ['02', '02']]
+  ]);
+  assert.deepEqual(
+    told.map(([id, prompt]) => [id, /## Met before\n\n[^]*?- (.*)\n/.exec(prompt)?.[1]]),
+    [
+      ['way-01', undefined],
+      ['way-02', undefined],
+      ['way-03', '`design/steps/02.mjs`: The cake has another name.']
+    ]
+  );
+});
+
+test('whoever waits for what another one mends makes room, and still waits when the run goes on later', async t => {
+  const steps = ['01', '02', '03'],
+    game = await begunGame(t, { steps }),
+    { state } = game,
+    { run } = state,
+    wayOf = name => run.jobs.find(one => one.id === `way-${name}`),
+    played = [],
+    stopped = new AbortController(),
+    isMended = () => read(game.project, 'src/a/A.ts').includes('2'),
+    kit = (mend, more) =>
+      kitOf(
+        game,
+        async ({ folder: work }) => {
+          const job = run.jobs.find(one => one.id === path.basename(work));
+          if (!isPiece(job)) return mend(work);
+          writeAll(work, job);
+          return { text: '', session: 's' };
+        },
+        {
+          workers: 2,
+          async play(job) {
+            played.push(job.id);
+            const out = path.join(game.dir, 'run/reviews', `${job.id}-${played.length}`);
+            put(out, { 'review.txt': 'Result.\n' });
+            // The third way has nothing to do with what the first two show.
+            return { ...same, ...rest, out, ...(job.id !== 'way-03' && !isMended() && differsBy(0.2, sound)) };
+          },
+          ...more
+        }
+      ),
+    sound = { sounds: { status: 'different', notes: [{ sound: 'coin', kind: 'silent' }] } };
+  await assert.rejects(
+    workThrough(
+      state,
+      kit(
+        async () => {
+          for (let n = 0; n < 200 && wayOf('03').status !== 'done'; n++)
+            await new Promise(done => setTimeout(done, 20));
+          stopped.abort(new Error('It was stopped.'));
+          throw stopped.signal.reason;
+        },
+        { signal: stopped.signal }
+      )
+    ),
+    /It was stopped/
+  );
+  // Two may work at a time, and the third way was played while the second one waited for the first.
+  assert.deepEqual([played, wayOf('03').status], [['way-01', 'way-02', 'way-03'], 'done']);
+  assert.deepEqual([wayOf('02').status, wayOf('02').behind, wayOf('02').turns], ['waiting', 'way-01', 0]);
+  for (const job of run.jobs) Object.assign(job, takeUp(job));
+  played.length = 0;
+  await workThrough(
+    state,
+    kit(work => (put(work, { 'src/a/A.ts': 'export const done = 2;\n' }), { text: 'MENDED: It rings.', session: 's' }))
+  );
+  assert.deepEqual(played, ['way-01', 'way-02']);
+  assert.deepEqual(
+    [wayOf('01'), wayOf('02')].map(one => [one.status, one.turns, one.signs, one.behind]),
+    [
+      ['done', wayOf('01').turns, undefined, undefined],
+      ['done', 0, undefined, undefined]
+    ]
+  );
+  // Where the first one gives up, the second one is on its own.
+  const [first, second] = [
+    { id: 'x', status: 'aside', signs: ['a'] },
+    { id: 'y', behind: 'x' }
+  ];
+  assert.deepEqual([afresh(first).signs, afresh(second).behind], [undefined, undefined]);
+});
+
+test('a way does not wait for the window that waits for it, and a run that stood still so goes on', async t => {
+  // Break caught: a run stopped while a window was mended. The way that had been set aside began anew with the next run,
+  // found the same boat and made room for the window, which begins only when every way is over. Neither of them ever began
+  // again, and the run said that all was done, over and over.
+  const boat = {
+      screens: {
+        ...{ ...same.screens, different: 1 },
+        list: [
+          {
+            ...{ name: 'home', file: 'home', status: 'different', share: 0.2 },
+            regions: [{ status: 'different', kind: 'looks', old: ['#boat boat_png'], new: [] }]
+          }
+        ]
+      }
+    },
+    /** A run that was stopped while the window mended the boat. `more` is what the run remembers of the way. */
+    begin = async more => {
+      const game = await begunGame(t, { steps: ['01', '02'] }),
+        { run } = game.state,
+        of = id => run.jobs.find(one => one.id === id);
+      for (const job of run.jobs) if (job.id !== 'way-01') Object.assign(job, { status: 'done', joined: true });
+      run.jobs.push({
+        ...{ id: 'window-long', kind: 'walk', names: ['720x1560'], needs: ['way-01', 'way-02'], steps: ['02.mjs'] },
+        ...{ units: [], places: [], files: [], skins: [], free: true, view: '720x1560', turns: 1 },
+        ...{ status: 'waiting', again: true, signs: ['#boat boat_png'] }
+      });
+      Object.assign(of('way-01'), more);
+      const isMended = () => read(game.project, 'src/a/A.ts').includes('2'),
+        mended = [];
+      put(game.project, { 'src/a/A.ts': 'export const done = 1;\n' });
+      await workThrough(
+        game.state,
+        kitOf(
+          game,
+          ({ folder: work }) => {
+            mended.push(path.basename(work));
+            put(work, { 'src/a/A.ts': 'export const done = 2;\n' });
+            return { text: 'MENDED: The boat is there.', session: 's' };
+          },
+          {
+            async play(job) {
+              const out = path.join(game.dir, 'run/reviews', `${job.id}-${job.plays ?? 0}`);
+              put(out, { 'review.txt': 'Result.\n' });
+              return { ...same, ...rest, out, ...(!isMended() && boat) };
+            }
+          }
+        )
+      );
+      return [mended, ...['way-01', 'window-long'].map(id => [of(id).status, of(id).behind, of(id).signs])];
+    },
+    done = ['done', undefined, undefined];
+  assert.deepEqual(await begin({ status: 'waiting' }), [['way-01'], done, done]);
+  // An earlier version of the tool left them so.
+  assert.deepEqual(await begin({ status: 'waiting', behind: 'window-long' }), [['way-01'], done, done]);
+});
+
+test('two comparisons are known to have found the same, wherever in a game that was', () => {
+  const region = (old, more) => ({
+      at: [376, 1000, 96, 40],
+      kind: 'looks',
+      status: 'different',
+      pixels: 9,
+      old,
+      ...more
+    }),
+    found = (way, line, more) => ({
+      ...{ ...same, ...rest },
+      screens: {
+        ...same.screens,
+        list: [
+          {
+            ...{ name: `${way}: end`, steps: way, status: 'different' },
+            regions: [
+              region(['#num "+"', '#prop box']),
+              region(['#num "+"', '#prop box'], { at: [256, 1000, 96, 40] }),
+              region([], { new: ['Vr glow'] }),
+              region(['#cake'], { status: 'close' })
+            ],
+            words: [
+              { kind: 'changed', object: '#num "+"', status: 'different' },
+              { kind: 'changed', object: '#label "4"', status: 'close' }
+            ]
+          },
+          { name: `${way}: far`, steps: way, status: 'missing' }
+        ]
+      },
+      failures: { old: [], new: [`${way}: Error: Nothing on the stage shows "Shop".\n    at ${way}.mjs:${line}`] },
+      sounds: { status: 'different', notes: [{ sound: 'coin', kind: 'silent' }] },
+      ...more
+    });
+  const signs = signsOf(found('01-shop', 8));
+  assert.deepEqual(signs, [
+    'Error: Nothing on the stage shows "Shop".',
+    '#num "+",#prop box',
+    'Vr glow',
+    'changed #num "+"',
+    'sound: coin silent'
+  ]);
+  assert.deepEqual(signsOf(found('02-map', 90)), signs);
+  assert.deepEqual(signsOf({ ...same, ...rest }), []);
 });
 
 test('a picture that comes closer is progress, and an agent goes on as long as there is any', async t => {
@@ -1919,7 +2167,7 @@ test('every event has words in both languages', () => {
   assert.ok(codes.length > 20);
   const event = {
     ...{ text: 'x', cause: 'quota', stage: 'write', agent: 'One', was: 'Two', minutes: 5, names: ['01'] },
-    agents: ['One', 'Two']
+    ...{ agents: ['One', 'Two'], by: ['The shop', '商店'] }
   };
   for (const code of codes) assert.notEqual(wordsOf({ code, ...event }, true), code);
   assert.equal(

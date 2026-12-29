@@ -27,7 +27,7 @@ Three rules come before all others.
 ## 2. Step by step
 
 1. **Look.** Read `design.md` to its end. Look at every picture in `design/original/screens`. The original itself stands in the folder `original/web` that `study` wrote, and runs on any local web server. Opened there, Egret 7 draws its stage. The pictures and `review` show it as its own renderer draws it: where the two differ, go by the pictures. With an empty `js/egret7-classic.js` in a copy of the folder, its own renderer draws in your browser too.
-Check both the engine recorded in the project and the one running in Wing. Wing 1.8.0 and 1.8.1 ship with Engine 7.5.0. To test 7.6.0, prepare the matching engine and type files in Wing first. Use the version switch below only when Wing can obtain that version.
+Check both the engine recorded in the project and the one running in Wing. Wing 1.9.0 ships with Engine 7.6.0, which new projects use. Wing 1.8.0 and 1.8.1 ship with 7.5.0. Use Wing 1.9.0 or newer. The step below that chooses the engine is needed all the same, because it writes `types/`.
 
 2. **Put the folder under Git, let Wing fetch engine 7.6.0, and only then open the project in its window.** The commands below fetch the engine and write `types/`, which the type check needs. The first screen is the gallery: turn it with the arrow keys and compare each interface with its picture.
 3. **Write the steps.** A steps file plays the game as a player does, and the same file plays the original and the new game. It finds things by what they show. Write one for each way through the game: the first start, every window, a round won and a round lost, another app and back, coming back with an old save.
@@ -582,7 +582,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | A shape as `mask` of a group | `box.mask = shape` |
 | `cacheAsBitmap` | leave it out. For a group that fades as one: `setEffect(box, { alpha: 0.5 })` |
 | `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`, which may take a second or more in a native export. With `blur: 8` it is blurred as it is taken, which costs nothing later and fits into a frame of any window. That is for a picture taken once; for one drawn again and again see the next row |
-| A `RenderTexture` or `BitmapData` that changes again and again: a small map, a drawing, a scratch card | Make one, `const map = await game.browser.createWritableTexture(256, 256)`, and show it as a picture. Then write only what changed: `map.value.write({ x, y, width: 16, height: 16 }, pixels)`, straight RGBA. Do not make a new one each time |
+| A `RenderTexture` or `BitmapData` that changes again and again: a small map, a drawing, a scratch card | Make one, `const map = await game.browser.createWritableTexture(256, 256)`, and show it as the picture `map as unknown as Art` (`Art` is a type of `src/kit/picture.ts`). Then write only what changed: `map.value.write({ x, y, width: 16, height: 16 }, pixels)`, straight RGBA. Do not make a new one each time |
 | A flash, a shine, a dissolve, water, a running outline, which the original made of clips, copies of a picture or counted pixels | A shader: the material of `createShaderMaterial2D` is drawn with the picture, the filter of `createShaderFilter2D` works on a group. The card `custom-shaders` of the engine's guide has thirteen that are ready. No clip in its place, and no pixels counted in every frame |
 | `CustomFilter` | `box.filters = [createSweepFilter()]` from `src/shaders/`, which holds the source as it was, and `advanceSweep(filter, seconds)` in every frame. No still picture and no clip in its place: `review` refuses what does not move. One that is not there: `box.filters = [new CustomFilter(vertex, fragment, { uTime: 0 })]` from `@egret/2d`, both sources copied as they are, and in every frame `filter.uniforms.uTime = seconds` |
 | `TextField`, `BitmapText` in the world | `ui.label({ in: box, text: 'Hello', size: 24 })`, `ui.digits({ in: box, text: 12, font: 'num_dmg_fnt' })` |
@@ -684,7 +684,7 @@ A map comes over in the JSON form of Tiled. The property `slot` in it says which
 | `sound.play(0, 1)`, `channel.volume` | `playSound('sfx_coin_wav', 0.8)` |
 | Music, `play(12, 0)`, `channel.position` | `playMusic('bgm_home_wav', 0.6, 12)`, `musicTime()`; `setMusicVolume(0.3)`, `holdMusic(true)`, `stopMusic()` |
 | `SOUND_COMPLETE`, to begin the music again | nothing: `playMusic` goes round by itself |
-| `SOUND_COMPLETE` of an effect | in `src/app/sound.ts`, `mixer.play(sound, { volume: 0.8 })` gives a voice: `void voice.ended.then(done)` |
+| An effect that goes round until `channel.stop()`, `SOUND_COMPLETE` of an effect | `const rain = startSound('sfx_rain_wav', { volume: 0.5, loop: true })`, then `rain.setVolume(0.2)`, `rain.pause()`, `rain.resume()`, `rain.stop()`. `rain.ended` is a promise: true where the sound came to its end, false where it was stopped before |
 
 ## 5. What to keep, and what Egret 7 cannot do
 

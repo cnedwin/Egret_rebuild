@@ -1,6 +1,6 @@
 ---
 name: egret-migrate
-description: Turn classic Egret 5 web games into genuine Egret 7 games with the local Egret Migrate CLI. Read and play the original, begin a Wing project from it, write its behaviour anew and compare both screen by screen. Use for Egret 5 migration, rewriting, porting, upgrade and migration reports.
+description: Turn classic Egret 5 web games and 2D games of Cocos Creator 3.8 into genuine Egret 7 games with the local Egret Migrate CLI. Read and play the original, begin a Wing project from it, write its behaviour anew and compare both screen by screen. Use for Egret 5 migration, rewriting, porting, upgrade and migration reports, and for bringing a Cocos Creator game to Egret 7.
 ---
 
 # Turn an Egret 5 game into an Egret 7 game
@@ -13,9 +13,11 @@ description: Turn classic Egret 5 web games into genuine Egret 7 games with the 
 
 - **`auto`** does the whole rewrite by itself, with Claude Code, Codex or WorkBuddy as the writers, and the user watches it on a page. Offer it when the user wants the game done rather than to work on it with you. It uses up the allowance of the agents and runs for hours, so let the user decide, and have them start it in their own terminal: `npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game`. `AUTO.md` of the package describes it. When it ended with `needs you`, go on by hand from `report.md` in the folder of the migration, with the steps below.
 
+A game of **Cocos Creator 3.8** in 2D takes `rewrite` or `auto`, by the same commands. `port` and `convert` are for Egret 5 only. It needs a build for Web Mobile that was made from its present sources, in its `build` folder or named with `--old` in each command. Making one takes the editor, so ask the user for it. Models in 3D and animations of Spine cannot be brought over: `auto` stops where a game shows any, and goes on without them only with `--anyway`, which is for the user to decide. Where this skill says EXML, RES or DragonBones, `COCOS.md` of the package tells what it is there, and `design/how.md` of the new project is `skill/rewrite-cocos.md`.
+
 Before you start, tell the user what the route gives and what it asks for. A rewrite is programming work: `study` counts the files and what they do. If the user only asked to see the old game run, offer `port` and let them choose.
 
-Read `REWRITE.md`, `PORT.md` and `DIAGNOSTICS.md` of the installed `@egret/migrate` package when you need an option or an error code.
+Read `REWRITE.md`, `COCOS.md`, `PORT.md` and `DIAGNOSTICS.md` of the installed `@egret/migrate` package when you need an option or an error code.
 
 Keep a file `migration-notes.md` beside the output folders, never inside the original project. Write down the source path, the versions, every command with its result, open problems and the next step. Update it after each step. When you take over a migration, read it first and go on from there. After three attempts at the same problem without progress, stop, write down what you tried and ask the user.
 
@@ -48,13 +50,13 @@ It writes a Wing project that runs at once and opens with a gallery of every int
 
 `--id` takes small letters, digits and hyphens. It is part of every asset address and of the save, so choose it once.
 
-Check both the engine recorded in the project and the one running in Wing. Wing 1.8.0 and 1.8.1 ship with Engine 7.5.0. To test 7.6.0, prepare the matching engine and type files in Wing first. Commit the project first. If the stage fails, check `game.mjs` and restore it from Git if replaced.
+Check both the engine recorded in the project and the one running in Wing. Wing 1.9.0 ships with Engine 7.6.0, which new projects use. Wing 1.8.0 and 1.8.1 ship with 7.5.0. Use Wing 1.9.0 or newer. Commit the project first. If the stage fails, check `game.mjs` and restore it from Git if replaced.
 
 **Done when** Wing opens the folder, the gallery shows every interface as the pictures do, the type check passes, all that `design.md` lists to look at is settled or noted, and the folder is under Git.
 
 ### 3. Write the game
 
-Follow `design/how.md` of the new project, which is `skill/rewrite.md` of the package: the rules of a Wing project, tables from the old code to the new, what the old engine really did, and a small common layer that works. In short:
+Follow `design/how.md` of the new project, which is `skill/rewrite.md` of the package, or `skill/rewrite-cocos.md`: the rules of a Wing project, tables from the old code to the new, what the old engine really did, and a small common layer that works. In short:
 
 - Write the common layer first: words, events, save, sound, change of screens, windows, the loading screen. Then write the files of `design.md`, in its order and in the places that it names, with the same classes and methods as before.
 - For each file, read the old code from top to bottom beside its pictures. Take numbers and words from the tables. Keep rules in modules without the engine, with tests.
@@ -81,7 +83,7 @@ egret-migrate review --study ./study --game ./pages --project ./new-game --steps
 
 ### 5. Go on in Wing
 
-Take out the gallery and the slots that nothing uses. Run Wing's own check of the project. Export web pages, a single HTML file, a mini-game or an app, and start each export: every one has conditions of its own. Apps for Android, iOS, HarmonyOS and computers need Wing 1.8.0 or newer and the tools of each platform. A frame holds 8 effects or masks of any shape there and words have no shadow, so look at every screen in the app as well. The [guide to packages](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/wing-mobile-builds.md) has the rest.
+Take out the gallery and the slots that nothing uses. Run Wing's own check of the project. Export web pages, a single HTML file, a mini-game or an app, and start each export: every one has conditions of its own. Apps need the tools of each platform and those that fit the engine of the project. For Engine 7.6.0 these are Wing 1.9.0, RSDK 1.3.1 for Android, iOS and HarmonyOS, and desktop player 0.2.1 for computers. A frame holds 8 effects or masks of any shape there and words have no shadow, so look at every screen in the app as well. The [guide to packages](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/wing-mobile-builds.md) has the rest.
 
 **Done when** Wing finds no error, the web pages run in a normal browser without the controlled clock, a copy of a real save opens at the address of the old game or the report says that it does not, and the report is written.
 

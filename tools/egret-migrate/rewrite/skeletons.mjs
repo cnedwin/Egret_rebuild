@@ -12,6 +12,13 @@ function readSkeleton(file) {
   const bytes = fs.readFileSync(file);
   return isPacked(bytes) ? unpack(bytes) : readJson(file);
 }
+/** The colours of a skeleton as Cocos Creator takes them: it multiplies with them, and adds none. */
+const withoutLight = value => {
+  if (Array.isArray(value)) return value.map(withoutLight);
+  if (!value || typeof value !== 'object') return value;
+  const kept = Object.entries(value).filter(([key]) => !/^[argb]O$/.test(key));
+  return Object.fromEntries(kept.map(([key, one]) => [key, withoutLight(one)]));
+};
 const stemOf = file => path.posix.basename(file).replace(/(?:_ske)?\.(?:json|dbbin|bin)$/i, '');
 /** What two files of one skeleton have in common, whichever form each is in. */
 const contentOf = ske =>
@@ -19,11 +26,21 @@ const contentOf = ske =>
 
 const folderOf = file => path.posix.dirname(file);
 /** The atlases of the resource list with what each holds. `hero_tex_0.json` is one of `hero`, like `hero_tex.json`. */
-const readAtlases = (resources, owner) =>
+const readAtlases = (resources, owner, problems, say) =>
   [...resources.items.values()]
     .filter(one => one.holds === 'bones-atlas' && !one.missing)
-    .map(({ file }) => {
-      const tex = readJson(path.join(owner, file));
+    .flatMap(({ file }) => {
+      let tex;
+      // An old file that nobody uses any more must not keep a whole game from coming over.
+      try {
+        tex = readJson(path.join(owner, file));
+        if (!Array.isArray(tex?.SubTexture)) throw new Error(say('it has no `SubTexture`.', '里面没有 `SubTexture`。'));
+      } catch (error) {
+        problems.push(
+          say(`${file} is no atlas that can be read: ${error.message}`, `${file} 不是读得了的图集：${error.message}`)
+        );
+        return [];
+      }
       return {
         ...{ file, tex, parts: new Set(tex.SubTexture.map(part => part.name)) },
         stem: path.posix.basename(file).replace(/(?:_tex(?:[_-]?\d+)?)?\.json$/i, ''),
@@ -55,14 +72,16 @@ function gatherAtlases(pool, asked) {
   return { found, lacking };
 }
 /**
- * Which atlases belong to a skeleton: those with its name, or the only one beside it, or else those that hold what it
- * shows. Pictures that its own ones lack are looked for beside them, in atlases that carry no other skeleton's name.
+ * Which atlases belong to a skeleton: those that the game gives it, if that is known, or those with its name, or the only
+ * one beside it, or else those that hold what it shows. Pictures that its own ones lack are looked for beside them, in
+ * atlases that carry no other skeleton's name.
  */
 function atlasesOf(one, ske, atlases, stems) {
   const isNear = other => folderOf(other.file) === folderOf(one.file),
     near = atlases.filter(isNear),
     free = atlases.filter(other => !stems.has(`${folderOf(other.file)}/${other.stem}`)),
-    named = near.filter(other => other.stem === stemOf(one.file)),
+    given = atlases.filter(other => one.atlases?.includes(other.file)),
+    named = given.length ? given : near.filter(other => other.stem === stemOf(one.file)),
     said = named.length ? named : near.filter(other => other.tex.name === ske.name),
     own = said.length ? said : near.length === 1 ? near : [],
     asked = picturesOf(ske);
@@ -93,18 +112,20 @@ function ranBefore57(owner, engine) {
 
 /**
  * Converts every armature. Files go beside the other assets; `assets` is what `takeAssets` made, whose slots are added
- * to. `engine` is the version of Egret that the game ran on. Gives back the actors: the slot of each, its clips with
- * their length in seconds, and what differs from before.
+ * to. `engine` is the version of Egret that the game ran on. A game `ofCocos` has DragonBones 5.6 in its engine, and no
+ * list of its resources: whoever asks for its skeletons knows what stays behind. Gives back the actors: the slot of each,
+ * its clips with their length in seconds, and what differs from before.
  */
-export function takeSkeletons({ owner, resources, assets, projectId, say, problems, engine = null }) {
+export function takeSkeletons({ owner, resources, assets, projectId, say, problems, engine = null, ofCocos = false }) {
   words.say = say;
-  const runtime56 = ranBefore57(owner, engine),
+  const runtime56 = ofCocos || ranBefore57(owner, engine),
     actors = [],
-    ids = new Set(assets.slots.map(one => one.id)),
+    ids = new Set(assets.slots.map(one => one.id.toLowerCase())),
     taken = new Set(),
     known = new Set(),
     redrawn = [],
-    atlases = readAtlases(resources, owner),
+    left = [],
+    atlases = readAtlases(resources, owner, problems, say),
     stems = new Set(assets.armatures.map(one => `${folderOf(one.file)}/${stemOf(one.file)}`));
   // JSON goes first: the binary form of the same skeleton says sizes with two digits after the point.
   const isJson = one => /\.json$/i.test(one.file);
@@ -112,11 +133,12 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
     let ske;
     try {
       ske = readSkeleton(path.join(owner, one.file));
+      if (ofCocos) ske = withoutLight(ske);
     } catch (error) {
       problems.push(`${one.file}: ${error.message}`);
       continue;
     }
-    const print = [folderOf(one.file), stemOf(one.file), contentOf(ske)].join();
+    const print = [folderOf(one.file), stemOf(one.file), contentOf(ske), one.atlases].join();
     if (!isJson(one) && known.has(print)) {
       assets.carried.add(one.file);
       continue;
@@ -137,7 +159,11 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
       return there;
     });
     if (!sheets.length) continue;
-    const home = assets.homeOf(one.file),
+    const elsewhere = assets.armatures
+        .filter(other => other !== one && other.file === one.file)
+        .flatMap(other => other.shown ?? [])
+        .filter(name => !one.shown?.includes(name)),
+      home = assets.homeOf(one.file),
       folder = assets.names.folder(home),
       name = path.posix.basename(assets.names(home, stemOf(one.file), '.png')).replace(/\.png$/, ''),
       pictures = sheets.map(({ picture }) => fs.readFileSync(path.join(owner, picture))),
@@ -146,13 +172,19 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
           ske,
           sheets.map(({ tex }) => tex),
           pictures,
-          { name, project: projectId, prefix, folder, say, runtime56 }
+          { name, project: projectId, prefix, folder, say, runtime56, ofCocos, shown: one.shown, elsewhere }
         );
-    let made;
+    let made,
+      prefix = 'actor-';
     try {
-      made = make('actor-');
-      // Skeletons of two files may hold armatures of one name.
-      if (made.actors.some(actor => ids.has(actor.id))) made = make(`actor-${name}-`);
+      made = make(prefix);
+      // Skeletons of two files may hold armatures of one name, and so may two files of one name. What stands after the prefix
+      // is the same with every one, so a free one is found before all is converted anew.
+      const ends = made.actors.map(actor => actor.id.slice(prefix.length)),
+        isTaken = () => ends.some(end => ids.has((prefix + end).toLowerCase()));
+      if (isTaken()) prefix = `actor-${name}-`;
+      for (let i = 2; isTaken(); i++) prefix = `actor-${name}-${i}-`;
+      if (prefix !== 'actor-') made = make(prefix);
     } catch (error) {
       problems.push(`${one.file}: ${error.message}`);
       continue;
@@ -163,7 +195,7 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
       fs.writeFileSync(at, content);
     }
     for (const slot of made.slots) {
-      ids.add(slot.id);
+      ids.add(slot.id.toLowerCase());
       assets.slots.push({ ...slot, file: `assets/${folder}${made.actors.find(actor => actor.id === slot.id).file}` });
       assets.origins[slot.id] = {
         from: `${one.file}#${made.actors.find(actor => actor.id === slot.id).armature}`,
@@ -171,10 +203,11 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
       };
     }
     for (const file of [one.file, ...sheets.flatMap(({ file, picture }) => [file, picture])]) assets.carried.add(file);
+    left.push(...made.left.map(lost => ({ file: one.file, atlases: one.atlases, ...lost })));
     for (const [at, text] of made.remarks) problems.push(`${sheets[at].picture}: ${text}`);
     redrawn.push(...made.redrawn.map(({ at, ...bytes }) => ({ ...bytes, picture: sheets[at].picture })));
     for (const actor of made.actors) {
-      const { animations, _wingBonesMeta } = JSON.parse(made.files.get(actor.file)),
+      const { animations, bones, _wingBonesMeta } = JSON.parse(made.files.get(actor.file)),
         { clips, displays, cues = {} } = _wingBonesMeta.dragonBones,
         shows = Object.entries(displays).filter(([, list]) => list.length > 1),
         marks = Object.entries(animations)
@@ -186,6 +219,7 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
         sounds = [...new Set(Object.values(cues).flatMap(({ sound }) => sound ?? []))];
       actors.push({
         ...{ id: actor.id, armature: actor.armature, from: one.file, resource: one.name, height: actor.height },
+        ...{ atlases: one.atlases, bones: bones.map(bone => bone.name) },
         sums: {
           ...{
             slot: actor.id,
@@ -198,6 +232,18 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
         notes: Object.fromEntries(Object.entries(actor.notes).map(([kind, list]) => [kind, [...list]]))
       });
     }
+  }
+  // It may have come over with the atlas of another node. Those that show it with this one have nothing of that.
+  const isHere = ({ file, name }) => actors.some(one => one.from === file && one.armature === name),
+    lost = left.filter(one => one.isShown || !isHere(one)),
+    keyOf = one => `${one.file}#${one.name}${isHere(one) ? ` (${one.atlases.join(', ')})` : ''}`;
+  for (const [key, all] of Map.groupBy(lost, keyOf)) {
+    const [{ why }] = all;
+    problems.push(
+      all.some(one => one.isShown)
+        ? say(`${key} did not come over: ${why}`, `没有带来 ${key}：${why}`)
+        : say(`${key} did not come over, and no scene shows it: ${why}`, `没有带来 ${key}，场景里也没有用到它：${why}`)
+    );
   }
   const firstOf = names => names.slice(0, 5).join(', ') + (names.length > 5 ? ' …' : '');
   // A game may have hundreds of them, and there is nothing to do about any.
@@ -213,7 +259,7 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
       )
     );
   }
-  const spare = [...resources.items.values()]
+  const spare = [...(ofCocos ? [] : resources.items.values())]
     .filter(one => one.holds === 'bones-atlas' && !taken.has(one.file))
     .map(one => one.file);
   if (spare.length) {

@@ -34,6 +34,7 @@ import {
 import {
   agrees,
   breaks,
+  callsIn,
   checkLedger,
   coursesIn,
   explain,
@@ -48,7 +49,7 @@ import {
   onItsSide
 } from '../../tools/egret-migrate/rewrite/review.mjs';
 import { createForecast, createLive } from '../../tools/egret-migrate/rewrite/live.mjs';
-import { blankLedger } from '../../tools/egret-migrate/rewrite/study.mjs';
+import { blankLedger } from '../../tools/egret-migrate/rewrite/ledger.mjs';
 
 const command = fileURLToPath(new URL('../../tools/egret-migrate/bin.mjs', import.meta.url));
 
@@ -295,6 +296,344 @@ test('chance picks which picture is there, and not whether there is one', t => {
   assert.deepEqual(judge(speck, { isChange: true }), ['same']);
 });
 
+test('a board that chance fills may hold any of its pieces in each of its places', t => {
+  const screen = painter(t, 0.5),
+    COLOURS = { bun: [240, 200, 120], tart: [200, 30, 60], pie: [90, 140, 40], plum: [90, 40, 140], '-': undefined },
+    /** Six places on a board, and an order beside it that shows two of the same pieces. */
+    board = (pieces, { order = 'bun tart', wide = 80, slot = name => ({ picture: name }), colours = COLOURS } = {}) => {
+      const places = [
+        ...pieces
+          .split(' ')
+          .map((name, i) => ['cake', name, [40 + (i % 3) * 200, 40 + Math.floor(i / 3) * 200, wide, wide]]),
+        ...order.split(' ').map((name, i) => ['wish', name, [40 + i * 120, 520, 60, 60]])
+      ].filter(([, name]) => COLOURS[name]);
+      return {
+        ...screen(places.map(([, name, at]) => [...at, colours[name]])),
+        density: 0.5,
+        told: stageWith(...places.map(([id, name, at]) => ({ class: 'Sprite', id, ...slot(name), at })))
+      };
+    },
+    old = board('bun tart bun tart bun tart'),
+    again = board('tart tart bun bun tart tart'),
+    judge = (next, second = again, more) => {
+      const { status, regions, apart } = compareScreens(old, next, { again: second, ...more });
+      return [status, ...regions.map(one => one.kind), ...(apart ? ['apart'] : [])];
+    };
+  // In three of the six places both runs have the same piece, and that is chance as well.
+  assert.deepEqual(judge(board('bun bun tart tart tart bun')), ['same']);
+  // Two slots may be made of one picture. What the original calls it counts.
+  const slot = name => ({ picture: `${name}-whole`, called: name });
+  assert.deepEqual(judge(board('bun bun tart tart tart bun', { slot })), ['same']);
+  // A piece that chance never picked, an empty place and one with a smaller piece are still told.
+  for (const [pieces, more] of [
+    ['bun bun pie tart bun tart'],
+    ['bun - bun tart bun tart'],
+    ['bun bun bun tart bun tart', { wide: 40 }]
+  ])
+    assert.equal(judge(board(pieces, more))[0], 'different', pieces);
+  // Where one run has a piece that the other one has not, the two do not show all that chance can deal. Then one piece that
+  // neither has is no wonder, and nothing but such pieces is.
+  const rare = board('tart tart bun bun tart plum');
+  assert.equal(judge(board('bun bun pie tart bun tart'), rare)[0], 'same');
+  assert.equal(judge(board('pie pie pie pie pie pie'), rare)[0], 'different');
+  // So is the right piece in a wrong colour.
+  const alone = { order: '-' },
+    pale = board('bun tart bun tart bun tart', { ...alone, colours: { ...COLOURS, bun: COLOURS.pie } }),
+    twin = board('tart tart bun bun tart tart', alone);
+  assert.equal(compareScreens(board('bun tart bun tart bun tart', alone), pale, { again: twin }).status, 'different');
+  // The order is no board, although it shows the same pieces.
+  assert.deepEqual(judge(board('bun tart bun tart bun tart', { order: 'tart bun' })), ['different', 'looks', 'looks']);
+  // Without any place that differs between the two runs nothing says that chance fills the board.
+  assert.equal(judge(board('bun bun tart tart tart bun'), old)[0], 'different');
+  // The next version of a rewrite throws the same dice.
+  assert.deepEqual(
+    [...new Set(judge(board('bun bun tart tart bun tart'), again, { isChange: true }))],
+    ['close', 'chance']
+  );
+  // A board may be most of the screen, and is the same board all the same.
+  const wide = { wide: 190, order: '-' },
+    [first, second, third] = [
+      'bun tart bun tart bun tart',
+      'tart bun tart bun tart bun',
+      'bun bun bun bun bun bun'
+    ].map(pieces => board(pieces, wide));
+  assert.deepEqual(compareScreens(first, third, { again: second }).status, 'same');
+  assert.equal(
+    compareScreens(first, { ...third, told: undefined }, { again: { ...second, told: undefined } }).apart,
+    true
+  );
+  // One thing that is as large is another screen.
+  const [day, night] = ['bun', 'tart'].map(name => ({
+    ...screen([[0, 0, size, size, COLOURS[name]]]),
+    density: 0.5,
+    told: stageWith({ class: 'Sprite', id: 'cake', picture: name, at: [0, 0, size, size] })
+  }));
+  assert.equal(compareScreens(day, night, { again: night }).apart, true);
+});
+
+test('things without a name are of one kind by what holds them, and what lies below a piece is none', t => {
+  const screen = painter(t, 0.5),
+    /** A row of pieces, each on a tile, of which nothing has a name. */
+    row = (...pieces) => {
+      const at = i => [40 + i * 130, 100, 80, 80];
+      return {
+        ...screen(pieces.map((colour, i) => [...at(i), colour])),
+        density: 0.5,
+        told: stageWith({
+          ...{ class: 'Board', at: [0, 0, size, 300] },
+          children: pieces.flatMap((colour, i) =>
+            ['tile_png', `${colour}_png`].map(picture => ({ class: 'egret.Bitmap', picture, at: at(i) }))
+          )
+        })
+      };
+    },
+    [red, blue] = [
+      [220, 30, 30],
+      [30, 60, 220]
+    ],
+    old = row(red, red, blue, blue, red),
+    judge = next => compareScreens(old, next, { again: row(blue, red, red, blue, blue) }).status;
+  assert.equal(judge(row(red, blue, red, red, red)), 'same');
+  // The tile lies in every place in both runs, so chance never picked it.
+  const tiles = { ...screen([0, 1, 2, 3, 4].map(i => [40 + i * 130, 100, 80, 80, [120, 120, 120]])), density: 0.5 };
+  tiles.told = structuredClone(old.told);
+  tiles.told.tree.children[0].children = tiles.told.tree.children[0].children.filter(one => one.picture === 'tile_png');
+  assert.equal(judge(tiles), 'different');
+});
+
+test('chance deals some pictures to some places, and says nothing about any other', t => {
+  // Break caught: places in which both runs differ were free, so that a whole board could show pictures of something
+  // else, or none that anybody could see. And one heart that chance broke made all hearts and the goal above a board free.
+  const screen = painter(t, 0.5),
+    COLOURS = {
+      ...{ bun: [240, 200, 120], tart: [200, 30, 60], pie: [30, 160, 90], moon: [10, 10, 240] },
+      ...{ full: [220, 30, 50], empty: [70, 70, 70] }
+    },
+    stage = (things, colours = COLOURS) => ({
+      ...screen(things.map(([, name, at]) => [...at, colours[name] ?? [0, 0, 0]])),
+      density: 0.5,
+      told: stageWith(...things.map(([id, picture, at]) => ({ class: 'Bitmap', ...(id && { id }), picture, at })))
+    }),
+    /** Three in a row, as large as they are. */
+    inRows = (id, names, wide) =>
+      names.split(' ').map((name, i) => [id, name, [20 + (i % 3) * 220, 20 + Math.floor(i / 3) * 220, wide, wide]]),
+    judge = (all, next) => {
+      const [old, again] = all.map(one => stage(one)),
+        { status, regions, apart } = compareScreens(old, next, { again });
+      assert.equal(apart, undefined);
+      return [status, ...regions.map(one => one.kind)];
+    };
+  for (const wide of [200, 80]) {
+    // Both runs agree in none of the nine places.
+    const runs = ['bun tart pie bun tart pie bun tart pie', 'tart pie bun tart pie bun tart pie bun'].map(names =>
+        inRows('cake', names, wide)
+      ),
+      told = (names, colours) => judge(runs, stage(inRows('cake', names, wide), colours))[0];
+    assert.equal(told('pie bun tart pie tart bun bun tart pie'), 'same');
+    assert.equal(told('moon moon moon moon moon moon moon moon moon'), 'different');
+    // The names are right, and all of them are black. One that is lit just now is nothing.
+    assert.equal(told('pie bun tart pie tart bun bun tart pie', {}), 'different');
+    assert.equal(told('moon bun tart pie tart bun bun tart pie'), 'same');
+  }
+  const cards = names => inRows('card', names, 200);
+  assert.equal(judge([cards('bun tart pie'), cards('tart pie bun')], stage(cards('moon moon moon')))[0], 'different');
+  // Chance deals three out of many here, so that three more which nobody has seen yet are no wonder.
+  assert.equal(judge([cards('bun tart pie'), cards('full empty moon')], stage(cards('sun star sky')))[0], 'same');
+  // Two hearts are whole in both runs. That chance broke the last one says nothing about them.
+  const hearts = names => inRows('heart', names, 60);
+  assert.deepEqual(judge([hearts('full full full'), hearts('full full empty')], stage(hearts('empty empty empty'))), [
+    ...['different', 'looks', 'looks']
+  ]);
+  // Nothing here has a name. What is to be gathered stands above the board, and is smaller than the pieces on it.
+  const board = (goal, names) => [[undefined, goal, [600, 640, 70, 70]], ...inRows(undefined, names, 100)];
+  assert.deepEqual(
+    judge(
+      [board('bun', 'bun tart pie bun tart pie'), board('bun', 'tart tart pie pie bun pie')],
+      stage(board('tart', 'pie bun tart tart pie bun'))
+    ),
+    ['different', 'looks']
+  );
+});
+
+/**
+ * What the review says of three screens: two runs of the original and the new game. A screen is a list of things that have no
+ * names, each a picture, a colour and a place. A thing without a colour is hollow and hides nothing.
+ */
+function tableOf(t) {
+  const screen = painter(t, 0.5),
+    COLOURS = {
+      ...{ a: [220, 30, 30], b: [30, 60, 220], c: [30, 160, 60], d: [240, 210, 40], e: [150, 40, 200] },
+      ...{ f: [40, 200, 210], home: [250, 250, 250], shop: [20, 20, 20] }
+    };
+  return (runs, more = () => ({})) => {
+    const [old, again, next] = runs.map((things, run) => {
+      const { light = 1, times = 1, lit = -1 } = more(run);
+      return {
+        ...screen(
+          things.flatMap(([, colour, at], i) =>
+            colour
+              ? [
+                  [
+                    ...at,
+                    (COLOURS[colour] ?? [200, 150, 120]).map(value => Math.round(value * (i === lit ? 1 : light)))
+                  ]
+                ]
+              : []
+          )
+        ),
+        density: 0.5,
+        told: stageWith(
+          ...things.flatMap(([picture, , at]) =>
+            Array.from({ length: times }, () => ({ class: 'Sprite', picture, at }))
+          )
+        )
+      };
+    });
+    return compareScreens(old, next, { again }).status;
+  };
+}
+
+test('chance may deal piles, colours and clothes, and moves nothing that has a place of its own', t => {
+  // Break caught: a card below another one, a balloon with a colour of its own and a coat over a body were held against a
+  // right game. And two buttons beside a board of their size could change places unseen.
+  const judge = tableOf(t),
+    thrown = (make, ...runs) => judge(runs.map(names => names.split(' ').flatMap(make)));
+  // The shape of a balloon is one throw, and its colour another one.
+  const balloon = ([shape, colour], i) => [[`balloon-${shape}`, colour, [10 + i * 140, 100, 100, 150]]];
+  assert.equal(thrown(balloon, 'aa bb cc ad ba', 'bc ca ab ce af', 'cd ae bd bf cb'), 'same');
+  // A coat lies over each body.
+  const doll = ([body, coat], i) =>
+    [`body-${body}`, `coat-${coat}`].map(name => [name, name.slice(5), [10 + i * 170, 100, 130, 180]]);
+  assert.equal(thrown(doll, '1a 2b 3c 1d', '2c 3a 1b 3e', '3d 1e 2f 2a'), 'same');
+  // Of two cards in one place only the upper one is seen, and a card may have been the lower one each time.
+  const pile = (names, i) =>
+    [...names].map(name => [`tile-${name}`, name, [20 + (i % 3) * 230, 20 + Math.floor(i / 3) * 230, 180, 180]]);
+  assert.equal(thrown(pile, 'ab bc cd da ef af', 'cb dc bd ac fe bf', 'fc ed ba cb af ea'), 'same');
+  assert.equal(thrown(pile, 'ab bc cd da ef af', 'cb dc bd ac fe be', 'ac ed ba cb af eb'), 'same');
+  // Nothing has a name here. Two buttons stand above the board, as large as its pieces.
+  const board = (buttons, names) => [
+    ...buttons.map((name, i) => [name, name, [100 + i * 350, 20, 140, 140]]),
+    ...[...names].map((name, i) => [name, name, [30 + (i % 3) * 230, 200 + Math.floor(i / 3) * 170, 140, 140]])
+  ];
+  for (const names of ['bcacabbac', 'abcabcabc']) {
+    const [right, wrong] = [
+      ['home', 'shop'],
+      ['shop', 'home']
+    ].map(buttons =>
+      judge([board(['home', 'shop'], 'abcabcabc'), board(['home', 'shop'], 'bcabcabca'), board(buttons, names)])
+    );
+    assert.deepEqual([right, wrong], ['same', 'different'], names);
+  }
+  // A veil hides nearly all of it. The new game tells of each piece twice, as a thing and as the part that draws it, and
+  // has the luck of the first run, so that the piece which is lit is a mistake.
+  const veiled = lit =>
+    judge([board([], 'abcabcabc'), board([], 'bcabcabca'), board([], 'abcabcabc')], run => ({
+      ...{ light: 0.04, times: run === 2 ? 2 : 1 },
+      ...(run === 2 && { lit })
+    }));
+  assert.deepEqual([veiled(-1), veiled(4)], ['same', 'different']);
+});
+
+test('what lies below or around what chance deals is held to what it was', t => {
+  // Break caught: once the piece in a place had changed, all of that place was free, with the tile below it and the frame
+  // around it. The frame was taken for the piece as well, as it lies on top, and a right game was blamed.
+  const judge = tableOf(t),
+    /** A board of so many columns, `layers` of which gives what lies in a place, each a picture, a colour and how wide. */
+    board = (names, wide, layers) =>
+      [...names].flatMap((name, i) =>
+        layers(name, i).map(([picture, colour, size]) => {
+          const [x, y] = [i % wide, Math.floor(i / wide)].map(at => 10 + ((at + 0.5) * 700) / wide - size / 2);
+          return [picture, colour, [x, y, size, size]];
+        })
+      ),
+    [five, others, next] = ['abcde', 'bcdea', 'cdeab'].map(row => row.repeat(5)),
+    // Both runs have the same piece in the eighth place by chance, and the new game another one.
+    again = others.slice(0, 7) + five[7] + others.slice(8);
+  // A frame around that place is much larger than a piece. Another one is too large to lie in one pile with it, but for the
+  // ice between them.
+  for (const layers of [
+    (name, i) => [[name, name, 90], ...(i === 7 ? [['frame', '', 134]] : [])],
+    (name, i) => [['tile', 'shop', 110], [name, name, 56], ['ice', '', 108], ...(i === 7 ? [['frame', '', 130]] : [])]
+  ])
+    assert.equal(judge([five, again, next].map(names => board(names, 5, layers))), 'same');
+  // Tiles of another picture are a mistake, whatever lies on them, and tiles that are not there are told as well.
+  const tiled = (tile, colour) => name => [...(tile ? [[tile, colour, 196]] : []), [name, name, 160]],
+    small = tile =>
+      judge(['abcdef', 'bcafde', 'cfdbae'].map((names, i) => board(names, 3, i < 2 ? tiled('tile', 'home') : tile)));
+  assert.deepEqual([tiled('tile', 'home'), tiled('stone', 'shop'), tiled()].map(small), ['same', 'different', 'close']);
+  // The frame of a card tells how rare it is, and who is on it is one of many. Nobody has seen the frames of the new game.
+  const card = (kinds, colours) => (name, i) => [
+      [`card-${kinds[i]}`, colours, 130],
+      [`man-${name}`, name, 90]
+    ],
+    drawn = kinds =>
+      judge([
+        board('abcdefabcd', 5, card('1121112111', 'home')),
+        board('fedcbafedc', 5, card('2111211121', 'home')),
+        board('cafebdcafe', 5, card(kinds, 'shop'))
+      ]);
+  assert.equal(drawn('xxxxxxxxxx'), 'different');
+  // Dice that nobody throws show one piece all over. A game that dresses all pieces alike each time means that.
+  const plain = names => board(names, 5, name => [[name, name, 90]]);
+  assert.deepEqual(
+    [
+      [five, others, next],
+      [five, others, 'a'.repeat(25)],
+      ['aaaaaa', 'bbbbbb', 'aaaaaa']
+    ].map(runs => judge(runs.map(plain))),
+    ['same', 'different', 'same']
+  );
+  // The goal stands beside the board, as large as a piece. Both runs have all pieces, so that one which neither has is none.
+  const goal = picture => [[picture, picture === 'x' ? 'home' : picture, [560, 600, 90, 90]]],
+    wished = picture =>
+      judge(
+        [five, others, next].map((names, i) => [
+          ...board(names.slice(0, 20), 5, name => [[name, name, 90]]),
+          ...goal(i < 2 ? 'c' : picture)
+        ])
+      );
+  assert.deepEqual(['c', 'x'].map(wished), ['same', 'different']);
+  // A game that picks three kinds for each board may pick one that neither run has shown.
+  const picked = kinds =>
+    board(Array.from({ length: 25 }, (_, i) => kinds[(i * 7) % 3]).join(''), 5, name => [[name, name, 120]]);
+  assert.notEqual(judge([picked('abc'), picked('cde'), picked('bfd')]), 'different');
+});
+
+test('a new game with the luck of the first run has no excuse, and one with other luck is blamed for nothing', t => {
+  // Break caught: the goal stands apart from the board, as large as a piece, and could show any other piece.
+  const screen = painter(t, 0.5),
+    COLOURS = { bun: [240, 200, 120], tart: [200, 30, 60], pie: [30, 160, 90] },
+    /** Pieces in rows of six, and nothing that tells one from another. A `-` leaves its place empty. */
+    stage = (names, light = 1) => {
+      const places = names.split(' ').map((picture, i) => ({
+          ...{ class: 'Bitmap', picture },
+          at: [10 + (i % 6) * 110, 10 + Math.floor(i / 6) * 110, 100, 100]
+        })),
+        things = places.filter(one => one.picture !== '-');
+      return {
+        ...screen(things.map(({ picture, at }) => [...at, COLOURS[picture].map(value => Math.round(value * light))])),
+        density: 0.5,
+        told: stageWith(...things)
+      };
+    },
+    judge = (old, again, next) => compareScreens(stage(old), stage(next), { again: stage(again) }).status,
+    [first, second, third] = ['bun tart pie ', 'tart pie bun ', 'pie bun tart '].map(names => names.repeat(4)),
+    apart = '- '.repeat(6),
+    goal = names => judge(`${first + apart}bun tart`, `${second + apart}bun tart`, names);
+  assert.equal(goal(`${first + apart}bun tart`), 'same');
+  assert.equal(goal(`${first + apart}tart tart`), 'different');
+  // Nobody can tell the goal from the board here.
+  assert.equal(goal(`${third + apart}tart tart`), 'same');
+  // Below a dark veil the pieces hardly differ, and it is chance all the same which of them is where.
+  const [one, twin, next] = [first, second, third].map(names => stage(names.trim(), 0.12));
+  assert.deepEqual(compareScreens(one, next, { again: twin }).regions, []);
+  // Chance deals only three of these places. That a game swaps the pictures in all others is no luck.
+  const [plan, swapped] = ['bun tart tart ', 'tart bun bun '].map(names => names.repeat(7)),
+    level = names => judge(`${plan}bun tart bun`, `${plan}tart bun tart`, names);
+  assert.equal(level(`${plan}bun bun bun`), 'same');
+  assert.equal(level(`${swapped}bun bun bun`), 'different');
+});
+
 test('sparks may fly elsewhere only as far as the original strews its own', t => {
   const screen = painter(t),
     /** Three moments of sparks that fall from their places. */
@@ -475,6 +814,28 @@ test('a page that turns is the same page, whether its words are words or a pictu
   assert.deepEqual(statusOf(folded('(painted while running)'), { seen }), ['close']);
   assert.deepEqual(statusOf(folded('ic_letter'), { seen }), ['different']);
   assert.deepEqual(statusOf(folded('(painted while running)'), {}), ['different']);
+});
+
+// Break caught: a plus was told as 18 high instead of 50, and an agent rebuilt the part that draws words for its sake.
+test('how much of their line the letters fill is no difference, and one line more or less is', () => {
+  const judge = (words, [height, lines], high) =>
+    compareWords(
+      {
+        told: stageWith({
+          ...label('num', words, 200, 400),
+          ink: [200, 400, 60, height],
+          textSize: [60, height, lines]
+        })
+      },
+      { told: stageWith({ ...label('num', words, 200, 400), ink: [200, 400 + (height - high) / 2, 60, high] }) }
+    ).map(({ height: told, status }) => [told, status]);
+  assert.deepEqual(judge('+', [50.4, 1], 18), []);
+  assert.deepEqual(judge('-', [28, 1], 3), []);
+  assert.deepEqual(judge('Tap\nhere', [90.4, 2], 62), []);
+  assert.deepEqual(judge('Tap here', [28, 1], 60), [[[28, 60], 'different']]);
+  assert.deepEqual(judge('Tap\nit\nhere\nand\nthere', [140, 5], 48), [[[140, 48], 'close']]);
+  // Where nobody counted the lines, both were measured alike.
+  assert.deepEqual(judge('+', [50.4], 18), [[[50, 18], 'different']]);
 });
 
 test('an outline and the empty half of a mark, which only one side counts, move no words', () => {
@@ -697,6 +1058,21 @@ test('the record of a project leads from the files of its slots to the sounds th
   );
 });
 
+test('a picture that came over twice goes by the one name that the original has for it', t => {
+  const dir = folder(t, {
+    'design/assets.json': {
+      cake: { from: 'assets/cake.png', made: 'cut' },
+      'cake-whole': { from: 'assets/cake.png', made: 'copied' },
+      // The original has these two itself.
+      moon: { from: 'assets/moon.png', made: 'copied' },
+      'moon-whole': { from: 'assets/moon-whole.png', made: 'copied' }
+    }
+  });
+  assert.deepEqual(callsIn(dir, ['cake', 'moon']), { cake: 'cake', moon: 'moon', 'cake-whole': 'cake' });
+  // Pages without a project, and projects that somebody made without this tool.
+  assert.deepEqual([callsIn(undefined, ['cake']), callsIn(path.join(dir, 'none'), [])], [{ cake: 'cake' }, {}]);
+});
+
 test('sounds that answer a press must answer it, others are counted, and music is on or not', () => {
   const played = (resource, press, more = {}) => ({
       name: resource,
@@ -759,6 +1135,13 @@ test('sounds that answer a press must answer it, others are counted, and music i
     [['volume', 'coin_mp3', 'close']]
   );
   assert.deepEqual(judge(old.sounds, []), [['music', undefined, 'different']]);
+  // Break caught: a piece that the new game had asked for was heard 17 ms after the picture, and counted as silence. All
+  // that went on there called for an agent, which found nothing wrong.
+  const later = list => ({ ...side(old.sounds), after: new Map([['home', list]]) }),
+    other = { ...song, name: 'other_mp3', resource: 'other_mp3' };
+  assert.deepEqual(judge(old.sounds, [], { new: later([song]) }), []);
+  assert.deepEqual(judge(old.sounds, [], { new: later([]) }), [['music', undefined, 'different']]);
+  assert.deepEqual(judge(old.sounds, [], { new: later([other]) }), [['music', undefined, 'different']]);
   // The second run of the original is silent there too: chance decides about it.
   const again = side(
     old.sounds.filter(one => one.press !== 3),
@@ -772,6 +1155,24 @@ test('sounds that answer a press must answer it, others are counted, and music i
     ),
     []
   );
+});
+
+// Break caught: a game of Cocos Creator cleared the samples of a click that was over, so only the click of the new game had
+// a length. Two buttons were pressed that far apart, and the click counted as music that goes round there: it was missing.
+test('the clicks of two buttons are two sounds, and a tune that the game begins again when it ends is one', () => {
+  const click = (press, at, more = {}) => ({
+      ...{ name: 'click', resource: 'click', at, press, since: 17, seconds: 0.785, volume: 1, loop: false, ...more }
+    }),
+    side = sounds => ({ sounds, presses: ['settings', 'close'], on: new Map() }),
+    judge = (old, next) =>
+      compareSounds([{ name: 'first', old: side(old), new: side(next) }]).notes.map(note => [note.kind, note.sound]),
+    old = [click(1, 4633, { seconds: null }), click(2, 5450)];
+  assert.deepEqual(judge(old, [click(1, 4615), click(2, 5432)]), []);
+  assert.deepEqual(judge(old, [click(1, 4615), click(2, 5700, { since: 285 })]), []);
+  assert.deepEqual(judge(old, [click(1, 4615)]), [['silent', 'click']]);
+  // Three rounds of a short tune, which a player hears as one that goes on.
+  const tune = [0, 1, 2].map(n => click(1, 1000 + n * 785, { since: 17 + n * 785, name: 'tune', resource: 'tune' }));
+  assert.deepEqual(judge(tune, [{ ...tune[0], loop: true }]), []);
 });
 
 test('a sound is as loud as in the original wherever both sides play it, however often it begins', () => {
@@ -1207,8 +1608,11 @@ const newContext = async ({ viewport }) => {
 export const chromium = { launch: async () => ({ newContext, close: async () => {} }) };
 `;
 };
-/** Plays steps files in two games whose pages answer what is given, and returns what the review found. */
-async function playedWith(t, steps, { old, next, ...options } = {}) {
+/**
+ * Plays steps files in two games whose pages answer what is given, and returns what the review found. `files` are more of
+ * those that lie there.
+ */
+async function playedWith(t, steps, { old, next, files: more, ...options } = {}) {
   const page = { gameState: { ready: true }, stageState: 'draws' },
     dir = folder(t, {
       'playwright.mjs': standInBrowser(),
@@ -1216,7 +1620,8 @@ async function playedWith(t, steps, { old, next, ...options } = {}) {
       'study/original/web/index.html': { ...page, ...old },
       'game/wing.project.json': {},
       'game/index.html': { ...page, ...next },
-      ...Object.fromEntries(Object.entries(steps).map(([name, text]) => [`steps/${name}.mjs`, text]))
+      ...Object.fromEntries(Object.entries(steps).map(([name, text]) => [`steps/${name}.mjs`, text])),
+      ...more
     }),
     [playwright, study, game, out] = ['playwright.mjs', 'study', 'game', 'out'].map(name => path.join(dir, name)),
     files = Object.keys(steps).map(name => path.join(dir, 'steps', `${name}.mjs`));
@@ -1262,6 +1667,31 @@ test('a game that does not start and steps that stop are told, and what else was
   assert.match(text, /stopped in the new game: back: The game did not start/);
   assert.match(text, /stopped in the second run of the original, .*: cards: Error: No card/);
   assert.match(reviewPage(result), /原版的第二遍/);
+});
+
+// Break caught: the original was asked as one of Egret 5, whose stage it has not, and its sounds were called by numbers.
+test('an original of Cocos is asked in its own way, and its sounds have the names of its project', async t => {
+  const id = '0f0b2c6e-1a2b-4c3d-8e4f-5a6b7c8d9e0f',
+    file = `assets/resources/native/0f/${id}.mp3`,
+    sha256 = createHash('sha256').update('the coin').digest('hex'),
+    coin = { index: 0, at: 500, name: file, loop: false, volume: 1, since: 500, seconds: 0.4, sha256 };
+  const { status, failures, sounds } = await playedWith(
+    t,
+    { home: shots('home') },
+    {
+      old: { stageState: null, stateOfCocos: 'draws', playedSounds: { sounds: [coin], on: [] } },
+      files: {
+        'study/ledger.json': { schemaVersion: 1, origin: 'cocos3', page: {}, units: [], resources: [] },
+        'study/names.json': { [id]: 'coin' },
+        [`study/original/web/${file}`]: 'the coin'
+      }
+    }
+  );
+  assert.deepEqual([status, failures], ['different', { old: [], new: [], again: [] }]);
+  assert.deepEqual(
+    sounds.notes.map(one => one.sound),
+    ['coin']
+  );
 });
 
 test('a page that does not open costs its own steps, and none of the others', async t => {
@@ -1748,7 +2178,8 @@ test('a window lies on its side in the size that lets a game draw as finely as i
     [tall, page('fixedHeight', 640, 1136), ([, y]) => y],
     [tall, page('showAll', 640, 1136), units => Math.min(...units)],
     [tall, page('fixedNarrow', 640, 1136), units => Math.min(...units)],
-    [wide, page('fixedWide', 1136, 640), units => Math.max(...units)]
+    [wide, page('fixedWide', 1136, 640), units => Math.max(...units)],
+    [wide, page('noBorder', 1136, 640), units => Math.max(...units)]
   ]) {
     const turned = onItsSide(view, given),
       [now, later] = [turned, view].map(window => unit(unitsOf(window, given)));

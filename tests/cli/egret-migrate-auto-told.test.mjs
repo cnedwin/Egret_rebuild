@@ -198,6 +198,12 @@ test('an agent reads once more what the owner will be told, and what holds no lo
     /The owner asked for this, so what the new game does because of it is right:\n\n- Begin anew when the save is broken\n/
   );
   assert.match(asked[1], /faults that are mended or only tell of what the owner asked for/);
+  // Break caught: the new game had mended a button that the original left dead. The agent took that for a fault that is
+  // mended, and the owner never heard of the difference.
+  assert.match(
+    asked[1],
+    /What was wrong in the old game and is right in the new one is a difference: such a line stays\./
+  );
 
   // An answer that is none changes nothing. One that nobody can read is asked for once more, and one that hung is not.
   run.jobs[0].doubts = undefined;

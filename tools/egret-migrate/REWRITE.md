@@ -8,6 +8,8 @@ Pictures, sounds, data, interfaces and skeletons come over by rule. What the gam
 
 [`auto`](AUTO.md) goes the way below by itself, with the coding agents on your computer. This guide is for doing it step by step, and for finishing by hand what `auto` set aside.
 
+A 2D game of Cocos Creator 3.8 goes through the same steps. [Its own page](COCOS.md) tells what it needs before the first of them, and what is different.
+
 This is programming work. If your game only has to run again and will hardly change, take [`port`](PORT.md): it is much quicker, but the result stays an Egret 5 project.
 
 Migrate 1.7.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to check which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
@@ -32,7 +34,7 @@ Migrate 1.7.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to che
 | Egret 5 modules, 5.1.0 to 5.4.1 | `libs/modules` of the project. If the folder is missing, run `egret build -e` once or pass `--classic-modules <folder of an Egret 5 release>` |
 | TypeScript 5 | `typescript@5.9.3`, or `--typescript <module>` |
 | `playwright-core` and Chrome or Edge | To play the games, on a computer with a graphics device. `--executable` names another Chromium browser |
-| Egret Wing 1.8.0 or newer | [How to install it](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) |
+| Egret Wing 1.9.0 or newer | [How to install it](https://github.com/cnedwin/Egret_rebuild#play-a-template-in-egret-wing) |
 
 ```sh
 npm install --save-dev --save-exact @egret/migrate@1.7.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
@@ -135,12 +137,12 @@ export function toastSkin(ui: SkinUi, root: SkinBox) {
 
 To use one build for both rewritten interfaces and converted display features, select `--with migrate-full,display,skin`. Check that `engine.features.skinUi` is true in `doctor`. The `display` entry alone does not supply `createSkinUi`.
 
-Check both the engine recorded in the project and the one running in Wing. Wing 1.8.0 and 1.8.1 ship with Engine 7.5.0. To test 7.6.0, prepare the matching engine and type files in Wing first.
+Check both the engine recorded in the project and the one running in Wing. Wing 1.9.0 ships with Engine 7.6.0, the version that `rewrite` records. Wing 1.8.0 and 1.8.1 ship with 7.5.0. Use Wing 1.9.0 or newer.
 
 1. Put the new folder under Git, and start Wing.
 2. On the project home (**项目主页**), unfold **项目存放位置** (where projects are kept). Enter the folder of the new game under **打开电脑上已有的游戏文件夹** (open a game folder on this computer), and press **打开** (open). The folder stays where it is.
 
-If 7.6.0 is unavailable, use a 7.5.0 project to check skins and existing features. Record the version you actually used.
+If the stage only shows `Egret 7.5+ · createSkinUi …`, Wing runs an engine older than 7.5.0. Update Wing, or choose Engine 7.6.0 for the project there.
 
 The first screen is a gallery of all interfaces. Turn it with the two buttons at its foot, and compare each interface with the pictures of the original.
 
@@ -251,7 +253,7 @@ Export the game from **发布与测试**: web pages, a single HTML file, a WeCha
 
 ## Limits
 
-- **Apps for phones and computers.** For Engine 7.5.0 projects, use RSDK 1.3.0 for native mobile exports and desktop host 0.2.0 for PC builds. For Engine 7.6.0 projects, wait for the mobile kit for your platform and check that `engineVersion` in `kit.json` is `7.6.0` before exporting. For PC builds, use a full source checkout containing `runtime-sdk/desktop`. Check that the engine version in `Wing/vendor/studio-engine.json` matches your project and that the source digest matches the desktop host. Native apps support up to 8 effects or masks of any shape per frame. Text keeps its outline but loses its shadow. The [guide to packages](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/wing-mobile-builds.md#2d-games-and-skin-interfaces-in-a-native-player) lists what else differs.
+- **Apps for phones and computers.** Take the tools that fit the engine of the project. For Engine 7.6.0, which new projects use, these are Wing 1.9.0, [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1) for Android, iOS and HarmonyOS, and [desktop player 0.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.1) for PC builds. For Engine 7.5.0 they are Wing 1.8.x, RSDK 1.3.0 and desktop player 0.2.0. Before exporting, check that `engineVersion` in `kit.json` is the engine of your project. The mobile kits have no tools for the desktop. For PC builds, set `EGRET_RSDK_ROOT` to a full source checkout that contains `runtime-sdk/desktop`, and build it first. For Engine 7.6.0 take the tag `wing-v1.9.0`: its `Wing/vendor/studio-engine.json` names 7.6.0, and its sources match the player. Native apps support up to 8 effects or masks of any shape per frame. Text keeps its outline but loses its shadow. The [guide to packages](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/wing-mobile-builds.md#2d-games-and-skin-interfaces-in-a-native-player) lists what else differs.
 - **Effects.** Custom shader filters come over with their sources, see [Shaders](#shaders). A shader that moves corners or reads a second picture needs a hand. Grey and every other colour matrix are a shader too, which colours as it draws, so any number may be shown. Of the other effects and of masks of any shape a frame takes 32. The reference names a way for each filter and mask.
 - **Not every pixel is equal.** Letters and soft edges are drawn by another engine. `close` allows for that. Where the original looks different each time it is played, as with sparks thrown at random, the report can only hold the new game to what two runs of the original have in common. Look at such pictures yourself.
 - **Borders given in code.** `rewrite` reads which borders the code gives a picture. Where the picture or the numbers are only known while the game runs, `design.md` names the line, and you write the borders.

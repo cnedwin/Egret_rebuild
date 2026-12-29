@@ -1883,6 +1883,87 @@ test('the clock of an audio context moves with the page, and rests while the con
   assert.ok(new BaseAudioContext().currentTime >= 1000, 'a context that draws sound into memory keeps its own');
 });
 
+test('what code makes sounds from its moment to its end, and what is drawn into memory is none of that', async () => {
+  const native = [],
+    seen = [];
+  class BaseAudioContext extends EventTarget {
+    async decodeAudioData() {}
+  }
+  class AudioContext extends BaseAudioContext {}
+  class OfflineAudioContext extends BaseAudioContext {
+    async startRendering() {
+      return 'drawn';
+    }
+  }
+  class Scheduled extends EventTarget {
+    constructor(context, more) {
+      super();
+      Object.assign(this, { context }, more);
+      this.addEventListener('ended', () => seen.push([this.name, Math.round(page.performance.now())]));
+    }
+    start(...args) {
+      native.push(['start', this.name, ...args]);
+    }
+    stop(...args) {
+      native.push(['stop', this.name, ...args]);
+    }
+  }
+  class OscillatorNode extends Scheduled {}
+  class AudioBufferSourceNode extends Scheduled {}
+  const { page, step } = openPage({
+      more: { BaseAudioContext, AudioContext, OfflineAudioContext, OscillatorNode, AudioBufferSourceNode }
+    }),
+    context = vm.runInContext('new AudioContext()', page),
+    wave = (name, more) => new OscillatorNode(context, { name, type: 'sine', frequency: { value: 440 }, ...more }),
+    noise = (name, more) => new AudioBufferSourceNode(context, { name, buffer: { duration: 0.2 }, ...more });
+  assert.equal(context.currentTime, 0);
+  await step(6);
+  assert.equal(Math.round(context.currentTime * 1000), 100);
+  // Two waves of one effect, the second a moment later.
+  const [first, second, hum] = [wave('first'), wave('second', { type: 'square' }), wave('hum')];
+  first.start();
+  first.stop(0.15);
+  second.start(0.15);
+  second.stop(0.25);
+  hum.start();
+  noise('hiss').start(0, 0.05, 0.1);
+  noise('wind', { loop: true }).start();
+  noise('fast', { playbackRate: { value: 2 } }).start(0.2);
+  await step(12);
+  assert.deepEqual(seen, [
+    ['first', 150],
+    ['hiss', 200],
+    ['second', 250],
+    ['fast', 300]
+  ]);
+  hum.stop();
+  await step(1);
+  assert.deepEqual(seen.at(-1), ['hum', 316]);
+  // Each has its moment, and whether it goes round. A wave whose end was told at once has its length as well.
+  assert.deepEqual(
+    Array.from(page.__compare.sounds, one => Array.from(one)),
+    [
+      [100, 'sine 440 Hz', false, 1, 0.05],
+      [150, 'square 440 Hz', false, 1, 0.1],
+      [100, 'sine 440 Hz', true, 1],
+      [100, '200 ms', false, 1],
+      [100, '200 ms', true, 1],
+      [200, '200 ms', false, 1]
+    ]
+  );
+  assert.deepEqual(native, []);
+  const memory = new OfflineAudioContext(),
+    inside = new OscillatorNode(memory, { name: 'inside' });
+  inside.start(0);
+  inside.stop(1);
+  assert.deepEqual(native, [
+    ['start', 'inside', 0],
+    ['stop', 'inside', 1]
+  ]);
+  assert.equal(await memory.startRendering(), 'drawn');
+  assert.equal(page.__compare.sounds.length, 6);
+});
+
 test('a sound ends when its length has passed in the time of the page', async () => {
   const { page, step } = openPage(),
     seen = [];
