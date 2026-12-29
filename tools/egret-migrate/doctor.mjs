@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Zero-config environment discovery and `egret-migrate doctor` diagnostics for AI coding agents.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -106,6 +107,16 @@ export function discoverModulePath(explicitValue, pkgName, envName, cwd = proces
 export const discoverPlaywright = (explicitValue, cwd) =>
   discoverModulePath(explicitValue, 'playwright', 'EGRET_MIGRATE_PLAYWRIGHT', cwd) ??
   discoverModulePath(undefined, 'playwright-core', undefined, cwd);
+
+/** The folder for tools that every migration on this computer shares. */
+export const toolFolder = () =>
+  path.join(
+    process.env.EGRET_MIGRATE_HOME ||
+      (process.platform === 'win32' && process.env.LOCALAPPDATA
+        ? path.join(process.env.LOCALAPPDATA, 'egret-migrate')
+        : path.join(os.homedir(), '.egret-migrate')),
+    'tools'
+  );
 
 /** Import a module resolved via `discoverModulePath`. */
 export async function importDiscoveredModule(explicitValue, pkgName, envName, cwd = process.cwd()) {

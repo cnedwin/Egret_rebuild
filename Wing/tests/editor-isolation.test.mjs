@@ -46,7 +46,8 @@ async function fixture(t, cards = false, prepare, template) {
   await page.request.post(app.url + '/api/workspace/opened', { data: { projectId: current } });
   if (cards)
     await page.route(project, async route => {
-      const response = await route.fetch();
+      // The server lets go of an idle socket after some seconds, and may do so just as this request takes it.
+      const response = await route.fetch({ maxRetries: 2 });
       const json = await response.json();
       json.coDirectorCards = [
         {

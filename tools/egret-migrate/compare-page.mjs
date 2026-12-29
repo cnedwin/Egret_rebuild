@@ -7,8 +7,12 @@
  * Runs before the page's own scripts and gives it a clock that only `__compare.step` moves. A frame begins once every
  * load has ended, so a load takes no time, and two runs of a game see the same time, the same random numbers and the
  * same order of events. Sound is noted and not played.
+ *
+ * With `isFine` the page hears the fractions of its clock. An engine that counts its frames by dividing the time by the
+ * length of one leaves out every third of them where the clock only tells whole milliseconds. A ten millionth more keeps
+ * such a division from ending just below the next whole number.
  */
-export function controlPage({ seed, epoch, storage, online }) {
+export function controlPage({ seed, epoch, storage, online, isFine = false }) {
   const realNow = performance.now.bind(performance),
     real = {
       setTimeout: setTimeout.bind(window),
@@ -17,14 +21,18 @@ export function controlPage({ seed, epoch, storage, online }) {
       performance: { now: realNow }
     };
   let now = 0,
+    /** The same with its fractions. Egret 5 goes by whole milliseconds, so that is what every page here is told. */
+    exact = 0,
     lastId = 1000000,
-    random = seed >>> 0;
+    random = seed >>> 0,
+    /** How often a page of this game has met the other one. */
+    meetings = 0;
   // What `leave` wrote before this page was loaded anew. What the game saved until then is not replaced.
   try {
     const before = JSON.parse(sessionStorage.getItem('__compare'));
     sessionStorage.removeItem('__compare');
     if (before) {
-      ({ epoch, random } = before);
+      ({ epoch, random, meetings } = before);
       storage = null;
     }
   } catch {
@@ -33,6 +41,7 @@ export function controlPage({ seed, epoch, storage, online }) {
   const timers = new Map(),
     frames = new Map(),
     sounds = [];
+  let met = false;
 
   Math.random = () => {
     random = (random + 0x6d2b79f5) >>> 0;
@@ -55,15 +64,20 @@ export function controlPage({ seed, epoch, storage, online }) {
     return lastId;
   };
   window.cancelAnimationFrame = id => void frames.delete(id);
-  performance.now = () => now;
-  const RealDate = Date;
+  const told = () => (isFine ? exact * (1 + 1e-7) : now);
+  performance.now = told;
+  // Both count from here, so that their milliseconds end at the same moments.
+  Object.defineProperty(performance, 'timeOrigin', { get: () => epoch, configurable: true });
+  const RealDate = Date,
+    // A number this large is off by up to 0.0002 milliseconds, and a whole one would lose a millisecond.
+    today = () => Math.floor(epoch + now + 0.001);
   function PageDate(...args) {
-    if (!new.target) return new RealDate(epoch + now).toString();
-    return Reflect.construct(RealDate, args.length ? args : [epoch + now], new.target);
+    if (!new.target) return new RealDate(today()).toString();
+    return Reflect.construct(RealDate, args.length ? args : [today()], new.target);
   }
   PageDate.prototype = RealDate.prototype;
   PageDate.prototype.constructor = PageDate;
-  PageDate.now = () => Math.floor(epoch + now);
+  PageDate.now = today;
   PageDate.parse = RealDate.parse;
   PageDate.UTC = RealDate.UTC;
   window.Date = PageDate;
@@ -261,7 +275,11 @@ export function controlPage({ seed, epoch, storage, online }) {
   }
 
   // Sound keeps the page's time: it ends when its length has passed, whether or not this computer can play it.
-  const note = (name, loop, volume) => sounds.push([Math.round(now), name, loop, Math.round(volume * 100) / 100]);
+  const note = (name, loop, volume, wait = 0) => {
+    const row = [Math.round(now + wait), name, loop, Math.round(volume * 100) / 100];
+    sounds.push(row);
+    return row;
+  };
   const fileName = address => {
     const name = address.split('/').pop();
     try {
@@ -371,6 +389,9 @@ export function controlPage({ seed, epoch, storage, online }) {
       }
     });
   }
+  // Physics and skeletons may come as a module that the browser compiles in its own time.
+  for (const name of ['compile', 'compileStreaming', 'instantiate', 'instantiateStreaming'])
+    wrap(window.WebAssembly, name, promised);
   const AudioContexts = [window.AudioContext, window.webkitAudioContext].filter(Boolean);
   if (AudioContexts.length) {
     wrap(BaseAudioContext.prototype, 'decodeAudioData', original => {
@@ -415,30 +436,55 @@ export function controlPage({ seed, epoch, storage, online }) {
           };
         });
     }
-    const nodes = new WeakMap();
+    const playing = new WeakMap(),
+      Memory = window.OfflineAudioContext,
+      // A context that draws sound into memory has a time of its own, and nobody hears it.
+      isMemory = ({ context }) => Memory !== undefined && context instanceof Memory,
+      /** Milliseconds from now to a moment of a context. */
+      leftTo = ({ context }, moment) => Math.max(0, (moment - context.currentTime) * 1000);
     const finish = node => {
-      timers.delete(nodes.get(node));
-      nodes.delete(node);
+      playing.delete(node);
       node.dispatchEvent(new Event('ended'));
     };
-    AudioBufferSourceNode.prototype.start = function (_when, offset = 0) {
-      const length = this.buffer?.duration ?? 0;
-      note(`${Math.round(length * 1000)} ms`, this.loop, 1);
-      if (this.loop) nodes.set(this, 0);
-      else
-        nodes.set(
-          this,
-          later(() => finish(this), ((length - offset) * 1000) / (this.playbackRate?.value || 1))
-        );
+    /** What sounds from a moment on, for so many seconds or until it is stopped. */
+    const begin = (node, name, when, seconds) => {
+      const wait = leftTo(node, when),
+        length = wait + seconds * 1000,
+        row = note(name, seconds === Infinity, 1, wait);
+      const timer = seconds === Infinity ? 0 : later(() => finish(node), length);
+      playing.set(node, { row, timer, began: now, from: now + wait, to: now + length });
     };
-    AudioBufferSourceNode.prototype.stop = function () {
-      if (!nodes.has(this)) return;
-      timers.delete(nodes.get(this));
-      nodes.set(
-        this,
-        later(() => finish(this), 1)
-      );
+    const end = (node, when) => {
+      const one = playing.get(node),
+        to = now + leftTo(node, when);
+      if (!one || to >= one.to) return;
+      timers.delete(one.timer);
+      Object.assign(one, { to, timer: later(() => finish(node), to - now) });
+      // It was told at once when it ends, so it never goes round.
+      if (one.began === now) Object.assign(one.row, { 2: false, 4: (to - one.from) / 1000 });
     };
+    wrap(window.AudioBufferSourceNode?.prototype, 'start', original => {
+      return function (when = 0, offset = 0, most = Infinity) {
+        if (isMemory(this)) return original.apply(this, arguments);
+        const length = this.buffer?.duration ?? 0,
+          seconds = Math.min(this.loop ? Infinity : length - offset, most) / (this.playbackRate?.value || 1);
+        begin(this, `${Math.round(length * 1000)} ms`, when, seconds);
+      };
+    });
+    wrap(window.OscillatorNode?.prototype, 'start', original => {
+      return function (when = 0) {
+        if (isMemory(this)) return original.call(this, when);
+        begin(this, `${this.type} ${Math.round(this.frequency.value)} Hz`, when, Infinity);
+      };
+    });
+    for (const kind of [window.AudioBufferSourceNode, window.OscillatorNode])
+      wrap(kind?.prototype, 'stop', original => {
+        return function (when = 0) {
+          if (isMemory(this)) return original.call(this, when);
+          end(this, when);
+        };
+      });
+    wrap(Memory?.prototype, 'startRendering', promised);
   }
 
   const turn = new MessageChannel(),
@@ -517,7 +563,8 @@ export function controlPage({ seed, epoch, storage, online }) {
       left--;
       await idle();
       await drawn();
-      now += length;
+      exact += length;
+      now = Math.floor(exact + 0.001);
       for (;;) {
         let due;
         for (const [id, timer] of timers)
@@ -530,8 +577,14 @@ export function controlPage({ seed, epoch, storage, online }) {
       }
       const asked = [...frames.values()];
       frames.clear();
-      for (const callback of asked) run(callback, now);
+      for (const callback of asked) run(callback, told());
       moveStyles();
+      for (const look of window.__compare.after)
+        try {
+          look();
+        } catch {
+          // Whoever looks on may ask an object of the game for something that it cannot tell. The game goes on.
+        }
     }
     await idle();
     if (leaves === null) return undefined;
@@ -549,12 +602,55 @@ export function controlPage({ seed, epoch, storage, online }) {
     step,
     real,
     sounds,
+    /** What looks at the page at the end of every frame. It changes nothing. */
+    after: [],
     get now() {
       return now;
     },
+    /**
+     * The game shows what the steps waited for, for the first time since it was loaded. However many random numbers it
+     * drew until then, both games draw the same ones now. Tells the time of day and which meeting this is, and nothing
+     * when it was asked before.
+     */
+    meet() {
+      if (met) return undefined;
+      met = true;
+      random = (seed ^ Math.imul(++meetings, 0x9e3779b9)) >>> 0;
+      return { day: window.__compare.day, nth: meetings };
+    },
+    /**
+     * What the clock is ahead of its whole milliseconds. It makes frames last 16, 17 and 17 of them in turn, and a finger
+     * is faster by a sixteenth in a frame of 16, so that it throws a list farther.
+     */
+    get rest() {
+      return exact - now;
+    },
+    set rest(given) {
+      exact = now + given;
+    },
+    /** Where chance is now: whoever begins with the same number draws the same ones from there on. */
+    get random() {
+      return random;
+    },
+    set random(given) {
+      random = given >>> 0;
+    },
+    /** The time of day, with its fractions. */
+    get day() {
+      return epoch + exact;
+    },
+    /**
+     * Sets the time of day, and nothing that runs: a game that loads longer begins no later than the other one. From
+     * here on the milliseconds of both games end at the same moments.
+     */
+    setDay(at) {
+      const whole = Math.floor(at + 0.001);
+      epoch = whole - now;
+      exact = now + Math.max(0, at - whole);
+    },
     /** Before the page is loaded anew: the time of day and the random numbers go on from here. */
     leave() {
-      sessionStorage.setItem('__compare', JSON.stringify({ epoch: epoch + now, random }));
+      sessionStorage.setItem('__compare', JSON.stringify({ epoch: epoch + now, random, meetings }));
     },
     /** Before the window gets another size: `resized` settles once the page has heard of it. */
     expectResize() {

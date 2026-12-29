@@ -113,6 +113,8 @@ jobs:
           fi
           printf 'version=%s\ncommit=%s\n' "$version" "$commit" >> "$GITHUB_OUTPUT"
           node --test tests/cli/egret-migrate-{port,study,review,rewrite,rewrite-assets,rewrite-code,rewrite-skins}.test.mjs
+          # The other jobs have no TypeScript 5, so what these say of a game of Cocos Creator is seen here alone.
+          node --test tests/cli/egret-migrate-cocos-{bones,maps,read,rewrite,scripts,take,views}.test.mjs
           EGRET_MIGRATE_ESBUILD="$bundler" node --test tests/publication/migrate-release.test.mjs
           node tools/pack-migrate-release.mjs --esbuild "$bundler" --version "$version" \
             --source-commit "$commit" --out "$RUNNER_TEMP/release"

@@ -9,11 +9,14 @@ import { createRequire, stripTypeScriptTypes } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+import vm from 'node:vm';
 import { createClassicFilters, engineShaders } from '../../tools/egret-migrate/compat/filters.mjs';
 import { encodePng } from '../../tools/egret-migrate/rewrite/png.mjs';
 import { explain } from '../../tools/egret-migrate/rewrite/review.mjs';
 import { shaderLines } from '../../tools/egret-migrate/rewrite/review-report.mjs';
-import { compareShaders } from '../../tools/egret-migrate/shaders/bench.mjs';
+import { compareShaders, gatherLooks } from '../../tools/egret-migrate/shaders/bench.mjs';
+import { keepWorn, openNewShader, wornShaders } from '../../tools/egret-migrate/shaders/bench-page.mjs';
 import { combineShaders, shaderFile } from '../../tools/egret-migrate/shaders/convert.mjs';
 import { gatherShaders, momentsOf, motionOf } from '../../tools/egret-migrate/shaders/evidence.mjs';
 import { tellShaders, watchShaders } from '../../tools/egret-migrate/shaders/evidence-page.mjs';
@@ -458,7 +461,14 @@ test('the page function hears of every draw with a shader and changes none', t =
   assert.equal(new HTMLCanvasElement().getContext('webgl'), 'a webgl context');
   const renderer = new WebGLRenderer(),
     sweep = new CustomFilter('v', 'f', { time: 0, at: { x: 1, y: 2 } }),
-    alone = { $filters: [sweep], width: 10, height: 5 },
+    asked = [],
+    // What a debug build of Egret 5 answers with a warning, which the study would take for a trouble of the game.
+    stage = Object.defineProperties(
+      {},
+      Object.fromEntries(['alpha', 'cacheAsBitmap'].map(name => [name, { get: () => void asked.push(name) }]))
+    ),
+    layer = { alpha: 0.25, cacheAsBitmap: true, parent: stage, stage },
+    alone = { $filters: [sweep], width: 10, height: 5, parent: layer, stage },
     group = { $filters: [sweep], kids: 2, numChildren: 2, width: 20, height: 5, alpha: 0.5, name: 'group' };
   let now = 0;
   page.__compare = {
@@ -480,12 +490,13 @@ test('the page function hears of every draw with a shader and changes none', t =
   );
   assert.deepEqual(told.samples[0].values.at, { x: 1, y: 2 });
   assert.deepEqual(
-    told.worn.map(one => [one.way, one.kids, one.alpha]),
+    told.worn.map(one => [one.way, one.kids, one.alpha, one.cached]),
     [
-      ['direct', 0, undefined],
-      ['offscreen', 2, 0.5]
+      ['direct', 0, 0.25, true],
+      ['offscreen', 2, 0.5, undefined]
     ]
   );
+  assert.deepEqual(asked, []);
 });
 
 /** A picture of which so many columns are bright, from a place on: what a sweep looks like at a moment. */
@@ -561,6 +572,98 @@ test('a shader that the game does not wear, or never moves, is not done', () => 
     'SHADER_NUMBERS_STAND_STILL'
   );
   assert.equal(use({ worn: [[{ time: 1 }, { time: 2 }]], wasWorn: true }).status, 'same');
+  // One look at it says that it is worn, and nothing of whether it moves.
+  const glimpsed = use({ worn: [[{ time: 1 }], [{ time: 1 }]], wasWorn: true });
+  assert.deepEqual([glimpsed.status, glimpsed.use.status, glimpsed.reasons.length], ['same', 'glimpsed', 0]);
+});
+
+test('what the stage wears is looked at all the while, and a few numbers of each effect are kept', () => {
+  const after = [],
+    page = vm.createContext({ __compare: { after } });
+  vm.runInContext('var window = this;', page);
+  const ask = run => JSON.parse(vm.runInContext(`JSON.stringify((${run})())`, page)),
+    node = (children, more) => ({ numChildren: children.length, getChildAt: n => children[n], ...more }),
+    [sweep, still, brief, never, waves] = ['time', 'glow', 'time', 'time', 'wave'].map(name => ({
+      uniforms: { [name]: 1, ...(name === 'wave' && { at: { x: 1 } }) }
+    })),
+    step = frames => {
+      for (let i = 0; i < frames; i++) {
+        sweep.uniforms.time++;
+        waves.uniforms.at.x++;
+        for (const run of after) run();
+      }
+    },
+    show = (...children) => {
+      const ui = {};
+      ui.parent = node([ui, ...children]);
+      page.__wingController = { runtime: { rawGame: { ui } } };
+    };
+  // A page that was not prepared wears nothing that anybody knows of, and neither does one without a game.
+  assert.deepEqual(ask(wornShaders), []);
+  vm.runInContext(`(${keepWorn})()`, page);
+  step(9);
+  assert.deepEqual(ask(wornShaders), []);
+  const rest = [
+    node([node([], { filters: [sweep] })], { filters: [] }),
+    node([], { filters: [still, { blur: 4 }] }),
+    node([], { filters: [never], visible: false }),
+    node([], { material: waves })
+  ];
+  show(...rest);
+  step(40);
+  // Nobody takes a picture while this one is there.
+  show(...rest, node([], { filters: [brief] }));
+  step(4);
+  show(...rest);
+  step(40);
+  const looks = gatherLooks([ask(wornShaders), ask(wornShaders).map(one => ({ ...one, id: `later ${one.id}` }))]);
+  assert.equal(looks.length, 8);
+  assert.deepEqual(
+    looks.slice(0, 4).map(one => [one.names, one.looks]),
+    [
+      [['glow'], [1, 1, 1].map(glow => ({ glow }))],
+      [['wave', 'at'], [14, 18, 22].map(x => ({ wave: 1, at: { x } }))],
+      [['time'], [14, 18, 22].map(time => ({ time }))],
+      [['time'], [{ time: 1 }]]
+    ]
+  );
+  assert.deepEqual(
+    looks.slice(0, 4).map(one => judgeUse({ worn: [one.looks], wasWorn: true }).status),
+    ['stands still', 'moves', 'moves', 'glimpsed']
+  );
+});
+
+test('the new side of an effect is drawn over a smooth picture, and over two as one group', async t => {
+  const dir = folder(t, {
+      'engine.mjs': `class Holder { children = []; addChild(one) { this.children.push(one); } }
+export class Sprite extends Holder {}
+export class Bitmap { constructor(texture) { this.texture = texture; } }
+export const createSharedMaterial2D = given => given;
+export const play = ({ setup }) =>
+  setup({ browser: { backend: 'webgl2', loadTexture: async picture => picture }, world: new Holder() });`,
+      'sweep.mjs': 'export const createSweepFilter = () => ({ uniforms: {} });'
+    }),
+    [engine, module] = ['engine.mjs', 'sweep.mjs'].map(name => pathToFileURL(path.join(dir, name)).href),
+    { setTimeout: wait } = globalThis,
+    page = {
+      window: {},
+      document: { createElement: () => ({ style: {} }), body: { append() {} } },
+      // The page gives the engine twenty seconds to start. The process does not wait for that.
+      setTimeout: (...given) => wait(...given).unref()
+    };
+  for (const [name, value] of Object.entries(page)) {
+    const own = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    t.after(() => (own ? Object.defineProperty(globalThis, name, own) : delete globalThis[name]));
+  }
+  for (const [way, sizes] of Object.entries({ direct: [1], offscreen: [1, 0.0001] })) {
+    const given = { create: 'createSweepFilter', padding: 3, picture: 'sweep.png', width: 40, height: 10, ground: 0 };
+    assert.deepEqual(await openNewShader({ engine, module, way, ...given }), { backend: 'webgl2' });
+    const { wear } = page.window.__shaderBench;
+    assert.deepEqual([wear.x, wear.children.map(one => one.scaleX)], [3, sizes]);
+    // An enlarged picture would show its dots as squares otherwise, which no game that was written anew does.
+    for (const one of wear.children) assert.deepEqual(one.sharedMaterial, { filter: 'linear-srgb' });
+  }
 });
 
 function shaderReview(t, { ways = { direct: 9 }, padding = 0, others = false } = {}) {
@@ -692,6 +795,31 @@ test('a shader drawn in both ways can differ offscreen alone', async t => {
   assert.equal(straight.status, 'same');
 });
 
+// Egret 5 paints a group at twice its size before the shader draws it, which blurs it a little on any other screen.
+test('an effect over a group is held against it at the size at which the original does not blur it', async t => {
+  const { study, project, out } = shaderReview(t, { ways: { direct: 2, offscreen: 6 } }),
+    asked = [],
+    draw = async (side, { old, next, density }) => {
+      asked.push([side, old.way, density]);
+      const frames = next.moments.map(one => encodePng(picture(one.time)));
+      return { plain: encodePng(picture()), frames, renderer: CARD, ...(old.way === 'offscreen' && { density: 2 }) };
+    },
+    shaders = await compareShaders({ study, project, out, draw });
+  assert.deepEqual(asked, [
+    ['old', 'direct', undefined],
+    ['new', 'direct', 1],
+    ['old', 'offscreen', undefined],
+    ['new', 'offscreen', 2]
+  ]);
+  assert.deepEqual(
+    shaders.map(one => [one.status, one.density]),
+    [
+      ['same', undefined],
+      ['same', 2]
+    ]
+  );
+});
+
 // A separate browser page can select another backend even when the game's own page got what it asked for.
 test('the command refuses a shader page on the wrong backend even with a complete ledger and no game steps', t => {
   const { study, project, out } = shaderReview(t, { ways: { offscreen: 5 } });
@@ -720,8 +848,8 @@ export const chromium = { launch: async () => ({ newPage, async close() {} }) };
   });
   fs.writeFileSync(path.join(study, 'ledger.json'), '{"units":[]}');
   fs.writeFileSync(path.join(project, 'design/ledger.json'), '{"units":{},"differences":{"shader sweep":"Known."}}');
-  const review = backend => {
-    const destination = path.join(out, backend ?? 'auto'),
+  const review = (backend, ...more) => {
+    const destination = path.join(out, more.length ? 'without' : (backend ?? 'auto')),
       command = path.resolve(import.meta.dirname, '../../tools/egret-migrate/bin.mjs'),
       { status, stdout, stderr } = spawnSync(
         process.execPath,
@@ -740,7 +868,8 @@ export const chromium = { launch: async () => ({ newPage, async close() {} }) };
           path.join(dir, 'egret2d.mjs'),
           '--playwright',
           path.join(dir, 'playwright.mjs'),
-          ...(backend ? ['--backend', backend] : [])
+          ...(backend ? ['--backend', backend] : []),
+          ...more
         ],
         { encoding: 'utf8' }
       );
@@ -766,6 +895,9 @@ export const chromium = { launch: async () => ({ newPage, async close() {} }) };
     const accepted = review(backend);
     assert.deepEqual([accepted.exit, accepted.shaders[0].status], [0, 'same']);
   }
+  // Another comparison looked at them already.
+  const left = review(undefined, '--no-shaders');
+  assert.deepEqual([left.exit, left.shaders], [0, undefined]);
 });
 
 test('an unknown or unavailable backend cannot prove that the shader ran on WebGPU', async t => {

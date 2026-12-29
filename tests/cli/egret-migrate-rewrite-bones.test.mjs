@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Armatures of DragonBones in the project that `egret-migrate rewrite` begins: the converter and `src/kit/actor.ts`
 // together, on a genuine engine, against what the runtime of Egret 5.4.1 showed and told for the same skeletons. The
-// skeletons and the numbers are in tests/fixtures/egret5-bones.json, and in egret5-limbs.json those of a figure that moved
-// otherwise under the runtime of Egret 5.2.
+// skeletons and the numbers are in tests/fixtures/egret5-bones.json, in egret5-limbs.json those of a figure that moved
+// otherwise under the runtime of Egret 5.2, and in egret5-motion.json when a clip moves.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -23,26 +23,36 @@ import { writeOlder } from '../fixtures/dragonbones2-writer.mjs';
 import { host } from '../helpers/engine.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url)),
-  [measured, limbs] = ['bones', 'limbs'].map(name =>
+  [measured, limbs, { figures }] = ['bones', 'limbs', 'motion'].map(name =>
     JSON.parse(fs.readFileSync(path.join(root, `tests/fixtures/egret5-${name}.json`), 'utf8'))
   );
 const { deep, cues, ropes } = measured.skeletons;
 measured.skeletons.deep = { ...deep, armature: [...deep.armature, ...cues.armature] };
 for (const [name, more] of Object.entries(ropes.others)) ropes.armature.push({ ...ropes.armature[0], name, ...more });
 
-// The entry `@egret/2d` in small, and the file of the kit beside it.
+// The entry `@egret/2d` in small, and the files of the kit beside it. They read a page clock of this file's own.
 const project = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'egret5-bones-'));
 after(() => fs.rmSync(project, { recursive: true, force: true }));
 for (const [name, text] of Object.entries({
   'package.json': '{ "type": "module" }',
   'node_modules/@egret/2d/package.json': '{ "name": "@egret/2d", "type": "module", "exports": "./index.mjs" }',
-  'node_modules/@egret/2d/index.mjs': `export * from ${JSON.stringify(import.meta.resolve('@egret/engine'))};\n`,
-  'actor.ts': fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit/actor.ts'), 'utf8')
+  'node_modules/@egret/2d/index.mjs': ['@egret/engine', '@egret/engine/bitmapfont']
+    .map(entry => `export * from ${JSON.stringify(import.meta.resolve(entry))};\n`)
+    .join(''),
+  'page-clock.mjs': 'export const page = { now: 0 };\nexport const performance = { now: () => page.now };\n',
+  ...Object.fromEntries(
+    ['actor.ts', 'files.ts', 'motion.ts', 'picture.ts'].map(name => [
+      name,
+      `import { performance } from './page-clock.mjs';\n${fs.readFileSync(path.join(root, 'tools/egret-migrate/rewrite/kit', name), 'utf8')}`
+    ])
+  )
 })) {
   fs.mkdirSync(path.dirname(path.join(project, name)), { recursive: true });
   fs.writeFileSync(path.join(project, name), text);
 }
-const { Actor, Cast, loadRig } = await import(pathToFileURL(path.join(project, 'actor.ts')).href);
+const [{ Actor, Cast, loadRig }, { move, repeat, holdTime }, { page }] = await Promise.all(
+  ['actor.ts', 'motion.ts', 'page-clock.mjs'].map(name => import(pathToFileURL(path.join(project, name)).href))
+);
 
 /** A sheet without drawings: what counts here is where things stand. */
 const blank = ({ width, height }) => {
@@ -76,7 +86,13 @@ async function onStage(run) {
   engine.assets.register(type, { load: async () => texture, dispose: value => value.dispose() });
   const loadTexture = () => engine.assets.acquire(egret.createAssetRef(type, 'sheet'));
   try {
-    await run({ layer, game: { browser: { loadTexture } } });
+    const game = {
+      ...{ engine, scope, ui: layer, browser: { loadTexture } },
+      get time() {
+        return engine.clock.elapsedSeconds;
+      }
+    };
+    await run({ layer, game });
   } finally {
     await engine.dispose();
   }
@@ -113,7 +129,7 @@ function begin(rig, layer) {
 }
 
 /** Brings the resources of a small project over, as `rewrite` does. `engine` is the version of Egret that it was made for. */
-async function bring(files, resources, engine) {
+async function bring(files, resources, engine, say = en => en) {
   const dir = fs.mkdtempSync(path.join(project, 'game-')),
     owner = path.join(dir, 'old');
   for (const [name, content] of Object.entries({ ...files, 'resource/default.res.json': { groups: [], resources } })) {
@@ -121,8 +137,7 @@ async function bring(files, resources, engine) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, content instanceof Uint8Array ? content : JSON.stringify(content));
   }
-  const say = en => en,
-    list = readResources(owner),
+  const list = readResources(owner),
     assets = await takeAssets({ owner, resources: list, out: path.join(dir, 'new'), projectId: 'stall', say }),
     problems = [...list.problems, ...assets.problems],
     actors = takeSkeletons({ owner, resources: list, assets, projectId: 'stall', say, problems, engine });
@@ -819,3 +834,186 @@ test('RB20 a mesh is in its first shape again when its clip repeats, and what is
       );
     }
   }));
+
+/** A game of so many frames a second with a figure whose clip `hurt` was measured, at a picture of the screen before that. */
+async function sheepIn(layer, game, { frameRate, began, first }, opened) {
+  const skin = [{ slot: [{ name: 'body', display: [{ type: 'image', name: 'a', path: 'a' }] }] }],
+    steps = [{ duration: 14, tweenEasing: 0 }, { x: 14 }],
+    hurt = { name: 'hurt', duration: 14, playTimes: 1, bone: [{ name: 'root', translateFrame: steps }] },
+    sheep = { name: 'sheep', bone: [{ name: 'root' }], slot: [{ name: 'body', parent: 'root' }], skin },
+    animation = [hurt, { ...hurt, name: 'idle', playTimes: 0 }],
+    skeleton = { name: 'sheep', version: '5.5', frameRate: 30, armature: [{ ...sheep, animation }] },
+    every = 60 / frameRate,
+    /** Shows the next picture, and with it a frame of the game if it is time for one. Then a finger may come. */
+    show = (picture, rules, finger = () => {}) => {
+      page.now = began + (picture * 1000) / 60;
+      if ((picture - first) % every === 0) {
+        game.engine.advanceTime((picture - opened) / 60);
+        rules(every / 60);
+      }
+      return Promise.resolve().then(finger);
+    };
+  page.now = began + (opened * 1000) / 60;
+  game.frameRate = frameRate;
+  game.engine.advanceTime(0);
+  return {
+    show,
+    isFrame: picture => (picture - first) % every === 0,
+    rig: (await rigsOf(convert(skeleton), game)).sheep
+  };
+}
+
+// Break caught: a blow that a timer began, a picture ahead of the original for the rest of the fight, and clips that ended
+// a picture early, because the runtime counts whole milliseconds. Both games then never look alike at the same moment.
+for (const { where, at, time, end, ...row } of figures.begun)
+  test(`RB21 in a game of ${row.frameRate} frames a second, a clip begun ${where} is as far as in Egret 5 at every frame`, async () => {
+    // A game moves its figures before or after its own rules, and either is right.
+    for (const comesLast of [false, true])
+      await onStage(async ({ layer, game }) => {
+        const opened = -12,
+          { show, isFrame, rig } = await sheepIn(layer, game, row, opened),
+          { cast, actor, told } = begin(rig, layer),
+          play = () => actor.play('hurt', { times: 1 }),
+          start = {
+            'in a timer': () => repeat(game, { seconds: 0.05, times: 1, call: play }),
+            'at the end of a tween': () => move(game, { x: 0 }, [{ to: { x: 5 }, seconds: 0.05 }, { call: play }]),
+            'in ENTER_FRAME': () => {}
+          };
+        for (let picture = opened + 1; picture <= time.length; picture++) {
+          cast.step = picture;
+          const own = () => where === 'in ENTER_FRAME' && picture === at && play();
+          await show(
+            picture,
+            seconds => {
+              if (!comesLast) own();
+              cast.update(seconds);
+              if (comesLast) own();
+              const far = time[picture - 1] ?? 0;
+              assert.ok(Math.abs(actor.time - far) < 1e-4, `picture ${picture}: ${actor.time}, and not ${far}`);
+            },
+            () => picture === 0 && (start[where] ?? play)()
+          );
+        }
+        assert.deepEqual(
+          told.filter(([, kind]) => kind === 'end'),
+          [[isFrame(end) ? end : end + 1, 'end', 'hurt']]
+        );
+      });
+  });
+
+// Break caught: figures that went on behind another window while all else stood still, and then made up for that time once
+// more; and `advance` right after `play`, which did nothing when both came in a frame.
+for (const { case: what, time, end, ...row } of figures.others)
+  test(`RB22 in a game of ${row.frameRate} frames a second, a clip ${what} is as far as in Egret 5 at every frame`, async () => {
+    // What begins after a frame may as well begin in it, before or after the figures have moved.
+    for (const when of what === 'sent ahead' ? ['before', 'after', 'later'] : ['later'])
+      await onStage(async ({ layer, game }) => {
+        const opened = -12,
+          { show, isFrame, rig } = await sheepIn(layer, game, row, opened),
+          { cast, actor, told } = begin(rig, layer),
+          play = () => actor.play('hurt', { times: 1 }),
+          start = {
+            away: play,
+            'begun when back': () => actor.play('idle'),
+            'sent ahead': () => play().advance(0.1)
+          }[what];
+        for (let picture = opened + 1; picture <= time.length; picture++) {
+          cast.step = picture;
+          await show(
+            picture,
+            seconds => {
+              if (picture === 0 && when === 'before') start();
+              cast.update(seconds);
+              if (picture === 0 && when === 'after') start();
+              if (picture < 1) return;
+              const far = time[picture - 1];
+              assert.ok(Math.abs(actor.time - far) < 1e-4, `picture ${picture}: ${actor.time}, and not ${far}`);
+            },
+            () => {
+              if (picture === 0 && when === 'later') start();
+              if (what === 'sent ahead') return;
+              if (picture === 4) holdTime(game, true);
+              if (picture !== 14) return;
+              holdTime(game, false);
+              if (what === 'begun when back') play();
+            }
+          );
+        }
+        assert.deepEqual(
+          told.filter(([, kind, clip]) => kind === 'end' && clip === 'hurt'),
+          [[isFrame(end) ? end : end + 1, 'end', 'hurt']]
+        );
+      });
+  });
+
+// Break caught: the angry look that a game gives a boss by `displayIndex`. It stayed through every later clip, where the
+// next one that turns the eyes had to take it back; and it must not go as early as any clip begins.
+test('RB23 what the game turns a slot to stays until a clip turns it to another picture, or through all clips', () =>
+  onStage(async ({ layer, game }) => {
+    const { hero } = await rigsOf(convert(measured.skeletons.cues), game),
+      { about, ...turns } = measured.turns;
+    assert.ok(about);
+    for (const [name, { steps, does, index }] of Object.entries(turns)) {
+      const cast = new Cast(),
+        actor = cast.add(new Actor(hero)),
+        isOwn = does[0].includes('own'),
+        shown = () =>
+          [
+            ['eye/lid', 0],
+            ['eye', 1],
+            ['eye#2/lid', 2]
+          ].flatMap(([slot, number]) => (actor.shows(slot) === null ? [] : [number]));
+      layer.addChild(actor);
+      let want;
+      for (let step = 0; step < steps; step++) {
+        const todo = [...(does[step] ?? [])];
+        while (todo.length) {
+          const what = todo.shift();
+          if (what === 'play') actor.play(todo.shift());
+          else if (what === 'fade') actor.play(todo.shift(), { fade: todo.shift() });
+          else if (what === 'turn') {
+            const number = todo.shift();
+            actor.show('eye', number < 0 ? null : number, isOwn ? {} : { lasts: false });
+          }
+        }
+        cast.update(1 / 60);
+        want = index.find(([from]) => from === step)?.[1] ?? want;
+        assert.deepEqual(shown(), want < 0 ? [] : [want], `${name}, step ${step}`);
+      }
+      actor.dispose();
+    }
+  }));
+
+// Break caught: every skeleton was converted anew for each name that was taken, so a game with a `hero_ske.json` in each of
+// its folders took as many times longer as it had of them.
+test('RB24 skeletons of one name are converted twice at most, each under the first name that is free', async () => {
+  const { cues } = measured.skeletons,
+    folders = Array.from({ length: 6 }, (_, i) => `r${i}`),
+    files = { 'cues_ske.json': cues, 'cues_tex.json': { ...measured.sheet, imagePath: 'cues_tex.png' } },
+    told = [],
+    { actors, problems } = await bring(
+      Object.fromEntries(
+        folders.flatMap(folder =>
+          Object.entries({ ...files, 'cues_tex.png': blank(measured.sheet) }).map(([name, content]) => [
+            `resource/${folder}/${name}`,
+            content
+          ])
+        )
+      ),
+      folders.flatMap(folder =>
+        Object.keys(files).map(name => ({ name: `${folder}_${name}`, type: 'json', url: `${folder}/${name}` }))
+      ),
+      undefined,
+      en => {
+        told.push(en);
+        return en;
+      }
+    );
+  assert.deepEqual(problems, []);
+  assert.deepEqual(
+    actors.map(one => one.id),
+    ['actor-hero', 'actor-cues-hero', ...[2, 3, 4, 5].map(i => `actor-cues-${i}-hero`)]
+  );
+  // This is told each time that the skeleton is converted.
+  assert.equal(told.filter(text => text.startsWith('Sounds stand in the clips: ')).length, 1 + 5 * 2);
+});

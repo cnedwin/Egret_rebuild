@@ -1,6 +1,6 @@
 ---
 name: egret-migrate
-description: Turn classic Egret 5 web games into genuine Egret 7 games with the local Egret Migrate CLI. Read and play the original, begin a Wing project from it, write its behaviour anew and compare both screen by screen. Use for Egret 5 migration, rewriting, porting, upgrade and migration reports.
+description: Turn classic Egret 5 web games and 2D games of Cocos Creator 3.8 into genuine Egret 7 games with the local Egret Migrate CLI. Read and play the original, begin a Wing project from it, write its behaviour anew and compare both screen by screen. Use for Egret 5 migration, rewriting, porting, upgrade and migration reports, and for bringing a Cocos Creator game to Egret 7.
 ---
 
 # Turn an Egret 5 game into an Egret 7 game
@@ -11,9 +11,13 @@ description: Turn classic Egret 5 web games into genuine Egret 7 games with the 
 - **`port`** keeps the old code and the Egret 5 modules, and lets Egret 7 draw the stage in the browser. The result is still an Egret 5 project: changes are made in the old sources, and neither Wing nor the exports to mini-games, native apps and the desktop take it. Use it when the game has to run again soon and will hardly change, or when only a published build is left.
 - **`convert`** puts the old sources onto Egret 7 display objects. It takes a limited set of APIs. Use it only when the user asks for it, or to go on with a project that has a `conversion.json`. Its steps are under [The convert route](#the-convert-route).
 
+- **`auto`** does the whole rewrite by itself, with Claude Code, Codex or WorkBuddy as the writers, and the user watches it on a page. Offer it when the user wants the game done rather than to work on it with you. It uses up the allowance of the agents and runs for hours, so let the user decide, and have them start it in their own terminal: `npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game`. `AUTO.md` of the package describes it. When it ended with `needs you`, go on by hand from `report.md` in the folder of the migration, with the steps below.
+
+A game of **Cocos Creator 3.8** in 2D takes `rewrite` or `auto`, by the same commands. `port` and `convert` are for Egret 5 only. It needs a build for Web Mobile that was made from its present sources, in its `build` folder or named with `--old` in each command. Making one takes the editor, so ask the user for it. Where this skill says EXML, RES or DragonBones, `COCOS.md` of the package tells what it is there, and `design/how.md` of the new project is `skill/rewrite-cocos.md`.
+
 Before you start, tell the user what the route gives and what it asks for. A rewrite is programming work: `study` counts the files and what they do. If the user only asked to see the old game run, offer `port` and let them choose.
 
-Read `REWRITE.md`, `PORT.md` and `DIAGNOSTICS.md` of the installed `@egret/migrate` package when you need an option or an error code.
+Read `REWRITE.md`, `COCOS.md`, `PORT.md` and `DIAGNOSTICS.md` of the installed `@egret/migrate` package when you need an option or an error code.
 
 Keep a file `migration-notes.md` beside the output folders, never inside the original project. Write down the source path, the versions, every command with its result, open problems and the next step. Update it after each step. When you take over a migration, read it first and go on from there. After three attempts at the same problem without progress, stop, write down what you tried and ask the user.
 
@@ -52,7 +56,7 @@ Check both the engine recorded in the project and the one running in Wing. Wing 
 
 ### 3. Write the game
 
-Follow `design/how.md` of the new project, which is `skill/rewrite.md` of the package: the rules of a Wing project, tables from the old code to the new, what the old engine really did, and a small common layer that works. In short:
+Follow `design/how.md` of the new project, which is `skill/rewrite.md` of the package, or `skill/rewrite-cocos.md`: the rules of a Wing project, tables from the old code to the new, what the old engine really did, and a small common layer that works. In short:
 
 - Write the common layer first: words, events, save, sound, change of screens, windows, the loading screen. Then write the files of `design.md`, in its order and in the places that it names, with the same classes and methods as before.
 - For each file, read the old code from top to bottom beside its pictures. Take numbers and words from the tables. Keep rules in modules without the engine, with tests.
@@ -163,7 +167,7 @@ Run `inspect --source <project> --target-host web --engine <egret2d.mjs>`. Check
 
 Read the installed English or Chinese Egret Migrate guide for the selected CLI version. Resolve the source folder and a fresh output folder.
 
-Migrate 1.6.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to check which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
+Migrate 1.7.0 targets Engine 7.6.0 by default. Run `egret-migrate doctor` to check which local build it found. To select a different build, pass `--engine ./egret2d.mjs` to `doctor`, `inspect`, `convert`, `port`, `study` or `review`. Omit this option on `rewrite`.
 
 To use one build for both rewritten interfaces and converted display features, select `--with migrate-full,display,skin`. Check that `engine.features.skinUi` is true in `doctor`. The `display` entry alone does not supply `createSkinUi`.
 
@@ -187,7 +191,7 @@ Migrate 1.3.0 converts slot colours with the classic Egret 5 transform. Flashes 
 
 On Web, check `region` by default. With smoothing and a matching atlas that passes the single-binding, rotation and transparent-border checks, Egret 7.2.7 and later can use `page` with `linear-srgb` on shared WebGL2 and WebGPU. Expect `linear` on 7.2.6 and `nearest` with `pixel-crisp`. For native playback require `region` with `linear` or `nearest` even on padded pages. Check native frames separately.
 
-### Prepare a classic project with Migrate 1.6.0
+### Prepare a classic project with Migrate 1.7.0
 
 - Check `adapters` in `gap-report` for modules and repeated calls needing host work. Resolve them before strict conversion. For semantic checks use the original `lib/typescript.js` from a separate `typescript@5.9.3` installation. The CLI verifies its SHA-256 before loading.
 - If a supported 5.0.15, 5.1 or 5.2 project lacks `manifest.json`, pass `--auto-source-order` with `--typescript` to `gap-report`, `inspect` and `convert`. Check `sourceOrderPlan.ordered` against actual startup. For a cycle or ambiguous order, switch to an explicit `--source-order <order.json>`.
@@ -214,4 +218,4 @@ For a 7.6.0 target, confirm the exact bundle and its optional ports. Use `conver
 
 A successful migration delivers an editable Egret 7 project, a Web build with its runtime files, verified gameplay checkpoints, and optional Egret 7 experience upgrades. If a dependency, source, permission, or external server is unavailable, retain existing artifacts and report the exact stopping point. Keep sources and reports local unless the user authorizes distribution.
 
-For an unfamiliar project with native targets, also inspect `routes.web.nextAction`, `routes.android.nextAction`, and `routes.hostUsage` from `egret-migrate inspect`. See [the two-route intake](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/README.md#inspect-both-routes-before-choosing-a-target).
+For an unfamiliar project with native targets, also inspect `routes.web.nextAction`, `routes.android.nextAction`, and `routes.hostUsage` from `egret-migrate inspect`. See [the two-route intake](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/README.md#inspect-both-routes-before-choosing-a-target).

@@ -16,20 +16,22 @@ import { readClassicProject } from '../../tools/egret-migrate/classic-project.mj
 import { findCompiler } from '../../tools/egret-migrate/port.mjs';
 import { PNG } from 'pngjs';
 import { countsOf, createRunCheck } from '../../tools/egret-migrate/rewrite/coverage.mjs';
+import { exploreGame, nameOnStage } from '../../tools/egret-migrate/rewrite/explore.mjs';
 import { boxOf, drawn, findOnStage, inPage, middleOf } from '../../tools/egret-migrate/rewrite/find.mjs';
-import { describeStage } from '../../tools/egret-migrate/rewrite/scene-page.mjs';
+import { describeStage, outline } from '../../tools/egret-migrate/rewrite/scene-page.mjs';
+import { blankLedger, settingsOf } from '../../tools/egret-migrate/rewrite/ledger.mjs';
+import { EGRET5_WORDS } from '../../tools/egret-migrate/origins/egret5/vocabulary.mjs';
 import { readSources } from '../../tools/egret-migrate/rewrite/sources.mjs';
 import {
   abreast,
-  blankLedger,
   controlOf,
+  lanesFor,
   loadSteps,
   nameSounds,
   noteRuns,
   playSide,
   queryOf,
   readme,
-  settingsOf,
   stopsOf,
   studyProject
 } from '../../tools/egret-migrate/rewrite/study.mjs';
@@ -338,6 +340,11 @@ test('steps find things by what a player sees, also beside another thing, and no
   assert.deepEqual(find({ has: 'the ne' }).at, [10, 900, 300, 30]);
   assert.deepEqual(find('news').at, [120, 900, 80, 30]);
   assert.deepEqual(find({ name: 'lblName', nth: 0 }).text, 'Rope');
+  // A picture that came over twice has a slot of its own, and is still found by what the original called it.
+  const cake = { class: 'Image', picture: 'cake-whole', called: 'cake', at: [0, 0, 86, 86] },
+    shelf = { stage: [720, 1280], tree: { class: 'Stage', at: [0, 0, 720, 1280], children: [cake] } };
+  for (const picture of ['cake', 'cake-whole']) assert.deepEqual(findOnStage(shelf, { picture }).at, cake.at);
+  assert.equal(findOnStage(shelf, { picture: 'whole' }), null);
   assert.deepEqual(inPage(stage, [360, 640]), [190, 320]);
 });
 
@@ -358,6 +365,262 @@ test('objects know what they are by what holds them, and how much of them is see
   const turned = { at: [100, 100, 40, 20], scale: [2, 2], turned: 90, leans: 90 };
   assert.deepEqual(boxOf(turned).map(Math.round), [60, 100, 100, 180]);
   assert.deepEqual(middleOf(turned).map(Math.round), [80, 140]);
+});
+
+/**
+ * A small game: a loading screen, a title 76 frames later, and what lies behind its buttons. A button leads to the screen
+ * of its name, or to the one that `leads` names instead. A `curtain` hides each for so many frames.
+ */
+function smallGame(
+  buttons = { Title: ['Shop', 'Map'], Shop: ['Lamp oil'], Map: [] },
+  leads = {},
+  { curtain = () => 0 } = {}
+) {
+  let frames = 0,
+    lifts = 76,
+    screen = 'Title';
+  const taps = [],
+    label = (n, text, y) => ({ n, class: 'eui.Label', text, at: [100, y, 200, 40] }),
+    shown = () => (frames < lifts ? [] : buttons[screen]),
+    side = {
+      taps,
+      get frames() {
+        return frames;
+      },
+      step: async (count = 1) => void (frames += count),
+      async scene() {
+        const holder = frames < 76 ? 'Loading' : frames < lifts ? 'Curtain' : screen,
+          words = frames < 76 ? ['Wait a moment'] : shown(),
+          children = words.map((text, index) =>
+            label(index + 2, text, Math.min(100, 1200 / words.length) * (index + 1))
+          );
+        return {
+          stage: [720, 1280],
+          tree: {
+            n: 0,
+            class: 'egret.Stage',
+            at: [0, 0, 720, 1280],
+            children: [{ n: 1, class: holder, at: [0, 0, 720, 1280], children }]
+          }
+        };
+      },
+      pressable: async () => shown().map((_, index) => ({ kind: 'tap', n: index + 2 })),
+      async until(what) {
+        for (; !findOnStage(await side.scene(), what); frames += 2) assert.ok(frames < 1800, `${what} never came`);
+      },
+      async tapOn(what) {
+        await side.until(what);
+        taps.push(`${what} at ${frames}`);
+        const next = leads[what] ?? what;
+        if (buttons[next]) screen = next;
+        frames += 5;
+        lifts = frames + curtain(what);
+      },
+      shot: () => side.step(42),
+      close: async () => {}
+    };
+  return side;
+}
+
+test('steps that the exploration writes press the same things in the same frames as it did', async () => {
+  const games = [],
+    open = async () => games[games.push(smallGame()) - 1],
+    { files, screens, trouble } = await exploreGame({ open, milliseconds: 60000, pause: 42 });
+  assert.deepEqual([files.length, trouble], [3, []]);
+  assert.deepEqual(
+    screens.map(one => one.title),
+    ['title', 'shop', 'map']
+  );
+  const played = [];
+  for (const { text } of files) {
+    assert.match(text, /until\("Shop"/, 'The loading screen says nothing about when the game is there.');
+    const game = smallGame(),
+      steps = await import(`data:text/javascript,${encodeURIComponent(text)}`);
+    await steps.default(game);
+    played.push(game.taps);
+  }
+  // The first game only tells what to wait for, and in the last one the title was watched for a while.
+  assert.deepEqual(
+    played,
+    games.slice(1).map(one => one.taps)
+  );
+  assert.deepEqual(played, [['Shop at 158', 'Lamp oil at 245'], ['Map at 116'], []]);
+});
+
+test('the exploration drags a list from where the finger stays on it, and so do its steps', async () => {
+  const drags = [],
+    open = async () => {
+      const game = smallGame({ Title: ['Silk', 'Lamp oil', 'Rope'] });
+      return Object.assign(game, {
+        pressable: async () => (game.frames < 76 ? [] : [{ kind: 'drag', n: 1, by: [0, -140] }]),
+        dragOn: async (what, by) => void drags.push([what, ...by])
+      });
+    },
+    { files } = await exploreGame({ open, milliseconds: 60000, pause: 42 });
+  assert.deepEqual(drags[0], ['Lamp oil', 0, -140]);
+  assert.match(files.map(one => one.text).join(), /dragOn\("Lamp oil", \[0,-140\]\)/);
+});
+
+test('the exploration goes no way for ever', async () => {
+  // What is first seen after the last press that a way may have.
+  const rooms = Array.from({ length: 20 }, (_, n) => `Room ${'abcdefghijklmnopqrst'[n]}`),
+    row = Object.fromEntries(['Title', ...rooms].map((name, n) => [name, rooms.slice(n, n + 1)])),
+    long = await exploreGame({ open: async () => smallGame(row), milliseconds: 3000, pause: 42 });
+  assert.deepEqual([long.screens.length, long.left], [21, []]);
+  // Chance leads to another screen, which has a button of the same name.
+  const shops = { Title: ['Shop'], Shop: ['Lamp oil', 'Silk'], 'Lamp oil': [], Closed: ['Silk'] };
+  let opened = 0;
+  const open = async () => smallGame(shops, ++opened > 2 ? { Shop: 'Closed' } : {}),
+    { left } = await exploreGame({ open, milliseconds: 3000, pause: 42 });
+  assert.deepEqual(left, []);
+  assert.ok(opened < 10);
+});
+
+test('a page that breaks costs its own way, and the exploration goes on without it', async () => {
+  let opened;
+  const explore = (spoil, more) => {
+      opened = 0;
+      const open = async () => {
+        const game = smallGame();
+        spoil(++opened, game);
+        return game;
+      };
+      return exploreGame({ open, milliseconds: 60000, pause: 42, ...more });
+    },
+    fail = message => {
+      throw new Error(message);
+    },
+    closed = 'page.goto: Timeout 1ms exceeded.';
+  // The first page may be slow to come as well.
+  const slow = await explore(number => number < 3 && fail(closed));
+  assert.deepEqual([slow.screens.length, slow.trouble], [3, [closed]]);
+  const never = await explore(number => number > 2 && fail(`${closed}\nCall log:`));
+  assert.deepEqual([never.files.map(one => one.name), never.trouble], [['01-shop'], [closed]]);
+  assert.ok(opened < 12, 'nobody asks for ever');
+  await assert.rejects(
+    explore(number => number > 1 && fail(closed)),
+    /Timeout/
+  );
+  const crashed = await explore((number, game) => {
+    if (number === 3) game.scene = async () => fail('page.evaluate: Target crashed');
+  });
+  assert.deepEqual([crashed.screens.length, crashed.trouble], [3, ['page.evaluate: Target crashed']]);
+
+  // The third game is caught in a loop, until the browser breaks it off.
+  let broken = 0;
+  const caught = await explore(
+    (number, game) => {
+      if (number !== 3) return;
+      game.tapOn = () => new Promise(() => {});
+      game.breakOff = async () => void broken++;
+    },
+    { answer: 40 }
+  );
+  assert.deepEqual([broken, caught.trouble.length, caught.files.length], [1, 1, 2]);
+});
+
+test('what comes behind a curtain is waited for each time', async () => {
+  const buttons = { Title: ['Shop'], Shop: ['Lamp oil'], 'Lamp oil': ['Wick'], Wick: [] },
+    games = [],
+    open = async () => games[games.push(smallGame(buttons, {}, { curtain: () => 200 })) - 1],
+    { screens, left } = await exploreGame({ open, milliseconds: 60000, pause: 42 });
+  assert.deepEqual([screens.map(one => one.title), left], [['title', 'curtain', 'shop', 'lamp-oil', 'wick'], []]);
+  // It is no round of the game, after which everything would be pressed again. Each screen is only watched for a while.
+  assert.deepEqual(
+    games.map(one => one.taps.map(tap => tap.replace(/ at .*/, ''))),
+    [[], ['Shop', 'Lamp oil', 'Wick'], [], ['Shop'], ['Shop', 'Lamp oil']]
+  );
+});
+
+test('a way that is long by the time a curtain falls is gone on with behind it', async () => {
+  const names = Array.from({ length: 19 }, (_, n) => `Room ${String.fromCharCode(97 + n)}`),
+    buttons = { Title: [names[0]], ...Object.fromEntries(names.map((one, n) => [one, names.slice(n + 1, n + 2)])) },
+    // It falls once in the beginning, and again after as many presses as a way gets.
+    curtain = what => (['Room a', 'Room q'].includes(what) ? 200 : 0),
+    open = async () => smallGame(buttons, {}, { curtain }),
+    { screens, left } = await exploreGame({ open, milliseconds: 60000, pause: 42 });
+  assert.deepEqual([screens.length, screens.at(-1).title, left], [21, 'room-s', []]);
+});
+
+test('a game that shows itself for ever keeps nobody from the rest of it', async () => {
+  const open = async () => {
+      const game = smallGame({ Title: ['Demo', 'Shop'], Demo: [], Shop: ['Lamp oil'], 'Lamp oil': [] }),
+        { scene } = game;
+      // Two scenes take turns by themselves, and nothing can be pressed on them.
+      game.scene = async () => {
+        const told = await scene(),
+          [holder] = told.tree.children;
+        if (holder.class === 'Demo' && game.frames % 600 < 300) holder.class = 'Demo2';
+        return told;
+      };
+      return game;
+    },
+    { screens } = await exploreGame({ open, milliseconds: 1500, pause: 42 });
+  assert.ok(screens.some(one => one.title === 'lamp-oil'));
+});
+
+test('a talk is pressed on until it ends, and what only looks different is not pressed for ever', async () => {
+  /** A talk that lies over the whole stage. Its words are beside what takes the press. */
+  const talking = lines => {
+    let said = 0,
+      frames = 0;
+    const node = (n, more) => ({ n, at: [0, 0, 720, 1280], ...more }),
+      side = {
+        get frames() {
+          return frames;
+        },
+        step: async (count = 1) => void (frames += count),
+        async scene() {
+          const children =
+            said < lines.length
+              ? [
+                  node(2, { class: 'eui.Image', picture: 'mask_png' }),
+                  node(3, { class: 'eui.Label', text: lines[said] })
+                ]
+              : [node(2, { class: 'eui.Label', text: 'Set sail' })];
+          const holder = node(1, { class: said < lines.length ? 'Talk' : 'Home', children });
+          return { stage: [720, 1280], tree: node(0, { class: 'egret.Stage', children: [holder] }) };
+        },
+        pressable: async () => [{ kind: 'tap', n: 2 }],
+        until: async () => {},
+        tapOn: async () => void said++,
+        close: async () => {}
+      };
+    return side;
+  };
+  const explore = lines =>
+      exploreGame({ open: async () => talking(lines), milliseconds: 60000, pause: 42 }).then(({ screens }) =>
+        screens.map(one => one.title)
+      ),
+    lines = ['The lamps are lit again.', 'You are new here.', 'I am.', 'See the workshop first.', 'Mind the wind.'];
+  assert.deepEqual(await explore(lines), ['talk', 'home']);
+  assert.deepEqual(await explore(Array(20).fill(lines.slice(0, 2)).flat()), ['talk']);
+});
+
+test('of too many ways those that show the most are kept, and how many were left out is told', async () => {
+  const letters = [...'abcdefgh'],
+    rooms = letters.flatMap(one => letters.map(other => `Room ${one}${other}`)),
+    buttons = { Title: rooms, ...Object.fromEntries(rooms.map(one => [one, []])), 'Room hh': ['Cellar'], Cellar: [] },
+    { files, dropped } = await exploreGame({ open: async () => smallGame(buttons), milliseconds: 60000, pause: 42 });
+  assert.equal(files.length, 60);
+  assert.ok(files.some(one => one.screens.includes('cellar')));
+  // One for each room, and two more to watch the screens on which something could be pressed.
+  assert.equal(dropped, 6);
+});
+
+test('what can be pressed and has no name is told with its place', async () => {
+  const game = smallGame({ Title: ['Shop'], Shop: [] }),
+    { scene, pressable } = game;
+  Object.assign(game, {
+    async scene() {
+      const told = await scene();
+      told.tree.children.push({ n: 9, class: 'Boat', at: [300, 800, 100, 60] });
+      return told;
+    },
+    pressable: async () => [...(await pressable()), { kind: 'tap', n: 9 }]
+  });
+  const { left } = await exploreGame({ open: async () => game, milliseconds: 60000, pause: 42 });
+  assert.ok(left.includes('title: tap Boat at 350,830, without words or a picture'));
 });
 
 test('steps files bring what the browser kept, and what the page is asked with', async t => {
@@ -422,6 +685,8 @@ test('a page in which no game came up is told, and not taken for a game that was
     'logged exception: TypeError: no user: 7 |     at Main.start (/js/main.js:1:9)'
   ];
   says({ scenes: [page], errors }, /It threw `TypeError: no user: 7`/);
+  // Without its files a game stays black, and says so to nobody.
+  says({ scenes: [page], errors: errors.slice(0, 1) }, /came up in it\. Its folder has no \/a\.png\. .*build it again/);
   says(
     { scenes: [page], failures: ['Error: The time ran out. |     at'] },
     /came up in it\. Error: The time ran out\. /
@@ -473,6 +738,12 @@ test('some steps files are played at a time, and the results keep their order', 
   assert.deepEqual(results, [60, 2, 40, 2, 2, 2]);
   assert.ok(most <= 3);
   assert.deepEqual(await abreast([], assert.fail), []);
+  // Three at once took nine gigabytes on the screen of a phone: a computer with less plays fewer of them.
+  const lanes = (cores, gigabytes) => lanesFor(cores, gigabytes * 2 ** 30);
+  assert.deepEqual(
+    [lanes(14, 64), lanes(32, 24), lanes(8, 16), lanes(8, 8), lanes(4, 64), lanes(2, 4)],
+    [3, 3, 2, 1, 1, 1]
+  );
 });
 
 /** What the scripts of a small game do. `declared` is what its engine declares. */
@@ -480,6 +751,7 @@ function read(t, files, { declared = '', sounds = [] } = {}) {
   const { 'src/Main.ts': _, 'src/Score.ts': __, ...rest } = project,
     owner = folder(t, { ...rest, 'src/Main.ts': '', 'libs/modules/egret/egret.d.ts': declared, ...files });
   return readSources({
+    words: EGRET5_WORDS,
     ...{ compiler: findCompiler(compiler, owner).compiler, project: readClassicProject(owner, {}), entry: 'Main' },
     resources: new Map(sounds.map(name => [name, { name, type: 'sound' }]))
   });
@@ -698,7 +970,7 @@ test('what may not have run is told beside what did not, unless nothing was coun
 test('what is read first says the same in English and in Chinese', () => {
   const where = ['src/A.ts'],
     ledger = {
-      ...{ engine: '5.4.1', migrate: '1.6.0', modules: ['egret', 'eui'], notes: [{ path: '.', message: 'No theme.' }] },
+      ...{ engine: '5.4.1', migrate: '1.7.0', modules: ['egret', 'eui'], notes: [{ path: '.', message: 'No theme.' }] },
       page: { 'content-width': 640, 'content-height': 1136, 'scale-mode': 'fixedWidth', 'frame-rate': 60 },
       stops: [{ path: 'src', message: 'No entry.' }],
       units: [
@@ -829,6 +1101,98 @@ test('an option that does not fit is told before anything is written', compiles,
   assert.equal(fs.existsSync(out), false);
 });
 
+test('what a press is called by is what the game itself holds, before what chance put together', () => {
+  const told = {
+      stage: [720, 1280],
+      tree: {
+        ...{ n: 0, class: 'egret.Stage', at: [0, 0, 720, 1280] },
+        children: [
+          {
+            ...{ n: 1, class: 'Row', at: [0, 100, 720, 100] },
+            children: [
+              { n: 2, class: 'eui.Label', text: 'Mira of the Swift Gull', at: [20, 120, 300, 40] },
+              { n: 3, class: 'eui.Label', text: 'Befriend', at: [500, 120, 160, 40] }
+            ]
+          }
+        ]
+      }
+    },
+    holds = text => text === 'Befriend';
+  assert.equal(nameOnStage(told, 1), 'Mira of the Swift Gull');
+  assert.equal(nameOnStage(told, 1, holds), 'Befriend');
+  assert.equal(
+    nameOnStage(told, 1, () => false),
+    'Mira of the Swift Gull'
+  );
+});
+
+// Break caught: a list that was dragged by its first row, so the finger left it on its way and Egret 5 let go of it.
+test('what is dragged is taken where the finger stays on it the whole way', () => {
+  const rows = [
+      ['Silk', 110],
+      ['Lamp oil', 300],
+      ['Rope', 500]
+    ],
+    told = {
+      stage: [720, 1280],
+      tree: {
+        ...{ n: 0, class: 'egret.Stage', at: [0, 0, 720, 1280] },
+        children: [
+          {
+            ...{ n: 1, class: 'eui.Scroller', at: [0, 100, 720, 500] },
+            children: rows.map(([text, top], n) => ({ n: n + 2, class: 'eui.Label', text, at: [20, top, 200, 40] }))
+          }
+        ]
+      }
+    };
+  assert.equal(nameOnStage(told, 1), 'Silk');
+  assert.equal(nameOnStage(told, 1, undefined, [0, 200]), 'Silk');
+  assert.equal(nameOnStage(told, 1, undefined, [0, -200]), 'Lamp oil');
+  assert.equal(nameOnStage(told, 1, undefined, [0, -350]), 'Rope');
+  // Even words that chance has put together are better than those from where the finger leaves the list.
+  assert.equal(
+    nameOnStage(told, 1, text => text === 'Silk', [0, -200]),
+    'Lamp oil'
+  );
+  // Nothing in the list has room for a way that long. It is dragged all the same.
+  assert.equal(nameOnStage(told, 1, undefined, [0, -900]), 'Silk');
+});
+
+test('a map is told by how many tiles it has, and a font of pictures by its name', () => {
+  class BitmapFont {}
+  class Texture {}
+  const font = new BitmapFont(),
+    show = (kind, more) => ({
+      ...{ kind, visible: true, alpha: 1, width: 80, height: 40, blendMode: 'normal' },
+      ...{ localToGlobal: (x, y) => ({ x, y }), hasEventListener: () => false, ...more }
+    }),
+    $children = [
+      // As the module has it: what stands still lies in one holder, and what moves in the other.
+      show('tiled.TMXLayer', { numChildren: 2, $children: [show('egret.Sprite', { numChildren: 640 }), show('x')] }),
+      show('egret.BitmapText', { text: '128', font }),
+      show('egret.BitmapText', { text: '64', font: 'digits_fnt' })
+    ],
+    canvas = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 200, height: 400 }) },
+    player = { 'egret-player': { stage: { stageWidth: 400, stageHeight: 800, $children } } },
+    page = vm.createContext({
+      window: {
+        egret: { is: (object, name) => object.kind === name, Rectangle: class {}, BitmapFont, Texture },
+        RES: { getRes: key => (key === 'score_fnt' ? font : null) }
+      },
+      document: { querySelector: name => (name.endsWith('canvas') ? canvas : player) }
+    }),
+    told = vm.runInContext(`(${describeStage})(['score_fnt'])`, page);
+  assert.deepEqual(
+    Array.from(told.tree.children, one => [one.tiles, one.children, one.bitmapFont]),
+    [
+      [640, undefined, undefined],
+      [undefined, undefined, 'score_fnt'],
+      [undefined, undefined, 'digits_fnt']
+    ]
+  );
+  assert.match(outline(told), /640 tiles[^]*bitmap font score_fnt/);
+});
+
 test('a skin whose class has no name of its own is known by its file', () => {
   const { $exmlClass7: Plain } = { $exmlClass7: class {} };
   class ButtonSkin {}
@@ -888,14 +1252,26 @@ test('an original that runs from another folder is played, and one that does not
       const out = path.join(folder(t), 'study'),
         report = await studyProject({ source, out, old, typescript: compiler, view: '360x640', turns: 0, ...options });
       return { ...report, readme: fs.readFileSync(path.join(out, 'README.md'), 'utf8') };
-    };
+    },
+    namesOf = ({ out }) => JSON.parse(fs.readFileSync(path.join(out, 'ledger.json'), 'utf8')).play.names;
   const played = await study({ playwright: standInBrowser(t) });
-  assert.deepEqual([played.pictures, played.skinsSeen], [1, 1]);
+  assert.deepEqual([played.pictures, played.skinsSeen, namesOf(played)], [1, 1, undefined]);
   // Its scripts are not those of these sources, and the sources could not be built.
   assert.match(played.readme, /Nothing tells which of them the run came to\./);
   assert.doesNotMatch(played.readme, /was not played|`original\/web\/`/);
   // The live game may use the other page.
   assert.match(played.readme, /- index\.html: template.*frame-rate: 60 here, 30 there/);
+
+  // Whatever the steps know by its name has to have that name in the new game as well.
+  const [first, second] = [
+    "async player => void (await player.shows({ name: 'gold', near: { id: 'purse', near: 'Shop' } }), await player.shot('a'))",
+    "async player => void (await player.shows({ name: 'gold' }), await player.shows('Buy'), await player.shows({ id: 'bag' }))"
+  ].map((text, i) => path.join(folder(t, { [`${i}.mjs`]: `export default ${text};\n` }), `${i}.mjs`));
+  assert.deepEqual(namesOf(await study({ playwright: standInBrowser(t), steps: [first, second] })), [
+    'bag',
+    'gold',
+    'purse'
+  ]);
 
   // A page that never finishes loading, and no browser at all.
   const hung = await study({ playwright: standInBrowser(t, "throw new Error('Timeout 30000ms exceeded.');") }),
@@ -926,6 +1302,9 @@ test('a study that is told to end does so by itself, so that its browser ends wi
 });
 
 test('a game that was only published says that its sources are not there', async t => {
+  // Nothing of it is read with TypeScript, so a computer without a compiler will do.
+  delete process.env.EGRET_MIGRATE_TYPESCRIPT;
+  t.after(() => compiler && (process.env.EGRET_MIGRATE_TYPESCRIPT = compiler));
   const { 'index.html': page, 'resource/default.res.json': list } = project,
     source = folder(t, {
       ...{ 'index.html': `${page}<script>load("manifest.json")</script>`, 'manifest.json': { initial: [], game: [] } },

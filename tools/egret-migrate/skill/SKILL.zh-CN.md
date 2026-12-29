@@ -1,6 +1,6 @@
 ---
 name: egret-migrate
-description: 使用本地 Egret Migrate CLI 把经典白鹭 5 网页游戏变成真正的白鹭 7 游戏。先读懂并运行原作，再建出 Wing 工程，照原作重写行为，最后逐屏对照。适用于白鹭 5 迁移、重写、移植、升级和迁移报告。
+description: 使用本地 Egret Migrate CLI 把经典白鹭 5 网页游戏和 Cocos Creator 3.8 的 2D 游戏变成真正的白鹭 7 游戏。先读懂并运行原作，再建出 Wing 工程，照原作重写行为，最后逐屏对照。适用于白鹭 5 迁移、重写、移植、升级和迁移报告，以及把 Cocos Creator 游戏搬到白鹭 7。
 ---
 
 # 把白鹭 5 游戏变成白鹭 7 游戏
@@ -11,9 +11,13 @@ description: 使用本地 Egret Migrate CLI 把经典白鹭 5 网页游戏变成
 - **`port`** 保留旧代码和白鹭 5 模块，只让白鹭 7 在浏览器里画出舞台。结果仍是白鹭 5 工程：要改就改旧源码，Wing，以及小游戏、原生应用和桌面版的导出都不能用在它上面。游戏要尽快再跑起来、以后几乎不改，或者只剩下发布版时用它。
 - **`convert`** 把旧源码改写到白鹭 7 的显示对象上，支持的接口有限。只有用户要求，或者要继续处理已有 `conversion.json` 的工程时才用。步骤见 [convert 路线](#convert-路线)。
 
+- **`auto`** 自己完成整个重写，由 Claude Code、Codex 或 WorkBuddy 来写，用户在网页上看着。用户想要的是把游戏做完，而不是和你一起一步步做时，提出这个办法。它会消耗 Agent 的额度，要跑好几个小时，所以由用户决定，并请用户在自己的终端里启动：`npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game`。说明在包里的 `AUTO.zh-CN.md`。它以 `needs you` 结束时，从迁移目录里的 `report.md` 出发，按下面的步骤接着手工做完。
+
+**Cocos Creator 3.8** 的 2D 游戏用 `rewrite` 或 `auto`，命令一样；`port` 和 `convert` 只用于白鹭 5。它要有一份用现在的源码构建的「Web 手机端」网页版，放在工程的 `build` 文件夹里，或者每条命令都用 `--old` 指出来。构建要用编辑器，所以请用户来做。这份技能里说到 EXML、RES 或龙骨的地方，在 Cocos 游戏里对应什么，看包里的 `COCOS.zh-CN.md`；新工程的 `design/how.md` 是 `skill/rewrite-cocos.zh-CN.md`。
+
 动手之前，先告诉用户这条路线会得到什么、要花多少功夫。重写是编程工作：`study` 会数出有多少文件、做了多少事。如果用户只想看到旧游戏跑起来，就提出 `port`，由用户选择。
 
-需要查选项或报错代码时，阅读已安装的 `@egret/migrate` 包里的 `REWRITE.zh-CN.md`、`PORT.zh-CN.md` 和 `DIAGNOSTICS.zh-CN.md`。
+需要查选项或报错代码时，阅读已安装的 `@egret/migrate` 包里的 `REWRITE.zh-CN.md`、`COCOS.zh-CN.md`、`PORT.zh-CN.md` 和 `DIAGNOSTICS.zh-CN.md`。
 
 在输出目录旁边建一份 `migration-notes.md`，不要放进原工程。记录源工程路径、版本、每条命令及结果、未解决的问题和下一步，每做完一步就更新。接手别人的迁移时，先读这份记录，再接着做。同一个问题试了三次仍没有进展时停下，写明试过什么，并询问用户。
 
@@ -52,7 +56,7 @@ egret-migrate rewrite --source ./old-game --study ./study --out ./new-game --id 
 
 ### 3. 重写游戏
 
-照新工程里的 `design/how.md` 做，它就是包里的 `skill/rewrite.zh-CN.md`：Wing 工程的规则、旧写法到新写法的对照表、旧引擎的真实行为，以及一份能用的小公共层。简单说：
+照新工程里的 `design/how.md` 做，它就是包里的 `skill/rewrite.zh-CN.md`，Cocos 游戏是 `skill/rewrite-cocos.zh-CN.md`：Wing 工程的规则、旧写法到新写法的对照表、旧引擎的真实行为，以及一份能用的小公共层。简单说：
 
 - 先写公共层：文字、事件、存档、声音、切换画面、窗口、加载画面。再按 `design.md` 的顺序写各个文件，放在它写明的地方，类和方法的名字不变。
 - 每个文件都对着截图，把旧代码从头到尾读一遍。数字和文字从表里取。规则写成不引用引擎的模块，并配上测试。
@@ -163,7 +167,7 @@ egret-migrate review --study ./study --game ./pages --project ./new-game --steps
 
 阅读与已安装 CLI 版本对应的中文或英文 Egret Migrate 指南，确认源工程目录与全新的输出目录。
 
-Migrate 1.6.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本机找到的引擎。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
+Migrate 1.7.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本机找到的引擎。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
 
 要同时运行重写后的皮肤和转换后的显示功能，可用 `--with migrate-full,display,skin` 构建。在 `doctor` 中确认 `engine.features.skinUi` 为真。仅有 `display` 的引擎包可能缺少 `createSkinUi`。
 
@@ -187,7 +191,7 @@ Migrate 1.3.0 按白鹭 5 的经典变换换算插槽颜色。闪白在所有纹
 
 Web 默认检查 `region`。开启平滑且图集匹配、只绑定一次、没有旋转区域、透明留边通过检查时，白鹭 7.2.7 起的共享 WebGL2 和 WebGPU 宿主可使用 `page` 配合 `linear-srgb`。7.2.6 回退到 `linear`，`pixel-crisp` 使用 `nearest`。原生需单独核对实际帧，即使图集有透明留边也须使用 `region`，滤波限于 `linear` 或 `nearest`。
 
-### 用 Migrate 1.6.0 准备经典工程
+### 用 Migrate 1.7.0 准备经典工程
 
 - 查看 `gap-report` 的 `adapters`，在严格转换前处理需要宿主适配的模块和重复调用。语义检查使用单独安装的 `typescript@5.9.3` 中的原始 `lib/typescript.js`。CLI 在加载前会校验 SHA-256。
 - 受支持的 5.0.15、5.1 或 5.2 工程缺少 `manifest.json` 时，在 `gap-report`、`inspect` 和 `convert` 中同时使用 `--auto-source-order` 和 `--typescript`。按实际启动行为核对 `sourceOrderPlan.ordered`。遇到循环依赖或顺序存疑，改用显式的 `--source-order <order.json>`。
@@ -212,4 +216,4 @@ Web 默认检查 `region`。开启平滑且图集匹配、只绑定一次、没�
 
 成功的迁移交付可编辑的白鹭 7 源码工程、包含所需运行时文件的 Web 构建、通过验收的玩法检查点报告以及可选的白鹭 7 体验升级产物。缺少依赖、源码、权限或外部服务端时，保留已有产物并准确报告阻碍和已完成的步骤。未经用户授权不得外发源码或报告。
 
-接手兼顾原生路线的陌生工程时，同时查看 `egret-migrate inspect` 输出的 `routes.web.nextAction`、`routes.android.nextAction` 与 `routes.hostUsage`。详见[双路线接手说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/README.zh-CN.md#选择目标前同时查看两条路线)。
+接手兼顾原生路线的陌生工程时，同时查看 `egret-migrate inspect` 输出的 `routes.web.nextAction`、`routes.android.nextAction` 与 `routes.hostUsage`。详见[双路线接手说明](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/README.zh-CN.md#选择目标前同时查看两条路线)。

@@ -16,8 +16,42 @@ const WORDS = {
   different: ['different', '不同'],
   explained: ['different on purpose', '有意不同'],
   missing: ['missing', '缺画面'],
+  incomplete: ['not finished', '没有查完'],
   'not compared': ['not compared', '没有对照']
 };
+
+/**
+ * What the original and the new game are called where both are versions of one game, before a change and after it, in
+ * English and in Chinese.
+ */
+const VERSIONS = [
+  [
+    [/^Original\b/, 'Before'],
+    [/^Written anew\b/, 'Now'],
+    [/\bOriginal: /, 'Before: '],
+    [/\bNew: /, 'Now: '],
+    [/\bThe original\b/g, 'The earlier version'],
+    [/\bthe original\b/g, 'the earlier version'],
+    [/\bThe new game\b/g, 'The present one'],
+    [/\bthe new game\b/g, 'the present one']
+  ],
+  [
+    [/原[版作]里停下了/, '改动前的版本里停下了'],
+    [/重写版里停下了/, '现在的版本里停下了'],
+    [/原[版作](?=的第?[二两]遍|跑了|自己)/g, '改动前的版本'],
+    [/原[版作]里?/g, '改动前'],
+    [/重写版(?=报告|一行|在这里报错|用)|新游戏/g, '现在的游戏'],
+    [/重写版里?/g, '现在']
+  ]
+];
+/** A sentence about two versions of one game. What the game itself says stands in quotes, and stays. */
+export const asChange = said =>
+  said.map((text, n) =>
+    text
+      .split(/(“[^”]*”|"(?:[^"\\]|\\.)*")/)
+      .map((part, i) => (i % 2 ? part : VERSIONS[n].reduce((all, [from, to]) => all.replace(from, to), part)))
+      .join('')
+  );
 
 export function wordNote({ kind, words, at, object, now, ...told }) {
   const text = quoted(words),
@@ -44,6 +78,11 @@ export function wordNote({ kind, words, at, object, now, ...told }) {
           `原版在这里放的是自己拍成的一张图，图里可能就有这些文字：${text}，在 ${place}`
         ]
       : [`words that the original does not show: ${text} at ${place}`, `原版没有的文字：${text}，在 ${place}`];
+  if (kind === 'replaced')
+    return [
+      `words that say something else: ${text} at ${place}, new ${quoted(now)} (${object.split(' ')[0]})`,
+      `换成了别的文字：${text}，在 ${place}，重写版是 ${quoted(now)}（${object.split(' ')[0]}）`
+    ];
   if (kind === 'late')
     return [
       `words that come later than in the original: ${text} at ${place}`,
@@ -119,9 +158,27 @@ export function placeNote({ at: [x, y, width, height], kind, status, old, new: n
   return say(`looks different at ${place}, ${told.pixels} pixels`, `${place} 处不同，${told.pixels} 个像素`);
 }
 
+/** What was pressed, as somebody would point at it, in both languages: its words, or a picture beside some. */
+function pressed(press) {
+  if (press === 'a place') return ['a place', '画面上某处'];
+  const [, picture, near] = /^(\S+_(?:png|jpe?g|webp)) (.+)$/.exec(press) ?? [];
+  return picture
+    ? [`${picture} beside “${cut(near, 24)}”`, `“${cut(near, 24)}”旁边的 ${picture}`]
+    : [`“${cut(press, 24)}”`, `“${cut(press, 24)}”`];
+}
+/** All that was pressed. */
 const pressesOf = list => {
-  const names = [...new Set(list.map(one => cut(one.press, 24)))];
-  return names.slice(0, 8).join(' / ') + (names.length > 8 ? ' …' : '');
+  const names = [...new Set(list.map(one => one.press))],
+    [en, zh] = [0, 1].map(
+      n =>
+        names
+          .slice(0, 8)
+          .map(one => pressed(one)[n])
+          .join(' / ') + (names.length > 8 ? ' …' : '')
+    );
+  return names.length === 1
+    ? { en: `when ${en} is pressed`, zh: `按${zh}${/\w$/.test(zh) ? ' ' : ''}时` }
+    : { en: `at ${presses(list.length)}, on ${en}`, zh: `按下 ${list.length} 处时（${zh}）` };
 };
 const orNone = (list, none) => list.join(' + ') || none;
 const presses = number => (number === 1 ? 'one press' : `${number} presses`);
@@ -141,29 +198,23 @@ export function soundNote({ kind, sound, ...told }) {
       `${sound}（${long}）不是原版放过的声音，重写版放了 ${times} 次${asLong ? `，和 ${asLong} 一样长` : ''}`
     ];
   }
-  if (kind === 'silent')
-    return [
-      `${sound} is missing at ${presses(told.presses.length)}: ${pressesOf(told.presses)}`,
-      `按下 ${told.presses.length} 处时缺少 ${sound}：${pressesOf(told.presses)}`
-    ];
-  if (kind === 'uncalled')
-    return [
-      `${sound} comes at ${presses(told.presses.length)}, where the original is silent: ${pressesOf(told.presses)}`,
-      `按下 ${told.presses.length} 处时多了 ${sound}，原版没有：${pressesOf(told.presses)}`
-    ];
-  if (kind === 'twice')
-    return [
-      `${sound} plays more often than in the original at ${presses(told.presses.length)}: ${pressesOf(told.presses)}`,
-      `按下 ${told.presses.length} 处时 ${sound} 响的次数比原版多：${pressesOf(told.presses)}`
-    ];
+  if (['silent', 'uncalled', 'twice'].includes(kind)) {
+    const { en, zh } = pressesOf(told.presses);
+    return {
+      silent: [`${sound} is missing ${en}`, `${zh}少了声音 ${sound}`],
+      uncalled: [`${sound} comes ${en}, where the original is silent`, `${zh}多了声音 ${sound}，原版没有`],
+      twice: [`${sound} plays more often than in the original ${en}`, `${zh}声音 ${sound} 响的次数比原版多`]
+    }[kind];
+  }
   if (kind === 'volume') {
     const { at, more } = told,
+      [before, after] = [told.old, told.new].map(one => Number(one.toPrecision(2))),
       [where, wo] = at
         ? [` at "${at}"${more ? ` and ${more} more` : ''}`, `在“${at}”${more ? `等 ${more + 1} 处` : ''}`]
         : ['', ''];
     return [
-      `${sound} is ${Math.abs(told.decibels)} dB ${told.decibels > 0 ? 'louder' : 'softer'}${where}: volume ${told.old} → ${told.new}`,
-      `${sound} ${wo}${told.decibels > 0 ? '响' : '轻'}了 ${Math.abs(told.decibels)} 分贝：音量 ${told.old} → ${told.new}`
+      `${sound} is ${Math.abs(told.decibels)} dB ${told.decibels > 0 ? 'louder' : 'softer'}${where}: volume ${before} → ${after}`,
+      `${sound} ${wo}${told.decibels > 0 ? '响' : '轻'}了 ${Math.abs(told.decibels)} 分贝：音量 ${before} → ${after}`
     ];
   }
   if (kind === 'times')
@@ -261,9 +312,53 @@ const unansweredNotes = ({ old, new: next }) => {
   ];
 };
 
-function heads({ status, view, backend, fineness, starts = [], unanswered, ...rest }) {
-  const { screens, sounds, states, failures, errors, stale } = rest;
+/** Where the steps stopped, side by side. Two versions of one game may stop at the same place, which is told once. */
+function stopLines({ failures, stops }) {
   const lines = [];
+  for (const { name, both } of stops ?? [])
+    for (const line of both)
+      lines.push([
+        `The steps stop at the same place in both versions, and nobody has seen what comes after it: ${name}: ${line}`,
+        `两个版本都停在同一处，后面的没有查到：${name}: ${line}`
+      ]);
+  for (const [side, en, zh] of [
+    ['old', 'original', '原版里停下了'],
+    ['new', 'new game', '重写版里停下了'],
+    [
+      'again',
+      'second run of the original, and chance is not told apart after that',
+      '原版的第二遍里停下了，之后没有区分随机'
+    ]
+  ]) {
+    const own = stops && side !== 'again' ? stops.flatMap(one => one[side].map(line => `${one.name}: ${line}`)) : null;
+    for (const line of own ?? failures[side] ?? [])
+      lines.push([`The steps stopped in the ${en}: ${line}`, `步骤在${zh}：${line}`]);
+  }
+  return lines;
+}
+
+/** What a frame held too much of, by the reason or the code that the engine gives. */
+const TOO_MUCH = {
+  color: ['the canvas and the effects took more than 64 MiB', '画布和效果一共超过了 64 MiB'],
+  FRAME_IMAGE_BUDGET: ['there were too many pictures in it', '里面的图片太多'],
+  FRAME_EFFECT_BUDGET: [
+    'there were more than 32 effects in it, or more than 4 inside each other',
+    '效果超过了 32 个，或者套了 4 层以上'
+  ],
+  FRAME_SHADER_BUDGET: ['there were too many shaders with pictures of their own in it', '自带图片的着色器太多'],
+  FRAME_BUDGET_EXCEEDED: ['there were too many shapes in it', '里面的图形太多']
+};
+
+function heads({ status, view, turned, backend, fineness, undrawn, starts = [], unanswered, change, ...rest }) {
+  const { screens, sounds, states, failures, errors, stale, stops, renamed = [] } = rest;
+  const lines = [];
+  if (change)
+    lines.push([
+      `The game as it is now is held against an earlier version of itself: ${change.from[0]}.`,
+      `这次是拿游戏现在的样子，和它以前的一个版本对照：${change.from[1]}。`
+    ]);
+  // A game that stops halfway is not heard to the end.
+  const isFewer = sounds.status === 'same' && sounds.old.length !== sounds.new.length;
   if (!view && status === 'different')
     lines.push([
       'The shader comparison failed. No game steps were supplied.',
@@ -278,8 +373,8 @@ function heads({ status, view, backend, fineness, starts = [], unanswered, ...re
         `结果：${WORDS[status][1]}。${screens.same} 幅画面一致，${screens.close} 幅接近，${screens.explained ? `${screens.explained} 幅有意不同，` : ''}${screens.different} 幅不同，${screens.missing} 幅只有一边有。视口 ${view}${backend ? `，重写版用 ${backend} 画` : ''}。`
       ],
       [
-        `Sounds: ${sounds.status}. The original played ${sounds.old.length}, the new game ${sounds.new.length}.`,
-        `声音：${WORDS[sounds.status][1]}。原版放了 ${sounds.old.length} 次，重写版放了 ${sounds.new.length} 次。`
+        `Sounds: ${sounds.status}${isFewer ? ' where both games got to' : ''}. The original played ${sounds.old.length}, the new game ${sounds.new.length}.`,
+        `声音：${isFewer ? '两边都走到的地方' : ''}${WORDS[sounds.status][1]}。原版放了 ${sounds.old.length} 次，重写版放了 ${sounds.new.length} 次。`
       ],
       ...(starts.length
         ? [
@@ -294,29 +389,37 @@ function heads({ status, view, backend, fineness, starts = [], unanswered, ...re
         '原版跑了两遍，第二遍换了随机数。原版自己两遍都不一样的地方，重写版不一样也不算错。'
       ]
     );
+  if (turned)
+    lines.push([
+      'The window was opened on its side and turned once the first screen was there. What a game settles for good as it begins, such as places that go by the size of the window, shows here.',
+      '窗口先是放倒的，第一屏出来以后才转正。游戏在开始时就定死的东西，比如按窗口大小算出的位置，在这里会露出来。'
+    ]);
   if (stale) lines.push(STALE);
   if (unanswered) lines.push(unansweredNotes(unanswered));
   if (fineness < 0.9)
     lines.push([
-      `The new game draws ${Math.round(fineness * 100)}% of the pixels that the screen has in a line, so words and pictures look blurred. With \`pixelRatio: 'screen'\` in \`wingPlay\` it draws them all, or a little less on a very large screen.`,
-      `重写版一行只画了屏幕像素的 ${Math.round(fineness * 100)}%，字和图会发虚。在 \`wingPlay\` 里写上 \`pixelRatio: 'screen'\`，就按屏幕的像素来画，特别大的屏幕会略少一些。`
+      `The new game draws ${Math.round(fineness * 100)}% of the pixels that the screen has in a line, so words and pictures look blurred. With \`pixelRatio: sharpness()\` of \`src/app/sharpness.ts\` in \`wingPlay\` it draws them all, or a little less on a very large screen.`,
+      `重写版一行只画了屏幕像素的 ${Math.round(fineness * 100)}%，字和图会发虚。在 \`wingPlay\` 里写上 \`src/app/sharpness.ts\` 的 \`pixelRatio: sharpness()\`，就按屏幕的像素来画，特别大的屏幕会略少一些。`
     ]);
-  if (/^(?:\d*[13579]x|\d+x\d*[13579]@)/.test(view ?? ''))
+  if (undrawn) {
+    const why = undrawn.why.map(one => TOO_MUCH[one] ?? [one, one]);
+    lines.push([
+      `The engine did not draw ${undrawn.frames} frame${undrawn.frames === 1 ? '' : 's'} of the new game${why.length ? `: ${why.map(one => one[0]).join('; ')}` : ''}. The picture before stays on the screen then. For too large effects \`src/kit/frames.ts\` leaves the largest ones out until all of it fits again, and the game looks otherwise than it should. Give the effect to something smaller, or do not put one into another.`,
+      `重写版有 ${undrawn.frames} 帧引擎没有画出来${why.length ? `：${why.map(one => one[1]).join('；')}` : ''}。这时屏幕上停着前一帧。如果是效果太大，\`src/kit/frames.ts\` 会先省掉最大的那几层，等放得下了再放回来，这段时间画面就和该有的样子不同。请把效果放在小一点的东西上，或者不要一层套一层。`
+    ]);
+  }
+  if (!change && /^(?:\d*[13579]x|\d+x\d*[13579]@)/.test(view ?? ''))
     lines.push([
       'The window has an odd width or height. On the web Egret 5 makes its canvas even, one pixel larger than such a window, so what stands at the right or lower edge may differ for that alone. Give `--view` two even numbers.',
       '窗口的宽或高是单数。白鹭 5 在网页上把画布凑成双数，比这样的窗口大 1 像素，所以靠右边和下边的东西可能只因为这个就不同。请给 `--view` 两个双数。'
     ]);
-  for (const [side, en, zh] of [
-    ['old', 'original', '原版里停下了'],
-    ['new', 'new game', '重写版里停下了'],
-    [
-      'again',
-      'second run of the original, and chance is not told apart after that',
-      '原版的第二遍里停下了，之后没有区分随机'
-    ]
-  ])
-    for (const line of failures[side] ?? [])
-      lines.push([`The steps stopped in the ${en}: ${line}`, `步骤在${zh}：${line}`]);
+  const asked = new Map(renamed.map(one => [JSON.stringify([one.what, one.now]), one]));
+  for (const { what, now } of asked.values())
+    lines.push([
+      `The steps look for ${JSON.stringify(what)}, which is ${JSON.stringify(now)} by now. They went on with that.`,
+      `步骤里找的 ${JSON.stringify(what)} 现在是 ${JSON.stringify(now)}，已经照新的接着走了。`
+    ]);
+  lines.push(...stopLines({ failures, stops }));
   for (const line of errors.new) lines.push([`The new game reports: ${line}`, `重写版报告：${line}`]);
   for (const one of states)
     if (one.status !== 'same')
@@ -328,7 +431,164 @@ function heads({ status, view, backend, fineness, starts = [], unanswered, ...re
 }
 
 /** Everything that is worth a line about a screen, the worst first. */
-function screenNotes({ words = [], regions = [], sizes, slower, apart, errors = [], purpose }) {
+const WHERE = [
+  [
+    ['at the top left', '左上角'],
+    ['at the top', '上方'],
+    ['at the top right', '右上角']
+  ],
+  [
+    ['on the left', '左边'],
+    ['in the middle', '中间'],
+    ['on the right', '右边']
+  ],
+  [
+    ['at the bottom left', '左下角'],
+    ['at the bottom', '下方'],
+    ['at the bottom right', '右下角']
+  ]
+];
+/** Where something stands on the screen, as people say it. */
+export function whereOf([x, y, width = 0, height = 0], [wide, high]) {
+  if (width * height > 0.6 * wide * high) return ['all over the screen', '整个画面'];
+  const third = (at, all) => Math.min(2, Math.max(0, Math.floor((3 * at) / all)));
+  return WHERE[third(y + height / 2, high)][third(x + width / 2, wide)];
+}
+const plainWord = ({ kind, words, at, sometimes, off, width, height, now }, view) => {
+  const [where, wo] = whereOf(at, view),
+    text = cut(String(words), 20);
+  if (kind === 'replaced') {
+    const other = cut(String(now), 20);
+    return [`“${text}” ${where} says “${other}” now`, `${wo}的“${text}”变成了“${other}”`];
+  }
+  if (kind === 'missing' && !sometimes) return [`“${text}” is missing ${where}`, `${wo}少了文字“${text}”`];
+  if (kind === 'extra')
+    return [`“${text}” stands ${where}, and the original does not say it`, `${wo}多了文字“${text}”`];
+  if (kind === 'late') return [`“${text}” comes later than in the original`, `文字“${text}”出来得比原作晚`];
+  if (kind === 'running') return [`“${text}” changes in one of the games only`, `文字“${text}”只有一边会变`];
+  if (off || width || height)
+    return [
+      `“${text}” ${where} has another ${off ? 'place' : 'size'}`,
+      `${wo}的文字“${text}”${off ? '位置' : '大小'}不一样`
+    ];
+  return [`The words ${where} look otherwise`, `${wo}的文字不一样`];
+};
+/** Words that came or went together, such as those of a whole window. */
+function plainTexts(kind, list, at, view) {
+  const [where, wo] = whereOf(at, view),
+    some = list.slice(0, 3).map(({ words }) => `“${cut(String(words), 16)}”`),
+    more = list.length - some.length,
+    [en, zh] = [
+      `${some.join(', ')}${more ? ` and ${more} more` : ''}`,
+      `${some.join('、')}${more ? `等 ${list.length} 处文字` : ''}`
+    ];
+  return kind === 'missing'
+    ? [`${en} are missing ${where}`, `${wo}少了${zh}`]
+    : [`${en} stand ${where}, and the original does not say them`, `${wo}多了${zh}`];
+}
+const plainPlace = ({ kind, at, alone }, view) => {
+  const [where, wo] = whereOf(at, view);
+  if (kind === 'chance')
+    return [`What chance decides ${where} looks different this time`, `${wo}由随机决定的东西，这次不一样`];
+  if (kind === 'moved') return [`Something ${where} stands a little aside`, `${wo}有东西偏了一点`];
+  if (kind === 'shade') return [`The colours ${where} are lighter or darker`, `${wo}的颜色深浅不一样`];
+  if (kind === 'late') return [`It changes at another moment ${where}`, `${wo}变化的早晚不一样`];
+  if (alone === 'old') return [`What moves ${where} in the original stands still`, `${wo}原来会动的东西不动了`];
+  if (alone === 'new') return [`Something moves ${where} that stands still in the original`, `${wo}多了会自己动的东西`];
+  return [`It looks different ${where}`, `${wo}看上去不一样`];
+};
+/**
+ * Whether what differs at a place on the screen may be the words with this corner. Under a shade only some of the letters
+ * differ enough, so the place may begin a little to the right of the corner and below it.
+ */
+const covers = ([x, y, width, height], [left, top]) =>
+  left >= x - 24 && left <= x + width + 8 && top >= y - 16 && top <= y + height + 8;
+/** How large the screens of a review were, in pixels of the page. */
+export const sizeOf = view => /^(\d+)x(\d+)/.exec(view)?.slice(1).map(Number) ?? [1, 1];
+/**
+ * What differs on a screen, for somebody who plays the game: what is said of it, in short sentences without any names of
+ * the code, and `at`, the place on the screen where it is one. What is `minor` makes no difference on its own, `looks`
+ * tells how a place differs of which nothing more is known, and `word` is what was found of a single text.
+ */
+export function plainFindings(
+  { status, on, words = [], regions = [], sizes, slower, errors = [], purpose },
+  view = '',
+  rank = 'different'
+) {
+  const alone = (en, zh) => ({ said: [en, zh] });
+  if (status === 'missing')
+    return [
+      on === 'old'
+        ? alone('The new game did not get as far as this screen', '新游戏没有走到这一幅')
+        : alone('The original does not show this screen', '原作里没有这一幅')
+    ];
+  if (purpose) return [alone(cut(purpose, 200), cut(purpose, 200))];
+  if (![rank, 'different', 'explained'].includes(status)) return [];
+  const size = sizeOf(view),
+    // Where so much moves that nobody can tell, nothing was found.
+    isTold = one => one.status !== 'same' && !(one.kind === 'moves' && one.large),
+    isOut = one => one.status === rank && isTold(one),
+    places = regions.filter(isOut),
+    // Of words only the corner is known. The place that differs around them says better where they stand, also when it
+    // is a small one, as a short word makes few pixels.
+    all = [...places, ...regions.filter(one => isTold(one) && !isOut(one))],
+    // Of a line whose number alone is another one, only the number differs, and that is far from the corner.
+    isWithin = ({ at: [left, top], ...place }, { kind, object, at: [x, y] }) =>
+      object !== undefined &&
+      (kind === 'extra' ? place.new : place.old)?.[0] === object &&
+      left >= x - 24 &&
+      Math.abs(top - y) <= 24,
+    wrong = words.filter(isOut).map(one => {
+      const place = all.find(({ at }) => covers(at, one.at)) ?? all.find(other => isWithin(other, one));
+      return { ...one, corner: one.at, place, at: place?.at ?? one.at };
+    }),
+    // What the words there say of a place is enough, unless it differs more than they do.
+    worded = words.filter(one => isOut(one) || one.status === 'different'),
+    together = [
+      ...Map.groupBy(
+        wrong.filter(({ kind, place, sometimes }) => place && !sometimes && ['missing', 'extra'].includes(kind)),
+        ({ kind, place }) => `${kind} ${all.indexOf(place)}`
+      ).values()
+    ].filter(list => list.length > 2),
+    found = [
+      ...(errors.length ? [alone('The new game reports an error here', '新游戏在这里报了错')] : []),
+      ...(sizes ? [alone('The whole picture has another size', '整幅画面的大小不一样')] : []),
+      ...together.map(list => ({ said: plainTexts(list[0].kind, list, list[0].at, size), at: list[0].at })),
+      ...wrong
+        .filter(one => !together.some(list => list.includes(one)))
+        .map(one => ({ said: plainWord(one, size), at: one.at, word: one })),
+      ...places
+        .filter(place => !worded.some(one => covers(place.at, one.at) || isWithin(place, one)))
+        .map(one => ({ said: plainPlace(one, size), at: one.at, looks: one.kind ?? 'other' }))
+    ],
+    told = new Map();
+  if (slower)
+    found.push({
+      ...alone(
+        `It comes ${Math.abs(slower)} s ${slower > 0 ? 'later' : 'sooner'} than in the original`,
+        `比原作${slower > 0 ? '晚' : '早'} ${Math.abs(slower)} 秒出现`
+      ),
+      // It counts by itself where nothing else is the matter, and is long enough.
+      minor: found.length > 0 || Math.abs(slower) <= 1
+    });
+  for (const one of found) if (!told.has(one.said[0])) told.set(one.said[0], one);
+  return [...told.values()];
+}
+/** The same in a few sentences, each as `[English, Chinese]`, also of a screen that nearly agrees. */
+export function plainNotes(screen, view, most = 4) {
+  const isClose = screen.status === 'close',
+    told = plainFindings(screen, view, isClose ? 'close' : undefined).map(({ said }) => said);
+  if (isClose && screen.regions?.some(one => one.kind === 'moves' && one.large))
+    told.push([
+      'Much of the screen moves by itself all the time, so it cannot be compared point by point. Have a look yourself',
+      '画面有一大片一直自己在动，没法一点一点地比，请用眼睛看一眼'
+    ]);
+  return told.length <= most
+    ? told
+    : [...told.slice(0, most), [`and ${told.length - most} more`, `另外还有 ${told.length - most} 处`]];
+}
+
+export function screenNotes({ words = [], regions = [], sizes, slower, apart, errors = [], purpose }) {
   const order = one => rank[one.status] ?? rank.same,
     told = regions.filter(one => one.status !== 'same'),
     alike = regions.length - told.length;
@@ -434,9 +694,10 @@ const shaderTitle = ({ name, way }) => [
 
 export function reviewText(result) {
   const { screens, sounds, ledger } = result,
-    lines = [...heads(result), ledgerHead(ledger)].map(([en]) => en);
+    inEnglish = row => (result.change ? asChange(row) : row)[0],
+    lines = [...heads(result), ...(result.change ? [] : [ledgerHead(ledger)])].map(inEnglish);
   const section = (title, rows) => {
-    if (rows.length) lines.push('', `# ${title}`, ...rows.map(([en]) => `- ${en}`));
+    if (rows.length) lines.push('', `# ${title}`, ...rows.map(row => `- ${inEnglish(row)}`));
   };
   section('Sounds', sounds.notes.map(heard));
   for (const one of result.shaders ?? []) section(`${shaderTitle(one)[0]}: ${WORDS[one.status][0]}`, shaderLines(one));
@@ -448,7 +709,7 @@ export function reviewText(result) {
     );
     if (!one.on) lines.push(`old-${one.file}.png new-${one.file}.png${one.mark ? ` ${one.mark}` : ''}`);
     const notes = screenNotes(one);
-    lines.push(...notes.slice(0, 16).map(([en]) => `- ${en}`));
+    lines.push(...notes.slice(0, 16).map(row => `- ${inEnglish(row)}`));
     if (notes.length > 16) lines.push(`- … and ${notes.length - 16} more in review.json`);
   }
   const same = screens.list.filter(one => one.status === 'same').map(one => one.name);
@@ -477,10 +738,15 @@ li, p { overflow-wrap: anywhere } details { margin-top: 8px } button { float: ri
 
 export function reviewPage(result) {
   const { status, screens, sounds, ledger } = result,
-    both = ([en, zh]) =>
-      zh === undefined || en === zh
+    title = result.change
+      ? ['The game before and after a change', '改动前后的对照']
+      : ['The original and the game written anew', '原版与重写版的对照'],
+    both = said => {
+      const [en, zh] = result.change ? asChange(said) : said;
+      return zh === undefined || en === zh
         ? escape(en)
-        : `<span lang="en">${escape(en)}</span><span lang="zh">${escape(zh)}</span>`,
+        : `<span lang="en">${escape(en)}</span><span lang="zh">${escape(zh)}</span>`;
+    },
     list = rows => `<ul>${rows.map(row => `<li>${both(row)}</li>`).join('')}</ul>`,
     folded = (title, rows, open) =>
       rows.length ? `<details${open ? ' open' : ''}><summary>${both(title)}</summary>${list(rows)}</details>` : '';
@@ -518,22 +784,10 @@ export function reviewPage(result) {
     return `<section class="${kind}"><h2>${both(shaderTitle(one))} <small>${both(WORDS[one.status])}</small></h2><div>${shown.join('')}</div>${list(shaderLines(one))}</section>`;
   };
   const [first, ...rest] = heads(result);
-  return `<!DOCTYPE html>
-<html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width">
-<title>The original and the game written anew: ${status}</title>
-<style>
-${style}
-</style>
-<script>
-const speak = name => (document.documentElement.lang = name);
-speak(/^zh/.test(navigator.language) ? 'zh' : 'en');
-</script>
-<button onclick="speak(document.documentElement.lang === 'zh' ? 'en' : 'zh')"><span lang="en">中文</span><span lang="zh">English</span></button>
-<h1>${both(['The original and the game written anew', '原版与重写版的对照'])}</h1>
-<div class="head ${status === 'not compared' ? '' : status}"><p>${both(first)}</p>${list(rest)}</div>
-<section class="${ledger.status === 'complete' ? 'same' : 'incomplete'}"><h2>${both(['Ledger', '台账'])}</h2><p>${both(ledgerHead(ledger))}</p>
+  // An earlier version of the game itself keeps no account of the original.
+  const settled = result.change
+    ? ''
+    : `<section class="${ledger.status === 'complete' ? 'same' : 'incomplete'}"><h2>${both(['Ledger', '台账'])}</h2><p>${both(ledgerHead(ledger))}</p>
 ${folded([`${ledger.unfinished.length} open entries`, `${ledger.unfinished.length} 条没有完成`], ledger.missing ? [] : ledger.unfinished.map(ledgerNote), ledger.unfinished.length <= 20)}
 ${folded([`${ledger.reasons.length} changed or dropped`, `${ledger.reasons.length} 条改动或去掉`], ledger.reasons.map(ledgerNote))}
 ${folded(
@@ -546,7 +800,23 @@ ${folded(
     `${ledger.idle?.length} 条差异说明现在没有对应的差异`
   ],
   (ledger.idle ?? []).map(one => [one])
-)}</section>
+)}</section>`;
+  return `<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>${title[0]}: ${status}</title>
+<style>
+${style}
+</style>
+<script>
+const speak = name => (document.documentElement.lang = name);
+speak(/^zh/.test(navigator.language) ? 'zh' : 'en');
+</script>
+<button onclick="speak(document.documentElement.lang === 'zh' ? 'en' : 'zh')"><span lang="en">中文</span><span lang="zh">English</span></button>
+<h1>${both(title)}</h1>
+<div class="head ${status === 'not compared' ? '' : status}"><p>${both(first)}</p>${list(rest)}</div>
+${settled}
 ${!result.view ? '' : `<section class="${sounds.status}"><h2>${both(['Sounds', '声音'])} <small>${both(WORDS[sounds.status])}</small></h2>${list(sounds.notes.map(heard))}</section>`}
 ${(result.shaders ?? []).map(shaderRow).join('\n')}
 ${[...screens.list]
@@ -569,6 +839,9 @@ export function reviewSummary({
   status,
   view,
   stale,
+  change,
+  stops,
+  renamed,
   out,
   seconds
 }) {
@@ -581,7 +854,10 @@ export function reviewSummary({
       ...screens,
       look: list.filter(one => one.status === 'different' || one.status === 'missing').map(one => one.name)
     },
-    sounds: { status: sounds.status, notes: sounds.notes.map(note => heard(note)[0]) },
+    sounds: {
+      status: sounds.status,
+      notes: sounds.notes.map(note => (change ? asChange(heard(note)) : heard(note))[0])
+    },
     ...(shaders.length && {
       shaders: shaders.map(({ name, status, way, backend, requestedBackend, renderer, software, reasons }) => ({
         ...{ name, status, way, backend, requestedBackend, renderer },
@@ -591,6 +867,8 @@ export function reviewSummary({
     }),
     states: states.filter(one => one.status !== 'same').map(one => one.name),
     failures,
+    ...(stops?.length && { stops }),
+    ...(renamed && { renamed }),
     errors: errors.new,
     ledger: {
       ...{

@@ -19,7 +19,7 @@
 | 旧位置上的自定义控件 | `createStarBar(ui, options)`，已经有旧类的样子 | 写上它的行为 |
 | `src/data/` | 数据表，以及图片、九宫边、分组、字体、序列帧、骨骼的清单 | 不用动 |
 | 与引擎无关的规则、`src/sdk/` | 改成模块的旧代码 | 第一行是 `// @ts-nocheck` 的文件要修，`design.md` 写着修哪里 |
-| `src/app/` | 界面、声音、骨骼、离开游戏、在 Wing 里编辑 | 不用动 |
+| `src/app/` | 界面、画面多清晰、声音、骨骼、离开游戏、在 Wing 里编辑 | 不用动 |
 | `src/kit/` | 动画、图片、效果、骨骼的帮手，可以随意改 | 不用动 |
 | `src/scenes/` | 加载画面，以及全部界面的图廊 | 加载画面换成原来的样子，图廊最后删掉 |
 | `assets/`、`slots.json`、`tables.json` | 文件都是槽位，名字就是原来的资源名；数据都是表 | 把 `design.md` 里点名的空槽位填上 |
@@ -50,7 +50,7 @@ curl -s -o ../pages.zip $WING/projects/sample-game/export/source.zip && unzip -q
 egret-migrate review --study ../study --game ../pages --project . --steps ../steps/quests.mjs --out ../review-quests
 ```
 
-在 Wing 的窗口里，网页版在 **发布与测试 → 其他导出 → 工程源码 ZIP**。把它放在工程外面。导出以后工程又改过，`review` 会说出来。台账没填完时，退出码一直是 1，所以看 `review.txt` 里的 `status` 和各个画面。
+在 Wing 的窗口里，网页版在 **发布与测试 → 其他导出 → 工程源码 ZIP**。把它放在工程外面。导出以后工程又改过，`review` 会说出来。台账没填完时，退出码一直是 1，所以看 `review.txt` 里的 `status` 和各个画面。每次按键和拍照之前，它先让两边走到场景里的同一时刻，所以哪边加载得快一些不算不同。
 
 ```js
 // steps/quests.mjs
@@ -77,12 +77,12 @@ export default async player => {
 | 步骤 | 作用 |
 | --- | --- |
 | `until(what)`、`gone(what)` | 一直往前走，直到画面上出现它，或者它消失 |
-| `tapOn(what)`、`dragOn(what, [0, -260])` | 等到没有东西挡着它，再点它或拖它 |
+| `tapOn(what)`、`dragOn(what, [0, -260])` | 等到它排好了位置、没有东西挡着，再点它或拖它 |
 | `step(60)`、`wait(1000)` | 往前走多少帧，或多少毫秒 |
 | `shot('home')` | 在两边各拍一张，再往前走 42 帧，看哪些东西在动。同一个动作要拍两个时刻，就把动作做两遍 |
-| `state('coins', read)` | 比较一个函数在页面里读到的值。新游戏里没有全局的东西：交给 `wing.state` 的，照表后面的代码读；别的放到 `window` 上，写在一个小文件里。每帧都在变的数不要比 |
+| `state('coins', read)` | 比较一个函数在页面里读到的值。新游戏里没有全局的东西：交给 `wing.state` 的，照表后面的代码读；别的放到 `window` 上，写在一个小文件里。原作玩两遍就不同的字段（比如时间）不算，其余的必须一样。一列数字或文字里只要有一处两遍不同，整列都不算，所以要核对的数请各起一个名字。每帧都在变的数不要比 |
 | `part('shop', run)` | 这里面失败了，后面的步骤照常走 |
-| `reload()`、`resize(390, 844)` | 关掉游戏再打开，存档还在；改变窗口大小。`reload` 以后，用 `evaluate` 放进页面的东西就没有了；先写 `await player.page.addInitScript(run)`，每次打开都会放进去 |
+| `reload()`、`resize(390, 844)` | 关掉游戏再打开，存档还在；改变窗口大小。`reload` 以后，用 `evaluate` 放进页面的东西就没有了；先写 `await player.page.addInitScript(run)`，每次打开都会放进去。之后先写 `until`：从那一刻起，两边的时刻和随机数又一样 |
 | `tap(x, y)`、`down(x, y)`、`move(x, y)`、`up()` | 手指落在页面上的某个位置 |
 | `shows(what)`、`find(what)`、`evaluate(run)` | 问一样东西在不在、在哪里，或者问别的 |
 
@@ -119,12 +119,14 @@ export const GM = {} as { game: PlayGame; wing: WingContext; ui: SkinUi };
 // src/main.ts
 import { wingPlay } from '@egret/wing/runtime';
 import { dressPage } from './app/page.ts';
+import { sharpness } from './app/sharpness.ts';
 import { openSound, playSound } from './app/sound.ts';
 import { engineIsReady, openUi } from './app/ui.ts';
 import { GM } from './core/GM.ts';
 import { SaveData } from './core/SaveData.ts';
 import { screen } from './core/SceneMgr.ts';
 import { registerHome } from './home/HomeScene.ts';
+import { spareFrame } from './kit/frames.ts';
 import { registerLoading } from './scenes/loading.ts';
 import { STAGE } from './stage.ts';
 
@@ -132,7 +134,9 @@ import { STAGE } from './stage.ts';
 dressPage();
 await wingPlay({
   ...STAGE,
-  pixelRatio: engineIsReady ? 'screen' : 1,
+  pixelRatio: engineIsReady ? sharpness() : 1,
+  beforeRender: spareFrame,
+  onError: error => console.error(error),
   pauseButton: false,
   // A game with the ranking of friends of WeChat keeps this line of the template too: onFrameTiming: drawSharedCanvas,
   async setup(game, wing) {
@@ -270,7 +274,6 @@ let covered = false;
 /** Every screen begins with this. */
 export function beginScreen(): ReturnType<typeof lay> {
   const made = (screen = lay());
-  GM.wing.pause.back(() => made.popups.back());
   if (covered) {
     covered = false;
     const cover = curtain(1);
@@ -435,7 +438,7 @@ void Promise.all([loadGroup('first', share => (part = share * 0.9)), prepareEffe
 | 存档有版本号，旧版本一级一级升上来 | `wing.progress.configure({ version: 2, migrations: { 1: old => old } })` |
 | 音量和语言归 Wing 管，窗口是你自己画的也一样。语言变了，自己把文字重写一遍 | `wing.settings.set({ language: 'en' })`、`wing.settings.onChange(draw, { signal: wing.scenes.scope.signal })` |
 | 音乐跨画面接着放。音效跟着它那一组提前读，没有提前读的，读到了才响。音乐不止一首时，槽位名不要以 `-bgm` 结尾 | `playMusic('bgm_home_wav', 0.6)`、`playSound('sfx_coin_wav')`、`await loadSounds(GROUPS.first.sounds)` |
-| 返回键和 Esc 关掉打开着的东西 | `wing.pause.back(() => popups.back())` |
+| 原作自己监听返回键或 Esc 时才写：按下时关掉打开着的东西。原作没有监听就什么都不写，按了也没有反应，和原来一样 | `wing.pause.back(() => popups.back())` |
 | 离开游戏由一个函数告诉你，网页和小游戏都一样 | `whenAway(wing.scenes.scope, done, draw)` |
 | Wing 和测试靠它知道游戏进行到哪里 | `wing.state({ scene: 'battle', wave: 3, outcome: 'playing' })` |
 | 有名字的界面能在 Wing 的编辑器里改。界面和部件的名字不要改，修改就是按名字记在 `layout.json` 里的 | `ui.view(homeSkin, { name: 'Home' })` |
@@ -463,7 +466,7 @@ void Promise.all([loadGroup('first', share => (part = share * 0.9)), prepareEffe
 | `SpriteSheet`、`getTexture('coin')` | 图集里的每张小图都有自己的名字：`ui.pictures.art('coin')`。超过 1000 张小图的图集保留整张，`design.md` 里点了名。要从一张图里切一块：`const { x, y } = art.value.sourceRect; node.sourceRect = { x: x + 16, y, width: 16, height: 16 }` |
 | `RES.getRes('quests_json')` | `readConfig(wing).quests_json` |
 | `RES.getResByUrl(url)`、`egret.ImageLoader`、别处的图片 | `await game.browser.loadTexture(url)` |
-| 游戏运行时才读的文件 | `await (await fetch(wing.asset('notice_json')!)).json()` |
+| 游戏运行时才读的文件 | `await readFile(wing.asset('notice_json')!, 'json')`，在 `src/kit/files.ts` 里。手机断网时它隔一会儿再要，一共等十五秒；手机自己知道没有网的时候，就一直等到有网。装到手机上的安装包里，缺的文件马上报错。`ui.load`、`loadSounds`、`loadRig`、`loadTiles` 也都这样，不用自己再写重试 |
 | `egret.localStorage` | 第 3 节的 `SaveData`；单个的值用 `wing.save.set('best', 12)` |
 | `HttpRequest`、`URLLoader`、`URLRequest`、`URLVariables` | `const reply = await fetch(url, { method: 'POST', body: new URLSearchParams({ id: '2' }) })`，再 `await reply.json()`。发送 JSON 要加 `headers: { 'Content-Type': 'application/json' }`。遇到 404 不会抛错，要看 `reply.ok`。Wing 1.8.0 起，小游戏和安装包里也这样用：小游戏要在平台后台登记域名，安装包要在 `release.json` 里写 `"servers": ["https://…", "wss://…"]` |
 | `egret.WebSocket`、`TYPE_BINARY` | `const socket = new WebSocket(url)`、`socket.binaryType = 'arraybuffer'`、`socket.onmessage = ({ data }) => {}`、`socket.send(bytes)`。小游戏和安装包里也这样用，规则和 `fetch` 一样 |
@@ -571,15 +574,15 @@ part.on(pointer.events.move, ({ payload }) => {
 | 变灰，或别的颜色矩阵 | `setEffect(box, { matrix: GRAY })`，20 个数和以前一样。要多少个都行，几乎不花时间，不占效果的名额。不要用代码逐像素另做一张灰图，也不要多存一套灰色图片 |
 | 不动的图上的 `GlowFilter`、`DropShadowFilter` | `await haloed(game, art, { color: 0xff9a3c, blur: 18, strength: 2 })` |
 | 里面会动的，同样的滤镜 | `setEffect(box, { halo: { color: 0xff9a3c, blur: 18 } })` |
-| `BlurFilter(4, 4)`、`BlurFilter(16, 0)` | `setEffect(box, { blur: 4 })`、`setEffect(box, { blur: 16, blurY: 0 })` |
+| `BlurFilter(4, 4)`、`BlurFilter(16, 0)` | `setEffect(box, { blur: 4 })`、`setEffect(box, { blur: 16, blurY: 0 })`。窗口背后那张模糊的底图只拍一次，见下面 |
 | `filters = null` | `setEffect(box)` |
 | `matrix.append(…)`、`matrix.prepend(…)` | 两个方法对调了：旧的 `append` 改写成 `prepend`，旧的 `prepend` 改写成 `append` |
 | `scrollRect`、用矩形做 `mask` | `box.clipRect = { x: 0, y: 0, width: 300, height: 200 }` |
 | 用图形做一张图的 `mask` | `cutOut(game, { art, width: 90, height: 90, layer: box, draw: g => g.drawCircle(45, 45, 44) })`。剪出来的边是硬的，用一圈边框盖住 |
 | 用图形做一组东西的 `mask` | `box.mask = shape` |
 | `cacheAsBitmap` | 去掉。整组一起变淡的：`setEffect(box, { alpha: 0.5 })` |
-| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`，原生导出里可能要等一秒以上。只拍一次的用它；每隔一会儿重画的，用下一行的办法 |
-| 反复改的 `RenderTexture`、`BitmapData`：小地图、涂抹、刮开 | 只建一次 `const map = await game.browser.createWritableTexture(256, 256)`，当图用；之后只写改过的一块：`map.value.write({ x, y, width: 16, height: 16 }, pixels)`，像素是不预乘的 RGBA。不要每次新建一张 |
+| `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`，原生导出里可能要等一秒以上。加上 `blur: 8` 就在拍的时候模糊好，之后不再花力气，多大的窗口都放得下。只拍一次的用它；每隔一会儿重画的，用下一行的办法 |
+| 反复改的 `RenderTexture`、`BitmapData`：小地图、涂抹、刮开 | 只建一次 `const map = await game.browser.createWritableTexture(256, 256)`，把 `map as unknown as Art` 当图用（`Art` 是 `src/kit/picture.ts` 里的类型）；之后只写改过的一块：`map.value.write({ x, y, width: 16, height: 16 }, pixels)`，像素是不预乘的 RGBA。不要每次新建一张 |
 | 一段闪白、流光、溶解、水波、描边，原作用序列帧、多份图或逐像素计算做的 | 着色器：材质 `createShaderMaterial2D` 随图一起画，滤镜 `createShaderFilter2D` 作用于一组。引擎说明卡 `custom-shaders` 里有十三个现成的，先挑最近的改。不要用序列帧顶替，也不要每帧用代码算像素 |
 | `CustomFilter` | `box.filters = [createSweepFilter()]`，来自 `src/shaders/`，源码原样保留；每帧调用 `advanceSweep(filter, seconds)`。不能拿静态图或序列帧顶替，画面不动的 `review` 不给通过。那里没有的，自己写 `box.filters = [new CustomFilter(vertex, fragment, { uTime: 0 })]`，来自 `@egret/2d`，两段源码照抄；每帧写 `filter.uniforms.uTime = seconds` |
 | 世界里的 `TextField`、`BitmapText` | `ui.label({ in: box, text: 'Hello', size: 24 })`、`ui.digits({ in: box, text: 12, font: 'num_dmg_fnt' })` |
@@ -595,10 +598,10 @@ part.on(pointer.events.move, ({ payload }) => {
 | `Tween.removeTweens(node)`、`pauseTweens` | `stopMoves(game, node)`、`move(game, node, []).paused = true` |
 | `new Timer(1000, 3)` | `repeat(game, { seconds: 1, times: 3, owner: box, call: count => {} })` |
 | `egret.setTimeout` | `repeat(game, { seconds: 0.5, times: 1, owner: box, call: draw })` |
-| 浏览器的 `setInterval`、`setTimeout` | 不能换成 `repeat`：它一帧最多叫一次，35 毫秒会变成 50 毫秒。在 `update` 里按 `Math.floor(ms)` 毫秒一步来走，写法见这张表后面的代码 |
+| 浏览器的 `setInterval`、`setTimeout` | 不能换成 `repeat`：它跟着屏幕的画面走，每秒 60 次，35 毫秒会变成 50 毫秒。在 `update` 里按 `Math.floor(ms)` 毫秒一步来走，写法见这张表后面的代码 |
 | `ENTER_FRAME`、`startTick`、`callLater` | 画面的 `update(seconds)`，以及它的末尾 |
-| `stage.frameRate`、`data-frame-rate` | `src/stage.ts` 里的 `frameRate`，随时可以写 `game.frameRate = 30`。它只管每秒最多画几次，不改快慢。旧游戏按帧数算的事，按它一帧的长度分步做，写法在这张表后面 |
-| `egret.getTimer()` | `game.time * 1000`，暂停时不走 |
+| `stage.frameRate`、`data-frame-rate` | `src/stage.ts` 里的 `frameRate`，随时可以写 `game.frameRate = 30`。它只管每秒最多画几次，不改快慢，`move`、`repeat` 和 `clip` 照旧每秒走 60 次。旧游戏按帧数算的事，按它一帧的长度分步做，写法在这张表后面 |
+| `egret.getTimer()` | `src/kit/motion.ts` 的 `timer(game)`，和原来一样是整毫秒；手指在两帧之间点下来，读到的就是那一刻。`game.time * 1000` 带小数，旧代码逐帧累加的时间会因此时不时晚一帧 |
 | `MovieClip`、`gotoAndPlay('burst', 1)` | `clip(game, { file: CLIPS.mc_fog_json, name: 'fog', art, layer: box, onEnd: done }).play('burst', 1)` |
 | `FRAME_LABEL`、`LOOP_COMPLETE`、`gotoAndStop(3)`、`frameRate` | `onLabel: name => {}`、`onLap: draw`、`mc.stop(3)`、`mc.rate = 10`。`mc.frame`、`mc.frames` 是现在第几幅、一共几幅 |
 | `particle.GravityParticleSystem`、`tiled.TMXTilemap` | 见下一小节“粒子和 Tiled 地图” |
@@ -667,7 +670,8 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 | `fadeIn('walk', 0.2)`；只动一部分骨头 | `hero.play('walk', { fade: 0.2 })`；`hero.overlay('arm', 'wave', { bones: ['arm_r'] })` |
 | `gotoAndStopByProgress('attack', 0.5)` | `hero.hold('attack', 0.5)` |
 | `timeScale`，一个的或全部的 | `hero.speed = 1.5`、`cast.speed = 2`、`cast.paused = true` |
-| `slot.displayIndex = 1`、`= -1` | `hero.show('hat', 1)`、`hero.show('hat', null)` |
+| `slot.displayIndex = 1`、`= -1` | `hero.show('hat', 1, { lasts: false })`、`hero.show('hat', null, { lasts: false })`：直到动画把这个槽位换成别的图 |
+| 先写了 `slot.displayController = 'none'` 再这样写 | `hero.show('hat', 1)`：播什么动画都不变 |
 | `slot.display = node` | `hero.attach(spark, 'fx')` |
 | `bone.offset`、`invalidUpdate()`、`bone.global` | `hero.nudge('head', { rotation: 10 })`，单位是度；`hero.bone('head')` |
 | `FRAME_EVENT`、`LOOP_COMPLETE`、`COMPLETE` | `hero.onEvent(({ name }) => {})`、`hero.onLoop(done)`、`hero.onEnd(done)` |
@@ -680,7 +684,7 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 | `sound.play(0, 1)`、`channel.volume` | `playSound('sfx_coin_wav', 0.8)` |
 | 音乐，`play(12, 0)`、`channel.position` | `playMusic('bgm_home_wav', 0.6, 12)`、`musicTime()`；`setMusicVolume(0.3)`、`holdMusic(true)`、`stopMusic()` |
 | 用 `SOUND_COMPLETE` 让音乐重新开始 | 不用写：`playMusic` 自己会循环 |
-| 音效播完的 `SOUND_COMPLETE` | 在 `src/app/sound.ts` 里，`mixer.play(sound, { volume: 0.8 })` 会给出这一次的声音：`void voice.ended.then(done)` |
+| 一直循环、到 `channel.stop()` 才停的音效，音效播完的 `SOUND_COMPLETE` | `const rain = startSound('sfx_rain_wav', { volume: 0.5, loop: true })`，之后 `rain.setVolume(0.2)`、`rain.pause()`、`rain.resume()`、`rain.stop()`。`rain.ended` 是一个 promise：自己放完给 true，中途被停给 false |
 
 ## 5. 哪些要保留，白鹭 7 做不到什么
 
@@ -689,12 +693,13 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 | 方面 | 白鹭 5 怎样做 |
 | --- | --- |
 | 时间 | 缓动按整毫秒算，下一帧才开始动。循环时先显示终点，再回到起点。两段缓动改同一个数时，先建的那段说了算 |
-| 定时器 | 一帧最多叫一次，从上一次叫的时候算起：每秒 60 帧时，36 毫秒就是每三帧一次 |
+| 定时器和缓动 | 跟着屏幕的画面走，每秒 60 次，每秒只画 30 次的游戏也一样，所以一帧里可能走两次。定时器从上一次叫的时候算起：36 毫秒就是每三次画面叫一次，也就是 50 毫秒 |
+| 骨骼角色 | 动作开始的那一帧停在第一个姿势，屏幕的下一次画面才动，按整毫秒走。`cast.update(seconds)` 写在 `update` 的哪里都是这样 |
 | 新游戏一帧里的顺序 | 先 `move`，再 `repeat` 和 `clip`，再 `game.after`，再 `update`，最后画出来 |
 | 文字的行 | 行高等于这一行里最大的字。居中的行从整数位置开始。给了高度时，中线落在外面的行不画。5.4 起数字不站在行首。更早的版本可以，这样的游戏在 `src/app/ui.ts` 里写着 `neverFirst` |
 | 按 | 在同一样东西上按下又抬起就是点中，中间手指去过哪里都算。按下的样子一直留到抬手，手指滑到旁边也一样。列表的行和行里的按钮都会收到点击，用 `onButton` 分辨 |
-| 滚动 | 挪动 5 以后开始，拉过头时只走一半，0.3 秒弹回来。滚动时按一下就停住，手指没有挪动的话仍然算点中那一行 |
-| 进度条和滑条 | 进度条走完全程用 0.5 秒，停在整数上；`step: 0` 可以停在任何地方。点滑条的轨道，滑块会滑过去 |
+| 滚动 | 挪动 5 以后开始，拉过头时只走一半，0.3 秒弹回来。滚动时按一下就停住，手指没有挪动的话仍然算点中那一行。手指滑出列表后，白鹭 5 的列表就不跟了，新的会一直跟着：这样更好，不用改回去 |
+| 进度条和滑条 | 进度条走完全程用 0.5 秒，停在整数上；`step: 0` 可以停在任何地方。还在走的时候又来了新的值，它会先跳到上一个值。所以每帧都改的进度条，例如倒计时，看起来就是直接跟着走：给它 `seconds: 0`。点滑条的轨道，滑块会滑过去 |
 | 列表 | 换新的 `dataProvider` 会回到顶上，所以要写 `scroll.scrollY = 0`；`replaceAll` 停在原处。按着的行，手指挪到哪里都是按下的样子，直到列表滚起来。行会拿去显示别的条目，所以 `onShow` 里什么都要写，平常的样子也要写 |
 
 `game.tween`、`game.every`、`game.text` 的计时和位置都不一样。只在新加的内容里用，要和原作对照的地方不用。
@@ -721,11 +726,12 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 - 用代码改 `value`、`isOn`、`selected`，不会触发任何回调。
 - 相加混合要通过 `look` 给，不要写 `node.blendMode`；有效果的节点上不能用。
 - 白鹭 5 先遮罩再滤镜，白鹭 7 正好相反：遮罩加在里面的节点上，效果加在外面的节点上。
+- 给一组东西加着色器时，白鹭 5 先按两倍大小把它画一遍，所以在普通屏幕上略微发虚。白鹭 7 画出来是清楚的，不要去模仿那点模糊。
 - **首屏只准备马上要画的图片。** 加载画面调用 `prepareEffects(game)`。随后 `prepareFirstPictures` 只为已经装好的首屏图片请求至多四个不同的纹理页。设备拒绝时停止请求，进场后按需上传。自己的着色器用 `await prepareShaders2D(game, [material])`。
 - 效果的大小按舞台算。节点缩放过，就把它的 `scale` 传进去。
 - `touchChildren = false` 要配 `hitArea`。`pointer.observe` 里抛的错会像没人接住的错误一样报在页面上，触摸照常。
 - 在 `update` 里改的文字晚一帧才画出来。滚动的数字用 `ui.digits`。
-- `main.ts` 里的 `pixelRatio: 'screen'` 要留着。没有它，一个单位最多画两个像素，窗口比设计稿大时，字和图都会发虚。白鹭 5 按屏幕的像素来画。
+- `main.ts` 里的 `pixelRatio: sharpness()`、`beforeRender: spareFrame` 和 `onError` 要留着。没有第一行，一个单位最多画两个像素，窗口比设计稿大时，字和图都会发虚；写死成 `'screen'`，手机一转屏游戏就会停住，因为引擎只在开始时定一次画布，白鹭 5 每次窗口变化都重新定。有第二行，一帧放不下时游戏照常走，只少画最大的那层效果。没有第三行，游戏出错停下时谁也不知道原因：玩家只看到“重新开始就能接着玩”。
 - 同样的 `y`，`game.text` 比旧文字低一些，`ui.label` 和旧的一样。
 - 旧的 (0, 0) 是窗口的角，新的是设计稿的角。`ui.screen()` 和窗口一样大。
 - `wing.slot2d` 会让静止的图轻轻起伏。用 `picture` 或 `ui.picture`。

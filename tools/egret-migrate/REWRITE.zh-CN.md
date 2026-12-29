@@ -6,9 +6,13 @@ Egret Migrate 帮你把白鹭 5 的网页游戏变成真正的白鹭 7 游戏。
 
 图片、声音、数据、界面和骨骼按规则自动转换。游戏的行为由你或编码 Agent 对着原作重新写。写好以后，新旧两款游戏按同样的步骤玩一遍，报告逐屏比较它们。
 
+[`auto`](AUTO.zh-CN.md) 会用你电脑上的编码 Agent，把下面的步骤自己走完。这份指南适合想一步一步来的时候，也适合亲手做完 `auto` 放下的部分。
+
+Cocos Creator 3.8 的 2D 游戏也走同样的步骤。开始前要准备什么、哪里不一样，见[另一页](COCOS.zh-CN.md)。
+
 这是一份编程工作。如果只想让游戏重新跑起来，以后也很少改，请用 [`port`](PORT.zh-CN.md)：它快得多，但结果仍是白鹭 5 工程。
 
-Migrate 1.6.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本机找到的引擎。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
+Migrate 1.7.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本机找到的引擎。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。
 
 ## 整个过程
 
@@ -33,7 +37,7 @@ Migrate 1.6.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本
 | Egret Wing 1.8.0 或更新版本 | [安装方法](https://github.com/cnedwin/Egret_rebuild/blob/main/README.zh-CN.md#用-egret-wing-试玩并改造模板) |
 
 ```sh
-npm install --save-dev --save-exact @egret/migrate@1.6.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
+npm install --save-dev --save-exact @egret/migrate@1.7.0 @egret/2d@7.6.0 typescript@5.9.3 playwright-core
 npx egret-migrate doctor
 ```
 
@@ -76,7 +80,7 @@ npx egret-migrate study --source ./old-game --out ./study --steps ./steps/start.
 | 步骤 | 作用 |
 | --- | --- |
 | `until(what)`、`gone(what)` | 一直往前走，直到画面上出现它，或者它消失 |
-| `tapOn(what)`、`dragOn(what, [0, -260])` | 等到没有东西挡着它，再点它或拖它 |
+| `tapOn(what)`、`dragOn(what, [0, -260])` | 等到它排好了位置、没有东西挡着，再点它或拖它 |
 | `step(60)`、`wait(1000)` | 往前走多少帧，或多少毫秒 |
 | `shot('shop')` | 拍一张图，再往前走 42 帧，也就是 0.7 秒，看哪些东西自己在动 |
 
@@ -94,7 +98,7 @@ npx egret-migrate study --source ./old-game --out ./study --steps ./steps/start.
 npx egret-migrate rewrite --source ./old-game --study ./study --out ./new-game --id old-game
 ```
 
-`--id` 只能用小写字母、数字和连字符。每个素材的地址和存档都用到它，所以一次定好。`--title` 是游戏名，`--language en` 或 `zh-CN` 决定说明文字用哪种语言。`--open-data-context <目录>` 指明画微信好友排行的程序，工程里有好几份或放在别处时用。
+`--id` 只能用小写字母、数字和连字符。每个素材的地址和存档都用到它，所以一次定好。`--title` 是游戏名，`--language en` 或 `zh-CN` 说明游戏用哪种语言，不写就看游戏里的文字。`design.md` 等说明平时也用这种语言，想用另一种就加 `--notes zh-CN` 或 `--notes en`。`--open-data-context <目录>` 指明画微信好友排行的程序，工程里有好几份或放在别处时用。
 
 | 原作里的 | 新工程里的 |
 | --- | --- |
@@ -164,7 +168,7 @@ listQuest.fill(rows(), {
 root.own(on('quest', () => (listQuest.items = rows())));
 ```
 
-[参考文档](skill/rewrite.zh-CN.md) 里有旧写法到新写法的对照表、Wing 工程的规则、旧引擎的真实行为，还有一份能直接运行的公共层。它是写给编码 Agent 的，人也用得上。想让 Agent 来做，就安装[技能](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.6.0/tools/egret-migrate/README.zh-CN.md#在-agent-中使用)，告诉它要重写哪款游戏。
+[参考文档](skill/rewrite.zh-CN.md) 里有旧写法到新写法的对照表、Wing 工程的规则、旧引擎的真实行为，还有一份能直接运行的公共层。它是写给编码 Agent 的，人也用得上。想让 Agent 来做，就安装[技能](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/README.zh-CN.md#在-agent-中使用)，告诉它要重写哪款游戏。
 
 游戏能运行的时候，才在 Wing 的窗口里打开它。文件写到一半，舞台报了错，Wing 会自己动手修复，可能换掉 `game.mjs`，见[常见问题](#常见问题)。
 
@@ -206,6 +210,8 @@ npx egret-migrate review --study ./study --game ./pages --project ./new-game \
   --steps ./steps/start.mjs --steps ./steps/shop.mjs --out ./review
 ```
 
+两边总在同一场景的同一时刻比：每次按下和截图以前，先让两款游戏在这个场景里走得一样远，不管各自加载用了多久。步骤里不用为此加等待。
+
 输出目录里的 `index.html` 并排放着两款游戏的图，写明哪里不同：位置、文字、颜色和声音。`review.txt` 是同样内容的文字版。
 
 | 画面的状态 | 含义 |
@@ -225,9 +231,11 @@ npx egret-migrate review --study ./study --game ./pages --project ./new-game \
 
 着色器还会单独对照：原作的白鹭 5 和新工程用同样的参数画同一张图，至少三个时刻。每个时刻都一致、两边都在动，才算通过。报告写明显卡名，软件渲染画的不能当作真机结论。`--engine <egret2d.mjs>` 可以指定 `--game` 以外的白鹭 7；这时 `--game` 直接给工程，不用先导出就能对照着色器。
 
-游戏里能走的每条路都要对照：第一次进入、每个窗口、赢一局、输一局、带着旧存档回来。除了设计稿的大小，再照手机的样子做一遍，例如 `--view 390x844 --density 3`：窗口和设计稿一样大、像素比是 1 时，看不出字糊不糊。`src/main.ts` 里的 `pixelRatio: 'screen'` 让字在各种窗口里都清楚，要留着。`--view` 的宽和高都用双数：白鹭 5 的画布总是双数，窗口是单数时，光是这一点就会让边缘不同。
+游戏里能走的每条路都要对照：第一次进入、每个窗口、赢一局、输一局、带着旧存档回来。除了设计稿的大小，再照手机的样子做一遍，例如 `--view 390x844 --density 3`：窗口和设计稿一样大、像素比是 1 时，看不出字糊不糊。`src/main.ts` 里的 `pixelRatio: sharpness()` 让字在打开时的窗口里清楚，手机转屏以后游戏也不会停住，要留着。`--view` 的宽和高都用双数：白鹭 5 的画布总是双数，窗口是单数时，光是这一点就会让边缘不同。
 
 浏览器有 WebGPU 时，重写版就用它来画，报告开头写着用的是哪一种。微信小游戏和不少手机只有 WebGL 2，加上 `--backend webgl2` 就照这种方式比。
+
+加上 `--turned`，窗口先是放倒的，第一屏出来以后才转正，就像玩到一半把手机转了一下。有的游戏只在开始时按窗口大小算一次位置，以后不再算，这样就看得出来。
 
 ## 5. 在 Wing 里继续改
 

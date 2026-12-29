@@ -13,6 +13,8 @@ import {
   createSharedGeometry2D, createSharedMaterial2D, Mesh2D, Sprite,
   type AssetLease, type DisplayObject, type PlayGame, type SharedGeometry2D, type SharedMaterial2D, type Texture
 } from '@egret/2d';
+import { readFile, readPicture } from './files.ts';
+import { paceOf, type Moment, type Pace } from './motion.ts';
 
 /** A mark that an artist put into a clip. */
 export interface ActorEvent {
@@ -313,6 +315,7 @@ export class Rig {
   readonly #regions: Map<string, Region>;
   readonly #pages: { width: number; height: number; nearest: boolean }[];
   /** @internal */ readonly leases: (AssetLease<Texture> | undefined)[] = [];
+  /** @internal How its game goes on. */ pace: Pace | undefined;
   readonly #materials = new Map<string, SharedMaterial2D>();
 
   /** @internal */
@@ -541,17 +544,13 @@ function lastKey(value: any): number {
 /** Reads a `.bones.json` with its sheet. `url` is what `wing.asset('actor-…')` gives. */
 export async function loadRig(game: PlayGame, url: string | null): Promise<Rig> {
   if (!url) throw Error('No skeleton file: is the slot filled?');
-  const get = async (address: string) => {
-    const reply = await fetch(address);
-    if (!reply.ok) throw Error(`${address} answers ${reply.status}`);
-    return reply;
-  };
-  const file = await (await get(url)).json(), meta = file._wingBonesMeta;
+  const file = await readFile(url, 'json'), meta = file._wingBonesMeta;
   if (file.format !== 'egret.bones/1' || !meta?.atlasUrl) throw Error(`${url} is not a skeleton of Wing`);
-  const atlas = readAtlas(await (await get(meta.atlasUrl)).text()), rig = new Rig(file, atlas);
+  const atlas = readAtlas(await readFile(meta.atlasUrl, 'text')), rig = new Rig(file, atlas);
+  rig.pace = paceOf(game);
   const used = new Set([...rig.pictures.values()].map(p => p.page));
   await Promise.all(atlas.pages.map(async (page, i) => {
-    if (used.has(i)) rig.leases[i] = await game.browser.loadTexture(meta.pageUrls?.[page.name] ?? meta.textureUrl);
+    if (used.has(i)) rig.leases[i] = await readPicture(game, meta.pageUrls?.[page.name] ?? meta.textureUrl);
   }));
   return rig;
 }
@@ -580,6 +579,8 @@ interface Run {
   then: PlayClip['then'];
   /** Whether `hold` made it, which leaves pictures and their order alone. */
   held: boolean;
+  /** When the game began it. As in DragonBones, it stands on its first pose until the next picture of the screen. */
+  readonly since: Moment | undefined;
   /** What it said last of the slots and their order. It speaks again when that changes, and the last word counts. */
   readonly said: { readonly shown: (string | null | undefined)[]; readonly display: (number | undefined)[]; readonly tone: Float64Array; order?: readonly number[] };
   /** Once another clip took over: how long this one takes to go, from which share. */
@@ -706,11 +707,11 @@ export class Actor extends Sprite {
   /** One layer for each nested armature, and which of them their slots have turned to. */
   readonly #inner: Layer[];
   readonly #on: boolean[];
-  /** Those that began after the last step: in the next one they stand on their first pose. */
-  readonly #fresh = new Set<number>();
+  /** Those that began after the last step, and when: in the next one they stand on their first pose. */
+  readonly #fresh = new Map<number, Moment | undefined>();
   /** Orders of clips to their own figure: they are carried out when this step has been drawn. */
   readonly #orders: { readonly order: Order; readonly owner: number }[] = [];
-  readonly #pins = new Map<number, { readonly name: string | null; readonly display: number }>();
+  readonly #pins = new Map<number, { readonly name: string | null; readonly display: number; readonly lasts: boolean }>();
   readonly #bends = new Map<number, number[]>();
   readonly #held: { readonly holder: Sprite; readonly bone: number; readonly slot: number }[] = [];
   readonly #shown: (string | null)[];
@@ -728,6 +729,8 @@ export class Actor extends Sprite {
   #shape = '';
   #told: Told[] = [];
   #busy = false;
+  /** The step that it is in, if any, and when that is for a `Cast` in the `update` of a game. */
+  #step: { readonly at: Moment | undefined } | undefined;
   /** Whether something was asked for that the pose does not show yet, and whether the meshes show the pose. */
   #changed = false;
   #drawn = false;
@@ -823,16 +826,17 @@ export class Actor extends Sprite {
   // -- Looks --
 
   /**
-   * Changes what a slot shows: the number of the picture in the old skeleton, its name, or `null` for nothing. It
-   * stays through all clips; without a second argument the clips decide again.
+   * Changes what a slot shows: the number of the picture in the old skeleton, its name, or `null` for nothing. It stays
+   * through all clips, as in DragonBones with a `displayController` of `none`. With `lasts: false` it stays until a clip
+   * turns the slot to another picture, as `displayIndex` did by itself. Without a second argument the clips decide again.
    */
-  show(slot: string, what?: number | string | null): this {
+  show(slot: string, what?: number | string | null, { lasts = true }: { readonly lasts?: boolean } = {}): this {
     const s = this.#slot(slot), displays: (string | null)[] = this.rig.old.displays?.[slot] ?? [this.rig.slots[s]!.drawn];
     if (what === undefined) this.#pins.delete(s);
     else {
       const name = typeof what === 'number' ? (displays[what] ?? null) : what;
       if (name !== null && !this.#find(s, name)) throw Error(`The slot ${slot} has no picture ${String(what)}`);
-      this.#pins.set(s, { name, display: typeof what === 'number' ? what : name === null ? -1 : displays.indexOf(name) });
+      this.#pins.set(s, { name, display: typeof what === 'number' ? what : name === null ? -1 : displays.indexOf(name), lasts });
     }
     this.#wake(this.rig.inside[s]!, false);
     return this.#refresh();
@@ -867,6 +871,11 @@ export class Actor extends Sprite {
   bone(name: string): BonePlace {
     const [a, b, c, d, x, y] = this.#place(this.rig.bone(name));
     return { x, y, rotation: Math.atan2(b, a) / RAD, scaleX: Math.hypot(a, b), scaleY: (a * d - b * c < 0 ? -1 : 1) * Math.hypot(c, d) };
+  }
+  /** The same as a matrix: a point `(x, y)` of the bone is at `(a * x + c * y + tx, b * x + d * y + ty)`. */
+  boneMatrix(name: string): readonly [a: number, b: number, c: number, d: number, tx: number, ty: number] {
+    const [a, b, c, d, tx, ty] = this.#place(this.rig.bone(name)) as [number, number, number, number, number, number];
+    return [a, b, c, d, tx, ty];
   }
   /** Moves a bone on top of what its clip does: degrees clockwise, pixels, and sizes to multiply. `null` ends it. */
   nudge(bone: string, by: Partial<BonePlace> | null): this {
@@ -948,22 +957,25 @@ export class Actor extends Sprite {
     this.tell();
   }
   /** @internal */
-  step(seconds: number): void {
+  step(seconds: number, at?: Moment): void {
     const dt = seconds * this.speed;
     this.#busy = true;
     if (dt <= 0) return;
+    this.#step = { at };
     this.#go(-1, dt);
     this.#inner.forEach((_, i) => {
       if (this.#seen(i) && !this.#waits(i)) this.#go(i, dt);
     });
-    this.#fresh.clear();
+    for (const [i, since] of this.#fresh) if (!this.#early(since)) this.#fresh.delete(i);
     this.#pose();
     this.#drawn = false;
-    if (!this.#orders.length) return;
-    // As in DragonBones, this picture is still that of the clip which gave the order.
-    this.#draw();
-    for (const { order, owner } of this.#orders.splice(0)) this.#obey(order, owner);
-    this.#changed = false;
+    if (this.#orders.length) {
+      // As in DragonBones, this picture is still that of the clip which gave the order.
+      this.#draw();
+      for (const { order, owner } of this.#orders.splice(0)) this.#obey(order, owner);
+      this.#changed = false;
+    }
+    this.#step = undefined;
   }
   /** @internal */
   tell(): void {
@@ -997,6 +1009,15 @@ export class Actor extends Sprite {
 
   // -- Inside --
 
+  /** When this is, for what the game begins. What a step begins by itself moves on with the next one. */
+  #now(): Moment | undefined {
+    return this.#step ? undefined : this.rig.pace?.now();
+  }
+  /** Whether something that began then does not move in this step yet. */
+  #early(since: Moment | undefined): boolean {
+    const at = this.#step?.at;
+    return !!since && !!at && since.frame === at.frame && at.step <= since.step;
+  }
   #unknown(clip: string): this {
     console.warn(`No clip ${clip}: ${Object.keys(this.rig.clips).join(', ')}`);
     return this;
@@ -1008,7 +1029,7 @@ export class Actor extends Sprite {
   }
   #start(layer: Layer, clip: string, wish: number, { fade = 0, times, speed = 1, from = 0, then, run = false }: PlayClip): Run {
     const c = this.rig.moves.get(clip)!;
-    return { clip: c, layer, total: within(from) * c.seconds, times: times ?? c.times, speed, fade, wish, runs: run, share: fade > 0 ? 0 : 1, waited: 0, started: false, done: false, over: false, held: false, then, said: { shown: [], display: [], tone: new Float64Array(this.#tone.length).fill(NaN) } };
+    return { clip: c, layer, total: within(from) * c.seconds, times: times ?? c.times, speed, fade, wish, runs: run, share: fade > 0 ? 0 : 1, waited: 0, started: false, done: false, over: false, held: false, since: this.#now(), then, said: { shown: [], display: [], tone: new Float64Array(this.#tone.length).fill(NaN) } };
   }
   #put(layer: Layer, clip: string, options: PlayClip, held = false): this {
     if (!this.rig.moves.has(clip)) return this.#unknown(clip);
@@ -1063,7 +1084,7 @@ export class Actor extends Sprite {
       if (on === this.#on[i]) return;
       this.#on[i] = on;
       this.#inner[i]!.runs = [];
-      if (waits) this.#fresh.add(i);
+      if (waits) this.#fresh.set(i, this.#now());
       if (on) for (const order of start) if (moves.has(prefix + (order.play ?? order.hold))) this.#obey(order, i);
     });
   }
@@ -1104,6 +1125,7 @@ export class Actor extends Sprite {
     }
   }
   #move(run: Run, dt: number, orders: Order[]): void {
+    if (this.#early(run.since)) return;
     run.over = run.done;
     if (run.leaving) {
       run.leaving.passed += dt;
@@ -1179,6 +1201,8 @@ export class Actor extends Sprite {
         // The figure and each armature in it turn to their own pictures. Files from before that was written down do not tell them apart.
         if (full && !run.held && (rig.old.nested ? rig.inside[s] === owner : shows || !nested)) {
           const i = shows ? keyAt(shows.t, time) : -1, name = i < 0 ? slot.drawn : shows!.names[i]!, turns = clip.turns.get(s), display = turns?.at[keyAt(turns.t, time)] ?? slot.display;
+          const isNew = (name !== said.shown[s] && name !== this.#shown[s]) || (display !== said.display[s] && display !== this.#display[s]);
+          if (isNew && this.#pins.get(s)?.lasts === false) this.#pins.delete(s);
           if (name !== said.shown[s]) this.#shown[s] = said.shown[s] = name;
           if (display !== said.display[s]) this.#display[s] = said.display[s] = display;
         }
@@ -1463,10 +1487,17 @@ export class Cast {
     this.actors.delete(actor);
     if (actor.cast === this) actor.cast = undefined;
   }
-  /** Moves all by the seconds since the last picture. What they tell is heard when all have moved. */
+  /**
+   * Moves all by the seconds since the last picture. What they tell is heard when all have moved. In `update` of a game
+   * they go by the pictures of the screen and by whole milliseconds, as DragonBones does: a clip ends in the same frame.
+   */
   update(seconds: number): void {
-    const dt = this.paused ? 0 : seconds * this.speed, all = [...this.actors];
-    for (const actor of all) actor.step(dt);
-    for (const actor of all) if (!actor.isDisposed) actor.tell();
+    const pace = this.actors.values().next().value?.rig.pace, go = (passed: number, at?: Moment) => {
+      const dt = this.paused ? 0 : passed * this.speed, all = [...this.actors];
+      for (const actor of all) actor.step(dt, at);
+      for (const actor of all) if (!actor.isDisposed) actor.tell();
+    };
+    if (pace) pace.steps(seconds, go);
+    else go(seconds);
   }
 }

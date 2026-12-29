@@ -30,6 +30,7 @@ node <skill-directory>/scripts/summarize-windows-failure.mjs --job <job.json> --
 | 模块解析／复制夹具过期 | 真实依赖闭包与文件所有者 | 修复夹具／闭包及对应聚焦控制 |
 | 原始字节／路径卫生 | 实际字节与明确的 Windows 物理路径语义 | 规范作者入口和共享身份工具，不归一化哈希 |
 | `shell: bash` 步骤的路径里出现 `C:/Program Files/Git` | 传给原生程序（例如 `node -p`）的参数含有 `/`，被 Git Bash 换成了它自己的目录 | 由 shell 自己拼路径，例如 `${RUNNER_TEMP//\\//}`，或使用 `cygpath -m` |
+| 删除文件夹或给文件改名时报 `EPERM` 或 `EBUSY` | 有进程还没结束，而它的工作目录就是这个文件夹；或者有别的程序正在读。Node 26 的 `maxRetries` 帮不上忙：它不把这种拒绝算在内，间隔也会被取整成零 | 等进程的 `exit` 事件。别的程序可能暂时占用时，隔一小会儿再试，做法见 `tools/egret-migrate/files.mjs` |
 | 断言／编译器诊断 | 区分产品、策略与夹具 | 最小复现及受影响回归 |
 | 日志缺失／作业未结束 | 作业状态、实际步骤和服务证据 | 保持未完成；无日志不证明容量故障 |
 

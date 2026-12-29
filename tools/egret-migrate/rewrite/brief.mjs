@@ -19,53 +19,35 @@ function inOrder(modules, units) {
   const left = new Map(
       [...modules]
         .sort((a, b) => (a.file < b.file ? -1 : 1))
-        .map(one => [one.file, { one, stage: stageOf(one.source) }])
+        .map(one => [one.source, { one, stage: stageOf(one.source) }])
     ),
     done = [];
   while (left.size) {
     let next;
     for (const { one, stage } of left.values()) {
-      const waits = one.uses.filter(other => left.has(other) && other !== one.file).length;
+      const waits = one.uses.filter(other => left.has(other) && other !== one.source).length;
       if (!next || stage < next.stage || (stage === next.stage && waits < next.waits)) next = { one, stage, waits };
     }
-    left.delete(next.one.file);
+    left.delete(next.one.source);
     done.push(next.one);
   }
   return done;
 }
 
-/** Ways of Egret 5 to make a picture in code, by the text of a file, and what each becomes. */
-const DRAWINGS = [
-  [
-    /\bColorMatrixFilter\b/,
-    '`ColorMatrixFilter`: `setEffect(node, { matrix: GRAY })`, on as many nodes as you like.',
-    '`ColorMatrixFilter`：`setEffect(node, { matrix: GRAY })`，要多少个都行。'
-  ],
-  [
-    /\bBlurFilter\b/,
-    '`BlurFilter`: `setEffect(node, { blur: 16, blurY: 0 })`; leave `blurY` out where both are the same.',
-    '`BlurFilter`：`setEffect(node, { blur: 16, blurY: 0 })`；两个方向一样时不写 `blurY`。'
-  ],
-  [
-    /\bRenderTexture\b|\bdrawToTexture\b/,
-    '`RenderTexture`: `photograph` for a picture taken once; `game.browser.createWritableTexture` for one that changes again and again.',
-    '`RenderTexture`：只拍一次的用 `photograph`；反复改的用 `game.browser.createWritableTexture`。'
-  ],
-  [
-    /\bnew (?:egret\.)?BitmapData\b|\bgetPixels?32\b|\bgetPixels\b|\b(?:get|put)ImageData\b/,
-    'Pixels in code: colours are a `matrix` or a shader, and what must be written goes into one `game.browser.createWritableTexture`, only the part that changed.',
-    '用代码读写像素：改颜色用 `matrix` 或着色器；非写不可的，写进同一张 `game.browser.createWritableTexture`，只写改过的一块。'
-  ]
-];
-
 /**
  * `modules` are the files that are written anew, as `{ file, place, source, uses }`: what they are called among the
- * originals, and where the new one goes. `kept` are those that came over as they are.
+ * originals, where the new one goes, which source that is, and the sources that it uses. `kept` are those that came over
+ * as they are.
  * `skinFile(name)` tells where the look of an old skin stands now, and `different` what looks otherwise on purpose.
+ * `from` names the original in both languages. What holds for its engine alone comes with it: `touch` tells who keeps a
+ * finger from what lies below, `places` where the code goes that has no file of its own, and `drawings` are the ways to make
+ * a picture in code, each as a pattern, and what becomes of it in both languages. `more` is what else came over: what it is,
+ * how many there are, and where. `figure` is the file that shows a character with bones. `sounding` tells the sounds that
+ * nobody plays, since they begin with what holds them.
  */
 export function briefText({
   title,
-  version,
+  from,
   say,
   ledger,
   modules,
@@ -80,6 +62,12 @@ export function briefText({
   left,
   problems,
   different,
+  touch,
+  places,
+  drawings = [],
+  more = [],
+  figure = 'src/kit/actor.ts',
+  sounding = [],
   skinFile,
   textOf = () => '',
   guide = false
@@ -116,12 +104,14 @@ export function briefText({
   const lost = actors.flatMap(one =>
     ['lost', 'near'].flatMap(kind => (one.notes[kind] ?? []).map(text => `\`${one.id}\`: ${text}`))
   );
-  const drawings = DRAWINGS.map(([pattern, en, zh]) => [
-    modules.filter(({ source }) => pattern.test(textOf(source))).map(({ source }) => `\`${source}\``),
-    say(en, zh)
-  ]).filter(([files]) => files.length);
+  const made = drawings
+    .map(([pattern, en, zh]) => [
+      modules.filter(({ source }) => pattern.test(textOf(source))).map(({ source }) => `\`${source}\``),
+      say(en, zh)
+    ])
+    .filter(([files]) => files.length);
   return [
-    say(`# ${title}: from Egret ${version} to Egret 7`, `# ${title}：从白鹭 ${version} 到白鹭 7`),
+    say(`# ${title}: from ${from[0]} to Egret 7`, `# ${title}：从${from[1]} 到白鹭 7`),
     '',
     say(
       'This project was begun by `egret-migrate rewrite`. What a rule can carry over is here already and runs: the first screen is a gallery of every interface. What the game does is written anew, file by file, from the original in `design/original/src`. It is finished when every line of `design/ledger.json` says where its thing went, and when `egret-migrate review` finds no difference that a player would see.',
@@ -131,7 +121,7 @@ export function briefText({
     ...(guide
       ? [
           say(
-            '`design/how.md` says how: the few modules that all screens stand on, what each call of Egret 5 becomes, and what to look out for.',
+            `\`design/how.md\` says how: the few modules that all screens stand on, what each call of ${from[0]} becomes, and what to look out for.`,
             '怎样写见 `design/how.md`：所有界面共用的几个模块、旧引擎的每种写法换成什么、要留意哪些地方。'
           ),
           ''
@@ -145,9 +135,7 @@ export function briefText({
     `| ${say('Interfaces', '界面')} | ${ledger.skins.length} | \`src/skins/\` |`,
     `| ${say('Tables that Wing edits', '能在 Wing 里改的数据表')} | ${Object.keys(tables).length} | \`tables.json\`, \`${config}\` |`,
     ...(actors.length
-      ? [
-          `| ${say('Characters with bones', '骨骼角色')} | ${actors.length} | \`src/data/actors.ts\`, \`src/kit/actor.ts\` |`
-        ]
+      ? [`| ${say('Characters with bones', '骨骼角色')} | ${actors.length} | \`src/data/actors.ts\`, \`${figure}\` |`]
       : []),
     ...(systems.length
       ? [
@@ -159,6 +147,7 @@ export function briefText({
           `| ${say('Maps of Tiled', 'Tiled 地图')} | ${maps.length} | ${maps.map(id => `\`${id}\``).join(', ')}, \`src/kit/tilemap.ts\` |`
         ]
       : []),
+    ...more.map(([what, many, where]) => `| ${say(...what)} | ${many} | ${where} |`),
     ...(shaders.length
       ? [
           `| ${say('Shaders of its own, with their sources as they were', '自定义着色器，源码保持原样')} | ${shaders.length} | \`src/shaders/\`, \`design/shaders.json\` |`
@@ -190,18 +179,10 @@ export function briefText({
     '',
     say(
       'When you replace the gallery, set `FIRST_PICTURES` in `src/data/pictures.ts` to images of the opening scene. The loading screen prepares at most four pages already loaded. The rest upload on draw.',
-      '换掉画廊时，把 `src/data/pictures.ts` 里的 `FIRST_PICTURES` 改成首屏用到的图片。加载画面只预热已经加载的图片，最多四个纹理页，其余按需绘制。'
+      '换掉图廊时，把 `src/data/pictures.ts` 里的 `FIRST_PICTURES` 改成首屏用到的图片。加载画面只预热已经加载的图片，最多四个纹理页，其余按需绘制。'
     ),
     '',
-    ...(ledger.skins.length
-      ? [
-          say(
-            'In Egret 5 every picture, label and group kept a finger from what lay below it. Here only controls do, and parts with `solid: true`. Where an interface lies over something that is touched, as a bar over a map does, say it of the pictures that shall keep the finger off.',
-            '旧引擎里，图片、文字和 `Group` 都会挡住按在上面的手指；转好的界面里只有控件和写了 `solid: true` 的部件才挡。界面盖在能点的东西上时，例如地图上方的顶栏，给该挡住手指的底图写上 `solid: true`。'
-          ),
-          ''
-        ]
-      : []),
+    ...(ledger.skins.length ? [say(...touch), ''] : []),
     ...(shaders.length
       ? [
           say('## Shaders', '## 着色器'),
@@ -215,7 +196,7 @@ export function briefText({
           ''
         ]
       : []),
-    ...(drawings.length
+    ...(made.length
       ? [
           say('## Pictures that code makes', '## 用代码做的画面'),
           '',
@@ -224,7 +205,7 @@ export function briefText({
             '这些事都交给显卡做。进场时和每一帧都不要逐像素算图，也不要用序列帧或多存几份换了色的图顶替效果。'
           ),
           '',
-          ...drawings.map(([files, text]) => `- ${text} ${files.join(', ')}`),
+          ...made.map(([files, text]) => `- ${text} ${files.join(', ')}`),
           ''
         ]
       : []),
@@ -234,13 +215,20 @@ export function briefText({
     ),
     '',
     say(
-      'In this order, a file stands on those above it as far as the original lets it: some use each other, and some open a screen that comes later. A new file goes where the first column says. A control is begun there already: go on in it. What the entry did goes on in `src/main.ts`, and what the loading screen did in `src/scenes/loading.ts`.',
-      '按这个顺序，每个文件尽量只依赖它上面的；互相引用的，和要打开后面界面的，排不出这样的先后。新文件写到第一列所说的位置；控件在那里已经起好了头，接着往里写；入口做的事接着写进 `src/main.ts`，载入画面做的事接着写进 `src/scenes/loading.ts`。'
+      `In this order, a file stands on those above it as far as the original lets it: some use each other, and some open a screen that comes later. A new file goes where the first column says. ${places[0]}`,
+      `按这个顺序，每个文件尽量只依赖它上面的；互相引用的，和要打开后面界面的，排不出这样的先后。新文件写到第一列所说的位置；${places[1]}`
     ),
     '',
     `| ${say('File', '文件')} | ${say('Classes', '类')} | ${say('Things', '件数')} | ${say('Interface', '界面')} |`,
     '| --- | --- | --- | --- |',
     ...rows,
+    ...list(
+      say(
+        'Sounds that begin by themselves, each time their node is shown, and stop when it hides',
+        '自己会响的声音：节点每次显示出来都会响，藏起来就停'
+      ),
+      sounding
+    ),
     ...list(
       say('Not brought along: no source and no data names them', '没有带来的文件：源码和数据里都没有提到它们'),
       left.map(one => `\`${one}\``)

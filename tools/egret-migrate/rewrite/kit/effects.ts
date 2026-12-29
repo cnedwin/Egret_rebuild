@@ -1,5 +1,6 @@
 // Light, shadow, blur and colour on a part of the stage, pictures painted once by code, and photographs of the stage.
 import { Matrix, Sprite, copyImageData2DPixels, type DisplayObject, type Graphics, type PlayGame, type RenderEffect2D } from '@egret/2d';
+import { sparing, sparingPhoto } from './frames.ts';
 import { look, type Art } from './picture.ts';
 import { coloursOf, dress } from './shading.ts';
 export { prepareEffects } from './shading.ts';
@@ -278,6 +279,12 @@ export interface Shot {
   readonly width: number;
   readonly height: number;
   readonly density?: number;
+  /**
+   * How far the photograph itself is blurred, in the node's own units, as by the blur filter of Egret 5. It costs nothing
+   * while it is shown, whereas `setEffect` on a picture as large as the stage may be more than a frame holds in a tall
+   * window. What is blurred needs fewer pixels, so it may have fewer than `density` asks for.
+   */
+  readonly blur?: number;
 }
 let taken: Promise<unknown> = Promise.resolve();
 /**
@@ -299,36 +306,48 @@ interface PlayerCanvas {
 }
 /** How a node is taken, wherever it stands and also while it is hidden or faded. */
 const UNMOVED = { x: 0, y: 0, scaleX: 1, scaleY: 1, rotation: 0, skewX: 0, skewY: 0, anchorOffsetX: 0, anchorOffsetY: 0, alpha: 1, visible: true };
-async function take(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HTMLCanvasElement> {
+async function take(game: PlayGame, node: DisplayObject, shot: Shot, most = 8): Promise<HTMLCanvasElement> {
   // Asked first in any case: it may draw a frame, and two more are drawn after each wait.
   const screen = densityOf(game),
-    { x = 0, y = 0, width, height, density = screen } = shot,
+    { x = 0, y = 0, width, height, blur = 0 } = shot,
+    wanted = shot.density ?? screen,
+    // The engine blurs by whole stage units, 8 at most, and those by whole pixels, 16 at most. So many units are taken as
+    // come closest to the density that was asked for, and the density at which they are what the blur is.
+    reach = blur > 0 ? ([8, 7, 6, 5, 4, 3, 2].find(units => units <= most && Math.ceil(units * screen) <= Math.min(16, blur * wanted)) ?? 1) : 0,
+    density = reach ? Math.ceil(reach * screen) / blur : wanted,
     { browser, canvas } = game,
     { stage, loop, host } = browser,
     size = { width: Math.ceil(width * density), height: Math.ceil(height * density) };
   /** Draws the stage with nothing on it but the node, so many pixels further to the left and up, and puts all back. */
-  function alone<Drawn>(across: number, down: number, draw: () => Drawn): Drawn {
+  function alone<Drawn>(across: number, down: number, draw: (holder: Sprite) => Drawn): Drawn {
     const home = node.parent,
       index = home?.getChildIndex(node) ?? 0,
       // A part of an interface forgets its sides as it is moved, so its `spot` is given back after the rest.
       was = Object.fromEntries([...Object.keys(UNMOVED), 'spot'].filter(key => key in node).map(key => [key, node[key as keyof typeof UNMOVED]])),
       others = Array.from({ length: stage.numChildren }, (_, i) => stage.getChildAt(i)),
       shown = others.map(other => other.visible),
-      holder = new Sprite();
+      holder = new Sprite(),
+      // What stands beyond the edges of a photograph does not run into it when it is blurred.
+      sheet = reach ? holder.addChild(new Sprite()) : holder;
     try {
+      if (reach) {
+        holder.renderEffect = { blurRadius: reach };
+        sheet.clipRect = { x, y, width, height };
+      }
       holder.scaleX = holder.scaleY = density / screen;
       holder.x = -x * holder.scaleX - across / screen;
       holder.y = -y * holder.scaleY - down / screen;
       stage.addChild(holder);
-      holder.addChild(node);
+      sheet.addChild(node);
       others.forEach(other => (other.visible = false));
       Object.assign(node, UNMOVED);
-      return draw();
+      return draw(holder);
     } finally {
       others.forEach((other, i) => (other.visible = shown[i]!));
       Object.assign(node, was);
       if (home) home.addChildAt(node, index);
-      else if (node.parent) holder.removeChild(node);
+      else if (node.parent) sheet.removeChild(node);
+      if (reach) sheet.dispose();
       holder.dispose();
     }
   }
@@ -348,21 +367,25 @@ async function take(game: PlayGame, node: DisplayObject, shot: Shot): Promise<HT
     // What is larger than the canvas of the game is taken in parts.
     for (let down = 0; down < photo.height; down += canvas.height)
       for (let across = 0; across < photo.width; across += canvas.width) {
-        for (let tries = 0, isDrawn = false; !isDrawn; tries++) {
+        for (let tries = 0, isDrawn = false, isTooMuch = false; !isDrawn; tries++) {
           await host.whenIdle();
           check();
           try {
-            isDrawn = alone(across, down, () => {
-              if (browser.drawFrame({ ...browser.frame, clearAlpha: 0 }) === undefined) return false;
+            isDrawn = alone(across, down, holder => {
+              const drawn = sparingPhoto(holder, reach > 1, () => browser.drawFrame({ ...browser.frame, clearAlpha: 0 }));
+              isTooMuch = drawn === 'too much';
+              if (isTooMuch || drawn === undefined) return false;
               pen.drawImage(canvas, across, down);
               return true;
             });
           } finally {
             // In `setup` the player sees nothing yet, so what is half made stays unseen.
-            if (running || game.time > 0) browser.drawFrame(browser.frame);
+            if (running || game.time > 0) sparing(() => browser.drawFrame(browser.frame));
             else drawBlank(game);
           }
           if (isDrawn) break;
+          // With fewer pixels it is blurred as much, and leaves room for what else is in the picture.
+          if (isTooMuch && reach > 1) return await take(game, node, shot, reach - 1);
           // Many large pictures that come at once are on their way to the card for a moment.
           if (tries > 20) throw new Error('What is photographed is more than one frame can show.');
           await new Promise(go => setTimeout(go, 20));
