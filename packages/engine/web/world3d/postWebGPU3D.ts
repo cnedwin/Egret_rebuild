@@ -44,14 +44,20 @@ interface Surface {
   width: number;
   height: number;
 }
+/** A bind group and the views it was made for. */
+interface Bound {
+  readonly group: GPUBindGroup;
+  readonly source: GPUTextureView;
+  readonly bloom: GPUTextureView;
+  readonly depth: GPUTextureView;
+  readonly ao: GPUTextureView;
+  readonly mask: GPUTextureView;
+}
 interface Slot {
-  buffer: GPUBuffer;
-  group: GPUBindGroup | undefined;
-  source: GPUTextureView | undefined;
-  bloom: GPUTextureView | undefined;
-  depth: GPUTextureView | undefined;
-  ao: GPUTextureView | undefined;
-  mask: GPUTextureView | undefined;
+  readonly buffer: GPUBuffer;
+  /** The last one used, and the one before it: the picture a temporal effect gives takes turns between two. */
+  bound: Bound | undefined;
+  other: Bound | undefined;
 }
 const SHADERS = {
   down: POST_DOWN_WGSL_3D,
@@ -67,6 +73,9 @@ const HOOKED = { composite: postCompositeWgsl3D, settle: postSettleWgsl3D } as c
 const NONE: readonly number[] = [0, 0, 0, 0],
   DECODE: readonly number[] = [0, 0, 1, 0];
 const isHooked = (name: string): name is keyof typeof HOOKED => name in HOOKED;
+
+/** Frames of plain plans after which what extended ones left goes back. */
+const KEPT_FRAMES = 60;
 
 /** What run() takes beside the settings when the plan is extended. */
 export interface PostExtras3D {
@@ -105,6 +114,8 @@ export class PostChainWebGPU3D {
   #dof: Surface | undefined;
   #slot = 0;
   #graph: PostGraphWebGPU3D | undefined;
+  /** Frames since the plan was last extended. */
+  #idle = 0;
   #depthCopy: { layout: GPUBindGroupLayout; pipeline: GPURenderPipeline } | undefined;
   readonly #depthCopies = new Map<string, Surface & { source: GPUTextureView; group: GPUBindGroup }>();
   readonly #params = new Float32Array(POST_PARAMS_FLOATS_3D);
@@ -229,12 +240,8 @@ export class PostChainWebGPU3D {
     if (!slot)
       slot = this.#slots[this.#slot] = {
         buffer: this.#memory.buffer(device, 'post', { size: this.#params.byteLength, usage: UNIFORM | COPY_DST }),
-        group: undefined,
-        source: undefined,
-        bloom: undefined,
-        depth: undefined,
-        ao: undefined,
-        mask: undefined
+        bound: undefined,
+        other: undefined
       };
     this.#slot++;
     const p = this.#params,
@@ -255,31 +262,37 @@ export class PostChainWebGPU3D {
     device.queue.writeBuffer(slot.buffer, 0, p);
     // A surface cannot be sampled by the pass that renders into it.
     const aoInput = ao === output ? this.#blackView : ao;
-    if (
-      !slot.group ||
-      slot.source !== source ||
-      slot.bloom !== bloom ||
-      slot.depth !== depth ||
-      slot.ao !== aoInput ||
-      slot.mask !== mask
-    ) {
-      slot.group = device.createBindGroup({
-        layout: this.#layout,
-        entries: [
-          { binding: 0, resource: { buffer: slot.buffer } },
-          { binding: 1, resource: source },
-          { binding: 2, resource: this.#sampler },
-          { binding: 3, resource: bloom },
-          { binding: 4, resource: depth },
-          { binding: 5, resource: aoInput },
-          { binding: 6, resource: mask }
-        ]
-      });
-      slot.source = source;
-      slot.bloom = bloom;
-      slot.depth = depth;
-      slot.ao = aoInput;
-      slot.mask = mask;
+    const fits = (bound: Bound | undefined): boolean =>
+      bound !== undefined &&
+      bound.source === source &&
+      bound.bloom === bloom &&
+      bound.depth === depth &&
+      bound.ao === aoInput &&
+      bound.mask === mask;
+    if (!fits(slot.bound)) {
+      const old = slot.other;
+      slot.other = slot.bound;
+      slot.bound = fits(old)
+        ? old
+        : {
+            group: device.createBindGroup({
+              layout: this.#layout,
+              entries: [
+                { binding: 0, resource: { buffer: slot.buffer } },
+                { binding: 1, resource: source },
+                { binding: 2, resource: this.#sampler },
+                { binding: 3, resource: bloom },
+                { binding: 4, resource: depth },
+                { binding: 5, resource: aoInput },
+                { binding: 6, resource: mask }
+              ]
+            }),
+            source,
+            bloom,
+            depth,
+            ao: aoInput,
+            mask
+          };
     }
     const pass = this.metrics.begin(
       encoder,
@@ -294,7 +307,7 @@ export class PostChainWebGPU3D {
       stage
     );
     pass.setPipeline(pipeline);
-    pass.setBindGroup(0, slot.group);
+    pass.setBindGroup(0, slot.bound!.group);
     pass.draw(3);
     this.metrics.end(pass, true);
   }
@@ -501,7 +514,10 @@ export class PostChainWebGPU3D {
     // The hook needs depth; without a depth texture it is left out rather than reading garbage.
     let custom = depthView && settings.custom?.wgsl !== undefined ? settings.custom : undefined;
     let graph: PostGraphWebGPU3D | undefined;
-    if (extras) {
+    if (!extras) {
+      if (this.#graph && ++this.#idle > KEPT_FRAMES) this.releaseGraph();
+    } else {
+      this.#idle = 0;
       graph = this.#graph ??= new PostGraphWebGPU3D(this.#device, this.#memory, this.metrics, this.textures);
       graph.draws = 0;
       graph.begin(
@@ -665,11 +681,15 @@ export class PostChainWebGPU3D {
     graph?.finish();
     return this.#slot + (graph?.draws ?? 0);
   }
-  dispose(): void {
+  /** The pictures, histories and depth copies of extended plans. */
+  private releaseGraph(): void {
     this.#graph?.dispose();
     this.#graph = undefined;
     for (const copy of this.#depthCopies.values()) this.#memory.destroy(copy.texture);
     this.#depthCopies.clear();
+  }
+  dispose(): void {
+    this.releaseGraph();
     for (const surface of this.#levels) this.#memory.destroy(surface.texture);
     this.#memory.destroy(this.#ldr?.texture);
     this.#memory.destroy(this.#ao?.texture);

@@ -88,7 +88,7 @@ export class PostPlan3D {
       report.set(effect.key, 'active');
       this.needs |= effect.needs(settings);
       if (effect.stage === 'temporal') this.temporal = effect;
-      else insert(this[effect.stage], effect, effect.order < 0 ? 0 : 2);
+      else insert(this[effect.stage], effect);
     }
     for (let i = 0; i < passes.length; i++) {
       const pass = passes[i];
@@ -121,7 +121,7 @@ export class PostPlan3D {
       }
       report.set(pass.feature, 'active');
       this.needs |= pass.needs;
-      insert(this[pass.stage], pass, 1);
+      insert(this[pass.stage], pass);
     }
     this.innerWidth = Math.max(Math.round(width * scale), 1);
     this.innerHeight = Math.max(Math.round(height * scale), 1);
@@ -142,7 +142,8 @@ export class PostPlan3D {
 
 /** Effects of negative order, then the application's passes, then the other effects; each kind by its order. */
 const band = (step: PostStep3D): number => (isPostPass3D(step) ? 1 : step.order < 0 ? 0 : 2);
-function insert(steps: PostStep3D[], step: PostStep3D, kind: number): void {
+function insert(steps: PostStep3D[], step: PostStep3D): void {
+  const kind = band(step);
   let at = steps.length;
   while (at > 0) {
     const before = steps[at - 1]!,

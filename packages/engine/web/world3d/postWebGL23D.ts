@@ -79,7 +79,10 @@ export class PostChainWebGL23D {
   #height = 1;
   #frame = 0;
   readonly #programs = new WeakMap<PostPassNode3D, Program3D>();
+  readonly #sources = new Map<string, string[]>();
   #draws = 0;
+  /** Frames since the plan was last extended. */
+  #idle = 0;
 
   constructor(gl: WebGL2RenderingContext, resources: GpuResources3D) {
     this.#gl = gl;
@@ -220,9 +223,8 @@ export class PostChainWebGL23D {
       source = pass.glsl!;
     let program = this.#programs.get(pass);
     try {
-      // The source is part of the key: another pass may come with the same name after this one has gone.
       if (!program) {
-        program = resources.program('post/pass|' + pass.key + '|' + source, () => ({
+        program = resources.program(this.nameOf(pass.key, source), () => ({
           vertex: POST_VERTEX_GLSL_3D,
           fragment: postPassGlsl3D(source)
         }));
@@ -261,6 +263,14 @@ export class PostChainWebGL23D {
     if (next) this.picture(next.texture, width, height);
     this.#draws++;
     return true;
+  }
+  /** Another pass may come with the same key after this one has gone: its program has a number behind the name. */
+  private nameOf(key: string, source: string): string {
+    let sources = this.#sources.get(key);
+    if (!sources) this.#sources.set(key, (sources = []));
+    let at = sources.indexOf(source);
+    if (at < 0) at = sources.push(source) - 1;
+    return 'post/pass/' + key + (at > 0 ? '/' + (at + 1) : '');
   }
   private steps(steps: readonly PostStep3D[], extras: PostExtrasWebGL23D): void {
     for (const step of steps) {
@@ -374,11 +384,18 @@ export class PostChainWebGL23D {
     this.#draws = 0;
     if (extras) {
       this.#frame++;
+      this.#idle = 0;
       this.ensureBlack();
       this.picture(sceneTexture, innerWidth, innerHeight);
       this.stageScene(extras, ao, custom, width, height);
       if (extras.plan.settlesCustom) custom = undefined;
       sceneTexture = this.#picture!;
+    } else if (this.#pictures.length > 0 && ++this.#idle > KEPT_FRAMES) {
+      for (const surface of this.#pictures) {
+        gl.deleteTexture(surface.texture);
+        gl.deleteFramebuffer(surface.framebuffer);
+      }
+      this.#pictures.length = 0;
     }
     if (settings.dof && depthTexture !== undefined && settings.dofRadius > 0) {
       // Everything after this reads the blurred image as the scene.
