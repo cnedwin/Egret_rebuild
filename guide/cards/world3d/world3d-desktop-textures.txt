@@ -35,7 +35,7 @@ const wall = createStandardMaterial3D({ map, normalMap });
 
 - **BC5** takes a quarter of the memory of RGBA8 (`COMPRESSED_BLOCK_BYTES_3D.bc5` and `COMPRESSED_BLOCK_BYTES_3D.bc6h` are 16 for 16 texels). The shader works out the third direction; `normalScale` and `invertNormalMapY` work as before.
 - **BC6H and half floats** (`HalfFloatPixels3D`, told by `isHalfFloatPixels3D`) keep light above 1. `parseKtx2Cube3D` reads cube maps. These formats are linear: `colorSpace: 'srgb'` is refused with a `World3DError`.
-- **A card without the format:** `loadTexture3D` textures are decoded, as `decodeBlockTexture3D` does, from the level of 1024 texels, and streamed ones stay at their small levels. Ask `renderer.supportsCompressedFormat('bc5')`.
+- **A card without the format:** BC5 and BC6H from `loadTexture3D` are decoded, as `decodeBlockTexture3D` does, from the level of 1024 texels; BC7 raises an error. Streamed BC files stay at their small levels. Ask `renderer.supportsCompressedFormat('bc5')`.
 - **Streaming** opens with 128 texels and reads what the nearest visible place needs. The server must answer range requests, and the file must not be supercompressed. `createStreamedTexture3D` takes a `TextureRangeReader3D` instead of an address; its `TextureReadSignal3D` says when to stop. `StreamedTextureOptions3D.tailEdge` sets the first size.
 - **Settings**, `TextureStreamingSettings3D`, are `Renderer3D.textureStreaming`, `WebGPURenderer3D.textureStreaming` or `WebGL2Renderer3D.textureStreaming`.
 - **Watch** `Renderer3DInfo.textureStreaming`, a `TextureStreamingInfo3D`: `residentBytes`, `budgetBias` (above 0 means the budget is too small for the view), `unsupported`, `failures`, `lastError`.

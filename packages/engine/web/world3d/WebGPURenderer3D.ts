@@ -1182,7 +1182,12 @@ export class WebGPURenderer3D implements Renderer3D {
       return { view: target.colorView, sampler: this.sampler(texture), key: 't' + source.id + ':' + source.version };
     }
     const entry = this.textureEntry(texture, () => {
-      const image = deviceSource3D(source, format => this.compressedFormat(format, false) !== undefined);
+      const srgb = texture.colorSpace === 'srgb',
+        image = deviceSource3D(
+          source,
+          format => this.compressedFormat(format, srgb) !== undefined,
+          texture instanceof StreamedTexture3D
+        );
       if (isCompressedPixels3D(image)) {
         const gpu = this.createCompressedTexture(texture, image);
         return { texture: gpu, view: gpu.createView() };

@@ -56,7 +56,7 @@ const wall = createStandardMaterial3D({ map });
 | `renderer.textureStreaming` | 含义 | 默认值 |
 | --- | --- | --- |
 | `budgetBytes` | 全部逐级加载贴图的显存，包括正在替换的 | 256 MiB |
-| `uploadBytesPerFrame` | 一帧最多交给显卡的字节数 | 4 MiB |
+| `uploadBytesPerFrame` | 一帧最多交给显卡的字节数，但至少交一行 4 x 4 的块 | 4 MiB |
 | `uploadMsPerFrame` | 一帧内上传超过这个时间就停下 | 1 |
 | `maxReads` | 同时读取的数量 | 4 |
 | `fadeSeconds` | 新级别渐变进来的时间 | 0.3 |
@@ -64,27 +64,28 @@ const wall = createStandardMaterial3D({ map });
 
 贴图自己的 `detailScale` 只为它要更多或更少的细节。
 
-`renderer.info.textureStreaming` 说明当前情况。`residentBytes` 和 `pendingBytes` 是已占用和正在加载的显存。预算不够当前画面用时 `budgetBias` 大于 0，所有贴图都粗这么多级。`unsupported` 是显卡没有对应格式的贴图数量，它们停在小级别；传入 `supports: renderer.supportsCompressedFormat.bind(renderer)` 则改为直接拒绝。`failures` 和 `lastError` 说明失败的读取；失败后隔一段时间重试，间隔最长增加到 30 秒。
+`renderer.info.textureStreaming` 说明当前情况。`residentBytes` 和 `pendingBytes` 是已占用和正在加载的显存。预算不够当前画面用时 `budgetBias` 大于 0，所有贴图都粗这么多级。`unsupported` 是显卡读不了的 BC 贴图数量：它们的小级别会被解码，并一直停在这些级别。显卡没有 ETC2 或 ASTC 格式时，这两种文件会让渲染报错，和普通贴图一样。传入 `supports: renderer.supportsCompressedFormat.bind(renderer)`，两种情况都会在加载时直接拒绝。`failures` 和 `lastError` 说明失败的读取；失败后隔一段时间重试，间隔最长增加到 30 秒。每次都要从 `renderer.info` 读取这些数，因为 WebGL2 上下文恢复后会换成新的一份。
 
 ## 限制
 
 - 小级别永远不会收回。贴图进入画面时立刻带上小级别，所以同时进来很多张时，会有几帧超出预算。
 - WebGPU 把已有的级别复制进更大的贴图。WebGL2 不能复制压缩块，会重新读取并上传新贴图的每一级。
 - 只有画了帧，加载才会推进。
-- 粒子和由自定义着色器摆放的形状无法说明自己的大小，它们的贴图会在预算允许时完整读取。
+- GPU 粒子和设了 `screenSpace` 的材质无法说明自己的大小，它们的贴图会在预算允许时完整读取。被自定义着色器移动的网格，按几何体和矩阵给出的位置计算；着色器让它离得更近时，请调高 `detailScale`。
+- 一帧最多计算 8192 个实例，由画面里的实例化网格分用。实例更多时要分几帧算完，贴图会稍晚一点才开始读取。
 - 逐级加载的贴图只能按键存进场景：给 `serializeScene3D` 传 `textureKey`。它的像素不能替换，`flipY` 会被拒绝。
 - 边长为 2 的幂的文件才能逐级加载，其他边长只有文件很小时才能打开。
 - 有符号的 BC5 和 BC6H 文件会被拒绝。
 
 ## 实测
 
-机器是 Apple M4 Pro，浏览器是无界面的 Microsoft Edge 159，画面 1920 x 1080，日期 2026-12-30，测试时机器上还有别的工作。场景 `examples/open-world/textures.mjs` 走动 42 秒，经过四十张 4096 x 4096 贴图，完整大小共 640 MiB，预算 512 MiB。每个后端测两遍，结果一致。
+机器是 Apple M4 Pro，浏览器是无界面的 Microsoft Edge 159，画面 1920 x 1080，日期 2026-12-30，测试时机器上还有别的工作。场景 `examples/open-world/textures.mjs` 走动 45 秒，经过四十张 4096 x 4096 贴图，完整大小共 640 MiB，预算 512 MiB。每个后端测两遍，结果一致。
 
 | | WebGPU | WebGL2 |
 | --- | --- | --- |
 | 显存最高，包括正在替换的 | 510 MiB | 510 MiB |
-| 一帧上传占用 CPU 最长 | 1.1 ms | 1.0 ms |
-| 一帧上传最多 | 3.75 MiB | 4 MiB |
+| 一帧上传占用 CPU 最长 | 1.1 ms | 0.8 ms |
+| 一帧上传最多 | 4 MiB | 4 MiB |
 | 两帧之间最长 | 16.8 ms | 16.8 ms |
 
 这些时间以显示器控制帧率为前提。关掉浏览器的帧率限制后，上传要等显卡，有一次最长到 99 ms。

@@ -60,7 +60,7 @@ export class TextureStreamingSettings3D {
   set budgetBytes(value: number) {
     this.#budgetBytes = within(value, 'budgetBytes', 0, 2 ** 40);
   }
-  /** Bytes uploaded in one frame at most; 4 MiB by default. */
+  /** Bytes uploaded in one frame at most, or one row of blocks where a row takes more; 4 MiB by default. */
   get uploadBytesPerFrame(): number {
     return this.#uploadBytesPerFrame;
   }
@@ -239,6 +239,8 @@ export class TextureStreaming3D {
     this.#counts.textures--;
     if (!page.streams) this.#counts.unsupported--;
     this.#counts.residentBytes -= page.chain[page.first]!;
+    // Without a texture no frame is planned, so nothing else would say that there is nothing to wait for.
+    if (this.#pages.size === 0) this.#counts.waiting = this.#counts.loading = this.#counts.budgetBias = 0;
   }
   /** Forget everything. Uploads of a lost device are left as they are. */
   clear(lost: boolean): void {
@@ -283,11 +285,13 @@ export class TextureStreaming3D {
     const page = this.#pages.get(texture);
     if (!page?.streams) return;
     const pixels = this.#view.pixelsPerUv(item, channel);
-    // Texels that fall on a pixel, as a level: 0 is the largest level one to one.
-    const level =
+    // Texels that fall on a pixel, as a level: 0 is the largest level one to one, and what a draw of unknown size gets.
+    // Counted as closer than that, it would keep its largest level while everything else is held back.
+    let level =
       Math.log2(
         (Math.sqrt(texture.width * texture.height) * (channel === 1 ? 1 : repeat)) / (pixels * texture.detailScale)
       ) + this.settings.detailBias;
+    if (pixels === Infinity) level = this.settings.detailBias - Math.log2(texture.detailScale);
     // A finite number stands for a draw that reads one texel, so that it counts as seen.
     if (!(level >= page.wanted)) page.wanted = Number.isNaN(level) ? 0 : Math.min(Math.max(level, -16), 32);
   }
@@ -449,7 +453,7 @@ export class TextureStreaming3D {
           // Making a large texture is a frame's work by itself.
           if (transfer.kept > first) break;
         }
-        left = this.#write(transfer, transfer.upload, left, started + uploadMsPerFrame);
+        left = this.#write(transfer, transfer.upload, left, started + uploadMsPerFrame, left === uploadBytesPerFrame);
         if (transfer.level < transfer.first) {
           transfer.upload.seal();
           transfer.levels = undefined;
@@ -465,12 +469,14 @@ export class TextureStreaming3D {
     counts.frameUploadMs = performance.now() - started;
     counts.peakUploadMs = Math.max(counts.peakUploadMs, counts.frameUploadMs);
   }
-  /** Writes rows until the chain is full, `left` bytes are used or the time is over; gives back the bytes left. */
-  #write(transfer: Transfer, upload: StreamUpload3D, left: number, until: number): number {
+  /**
+   * Writes rows until the chain is full, `left` bytes are used or the time is over; gives back the bytes left. The
+   * first write of a frame is made whatever its size, so that every frame gets something done.
+   */
+  #write(transfer: Transfer, upload: StreamUpload3D, left: number, until: number, first: boolean): number {
     const { texture } = transfer.page,
       { tailLevel } = texture,
       tail = texture.source;
-    let first = true;
     while (transfer.level >= transfer.first) {
       const { level } = transfer,
         data =

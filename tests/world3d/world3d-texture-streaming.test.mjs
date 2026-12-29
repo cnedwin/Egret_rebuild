@@ -3,6 +3,7 @@
 // it, how the budget and the limits of a frame hold, how levels ease in, and what happens when a read fails, a
 // texture is disposed of or the device cannot draw the format.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import {
   InstancedMesh3D,
@@ -424,4 +425,245 @@ test('ST12 loading asks the server for ranges and makes do with a whole file', a
   await assert.rejects(loadStreamedTexture3D('/wall.ktx2', { maxBytes: 1000 }), { code: 'WORLD3D_BUDGET' });
   t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 404 }));
   await assert.rejects(loadStreamedTexture3D('/none.ktx2'), /HTTP 404/);
+});
+
+/** Blocks with every BC7 mode in turn and the reserved one, their other bits at random but always the same. */
+function randomBc7(count) {
+  let seed = 7;
+  const next = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return (t ^ (t >>> 14)) & 255;
+  };
+  const blocks = Uint8Array.from({ length: count * 16 }, next);
+  for (let i = 0; i < count; i++) {
+    const mode = i % 9;
+    blocks[i * 16] = mode === 8 ? 0 : (blocks[i * 16] & ~((2 << mode) - 1)) | (1 << mode);
+  }
+  return blocks;
+}
+/** The RGBA8 pixels that a WebGPU device without block formats gets for the largest level of `file`. */
+async function decoded(t, file, options) {
+  const { renderer, gpu, info } = await webgpu(t, { compressed: false }),
+    written = [],
+    { writeTexture } = gpu.device.queue;
+  gpu.device.queue.writeTexture = (to, data, layout, size) => {
+    if (to.texture.format.startsWith('rgba8') && size[0] > 1) written.push([to.texture.format, new Uint8Array(data)]);
+    writeTexture(to, data, layout, size);
+  };
+  const { scene, camera } = wall([await createStreamedTexture3D(readerOf(file), options)], 0.05);
+  await settle(renderer, scene, camera);
+  assert.equal(info.unsupported, 1);
+  assert.equal(written.length, 1);
+  return written[0];
+}
+
+test('ST13 a device without BC1, BC3 and BC7 gets their small levels decoded', async t => {
+  const levels = [randomBc7(2048)];
+  for (let size = 128; size > 0; size >>= 1)
+    levels.push(new Uint8Array(Math.ceil(size / 4) * Math.ceil(Math.max(1, size / 2) / 4) * 16));
+  const [format, pixels] = await decoded(t, writeKtx2('bc7-srgb', 256, 128, levels), { tailEdge: 1024 });
+  assert.equal(format, 'rgba8unorm-srgb');
+  // What an Apple M4 Pro reads from the same blocks through WebGPU, rounded to whole numbers.
+  assert.equal(
+    createHash('sha256').update(pixels).digest('hex'),
+    'edb766c069f0e4571cb060ab77dc5de84ed00e41c3de0c1d16cf2867e653d1d8'
+  );
+  // Red and blue ends, and texels that pick the four entries of the table in turn.
+  const first = async (vkFormat, block) => {
+    const file = writeKtx2('bc7', 4, 4, [block, block, block]);
+    new DataView(file.buffer).setUint32(12, vkFormat, true);
+    const [, texels] = await decoded(t, file);
+    return Array.from({ length: 4 }, (_, i) => [...texels.subarray(i * 4, i * 4 + 4)]);
+  };
+  const red = [0x00, 0xf8],
+    blue = [0x1f, 0x00],
+    picks = [0b11100100, 0b11100100, 0b11100100, 0b11100100];
+  assert.deepEqual(await first(133, Uint8Array.from([...red, ...blue, ...picks])), [
+    [255, 0, 0, 255],
+    [0, 0, 255, 255],
+    [170, 0, 85, 255],
+    [85, 0, 170, 255]
+  ]);
+  // The smaller end first: a half-way colour, and clear black.
+  assert.deepEqual(await first(133, Uint8Array.from([...blue, ...red, ...picks])), [
+    [0, 0, 255, 255],
+    [255, 0, 0, 255],
+    [128, 0, 128, 255],
+    [0, 0, 0, 0]
+  ]);
+  // BC3 has the alpha of a BC4 block in front, and four colours whatever the order.
+  assert.deepEqual(await first(137, Uint8Array.from([210, 0, 0b10001000, 0, 0, 0, 0, 0, ...blue, ...red, ...picks])), [
+    [0, 0, 255, 210],
+    [255, 0, 0, 0],
+    [85, 0, 170, 180],
+    [170, 0, 85, 210]
+  ]);
+});
+
+test('ST14 a texture marked as changed gets new storage on WebGL2 and streams again', async () => {
+  const recorder = recordingGL(),
+    { gl } = recorder,
+    fixed = new Set();
+  let bound;
+  gl.getExtension = () => ({ TEXTURE_MAX_ANISOTROPY_EXT: 1 });
+  gl.fenceSync = () => ({});
+  gl.clientWaitSync = () => gl.ALREADY_SIGNALED;
+  const { bindTexture, texStorage2D, compressedTexImage2D } = gl;
+  gl.bindTexture = (target, texture) => {
+    bound = texture;
+    bindTexture(target, texture);
+  };
+  gl.texStorage2D = (...given) => {
+    fixed.add(bound);
+    texStorage2D(...given);
+  };
+  gl.compressedTexImage2D = (...given) => {
+    assert.ok(!fixed.has(bound), 'texStorage2D fixes the size of a texture');
+    compressedTexImage2D(...given);
+  };
+  const renderer = createWebGL2Renderer3D({ canvas: recorder.canvas, antialias: false }),
+    texture = await createStreamedTexture3D(readerOf(fileOf(512))),
+    { scene, camera } = wall([texture], 0.05);
+  renderer.textureStreaming.uploadMsPerFrame = 1000;
+  renderer.textureStreaming.fadeSeconds = 0;
+  await settle(renderer, scene, camera);
+  const before = fixed.size;
+  assert.ok(before > 0);
+  texture.anisotropy = 4;
+  texture.touch();
+  await settle(renderer, scene, camera);
+  assert.ok(fixed.size > before);
+  assert.equal(renderer.info.textureStreaming.textures, 1);
+  assert.equal(renderer.info.textureStreaming.residentBytes, chain(512));
+});
+
+test('ST15 nothing is waited for once the last texture is gone', async t => {
+  const { renderer, info } = await webgpu(t),
+    texture = await createStreamedTexture3D(readerOf(fileOf(1024))),
+    { scene, camera } = wall([texture], 0.05);
+  renderer.render(scene, camera);
+  renderer.render(scene, camera);
+  assert.deepEqual([info.waiting, info.loading], [1, 1]);
+  scene.removeChild(scene.children[0]);
+  texture.dispose();
+  renderer.render(scene, camera);
+  assert.deepEqual([info.waiting, info.loading], [0, 0]);
+});
+
+test('ST16 several uploads together stay within the bytes of a frame', async t => {
+  const { renderer, info } = await webgpu(t),
+    textures = [];
+  for (let i = 0; i < 4; i++) textures.push(await createStreamedTexture3D(readerOf(fileOf(512))));
+  // A row of blocks takes 1 or 2 KiB in the levels read, so what one texture leaves over is too little for the next.
+  renderer.textureStreaming.uploadBytesPerFrame = 64.5 * KiB;
+  const { scene, camera } = wall(textures, 0.05);
+  await settle(renderer, scene, camera, ({ frameUploadBytes }) =>
+    assert.ok(frameUploadBytes <= 64.5 * KiB, 'a frame uploaded ' + frameUploadBytes)
+  );
+  assert.equal(info.residentBytes, 4 * chain(512));
+});
+
+test('ST17 a draw of unknown size gives levels back like any other', async t => {
+  const { renderer, info } = await webgpu(t),
+    textures = [];
+  for (let i = 0; i < 4; i++) textures.push(await createStreamedTexture3D(readerOf(fileOf(1024))));
+  const { scene, camera, meshes } = wall(textures, 0.15);
+  for (const mesh of meshes.slice(0, 2)) mesh.material.screenSpace = true;
+  await settle(renderer, scene, camera);
+  assert.equal(info.residentBytes, 4 * chain(1024));
+  // Room for all of them one level down, but not for two that keep everything.
+  renderer.textureStreaming.budgetBytes = 2.2 * chain(1024);
+  await settle(renderer, scene, camera);
+  assert.ok(info.budgetBias <= 1.25, 'held back by ' + info.budgetBias);
+});
+
+test('ST18 crowds are measured for each camera, a bounded number a frame', async t => {
+  const { renderer, info } = await webgpu(t),
+    { scene, camera } = wall([], 0.05),
+    behind = createPerspectiveCamera3D({ fov: 90, aspect: 2, near: 0.01, far: 5000 }),
+    geometry = createPlaneGeometry3D({ width: 10, height: 10 }),
+    crowd = async (count, near) => {
+      const map = await createStreamedTexture3D(readerOf(fileOf(256))),
+        mesh = new InstancedMesh3D(geometry, createUnlitMaterial3D({ map, lightMap: map, emissiveMap: map }), count);
+      for (let i = 0; i < count; i++) mesh.setTransformAt(i, [0, 0, i === near ? 0 : -4000]);
+      scene.addChild(mesh);
+      return mesh;
+    };
+  behind.setPosition(0, 0, 4500);
+  const mesh = await crowd(16384, 16000);
+  // The two cameras take turns, as those of a split screen do.
+  for (let i = 0; i < 60; i++) {
+    renderer.render(scene, camera);
+    await turn();
+    renderer.autoClear = false;
+    renderer.render(scene, behind);
+    renderer.autoClear = true;
+  }
+  assert.equal(info.residentBytes, chain(256), 'the instance near the first camera was found');
+  let read = 0;
+  const count = target => {
+    const { instanceMatrices } = target;
+    Object.defineProperty(target, 'instanceMatrices', {
+      get() {
+        read++;
+        return instanceMatrices;
+      }
+    });
+  };
+  count(mesh);
+  for (let i = 0; i < 40; i++) count(await crowd(1000, -1));
+  // The first frame meets the textures and the second counts their crowds, whose share the next ones know.
+  for (let i = 0; i < 2; i++) {
+    renderer.render(scene, camera);
+    await turn();
+  }
+  read = 0;
+  renderer.render(scene, camera);
+  assert.ok(read < 10000, read + ' instances were measured');
+});
+
+test('ST19 numbers that are none do not keep a texture blurred', async t => {
+  const { renderer, info } = await webgpu(t),
+    { scene, camera, meshes } = wall([await createStreamedTexture3D(readerOf(fileOf(1024)))], 0.05),
+    [mesh] = meshes,
+    geometry = createPlaneGeometry3D({ width: 10, height: 10, widthSegments: 4, heightSegments: 4 });
+  geometry.getAttribute('uv').data[0] = NaN;
+  mesh.geometry = geometry;
+  await settle(renderer, scene, camera);
+  assert.equal(info.residentBytes, chain(1024));
+  // An instance that stands nowhere does not ask for the largest level either.
+  const map = await createStreamedTexture3D(readerOf(fileOf(1024))),
+    crowd = new InstancedMesh3D(geometry, createUnlitMaterial3D({ map }), 3);
+  crowd.setTransformAt(0, [0, 0, -400]);
+  crowd.setTransformAt(1, [NaN, 0, 0]);
+  crowd.setTransformAt(2, [0, 0, -400]);
+  crowd.frustumCulled = false;
+  scene.addChild(crowd);
+  await settle(renderer, scene, camera);
+  assert.equal(info.residentBytes, chain(1024) + chain(1024, 3));
+});
+
+test('ST20 measuring a crowd leaves next to no garbage', async t => {
+  const { renderer } = await webgpu(t),
+    { scene, camera } = wall([], 0.05),
+    map = await createStreamedTexture3D(readerOf(fileOf(256))),
+    crowd = new InstancedMesh3D(createPlaneGeometry3D({ width: 1, height: 1 }), createUnlitMaterial3D({ map }), 8192);
+  for (let i = 0; i < 8192; i++) crowd.setTransformAt(i, [0, 0, -100 - i]);
+  scene.addChild(crowd);
+  for (let i = 0; i < 300; i++) {
+    renderer.render(scene, camera);
+    if (i % 10 === 0) await turn();
+  }
+  // A collection in between makes a sample small, so the middle one of many is looked at.
+  const samples = [];
+  for (let i = 0; i < 61; i++) {
+    const before = process.memoryUsage().heapUsed;
+    renderer.render(scene, camera);
+    samples.push(process.memoryUsage().heapUsed - before);
+  }
+  const middle = samples.sort((a, b) => a - b)[30];
+  // One number kept for each instance would come to 96 KiB or more.
+  assert.ok(middle < 64 * KiB, middle + ' bytes a frame');
 });

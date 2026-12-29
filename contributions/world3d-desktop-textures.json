@@ -3,7 +3,7 @@
   "files": [
     {
       "path": "packages/engine/rendering/world3d/BlockDecode3D.ts",
-      "originRole": "First-party World3D decoder of BC4, BC5 and BC6H blocks after the published format description; independently authored with AI assistance; Apache-2.0.",
+      "originRole": "First-party World3D decoder of BC1, BC3, BC4, BC5, BC6H and BC7 blocks after the published format description; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {

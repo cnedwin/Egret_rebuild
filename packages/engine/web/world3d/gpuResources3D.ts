@@ -983,7 +983,12 @@ export class GpuResources3D {
       gl.bindTexture(gl.TEXTURE_2D, color ?? this.clearTexture());
       return;
     }
-    const entry = this.textureEntry(texture);
+    let entry = this.textureEntry(texture);
+    if (texture instanceof StreamedTexture3D && entry.version > 0 && entry.version !== texture.version) {
+      // The storage of a streamed chain is fixed in size and cannot take the small levels again.
+      this.releaseTexture(texture);
+      entry = this.textureEntry(texture);
+    }
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, entry.texture);
     if (entry.version !== texture.version) this.uploadTexture(texture, entry);
@@ -1004,7 +1009,12 @@ export class GpuResources3D {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, texture.flipY);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    const source = deviceSource3D(texture.source, format => this.compressedFormat(format, false) !== undefined);
+    const srgb = texture.colorSpace === 'srgb',
+      source = deviceSource3D(
+        texture.source,
+        format => this.compressedFormat(format, srgb) !== undefined,
+        texture instanceof StreamedTexture3D
+      );
     if (isCompressedPixels3D(source)) {
       this.compressedImage(source, texture.colorSpace === 'srgb');
       // Sampling must stay inside the stored chain: no further levels can be generated.

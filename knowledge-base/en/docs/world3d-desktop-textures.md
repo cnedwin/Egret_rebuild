@@ -56,7 +56,7 @@ The file is plain KTX2 without supercompression, so the server needs only range 
 | `renderer.textureStreaming` | Meaning | Default |
 | --- | --- | --- |
 | `budgetBytes` | Memory for all streamed textures, replacements under way included | 256 MiB |
-| `uploadBytesPerFrame` | Most bytes handed to the card in one frame | 4 MiB |
+| `uploadBytesPerFrame` | Most bytes handed to the card in one frame, but at least one row of 4 x 4 blocks | 4 MiB |
 | `uploadMsPerFrame` | Uploading stops for the frame after this time | 1 |
 | `maxReads` | Reads at one time | 4 |
 | `fadeSeconds` | How long a level takes to come in | 0.3 |
@@ -64,27 +64,28 @@ The file is plain KTX2 without supercompression, so the server needs only range 
 
 `detailScale` on a texture asks for more or less detail for it alone.
 
-`renderer.info.textureStreaming` says what happens. `residentBytes` and `pendingBytes` are the memory held and on its way. `budgetBias` is above 0 while the budget is too small for the view, and every texture is then that many levels coarser. `unsupported` counts textures whose format the card lacks: they stay at their small levels. Give `supports: renderer.supportsCompressedFormat.bind(renderer)` to be refused instead. `failures` and `lastError` describe reads that failed; they are tried again after a pause that grows to 30 seconds.
+`renderer.info.textureStreaming` says what happens. `residentBytes` and `pendingBytes` are the memory held and on its way. `budgetBias` is above 0 while the budget is too small for the view, and every texture is then that many levels coarser. `unsupported` counts BC textures that the card cannot read: their small levels are decoded and they stay at those. An ETC2 or ASTC file on a card without its format stops the render with an error, as any texture in that format does. Give `supports: renderer.supportsCompressedFormat.bind(renderer)` to have either refused at loading. `failures` and `lastError` describe reads that failed; they are tried again after a pause that grows to 30 seconds. Read the counters from `renderer.info` each time, because a restored WebGL2 context brings new ones.
 
 ## Limits
 
 - The small levels are never given up. A texture that comes into sight brings them at once, so many at a time can pass the budget for some frames.
 - WebGPU copies the levels it has into the larger texture. WebGL2 cannot copy blocks, and reads and uploads every level of the new texture.
 - Work moves on only in frames that are drawn.
-- Particles and shapes placed by a custom shader say nothing about their size: their textures are read in full, as the budget allows.
+- GPU particles and materials with `screenSpace` say nothing about their size: their textures are read in full, as the budget allows. A mesh that a custom shader moves is measured where its geometry and matrices put it; raise `detailScale` when the shader brings it closer.
+- Up to 8192 instances are measured in a frame, shared among the instanced meshes in view. Larger crowds take several frames, so a texture can be asked for a little later.
 - A streamed texture is saved in a scene only by its key: give `textureKey` to `serializeScene3D`. Its pixels cannot be replaced, and `flipY` is refused.
 - Sides that are powers of two stream. A file with other sides opens only when it is small.
 - Signed BC5 and BC6H files are refused.
 
 ## Measured
 
-An Apple M4 Pro with Microsoft Edge 159, headless, at 1920 x 1080, on 2026-12-30, while other work ran on the machine. The scene `examples/open-world/textures.mjs` walks for 42 seconds past forty 4096 x 4096 textures, 640 MiB in all, with a budget of 512 MiB. Two runs on each backend agreed.
+An Apple M4 Pro with Microsoft Edge 159, headless, at 1920 x 1080, on 2026-12-30, while other work ran on the machine. The scene `examples/open-world/textures.mjs` walks for 45 seconds past forty 4096 x 4096 textures, 640 MiB in all, with a budget of 512 MiB. Two runs on each backend agreed.
 
 | | WebGPU | WebGL2 |
 | --- | --- | --- |
 | Most memory held, replacements included | 510 MiB | 510 MiB |
-| Longest CPU time of one frame's uploads | 1.1 ms | 1.0 ms |
-| Most bytes in one frame | 3.75 MiB | 4 MiB |
+| Longest CPU time of one frame's uploads | 1.1 ms | 0.8 ms |
+| Most bytes in one frame | 4 MiB | 4 MiB |
 | Longest time from frame to frame | 16.8 ms | 16.8 ms |
 
 The times hold while the display paces the frames. With the browser's frame limit switched off, uploads wait for the card and took up to 99 ms in one run.
