@@ -148,7 +148,7 @@ import {
   vertexInputs3D,
   writeObjectMorph3D
 } from './webgpuPacking3D.js';
-import { temporalMipBias3D } from './temporal3D.js';
+import { temporalMipBias3D } from './temporalEffect3D.js';
 import { PreviousFrame3D, listsPreviousMorphs3D } from './velocity3D.js';
 import type { InstanceLayout3D, StreamLayout3D, VertexStream3D } from './webgpuPacking3D.js';
 

@@ -3,7 +3,12 @@
   "files": [
     {
       "path": "packages/engine/web/world3d/temporal3D.ts",
-      "originRole": "First-party World3D temporal anti-aliasing and upscaling; written from the published descriptions named at its head; AI-assisted; Apache-2.0.",
+      "originRole": "First-party setting of World3D temporal anti-aliasing; independently authored; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/temporalEffect3D.ts",
+      "originRole": "First-party World3D temporal anti-aliasing and upscaling; written from the published descriptions named beside its shaders; AI-assisted; Apache-2.0.",
       "criticalComment": true
     },
     {

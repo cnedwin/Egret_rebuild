@@ -17,4 +17,6 @@ export { TransformControls3D, createTransformControls3D } from '../../packages/e
 export { WORLD3D_QUALITY_PRESETS, createDynamicResolution3D } from '../../packages/engine/dist/web/world3d/app3D.js';
 export { createFrameTrace3D } from '../../packages/engine/dist/web/world3d/frameTrace3D.js';
 export { POST3D_LIMITS, createCustomPost3D, createPostProcessSettings3D } from '../../packages/engine/dist/web/world3d/post3D.js';
+// The setting of an effect the player does not draw. A game may make and change it all the same.
+export { TemporalAA3D, createTemporalAA3D } from '../../packages/engine/dist/web/world3d/temporal3D.js';
 export { createRegionStream3D } from '../../packages/engine/dist/web/world3d/regionStream3D.js';

@@ -52,6 +52,8 @@ const slotsOf = node => Array.isArray(node.material) ? node.material : [node.mat
 
 function postSettings(renderer, automaticBloom, report) {
   const p = renderer.postProcess;
+  // The browser gathers frames in buffers of its own. Here each frame is shown by itself.
+  if (p.temporal?.enabled) report('temporal-as-single-frames');
   const limit = (value,low,high,fallback) => {
     const result = clamp(value,low,high,fallback);
     if (result !== value) report('normalized-post-settings');
