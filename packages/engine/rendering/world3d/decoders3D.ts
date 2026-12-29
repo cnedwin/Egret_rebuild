@@ -6,6 +6,7 @@
 // `transcodeKtx2`. The Basis adapter calls the module through the steps 2D
 // pages share. Nothing in this file touches the DOM.
 import { BASIS_TARGETS, Ktx2TranscodeError, basisFlag, callBasis, transcodeBasisLevels } from '../ktx2Basis.js';
+import type { Ktx2TranscodeTarget } from '../ktx2Basis.js';
 import { World3DError } from './core3D.js';
 import type { GltfDracoRequest3D, GltfDracoResult3D } from './Gltf3D.js';
 import { readStoredKtx23D } from './Ktx23D.js';
@@ -115,6 +116,9 @@ export interface BasisModule3D {
   readonly KTX2File: new (data: Uint8Array) => Opaque;
 }
 
+/** Block formats the transcoder writes; BC5 and BC6H come from files that hold them. */
+type BasisFormat = Exclude<Ktx2TranscodeTarget, 'rgba8'>;
+
 /** The colour space the data format descriptor names, read leniently: a file without a readable one is linear. */
 function fileColorSpace(file: Uint8Array): TextureColorSpace3D {
   // The transfer function byte of the data format descriptor says whether colors are sRGB.
@@ -165,8 +169,8 @@ export function createBasisTranscoder3D(
       const colorSpace: TextureColorSpace3D =
         info.colorSpace === 'srgb' || info.colorSpace === 'linear' ? info.colorSpace : fileColorSpace(info.file);
       // High-quality UASTC maps best onto ASTC and BC7; ETC1S is cheapest to turn into ETC.
-      const opaqueEtc: CompressedFormat3D = 'etc2-rgb8',
-        order: CompressedFormat3D[] = uastc
+      const opaqueEtc: BasisFormat = 'etc2-rgb8',
+        order: BasisFormat[] = uastc
           ? ['astc-4x4', 'bc7', alpha ? 'etc2-rgba8' : opaqueEtc, alpha ? 'bc3' : 'bc1']
           : [alpha ? 'etc2-rgba8' : opaqueEtc, 'bc7', 'astc-4x4', alpha ? 'bc3' : 'bc1'];
       const format = order.find(candidate => supports(candidate, colorSpace)),

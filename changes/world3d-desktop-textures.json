@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "World3D draws BC5 and BC6H textures and streams large ones by level",
+    "body": "Normal maps can be BC5, a quarter of the memory of RGBA8, and light above 1 can be BC6H or half floats. `loadStreamedTexture3D` opens a KTX2 file with its small levels and reads larger ones as the picture needs them, within `renderer.textureStreaming.budgetBytes`. `tools/encode-textures3d.mjs` encodes the files. See [textures for desktop graphics cards](docs/world3d-desktop-textures.md)."
+  },
+  "zh": {
+    "title": "World3D 支持 BC5、BC6H 贴图，大贴图可以逐级加载",
+    "body": "法线贴图可以用 BC5，显存是 RGBA8 的四分之一；大于 1 的亮度可以用 BC6H 或半精度浮点。`loadStreamedTexture3D` 先用小级别打开 KTX2 文件，再按画面需要读取更大的级别，总量不超过 `renderer.textureStreaming.budgetBytes`。`tools/encode-textures3d.mjs` 负责编码文件。详见[电脑显卡贴图](docs/world3d-desktop-textures.md)。"
+  },
+  "guide": ["world3d-desktop-textures"]
+}

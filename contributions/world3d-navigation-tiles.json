@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/navTileBuild3D.ts",
+      "originRole": "First-party World3D navigation tile builder after the published method of M. Mononen's Recast Navigation, no code used; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/navTileStore3D.ts",
+      "originRole": "First-party World3D navigation tile store and path search; straightens paths by M. Mononen's published Simple Stupid Funnel Algorithm, no code used; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/navTileCore3D.ts",
+      "originRole": "First-party World3D navigation job queue and worker side; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/NavigationTiles3D.ts",
+      "originRole": "First-party World3D tiled navigation mesh; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/NavigationCrowd3D.ts",
+      "originRole": "First-party World3D crowd on a tiled navigation mesh; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-navigation-tiles.test.mjs",
+      "originRole": "First-party tests of tiled navigation; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/navigation.mjs",
+      "originRole": "First-party example of tiled navigation in a village; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/navigation-world.mjs",
+      "originRole": "First-party example of tiled navigation across two kilometres; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/navigation-worker.mjs",
+      "originRole": "First-party worker script of the navigation examples; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-navigation-tiles.json",
+      "originRole": "First-party bilingual changelog entry for tiled navigation; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/world3d-navigation-tiles.txt",
+      "originRole": "First-party topic card on tiled navigation; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-navigation-tiles.md",
+      "originRole": "First-party English guide to tiled navigation; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-navigation-tiles.md",
+      "originRole": "First-party Chinese guide to tiled navigation; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-navigation-tiles.md",
+      "zh": "knowledge-base/Cns/docs/world3d-navigation-tiles.md"
+    }
+  ]
+}

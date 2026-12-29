@@ -96,4 +96,10 @@ export type {
   FrameReport3D,
   FrameTrace3D
 } from './frameTrace3D.js';
+export { loadStreamedTexture3D } from './loaders3D.js';
+export type { TextureStreamingInfo3D, TextureStreamingSettings3D } from './textureStreaming3D.js';
+export { POST_PASS_LIMITS_3D, createPostPass3D, postPassFromCustom3D } from './postPass3D.js';
+export type { PostPass3D, PostPassInput3D, PostPassOptions3D, PostPassStage3D } from './postPass3D.js';
+export type { FeatureStatus3D } from './featureReport3D.js';
+
 export { bakeInBackground3D, pictureAlbedo3D, type BackgroundBakeOptions3D } from './probeBake3D.js';

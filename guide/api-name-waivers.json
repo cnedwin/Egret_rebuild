@@ -584,6 +584,14 @@
     {
       "name": "ShaderValue2D",
       "reason": "Type of the options, results or values of @egret/engine/shader2d, whose functions the card custom-shaders teaches."
+    },
+    {
+      "name": "Material3D.extension",
+      "reason": "Set by the engine's own material factories, whose cards teach them; world3d-shader-extensions.md describes it for writers of the engine."
+    },
+    {
+      "name": "RenderList3D.motion",
+      "reason": "Set by the renderer while a pass writes how far things moved; a game does not touch it."
     }
   ]
 }
