@@ -41,21 +41,21 @@ scene.addChild(createTerrain3D(field, material));
 
 ## 每一层铺在哪里
 
-`createTerrainWeights3D(field, rules, options)` 按规则生成权重图。规则一条盖一条，最后一条在最上面。一条规则可以写 `height`（高度范围）、`slope`（坡度范围）、`patches`（成片）、`strength`（强度），以及用来画小路或岸边的 `mask` 函数。结果是普通数据：`width`、`height` 和 `pages`，每页是 RGBA 字节，放四层。每个点的权重加起来是 255。最外圈的点正好在地面边缘上，没有往里缩半个点。
+`createTerrainWeights3D(field, rules, options)` 按规则生成权重图。规则一条盖一条，最后一条在最上面。一条规则可以写 `height`（高度范围，两端可以用 `-Infinity` 和 `Infinity`）、`slope`（坡度范围）、`patches`（成片）、`strength`（强度），以及用来画小路或岸边的 `mask` 函数。结果是普通数据：`width`、`height` 和 `pages`，每页是 RGBA 字节，放四层。每个点的权重加起来是 255。最外圈的点正好在地面边缘上，没有往里缩半个点。
 
-手绘的图也可以用，自己传入同样的对象即可。要在游戏运行时涂改，就用 `createTextureArray3D(pages, { colorSpace: 'linear' })` 自己建数组，作为 `weights` 传入，再用 `setLayer` 换掉一页。只会上传这一页。
+手绘的图也可以用，自己传入同样的对象即可。超出层数的通道不算数，所以三层的图带着透明通道也没有关系。要在游戏运行时涂改，就用 `createTextureArray3D(pages, { colorSpace: 'linear' })` 自己建数组，作为 `weights` 传入，再用 `setLayer` 换掉一页。只会上传这一页。
 
-生成时间和点数、规则数成正比：在 Apple M4 Pro 上，1024 × 1024 个点、十二条规则约需 0.45 秒。请放在加载阶段或后台线程里做，结果可以直接转移过来。
+生成时间和点数、规则数成正比：在 Apple M4 Pro 上，1024 × 1024 个点、十二条规则约需 0.45 秒。请放在加载阶段或后台线程里做，结果可以直接转移过来。创建材质本身要在主线程上花几毫秒，用来生成那张小图；游戏过程中才到的地块，可以自己传入 `map`，这一步就省掉了。
 
-每个像素混合权重最大的三层；需要从侧面投影的地方混合最大的两层。
+每个像素混合权重最大的三层；需要从侧面投影的地方混合最大的两层。所以层数多少对耗时影响不大：例子的十二层平均每个像素读七到八次贴图，其中三次是权重，最多 21 次。
 
 ## 设置
 
 | 设置 | 含义 | 默认 |
 |---|---|---|
-| `layers[].size` | 贴图重复一次覆盖多少米 | 必填 |
+| `layers[].size` | 贴图重复一次覆盖多少米，0.01 到 100000 | 必填 |
 | `layers[].heightBlend` | 0 是沿着石头的清楚边界，1 是均匀渐变 | 0.35 |
-| `layers[].normalScale`、`layers[].roughness` | 凹凸强度；粗糙度的倍数 | 1 |
+| `layers[].normalScale`、`layers[].roughness` | 凹凸强度；粗糙度的倍数；都是 0 到 16 | 1 |
 | `triplanar` | 从多陡开始、到多陡完全改用侧面投影，或 `false` | `{ start: 0.2, end: 0.4 }` |
 | `breakRepetition` | 各处错开贴图，让重复不再排成行 | `true` |
 | `macroVariation` | 大范围的缓慢明暗变化 | 0.14 |
@@ -72,7 +72,7 @@ scene.addChild(createTerrain3D(field, material));
 scene.weather = createWeather3D({ wetness: 0.8, snow: 0.3 });
 ```
 
-`wetness` 让地面变深、反光，并在平地的低处积水。`snow` 从上往下落：先落在平地上，先填石缝再盖住石头，墙上不会有。场景里所有多层地面都会跟着变。
+`wetness` 让地面变深、反光，并在平地的低处积水。`snow` 从上往下落：先落在平地上，先填石缝再盖住石头，墙上不会有。大约从 0.15 开始看得见，到 0.85 左右平地全白。场景里所有多层地面都会跟着变。
 
 ## 分块而没有接缝
 
@@ -95,7 +95,7 @@ scene.weather = createWeather3D({ wetness: 0.8, snow: 0.3 });
 ## 限制
 
 - `TERRAIN_LAYERS3D_LIMITS`：最多十六层，权重图每边最多 4096。
-- 地面必须固定不动：贴图按世界位置投影，地形移动时贴图会在上面滑动。
+- 地面必须固定不动：贴图按世界位置投影，地形移动时贴图会在上面滑动。位置用 32 位数计算：离世界原点 9 公里看不出差别，46 公里处脚边的地面开始有方块感，92 公里处很明显。
 - `material.color` 会给所有层染色；顶点颜色对各层不起作用。
 - 各层的贴图是贴图数组，会全部留在显存里；`loadStreamedTexture3D` 不能加载数组。
 - 之后再涂改权重，不会更新其他后端用的小图。

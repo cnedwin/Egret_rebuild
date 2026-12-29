@@ -41,21 +41,21 @@ Give the two arrays all of the layers in one order. That order is also the order
 
 ## Where each layer lies
 
-`createTerrainWeights3D(field, rules, options)` makes a map from rules. Rules are laid one over another, the last on top. A rule may name a range of `height`, a range of `slope`, `patches`, a `strength`, and a `mask` function for a path or a shore. The result is plain data: `width`, `height` and `pages`, RGBA bytes with four layers to a page. The weights of a texel add up to 255. The outermost texels lie on the edge of the ground, not half a texel inside it.
+`createTerrainWeights3D(field, rules, options)` makes a map from rules. Rules are laid one over another, the last on top. A rule may name a range of `height`, whose ends may be `-Infinity` and `Infinity`, a range of `slope`, `patches`, a `strength`, and a `mask` function for a path or a shore. The result is plain data: `width`, `height` and `pages`, RGBA bytes with four layers to a page. The weights of a texel add up to 255. The outermost texels lie on the edge of the ground, not half a texel inside it.
 
-A painted map works as well: pass such an object of your own. To paint while the game runs, make the array yourself with `createTextureArray3D(pages, { colorSpace: 'linear' })`, pass it as `weights`, and replace a page with `setLayer`. Only that page is uploaded.
+A painted map works as well: pass such an object of your own. Channels past the last layer are left out, so the alpha of a picture for three layers does no harm. To paint while the game runs, make the array yourself with `createTextureArray3D(pages, { colorSpace: 'linear' })`, pass it as `weights`, and replace a page with `setLayer`. Only that page is uploaded.
 
-Making a map takes time in proportion to its texels and rules: about 0.45 s for 1024 x 1024 texels and twelve rules on an Apple M4 Pro. Do it while loading or in a worker; the result can be transferred.
+Making a map takes time in proportion to its texels and rules: about 0.45 s for 1024 x 1024 texels and twelve rules on an Apple M4 Pro. Do it while loading or in a worker; the result can be transferred. Making the material itself takes a few milliseconds on the main thread, for its small picture; for tiles that arrive during play, give a `map` of your own and that is skipped.
 
-At any pixel the material blends the three strongest layers, or the two strongest where it projects from the sides.
+At any pixel the material blends the three strongest layers, or the two strongest where it projects from the sides. The number of layers therefore costs little: with the twelve of the example a pixel reads seven to eight pictures on average, three of them pages of weights, and 21 at most.
 
 ## Settings
 
 | Setting | Meaning | Default |
 |---|---|---|
-| `layers[].size` | Metres one repeat of the pictures covers | required |
+| `layers[].size` | Metres one repeat of the pictures covers, 0.01 to 100000 | required |
 | `layers[].heightBlend` | 0: a sharp border that follows the stones; 1: an even fade | 0.35 |
-| `layers[].normalScale`, `layers[].roughness` | Strength of the bumps; multiplies the roughness | 1 |
+| `layers[].normalScale`, `layers[].roughness` | Strength of the bumps; multiplies the roughness; each 0 to 16 | 1 |
 | `triplanar` | Steepness where projection from the sides begins and is complete, or `false` | `{ start: 0.2, end: 0.4 }` |
 | `breakRepetition` | Shift the pictures from place to place, so that repeats do not line up | `true` |
 | `macroVariation` | Slow changes of shade across the land | 0.14 |
@@ -72,7 +72,7 @@ To compare or to save time, swap `terrain.material` with another. Both stay read
 scene.weather = createWeather3D({ wetness: 0.8, snow: 0.3 });
 ```
 
-`wetness` darkens the ground, makes it shine and fills the hollows of level ground with puddles. `snow` settles from above: on level ground first, between the stones before it covers them, and never on a wall. Every layered ground of the scene follows both.
+`wetness` darkens the ground, makes it shine and fills the hollows of level ground with puddles. `snow` settles from above: on level ground first, between the stones before it covers them, and never on a wall. It begins to show at about 0.15, and level ground is white from about 0.85. Every layered ground of the scene follows both.
 
 ## Tiles without seams
 
@@ -95,7 +95,7 @@ On WebGL2 a ground seen close by looks better with the four repeating layers of 
 ## Limits
 
 - `TERRAIN_LAYERS3D_LIMITS`: sixteen layers, and weight maps of up to 4096 texels a side.
-- The ground must stay where it is: pictures are projected by world position. A terrain that moves slides under them.
+- The ground must stay where it is: pictures are projected by world position. A terrain that moves slides under them. Numbers of 32 bits place them: 9 km from the origin of the world nothing shows, at 46 km ground at your feet begins to look blocky, and at 92 km it does so clearly.
 - `material.color` tints all layers. Vertex colours do not reach them.
 - The pictures of the layers are texture arrays and are held entirely; `loadStreamedTexture3D` does not load arrays.
 - Painting weights later does not change the small picture of the other backends.

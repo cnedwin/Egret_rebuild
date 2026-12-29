@@ -215,6 +215,63 @@ test('the stand-in is one average colour under an area, the picture given, or no
   assert.equal(w.createTerrainLayersMaterial3D({ ...input, colors: images }).map, undefined);
 });
 
+test('channels past the last layer count for nothing, and unpainted ground is the first layer', async t => {
+  const { frame } = await open(t),
+    input = parts(),
+    // As a painted picture comes: three layers, and an alpha of 255 that names none. One texel holds nothing at all.
+    painted = solid(0, 255, 0, 255, 8);
+  painted.data.fill(0, 0, 4);
+  const material = w.createTerrainLayersMaterial3D({
+      ...input,
+      weights: { width: 8, height: 8, pages: [painted.data] },
+      layers: input.layers.slice(0, 3)
+    }),
+    { scene, camera } = stage(material);
+  assert.deepEqual([...material.map.source.data.subarray(0, 8)], [200, 0, 0, 255, 0, 200, 0, 255]);
+  const { code } = frame(scene, camera).draws[0].pipeline;
+  for (const [page, channels] of ['0.5, 1.5, 2.5, 3.5', '4.5, 5.5, 6.5, 7.5'].entries())
+    assert.ok(code.includes(`at, ${page}, level) * step(vec4f(${channels}), vec4f(options.x))`), 'page ' + page);
+});
+
+test('where two projections meet the higher one covers the other', async t => {
+  const { frame } = await open(t),
+    { scene, camera } = stage(w.createTerrainLayersMaterial3D(parts())),
+    { code } = frame(scene, camera).draws[0].pipeline;
+  for (const [axis, name] of [
+    ['y', 'above'],
+    ['x', 'alongX'],
+    ['z', 'alongZ']
+  ])
+    assert.ok(code.includes(`score.${axis} = sides.${axis} * (${name}.a + 0.2);`), axis);
+  // The bumps follow the same shares, or they would belong to stones that are covered.
+  assert.match(code, /\(\*copies\)\.sides = cover;/);
+  assert.match(code, /let sides = copies\.sides;/);
+});
+
+test('settings past what the shader can count with are refused with their range', () => {
+  const input = parts(),
+    layers = change => ({ ...input, layers: input.layers.map(layer => ({ ...layer, ...change })) }),
+    material = w.createTerrainLayersMaterial3D(input),
+    before = material.extension.uniforms.slice();
+  for (const [text, settings] of [
+    [/layer size is from 0.01 to 100000, not 1e-300/, layers({ size: 1e-300 })],
+    [/layer size is from/, layers({ size: 1e30 })],
+    [/layer normalScale is from 0 to 16, not 1e\+30/, layers({ normalScale: 1e30 })],
+    [/layer normalScale is from/, layers({ normalScale: -2 })],
+    [/layer roughness is from 0 to 16/, layers({ roughness: 1e300 })],
+    [/area.width is from/, { ...input, area: { x: 0, z: 0, width: 1e-300, depth: 1 } }],
+    [/area.x is from/, { ...input, area: { x: 1e300, z: 0, width: 1, depth: 1 } }]
+  ]) {
+    refuses(text, () => w.createTerrainLayersMaterial3D(settings));
+    refuses(text, () => w.setTerrainLayers3D(material, settings));
+  }
+  assert.deepEqual(material.extension.uniforms, before);
+  const field = w.createHeightField3D({ columns: 3, rows: 3, width: 4, depth: 4, sample: () => 0 });
+  refuses(/patches.size is from/, () =>
+    w.createTerrainWeights3D(field, [{}, { patches: { size: 1e-300, amount: 0.5 } }])
+  );
+});
+
 test('what would only look wrong is refused in words', () => {
   const input = parts(),
     make = more => () => w.createTerrainLayersMaterial3D({ ...input, ...more }),

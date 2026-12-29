@@ -33,7 +33,8 @@ const row = (index: number | string): string => 'extensionParams[' + index + ']'
 function groundWgsl(): string {
   let choose = '';
   for (let page = 0; page < 4; page++) {
-    let text = `page = textureSampleLevel(groundWeights, extensionSampler, at, ${page}, level); total += dot(page, vec4f(1.0));`;
+    // Channels past the last layer count for nothing: painted pages hold anything there, as an alpha of 255.
+    let text = `page = textureSampleLevel(groundWeights, extensionSampler, at, ${page}, level) * step(vec4f(${page * 4}.5, ${page * 4 + 1}.5, ${page * 4 + 2}.5, ${page * 4 + 3}.5), vec4f(options.x)); total += dot(page, vec4f(1.0));`;
     for (let c = 0; c < 4; c++) text += ` egretGroundRank(&w, &id, page.${'xyzw'[c]}, ${page * 4 + c}.0);`;
     choose += page === 0 ? `    ${text}\n` : `    if (options.x > ${page * 4}.5) { ${text} }\n`;
   }
@@ -60,7 +61,7 @@ function groundWgsl(): string {
         var matter = vec2f(0.9, 1.0);
         if (cover.${c} > 0.004) {
             matter = vec2f(0.0);
-            lean += egretGroundFeel(layer${i}, about${i}, sides, p, px, py, copies${i}, &matter) * cover.${c};
+            lean += egretGroundFeel(layer${i}, about${i}, p, px, py, copies${i}, &matter) * cover.${c};
             matter.x *= about${i}.w;
         }
         ground.roughness += matter.x * cover.${c};
@@ -105,8 +106,9 @@ fn egretGroundShift(copy: f32, layer: i32) -> vec2f {
     let key = copy * 0.7548777 + f32(layer) * 0.3819660;
     return fract(vec2f(key, key * 1.6180340 + copy * 0.5698403));
 }
-// Which copies of a layer a pixel shows, one number for each projection: the first copy, and how much of the next.
+// What a pixel shows of a layer, one number for each projection: how much of it, its first copy, and how much of the next.
 struct EgretGroundCopies {
+    sides: vec3f,
     first: vec3f,
     next: vec3f,
 }
@@ -138,32 +140,43 @@ fn egretGroundSurface(layer: i32, at: vec2f, gx: vec2f, gy: vec2f, first: f32, n
     if (next <= 0.0) { return a; }
     return mix(a, textureSampleGrad(groundSurfaces, extensionSampler, at + egretGroundShift(first + 1.0, layer), layer, gx, gy), next);
 }
-// The pictures are projected from above, and on steep ground along x and along z; there they stand upright.
+// The pictures are projected from above, and on steep ground along x and along z; there they stand upright. Where two
+// projections meet the one that stands higher covers the other, or their patterns would show through each other.
 fn egretGroundLook(layer: i32, scale: f32, sides: vec3f, p: vec3f, px: vec3f, py: vec3f, copies: ptr<function, EgretGroundCopies>) -> vec4f {
-    var sum = vec4f(0.0);
+    var above = vec4f(0.0);
+    var alongX = vec4f(0.0);
+    var alongZ = vec4f(0.0);
+    var score = vec3f(0.0);
     if (sides.y > 0.0) {
         var copy = egretGroundCopy(layer, p.xz * scale);
-        sum = egretGroundColor(layer, p.xz * scale, px.xz * scale, py.xz * scale, &copy) * sides.y;
+        above = egretGroundColor(layer, p.xz * scale, px.xz * scale, py.xz * scale, &copy);
+        score.y = sides.y * (above.a + 0.2);
         (*copies).first.y = copy.x;
         (*copies).next.y = copy.y;
     }
     if (sides.x > 0.0) {
         var copy = egretGroundCopy(layer, p.zy * scale);
-        sum += egretGroundColor(layer, p.zy * scale, px.zy * scale, py.zy * scale, &copy) * sides.x;
+        alongX = egretGroundColor(layer, p.zy * scale, px.zy * scale, py.zy * scale, &copy);
+        score.x = sides.x * (alongX.a + 0.2);
         (*copies).first.x = copy.x;
         (*copies).next.x = copy.y;
     }
     if (sides.z > 0.0) {
         var copy = egretGroundCopy(layer, p.xy * scale);
-        sum += egretGroundColor(layer, p.xy * scale, px.xy * scale, py.xy * scale, &copy) * sides.z;
+        alongZ = egretGroundColor(layer, p.xy * scale, px.xy * scale, py.xy * scale, &copy);
+        score.z = sides.z * (alongZ.a + 0.2);
         (*copies).first.z = copy.x;
         (*copies).next.z = copy.y;
     }
-    return sum;
+    var cover = max(score - max(score.x, max(score.y, score.z)) * 0.6, vec3f(0.0));
+    cover /= cover.x + cover.y + cover.z;
+    (*copies).sides = cover;
+    return alongX * cover.x + above * cover.y + alongZ * cover.z;
 }
 // Adds a layer's roughness and occlusion to \`matter\` and returns how far its bumps lean along the ground.
-fn egretGroundFeel(layer: i32, about: vec4f, sides: vec3f, p: vec3f, px: vec3f, py: vec3f, copies: EgretGroundCopies, matter: ptr<function, vec2f>) -> vec3f {
+fn egretGroundFeel(layer: i32, about: vec4f, p: vec3f, px: vec3f, py: vec3f, copies: EgretGroundCopies, matter: ptr<function, vec2f>) -> vec3f {
     let scale = about.x;
+    let sides = copies.sides;
     var lean = vec3f(0.0);
     if (sides.y > 0.0) {
         let s = egretGroundSurface(layer, p.xz * scale, px.xz * scale, py.xz * scale, copies.first.y, copies.next.y);

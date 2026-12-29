@@ -16,16 +16,16 @@ export const TERRAIN_LAYERS3D_LIMITS = Object.freeze({ maxLayers: 16, maxWeightS
 
 /** How one layer of the ground repeats and joins the others. */
 export interface TerrainLayer3D {
-  /** Metres one repeat of its pictures covers. */
+  /** Metres one repeat of its pictures covers, 0.01 to 100000. */
   readonly size: number;
   /**
    * How softly it blends with a layer standing higher, from 0 (only the higher one shows, with a sharp border that
    * follows the stones) to 1 (an even fade). Default 0.35.
    */
   readonly heightBlend?: number;
-  /** Strength of its bumps. Default 1. */
+  /** Strength of its bumps, 0 to 16. Default 1. */
   readonly normalScale?: number;
-  /** Multiplies the roughness of its picture. Default 1. */
+  /** Multiplies the roughness of its picture, 0 to 16. Default 1. */
   readonly roughness?: number;
 }
 /** The settings of layered ground that become its uniforms. */
@@ -56,6 +56,13 @@ const share = (value: number | undefined, fallback: number, name: string): numbe
   return result;
 };
 
+/** A number for the shader, which works in 32 bits: far beyond these ends the ground would turn black or stripe. */
+const within = (value: number, low: number, high: number, name: string): number => {
+  if (!(requireFinite3D(value, name) >= low && value <= high))
+    throw new World3DError('WORLD3D_INPUT_INVALID', `${name} is from ${low} to ${high}, not ${value}`);
+  return value;
+};
+
 /** @internal The uniforms of layered ground, checked; the weight map's size comes from its picture. */
 export function terrainLayerUniforms3D(
   settings: TerrainLayersSettings3D,
@@ -81,10 +88,15 @@ export function terrainLayerUniforms3D(
   out.set([layers.length, start, end, share(settings.macroVariation, 0.14, 'macroVariation')], U.options * 4);
   const area = settings.area;
   if (area) {
-    const width = requirePositive3D(area.width, 'area.width'),
-      depth = requirePositive3D(area.depth, 'area.depth');
+    const width = within(area.width, 0.01, 1e7, 'area.width'),
+      depth = within(area.depth, 0.01, 1e7, 'area.depth');
     out.set(
-      [1 / width, 1 / depth, -requireFinite3D(area.x, 'area.x') / width, -requireFinite3D(area.z, 'area.z') / depth],
+      [
+        1 / width,
+        1 / depth,
+        -within(area.x, -1e7, 1e7, 'area.x') / width,
+        -within(area.z, -1e7, 1e7, 'area.z') / depth
+      ],
       U.area * 4
     );
   } else out.set([1, 1, 0, 0], U.area * 4);
@@ -94,11 +106,11 @@ export function terrainLayerUniforms3D(
     const layer = layers[i]!;
     out.set(
       [
-        1 / requirePositive3D(layer.size, 'layer size'),
+        1 / within(layer.size, 0.01, 1e5, 'layer size'),
         // Nothing at all below the highest layer would leave a border one pixel wide that flickers.
         Math.max(0.02, share(layer.heightBlend, 0.35, 'layer heightBlend')),
-        requireFinite3D(layer.normalScale ?? 1, 'layer normalScale'),
-        requirePositive3D(layer.roughness ?? 1, 'layer roughness')
+        within(layer.normalScale ?? 1, 0, 16, 'layer normalScale'),
+        within(layer.roughness ?? 1, 0, 16, 'layer roughness')
       ],
       (U.layers + i) * 4
     );
@@ -111,7 +123,7 @@ export function terrainLayerUniforms3D(
  * other one goes and needs no rule.
  */
 export interface TerrainLayerRule3D {
-  /** Lowest and highest ground it covers, in the heights of the field. */
+  /** Lowest and highest ground it covers, in the heights of the field. `-Infinity` and `Infinity` leave a side open. */
   readonly height?: readonly [number, number];
   /** How far past `height` it fades out. Default: a tenth of the range, from 0.1 to 2. */
   readonly heightFade?: number;
@@ -163,10 +175,11 @@ const ease = (low: number, high: number, value: number): number => {
   const t = Math.min(1, Math.max(0, (value - low) / (high - low)));
   return t * t * (3 - 2 * t);
 };
-/** 1 from `low` to `high`, falling to 0 over `fade` on either side. */
+/** 1 from `low` to `high`, falling to 0 over `fade` on either side; either end may be infinite. */
 const between = (low: number, high: number, fade: number, value: number): number =>
   fade > 0
-    ? ease(low - fade, low, value) * (1 - ease(high, high + fade, value))
+    ? (low === -Infinity ? 1 : ease(low - fade, low, value)) *
+      (high === Infinity ? 1 : 1 - ease(high, high + fade, value))
     : value >= low && value <= high
       ? 1
       : 0;
@@ -215,7 +228,7 @@ export function createTerrainWeights3D(
       heightFade,
       slopeFade,
       strength: share(rule.strength, 1, 'strength'),
-      patch: rule.patches ? 1 / requirePositive3D(rule.patches.size, 'patches.size') : 0,
+      patch: rule.patches ? 1 / within(rule.patches.size, 0.01, 1e7, 'patches.size') : 0,
       bare: rule.patches ? share(rule.patches.amount, 0, 'patches.amount') : 0
     };
   });
@@ -365,6 +378,13 @@ function averageColor(colors: TextureArray3D, layer: number): readonly [number, 
   return [sum[0]! / count, sum[1]! / count, sum[2]! / count];
 }
 
+let encoded: Uint8Array | undefined;
+/** Linear light as an sRGB byte, looked up: a stand-in is made on the main thread for each streamed tile. */
+const encode = (linear: number): number =>
+  (encoded ??= Uint8Array.from({ length: 16385 }, (_, i) => Math.round(linearToSrgb(i / 16384) * 255)))[
+    Math.round(linear * 16384)
+  ]!;
+
 const averages = new WeakMap<TextureArray3D, { revision: number; of: ReturnType<typeof averageColor>[] }>();
 /** The ground as one small picture, for backends without layers; undefined where a picture cannot be read. */
 function plainGround(
@@ -409,11 +429,17 @@ function plainGround(
           total += share;
         }
       }
+      // Where no layer has a weight the shader draws the first one.
+      if (total === 0) {
+        if (!known.of[0]) return undefined;
+        [r, g, b] = known.of[0];
+        total = 1;
+      }
       const to = (y * width + x) * 4,
-        scale = total > 0 ? 1 / total : 0;
-      data[to] = Math.round(linearToSrgb(r * scale) * 255);
-      data[to + 1] = Math.round(linearToSrgb(g * scale) * 255);
-      data[to + 2] = Math.round(linearToSrgb(b * scale) * 255);
+        scale = 1 / total;
+      data[to] = encode(r * scale);
+      data[to + 1] = encode(g * scale);
+      data[to + 2] = encode(b * scale);
       data[to + 3] = 255;
     }
   return new Texture3D({ width, height, data }, { name: 'terrain-layers', wrapS: 'clamp', wrapT: 'clamp' });

@@ -70,6 +70,21 @@ test('height rules hold inside their range and fade out past it', () => {
   for (const column of [5, 11]) assert.ok(across[column] > 110 && across[column] < 145, 'column ' + column);
 });
 
+test('a rule with an open end covers everything on that side', () => {
+  const field = createHeightField3D({ columns: 17, rows: 3, width: 160, depth: 20, sample: x => x / 10 + 8 });
+  const map = createTerrainWeights3D(field, [
+    {},
+    { height: [-Infinity, 6], heightFade: 2 },
+    { height: [10, Infinity], heightFade: 2 }
+  ]);
+  const across = layer => [0, 6, 8, 10, 16].map(column => weight(map, layer, column, 1));
+  assert.deepEqual([0, 1, 2].map(across), [
+    [0, 0, 255, 0, 0],
+    [255, 255, 0, 0, 0],
+    [0, 0, 0, 255, 255]
+  ]);
+});
+
 test('slope rules read the steepness of the field', () => {
   // Level to the west, 45 degrees to the east; 1 - normal.y of 45 degrees is 0.293.
   const field = createHeightField3D({ columns: 17, rows: 3, width: 16, depth: 2, sample: x => Math.max(0, x) });
