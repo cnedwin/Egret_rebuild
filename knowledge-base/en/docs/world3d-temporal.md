@@ -85,4 +85,11 @@ A hook gets its last numbers without any change to its source: the renderer runs
 
 At 2560 × 1440 the two passes take 1.0 ms together over a still picture and 1.2 ms when everything moves; at 1920 × 1080 they take 0.6 and 0.7 ms. The size of the scene hardly changes that, since both work on the pixels of the output. What a smaller scene saves in its own pass pays for them, the more so the more each pixel costs.
 
+| A whole frame of the example, each waited for | 4x multisampling | All pixels | 67% | 50% | Neither |
+| --- | --- | --- | --- | --- | --- |
+| 2560 × 1440 | 4.1 ms | 4.3 ms | 3.7 ms | 3.7 ms | 3.0 ms |
+| 1920 × 1080 | 3.3 ms | 3.3 ms | 3.0 ms | 2.8 ms | 2.5 ms |
+
+These are medians on a machine that had other work to do. Measure your own scene before you choose a size.
+
 The example [`examples/open-world/temporal.mjs`](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/open-world/temporal.mjs) switches between 4x multisampling, all pixels, two thirds and a half in one picture. Everything here was measured in headless Edge 159 on an Apple M4 Pro on 2026-12-30. Other browsers, Windows and other graphics cards were not run.
