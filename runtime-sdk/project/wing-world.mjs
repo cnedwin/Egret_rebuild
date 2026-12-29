@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import {createPostProcessSettings3D, createPortableWorld3D} from '@egret/native-world3d';
 import {createNativeWorldPageRegistry} from '@egret/native-world-pages';
-import {Attribute3D, CubeTexture3D, Geometry3D, GpuParticles3D, InstancedMesh3D, Light3D, Lod3D, Mesh3D,
-  RenderTarget3D, SkinnedInstancedMesh3D, Terrain3D, Texture3D, Trail3D, VolumetricFog3D, Water3D,
+import {Attribute3D, CubeTexture3D, Geometry3D, GpuParticles3D, HdrCubeTexture3D, InstancedMesh3D, Light3D, Lod3D,
+  Mesh3D, RenderTarget3D, SkinnedInstancedMesh3D, Terrain3D, Texture3D, Trail3D, VolumetricFog3D, Water3D,
   createUnlitMaterial3D, frustumIntersectsSphere, isBuiltinWaterMaterial3D, isTexturePixels3D, mat4Invert,
   srgbToLinear} from '@egret/engine/world3d';
 
@@ -674,6 +674,15 @@ function textureAdapter(report) {
     const fit = cube => cube instanceof CubeTexture3D && !cube.isDisposed && !cube.flipY &&
       cube.faces.every(face=>pixels(face) && face.width===face.height && face.width===cube.faces[0].width) &&
       cube.faces[0].width<=1024 && Number.isInteger(Math.log2(cube.faces[0].width));
+    // The device keeps eight bits a color. A sky with more has such a copy of itself.
+    for (const key of ['environment','background']) if (scene[key] instanceof HdrCubeTexture3D && !scene[key].isDisposed) {
+      report('bright-sky-in-eight-bits');
+      set(scene,key,scene[key].eightBit);
+    }
+    // Light and reflection probes leave the plain light of the sky, which the scene has in any case.
+    const probes = scene.indirectLight;
+    if (probes && probes.enabled && (probes.volumes.length || probes.reflectionProbes.length))
+      report('light-probes-as-ambient');
     if (scene.environment && !fit(scene.environment)) {
       report('environment-left-out');
       set(scene,'environment',undefined);
