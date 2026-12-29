@@ -57,7 +57,7 @@ Everything else is code, and the agents write it anew. `src/kit` has what they n
 - **Videos and trails.** An empty box stands in their place, and an agent or you put them in.
 - **Web pages inside the game.** Egret 7 has no part for them. In a game that only runs in browsers, a frame laid over the canvas can show one.
 - **Shaders and materials of your own.** They have to be written anew.
-- **Data files with addresses of servers or keys.** A JSON, CSV or text file in which the tool finds one stays behind, its name is told to you, and no agent gets it. Scripts are what the agents rewrite, so they read them as they are: take keys and passwords out of the code before you begin.
+- **Data files with addresses of servers or keys.** A JSON, CSV or text file in which the tool finds one stays behind, its name is told to you, and no agent gets it. Scripts are what the agents rewrite, so they read them as they are. What you filled in for a script in the editor comes along with its scene or prefab. Take keys and passwords out of both before you begin.
 
 If a scene or prefab shows a model in 3D or an animation of Spine, `auto` names it and stops at once, before an agent is asked for anything. When the game can do without them, go on with `--anyway`.
 
