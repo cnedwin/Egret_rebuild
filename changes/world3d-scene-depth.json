@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "World3D no longer draws a large scene twice for soft edges",
+    "body": "Water, soft particles and other surfaces with a `softness` read the depth of the solid scene behind them, which used to take an extra pass over every opaque triangle. With the post chain on and no multisampling, viewport or clipping planes, both renderers now take that depth from the scene's own opaque pass once it has enough triangles, about 200,000 on WebGPU and 2,000,000 on WebGL2. The few objects whose depth differs, such as billboards or hooks that cut holes, are drawn after it is taken instead of sending the whole scene back to the extra pass. The picture does not change, and there is nothing to set. In a test scene of 850,000 opaque triangles on an M4 Pro at 2560 by 1440, a WebGPU frame went from 1.50 ms to 1.34 ms; with 3.4 million, from 2.75 ms to 2.13 ms."
+  },
+  "zh": {
+    "title": "World3D 的大场景不再为软边把不透明物体画两遍",
+    "body": "水面、软边粒子这类带 `softness` 的表面要读身后实体场景的深度，以前为此把所有不透明三角形多画一遍。现在开了后处理链，又没有开多重采样、视口和裁剪面时，只要不透明三角形够多（WebGPU 约 20 万，WebGL2 约 200 万），两个渲染器都直接取用场景自己画不透明物体时留下的深度。公告板、会挖洞的钩子等少数深度对不上的物体，放到取完深度以后再画，不再让整个场景退回去多画一遍。画面不变，也没有要设置的东西。M4 Pro、2560×1440 的测试场景里，85 万个不透明三角形时 WebGPU 一帧从 1.50 毫秒降到 1.34 毫秒，340 万个时从 2.75 毫秒降到 2.13 毫秒。"
+  }
+}

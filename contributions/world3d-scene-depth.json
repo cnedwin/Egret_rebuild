@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/world3d/sceneDepthPlan3D.ts",
+      "originRole": "First-party World3D choice of the depth that soft surfaces read; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-scene-depth.test.mjs",
+      "originRole": "First-party World3D tests of where the depth for soft surfaces comes from; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ]
+}
