@@ -522,3 +522,12 @@ for (const backend of ['webgpu', 'webgl2'])
       assert.deepEqual(next(0), [false, false]);
     }
   );
+
+test('PC22 a reach and a thickness without end are still numbers on the way to the shader', async t => {
+  const { frame, post, writes } = await webgpu(t);
+  post.reflections = createScreenReflections3D({ maxDistance: 1e300, thickness: 1e300 });
+  frame();
+  const blocks = writes.map(([, data]) => data).filter(data => data instanceof Float32Array);
+  assert.ok(blocks.some(data => data.includes(1e9)));
+  for (const data of blocks) assert.ok(data.every(Number.isFinite));
+});

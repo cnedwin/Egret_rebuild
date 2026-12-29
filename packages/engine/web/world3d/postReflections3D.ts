@@ -413,8 +413,9 @@ export function writeReflectionParams3D(
   out[33] = height;
   out[34] = 1 / width;
   out[35] = 1 / height;
-  out[36] = settings.maxDistance;
-  out[37] = settings.thickness;
+  // Far beyond what a depth image tells apart, and still a number once a matrix has multiplied it.
+  out[36] = Math.min(settings.maxDistance, 1e9);
+  out[37] = Math.min(settings.thickness, 1e9);
   out[38] = settings.maxRoughness;
   out[39] = settings.intensity;
   // The second row of the matrix is the camera's up axis times the focal length.

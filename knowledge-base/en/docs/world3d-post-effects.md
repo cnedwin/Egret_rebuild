@@ -41,7 +41,7 @@ Settings may be changed in any frame. Switching them builds no renderer. On WebG
 | `maxDistance` | 60 | How far a ray looks, in world units |
 | `thickness` | 0.4 | How deep things are taken to be behind their visible side |
 
-Only what is in the picture can be reflected: nothing behind the camera, beyond the picture's edge or behind something else. Reflections fade towards those places. They need a perspective camera and materials lit by the scene; with an orthographic camera `features.reflections` says `unavailable` and the picture is as without them. [water](world3d.md) draws its own reflections and gets none here.
+Only what is in the picture can be reflected: nothing behind the camera, beyond the picture's edge or behind something else. Reflections fade towards those places. They need a perspective camera and materials lit by the scene; with an orthographic camera `features.reflections` says `unavailable` and the picture is as without them. [water](world3d.md) draws its own reflections and gets none here, nor does glass that writes depth.
 
 ## Automatic exposure
 
