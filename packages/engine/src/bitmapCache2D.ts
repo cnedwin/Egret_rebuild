@@ -153,7 +153,12 @@ export function cacheAsBitmap(
             reason = 'ready';
           } else retirePicture(next);
         } catch (cause) {
-          if (generation === ticket) drop(cause instanceof EgretError ? cause.code : 'unavailable');
+          if (generation === ticket) {
+            drop(cause instanceof EgretError ? cause.code : 'unavailable');
+            // A game drawn on demand draws another frame when the device had no room for this picture. A cache that
+            // waits for no more than one frame would ask for the picture in that frame too, and so on without end.
+            if (wait === 1) stable = -1;
+          }
         } finally {
           queued = false;
         }

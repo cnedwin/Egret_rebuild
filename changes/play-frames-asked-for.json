@@ -10,11 +10,12 @@
   },
   "guide": {
     "files": [
+      "packages/engine/src/bitmapCache2D.ts",
       "packages/engine/web/game/BrowserGame.ts",
       "packages/engine/web/play/BrowserPlay.ts",
       "packages/runtime/src/displayVisualState.ts",
       "packages/runtime/src/index.ts"
     ],
-    "internal": "No name or option of the engine changes. A request that the reference already describes now reaches the loop of Play, through a function of the runtime that only the engine calls."
+    "internal": "No name or option changes. The loop of Play sees a request that the reference already describes, and a bitmap cache with `stableFrames: 1` cannot keep a game at rest drawing."
   }
 }

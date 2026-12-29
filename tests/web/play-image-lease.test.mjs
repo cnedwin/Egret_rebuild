@@ -14,6 +14,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { Sprite } from '@egret/engine';
+import { cacheAsBitmap } from '@egret/engine/display';
 import { createShader2D, createShaderMaterial2D, prepareShaders2D } from '@egret/engine/shader2d';
 import { createBrowserGame } from '@egret/engine/web/game';
 import { createBrowserFrameLoop } from '@egret/engine/web/loop';
@@ -608,4 +609,41 @@ test('PI19 a game drawn on demand is drawn again when the game below it asks for
   await assert.rejects(frames(1), { code: 'WEBGL2_OUT_OF_MEMORY' });
   assert.deepEqual(outcomes, ['submitted'], 'the loop took it for drawn');
   assert.deepEqual(await frames(2), ['submitted', 'retained']);
+});
+
+test('PI20 a game at rest is not drawn without end for a bitmap cache that the device has no room for', async t => {
+  const { game, ports, outcomes, show } = await limitedGame(t, { renderMode: 'on-demand' });
+  const box = game.rect(60, 0, 8, 8, 0xffffff),
+    panel = game.sprite(g => g.beginFill(0xff0000).drawRect(0, 0, 40, 30).endFill());
+  /** How many of these frames of the display were drawn. The cache makes its picture between two of them. */
+  const drawn = async count => {
+    let submitted = 0;
+    for (let i = 0; i < count; i++) {
+      show(1);
+      submitted += outcomes.filter(outcome => outcome === 'submitted').length;
+      for (let turn = 0; turn < 3; turn++) await new Promise(resolve => setTimeout(resolve, 0));
+      await game.browser.host.whenIdle().catch(cause => assert.equal(cause.code, 'WEBGL2_OUT_OF_MEMORY'));
+    }
+    return submitted;
+  };
+  await drawn(4);
+  game.pause();
+  await drawn(2);
+  // There is room for what the page shows, 128 pixels wide, and none for the picture of the cache.
+  let refused = 0;
+  ports.onCall = (name, args) => {
+    if (name !== 'texStorage2D' || args[3] === 128) return;
+    refused++;
+    ports.errors.push(1285);
+  };
+  const cache = cacheAsBitmap(game.engine, game.scope, panel, { stableFrames: 1 });
+  box.x++;
+  await drawn(4);
+  assert.ok(refused > 0);
+  assert.deepEqual([cache.state, cache.reason], ['direct', 'WEBGL2_OUT_OF_MEMORY']);
+  assert.equal(await drawn(12), 0);
+  ports.onCall = undefined;
+  box.x++;
+  await drawn(3);
+  assert.equal(cache.state, 'ready');
 });
