@@ -5,7 +5,7 @@
 // would have crossed it.
 import { World3DError, requireFinite3D } from '../../rendering/world3d/core3D.js';
 import { mat4Multiply } from '../../rendering/world3d/math3D.js';
-import { FX_FRAME_3D, FxPass3D } from './fullscreenFx3D.js';
+import { FX_FRAME_3D, FxPass3D, SeenCuts3D } from './fullscreenFx3D.js';
 import type { FxBinding3D } from './fullscreenFx3D.js';
 import type { PostEffect3D, PostResource3D } from './postEffects3D.js';
 import { POST_NEEDS_3D } from './postPass3D.js';
@@ -242,9 +242,8 @@ export function makeMotionBlur3D(): PostEffect3D {
     ]);
   const passes = [path, block, tile, around, gather],
     params = new Float32Array(MOTION_PARAMS_FLOATS_3D),
-    list: PostResource3D[] = [];
-  /** The cuts each view has seen, and of which settings. */
-  let seen = new WeakMap<object, { of: MotionBlur3D; cuts: number }>();
+    list: PostResource3D[] = [],
+    cuts = new SeenCuts3D();
   return {
     key: 'motionBlur',
     stage: 'hdr',
@@ -257,15 +256,8 @@ export function makeMotionBlur3D(): PostEffect3D {
     record(c) {
       const settings = asked(c.settings.motionBlur);
       if (!settings) return;
-      const { width, height, view } = c,
-        last = seen.get(view),
-        cut = settings.cuts !== (last?.of === settings ? last.cuts : 0);
-      if (!last) seen.set(view, { of: settings, cuts: settings.cuts });
-      else {
-        last.of = settings;
-        last.cuts = settings.cuts;
-      }
-      if (cut) return;
+      if (cuts.take(c.view, settings)) return;
+      const { width, height } = c;
       writeMotionParams3D(params, c.frame, width, height, settings);
       const uniform = c.uniform('params', params),
         w = Math.ceil(width / 8),
@@ -301,10 +293,10 @@ export function makeMotionBlur3D(): PostEffect3D {
       gather.draw(c, c.write(), width, height, list);
       list.length = 0;
     },
-    forgetView: view => void seen.delete(view),
+    forgetView: view => cuts.forget(view),
     forgetDevice() {
       for (const pass of passes) pass.forget();
-      seen = new WeakMap();
+      cuts.clear();
     },
     dispose() {}
   };

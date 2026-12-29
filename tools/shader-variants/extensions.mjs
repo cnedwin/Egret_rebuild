@@ -128,8 +128,14 @@ export function extensionRows({ wgsl3D, world3d }) {
   for (const shading of ['unlit', 'matcap'])
     for (const outputs of [2, 4, 6, 12])
       add('outputs-' + shading + '-' + outputs, { shading, pass: 'hdr' }, { outputs }, true);
-  // A surface seen through leaves both attachments as they are.
-  add('outputs-seen-through', { shading: 'standard', pass: 'hdr', alphaBlend: true }, { outputs: 0, passOutputs: 3 });
+  // A surface seen through leaves both attachments as they are, and wipes the normals where it writes depth.
+  for (const outputs of [0, 4])
+    for (const seen of ['alphaBlend', 'transmission'])
+      add(
+        `outputs-seen-through-${seen}-${outputs}`,
+        { shading: 'standard', pass: 'hdr', [seen]: true },
+        { outputs, passOutputs: 3 }
+      );
   return rows;
 }
 

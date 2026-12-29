@@ -496,3 +496,29 @@ test('PC20 the largest and smallest exposures stay numbers the picture can be mu
     }
   }
 });
+
+for (const backend of ['webgpu', 'webgl2'])
+  test(
+    'PC21 a cut told to other settings of the exposure counts, and changing them alone is none, on ' + backend,
+    async t => {
+      const { frame, post, writes, draws } = await (backend === 'webgpu' ? webgpu : webgl2)(t);
+      /** Whether the frame takes its exposure at once. */
+      const atOnce = () => {
+        if (writes) writes.length = 0;
+        if (draws) draws.length = 0;
+        frame();
+        const params = writes
+          ? writes.find(([buffer]) => buffer.size === 32)[1]
+          : draws.find(({ uniforms }) => uniforms.uBefore !== undefined).uniforms.uParams;
+        return params[7] === 1;
+      };
+      const next = cuts => {
+        post.autoExposure = createAutoExposure3D();
+        for (let i = 0; i < cuts; i++) post.autoExposure.cut();
+        return [atOnce(), atOnce()];
+      };
+      assert.deepEqual(next(1), [true, false]);
+      assert.deepEqual(next(1), [true, false]);
+      assert.deepEqual(next(0), [false, false]);
+    }
+  );

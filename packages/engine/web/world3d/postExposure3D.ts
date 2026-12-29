@@ -4,7 +4,7 @@
 // (2002), sets the key of a picture, down to one pixel; a second single pixel follows it over time. Nothing is read
 // back, so a frame never waits.
 import { World3DError, requireFinite3D } from '../../rendering/world3d/core3D.js';
-import { FX_FRAME_3D, FxPass3D } from './fullscreenFx3D.js';
+import { FX_FRAME_3D, FxPass3D, SeenCuts3D } from './fullscreenFx3D.js';
 import type { Program3D } from './gpuResources3D.js';
 import type { PostEffect3D, PostResource3D } from './postEffects3D.js';
 import type { PostViewState3D } from './postFrame3D.js';
@@ -275,9 +275,8 @@ interface Surface {
 interface Adapted {
   readonly surfaces: readonly [Surface, Surface];
   turn: number;
-  /** The view's own count of frames, and `cuts`, when it was last measured. */
+  /** The view's own count of frames when it was last measured. */
   last: number;
-  cuts: number;
 }
 /** More sizes than two views need by turns. */
 const KEPT_LEVELS = 12;
@@ -287,6 +286,7 @@ class ExposureWebGL23D implements PostPartWebGL23D {
   readonly floats = true;
   readonly #levels = new Map<number, Surface>();
   readonly #views = new Map<object, Adapted>();
+  readonly #cuts = new SeenCuts3D();
   readonly #params = new Float32Array(8);
   #gl: WebGL2RenderingContext | undefined;
   #shown: WebGLTexture | null = null;
@@ -352,16 +352,16 @@ class ExposureWebGL23D implements PostPartWebGL23D {
     let adapted = this.#views.get(view);
     if (!adapted) {
       const make = (): Surface => this.surface(gl, 1, 1, gl.RG32F, gl.NEAREST);
-      this.#views.set(view, (adapted = { surfaces: [make(), make()], turn: 0, last: -1, cuts: 0 }));
+      this.#views.set(view, (adapted = { surfaces: [make(), make()], turn: 0, last: -1 }));
     }
+    const cut = this.#cuts.take(view, settings);
     writeExposureParams3D(
       this.#params,
       settings,
       c.frame[FX_FRAME_3D.deltaSeconds]!,
-      adapted.last !== view.count - 1 || adapted.cuts !== settings.cuts
+      cut || adapted.last !== view.count - 1
     );
     adapted.last = view.count;
-    adapted.cuts = settings.cuts;
     const before = adapted.surfaces[adapted.turn]!.texture;
     adapted.turn = 1 - adapted.turn;
     const next = adapted.surfaces[adapted.turn]!,
@@ -385,10 +385,12 @@ class ExposureWebGL23D implements PostPartWebGL23D {
     if (!adapted) return;
     for (const surface of adapted.surfaces) this.free(surface);
     this.#views.delete(view);
+    this.#cuts.forget(view);
   }
   forget(): void {
     this.#levels.clear();
     this.#views.clear();
+    this.#cuts.clear();
     this.#shown = null;
     this.#gl = undefined;
   }
@@ -418,7 +420,7 @@ export function makeAutoExposure3D(): PostEffect3D {
     list: PostResource3D[] = [],
     composed: PostResource3D[] = [];
   const webgl2 = new ExposureWebGL23D();
-  let cuts = new WeakMap<object, number>();
+  const cuts = new SeenCuts3D();
   return {
     key: 'autoExposure',
     stage: 'composite',
@@ -439,14 +441,9 @@ export function makeAutoExposure3D(): PostEffect3D {
     record(c) {
       const settings = asked(c.settings.autoExposure);
       if (!settings) return;
-      const history = c.history('exposure', 1, 1, 'rg32float');
-      writeExposureParams3D(
-        params,
-        settings,
-        c.frame[FX_FRAME_3D.deltaSeconds]!,
-        !history.valid || cuts.get(c.view) !== settings.cuts
-      );
-      cuts.set(c.view, settings.cuts);
+      const history = c.history('exposure', 1, 1, 'rg32float'),
+        cut = cuts.take(c.view, settings);
+      writeExposureParams3D(params, settings, c.frame[FX_FRAME_3D.deltaSeconds]!, cut || !history.valid);
       const uniform = c.uniform('params', params);
       // A fixed exposure reads nothing it is given here.
       let measured = history.read;
@@ -481,14 +478,14 @@ export function makeAutoExposure3D(): PostEffect3D {
       list.length = 0;
     },
     forgetView(view) {
-      cuts.delete(view);
+      cuts.forget(view);
       webgl2.forgetView(view as PostViewState3D);
     },
     forgetDevice() {
       webgl2.forget();
       for (const pass of passes) pass.forget();
       composed.length = 0;
-      cuts = new WeakMap();
+      cuts.clear();
     },
     dispose: () => webgl2.dispose()
   };

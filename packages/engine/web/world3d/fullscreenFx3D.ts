@@ -62,6 +62,35 @@ export class FxPass3D {
   }
 }
 
+/** Settings that can be told of a cut in the picture. */
+interface Cuttable3D {
+  /** How many cuts they were told of. */
+  readonly cuts: number;
+}
+/** The cuts every view has drawn already, and of which settings: others start with a count of their own. */
+export class SeenCuts3D {
+  #views = new WeakMap<object, { of: Cuttable3D; cuts: number }>();
+  /** Whether a cut is new to this view; the next call knows it. */
+  take(view: object, settings: Cuttable3D): boolean {
+    const seen = this.#views.get(view),
+      { cuts } = settings;
+    if (!seen) {
+      this.#views.set(view, { of: settings, cuts });
+      return cuts > 0;
+    }
+    const cut = cuts !== (seen.of === settings ? seen.cuts : 0);
+    seen.of = settings;
+    seen.cuts = cuts;
+    return cut;
+  }
+  forget(view: object): void {
+    this.#views.delete(view);
+  }
+  clear(): void {
+    this.#views = new WeakMap();
+  }
+}
+
 /** Where the numbers these effects read sit in the frame's block. */
 export const FX_FRAME_3D = Object.freeze({
   viewProjection: FRAME_EXT_OFFSETS_3D.viewProjection,
