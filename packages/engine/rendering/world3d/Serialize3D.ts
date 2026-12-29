@@ -16,6 +16,7 @@ import { Object3D, Scene3D } from './Object3D.js';
 import { ParticleEmitter3D } from './Particles3D.js';
 import { StreamedTexture3D } from './StreamedTexture3D.js';
 import { RenderTarget3D, Texture3D, isCompressedPixels3D, isTexturePixels3D } from './Texture3D.js';
+import { Weather3D, weatherOptions3D } from './Weather3D.js';
 
 /** The format name of a saved scene document. */
 export const SCENE_DOCUMENT_FORMAT_3D = 'egret.world3d.scene';
@@ -39,7 +40,10 @@ export interface SceneDocument3D {
   readonly materials: readonly Json[];
   readonly textures: readonly Json[];
   readonly skeletons: readonly Json[];
-  /** Names of nodes that were written as plain objects because their type cannot be saved. */
+  /**
+   * Names of nodes that were written as plain objects because their type cannot be saved, and, as "material" and the
+   * name, materials written without the shading their factory gave them, such as layered ground.
+   */
   readonly skipped: readonly string[];
 }
 /** How a scene is saved: the key each texture is saved by. */
@@ -261,6 +265,7 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
       const id = texture(value[field]);
       if (id !== undefined) entry[field] = id;
     }
+    if (value.extension) skipped.push('material ' + (value.name || value.extension.program.key));
     materialIds.set(value, materials.length);
     materials.push(entry);
     return materials.length - 1;
@@ -323,6 +328,7 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
       entry['backgroundIntensity'] = object.backgroundIntensity;
       entry['environmentIntensity'] = object.environmentIntensity;
       if (object.fog) entry['fog'] = { ...object.fog, color: [...object.fog.color] };
+      if (object.weather) entry['weather'] = weatherOptions3D(object.weather);
     } else if (object instanceof Camera3D) {
       entry['type'] = 'camera';
       Object.assign(entry, {
@@ -544,6 +550,7 @@ export function deserializeScene3D(saved: SceneDocument3D, options: DeserializeO
           scene.backgroundIntensity = entry['backgroundIntensity'] ?? 1;
           scene.environmentIntensity = entry['environmentIntensity'] ?? 1;
           if (entry['fog']) scene.fog = entry['fog'];
+          if (entry['weather']) scene.weather = new Weather3D(entry['weather']);
           node = scene;
           break;
         }

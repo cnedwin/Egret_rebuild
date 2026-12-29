@@ -478,3 +478,7 @@ export type { HalfFloatPixels3D } from './Texture3D.js';
 export { decodeBlockTexture3D } from './BlockDecode3D.js';
 export { StreamedTexture3D, createStreamedTexture3D } from './StreamedTexture3D.js';
 export type { StreamedTextureOptions3D, TextureRangeReader3D, TextureReadSignal3D } from './StreamedTexture3D.js';
+export { Weather3D, createWeather3D } from './Weather3D.js';
+export type { WeatherOptions3D } from './Weather3D.js';
+export { TEXTURE_ARRAY3D_LIMITS, TextureArray3D, createTextureArray3D } from './TextureArray3D.js';
+export type { TextureArrayOptions3D } from './TextureArray3D.js';

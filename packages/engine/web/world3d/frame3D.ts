@@ -14,6 +14,7 @@ import type { Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import type { RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import type { TextureStreamingInfo3D, TextureStreamingSettings3D } from './textureStreaming3D.js';
+import type { FeatureStatus3D } from './featureReport3D.js';
 import type { PostProcessSettings3D } from './post3D.js';
 import type { CompressedFormat3D, RenderTarget3D, TextureColorSpace3D } from '../../rendering/world3d/Texture3D.js';
 
@@ -75,6 +76,19 @@ export interface Renderer3DInfo {
    * multisampled format on the device, 1 otherwise and before the first such frame. The built-in renderers set it.
    */
   postSamples?: number;
+  /**
+   * Size in pixels the last frame's scene was drawn at. It is smaller than the output while `postProcess.renderScale`,
+   * or dynamic resolution inside the chain, makes it so. The built-in renderers set it.
+   */
+  internalWidth?: number;
+  internalHeight?: number;
+  /**
+   * What became of the optional things the last frame asked for, by name: `renderScale`, `msaa` of a post-processed
+   * picture, `pass:` and the key of each pass of `postProcess.passes`, and the engine's larger effects and materials.
+   * A name that is absent was not asked for. A frame is drawn without what is `unavailable` or `failed` here, so a game
+   * reads this to offer another setting.
+   */
+  features?: Record<string, FeatureStatus3D>;
   /** Live logical byte counts for material 2D textures on this device. Uploads cover replacements only. */
   textureResidency?: Readonly<{
     residentBytes: number;

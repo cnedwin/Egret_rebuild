@@ -173,7 +173,8 @@ export function compressedChainLayout3D(
   return { width, height, levels, contentScale: [source.width / width, source.height / height] };
 }
 
-function checkSource(source: TextureSource3D): void {
+/** Refuse a source no renderer could upload. */
+export function checkSource(source: TextureSource3D): void {
   if (typeof source !== 'object' || source === null) throw new World3DError('WORLD3D_INPUT_INVALID', 'texture source');
   if (isCompressedPixels3D(source)) {
     const block = COMPRESSED_BLOCK_BYTES_3D[source.format];
@@ -235,7 +236,8 @@ function sourceColorSpace(
   return 'linear';
 }
 
-abstract class TextureBase3D extends Resource3D {
+/** What every kind of texture has. */
+export abstract class TextureBase3D extends Resource3D {
   wrapS: TextureWrap3D;
   wrapT: TextureWrap3D;
   magFilter: TextureFilter3D;

@@ -37,7 +37,12 @@ export const TEXTURE_UNITS_3D = Object.freeze({
   sceneColor: 10,
   reflectionMap: 11,
   sceneDepth: 12,
-  tiledLights: 13
+  tiledLights: 13,
+  /**
+   * The first of the four units of a custom shader's own textures. A fragment stage reads at most sixteen samplers:
+   * twelve of those above and these four, as the bones and the morph targets are the vertex stage's.
+   */
+  customTexture: 14
 } as const);
 
 export const MAX_MORPH_INFLUENCES_3D = 8;

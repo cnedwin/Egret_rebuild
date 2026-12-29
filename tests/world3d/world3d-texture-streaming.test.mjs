@@ -10,6 +10,7 @@ import {
   Mesh3D,
   Scene3D,
   StreamedTexture3D,
+  createCustomShader3D,
   createPerspectiveCamera3D,
   createPlaneGeometry3D,
   createStreamedTexture3D,
@@ -666,4 +667,38 @@ test('ST20 measuring a crowd leaves next to no garbage', async t => {
   const middle = samples.sort((a, b) => a - b)[30];
   // One number kept for each instance would come to 96 KiB or more.
   assert.ok(middle < 64 * KiB, middle + ' bytes a frame');
+});
+
+// Break caught: a picture that only a shader reads was never counted as seen, and stayed at its small levels.
+test('ST21 a picture that only a custom shader reads sharpens like the colour map', async t => {
+  const own = async () => {
+    const given = wall([undefined], 0.05),
+      { material } = given.meshes[0];
+    material.shader = createCustomShader3D({
+      key: 'own-picture',
+      wgsl: `fn customFragment(color: vec4f, worldPosition: vec3f, normal: vec3f, uv: vec2f) -> vec4f {
+  return textureSampleLevel(customTexture0, customTextureSampler, uv, 0.0);
+}`,
+      glsl: `vec4 customFragment(vec4 color, vec3 worldPosition, vec3 normal, vec2 uv) {
+  return textureLod(customTexture0, uv, 0.0);
+}`,
+      textures: [await createStreamedTexture3D(readerOf(fileOf(1024)))]
+    });
+    return given;
+  };
+  const { renderer, info } = await webgpu(t),
+    first = await own();
+  await settle(renderer, first.scene, first.camera);
+  assert.equal(info.residentBytes, chain(1024));
+
+  const { canvas, gl } = recordingGL();
+  gl.getExtension = () => ({ TEXTURE_MAX_ANISOTROPY_EXT: 1 });
+  gl.fenceSync = () => ({});
+  gl.clientWaitSync = () => gl.ALREADY_SIGNALED;
+  const second = createWebGL2Renderer3D({ canvas, antialias: false }),
+    other = await own();
+  second.textureStreaming.uploadMsPerFrame = 1000;
+  second.textureStreaming.fadeSeconds = 0;
+  await settle(second, other.scene, other.camera);
+  assert.equal(second.info.textureStreaming.residentBytes, chain(1024));
 });

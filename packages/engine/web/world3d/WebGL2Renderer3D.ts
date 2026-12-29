@@ -8,7 +8,7 @@ import { World3DError } from '../../rendering/world3d/core3D.js';
 import { detailMaterial3D, detailTier3D, setDetailTier3D } from '../../rendering/world3d/detail3D.js';
 import { Geometry3D } from '../../rendering/world3d/Geometry3D.js';
 import type { Light3D } from '../../rendering/world3d/Light3D.js';
-import { Material3D } from '../../rendering/world3d/Material3D.js';
+import { Material3D, customTextures3D } from '../../rendering/world3d/Material3D.js';
 import { linearToSrgb, mat4Invert } from '../../rendering/world3d/math3D.js';
 import type { InstancedMesh3D, Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import { SkinnedInstancedMesh3D, drawnInstances3D } from '../../rendering/world3d/AnimationTexture3D.js';
@@ -59,11 +59,18 @@ import {
   createPostProcessSettings3D,
   outlineActive3D,
   postViewFromCamera3D,
+  POST_DEPTH_COPY_GLSL_3D,
   POST_VERTEX_GLSL_3D
 } from './post3D.js';
 import type { PostProcessSettings3D } from './post3D.js';
 import { PostChainWebGL23D } from './postWebGL23D.js';
+import type { PostExtrasWebGL23D } from './postWebGL23D.js';
+import { PostViews3D } from './postFrame3D.js';
+import { PostPlan3D } from './postPlan3D.js';
 import type { Renderer3D, Renderer3DInfo, ToneMapping3D } from './frame3D.js';
+import { FeatureReport3D } from './featureReport3D.js';
+import { FrameExtWriter3D, ViewHistory3D } from './frameExt3D.js';
+import { WEBGPU_ONLY_3D } from './webgpuOnly3D.js';
 import { WebGL2FrameMetrics3D } from './webGL2FrameMetrics3D.js';
 import type { World3DFrameMetrics, World3DPassKind, World3DViewKind } from './webGL2FrameMetrics3D.js';
 import { GpuResources3D } from './gpuResources3D.js';
@@ -71,6 +78,7 @@ import type { GeometryGpu3D, Program3D, ProgramRequest3D } from './gpuResources3
 import {
   applyMaterialWebGL23D,
   buildMaterialDefinesWebGL23D,
+  customTexturesGlsl3D,
   MATERIAL_VARIANT_WEBGL2_3D as V
 } from './materialWebGL23D.js';
 import { TextureStreamingSettings3D, streamTextures3D } from './textureStreaming3D.js';
@@ -240,6 +248,8 @@ interface Multisample3D {
   readonly samples: number;
   readonly format: number;
 }
+/** The scenes of this backend are sampled in the middle of each pixel. */
+const NO_JITTER = [0, 0] as const;
 
 /** Draws 3D scenes with WebGL2: set its size, render a scene from a camera, and read what it drew. */
 export class WebGL2Renderer3D implements Renderer3D {
@@ -280,8 +290,19 @@ export class WebGL2Renderer3D implements Renderer3D {
     programs: 0,
     geometries: 0,
     textures: 0,
-    postSamples: 1
+    postSamples: 1,
+    internalWidth: 0,
+    internalHeight: 0,
+    features: {}
   };
+  /** What the picture's scene and materials ask for that only WebGPU draws. */
+  readonly #featureReport = new FeatureReport3D(this.info.features!);
+  readonly #plan = new PostPlan3D('glsl');
+  readonly #planReport = new FeatureReport3D(this.info.features!);
+  readonly #views = new PostViews3D();
+  readonly #frameExt = new FrameExtWriter3D();
+  readonly #viewSize = [1, 1, 1, 1];
+  #postExtras: PostExtrasWebGL23D | undefined;
   #multisample: Multisample3D | undefined;
   // The settings the chain runs with when FXAA stands in for multisampling the device does not give.
   readonly #chainSettings = createPostProcessSettings3D();
@@ -388,6 +409,8 @@ export class WebGL2Renderer3D implements Renderer3D {
       this.info.textureStreaming = this.#resources.residency.streaming.info;
       this.#post?.dispose(true);
       this.#post = undefined;
+      this.#plan.forgetDevice();
+      this.#views.clear();
       this.#multisample = this.#drawFramebuffer = undefined;
       this.#sampleCounts.clear();
       this.clearMaterialPrograms();
@@ -841,9 +864,23 @@ export class WebGL2Renderer3D implements Renderer3D {
     post: boolean,
     reflection?: PlanarReflectionPass3D
   ): boolean {
+    const report = !reflection && (!target || this.isPresentationTarget(target)) ? this.#featureReport : undefined;
+    if (report) {
+      report.begin();
+      for (const only of WEBGPU_ONLY_3D) if (only.asked(scene, camera)) report.set(only.key, 'unavailable');
+    }
     const rendered = post
       ? this.renderPost(scene, camera, target)
       : this.renderView(scene, camera, target, 'color', reflection);
+    report?.end();
+    if (rendered && !post && !reflection) {
+      this.info.internalWidth = target?.width ?? this.#gl.drawingBufferWidth;
+      this.info.internalHeight = target?.height ?? this.#gl.drawingBufferHeight;
+      if (!target || this.isPresentationTarget(target)) {
+        this.#planReport.clear();
+        this.#views.clear();
+      }
+    }
     if (rendered && target && this.isPresentationTarget(target)) this.presentStableOutput(target);
     return rendered;
   }
@@ -1054,7 +1091,13 @@ export class WebGL2Renderer3D implements Renderer3D {
     const width = target ? target.width : gl.drawingBufferWidth,
       height = target ? target.height : gl.drawingBufferHeight;
     const post = (this.#post ??= new PostChainWebGL23D(gl, this.#resources));
-    post.scene.setSize(Math.max(width, 1), Math.max(height, 1));
+    const plan = this.#plan,
+      report = this.#planReport;
+    plan.update(this.postProcess, Math.max(width, 1), Math.max(height, 1), report);
+    const { innerWidth, innerHeight } = plan;
+    this.info.internalWidth = innerWidth;
+    this.info.internalHeight = innerHeight;
+    post.scene.setSize(innerWidth, innerHeight);
     if (this.isContextLost) return false;
     // Made first, so a half-float scene the context refuses has already fallen back to 8 bits when the
     // multisampled storage picks its format below.
@@ -1068,6 +1111,8 @@ export class WebGL2Renderer3D implements Renderer3D {
         )
       : undefined;
     this.info.postSamples = multisample?.samples ?? 1;
+    if (this.postProcess.msaa && plan.extended) report.set('msaa', multisample ? 'active' : 'unavailable');
+    report.end();
     // Outlined objects are drawn once more, flat white, into a mask the composite traces. The mask is drawn first,
     // so the scene's frame data, shadows and lights stay in place for the draws that follow the chain.
     let maskTexture: WebGLTexture | undefined;
@@ -1129,6 +1174,18 @@ export class WebGL2Renderer3D implements Renderer3D {
     // 8-bit targets encode sRGB on write and half-float targets store linear light; only the canvas needs encoded values.
     const output = target ? this.#resources.target(target, this.isPresentationTarget(target)).framebuffer : null;
     const sceneEntry = this.#resources.target(post.scene);
+    let extras: PostExtrasWebGL23D | undefined;
+    if (plan.extended) {
+      const view = this.#views.next(camera, target),
+        size = this.#viewSize;
+      size[0] = innerWidth;
+      size[1] = innerHeight;
+      size[2] = width;
+      size[3] = height;
+      this.#frameExt.write(scene, camera, (view.history ??= new ViewHistory3D()), size, NO_JITTER);
+      extras = this.#postExtras ??= { plan, camera, frame: this.#frameExt.data };
+      extras.camera = camera;
+    } else this.#views.clear();
     const postPass = this.#frameMetrics.begin(this.#viewKind, this.#viewIndex, 'postprocess', width, height);
     try {
       const draws = post.run(
@@ -1142,7 +1199,8 @@ export class WebGL2Renderer3D implements Renderer3D {
         target !== undefined && !this.isPresentationTarget(target),
         chainSettings3D(this.postProcess, multisample?.samples ?? 1, this.#chainSettings),
         target?.format === 'rgba16f' ? 'none' : this.toneMapping,
-        (this.#emptyVao ??= gl.createVertexArray())
+        (this.#emptyVao ??= gl.createVertexArray()),
+        extras
       );
       this.info.drawCalls += draws;
       this.#frameMetrics.record(draws, draws);
@@ -1150,6 +1208,8 @@ export class WebGL2Renderer3D implements Renderer3D {
       this.#frameMetrics.end(postPass);
     }
     this.resetState();
+    const ratio = width / innerWidth;
+    if (untoned.length > 0 && (innerWidth !== width || innerHeight !== height)) this.resizeFrame(ratio);
     try {
       if (untoned.length > 0) this.drawAfterPost(untoned, sceneEntry.depthTexture, output, target, width, height);
     } finally {
@@ -1157,6 +1217,22 @@ export class WebGL2Renderer3D implements Renderer3D {
       this.#afterPostScene = { fog: false, environment: undefined };
     }
     return true;
+  }
+  /**
+   * Point the frame's tiled lights at an output larger than the scene was drawn, for the draws after the chain: they
+   * are looked up by pixel. So is the depth image soft surfaces fade against; those draws have a hard edge instead.
+   */
+  private resizeFrame(ratio: number): void {
+    this.#sceneDepthReady = false;
+    if (this.info.lightsTiled === 0) return;
+    const gl = this.#gl,
+      data = this.#frameData,
+      at = FRAME_OFFSETS_3D;
+    data[at.tileGrid + 2]! *= ratio;
+    data[at.tileGrid + 3]! *= ratio;
+    data[at.tileInfo + 3]! *= ratio;
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.#frameBuffer);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, data);
   }
   /**
    * Draw what the chain must not reach over its finished picture: the scene's untoned draws, in list order, with the
@@ -1196,9 +1272,10 @@ export class WebGL2Renderer3D implements Renderer3D {
       frame();
       if (sceneDepth) {
         // The output's own depth was not drawn: write the scene's into it.
-        const program = resources.program('post/scene-depth', () => ({
+        const resized = this.info.internalWidth !== width || this.info.internalHeight !== height;
+        const program = resources.program(resized ? 'post/scene-depth-resized' : 'post/scene-depth', () => ({
           vertex: POST_VERTEX_GLSL_3D,
-          fragment: SCENE_DEPTH_COPY_GLSL_3D
+          fragment: resized ? POST_DEPTH_COPY_GLSL_3D : SCENE_DEPTH_COPY_GLSL_3D
         }));
         gl.useProgram(program.program);
         gl.bindVertexArray((this.#emptyVao ??= gl.createVertexArray()));
@@ -1695,17 +1772,30 @@ export class WebGL2Renderer3D implements Renderer3D {
     // The vertex hook is given these places already; only a hook that runs for the pixels needs them carried on.
     if (material.shader?.objectSpace === true && (custom !== undefined || customNormal !== undefined))
       defines.push('OBJECT_SPACE');
+    // One key may come with other pictures, never with another number of them in one program.
+    const pictures = (custom ?? customVertex ?? customNormal) ? customTextures3D(material.shader) : 0,
+      declared = customTexturesGlsl3D(pictures);
+    if (pictures > 0) defines.push('CUSTOM_TEXTURES ' + pictures);
     return {
       key:
         defines.join(' ') +
         (custom === undefined && customVertex === undefined && customNormal === undefined
           ? ''
           : '|' + material.shader!.key),
-      sources: () => buildMaterialShader3D(defines, custom, customVertex, customNormal)
+      sources: () =>
+        pictures === 0
+          ? buildMaterialShader3D(defines, custom, customVertex, customNormal)
+          : buildMaterialShader3D(
+              defines,
+              custom === undefined ? undefined : declared + custom,
+              customVertex === undefined ? undefined : declared + customVertex,
+              customNormal === undefined || custom !== undefined ? customNormal : declared + customNormal
+            )
     };
   }
   private applyMaterial(program: Program3D, material: Material3D, depthOnly: boolean, turn: TangentTurn3D): void {
     this.#resources.adaptiveMaps = detailMaterial3D(material, this.#list);
+    if (material.extension) this.#featureReport.set(material.extension.program.key, 'unavailable');
     applyMaterialWebGL23D(this.#gl, program.uniforms, this.#resources, this.#scratch9, material, depthOnly, turn);
   }
   private applyState(material: Material3D, shadow: boolean, mirrored: boolean, coverage = false, mixed = false): void {

@@ -30,8 +30,8 @@ const RENDERER = ['the player draws the world itself', 'wingPlay3d() gives the s
 const ABSENT_3D = [
   ['WebGL2Renderer3D createWebGL2Renderer3D World3DView createWorld3DView createWorld3DApp createWorld3DHost createWorld3DOverlay ' +
     'createWorld3DStats startWorld3DLoop pickWorld3DBackend pickWorld3DQuality isSoftwareRendered3D', ...RENDERER],
-  ['captureCubeTexture3D Atmosphere3D createAtmosphere3D', ...RENDERER],
-  ['loadCubeTexture3D registerWorld3DAssets GLTF_ASSET_3D SCENE_ASSET_3D TEXTURE_ASSET_3D CUBE_TEXTURE_ASSET_3D',
+  ['captureCubeTexture3D Atmosphere3D createAtmosphere3D createPostPass3D postPassFromCustom3D POST_PASS_LIMITS_3D', ...RENDERER],
+  ['loadCubeTexture3D loadStreamedTexture3D registerWorld3DAssets GLTF_ASSET_3D SCENE_ASSET_3D TEXTURE_ASSET_3D CUBE_TEXTURE_ASSET_3D',
     'the browser downloads what they name', 'loadTexture3D() and loadGltfFromUrl3D() read the package'],
   ['createCanvasFont3D createScreenMarkers3D createNativeScreenMarkers3D createOverlayScreenMarkers3D', 'a page draws these words', 'the text and the sprites of the game are drawn over the world'],
   ['FlyControls3D createFlyControls3D', 'they take the mouse of a page', 'createOrbitControls3D() and createFollowControls3D() are there'],

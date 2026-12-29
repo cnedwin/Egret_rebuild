@@ -6,7 +6,7 @@ import { World3DError } from '../../rendering/world3d/core3D.js';
 import { detailMip3D } from '../../rendering/world3d/detail3D.js';
 import type { RenderItem3D, RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import { StreamedTexture3D } from '../../rendering/world3d/StreamedTexture3D.js';
-import { isCompressedPixels3D, type Texture3D } from '../../rendering/world3d/Texture3D.js';
+import { isCompressedPixels3D, type Texture3D, type TextureBase3D } from '../../rendering/world3d/Texture3D.js';
 import { TextureView3D } from '../../rendering/world3d/textureDemand3D.js';
 
 const MiB = 1024 * 1024;
@@ -274,13 +274,19 @@ export class TextureStreaming3D {
     this.#use(material.occlusionMap, item, material.occlusionMap?.channel ?? 0, repeat);
     this.#use(material.emissiveMap, item, material.emissiveMap?.channel ?? 0, repeat);
     this.#use(material.lightMap, item, material.lightMap?.channel ?? 0, repeat);
+    // How a shader lays its own pictures out is not known here: they count as laid out like the colour map.
+    const own = material.shader?.textures,
+      extension = material.extension;
+    if (own) for (const texture of own) this.#use(texture, item, 0, repeat);
+    if (extension)
+      for (const { name } of extension.program.textures) this.#use(extension.textures[name], item, 0, repeat);
     const splat = material.splat;
     if (!splat) return;
     this.#use(splat.weights, item, 0, repeat);
     for (let i = 0; i < splat.layers.length; i++)
       this.#use(splat.layers[i], item, 0, repeat * Math.abs(splat.repeat[i] ?? 1));
   }
-  #use(texture: Texture3D | undefined, item: RenderItem3D, channel: 0 | 1, repeat: number): void {
+  #use(texture: TextureBase3D | undefined, item: RenderItem3D, channel: 0 | 1, repeat: number): void {
     if (!(texture instanceof StreamedTexture3D)) return;
     const page = this.#pages.get(texture);
     if (!page?.streams) return;
