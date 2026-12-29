@@ -96,3 +96,19 @@ export type {
   FrameReport3D,
   FrameTrace3D
 } from './frameTrace3D.js';
+export { ScreenReflections3D, createScreenReflections3D } from './postReflections3D.js';
+export type { ScreenReflectionsOptions3D } from './postReflections3D.js';
+export { AutoExposure3D, createAutoExposure3D } from './postExposure3D.js';
+export type { AutoExposureOptions3D } from './postExposure3D.js';
+export { MotionBlur3D, createMotionBlur3D } from './postMotionBlur3D.js';
+export type { MotionBlurOptions3D } from './postMotionBlur3D.js';
+export {
+  COLOR_LUT_LIMITS_3D,
+  ColorGrade3D,
+  ColorLut3D,
+  bakeColorLut3D,
+  createColorGrade3D,
+  createColorLut3D,
+  parseCubeLut3D
+} from './postLut3D.js';
+export type { ColorGradeOptions3D, ColorLutOptions3D } from './postLut3D.js';

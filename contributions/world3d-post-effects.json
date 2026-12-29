@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/world3d/fullscreenFx3D.ts",
+      "originRole": "First-party World3D full-screen pass helpers of the post effects; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/postReflections3D.ts",
+      "originRole": "First-party World3D screen-space reflections; hierarchical depth march after published descriptions, no borrowed code; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/postExposure3D.ts",
+      "originRole": "First-party World3D automatic exposure from the average log luminance, a published method, no borrowed code; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/postLut3D.ts",
+      "originRole": "First-party World3D color tables; reads the text format of the published Cube LUT Specification 1.0; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/postMotionBlur3D.ts",
+      "originRole": "First-party World3D motion blur over tiles of the fastest movement, after published descriptions, no borrowed code; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/post.mjs",
+      "originRole": "First-party World3D open world example helper for post effects; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/reflections.mjs",
+      "originRole": "First-party World3D open world example of reflections on wet ground and metal; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/exposure.mjs",
+      "originRole": "First-party World3D open world example of automatic exposure and color tables; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/motion-blur.mjs",
+      "originRole": "First-party World3D open world example of motion blur; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-post-effects.test.mjs",
+      "originRole": "First-party World3D post effect settings and .cube reading tests; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
