@@ -248,8 +248,8 @@ async function webgl2Census(input) {
                   : active.type === SAMPLER_3D
                     ? 'volume'
                     : [0x8b5e, 0x8dca, 0x8dd2].includes(active.type)
-                    ? '2d'
-                    : undefined;
+                      ? '2d'
+                      : undefined;
           if (!kind) continue;
           for (let element = 0; element < active.size; element++) {
             const name = active.size > 1 ? active.name.replace(/\[0\]$/, '') + '[' + element + ']' : active.name;

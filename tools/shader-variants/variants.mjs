@@ -1105,9 +1105,14 @@ export function enumerateShaderVariants(generators) {
         outputs.map(drawn)
       );
     if (exposure && !grade)
-      addModule('world3d-post', 'post/down+' + name, 'whole', { pass: 'down', parts: name }, post.postDownWgsl3D(wgsl[0]), [
-        drawn('rgba16float')
-      ]);
+      addModule(
+        'world3d-post',
+        'post/down+' + name,
+        'whole',
+        { pass: 'down', parts: name },
+        post.postDownWgsl3D(wgsl[0]),
+        [drawn('rgba16float')]
+      );
   }
   addModule('world3d-post', 'post/ssao', 'whole', { pass: 'ssao' }, post.POST_SSAO_WGSL_3D, [
     postPipeline('rgba8unorm')

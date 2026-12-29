@@ -195,12 +195,15 @@ test('PC08 what does not come from its factory is refused by name', async t => {
   };
   for (const [name, maker] of Object.entries(makers)) {
     post[name] = { enabled: true };
-    assert.throws(() => frame(), error => {
-      assert.equal(error.code, 'WORLD3D_INPUT_INVALID');
-      assert.match(error.message, new RegExp('postProcess\\.' + name));
-      assert.match(error.message, maker);
-      return true;
-    });
+    assert.throws(
+      () => frame(),
+      error => {
+        assert.equal(error.code, 'WORLD3D_INPUT_INVALID');
+        assert.match(error.message, new RegExp('postProcess\\.' + name));
+        assert.match(error.message, maker);
+        return true;
+      }
+    );
     post[name] = undefined;
   }
   frame();
@@ -318,7 +321,12 @@ test('PC14 WebGL2 measures and grades, and says which effects it has not', t => 
   });
   assert.deepEqual(
     draws.slice(1).map(({ width, height }) => [width, height]),
-    [[8, 4], [1, 1], [1, 1], [64, 32]]
+    [
+      [8, 4],
+      [1, 1],
+      [1, 1],
+      [64, 32]
+    ]
   );
   assert.match(draws.at(-1).source, /lutTexture/);
   const { textures } = counts;

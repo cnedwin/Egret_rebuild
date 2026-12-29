@@ -116,8 +116,7 @@ fn viewRay(clip: vec4f) -> vec3f {
 `;
 
 /** First level: the nearest of two by two pixels. A cell past the edge of the picture is as far as the sky. */
-export const REFLECTION_DEPTH_FIRST_WGSL_3D =
-  /* wgsl */ `
+export const REFLECTION_DEPTH_FIRST_WGSL_3D = /* wgsl */ `
 @group(0) @binding(0) var depthTexture: texture_depth_2d;
 @fragment fn fragmentMain(input: VertexOutput) -> @location(0) f32 {
     let at = vec2i(input.position.xy) * 2;
@@ -127,8 +126,7 @@ export const REFLECTION_DEPTH_FIRST_WGSL_3D =
     return min(min(textureLoad(depthTexture, at, 0), textureLoad(depthTexture, vec2i(to.x, at.y), 0)),
         min(textureLoad(depthTexture, vec2i(at.x, to.y), 0), textureLoad(depthTexture, to, 0)));
 }`;
-export const REFLECTION_DEPTH_NEXT_WGSL_3D =
-  /* wgsl */ `
+export const REFLECTION_DEPTH_NEXT_WGSL_3D = /* wgsl */ `
 @group(0) @binding(0) var finer: texture_2d<f32>;
 @fragment fn fragmentMain(input: VertexOutput) -> @location(0) f32 {
     let at = vec2i(input.position.xy) * 2;
@@ -136,8 +134,7 @@ export const REFLECTION_DEPTH_NEXT_WGSL_3D =
         min(textureLoad(finer, at + vec2i(0, 1), 0).r, textureLoad(finer, at + vec2i(1, 1), 0).r));
 }`;
 /** Half the size at a time, over a wide enough foot that enlarging a small level shows no blocks. */
-export const REFLECTION_COLOR_WGSL_3D =
-  /* wgsl */ `
+export const REFLECTION_COLOR_WGSL_3D = /* wgsl */ `
 @group(0) @binding(0) var source: texture_2d<f32>;
 @group(0) @binding(1) var linearSampler: sampler;
 fn tap(uv: vec2f) -> vec3f { return min(textureSampleLevel(source, linearSampler, uv, 0.0).rgb, vec3f(64.0)); }
@@ -515,14 +512,7 @@ export function makeScreenReflections3D(): PostEffect3D {
       list[1] = sampler;
       for (let i = 0; i < levels; i++) {
         list[0] = i === 0 ? c.color : colors.mips[i - 1]!;
-        blur.draw(
-          c,
-          colors.mips[i]!,
-          Math.max(halfWidth >> i, 1),
-          Math.max(halfHeight >> i, 1),
-          list,
-          blurGroups[i]
-        );
+        blur.draw(c, colors.mips[i]!, Math.max(halfWidth >> i, 1), Math.max(halfHeight >> i, 1), list, blurGroups[i]);
       }
       const traced = c.scratch('traced', halfWidth, halfHeight, PICTURE);
       list.length = 7;

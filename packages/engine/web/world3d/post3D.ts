@@ -333,9 +333,9 @@ void main() {
 /** uA: xy source texel, z threshold, w knee. uB.x: 1 applies the brightness prefilter. */
 export function postDownGlsl3D(exposure?: string): string {
   return (
-  GLSL_HEAD +
-  (exposure ?? '') +
-  /* glsl */ `
+    GLSL_HEAD +
+    (exposure ?? '') +
+    /* glsl */ `
 void main() {
     vec3 c = texture(uSource, vUv).rgb * 4.0;
     c += texture(uSource, vUv + uA.xy).rgb + texture(uSource, vUv - uA.xy).rgb;
