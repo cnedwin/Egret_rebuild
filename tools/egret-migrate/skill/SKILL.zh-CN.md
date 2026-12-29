@@ -1,6 +1,6 @@
 ---
 name: egret-migrate
-description: 使用本地 Egret Migrate CLI 把经典白鹭 5 网页游戏变成真正的白鹭 7 游戏。先读懂并运行原作，再建出 Wing 工程，照原作重写行为，最后逐屏对照。适用于白鹭 5 迁移、重写、移植、升级和迁移报告。
+description: 使用本地 Egret Migrate CLI 把经典白鹭 5 网页游戏和 Cocos Creator 3.8 的 2D 游戏变成真正的白鹭 7 游戏。先读懂并运行原作，再建出 Wing 工程，照原作重写行为，最后逐屏对照。适用于白鹭 5 迁移、重写、移植、升级和迁移报告，以及把 Cocos Creator 游戏搬到白鹭 7。
 ---
 
 # 把白鹭 5 游戏变成白鹭 7 游戏
@@ -13,9 +13,11 @@ description: 使用本地 Egret Migrate CLI 把经典白鹭 5 网页游戏变成
 
 - **`auto`** 自己完成整个重写，由 Claude Code、Codex 或 WorkBuddy 来写，用户在网页上看着。用户想要的是把游戏做完，而不是和你一起一步步做时，提出这个办法。它会消耗 Agent 的额度，要跑好几个小时，所以由用户决定，并请用户在自己的终端里启动：`npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game`。说明在包里的 `AUTO.zh-CN.md`。它以 `needs you` 结束时，从迁移目录里的 `report.md` 出发，按下面的步骤接着手工做完。
 
+**Cocos Creator 3.8** 的 2D 游戏用 `rewrite` 或 `auto`，命令一样；`port` 和 `convert` 只用于白鹭 5。它要有一份用现在的源码构建的「Web 手机端」网页版，放在工程的 `build` 文件夹里，或者每条命令都用 `--old` 指出来。构建要用编辑器，所以请用户来做。这份技能里说到 EXML、RES 或龙骨的地方，在 Cocos 游戏里对应什么，看包里的 `COCOS.zh-CN.md`；新工程的 `design/how.md` 是 `skill/rewrite-cocos.zh-CN.md`。
+
 动手之前，先告诉用户这条路线会得到什么、要花多少功夫。重写是编程工作：`study` 会数出有多少文件、做了多少事。如果用户只想看到旧游戏跑起来，就提出 `port`，由用户选择。
 
-需要查选项或报错代码时，阅读已安装的 `@egret/migrate` 包里的 `REWRITE.zh-CN.md`、`PORT.zh-CN.md` 和 `DIAGNOSTICS.zh-CN.md`。
+需要查选项或报错代码时，阅读已安装的 `@egret/migrate` 包里的 `REWRITE.zh-CN.md`、`COCOS.zh-CN.md`、`PORT.zh-CN.md` 和 `DIAGNOSTICS.zh-CN.md`。
 
 在输出目录旁边建一份 `migration-notes.md`，不要放进原工程。记录源工程路径、版本、每条命令及结果、未解决的问题和下一步，每做完一步就更新。接手别人的迁移时，先读这份记录，再接着做。同一个问题试了三次仍没有进展时停下，写明试过什么，并询问用户。
 
@@ -54,7 +56,7 @@ egret-migrate rewrite --source ./old-game --study ./study --out ./new-game --id 
 
 ### 3. 重写游戏
 
-照新工程里的 `design/how.md` 做，它就是包里的 `skill/rewrite.zh-CN.md`：Wing 工程的规则、旧写法到新写法的对照表、旧引擎的真实行为，以及一份能用的小公共层。简单说：
+照新工程里的 `design/how.md` 做，它就是包里的 `skill/rewrite.zh-CN.md`，Cocos 游戏是 `skill/rewrite-cocos.zh-CN.md`：Wing 工程的规则、旧写法到新写法的对照表、旧引擎的真实行为，以及一份能用的小公共层。简单说：
 
 - 先写公共层：文字、事件、存档、声音、切换画面、窗口、加载画面。再按 `design.md` 的顺序写各个文件，放在它写明的地方，类和方法的名字不变。
 - 每个文件都对着截图，把旧代码从头到尾读一遍。数字和文字从表里取。规则写成不引用引擎的模块，并配上测试。

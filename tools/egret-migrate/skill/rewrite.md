@@ -582,7 +582,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | A shape as `mask` of a group | `box.mask = shape` |
 | `cacheAsBitmap` | leave it out. For a group that fades as one: `setEffect(box, { alpha: 0.5 })` |
 | `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`, which may take a second or more in a native export. With `blur: 8` it is blurred as it is taken, which costs nothing later and fits into a frame of any window. That is for a picture taken once; for one drawn again and again see the next row |
-| A `RenderTexture` or `BitmapData` that changes again and again: a small map, a drawing, a scratch card | Make one, `const map = await game.browser.createWritableTexture(256, 256)`, and show it as a picture. Then write only what changed: `map.value.write({ x, y, width: 16, height: 16 }, pixels)`, straight RGBA. Do not make a new one each time |
+| A `RenderTexture` or `BitmapData` that changes again and again: a small map, a drawing, a scratch card | Make one, `const map = await game.browser.createWritableTexture(256, 256)`, and show it as the picture `map as unknown as Art` (`Art` is a type of `src/kit/picture.ts`). Then write only what changed: `map.value.write({ x, y, width: 16, height: 16 }, pixels)`, straight RGBA. Do not make a new one each time |
 | A flash, a shine, a dissolve, water, a running outline, which the original made of clips, copies of a picture or counted pixels | A shader: the material of `createShaderMaterial2D` is drawn with the picture, the filter of `createShaderFilter2D` works on a group. The card `custom-shaders` of the engine's guide has thirteen that are ready. No clip in its place, and no pixels counted in every frame |
 | `CustomFilter` | `box.filters = [createSweepFilter()]` from `src/shaders/`, which holds the source as it was, and `advanceSweep(filter, seconds)` in every frame. No still picture and no clip in its place: `review` refuses what does not move. One that is not there: `box.filters = [new CustomFilter(vertex, fragment, { uTime: 0 })]` from `@egret/2d`, both sources copied as they are, and in every frame `filter.uniforms.uTime = seconds` |
 | `TextField`, `BitmapText` in the world | `ui.label({ in: box, text: 'Hello', size: 24 })`, `ui.digits({ in: box, text: 12, font: 'num_dmg_fnt' })` |
@@ -684,7 +684,7 @@ A map comes over in the JSON form of Tiled. The property `slot` in it says which
 | `sound.play(0, 1)`, `channel.volume` | `playSound('sfx_coin_wav', 0.8)` |
 | Music, `play(12, 0)`, `channel.position` | `playMusic('bgm_home_wav', 0.6, 12)`, `musicTime()`; `setMusicVolume(0.3)`, `holdMusic(true)`, `stopMusic()` |
 | `SOUND_COMPLETE`, to begin the music again | nothing: `playMusic` goes round by itself |
-| `SOUND_COMPLETE` of an effect | in `src/app/sound.ts`, `mixer.play(sound, { volume: 0.8 })` gives a voice: `void voice.ended.then(done)` |
+| An effect that goes round until `channel.stop()`, `SOUND_COMPLETE` of an effect | `const rain = startSound('sfx_rain_wav', { volume: 0.5, loop: true })`, then `rain.setVolume(0.2)`, `rain.pause()`, `rain.resume()`, `rain.stop()`. `rain.ended` is a promise: true where the sound came to its end, false where it was stopped before |
 
 ## 5. What to keep, and what Egret 7 cannot do
 

@@ -95,8 +95,9 @@ function isOnScreen(told, node) {
 
 /**
  * `what` is the words of a text, or `{ text, has, picture, name, class, near, nth }`. `has` is a piece of the words.
- * `name` is what a skin or the code calls an object. `near` takes the match closest to another thing, such as the button
- * in the row of an article. Otherwise the match that is drawn last counts, which lies on top.
+ * `picture` is its slot, or what the original called it. `name` is what a skin or the code calls an object. `near` takes
+ * the match closest to another thing, such as the button in the row of an article. Otherwise the match that is drawn last
+ * counts, which lies on top.
  */
 export function findOnStage(told, what) {
   const asked = typeof what === 'string' ? { text: what } : what,
@@ -104,7 +105,8 @@ export function findOnStage(told, what) {
   const found = drawn(told).filter(node => {
     if (asked.text !== undefined && wordsOf(node) !== plain(asked.text)) return false;
     if (asked.has !== undefined && !wordsOf(node).includes(plain(asked.has))) return false;
-    for (const key of ['picture', 'class']) if (asked[key] !== undefined && node[key] !== asked[key]) return false;
+    if (asked.picture !== undefined && ![node.picture, node.called].includes(asked.picture)) return false;
+    if (asked.class !== undefined && node.class !== asked.class) return false;
     if (name !== undefined && node.id !== name && node.name !== name) return false;
     return isOnScreen(told, node);
   });

@@ -208,12 +208,13 @@ export function soundNote({ kind, sound, ...told }) {
   }
   if (kind === 'volume') {
     const { at, more } = told,
+      [before, after] = [told.old, told.new].map(one => Number(one.toPrecision(2))),
       [where, wo] = at
         ? [` at "${at}"${more ? ` and ${more} more` : ''}`, `在“${at}”${more ? `等 ${more + 1} 处` : ''}`]
         : ['', ''];
     return [
-      `${sound} is ${Math.abs(told.decibels)} dB ${told.decibels > 0 ? 'louder' : 'softer'}${where}: volume ${told.old} → ${told.new}`,
-      `${sound} ${wo}${told.decibels > 0 ? '响' : '轻'}了 ${Math.abs(told.decibels)} 分贝：音量 ${told.old} → ${told.new}`
+      `${sound} is ${Math.abs(told.decibels)} dB ${told.decibels > 0 ? 'louder' : 'softer'}${where}: volume ${before} → ${after}`,
+      `${sound} ${wo}${told.decibels > 0 ? '响' : '轻'}了 ${Math.abs(told.decibels)} 分贝：音量 ${before} → ${after}`
     ];
   }
   if (kind === 'times')

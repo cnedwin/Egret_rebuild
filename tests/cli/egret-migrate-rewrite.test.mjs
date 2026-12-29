@@ -417,12 +417,73 @@ test('the new project passes the test that it comes with', compiles, async () =>
 test('the lines that the skill gives for the loading screen move the bar that the screen has', () => {
   const read = name => fs.readFileSync(path.join(root, 'tools/egret-migrate', name), 'utf8');
   assert.match(read('rewrite/template/src/scenes/loading.ts'), /^ +let [^;]*\bpart = 0,/m);
-  for (const name of ['skill/rewrite.md', 'skill/rewrite.zh-CN.md']) {
+  for (const name of ['rewrite', 'rewrite-cocos'].flatMap(one => [`skill/${one}.md`, `skill/${one}.zh-CN.md`])) {
     const [, lines] = /```ts\n([^`]*loadGroup\('first', [^`]*)```/.exec(read(name));
     // The bar follows the `part` of the file, and never moves when these lines have one of their own.
     assert.match(lines, /^part = 0;$/m, name);
     assert.doesNotMatch(lines, /\b(?:let|const|var)\b/, name);
   }
+});
+
+/** The parts of a guide: pieces of code and tables, headings, and what stands between empty lines. */
+const partsOf = text => text.match(/^```\w*\n[^]*?^```$|^(?!```)[^\n][^]*?(?=\n\n|\n*$(?![^]))/gm) ?? [];
+
+test('the two guides say the same of what is the same whichever engine the original has', () => {
+  // Each stands by itself, for an Agent reads one of them. These parts are changed in both, or in none.
+  for (const [ending, ...common] of [
+    [
+      '.md',
+      ...['```sh\n# Wing runs on this computer', "In Wing's window, the pages are under", '```js\n// steps/quests.mjs'],
+      ...['| Step | What it does |', '**What only a platform gives**', '**Rules with chance in them**'],
+      ...['**Several Agents.**', '```ts\n// src/core/events.ts', '```ts\n// src/core/SaveData.ts'],
+      ...['```ts\n// src/core/questRules.ts', '```ts\n// tests/quests.test.ts', '| Rule | Code |'],
+      ...['| Limit of Egret 7 in 2D |', '```json\n{\n  "units"', 'A thing goes by the line of the old file'],
+      'A difference on purpose is written in three places'
+    ],
+    [
+      '.zh-CN.md',
+      ...['```sh\n# Wing runs on this computer', '在 Wing 的窗口里，网页版在', '```js\n// steps/quests.mjs'],
+      ...['| 步骤 | 作用 |', '**只有平台才给的东西**', '**带随机数的规则**'],
+      ...['**分给几个 Agent 做。**', '```ts\n// src/core/events.ts', '```ts\n// src/core/SaveData.ts'],
+      ...['```ts\n// src/core/questRules.ts', '```ts\n// tests/quests.test.ts', '| 规则 | 代码 |'],
+      ...['| 白鹭 7 二维的上限 |', '```json\n{\n  "units"', '每件事的编号是旧文件里的行号加种类'],
+      '有意不同的地方写在三处'
+    ]
+  ]) {
+    const [egret, cocos] = ['rewrite', 'rewrite-cocos'].map(name =>
+      partsOf(fs.readFileSync(path.join(root, `tools/egret-migrate/skill/${name}${ending}`), 'utf8'))
+    );
+    for (const start of common) {
+      const [one, other] = [egret, cocos].map(parts => parts.filter(part => part.startsWith(start)));
+      assert.deepEqual([one.length, other.length], [1, 1], start);
+      // A slot has the name of its resource, and those of Egret 5 end as their files do.
+      assert.equal(
+        other[0],
+        one[0].replace(/`[^`]*`/g, code => code.replace(/([a-z])_(?:json|wav)\b/g, '$1'))
+      );
+    }
+  }
+});
+
+test('both editions of the guide to a game of Cocos Creator have the same code and the same tables', () => {
+  const [english, chinese] = ['', '.zh-CN'].map(edition =>
+      partsOf(fs.readFileSync(path.join(root, `tools/egret-migrate/skill/rewrite-cocos${edition}.md`), 'utf8'))
+    ),
+    /** The code in a row, but for words that a reader sees. One of the languages may name something twice. */
+    codeIn = row =>
+      new Set(
+        [...row.matchAll(/`` (.+?) ``|`([^`]+)`/g)]
+          .map(([, one, other]) => one ?? other)
+          .filter(one => !/[\u4e00-\u9fff]|"label"|left, top, right/.test(one))
+      );
+  assert.equal(chinese.length, english.length);
+  for (const [i, part] of english.entries())
+    if (part.startsWith('```')) assert.equal(chinese[i], part);
+    else if (part.startsWith('|')) {
+      const [rows, others] = [part, chinese[i]].map(one => one.split('\n'));
+      assert.equal(others.length, rows.length, part.slice(0, 80));
+      for (const [n, row] of rows.entries()) assert.deepEqual(codeIn(others[n]), codeIn(row));
+    }
 });
 
 /** What a compiler that knows the engine says of a new project: nothing, or its complaints. */
@@ -527,15 +588,15 @@ test('the plan says what is written anew and in which order, and what will look 
   // What the kept files do is not written anew, and a file may ask for one that comes after it.
   assert.match(plan, /^## What is written anew: 4 files, 3 things$/m);
   assert.match(plan, /^In this order, a file stands on those above it as far as the original lets it: /m);
-  const rows = [...plan.matchAll(/^\| `src\/(\w+)\.ts` \| (\w+) \| (\d+) \| (.*) \|$/gm)].map(([, file, , things]) => [
-    file,
-    Number(things)
-  ]);
-  // A control before the view that holds it, and the entry last.
+  const rows = [...plan.matchAll(/^\| `src\/(\w+)\.ts` \| (\w+)(?: \(`.*`\))? \| (\d+) \| (.*) \|$/gm)].map(
+    ([, file, , things]) => [file, Number(things)]
+  );
+  // A control before the view that holds it, and the entry last. What that did goes on in the file of the template.
   assert.deepEqual(
     rows.map(([file]) => file),
-    ['CoinBar', 'LampRow', 'StallView', 'Main']
+    ['CoinBar', 'LampRow', 'StallView', 'main']
   );
+  assert.match(plan, /^\| `src\/main\.ts` \| Main \(`design\/original\/src\/Main\.ts`\) \|/m);
   assert.equal(new Map(rows).get('StallView'), 3);
   // Egret 5 did not move numbers that its editor had written as words.
   const different = plan.slice(plan.indexOf('## Different from the original on purpose'));
@@ -739,6 +800,46 @@ test('sources that are modules already stand as they were, and are told', compil
   assert.deepEqual(report.modules.kept, ['src/tools.ts']);
   assert.equal(report.problems.length, 1);
   assert.match(report.problems[0], /design\/original.*: `src\/Rules\.ts`$/);
+});
+
+test('what lies in a folder where Wing looks for no code gets a place where it is found', compiles, async () => {
+  const { json, read, report } = await begin(
+    {
+      ...small('5.4.1'),
+      'src/assets/Tools.ts': 'class Tools { static half(drops: number): number { return drops / 2; } }\n',
+      'src/private/Lamp.ts': 'class Lamp extends egret.Sprite { drops = Tools.half(4); }\n'
+    },
+    alone
+  );
+  assert.deepEqual(report.modules.kept, ['src/assets_/Tools.ts']);
+  assert.match(read('src/assets_/Tools.ts'), /export class Tools/);
+  assert.equal(
+    json('design/plan.json').files.find(one => one.source === 'src/private/Lamp.ts').place,
+    'src/private_/Lamp.ts'
+  );
+});
+
+test('two folders that come to have one name lose no source, and imports are told of it', compiles, async () => {
+  // Break caught: `assets` becomes `assets_`, and what lay in an `assets_` of the game was written over without a word.
+  const half = name => `class ${name} { static half(drops: number): number { return drops / 2; } }\n`,
+    { read, report } = await begin(
+      {
+        ...small('5.4.1'),
+        'src/assets/Tools.ts': half('Tools'),
+        'src/assets_/Tools.ts': half('OtherTools'),
+        'src/Rules.ts':
+          "import { late } from './private/hours';\nexport class Rules { ends(hour: number) { return late(hour); } }\n",
+        'src/private/hours.ts': 'export const late = (hour: number): boolean => hour > 22;\n'
+      },
+      alone
+    ),
+    tools = report.modules.kept.filter(one => /Tools/.test(one)).sort();
+  assert.deepEqual(tools, ['src/assets_/Tools.ts', 'src/assets_/Tools2.ts']);
+  assert.deepEqual(tools.map(one => /export class (\w+)/.exec(read(one))[1]).sort(), ['OtherTools', 'Tools']);
+  assert.match(
+    report.problems.find(one => /imports of their own/.test(one)),
+    /Folders have other names there, so change that in the imports: `assets` is `assets_`, `private` is `private_`$/
+  );
 });
 
 test('a namespace that the game used as an object is told, for there is none any more', compiles, async () => {
@@ -1110,6 +1211,148 @@ test(
     assert.deepEqual(empty.FIRST_PICTURES, []);
   }
 );
+
+/**
+ * The sounds of the template with a mixer that writes down what it is told, or without one. `voices` are those that play,
+ * and `finish` ends one of them. `leave` and `back` are what the player does, and `set` is a volume in the settings.
+ */
+async function openSounds(t, { hasMixer = true } = {}) {
+  const dir = folder({
+      'package.json': '{ "type": "module" }',
+      'node_modules/@egret/2d/package.json': '{ "name": "@egret/2d", "type": "module", "exports": "./index.mjs" }',
+      'node_modules/@egret/2d/index.mjs': 'export const createBrowserAudio = () => globalThis.madeAudio();\n',
+      'src/kit/files.ts': "export const readFile = async (file: string) => file.replace('files/', '');\n",
+      'src/app/away.ts':
+        'export const whenAway = (scope: any, ...turns: (() => void)[]) => void Object.assign(scope, { turns });\n',
+      'src/app/sound.ts': fs.readFileSync(
+        new URL('../../tools/egret-migrate/rewrite/template/src/app/sound.ts', import.meta.url),
+        'utf8'
+      )
+    }),
+    log = [],
+    voices = [],
+    voice = {
+      begin(name, more) {
+        let finish;
+        const one = { position: 0.5, ended: new Promise(resolve => (finish = resolve)), finish };
+        for (const call of ['setVolume', 'pause', 'resume', 'stop'])
+          one[call] = (...given) => {
+            log.push([call, ...given]);
+            if (call === 'stop') finish('stopped');
+          };
+        log.push([name, more]);
+        voices.push(one);
+        return one;
+      }
+    },
+    mixer = {
+      decode: async name => ({ name, duration: 2 }),
+      stream: async file => ({ name: file, duration: 2, release() {} }),
+      play: ({ name }, options) => voice.begin(`play ${name}`, options),
+      playMusic: ({ name }, options) => voice.begin(`music ${name}`, options)
+    };
+  globalThis.madeAudio = () => {
+    if (!hasMixer) throw new Error('There is no Web Audio.');
+    return { mixer };
+  };
+  t.after(() => {
+    delete globalThis.madeAudio;
+    delete globalThis.Audio;
+  });
+  globalThis.Audio = class {
+    constructor(file) {
+      voices.push(this);
+      log.push([`element ${file}`]);
+    }
+    play = async () => void log.push(['play']);
+    pause = () => void log.push(['pause']);
+  };
+  const sound = await import(pathToFileURL(path.join(dir, 'src/app/sound.ts')).href),
+    values = { sfx: 0.8, music: 1 },
+    scope = { use: one => one };
+  let changed;
+  sound.openSound(
+    { scope, sfx: { muted: false } },
+    {
+      asset: slot => (slot === 'none' ? undefined : `files/${slot}`),
+      settings: { values, onChange: hear => (changed = hear) }
+    }
+  );
+  return {
+    ...{ ...sound, voices, leave: () => scope.turns[0](), back: () => scope.turns[1]() },
+    set(name, value) {
+      values[name] = value;
+      changed();
+    },
+    /** What was told since the last time. */
+    async told() {
+      await new Promise(resolve => setImmediate(resolve));
+      return log.splice(0);
+    }
+  };
+}
+
+// Break caught: an effect could only be begun. An agent had to rebuild this file for one that goes round until it is
+// stopped, and for one whose end the game waits for.
+test('an effect that the game holds follows the settings, rests while the player is away, and tells its end', async t => {
+  const { startSound, playMusic, musicNow, voices, leave, back, set, told } = await openSounds(t),
+    rain = startSound('rain', { volume: 0.5, loop: true });
+  assert.deepEqual(await told(), [['play rain', { volume: 0.4, loop: true, whileSilent: 'start' }], ['resume']]);
+  assert.equal(rain.position, 0.5);
+  set('sfx', 0.5);
+  rain.setVolume(1);
+  assert.deepEqual(await told(), [
+    ['setVolume', 0.25],
+    ['setVolume', 0.5]
+  ]);
+  leave();
+  back();
+  rain.pause();
+  leave();
+  back();
+  rain.resume();
+  assert.deepEqual(await told(), [['pause'], ['resume'], ['pause'], ['pause'], ['pause'], ['resume']]);
+  rain.stop();
+  assert.equal(await rain.ended, false);
+  leave();
+  back();
+  rain.setVolume(0.1);
+  assert.deepEqual(await told(), [['stop']]);
+
+  const coin = startSound('coin'),
+    early = startSound('early');
+  early.stop();
+  assert.deepEqual(await told(), [['play coin', { volume: 0.5, loop: false, whileSilent: 'start' }], ['resume']]);
+  voices.at(-1).finish('finished');
+  assert.deepEqual([await coin.ended, await early.ended, await startSound('none').ended], [true, false, false]);
+
+  // A piece that is played once can be asked for again after that.
+  playMusic('win', 0.6, 0, false);
+  assert.deepEqual(await told(), [['music win', { volume: 0.6, offset: 0, loop: false }], ['resume']]);
+  assert.equal(musicNow(), 'win');
+  voices.at(-1).finish('finished');
+  await told();
+  assert.equal(musicNow(), undefined);
+});
+
+test('an effect that the game holds is played by an element where the engine has no sound', async t => {
+  const { startSound, voices, told } = await openSounds(t, { hasMixer: false }),
+    [coin, rain] = [startSound('coin'), startSound('rain', { loop: true })];
+  assert.deepEqual(
+    (await told()).filter(([what]) => what.startsWith('element')),
+    [['element files/coin'], ['element files/rain']]
+  );
+  assert.deepEqual(
+    voices.map(one => [one.loop, one.volume]),
+    [
+      [false, 0.8],
+      [true, 0.8]
+    ]
+  );
+  voices[0].onended();
+  rain.stop();
+  assert.deepEqual([await coin.ended, await rain.ended, await told()], [true, false, [['pause']]]);
+});
 
 test('opening textures use only loaded pages, share uploads, and leave the rest for the draw', async () => {
   const { prepareFirstPictures } = await import('../../tools/egret-migrate/rewrite/template/src/app/first-pictures.ts');

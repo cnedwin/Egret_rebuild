@@ -19,10 +19,11 @@ import { countsOf, createRunCheck } from '../../tools/egret-migrate/rewrite/cove
 import { exploreGame, nameOnStage } from '../../tools/egret-migrate/rewrite/explore.mjs';
 import { boxOf, drawn, findOnStage, inPage, middleOf } from '../../tools/egret-migrate/rewrite/find.mjs';
 import { describeStage, outline } from '../../tools/egret-migrate/rewrite/scene-page.mjs';
+import { blankLedger, settingsOf } from '../../tools/egret-migrate/rewrite/ledger.mjs';
+import { EGRET5_WORDS } from '../../tools/egret-migrate/origins/egret5/vocabulary.mjs';
 import { readSources } from '../../tools/egret-migrate/rewrite/sources.mjs';
 import {
   abreast,
-  blankLedger,
   controlOf,
   lanesFor,
   loadSteps,
@@ -31,7 +32,6 @@ import {
   playSide,
   queryOf,
   readme,
-  settingsOf,
   stopsOf,
   studyProject
 } from '../../tools/egret-migrate/rewrite/study.mjs';
@@ -340,6 +340,11 @@ test('steps find things by what a player sees, also beside another thing, and no
   assert.deepEqual(find({ has: 'the ne' }).at, [10, 900, 300, 30]);
   assert.deepEqual(find('news').at, [120, 900, 80, 30]);
   assert.deepEqual(find({ name: 'lblName', nth: 0 }).text, 'Rope');
+  // A picture that came over twice has a slot of its own, and is still found by what the original called it.
+  const cake = { class: 'Image', picture: 'cake-whole', called: 'cake', at: [0, 0, 86, 86] },
+    shelf = { stage: [720, 1280], tree: { class: 'Stage', at: [0, 0, 720, 1280], children: [cake] } };
+  for (const picture of ['cake', 'cake-whole']) assert.deepEqual(findOnStage(shelf, { picture }).at, cake.at);
+  assert.equal(findOnStage(shelf, { picture: 'whole' }), null);
   assert.deepEqual(inPage(stage, [360, 640]), [190, 320]);
 });
 
@@ -399,7 +404,7 @@ function smallGame(
           }
         };
       },
-      evaluate: async () => shown().map((_, index) => ({ kind: 'tap', n: index + 2 })),
+      pressable: async () => shown().map((_, index) => ({ kind: 'tap', n: index + 2 })),
       async until(what) {
         for (; !findOnStage(await side.scene(), what); frames += 2) assert.ok(frames < 1800, `${what} never came`);
       },
@@ -447,7 +452,7 @@ test('the exploration drags a list from where the finger stays on it, and so do 
     open = async () => {
       const game = smallGame({ Title: ['Silk', 'Lamp oil', 'Rope'] });
       return Object.assign(game, {
-        evaluate: async () => (game.frames < 76 ? [] : [{ kind: 'drag', n: 1, by: [0, -140] }]),
+        pressable: async () => (game.frames < 76 ? [] : [{ kind: 'drag', n: 1, by: [0, -140] }]),
         dragOn: async (what, by) => void drags.push([what, ...by])
       });
     },
@@ -576,7 +581,7 @@ test('a talk is pressed on until it ends, and what only looks different is not p
           const holder = node(1, { class: said < lines.length ? 'Talk' : 'Home', children });
           return { stage: [720, 1280], tree: node(0, { class: 'egret.Stage', children: [holder] }) };
         },
-        evaluate: async () => [{ kind: 'tap', n: 2 }],
+        pressable: async () => [{ kind: 'tap', n: 2 }],
         until: async () => {},
         tapOn: async () => void said++,
         close: async () => {}
@@ -605,14 +610,14 @@ test('of too many ways those that show the most are kept, and how many were left
 
 test('what can be pressed and has no name is told with its place', async () => {
   const game = smallGame({ Title: ['Shop'], Shop: [] }),
-    { scene, evaluate } = game;
+    { scene, pressable } = game;
   Object.assign(game, {
     async scene() {
       const told = await scene();
       told.tree.children.push({ n: 9, class: 'Boat', at: [300, 800, 100, 60] });
       return told;
     },
-    evaluate: async () => [...(await evaluate()), { kind: 'tap', n: 9 }]
+    pressable: async () => [...(await pressable()), { kind: 'tap', n: 9 }]
   });
   const { left } = await exploreGame({ open: async () => game, milliseconds: 60000, pause: 42 });
   assert.ok(left.includes('title: tap Boat at 350,830, without words or a picture'));
@@ -680,6 +685,8 @@ test('a page in which no game came up is told, and not taken for a game that was
     'logged exception: TypeError: no user: 7 |     at Main.start (/js/main.js:1:9)'
   ];
   says({ scenes: [page], errors }, /It threw `TypeError: no user: 7`/);
+  // Without its files a game stays black, and says so to nobody.
+  says({ scenes: [page], errors: errors.slice(0, 1) }, /came up in it\. Its folder has no \/a\.png\. .*build it again/);
   says(
     { scenes: [page], failures: ['Error: The time ran out. |     at'] },
     /came up in it\. Error: The time ran out\. /
@@ -744,6 +751,7 @@ function read(t, files, { declared = '', sounds = [] } = {}) {
   const { 'src/Main.ts': _, 'src/Score.ts': __, ...rest } = project,
     owner = folder(t, { ...rest, 'src/Main.ts': '', 'libs/modules/egret/egret.d.ts': declared, ...files });
   return readSources({
+    words: EGRET5_WORDS,
     ...{ compiler: findCompiler(compiler, owner).compiler, project: readClassicProject(owner, {}), entry: 'Main' },
     resources: new Map(sounds.map(name => [name, { name, type: 'sound' }]))
   });
@@ -1244,14 +1252,26 @@ test('an original that runs from another folder is played, and one that does not
       const out = path.join(folder(t), 'study'),
         report = await studyProject({ source, out, old, typescript: compiler, view: '360x640', turns: 0, ...options });
       return { ...report, readme: fs.readFileSync(path.join(out, 'README.md'), 'utf8') };
-    };
+    },
+    namesOf = ({ out }) => JSON.parse(fs.readFileSync(path.join(out, 'ledger.json'), 'utf8')).play.names;
   const played = await study({ playwright: standInBrowser(t) });
-  assert.deepEqual([played.pictures, played.skinsSeen], [1, 1]);
+  assert.deepEqual([played.pictures, played.skinsSeen, namesOf(played)], [1, 1, undefined]);
   // Its scripts are not those of these sources, and the sources could not be built.
   assert.match(played.readme, /Nothing tells which of them the run came to\./);
   assert.doesNotMatch(played.readme, /was not played|`original\/web\/`/);
   // The live game may use the other page.
   assert.match(played.readme, /- index\.html: template.*frame-rate: 60 here, 30 there/);
+
+  // Whatever the steps know by its name has to have that name in the new game as well.
+  const [first, second] = [
+    "async player => void (await player.shows({ name: 'gold', near: { id: 'purse', near: 'Shop' } }), await player.shot('a'))",
+    "async player => void (await player.shows({ name: 'gold' }), await player.shows('Buy'), await player.shows({ id: 'bag' }))"
+  ].map((text, i) => path.join(folder(t, { [`${i}.mjs`]: `export default ${text};\n` }), `${i}.mjs`));
+  assert.deepEqual(namesOf(await study({ playwright: standInBrowser(t), steps: [first, second] })), [
+    'bag',
+    'gold',
+    'purse'
+  ]);
 
   // A page that never finishes loading, and no browser at all.
   const hung = await study({ playwright: standInBrowser(t, "throw new Error('Timeout 30000ms exceeded.');") }),
@@ -1282,6 +1302,9 @@ test('a study that is told to end does so by itself, so that its browser ends wi
 });
 
 test('a game that was only published says that its sources are not there', async t => {
+  // Nothing of it is read with TypeScript, so a computer without a compiler will do.
+  delete process.env.EGRET_MIGRATE_TYPESCRIPT;
+  t.after(() => compiler && (process.env.EGRET_MIGRATE_TYPESCRIPT = compiler));
   const { 'index.html': page, 'resource/default.res.json': list } = project,
     source = folder(t, {
       ...{ 'index.html': `${page}<script>load("manifest.json")</script>`, 'manifest.json': { initial: [], game: [] } },

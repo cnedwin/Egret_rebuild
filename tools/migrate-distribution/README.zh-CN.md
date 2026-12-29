@@ -2,7 +2,7 @@
 
 [English](README.md) | 简体中文
 
-`egret-migrate` 把经典白鹭 5 网页游戏变成**白鹭引擎 7** 的游戏：画面和玩法照原样，代码换成白鹭 7 的，以后可以继续开发。你只要运行一条命令，重写和对照都由它调用你电脑上的 AI 来做。
+`egret-migrate` 把经典白鹭 5 网页游戏，以及 Cocos Creator 3.8 的 2D 游戏，变成**白鹭引擎 7** 的游戏：画面和玩法照原样，代码换成白鹭 7 的，以后可以继续开发。你只要运行一条命令，重写和对照都由它调用你电脑上的 AI 来做。
 
 ## 重写一款游戏
 
@@ -12,7 +12,7 @@
 - [Git](https://git-scm.com) 2.34 或更新的版本。运行 `git --version` 能看到现在是几；
 - 一个编程 Agent，也就是会自己写代码的 AI：Claude Code、Codex 或 WorkBuddy。装着 ChatGPT 或 Claude 的桌面应用也行，里面就带着 Codex 或 Claude Code。工具自己会找到它，不用另外配置。
 
-然后一条命令就够了。在旧工程的文件夹里运行，也就是有 `egretProperties.json` 的那个文件夹：
+然后一条命令就够了。在旧工程的文件夹里运行，也就是有 `egretProperties.json` 的那个文件夹。Cocos Creator 的游戏，就是有 `assets` 和 `package.json` 的那个，里面还要有[一份网页版](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/COCOS.zh-CN.md)：
 
 ```sh
 npx --yes @egret/migrate@1.7.0 auto

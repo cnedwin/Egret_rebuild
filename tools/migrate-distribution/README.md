@@ -2,7 +2,7 @@
 
 English | [简体中文](README.zh-CN.md)
 
-`egret-migrate` turns classic Egret 5 web games into games of **Egret Engine 7**. They look and play as before, and their code is that of Egret 7, so that you can go on developing them. You run one command, and it has the AI on your computer do the writing and the comparing.
+`egret-migrate` turns classic Egret 5 web games, and 2D games of Cocos Creator 3.8, into games of **Egret Engine 7**. They look and play as before, and their code is that of Egret 7, so that you can go on developing them. You run one command, and it has the AI on your computer do the writing and the comparing.
 
 ## Rewrite a game
 
@@ -12,7 +12,7 @@ You need three things on your computer:
 - [Git](https://git-scm.com) 2.34 or newer. `git --version` tells which one you have;
 - a coding agent, which is an AI that writes code by itself: Claude Code, Codex or WorkBuddy. The desktop app of ChatGPT or Claude is enough as well, because it brings Codex or Claude Code along. The tool finds it by itself, and there is nothing to set up.
 
-Then one command does it. Run it in the folder of the old project, the one with `egretProperties.json`:
+Then one command does it. Run it in the folder of the old project, the one with `egretProperties.json`. For a game of Cocos Creator that is the one with `assets` and `package.json`, and it has to hold [a build for the web](https://github.com/cnedwin/Egret_rebuild/blob/migrate-v1.7.0/tools/egret-migrate/COCOS.md):
 
 ```sh
 npx --yes @egret/migrate@1.7.0 auto

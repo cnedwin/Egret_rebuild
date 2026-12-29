@@ -9,18 +9,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { isFile, isFolder } from '../classic-project.mjs';
-import { createFileNames, createTrail, openBrowser, openSide, playerOf, serve, viewOf } from '../compare.mjs';
+import { createFileNames, createTrail, lookOf, openBrowser, openSide, playerOf, serve, viewOf } from '../compare.mjs';
 import { rm } from '../files.mjs';
 import { hash, json, refuse } from '../inspect.mjs';
+import { LOOKS } from '../origins/looks.mjs';
 import { compareShaders, engineOf, gatherLooks } from '../shaders/bench.mjs';
 import { keepWorn, wornShaders } from '../shaders/bench-page.mjs';
 import { watchShaders } from '../shaders/evidence-page.mjs';
 import { askedAnew } from './find.mjs';
 import { awaitDevice, gameState, hearRefusals, printsOf, printSounds, turnChance } from './game-page.mjs';
 import { createForecast, createLive } from './live.mjs';
-import { createCourse, createMeetingPoint, FRAME_MS, keepAges, keepPace, momentOf } from './moments.mjs';
+import { createCourse, createMeetingPoint, FRAME_MS, keepPace, momentOf } from './moments.mjs';
 import { keysUnder } from './resources.mjs';
-import { compareScreens, compareSounds, compareWords, createEar, ficklePaths, worstOf } from './review-judge.mjs';
+import {
+  compareScreens,
+  compareSounds,
+  compareWords,
+  createEar,
+  ficklePaths,
+  inChorus,
+  madeSounds,
+  worstOf
+} from './review-judge.mjs';
 import { reviewPage, reviewText } from './review-report.mjs';
 import {
   abreast,
@@ -29,6 +39,7 @@ import {
   LATER,
   listenTo,
   loadSteps,
+  NAMES,
   playSide,
   preparePage,
   queryOf,
@@ -37,6 +48,8 @@ import {
 
 /** The ways of the engine to draw. By itself it takes WebGPU where the browser has it. */
 const BACKENDS = { webgpu: 'WebGPU', webgl2: 'WebGL 2' };
+/** What an asset is called in a build of Cocos Creator. */
+const ASSET_ID = /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/;
 const hideWebGpu = () =>
   Object.defineProperty(Navigator.prototype, 'gpu', { configurable: true, get: () => undefined });
 /** So many frames later than in the original anyone notices that something takes longer. */
@@ -323,7 +336,7 @@ export function onItsSide({ width, height }, page = {}) {
       const [x, y] = [wide / across, high / down];
       if (mode === 'fixedWidth') return x;
       if (mode === 'fixedHeight') return y;
-      return mode === 'fixedWide' ? Math.max(x, y) : Math.min(x, y);
+      return mode === 'fixedWide' || mode === 'noBorder' ? Math.max(x, y) : Math.min(x, y);
     },
     // A page that wants to be upright shows the stage whole in a window that is not.
     isFixed = /^(?:portrait|landscape)/.test(page.orientation?.trim() ?? ''),
@@ -391,7 +404,7 @@ async function openPlayer(browser, name, shared) {
       ...(turned && { view: turned }),
       async before(page) {
         await preparePage(page);
-        await page.addInitScript(keepAges);
+        await page.addInitScript(lookOf(shared).ages);
         await shared.before?.(page);
       }
     });
@@ -610,6 +623,7 @@ async function openPlayer(browser, name, shared) {
       if (ends.includes(at)) screen.later.push(file);
     }
     screen.late = await side.scene();
+    screen.after = await side.hear();
     const errors = await caught();
     if (errors.length) screen.errors = errors.map(one => one.split('\n')[0].slice(0, 300));
     side.screens.set(label, screen);
@@ -813,18 +827,24 @@ async function printOriginals(browser, root, files) {
  * time decides, and the new game is not held to it.
  */
 async function playAll(options, steps, { ledger, study, before, web, project, earlier, out }) {
-  const { days = {} } = notesOf(project),
+  const { days = {}, origin: noted } = notesOf(project),
+    { old: oldLook, next: nextLook } = LOOKS[ledger.origin ?? noted ?? 'egret5'],
     courses = coursesIn(project && path.join(project, COURSES)),
     view = viewOf(options.view, ledger.page),
     density = options.density ?? 1,
     milliseconds = (options.seconds ?? 300) * 1000,
     oldRoot = before ?? (options.old ? path.resolve(options.old) : path.join(study, 'original', 'web')),
     resources = ledger.resources.filter(one => one.file),
+    // A build of Cocos Creator calls its files by the ids of the assets.
+    keys = !before && isFile(path.join(study, NAMES)) ? readJson(path.join(study, NAMES)) : undefined,
+    images = ledger.resources.flatMap(item =>
+      item.type === 'image' ? [item.name] : item.holds === 'sheet' ? (item.parts ?? []) : []
+    ),
     originals = keysUnder(oldRoot)
       .filter(key => SOUND.test(key))
       .map(file => ({
         file,
-        name: resources.find(one => one.file === file)?.name ?? file,
+        name: resources.find(one => one.file === file)?.name ?? keys?.[ASSET_ID.exec(file)?.[0]] ?? file,
         sha256: hash(fs.readFileSync(path.join(oldRoot, file)))
       })),
     known = originals.map(one => one.sha256),
@@ -844,11 +864,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
     fileOf = createFileNames(),
     browser = await openBrowser(options, 'gpu');
   const rewrite = {
-      ...{
-        classic: false,
-        ready: begin,
-        names: namesIn(project)
-      },
+      ...{ classic: false, look: nextLook, ready: begin, names: namesIn(project), keys: callsIn(project, images) },
       async before(page) {
         if (options.backend === 'webgl2') await page.addInitScript(hideWebGpu);
         await page.addInitScript(awaitDevice);
@@ -858,13 +874,15 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
     },
     // What it is held against: the original, or an earlier version of the rewrite.
     first = before
-      ? { ...rewrite, names: namesIn(earlier ?? project) }
-      : { classic: true, before: page => page.addInitScript(watchShaders) };
+      ? { ...rewrite, names: namesIn(earlier ?? project), keys: callsIn(earlier ?? project, images) }
+      : {
+          ...{ classic: true, look: oldLook, before: page => page.addInitScript(watchShaders), keys: keys ?? images }
+        };
   const plans = [
     { ...first, name: 'old', root: oldRoot },
     { ...rewrite, name: 'new', root: web },
     {
-      ...{ name: 'again', root: oldRoot, classic: first.classic, names: first.names, out: path.join(out, 'again') },
+      ...{ ...first, name: 'again', root: oldRoot, out: path.join(out, 'again') },
       async before(page) {
         if (before) await rewrite.before(page);
         await page.addInitScript(turnChance);
@@ -877,10 +895,7 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
   ];
   fs.mkdirSync(path.join(out, 'again'));
   try {
-    const keys = ledger.resources.flatMap(item =>
-        item.type === 'image' ? [item.name] : item.holds === 'sheet' ? (item.parts ?? []) : []
-      ),
-      live = options.live && createLive(options.live),
+    const live = options.live && createLive(options.live),
       forecast = createForecast(
         steps.map(one => courses[one.name]?.places.reduce((sum, [, frames]) => sum + frames, 0))
       ),
@@ -894,8 +909,10 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
         const shared = {
           live: live?.way(index, steps.length, one.frames),
           ...{ view, density, language: options.language ?? 'zh-CN', query: queryOf(options, one.query) },
-          ...(options.turned && { turned: onItsSide(view, ledger.page) }),
-          ...{ out, servers, known, keys, control: storage => controlOf(options, storage) },
+          ...(options.turned && {
+            turned: nextLook.isTurned ? { width: view.height, height: view.width } : onItsSide(view, ledger.page)
+          }),
+          ...{ out, servers, known, control: storage => controlOf(options, storage) },
           ...(before && {
             change: {
               days: days[one.name] ?? [],
@@ -1014,8 +1031,18 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
       fs.writeFileSync(path.join(out, `${side}-${file}.json`), JSON.stringify(told));
   }
   rm(path.join(out, 'again'));
-  const ear = createEar({ originals, made: soundRecords([project, web].filter(Boolean), resources) }),
-    named = side => side.heard.map(({ loud, high, ...one }) => ({ ...one, ...ear({ ...one, loud, high }) })),
+  const coded = madeSounds(played.flatMap(part => [...part.old.heard, ...part.again.heard])),
+    ear = createEar({
+      originals: [...originals, ...coded],
+      made: soundRecords([project, web].filter(Boolean), resources)
+    }),
+    named = side =>
+      inChorus(side.heard, coded).map(sound => {
+        if (!sound) return undefined;
+        const { loud, high, tones, ...one } = sound,
+          { scale = 1, ...found } = ear(sound);
+        return { ...one, ...found, scale, volume: one.volume * scale };
+      }),
     parts = played.map(part => ({
       name: part.name,
       ...Object.fromEntries(
@@ -1023,11 +1050,18 @@ async function playAll(options, steps, { ledger, study, before, web, project, ea
         ['old', 'new', ...(part.again.failures.length ? [] : ['again'])].map(name => {
           const side = part[name],
             sounds = named(side);
-          const on = [...side.screens].map(([label, screen]) => [
-            several ? `${part.name}: ${label}` : label,
-            screen.on.map(({ index, volume }) => ({ ...sounds[index], volume }))
-          ]);
-          return [name, { sounds, presses: side.presses, on: new Map(on) }];
+          const [on, after] = ['on', 'after'].map(
+            when =>
+              new Map(
+                [...side.screens].map(([label, screen]) => [
+                  several ? `${part.name}: ${label}` : label,
+                  screen[when].flatMap(({ index, volume }) =>
+                    sounds[index] ? [{ ...sounds[index], volume: volume * sounds[index].scale }] : []
+                  )
+                ])
+              )
+          );
+          return [name, { sounds: sounds.filter(Boolean), presses: side.presses, on, after }];
         })
       )
     })),
@@ -1118,6 +1152,21 @@ const namesIn = project =>
       list.map(([, now]) => now)
     ])
   );
+
+/**
+ * What the original calls the pictures of a project, by their slots. One that it shows with its empty edges as well as
+ * without them has two slots, and only one name there.
+ */
+export function callsIn(project, names) {
+  const file = path.join(project ?? '', 'design/assets.json'),
+    origins = project && isFile(file) ? readJson(file) : {},
+    calls = Object.fromEntries(names.map(name => [name, name]));
+  for (const [slot, { from }] of Object.entries(origins)) {
+    const own = slot.replace(/-whole$/, '');
+    if (own !== slot && origins[own]?.from === from) calls[slot] = own;
+  }
+  return calls;
+}
 
 /** The pictures of a project by the names of their slots. */
 function picturesOf(project) {

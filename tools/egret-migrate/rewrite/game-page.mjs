@@ -2,10 +2,11 @@
 /**
  * Runs inside the page of a game of Egret 7 that Wing's runtime started, and tells what its stage shows in the same form
  * as `describeStage` does for a classic game. The name of an object and the picture that a part of the interface shows
- * say what it stands for; without them it still has its place, its words and its colour. `keys` are the names of the
- * pictures of the original: one that the code put on the stage by itself is known by them as well.
+ * say what it stands for; without them it still has its place, its words and its colour. `calls` tells by its slot what the
+ * original calls a picture: one that the code put on the stage by itself is known by that as well, and so is one whose slot
+ * has another name.
  */
-export function describeGame(keys = []) {
+export function describeGame(calls = {}) {
   const controller = window.__wingController,
     game = controller?.runtime?.rawGame;
   if (!game?.canvas || !game.ui) return null;
@@ -43,6 +44,8 @@ export function describeGame(keys = []) {
     let whole = 0,
       shown = 0;
     for (const piece of childrenOf(node)) {
+      // Words of its own were there before, and wait until they are wanted again.
+      if (piece.text !== undefined) continue;
       const bounds = piece.getBounds(LIMITS),
         { x, width } = bounds,
         clip = piece.clipRect,
@@ -72,7 +75,13 @@ export function describeGame(keys = []) {
     return undefined;
   }
   const pictures = (window.__studyPictures ??= findPictures(stage)),
-    pictureNames = new Map(pictures ? keys.map(key => [pictures.art(key), key]).filter(([art]) => art) : []);
+    pictureNames = new Map(
+      pictures
+        ? Object.entries(calls)
+            .map(([slot, name]) => [pictures.art(slot), name])
+            .filter(([art]) => art)
+        : []
+    );
 
   const nodes = (window.__studyNodes = []);
   function describe(node) {
@@ -83,6 +92,7 @@ export function describeGame(keys = []) {
     if (node.name) told.id = node.name;
     const picture = look.picture ?? pictureNames.get(node.textureLease);
     if (typeof picture === 'string') told.picture = picture;
+    if ((calls[picture] ?? picture) !== picture) told.called = calls[picture];
     const slot = entities.get(node.__wingEntityId)?.slotId;
     if (slot) told.slot = slot;
     if (node.alpha !== undefined && node.alpha !== 1) told.alpha = round(node.alpha);
@@ -101,9 +111,14 @@ export function describeGame(keys = []) {
         .map(child => describe(child))
         .filter(Boolean),
       words = wordsOf(node.text);
-    // The words of a button or a field are those of the label in it.
-    const saysMore = one => one.text !== undefined || one.children?.some(saysMore);
+    // The words of a button or a field are those of the label in it, which goes by the name of the whole then.
+    const saysMore = one => one.text !== undefined || one.children?.some(saysMore),
+      goBy = one => {
+        if (one.text !== undefined && words.includes(one.text)) one.id ??= told.id;
+        one.children?.forEach(goBy);
+      };
     if (!words || children.some(saysMore)) {
+      if (words && told.id) children.forEach(goBy);
       if (children.length) told.children = children;
       return told;
     }
@@ -134,7 +149,8 @@ export function describeGame(keys = []) {
   }
   const tree = describe(stage),
     box = game.canvas.getBoundingClientRect(),
-    { width, height } = game.screen;
+    // The canvas shows all of the stage, of which the window may leave out a part of a unit.
+    { width, height } = game.browser?.frame ?? game.screen;
   return { stage: [width, height], view: [box.left, box.top, box.width, box.height], objects: nodes.length, tree };
 }
 
@@ -285,7 +301,7 @@ export function turnChance() {
 /**
  * Runs before the scripts of a page and after `controlPage`, and keeps what is behind every sound: the bytes of its file,
  * since a game written anew may give the same sound another name, how loud it is once every gain on its way has had its
- * say, and which press it came after.
+ * say, and which press it came after. For a sound without a file it keeps what the code makes it of.
  */
 export function hearSounds() {
   const { sounds } = window.__compare,
@@ -294,9 +310,13 @@ export function hearSounds() {
     decoded = new WeakMap(),
     blobs = new Map(),
     ways = new WeakMap(),
-    goals = new WeakMap();
+    goals = new WeakMap(),
+    plans = new WeakMap(),
+    noted = new WeakMap(),
+    numbered = new WeakMap();
   let presses = 0,
-    pressed = 0;
+    pressed = 0,
+    buffers = 0;
   for (const type of ['pointerdown', 'pointerup', 'keydown'])
     window.addEventListener(
       type,
@@ -325,12 +345,18 @@ export function hearSounds() {
       'setValueAtTime',
       'linearRampToValueAtTime',
       'exponentialRampToValueAtTime',
-      'setTargetAtTime'
+      'setTargetAtTime',
+      'setValueCurveAtTime',
+      'cancelScheduledValues'
     ]) {
       const original = Param[name];
-      Param[name] = function (value, ...rest) {
-        goals.set(this, value);
-        return original.call(this, value, ...rest);
+      Param[name] = function (...args) {
+        if (typeof args[0] === 'number' && args.length > 1) goals.set(this, args[0]);
+        const plan = planOf(this);
+        plan.push([name, ...args]);
+        // Of a number that is moved all the time only the last calls still count.
+        if (plan.length > 99) plan.splice(0, 50);
+        return original.apply(this, args);
       };
     }
     const own = Object.getOwnPropertyDescriptor(Param, 'value');
@@ -338,10 +364,67 @@ export function hearSounds() {
       ...own,
       set(value) {
         goals.delete(this);
+        planOf(this).splice(0, Infinity, ['setValueAtTime', value, -Infinity]);
         own.set.call(this, value);
       }
     });
   }
+  /** What a number was told to do so far, one call after another. It begins with the value that it had before that. */
+  function planOf(param) {
+    if (!plans.has(param)) plans.set(param, [['setValueAtTime', param.value, -Infinity]]);
+    return plans.get(param);
+  }
+  const tidy = seconds => Math.round(seconds * 1e5) / 1e5;
+  /** What a number does from a moment on: the value that it has by then, and what it is told for later, by the time from there. */
+  const goesOn = (param, from) => {
+    let value,
+      calls = [];
+    for (const [name, ...args] of planOf(param)) {
+      if (name === 'cancelScheduledValues') {
+        calls = calls.filter(([, , time]) => time < tidy(args[0] - from));
+        continue;
+      }
+      const [to, at, more] = args,
+        isCurve = name === 'setValueCurveAtTime',
+        time = tidy(at - from),
+        // A curve goes on for a while, and a target is only drawn nearer from its moment on.
+        isOver = isCurve ? time + more <= 0 : name === 'setTargetAtTime' ? time < 0 : time <= 0;
+      if (isOver) value = isCurve ? to.at(-1) : to;
+      else calls.push([name, isCurve ? Array.from(to) : to, Math.max(0, time), ...(more === undefined ? [] : [more])]);
+    }
+    return calls.length ? [value, calls] : value;
+  };
+  const NUMBERS = { GainNode: ['gain'], BiquadFilterNode: ['frequency', 'detune', 'Q', 'gain'] };
+  /** What lies between a node and the speakers. An empty one is the speakers, and what changes no loudness is left out. */
+  const wayOut = (node, from, before = []) =>
+    [...(ways.get(node) ?? [])].flatMap(next => {
+      if (next === next.context.destination) return [{}];
+      if (before.includes(next)) return [];
+      const kind = next.constructor.name,
+        to = wayOut(next, from, [...before, next]);
+      if (!NUMBERS[kind] || !to.length) return to;
+      return [
+        {
+          ...{ kind, type: next.type, to },
+          numbers: Object.fromEntries(NUMBERS[kind].map(name => [name, goesOn(next[name], from)]))
+        }
+      ];
+    });
+  /** All that tells how a sound without a file sounds. Two that are alike have the same text. */
+  const makingOf = (node, from, offset, seconds) => {
+    const { buffer, loop, context } = node,
+      isWave = buffer === undefined,
+      own = isWave ? ['frequency', 'detune'] : ['playbackRate'];
+    if (!isWave && !numbered.has(buffer)) numbered.set(buffer, ++buffers);
+    return JSON.stringify({
+      ...(isWave ? { wave: node.type } : { buffer: numbered.get(buffer), loop, offset }),
+      wait: tidy(from - context.currentTime),
+      // Of what goes on for ever a second is enough to know it.
+      seconds: tidy(Math.min(60, seconds ?? (isWave || loop ? 1 : buffer.duration - offset))),
+      numbers: Object.fromEntries(own.map(name => [name, goesOn(node[name], from)])),
+      to: wayOut(node, from)
+    });
+  };
   const levelOf = (node, depth = 0) => {
     if (depth > 24) return 0;
     if (node === node.context.destination) return 1;
@@ -366,20 +449,30 @@ export function hearSounds() {
   const watch = (owner, name, keyOf) => {
     const original = owner?.[name];
     if (typeof original !== 'function') return;
-    owner[name] = function (...args) {
+    owner[name] = function (when = 0, offset = 0, ...rest) {
       const at = sounds.length,
-        result = original.apply(this, args);
+        { context } = this,
+        from = context && Math.max(when, context.currentTime),
+        result = original.call(this, when, offset, ...rest);
       if (sounds.length === at) return result;
       const note = (notes[at] = {
         source: this,
         key: keyOf(this),
+        // Cocos Creator takes the samples out of a sound that is over.
+        seconds: this.buffer?.duration,
         press: presses,
+        called: performance.now(),
         since: performance.now() - pressed,
         on: true
       });
+      noted.set(this, note);
       this.addEventListener('ended', () => (note.on = false), { once: true });
       // A game says how loud a sound is before it plays it or right after.
-      queueMicrotask(() => (sounds[at][3] = Math.round(loudness(this) * 100) / 100));
+      queueMicrotask(() => {
+        note.level = loudness(this);
+        sounds[at][3] = Math.round(note.level * 100) / 100;
+        if (context && !note.key && this.buffer !== null) note.making = makingOf(this, from, offset, sounds[at][4]);
+      });
       return result;
     };
   };
@@ -400,12 +493,15 @@ export function hearSounds() {
     return address;
   });
   watch(window.AudioBufferSourceNode?.prototype, 'start', node => decoded.get(node.buffer));
-  const stop = window.AudioBufferSourceNode?.prototype.stop;
-  if (stop)
-    AudioBufferSourceNode.prototype.stop = function (...args) {
-      for (const note of notes) if (note?.source === this) note.on = false;
-      return stop.apply(this, args);
-    };
+  watch(window.OscillatorNode?.prototype, 'start', () => undefined);
+  for (const kind of [window.AudioBufferSourceNode, window.OscillatorNode]) {
+    const stop = kind?.prototype.stop;
+    if (stop)
+      kind.prototype.stop = function (when = 0) {
+        if (noted.has(this) && when <= this.context.currentTime) noted.get(this).on = false;
+        return stop.call(this, when);
+      };
+  }
   const decode = window.BaseAudioContext?.prototype.decodeAudioData;
   if (decode)
     BaseAudioContext.prototype.decodeAudioData = function (data, done, failed) {
@@ -418,87 +514,176 @@ export function hearSounds() {
       };
       return decode.call(this, data, keep, failed);
     };
-  window.__heard = { kept, notes, prints: new Map(), told: 0, decode, loudness, presses: () => presses };
+  window.__heard = { kept, notes, prints: new Map(), asked: 0, told: 0, decode, loudness, presses: () => presses };
 }
 
 /**
  * What a page played since it was asked last, and which sounds are on now, by their numbers since the page was loaded.
  * Each sound comes with the hash of the file behind it. One that is not in `known` also comes with its length and how
- * loud it is from moment to moment, by which `printsOf` finds it in another file.
+ * loud it is from moment to moment, by which `printsOf` finds it in another file. What the code makes in one frame is one
+ * sound, as a coin of two waves is made at once in another game. It has `made`, and as its volume how loud it gets.
  */
 export async function playedSounds(known) {
-  const { kept, notes, prints, decode, loudness } = window.__heard,
+  const heard = window.__heard,
+    { kept, notes, prints, decode, loudness } = heard,
     { sounds } = window.__compare,
-    from = window.__heard.told;
-  window.__heard.told = sounds.length;
-  const printOf = async (key, buffer) => {
-    const bytes = await kept.get(key);
-    // A game may also make a sound out of numbers.
-    if (!bytes) return known && buffer ? window.__printSound(buffer) : {};
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
-      sha256 = Array.from(digest, one => one.toString(16).padStart(2, '0')).join('');
-    return { sha256, ...(known && !known.includes(sha256) && (await window.__printSound(bytes, decode))) };
-  };
+    from = heard.asked;
+  heard.asked = sounds.length;
+  const hashOf = async bytes => {
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+      return Array.from(digest, one => one.toString(16).padStart(2, '0')).join('');
+    },
+    printFile = async key => {
+      const bytes = await kept.get(key);
+      if (!bytes) return {};
+      const sha256 = await hashOf(bytes);
+      return { sha256, ...(known && !known.includes(sha256) && (await window.__printSound(bytes, decode))) };
+    },
+    printMade = async parts => {
+      const drawn = await window.__drawSounds(parts.map(one => [JSON.parse(one.making), one.source.buffer]));
+      return {
+        sha256: await hashOf(drawn.getChannelData(0)),
+        ...(await window.__printSound(drawn)),
+        made: true
+      };
+    };
   const told = [];
-  for (let index = from; index < sounds.length; index++) {
-    const { key: file, press, since, source } = notes[index] ?? {},
-      key = file ?? source?.buffer;
-    if (key && !prints.has(key)) prints.set(key, printOf(key, source.buffer));
-    const [at, name, loop, volume] = sounds[index],
-      seconds = source?.buffer?.duration ?? source?.duration;
+  for (let n = from; n < sounds.length; n++) {
+    const note = notes[n] ?? {},
+      { key: file, making, press, since, called, source } = note;
+    if (note.index !== undefined) continue;
+    const parts = making ? notes.slice(n).filter(one => one?.making && one.called === called) : [note],
+      key = file ?? parts.map(one => one.making).join();
+    if (key && !prints.has(key)) prints.set(key, making ? printMade(parts) : printFile(key));
+    const [at, name, , volume] = sounds[n],
+      seconds = note.seconds ?? source?.buffer?.duration ?? source?.duration ?? sounds[n][4],
+      { loud, high, tones, ...print } = (await prints.get(key)) ?? {},
+      most = print.made && Math.max(...loud);
+    for (const one of parts) Object.assign(one, { index: heard.told, most });
     told.push({
-      index,
+      index: heard.told++,
       at,
-      name,
-      loop,
-      volume,
+      name: making ? parts.map(one => sounds[notes.indexOf(one)][1]).join(' + ') : name,
+      loop: parts.some(one => sounds[notes.indexOf(one)][2]),
+      volume: most ?? volume,
       press,
       since: Math.round(since ?? 0),
       seconds: Number.isFinite(seconds) ? seconds : null,
-      ...(await prints.get(key))
+      ...print,
+      ...(known && loud && { loud, high, tones })
     });
   }
-  const on = notes.flatMap((note, index) => {
+  const on = notes.flatMap(note => {
     if (!note?.on || note.source.paused) return [];
-    return [{ index, volume: Math.round(loudness(note.source) * 100) / 100 }];
+    const { index, most, level, source } = note,
+      // How loud a sound is that the code made shows in its print. A game may turn it up or down since.
+      volume = most === undefined ? loudness(source) : most * (level ? loudness(source) / level : 1);
+    return [{ index, volume: Math.round(volume * 1e4) / 1e4 }];
   });
   return { sounds: told, on };
 }
 
 /**
  * Gives a page `__printSound`: how long a sound is, and for every eightieth of a second of its first minute how loud it is
- * and how loud what is high in it. The same sound has the same print in another file format and at another volume.
+ * and how loud what is high in it. The same sound has the same print in another file format and at another volume. `tones`
+ * tells for the first ten seconds how high it is, in hertz. Noise has no tone, and neither have most things at once: 0.
  */
 export function printSounds() {
   const RATE = 16000;
+  /** How much a sound is like itself so many samples before, for four such lengths. A tone may glide in a longer time. */
+  const likeness = (samples, at, lag) => {
+    const end = Math.min(samples.length, at + Math.min(800, Math.max(100, lag * 4)));
+    let both = 0,
+      before = 0,
+      after = 0;
+    if (end - at < lag * 2) return 0;
+    for (let i = at + lag; i < end; i++) {
+      both += samples[i] * samples[i - lag];
+      before += samples[i - lag] ** 2;
+      after += samples[i] ** 2;
+    }
+    return both / (Math.sqrt(before * after) || 1);
+  };
+  const toneAt = (samples, at) => {
+    const like = Array.from({ length: 402 }, (_, lag) => (lag < 3 ? NaN : likeness(samples, at, lag))),
+      tops = like.flatMap((value, lag) => (value > like[lag - 1] && value >= like[lag + 1] ? [lag] : [])),
+      most = Math.max(...tops.map(lag => like[lag]));
+    if (!(most > 0.85)) return 0;
+    // It is as much like itself after two of its waves. Between two samples lies the top of a curve.
+    const lag = tops.find(one => like[one] >= most * 0.95),
+      [a, b, c] = [like[lag - 1], like[lag], like[lag + 1]];
+    return Math.round((RATE / (lag + (a - c) / (2 * (a - 2 * b + c) || 1))) * 10) / 10;
+  };
   window.__printSound = async (sound, decode = BaseAudioContext.prototype.decodeAudioData) => {
     const buffer =
       sound instanceof AudioBuffer
         ? sound
         : await decode.call(new OfflineAudioContext(1, 1, RATE), sound.slice(0)).catch(() => null);
     if (!buffer) return {};
-    const { length, sampleRate, duration, numberOfChannels } = buffer,
+    const { length, duration, numberOfChannels } = buffer,
       channels = Array.from({ length: numberOfChannels }, (_, index) => buffer.getChannelData(index)),
-      window = Math.round(sampleRate / 80),
-      step = Math.max(1, Math.round(sampleRate / RATE)),
+      window = RATE / 80,
       loud = [],
-      high = [];
-    for (let at = 0; at < Math.min(length, sampleRate * 60); at += window) {
+      high = [],
+      tones = [];
+    for (let at = 0; at < Math.min(length, RATE * 60); at += window) {
       const end = Math.min(at + window, length);
       let all = 0,
         fast = 0;
       for (const samples of channels)
         for (let i = at; i < end; i++) {
           all += samples[i] ** 2;
-          fast += (samples[i] - (samples[i - step] ?? 0)) ** 2;
+          fast += (samples[i] - (samples[i - 1] ?? 0)) ** 2;
         }
       for (const [list, sum] of [
         [loud, all],
         [high, fast]
       ])
         list.push(Math.round(Math.sqrt(sum / (end - at) / channels.length) * 1e5) / 1e5);
+      if (at < RATE * 10) tones.push(toneAt(channels[0], at));
     }
-    return { seconds: duration, loud, high };
+    return { seconds: duration, loud, high, tones };
+  };
+}
+
+/** Gives a page `__drawSounds`, which draws what the code makes in one frame, by what `hearSounds` told of it. */
+export function drawSounds() {
+  const RATE = 16000;
+  const follow = (node, numbers) => {
+      for (const [name, plan] of Object.entries(numbers)) {
+        const [value, calls] = Array.isArray(plan) ? plan : [plan, []],
+          param = node[name];
+        param.value = value;
+        // What a number glides away from counts from the moment in which the sound begins.
+        if (calls.length && node.begins) param.setValueAtTime(value, node.begins);
+        for (const [call, to, time, ...more] of calls) param[call](to, node.begins + time, ...more);
+      }
+    },
+    lead = (node, ways) => {
+      for (const { kind, type, to, numbers } of ways) {
+        if (kind === undefined) {
+          node.connect(node.context.destination);
+          continue;
+        }
+        const next = Object.assign(new window[kind](node.context, type && { type }), { begins: node.begins });
+        follow(next, numbers);
+        node.connect(next);
+        lead(next, to);
+      }
+    };
+  window.__drawSounds = parts => {
+    const seconds = Math.max(...parts.map(([one]) => one.wait + one.seconds)),
+      context = new OfflineAudioContext(1, Math.max(1, Math.ceil(Math.min(60, seconds) * RATE)), RATE);
+    for (const [{ wave, loop, offset, wait, seconds, numbers, to }, buffer] of parts) {
+      const node = buffer ? new AudioBufferSourceNode(context, { buffer, loop }) : new OscillatorNode(context);
+      node.begins = wait;
+      if (wave && wave !== 'custom') node.type = wave;
+      follow(node, numbers);
+      lead(node, to);
+      node.start(...(offset ? [wait, offset] : [wait]));
+      node.stop(wait + seconds);
+    }
+    return context.startRendering();
   };
 }
 

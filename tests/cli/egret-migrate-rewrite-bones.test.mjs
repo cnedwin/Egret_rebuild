@@ -129,7 +129,7 @@ function begin(rig, layer) {
 }
 
 /** Brings the resources of a small project over, as `rewrite` does. `engine` is the version of Egret that it was made for. */
-async function bring(files, resources, engine) {
+async function bring(files, resources, engine, say = en => en) {
   const dir = fs.mkdtempSync(path.join(project, 'game-')),
     owner = path.join(dir, 'old');
   for (const [name, content] of Object.entries({ ...files, 'resource/default.res.json': { groups: [], resources } })) {
@@ -137,8 +137,7 @@ async function bring(files, resources, engine) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, content instanceof Uint8Array ? content : JSON.stringify(content));
   }
-  const say = en => en,
-    list = readResources(owner),
+  const list = readResources(owner),
     assets = await takeAssets({ owner, resources: list, out: path.join(dir, 'new'), projectId: 'stall', say }),
     problems = [...list.problems, ...assets.problems],
     actors = takeSkeletons({ owner, resources: list, assets, projectId: 'stall', say, problems, engine });
@@ -984,3 +983,37 @@ test('RB23 what the game turns a slot to stays until a clip turns it to another 
       actor.dispose();
     }
   }));
+
+// Break caught: every skeleton was converted anew for each name that was taken, so a game with a `hero_ske.json` in each of
+// its folders took as many times longer as it had of them.
+test('RB24 skeletons of one name are converted twice at most, each under the first name that is free', async () => {
+  const { cues } = measured.skeletons,
+    folders = Array.from({ length: 6 }, (_, i) => `r${i}`),
+    files = { 'cues_ske.json': cues, 'cues_tex.json': { ...measured.sheet, imagePath: 'cues_tex.png' } },
+    told = [],
+    { actors, problems } = await bring(
+      Object.fromEntries(
+        folders.flatMap(folder =>
+          Object.entries({ ...files, 'cues_tex.png': blank(measured.sheet) }).map(([name, content]) => [
+            `resource/${folder}/${name}`,
+            content
+          ])
+        )
+      ),
+      folders.flatMap(folder =>
+        Object.keys(files).map(name => ({ name: `${folder}_${name}`, type: 'json', url: `${folder}/${name}` }))
+      ),
+      undefined,
+      en => {
+        told.push(en);
+        return en;
+      }
+    );
+  assert.deepEqual(problems, []);
+  assert.deepEqual(
+    actors.map(one => one.id),
+    ['actor-hero', 'actor-cues-hero', ...[2, 3, 4, 5].map(i => `actor-cues-${i}-hero`)]
+  );
+  // This is told each time that the skeleton is converted.
+  assert.equal(told.filter(text => text.startsWith('Sounds stand in the clips: ')).length, 1 + 5 * 2);
+});

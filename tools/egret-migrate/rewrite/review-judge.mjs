@@ -27,6 +27,10 @@ const SMALL = { units: 200, share: 0.002, speck: 25 };
  * block of 32 by 32 units that is nothing, and even a plain one takes a second look.
  */
 const SHADE = { seen: 0.02, plain: 0.05 };
+/** Two runs of a game that differ on so much of the screen show something else altogether. */
+const APART = 0.3;
+/** One picture has this much another colour, as a whole and in Oklab, when it is painted wrong and not only lit. */
+const UNLIKE = 0.15;
 /** A dot that changes by more than this between two pictures of one side moves by itself. */
 const MOVES = 10;
 /**
@@ -373,6 +377,11 @@ const inkBox = node =>
   );
 const area = ([left, top, right, bottom]) => Math.max(0, right - left) * Math.max(0, bottom - top);
 const shared = (one, other) => area(overlap(one, other));
+/** A box without its edges, where what lies around it shows through. */
+const middleOf = ([left, top, right, bottom]) => [
+  ...[left + (right - left) / 6, top + (bottom - top) / 6],
+  ...[right - (right - left) / 6, bottom - (bottom - top) / 6]
+];
 
 /** Says what an object is in a few words. */
 export function nameOf(node) {
@@ -410,22 +419,294 @@ function standsIn(told, place) {
     .map(({ node }) => nameOf(node));
 }
 
+/** The pictures that a stage shows, by the names of the original, each with its box and with what holds it. */
+const picturesOn = told =>
+  drawn(told)
+    .filter(node => node.picture !== undefined && node.text === undefined)
+    .map(node => ({ kind: node.path.replace(/ \d+$/, ''), picture: node.called ?? node.picture, box: inkBox(node) }))
+    .filter(({ box }) => area(box) > 0);
+
+/** Whether two spans meet at an end or in the middle, by how far apart their ends are. */
+const meets = (first, last) => Math.min(Math.abs(first), Math.abs(last), Math.abs(first + last)) <= 2;
+/** Whether two boxes stand in one place: by an edge or by their middle, as one may be larger. */
+const isAtOnePlace = (one, other) =>
+  meets(one[0] - other[0], one[2] - other[2]) && meets(one[1] - other[1], one[3] - other[3]);
+const sizeOf = ([left, top, right, bottom]) => Math.max(right - left, bottom - top);
+/** Whether two things of one kind are about as large. One cake may be cut out a little closer than another. */
+const isAsLarge = (one, other) => timesOf(sizeOf(one), sizeOf(other)) <= 1.3;
+/** Whether one of two things lies on the other, as a cake does on its tile. The board below all of them is too large. */
+const isPiled = (one, other) => isAtOnePlace(one.box, other.box) && timesOf(sizeOf(one.box), sizeOf(other.box)) <= 2;
+/**
+ * The piles of a list: what lies in one place, the thing on top last. A thing by itself is a pile of one. A frame may be too
+ * large for the cake below it, and belongs to it by the ice or the tile between them.
+ */
+function pilesOf(list) {
+  let piles = [];
+  for (const one of list) {
+    const its = piles.filter(pile => pile.some(other => isPiled(other, one)));
+    if (its.length === 1 && its[0] === piles.at(-1)) its[0].push(one);
+    else piles = [...piles.filter(pile => !its.includes(pile)), [...its.flat(), one]];
+  }
+  return piles;
+}
+
+/**
+ * What chance deals: for each kind of thing the places in which one run of the original shows other pictures than the other
+ * run, `had` with the pile of each, and in `rest` the piles of all places in which both show the same. `names` are the
+ * pictures that were dealt. What both runs have in a place has not been, such as the tile below a cake or a button beside
+ * the board. `piles` are all of that kind in each run, `isNew` tells of a picture that neither run shows anywhere, and
+ * `isOnce` of one that only one of them does.
+ */
+function dealtBy(old, again) {
+  const both = [old, again].map(picturesOn),
+    known = both.map(list => new Set(list.map(one => one.picture))),
+    [before, twin] = both.map(list => Map.groupBy(list, one => one.kind)),
+    dealt = new Map();
+  for (const [kind, some] of before) {
+    const piles = [some, twin.get(kind) ?? []].map(pilesOf),
+      pairs = piles[0]
+        .map(pile => [pile, piles[1].find(other => other.some(one => isPiled(one, pile.at(-1))))])
+        .filter(([, other]) => other),
+      names = new Set(
+        pairs
+          .map(([one, other]) => [lacksOf(one, other), lacksOf(other, one)])
+          .filter(lacks => lacks.every(list => list.length))
+          .flat(2)
+          .map(one => one.picture)
+      ),
+      [places, rest] = [false, true].map(isSame =>
+        pairs.filter(([one, other]) => (keyOf(one, names) === keyOf(other, names)) === isSame)
+      );
+    if (names.size)
+      dealt.set(kind, {
+        places: places.map(had => ({
+          box: dealtIn(
+            had.find(pile => keyOf(pile, names)),
+            names
+          ).box,
+          had
+        })),
+        rest: rest.map(([one]) => one),
+        ...{ names, piles, isNew: picture => !known.some(one => one.has(picture)) },
+        isOnce: picture => known.some(one => one.has(picture)) && !known.every(one => one.has(picture))
+      });
+  }
+  return dealt;
+}
+/** The things of a pile whose pictures another pile does not show. */
+const lacksOf = (pile, other) => pile.filter(({ picture }) => !other.some(one => one.picture === picture));
+/** The things of a pile, from below. A thing and the part that draws it may both tell of one picture. */
+const layersOf = pile => pile.filter(({ picture }, i) => picture !== pile[i - 1]?.picture);
+/** What a pile shows of some pictures. */
+const keyOf = (pile, names) =>
+  layersOf(pile.filter(one => names.has(one.picture)))
+    .map(one => one.picture)
+    .join('\n');
+/** What was dealt to a pile, or the thing on top. A frame around a cake may be much larger, and nobody dealt it. */
+const dealtIn = (pile, names) => pile.findLast(one => names.has(one.picture)) ?? pile.at(-1);
+
+/**
+ * Where the new game shows another picture than the first run does, and that may be chance. It is wherever both runs differ,
+ * also below a dark veil that leaves next to no difference to see. Of the cakes on a board two runs have some in common as
+ * well, the more so the fewer kinds of cake there are. So there it holds for things of the kind that chance deals, and about
+ * as large, in as many places as chance explains: of three hearts it may have broken only the last one, and says nothing
+ * about the others. It moves pictures about, and takes none away from all places.
+ *
+ * In a pile it holds only for what went and what came. The tile below a cake is held to what it was, whatever lies on it.
+ *
+ * A right game with other luck passes what `most` allows less than once in two thousand boards. Where all places show what
+ * the first run shows there, and chance would do that less than once in a thousand boards, the new game had the same luck,
+ * and chance explains nothing.
+ */
+function luckyPictures(dealt, next) {
+  const now = picturesOn(next);
+  return [...dealt.values()].flatMap(({ places, rest, names, isNew, isOnce }) => {
+    const isDealt = one => names.has(one.picture),
+      boxOf = pile => dealtIn(pile, names).box,
+      pileAt = box => now.filter(one => isPiled(one, { box })),
+      alike = rest.filter(pile => places.some(one => isAsLarge(one.box, boxOf(pile)))),
+      // A tile that stays below what is dealt is none of it.
+      stays = new Set(
+        places
+          .flatMap(({ had: [one, other] }) => one.filter(it => !isDealt(it) && !lacksOf([it], other).length))
+          .map(one => one.picture)
+      ),
+      // Two runs do not show all that chance can deal, if either shows what the other one does not.
+      others = [...names].some(isOnce) ? now.map(one => one.picture).filter(isNew) : [],
+      any = new Set([
+        ...names,
+        ...alike
+          .flat()
+          .map(one => one.picture)
+          .filter(picture => !stays.has(picture)),
+        ...others
+      ]),
+      /** The piles in which the new game shows other pictures that chance may have put there: what went, and all boxes. */
+      changedOf = piles =>
+        piles.flatMap(pile => {
+          const its = pileAt(boxOf(pile)),
+            mayBe = keyOf(pile, names) ? any : names,
+            key = keyOf(its, mayBe),
+            went = keyOf(pile, names) ? pile.filter(isDealt) : lacksOf(pile, its),
+            came = its.some(isDealt) ? its.filter(isDealt) : lacksOf(its, pile).filter(one => mayBe.has(one.picture));
+          return key && key !== keyOf(pile, mayBe)
+            ? [{ pile, went, boxes: [...went, ...came].map(one => one.box) }]
+            : [];
+        }),
+      moved = changedOf(alike).filter(({ pile, went }) => {
+        const box = keyOf(pile, names) ? boxOf(pile) : (went.at(-1) ?? pile.at(-1)).box,
+          isLarge = other => isAsLarge(other, box),
+          count = places.filter(one => isLarge(one.box)).length;
+        return (
+          (count >= 3 || (count === 2 && alike.filter(other => isLarge(boxOf(other))).length <= 2)) &&
+          (keyOf(pile, names) ||
+            went.every(({ picture }) => now.some(one => one.picture === picture && isLarge(one.box))))
+        );
+      }),
+      // How often each pile was dealt, also to the places in which both runs show the same.
+      first = places.map(({ had }) => keyOf(had[0], names)),
+      other = places.map(({ had }) => keyOf(had[1], names)),
+      agreed = alike.map(pile => keyOf(pile, names)).filter(Boolean),
+      all = [...first, ...other, ...agreed, ...agreed],
+      counts = Map.groupBy(all, key => key),
+      shareOf = key => counts.get(key).length / all.length,
+      hasSameLuck =
+        first.reduce((product, key) => product * shareOf(key), 1) <= 0.001 &&
+        places.every(({ box }, i) => keyOf(pileAt(box), names) === first[i]),
+      likely = [...first, ...other].reduce((sum, key) => sum + shareOf(key) / 2, 0),
+      most = hasSameLuck ? 0 : likely + 3 + 5 * Math.sqrt(likely),
+      free = changedOf(places.map(({ had }) => had[0]));
+    return [...free, ...(moved.length <= most ? moved : [])].flatMap(one => one.boxes);
+  });
+}
+
+/**
+ * How likely it is that `found` or more of `count` things are odd ones, where `odd` of `all` were so before. The fewer have
+ * been seen, the less is known of how many there are.
+ */
+function oddsOf(found, count, odd, all) {
+  let log = 0,
+    sum = 0;
+  for (let i = 0; i < count; i++) log += Math.log((all - odd + 1 + i) / (all + 2 + i));
+  for (let i = 0; i <= count; i++) {
+    if (i >= found) sum += Math.exp(log);
+    log += Math.log(((count - i) * (odd + 1 + i)) / ((i + 1) * (all - odd + count - i)));
+  }
+  return sum;
+}
+
+/**
+ * Where the new game shows what chance never deals to such a place: what looks like nothing that the original has shown,
+ * or the right picture where it looks like nothing that the original shows under that name. A right game has some of these
+ * too, as nobody has seen all that chance can deal, and as a game may give each balloon a colour of its own. So it is told
+ * only of more of them than the original leaves to expect, by how much of what it was dealt itself is like nothing else.
+ * Of a pile only the thing on top is seen. `lookOf` gives the look of a thing, whose `side` is 2 in the new game.
+ */
+function strangePlaces(dealt, next, lookOf) {
+  const now = picturesOn(next);
+  return [...dealt.values()].flatMap(({ places, rest, names, piles, isNew, isOnce }) => {
+    const topOf = (pile, isIt) => pile.findLast(one => isIt(one.picture)) ?? pile.at(-1),
+      // Those in which both runs show the same by chance are places of that kind as well.
+      agreed = rest.filter(
+        pile => keyOf(pile, names) && places.some(one => isAsLarge(one.box, dealtIn(pile, names).box))
+      ),
+      all = [...places.map(one => one.box), ...agreed.map(pile => dealtIn(pile, names).box)],
+      tops = new Map(
+        piles.flatMap((some, side) => some.map(pile => [pile, { ...topOf(pile, one => names.has(one)), side }]))
+      ),
+      seen = [...tops.values()],
+      shows = new Set(seen.map(one => one.picture)),
+      own = places
+        .map(({ had }) => had.map(pile => tops.get(pile)))
+        .filter(([one, other]) => one.picture !== other.picture)
+        .flat(),
+      shown = all.flatMap(box => {
+        const pile = now.filter(one => isPiled(one, { box }));
+        if (!pile.length) return [];
+        const { picture } = topOf(pile, one => names.has(one) || isNew(one));
+        return [{ side: 2, box, picture: shows.has(picture) ? picture : undefined }];
+      }),
+      isNamesake = (one, other) => one.picture === other.picture,
+      looks = seen.map(lookOf),
+      /**
+       * Those of a `list` that look like nothing in the other run for which it `holds`. A run is no judge of itself: it may
+       * have picked five kinds of cake out of ten, and then has many of each.
+       */
+      odd = (list, holds) =>
+        list.filter(one => {
+          const [light, a, b] = lookOf(one);
+          return !seen.some(
+            (other, i) =>
+              other.side !== one.side &&
+              holds(one, other) &&
+              Math.hypot(light - looks[i][0], a - looks[i][1], b - looks[i][2]) <= UNLIKE
+          );
+        }),
+      /** Those of a `list` that are like no other thing, if they are more than chance makes of so many. */
+      tell = (list, dealt, holds) => {
+        const found = odd(list, holds),
+          // A mistake such as a wrong colour mostly holds for all of them.
+          most = found.length === list.length ? 0.05 : 0.01;
+        return found.length >= 3 && oddsOf(found.length, list.length, odd(dealt, holds).length, dealt.length) < most
+          ? found
+          : [];
+      },
+      named = shown.filter(one => one.picture),
+      strange = tell(shown, own, () => true),
+      off = tell(
+        named,
+        own.filter(one => seen.some(other => other.side !== one.side && isNamesake(one, other))),
+        isNamesake
+      ),
+      // A card may lie below a picture that is fine. So the names are held to what was dealt layer by layer.
+      layers = all.map(box => layersOf(now.filter(one => isPiled(one, { box })))),
+      unknown = layers
+        .reduce((longest, pile) => (pile.length > longest.length ? pile : longest), [])
+        .flatMap((_, i) => {
+          const list = layers.map(pile => pile[i]).filter(Boolean),
+            found = list.filter(one => isNew(one.picture)),
+            before = places.flatMap(({ had }) => had.map(pile => layersOf(pile)[i])).filter(Boolean),
+            most = found.length === list.length ? 0.05 : 0.01;
+          return found.length >= 3 &&
+            before.length &&
+            oddsOf(found.length, list.length, before.filter(one => isOnce(one.picture)).length, before.length) < most
+            ? found
+            : [];
+        });
+    // Dice that nobody throws show one thing all over. Where a game means that, the original does so as well.
+    const mostOf = list =>
+        [...Map.groupBy(list, one => one.picture).values()].reduce(
+          (most, some) => (some.length > most.length ? some : most),
+          []
+        ),
+      isFull = list => list.length * 2 > all.length,
+      runs = [0, 1].map(side => [...places.map(one => one.had[side]), ...agreed].map(pile => tops.get(pile))),
+      common = mostOf(shown.filter(one => one.picture)),
+      before = runs.flat(),
+      isStuck =
+        isFull(common) &&
+        !runs.some(list => isFull(mostOf(list))) &&
+        oddsOf(common.length, shown.length, before.filter(one => isNamesake(one, common[0])).length, before.length) <
+          0.001;
+    return [
+      ...(isStuck ? common : []),
+      ...(strange.length * 8 >= all.length ? strange : []),
+      ...(off.length * 2 > named.length ? off : []),
+      ...(unknown.length * 8 >= all.length ? unknown : [])
+    ].map(one => one.box);
+  });
+}
+
 /**
  * Where both runs of the original show a picture in one place, another one each time, and the new game shows none. Chance
  * picks which picture it is, and not whether there is one.
  */
 function barePlaces(old, again, next) {
   const [before, twin, now] = [old, again, next].map(told =>
-      drawn(told)
-        .filter(node => paints(node) && node.text === undefined)
-        .map(node => ({ node, box: inkBox(node) }))
-    ),
-    isAtOnePlace = (one, other) =>
-      [0, 1].every(i =>
-        [one[i] - other[i], one[i] + one[i + 2] - other[i] - other[i + 2], one[i + 2] - other[i + 2]].some(
-          gap => Math.abs(gap) <= 2
-        )
-      );
+    drawn(told)
+      .filter(node => paints(node) && node.text === undefined)
+      .map(node => ({ node, box: inkBox(node) }))
+  );
   return before
     .filter(
       ({ node, box }) =>
@@ -525,12 +806,7 @@ export function compareScreens(old, next, { again, fickle, out, isChange } = {})
   let chance = others.length
     ? compareDots(lens, rangeOf(olds), rangeOf(others)).counts.map(count => (count >= enough ? 1 : 0))
     : new Uint8Array(all);
-  // Two runs that show something else altogether have gone apart. They say nothing about chance.
-  const apart = chance.reduce((sum, value) => sum + value, 0) > 0.3 * all;
-  if (apart) {
-    others.length = 0;
-    chance = new Uint8Array(all);
-  }
+  const dealt = again?.told && old.told ? dealtBy(old.told, again.told) : new Map();
   const stageOf = told =>
       told
         ? { x: told.stage[0] / told.view[2], y: told.stage[1] / told.view[3], left: told.view[0], top: told.view[1] }
@@ -549,10 +825,24 @@ export function compareScreens(old, next, { again, fickle, out, isChange } = {})
           squares.push(row * across + column);
       return squares;
     };
+  // Two runs that show something else altogether have gone apart. They say nothing about chance. A board that chance fills
+  // may be as large, and is the same board.
+  const isBoard = new Uint8Array(all);
+  for (const { box } of [...dealt.values()].flatMap(one => one.places)) {
+    const squares = squaresOf(box);
+    if (squares.length < APART * all) for (const at of squares) isBoard[at] = 1;
+  }
+  const apart = chance.reduce((sum, value, at) => sum + (isBoard[at] ? 0 : value), 0) > APART * all;
+  if (apart) {
+    others.length = 0;
+    chance = new Uint8Array(all);
+  }
   // Where chance picks the words, `compareWords` says what is the matter with them.
   if (again?.told && !apart) {
-    const { places, answers } = luckyPlaces(old.told, next.told, again.told, fickle);
-    for (const { box } of [...places, ...answers.keys()]) for (const at of squaresOf(box)) chance[at] = 1;
+    const { places, answers } = luckyPlaces(old.told, next.told, again.told, fickle),
+      picked = next.told ? luckyPictures(dealt, next.told) : [];
+    for (const box of [...places, ...answers.keys()].map(one => one.box).concat(picked))
+      for (const at of squaresOf(box)) chance[at] = 1;
   }
   const loose = widened(
       lens,
@@ -855,9 +1145,21 @@ export function compareScreens(old, next, { again, fickle, out, isChange } = {})
       regions.push(describe(cells, { kind, status, pixels: count }));
     },
     isPicked = at => chance[at] && !told[at] && picked.counts[at] >= enough;
-  if (again?.told && old.told && next.told && !apart)
+  if (again?.told && old.told && next.told && !apart) {
     for (const box of barePlaces(old.told, again.told, next.told))
       tellPicked(squaresOf(box).filter(isPicked), 'looks', 'different');
+    const looks = new Map(),
+      /** The colour of a thing in its middle, on the side that shows it. */
+      lookOf = thing => {
+        if (!looks.has(thing))
+          looks.set(thing, oklab(lightOf(lens, [one, others[0], other][thing.side], squaresOf(middleOf(thing.box)))));
+        return looks.get(thing);
+      },
+      strange = new Uint8Array(all);
+    for (const box of strangePlaces(dealt, next.told, lookOf)) for (const at of squaresOf(box)) strange[at] = 1;
+    for (const cells of groupsOf(across, at => strange[at] && isPicked(at), all))
+      tellPicked(cells, 'looks', 'different');
+  }
   // Two versions of one game throw the same dice in the same order, so that even what chance decides is alike.
   if (isChange) for (const cells of groupsOf(across, isPicked, all)) tellPicked(cells, 'chance', 'close');
   const pixels = places.reduce((sum, region) => sum + region.pixels, 0);
@@ -1020,13 +1322,17 @@ function changesOf(old, next) {
       return Math.round(Math.sign(least) * Math.max(0, Math.abs(least) - room) * 10) / 10;
     }),
     empty = /[\u3000-\u303f\uff00-\uff65]/.test(old.words) ? 0.75 * (old.font?.size ?? 0) * (old.scale?.[0] ?? 1) : 0,
+    // A line of the original is as high as its font says. How much of the last one the letters fill is up to them: a plus
+    // is less than half as high as a line, and a dash is next to nothing.
+    line = height / (old.textSize?.[2] || Infinity),
+    tall = high < height ? Math.min(height, high + line) : high,
     beyond = (one, other, room) => (Math.abs(one - other) > room ? Math.abs(one / other - 1) : 0),
     changes = [];
   if (Math.hypot(...off) > NEAR) changes.push(['off', off, Math.hypot(...off) > 4 * NEAR]);
   if (beyond(wide, width, slack + empty) > 0.06)
     changes.push(['width', [Math.round(width), Math.round(wide)], beyond(wide, width, slack + empty) > 0.2]);
-  if (beyond(high, height, slack) > 0.25)
-    changes.push(['height', [Math.round(height), Math.round(high)], beyond(high, height, slack) > 0.6]);
+  if (beyond(tall, height, slack) > 0.25)
+    changes.push(['height', [Math.round(height), Math.round(high)], beyond(tall, height, slack) > 0.6]);
   if (old.font && next.font && !old.runs && !old.bitmapFont && !next.pieces) {
     const gap = colourGap(old.font.color, next.font.color);
     if (gap > VISIBLE) changes.push(['color', [old.font.color, next.font.color], gap > 80]);
@@ -1196,8 +1502,8 @@ export function compareWords(old, next, { seen = () => 'differs', again, fickle,
 const ANSWERS = { old: 150, new: 400 };
 /** From this length on a sound goes on beside the game, as music does. What matters is whether it is on. */
 const LONG = 5;
-/** Below this volume nobody hears it. */
-const SILENT = 0.01;
+/** Below this volume nobody hears it. Of what the code of the original makes, the volume is how loud it really gets. */
+const isHeard = one => one?.volume >= (one?.made ? 0.002 : 0.01);
 
 /**
  * How loud a sound and its quick changes are from moment to moment, in decibels against its loudest moment. The quicker
@@ -1233,12 +1539,112 @@ export function soundGap(one, other) {
   return best;
 }
 
+/** How far two sounds of code may be apart and still be the same one, and how far before somebody has to listen to them. */
+const OTHER_MADE = 4,
+  NEAR_MADE = 1.5;
+
+/**
+ * How far two sounds are apart that the code of a game makes, without a file, in decibels and whatever their volume. They
+ * come out nearly the same each time, but another tone is another sound, however alike the rest. Noise has no tone, and
+ * comes out otherwise each time, so its parts are taken by the twentieth of a second.
+ */
+export function madeGap(one, other) {
+  if (!one.loud?.length || Math.abs(one.seconds - other.seconds) > 0.02) return Infinity;
+  const evenly = list =>
+      list.map((_, i) => Math.sqrt(list.slice(i, i + 4).reduce((sum, value) => sum + value ** 2, 0) / 4)),
+    [mine, its] = [one, other].map(({ loud, high }) => levelsOf({ loud: evenly(loud), high: evenly(high) })),
+    // What is far below the loudest moment tells no tone.
+    tones = one.tones.flatMap((tone, n) =>
+      Math.max(mine[0][n], its[0][n] ?? -40) > -30 ? [[tone, other.tones[n] ?? 0]] : []
+    ),
+    differ = tones.filter(([mine, its]) => Math.abs(mine - its) > 0.04 * Math.max(mine, its)).length;
+  if (differ > tones.length / 4) return Infinity;
+  const apart = [0, 1].flatMap(kind => mine[kind].map((level, i) => level - (its[kind][i] ?? -40))),
+    middle = apart.reduce((sum, value) => sum + value, 0) / apart.length;
+  return Math.sqrt(apart.reduce((sum, value) => sum + (value - middle) ** 2, 0) / apart.length);
+}
+
+/**
+ * The sounds that the code of the original makes itself, each under a name of its own. Two of the same at once are that
+ * one and only louder, and what is made of chance is the same each time.
+ */
+export function madeSounds(heard) {
+  const names = new Set(),
+    list = [];
+  for (const one of new Map(heard.filter(one => one.made).map(one => [one.sha256, one])).values()) {
+    // Numbers of its own have no other name than how long they are.
+    const length = `${Math.round(one.seconds * 1000)} ms`,
+      called = one.name === length ? length : `${one.name}, ${length}`;
+    let name = list.find(before => madeGap(one, before) < NEAR_MADE)?.name;
+    for (let n = 1; name === undefined; n++) {
+      const free = n > 1 ? `${called} (${n})` : called;
+      if (!names.has(free)) name = free;
+    }
+    names.add(name);
+    list.push({ ...one, name });
+  }
+  return list;
+}
+
+/** Sounds that begin within so many milliseconds are heard as one. A file may take a frame or two to begin. */
+const AT_ONCE = 40;
+
+/** How sounds that begin at once sound together, by their prints. */
+function mixOf(sounds) {
+  // The same file twice is as loud as both. Others meet at all angles, so that their powers add up.
+  const parts = [...Map.groupBy(sounds, one => one.sha256).values()].map(same => ({
+      ...same[0],
+      level: same.reduce((sum, one) => sum + (one.made ? 1 : one.volume), 0)
+    })),
+    of = (one, kind, i) => (one[kind][i] ?? 0) * one.level,
+    size = Math.max(...parts.map(one => one.loud.length)),
+    sum = kind => Array.from({ length: size }, (_, i) => Math.hypot(...parts.map(one => of(one, kind, i)))),
+    loud = sum('loud');
+  return {
+    ...{ ...sounds[0], parts, made: true, volume: Math.max(...loud) },
+    name: sounds.map(one => one.name).join(' + '),
+    sha256: parts.map(one => `${one.sha256} ${one.level.toFixed(2)}`).join(),
+    seconds: Math.max(...parts.map(one => one.seconds)),
+    ...{ loud, high: sum('high') },
+    // Where nothing is far louder than all else, nobody knows the tone.
+    tones: loud.map((_, i) => {
+      const [most, next] = parts.toSorted((one, other) => of(other, 'loud', i) - of(one, 'loud', i));
+      return next && of(next, 'loud', i) > of(most, 'loud', i) / 10 ? undefined : most.tones[i];
+    })
+  };
+}
+
+/**
+ * What the code of the original makes in one frame is one sound there, and may be a coin and a bell. A new game may have a
+ * file for each. Those that it plays at once are one sound here as well, where together they are more like one of
+ * `originals` than any of them alone. The first of them stands for all, and nothing where the others were.
+ */
+export function inChorus(sounds, originals) {
+  const list = [...sounds];
+  if (!originals.length) return list;
+  for (const [n, first] of sounds.entries()) {
+    const all = sounds.flatMap((one, i) =>
+      list[i] && one.loud?.length && i >= n && one.at - first.at <= AT_ONCE ? [i] : []
+    );
+    if (all.length < 2 || all[0] !== n) continue;
+    const { parts, ...mix } = mixOf(all.map(i => sounds[i])),
+      gaps = originals.map(one => madeGap(mix, one)),
+      gap = Math.min(...gaps),
+      one = originals[gaps.indexOf(gap)];
+    if (gap >= OTHER_MADE || (parts.length > 1 && parts.some(part => madeGap(part, one) <= gap))) continue;
+    for (const i of all) list[i] = i === n ? mix : undefined;
+  }
+  return list;
+}
+
 /**
  * Gives a function that tells which sound of the original a sound is, and `by` what that is known: `bytes`, the file is
  * the same; `record`, the project says what its file was made of; `sound`, it sounds the same. A sound that is none of
  * them comes with `asLong`, if just one of the original's is as long: it may be that one, made anew. `originals` are the
- * files of the original with their hashes, and with prints if they are needed. `made` leads from the hash of a file of
- * the new game to the name of the sound it was made of.
+ * files of the original with their hashes, and with prints if they are needed, and the sounds that its code makes. `made`
+ * leads from the hash of a file of the new game to the name of the sound it was made of. The volume of a file is that of
+ * its player, and of what code makes how loud it gets. Where the two games differ in that, `scale` leads from the new
+ * one's to the original's.
  */
 export function createEar({ originals, made = new Map() }) {
   const byHash = new Map(),
@@ -1256,9 +1662,19 @@ export function createEar({ originals, made = new Map() }) {
         ...(sound.loud?.length && record.loud?.length && soundGap(sound, record) >= OTHER && { replaced: true })
       };
     const [nearest] = originals
-      .map(one => ({ name: one.name, gap: soundGap(sound, one) }))
+      .map(one => ({ one, gap: one.made ? madeGap(sound, one) : soundGap(sound, one) }))
       .sort((one, other) => one.gap - other.gap);
-    if (nearest?.gap < OTHER) return { resource: nearest.name, by: 'sound' };
+    if (nearest?.gap < (nearest?.one.made ? OTHER_MADE : OTHER)) {
+      const { name, made, loud } = nearest.one;
+      return {
+        ...{ resource: name, by: 'sound' },
+        ...(made && nearest.gap >= NEAR_MADE && { replaced: true }),
+        ...(Boolean(made) !== Boolean(sound.made) && {
+          made: Boolean(made),
+          scale: made ? Math.max(...sound.loud) : 1 / Math.max(...loud)
+        })
+      };
+    }
     const asLong = originals.filter(one => Math.abs((one.seconds ?? Infinity) - sound.seconds) < 0.03);
     return asLong.length === 1 ? { asLong: asLong[0].name } : {};
   };
@@ -1269,12 +1685,16 @@ export function createEar({ originals, made = new Map() }) {
   };
 }
 
-/** A sound that begins again right when it ended goes round: the original plays its music so. */
+/**
+ * A sound that begins again right when it ended goes round: the original plays its music so. One that answers a press does
+ * not: two buttons may well be pressed as far apart as their click is long.
+ */
 function joined(sounds) {
   const list = [];
   for (const one of sounds) {
-    const last = list.findLast(before => before.name === one.name && before.page === one.page);
-    if (last?.seconds && Math.abs(one.at - last.at - last.seconds * 1000 * last.times) < 40) {
+    const last = list.findLast(before => before.name === one.name && before.page === one.page),
+      isAnswer = one.press > last?.press && one.since <= ANSWERS.new;
+    if (last?.seconds && !isAnswer && Math.abs(one.at - last.at - last.seconds * 1000 * last.times) < 40) {
       last.times++;
       last.loop = true;
     } else list.push({ ...one, times: 1 });
@@ -1307,8 +1727,7 @@ const add = (map, name, one) => map.set(name, [...(map.get(name) ?? []), one]);
  */
 export function compareSounds(parts) {
   const notes = [],
-    heard = part =>
-      ['old', 'new', 'again'].map(side => joined((part[side]?.sounds ?? []).filter(one => one.volume >= SILENT))),
+    heard = part => ['old', 'new', 'again'].map(side => joined((part[side]?.sounds ?? []).filter(isHeard))),
     all = parts.map(heard),
     every = side => all.flatMap(sides => sides[side]),
     nameOfSound = one => one.resource ?? one.name;
@@ -1351,7 +1770,7 @@ export function compareSounds(parts) {
       for (const one of before.filter(isLong)) {
         const name = nameOfSound(one),
           other = part.new.on.get(screen)?.find(other => nameOfSound(other) === name);
-        if (one.volume >= SILENT && other?.volume >= SILENT) add(levels, name, [one.volume, other.volume, screen]);
+        if (isHeard(one) && isHeard(other)) add(levels, name, [one.volume, other.volume, screen]);
       }
   }
   const counts = [0, 1, 2].map(side => {
@@ -1412,15 +1831,18 @@ export function compareSounds(parts) {
       });
     if (replaced) notes.push({ kind: 'replaced', status: 'close', sound: name, seconds });
   }
-  // Music is on or it is not. Pictures that follow each other with the same trouble make one note.
+  // Music is on or it is not. A piece may have been asked for right before a picture, and is heard a little after it only.
+  // Pictures that follow each other with the same trouble make one note.
   for (const part of parts)
     for (const [screen, before] of part.old.on) {
       const now = part.new.on.get(screen);
       if (!now) continue;
-      const names = [before, now, part.again?.on.get(screen) ?? before].map(list =>
-        [...new Set(list.filter(one => isLong(one) && one.volume >= SILENT).map(nameOfSound))].sort()
-      );
-      if (names[0].join() === names[1].join() || names[2].join() === names[1].join()) continue;
+      const namesOf = list => [...new Set(list.filter(one => isLong(one) && isHeard(one)).map(nameOfSound))].sort(),
+        names = [before, now].map(namesOf),
+        [old, next, again] = [part.old, part.new, part.again].map(side =>
+          [side?.on, side?.after].filter(all => all?.has(screen)).map(all => namesOf(all.get(screen)).join())
+        );
+      if (next.some(one => old.includes(one) || again.includes(one))) continue;
       const last = notes.at(-1);
       if (last?.kind === 'music' && last.old.join() === names[0].join() && last.new.join() === names[1].join())
         last.screens.push(screen);

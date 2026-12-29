@@ -39,6 +39,7 @@ const commands = {
     if (all('explore').length)
       for (const way of world.ways) write(`steps/${way}.mjs`, 'export default async game => game.step(1);\n');
     for (const way of played) write(`pictures/${way}.png`, 'old');
+    if (world.skins) write('skins.json', world.skins);
     write('ledger.json', {
       ...{ units, skins: [], page: { 'content-width': 720, 'content-height': 1280 } },
       ...(all('explore').length && { explored: world.explored }),
@@ -46,6 +47,7 @@ const commands = {
     });
     return {
       ...{ units: units.length, does: things.length, ran: things.filter(one => one.ran).length, skins: 0 },
+      ...{ notes: world.notes ?? [], absent: world.absent ?? [], isScrambled: world.isScrambled, build: world.build },
       ...(all('explore').length && { explored: world.explored }),
       failures
     };

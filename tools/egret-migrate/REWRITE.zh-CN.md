@@ -8,6 +8,8 @@ Egret Migrate 帮你把白鹭 5 的网页游戏变成真正的白鹭 7 游戏。
 
 [`auto`](AUTO.zh-CN.md) 会用你电脑上的编码 Agent，把下面的步骤自己走完。这份指南适合想一步一步来的时候，也适合亲手做完 `auto` 放下的部分。
 
+Cocos Creator 3.8 的 2D 游戏也走同样的步骤。开始前要准备什么、哪里不一样，见[另一页](COCOS.zh-CN.md)。
+
 这是一份编程工作。如果只想让游戏重新跑起来，以后也很少改，请用 [`port`](PORT.zh-CN.md)：它快得多，但结果仍是白鹭 5 工程。
 
 Migrate 1.7.0 默认使用引擎 7.6.0。运行 `egret-migrate doctor` 核对本机找到的引擎。要指定其他构建，可给 `doctor`、`inspect`、`convert`、`port`、`study` 或 `review` 加上 `--engine ./egret2d.mjs`。`rewrite` 不接受这个参数。

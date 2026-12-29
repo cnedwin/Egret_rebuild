@@ -3,6 +3,7 @@
  * Has the lines read once more that the owner of the game is told at the end. The agents wrote them along the way, and the
  * game was changed after most of them: one may tell of a difference that is none any more, and the owner would go by it.
  */
+import { originOf } from '../origins/index.mjs';
 import { chainOf, wantedOf } from './alike.mjs';
 import { headOf } from './git.mjs';
 import { gameFilesSince } from './jobs.mjs';
@@ -59,7 +60,7 @@ export async function checkTold(state, { account, language, project, turn }) {
   const read = async given => {
       for (const again of [false, true]) {
         const { text, failure } = await turn(
-            toldText({ ...given, again, language, asked: [...new Set(wantedOf(run))] })
+            toldText({ ...given, again, language, origin: originOf(run), asked: [...new Set(wantedOf(run))] })
           ),
           answer = failure ? undefined : jsonIn(text);
         if (answer || failure) return answer;

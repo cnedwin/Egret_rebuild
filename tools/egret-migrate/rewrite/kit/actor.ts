@@ -872,6 +872,11 @@ export class Actor extends Sprite {
     const [a, b, c, d, x, y] = this.#place(this.rig.bone(name));
     return { x, y, rotation: Math.atan2(b, a) / RAD, scaleX: Math.hypot(a, b), scaleY: (a * d - b * c < 0 ? -1 : 1) * Math.hypot(c, d) };
   }
+  /** The same as a matrix: a point `(x, y)` of the bone is at `(a * x + c * y + tx, b * x + d * y + ty)`. */
+  boneMatrix(name: string): readonly [a: number, b: number, c: number, d: number, tx: number, ty: number] {
+    const [a, b, c, d, tx, ty] = this.#place(this.rig.bone(name)) as [number, number, number, number, number, number];
+    return [a, b, c, d, tx, ty];
+  }
   /** Moves a bone on top of what its clip does: degrees clockwise, pixels, and sizes to multiply. `null` ends it. */
   nudge(bone: string, by: Partial<BonePlace> | null): this {
     const b = this.rig.bone(bone);

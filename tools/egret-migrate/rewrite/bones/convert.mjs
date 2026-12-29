@@ -53,6 +53,11 @@ const byte = v =>
     .padStart(2, '0');
 const hex = list => list.map(byte).join('');
 const BLENDS = { normal: 'normal', add: 'additive', 0: 'normal', 1: 'additive' };
+/** The same in the runtime that Cocos Creator has, which rubs nothing out. */
+const BLENDS_OF_COCOS = {
+  ...{ ...BLENDS, erase: 'normal', 5: 'normal' },
+  ...{ multiply: 'multiply', screen: 'screen', 10: 'multiply', 12: 'screen' }
+};
 
 // ---- Parts: an armature with the armatures nested in its slots ----------------------------------------------------
 
@@ -343,12 +348,18 @@ const mixColors = (outer, inner) => {
   return [0, 1, 2, 3].map(i => outer[i] * inner[i]).concat([4, 5, 6, 7].map(i => outer[i - 4] * inner[i] + outer[i]));
 };
 
-/** Slots of all parts from back to front, the nested ones where their slot is. */
-function planSlots(part, out = []) {
+/**
+ * Slots of all parts from back to front, the nested ones where their slot is. In Cocos Creator all that stands in a slot is
+ * drawn in the blend mode of that one, `around`.
+ */
+function planSlots(part, ofCocos, around, out = []) {
   orderAt(part.armature, null, 0).forEach(at => {
-    const slot = part.armature.slots[at];
-    out.push({ part, at, slot, name: part.prefix + slot.name });
-    part.children.filter(c => c.parent.slot === at).forEach(c => planSlots(c, out));
+    const slot = part.armature.slots[at],
+      blend = around ?? slot.blend;
+    out.push({ part, at, slot, blend, name: part.prefix + slot.name });
+    part.children
+      .filter(c => c.parent.slot === at)
+      .forEach(c => planSlots(c, ofCocos, ofCocos ? blend : undefined, out));
   });
   return out;
 }
@@ -1073,20 +1084,21 @@ function slotState(ctx, s, part, clip, frame) {
     within = true;
   for (let p = s.part; p.parent; p = p.parent.part) {
     const outer = look(p.parent.part, p.parent.slot);
-    color = mixColors(outer.color, color);
+    // In Cocos Creator what stands in a slot takes no more of its colour than how clear it is.
+    color = mixColors(ctx.ofCocos ? [outer.color[0], 1, 1, 1, 0, 0, 0, 0] : outer.color, color);
     // A clip of something nested shows it, also where the slot around it shows something else at rest.
     within &&= p !== part;
     if (within && outer.show !== p.parent.show) visible = false;
   }
   // Egret 5 rubs a picture out with "erase". On a picture without see-through places that is the same as painting it black.
-  if (s.slot.blend === 'erase') color = [color[0], 0, 0, 0, color[4], 0, 0, 0];
+  if (s.blend === 'erase' && !ctx.ofCocos) color = [color[0], 0, 0, 0, color[4], 0, 0, 0];
   const name = visible && own.show >= 0 ? (s.part.names[s.at][own.show] ?? null) : null;
   return { attachment: name, color };
 }
 
 // ---- One armature -------------------------------------------------------------------------------------------------
 
-export function convertArmature(data, armature, regions, { tolerance = 0.1, flash = true } = {}) {
+export function convertArmature(data, armature, regions, { tolerance = 0.1, flash = true, ofCocos = false } = {}) {
   const notes = { lost: new Set(), near: new Set(), note: new Set() };
   const note = (kind, text) => notes[kind].add(text);
   const root = collectParts(data, armature, 'default', note),
@@ -1098,6 +1110,7 @@ export function convertArmature(data, armature, regions, { tolerance = 0.1, flas
   const ctx = {
     note,
     tolerance,
+    ofCocos,
     duration,
     events: new Map(),
     eventDetails: [],
@@ -1241,7 +1254,8 @@ export function convertArmature(data, armature, regions, { tolerance = 0.1, flas
     );
 
   // Slots, with one more on top of every slot that is ever lit up.
-  const slots = (ctx.slots = planSlots(root));
+  const slots = (ctx.slots = planSlots(root, ofCocos)),
+    blends = ofCocos ? BLENDS_OF_COCOS : BLENDS;
   for (const s of slots) {
     const node = s.part.nodes[s.part.full[s.slot.bone]];
     s.bone = node.name;
@@ -1255,19 +1269,26 @@ export function convertArmature(data, armature, regions, { tolerance = 0.1, flas
           return false;
         })
       );
-    const blend = BLENDS[s.slot.blend];
-    if (!blend)
+    if (!blends[s.blend])
       note(
-        s.slot.blend === 'erase' ? 'near' : 'note',
-        s.slot.blend === 'erase'
+        s.blend === 'erase' ? 'near' : 'note',
+        s.blend === 'erase'
           ? say(
               `The slot ${s.name} took its shape out of the picture. It is drawn black instead, which looks the same on a stage that nothing shows through, and differs in a texture, a filter or a mask.`,
               `插槽 ${s.name} 的“擦除”混合换成了涂黑：直接画在不透明的画面上看起来一样；旧游戏若把这个骨架画进离屏贴图、滤镜或遮罩里，要另外处理`
             )
           : say(
-              `Egret 5 never had the blend mode ${s.slot.blend} of the slot ${s.name}. It is drawn as usual.`,
-              `插槽 ${s.name} 的混合模式 ${s.slot.blend} 白鹭 5 本来就不支持，按普通显示`
+              `The old engine never had the blend mode ${s.blend} of the slot ${s.name}. It is drawn as usual.`,
+              `插槽 ${s.name} 的混合模式 ${s.blend} 旧引擎本来就不支持，按普通显示`
             )
+      );
+    if (/^(?:multiply|screen)$/.test(blends[s.blend]))
+      note(
+        'near',
+        say(
+          `The slot ${s.name} has the blend mode ${blends[s.blend]}. Where its picture is half clear, it was lighter in the original, which takes no heed of that in this mode.`,
+          `插槽 ${s.name} 用的是${blends[s.blend] === 'screen' ? '滤色' : '正片叠底'}混合：图片半透明的地方原作会更亮一些，因为它在这种混合下不看透明度`
+        )
       );
     if (s.slot.color.slice(4).some(v => v))
       note(
@@ -1308,7 +1329,7 @@ export function convertArmature(data, armature, regions, { tolerance = 0.1, flas
       name: s.name,
       bone: s.bone,
       attachment: s.rest.attachment,
-      ...(BLENDS[s.slot.blend] === 'additive' ? { blend: 'additive' } : {}),
+      ...((blends[s.blend] ?? 'normal') === 'normal' ? {} : { blend: blends[s.blend] }),
       ...(color !== 'ffffffff' ? { color } : {})
     };
     // Black light adds nothing, so the picture may stay pinned in this slot.
@@ -1882,11 +1903,15 @@ const printOf = ({ bones, slots, skins, animations, expressions }) =>
     .slice(0, 16);
 
 /**
- * Reads the three old files and gives the new ones: `{ files: Map(name → text or bytes), actors, slots, nested, remarks, redrawn }`.
+ * Reads the three old files and gives the new ones: `{ files: Map(name → text or bytes), actors, slots, nested, remarks, redrawn, left }`.
  * A skeleton may have several sheets: `tex` and `png` are lists then. `remarks` are pairs of the sheet, counted from 0,
  * and what there is to say of its picture. `redrawn` are the sheets whose files Egret 7 does not read as they are, with
  * their bytes before and after. Keys lie within `tolerance` pixels of what was, and further away where a file
- * would have more than `largest` bytes otherwise.
+ * would have more than `largest` bytes otherwise. An armature that stands in another one of the file is only a part of that,
+ * unless the game shows it by itself as well, as those in `shown`. Where something is `shown`, an armature that cannot be
+ * converted keeps none of the others back, unless nothing that is shown can be: `left` has its name and why. Those shown
+ * `elsewhere`, with other sheets, are left out. `ofCocos` says that the game was made with Cocos Creator, whose runtime draws
+ * slots in ways of its own.
  */
 export function convertFiles(
   ske,
@@ -1900,6 +1925,9 @@ export function convertFiles(
     largest = LARGEST_FILE,
     only = null,
     flash = true,
+    ofCocos = false,
+    shown = [],
+    elsewhere = [],
     folder = '',
     runtime56 = false,
     say: speak
@@ -1922,13 +1950,28 @@ export function convertFiles(
       )
     )
   );
-  const wanted = data.armatures.filter(a => (only ? only.includes(a.name) : !nested.has(a.name) && a.slots.length));
-  const made = wanted.map(a => ({ armature: a, ...convertArmature(data, a, regions, { tolerance, flash }) }));
+  const isWhole = a =>
+      (!nested.has(a.name) || shown.includes(a.name)) && a.slots.length > 0 && !elsewhere.includes(a.name),
+    wanted = data.armatures.filter(a => (only ? only.includes(a.name) : isWhole(a)));
+  const left = [],
+    made = wanted.flatMap(a => {
+      try {
+        return [{ armature: a, ...convertArmature(data, a, regions, { tolerance, flash, ofCocos }) }];
+      } catch (error) {
+        if (!shown.length) throw error;
+        left.push({ name: a.name, why: error.message, isShown: shown.includes(a.name) });
+        return [];
+      }
+    });
+  // The file comes along for what is shown. Where none of that can be converted, the rest is not worth its sheets.
+  const [failed] = shown.flatMap(name => left.find(one => one.name === name) ?? []);
+  if (failed ? !made.some(m => shown.includes(m.armature.name)) : left.length && !made.length)
+    throw Error((failed ?? left[0]).why);
   const glowing = new Set(made.flatMap(m => [...m.glowing]));
   // All skeletons of the file share one sheet: it holds the light of those that were not asked for too.
-  for (const a of only ? data.armatures.filter(a => !wanted.includes(a) && !nested.has(a.name) && a.slots.length) : [])
+  for (const a of only ? data.armatures.filter(a => !wanted.includes(a) && isWhole(a)) : [])
     try {
-      convertArmature(data, a, regions, { tolerance, flash }).glowing.forEach(n => glowing.add(n));
+      convertArmature(data, a, regions, { tolerance, flash, ofCocos }).glowing.forEach(n => glowing.add(n));
     } catch {
       // It cannot be converted, so nothing needs its light.
     }
@@ -1981,14 +2024,16 @@ export function convertFiles(
     return { m, meta, rig, text, bytes: Buffer.byteLength(text) };
   };
   for (const first of made) {
-    const id = prefix + nameOf(first.armature.name, stem, made.length === 1),
-      file = id + '.bones.json';
-    if (files.has(file))
-      throw Error(say(`Two armatures of this file would both be called ${id}.`, `这份文件里有两个骨架都会叫 ${id}`));
+    // Two names may differ in signs that no file has, or in nothing but the case of their letters.
+    const own = prefix + nameOf(first.armature.name, stem, made.length === 1),
+      isFree = id => !slots.some(one => one.id.toLowerCase() === id.toLowerCase());
+    let id = own;
+    for (let i = 2; !isFree(id); i++) id = `${own}-${i}`;
+    const file = id + '.bones.json';
     let written = write(first);
     for (let looser = tolerance * 3; written.bytes > largest && looser <= 1; looser *= 3) {
       const { armature } = first,
-        again = convertArmature(data, armature, regions, { tolerance: looser, flash });
+        again = convertArmature(data, armature, regions, { tolerance: looser, flash, ofCocos });
       again.notes.near.add(
         say(
           `With keys within ${tolerance} pixels the file would be larger than Wing opens. They lie within ${round(looser, 2)} pixels now.`,
@@ -2036,7 +2081,7 @@ export function convertFiles(
       height: m.document.skeleton.height / 1.15
     });
   }
-  return { files, actors, slots, nested: [...nested], remarks, redrawn };
+  return { files, actors, slots, nested: [...nested], remarks, redrawn, left };
 }
 const countKeys = o =>
   Array.isArray(o) ? o.length : o && typeof o === 'object' ? Object.values(o).reduce((n, v) => n + countKeys(v), 0) : 0;

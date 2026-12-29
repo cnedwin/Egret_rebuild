@@ -1,4 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+/** What the page tells the engine about the game, once its scripts have run. */
+export function pageSettings() {
+  const player = document.querySelector('.egret-player');
+  return Object.fromEntries(
+    [...(player?.attributes ?? [])].flatMap(({ name, value }) =>
+      name.startsWith('data-') ? [[name.slice('data-'.length), value]] : []
+    )
+  );
+}
+
 /**
  * Runs inside the page of a classic game and tells what its stage shows: every visible object with its place, its words,
  * its picture and what is special about it. `keys` are the names of the resources, to say which picture an object uses.

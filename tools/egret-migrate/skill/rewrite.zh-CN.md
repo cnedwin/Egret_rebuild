@@ -582,7 +582,7 @@ part.on(pointer.events.move, ({ payload }) => {
 | 用图形做一组东西的 `mask` | `box.mask = shape` |
 | `cacheAsBitmap` | 去掉。整组一起变淡的：`setEffect(box, { alpha: 0.5 })` |
 | `RenderTexture.drawToTexture` | `await game.browser.textureFromCanvas(await photograph(game, box, { width: 200, height: 180 }))`，原生导出里可能要等一秒以上。加上 `blur: 8` 就在拍的时候模糊好，之后不再花力气，多大的窗口都放得下。只拍一次的用它；每隔一会儿重画的，用下一行的办法 |
-| 反复改的 `RenderTexture`、`BitmapData`：小地图、涂抹、刮开 | 只建一次 `const map = await game.browser.createWritableTexture(256, 256)`，当图用；之后只写改过的一块：`map.value.write({ x, y, width: 16, height: 16 }, pixels)`，像素是不预乘的 RGBA。不要每次新建一张 |
+| 反复改的 `RenderTexture`、`BitmapData`：小地图、涂抹、刮开 | 只建一次 `const map = await game.browser.createWritableTexture(256, 256)`，把 `map as unknown as Art` 当图用（`Art` 是 `src/kit/picture.ts` 里的类型）；之后只写改过的一块：`map.value.write({ x, y, width: 16, height: 16 }, pixels)`，像素是不预乘的 RGBA。不要每次新建一张 |
 | 一段闪白、流光、溶解、水波、描边，原作用序列帧、多份图或逐像素计算做的 | 着色器：材质 `createShaderMaterial2D` 随图一起画，滤镜 `createShaderFilter2D` 作用于一组。引擎说明卡 `custom-shaders` 里有十三个现成的，先挑最近的改。不要用序列帧顶替，也不要每帧用代码算像素 |
 | `CustomFilter` | `box.filters = [createSweepFilter()]`，来自 `src/shaders/`，源码原样保留；每帧调用 `advanceSweep(filter, seconds)`。不能拿静态图或序列帧顶替，画面不动的 `review` 不给通过。那里没有的，自己写 `box.filters = [new CustomFilter(vertex, fragment, { uTime: 0 })]`，来自 `@egret/2d`，两段源码照抄；每帧写 `filter.uniforms.uTime = seconds` |
 | 世界里的 `TextField`、`BitmapText` | `ui.label({ in: box, text: 'Hello', size: 24 })`、`ui.digits({ in: box, text: 12, font: 'num_dmg_fnt' })` |
@@ -684,7 +684,7 @@ const doors = cave.layer('marks').objects.filter(one => one.type === 'door');
 | `sound.play(0, 1)`、`channel.volume` | `playSound('sfx_coin_wav', 0.8)` |
 | 音乐，`play(12, 0)`、`channel.position` | `playMusic('bgm_home_wav', 0.6, 12)`、`musicTime()`；`setMusicVolume(0.3)`、`holdMusic(true)`、`stopMusic()` |
 | 用 `SOUND_COMPLETE` 让音乐重新开始 | 不用写：`playMusic` 自己会循环 |
-| 音效播完的 `SOUND_COMPLETE` | 在 `src/app/sound.ts` 里，`mixer.play(sound, { volume: 0.8 })` 会给出这一次的声音：`void voice.ended.then(done)` |
+| 一直循环、到 `channel.stop()` 才停的音效，音效播完的 `SOUND_COMPLETE` | `const rain = startSound('sfx_rain_wav', { volume: 0.5, loop: true })`，之后 `rain.setVolume(0.2)`、`rain.pause()`、`rain.resume()`、`rain.stop()`。`rain.ended` 是一个 promise：自己放完给 true，中途被停给 false |
 
 ## 5. 哪些要保留，白鹭 7 做不到什么
 

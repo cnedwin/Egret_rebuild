@@ -133,9 +133,18 @@ export async function startWing({ bin, home, signal }) {
     async open(folder, engine) {
       const { id } = JSON.parse(fs.readFileSync(path.join(folder, 'wing.project.json'), 'utf8'));
       await ask('/projects/open-external', { folderPath: folder });
-      await ask(`/engines?project=${id}`, undefined, ENGINE_MS);
+      const chosen = async () => {
+        const { list } = await (await ask(`/engines?project=${id}`, undefined, ENGINE_MS)).json();
+        try {
+          return await (await ask(`/projects/${id}/engine`, { engine }, ENGINE_MS)).json();
+        } catch (error) {
+          // Which releases there are comes over the network too. Without that Wing knows of none.
+          if (error.status === 404 && list?.error) return { message: list.error };
+          throw error;
+        }
+      };
       for (const until = Date.now() + ENGINE_MS; ; await pause(1000)) {
-        const now = await (await ask(`/projects/${id}/engine`, { engine }, ENGINE_MS)).json();
+        const now = await chosen();
         if (now.state === 'ready' && now.engine?.choice === engine) break;
         if (Date.now() > until)
           refuseIn(

@@ -6,9 +6,8 @@
  * they also play the game that is written anew.
  */
 import { boxOf, drawn, findOnStage, middleOf } from './find.mjs';
-import { findPressable } from './explore-page.mjs';
 
-const OFFICIAL = /^(?:egret|eui|dragonBones|particle|tiled|RES)\./,
+const OFFICIAL = /^(?:egret|eui|dragonBones|particle|tiled|RES|cc|sp)\./,
   /** So many frames a screen gets after a press, for its motions to end. */
   SETTLE = 40,
   /** So long a game may load before its first screen. */
@@ -123,7 +122,8 @@ function nameWith(told, n, holds, [byX, byY] = [0, 0]) {
 }
 
 /** The parts of the game itself that make up a screen: its windows and scenes, and not what lies about on them. */
-function partsOf(told, presses) {
+export function partsOf(told, presses) {
+  if (told.tree.class === 'cc.Scene') return windowsOf(told, presses);
   const pressed = new Set(presses.map(one => one.n)),
     all = [];
   (function walk(node) {
@@ -135,6 +135,28 @@ function partsOf(told, presses) {
     node.children?.forEach(walk);
   })(told.tree);
   return [...new Set(all)];
+}
+
+/**
+ * The same for a game of Cocos, where any node may be a window. It is told by the script that it wears or else by its
+ * name, and may be smaller than what it holds. Those count in which a finger can press something now: what lies under a
+ * window is no part of the screen until that closes.
+ */
+function windowsOf(told, presses) {
+  const pressed = new Set(presses.map(one => one.n)),
+    all = [];
+  const walk = node => {
+    const nth = all.push(undefined) - 1,
+      inner = (node.children ?? []).map(walk),
+      boxes = [boxOf(node), ...inner.map(one => one.box)].filter(box => box && box[2] > box[0] && box[3] > box[1]),
+      box = boxes.length ? [0, 1, 2, 3].map(n => Math[n < 2 ? 'min' : 'max'](...boxes.map(one => one[n]))) : undefined,
+      isPressed = pressed.has(node.n) || inner.some(one => one.isPressed),
+      wide = box && (box[2] - box[0]) * (box[3] - box[1]) >= (told.stage[0] * told.stage[1]) / 4;
+    if (isPressed && (wide || node.skin)) all[nth] = OFFICIAL.test(node.class) ? steady(node.name ?? '') : node.class;
+    return { box, isPressed };
+  };
+  told.tree.children?.forEach(walk);
+  return [...new Set(all.filter(Boolean))];
 }
 
 /** Has a side give up on a page that no longer answers, as when a loop of the game never ends. */
@@ -207,7 +229,7 @@ export async function exploreGame({ open, milliseconds, pause, holds, answer = A
   const pressable = async told => {
     const found = [];
     nameless = [];
-    for (const one of await side.evaluate(findPressable)) {
+    for (const one of await side.pressable()) {
       const what = one.kind !== 'input' && nameOnStage(told, one.n, holds, one.by);
       if (!what) {
         const { node } = numbered(told).get(one.n);
