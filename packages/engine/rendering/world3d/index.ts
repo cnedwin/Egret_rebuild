@@ -381,3 +381,10 @@ export {
   type ShadowCascadePlan3D,
   type ShadowPointPlan3D
 } from './ShadowPlan3D.js';
+
+export { isHalfFloatPixels3D } from './Texture3D.js';
+export type { HalfFloatPixels3D } from './Texture3D.js';
+export { decodeBlockTexture3D } from './BlockDecode3D.js';
+export type { BasisTranscoderOptions3D } from './decoders3D.js';
+export { StreamedTexture3D, createStreamedTexture3D } from './StreamedTexture3D.js';
+export type { StreamedTextureOptions3D, TextureRangeReader3D, TextureReadSignal3D } from './StreamedTexture3D.js';

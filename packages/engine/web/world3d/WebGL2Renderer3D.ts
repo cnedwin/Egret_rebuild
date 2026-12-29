@@ -35,7 +35,12 @@ import {
   requireDrawRange3D
 } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
-import { CubeTexture3D, RenderTarget3D, TEXTURE3D_LIMITS } from '../../rendering/world3d/Texture3D.js';
+import {
+  CubeTexture3D,
+  RenderTarget3D,
+  TEXTURE3D_LIMITS,
+  isCompressedPixels3D
+} from '../../rendering/world3d/Texture3D.js';
 import type { CompressedFormat3D, TextureColorSpace3D } from '../../rendering/world3d/Texture3D.js';
 import {
   FRAME_BLOCK_FLOATS_3D,
@@ -68,6 +73,8 @@ import {
   buildMaterialDefinesWebGL23D,
   MATERIAL_VARIANT_WEBGL2_3D as V
 } from './materialWebGL23D.js';
+import { TextureStreamingSettings3D, streamTextures3D } from './textureStreaming3D.js';
+import { samplesFormat3D } from './deviceSource3D.js';
 import { MAX_MORPH_INFLUENCES_3D, SKYBOX_SHADER_3D, TEXTURE_UNITS_3D, buildMaterialShader3D } from './shaders3D.js';
 
 /** A WebGL2 renderer to make: its canvas and context, its tone mapping and exposure, its shadows, and what is called when the context is lost and restored. */
@@ -242,6 +249,8 @@ export class WebGL2Renderer3D implements Renderer3D {
   shadowsEnabled: boolean;
   /** Bloom, color grading and FXAA; set `enabled` to turn the chain on. */
   readonly postProcess: PostProcessSettings3D = createPostProcessSettings3D();
+  /** Budget and pace of the textures made by `loadStreamedTexture3D`. */
+  readonly textureStreaming = new TextureStreamingSettings3D();
   viewport: readonly [number, number, number, number] | undefined;
   autoClear = true;
   readonly presentationResize: 'direct' | 'stable';
@@ -359,8 +368,9 @@ export class WebGL2Renderer3D implements Renderer3D {
       this.#maxDisplayEdge = Math.min(TEXTURE3D_LIMITS.maxEdge, texture, renderbuffer ?? texture);
     };
     refreshLimits();
-    this.#resources = new GpuResources3D(gl, this);
+    this.#resources = new GpuResources3D(gl, this, this.textureStreaming);
     this.info.textureResidency = this.#resources.residency.info;
+    this.info.textureStreaming = this.#resources.residency.streaming.info;
     this.#onLost = (event: Event): void => {
       // Without preventDefault the browser never restores the context.
       event.preventDefault();
@@ -373,8 +383,9 @@ export class WebGL2Renderer3D implements Renderer3D {
     this.#onRestored = (): void => {
       refreshLimits();
       this.#resources.reset();
-      this.#resources = new GpuResources3D(gl, this);
+      this.#resources = new GpuResources3D(gl, this, this.textureStreaming);
       this.info.textureResidency = this.#resources.residency.info;
+      this.info.textureStreaming = this.#resources.residency.streaming.info;
       this.#post?.dispose(true);
       this.#post = undefined;
       this.#multisample = this.#drawFramebuffer = undefined;
@@ -913,10 +924,10 @@ export class WebGL2Renderer3D implements Renderer3D {
     const drawShadows = passKind !== 'outline-mask' && this.shadowsEnabled && (reflection?.shadows ?? true);
     setDetailTier3D(list, detailTier3D(this));
     list.build(scene, camera, reflection, drawShadows);
-    this.#resources.residency.begin(
-      list,
-      !reflection && (!target || this.isPresentationTarget(target) || target === this.#post?.scene)
-    );
+    const mainView = !reflection && (!target || this.isPresentationTarget(target) || target === this.#post?.scene),
+      { residency } = this.#resources;
+    residency.begin(list, mainView);
+    streamTextures3D(residency.streaming, list, camera, target?.height ?? this.canvas.height, this, mainView);
     info.frame = list.frame;
     info.drawCalls = info.triangles = 0;
     info.visited = list.stats.visited;
@@ -1783,6 +1794,8 @@ export class WebGL2Renderer3D implements Renderer3D {
       variant |= V.uv;
       // A texture can change its source without changing the material version.
       if (!depthOnly && material.map?.source instanceof RenderTarget3D) variant |= V.mapFromTarget;
+      const normals = depthOnly ? undefined : material.normalMap?.source;
+      if (isCompressedPixels3D(normals) && normals.format === 'bc5') variant |= V.normalTwoChannel;
     }
     if (material.vertexColors && geometry.getAttribute('color') && !baked) variant |= V.color;
     if (skinned) variant |= V.skin;
@@ -2075,14 +2088,11 @@ export class WebGL2Renderer3D implements Renderer3D {
   /**
    * True when textures in this compressed format can be used on this device, in `colorSpace`, or in both colour
    * spaces when it is left out. BC1 and BC3 need an extension of their own for sRGB textures, which some devices
-   * lack while offering the linear formats.
+   * lack while offering the linear formats. BC5 and BC6H have no sRGB variant and count as usable without it.
    */
   supportsCompressedFormat(format: CompressedFormat3D, colorSpace?: TextureColorSpace3D): boolean {
     const resources = this.#resources;
-    if (colorSpace !== undefined) return resources.compressedFormat(format, colorSpace === 'srgb') !== undefined;
-    return (
-      resources.compressedFormat(format, false) !== undefined && resources.compressedFormat(format, true) !== undefined
-    );
+    return samplesFormat3D((name, srgb) => resources.compressedFormat(name, srgb) !== undefined, format, colorSpace);
   }
   /** Release every GPU object and detach from the canvas. Idempotent. */
   dispose(): void {

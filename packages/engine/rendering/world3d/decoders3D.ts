@@ -7,6 +7,7 @@
 // pages share. Nothing in this file touches the DOM.
 import { BASIS_TARGETS, Ktx2TranscodeError, basisFlag, callBasis, transcodeBasisLevels } from '../ktx2Basis.js';
 import { World3DError } from './core3D.js';
+import type { Ktx2TranscodeTarget } from '../ktx2Basis.js';
 import type { GltfDracoRequest3D, GltfDracoResult3D } from './Gltf3D.js';
 import { readStoredKtx23D } from './Ktx23D.js';
 import type { Ktx2Info3D, Ktx2Result3D } from './Ktx23D.js';
@@ -115,6 +116,17 @@ export interface BasisModule3D {
   readonly KTX2File: new (data: Uint8Array) => Opaque;
 }
 
+/** How the Basis transcoder picks its formats. */
+export interface BasisTranscoderOptions3D {
+  /**
+   * 'bc5' turns UASTC normal maps into two-channel BC5 blocks where the device samples them, which take the room of BC7
+   * and give each of the two channels a block of its own. Left out, a normal map is transcoded as any other texture.
+   */
+  readonly normalMaps?: 'bc5';
+}
+/** The transcoder's number for BC5, which only World3D asks for: 2D pages always keep three colours. */
+const BASIS_BC5 = 5;
+
 /** The colour space the data format descriptor names, read leniently: a file without a readable one is linear. */
 function fileColorSpace(file: Uint8Array): TextureColorSpace3D {
   // The transfer function byte of the data format descriptor says whether colors are sRGB.
@@ -141,13 +153,18 @@ function world3dError(error: unknown): unknown {
  * Only Basis Universal payloads (vkFormat 0) reach the module: a file of a
  * format the reader knows, wrapped in Zstandard or zlib, is read as
  * `parseKtx23D` reads it without a transcoder.
+ * `options.normalMaps` set to 'bc5' has a normal map transcoded to BC5 where the device has it; the glTF loader and
+ * `parseKtx23D` with `usage: 'normal'` say which textures are normal maps.
  */
 export function createBasisTranscoder3D(
   basis: BasisModule3D,
-  supports: (format: CompressedFormat3D, colorSpace: TextureColorSpace3D) => boolean
+  supports: (format: CompressedFormat3D, colorSpace: TextureColorSpace3D) => boolean,
+  options: BasisTranscoderOptions3D = {}
 ): (info: Ktx2Info3D) => Ktx2Result3D {
   if (!basis || typeof basis.KTX2File !== 'function' || typeof supports !== 'function')
     throw new World3DError('WORLD3D_INPUT_INVALID', 'Basis transcoder module');
+  if (options.normalMaps !== undefined && options.normalMaps !== 'bc5')
+    throw new World3DError('WORLD3D_INPUT_INVALID', "Basis transcoder normalMaps: give 'bc5' or leave it out");
   let ready = false;
   return info => {
     if (typeof info.vkFormat === 'number' && info.vkFormat !== 0) return readStoredKtx23D(info.file, info.firstLevel);
@@ -169,8 +186,10 @@ export function createBasisTranscoder3D(
         order: CompressedFormat3D[] = uastc
           ? ['astc-4x4', 'bc7', alpha ? 'etc2-rgba8' : opaqueEtc, alpha ? 'bc3' : 'bc1']
           : [alpha ? 'etc2-rgba8' : opaqueEtc, 'bc7', 'astc-4x4', alpha ? 'bc3' : 'bc1'];
-      const format = order.find(candidate => supports(candidate, colorSpace)),
-        target = BASIS_TARGETS[format ?? 'rgba8'];
+      const paired =
+        options.normalMaps === 'bc5' && info.usage === 'normal' && uastc ? supports('bc5', 'linear') : false;
+      const format = paired ? 'bc5' : order.find(candidate => supports(candidate, colorSpace)),
+        target = paired ? BASIS_BC5 : BASIS_TARGETS[(format ?? 'rgba8') as Ktx2TranscodeTarget];
       if (!callBasis(file, 'startTranscoding')) throw new Ktx2TranscodeError('start', 'transcoding could not start');
       // Basis indexes the original container. Keep the file intact and skip work before the selected mip.
       const first = info.firstLevel ?? 0;
@@ -178,9 +197,16 @@ export function createBasisTranscoder3D(
         throw new World3DError('WORLD3D_INPUT_INVALID', 'ktx2: firstLevel');
       const width = Math.max(1, info.width >> first),
         height = Math.max(1, info.height >> first);
-      const levels: Uint8Array[] = transcodeBasisLevels(file, target, first, format ? info.levelCount : first + 1);
+      const levels: Uint8Array[] = transcodeBasisLevels(
+        file,
+        target,
+        first,
+        format ? info.levelCount : first + 1,
+        // Red and green are the slopes across and down; the module would store alpha in the second block.
+        paired ? [0, 1] : undefined
+      );
       if (!format) return { source: { width, height, data: levels[0]! }, colorSpace };
-      return { source: { width, height, format, levels }, colorSpace };
+      return { source: { width, height, format, levels }, colorSpace: paired ? 'linear' : colorSpace };
     } catch (error) {
       throw world3dError(error);
     } finally {

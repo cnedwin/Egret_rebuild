@@ -21,8 +21,11 @@ export interface TexturePixels3D {
   readonly data: Uint8Array;
 }
 /** Owned pixels, or a host image object carrying its own dimensions. */
-/** Block-compressed GPU formats that can be uploaded without transcoding. */
-export type CompressedFormat3D = 'bc1' | 'bc3' | 'bc7' | 'etc2-rgb8' | 'etc2-rgba8' | 'astc-4x4';
+/**
+ * Block-compressed GPU formats that can be uploaded without transcoding. `bc5` stores two channels, for normal maps:
+ * the shader works out the third. `bc6h` stores unsigned half-float RGB, for light above 1. Both hold linear data only.
+ */
+export type CompressedFormat3D = 'bc1' | 'bc3' | 'bc7' | 'etc2-rgb8' | 'etc2-rgba8' | 'astc-4x4' | 'bc5' | 'bc6h';
 /** Bytes per 4x4 block of each compressed format. */
 export const COMPRESSED_BLOCK_BYTES_3D: Readonly<Record<CompressedFormat3D, number>> = Object.freeze({
   'bc1': 8,
@@ -30,7 +33,9 @@ export const COMPRESSED_BLOCK_BYTES_3D: Readonly<Record<CompressedFormat3D, numb
   'bc7': 16,
   'etc2-rgb8': 8,
   'etc2-rgba8': 16,
-  'astc-4x4': 16
+  'astc-4x4': 16,
+  'bc5': 16,
+  'bc6h': 16
 });
 /**
  * A pre-compressed mip chain, largest level first. Each level halves the
@@ -45,8 +50,34 @@ export interface CompressedPixels3D {
   readonly format: CompressedFormat3D;
   readonly levels: readonly Uint8Array[];
 }
-/** What a texture is made from: pixels, compressed pixels, or an image the browser decoded. */
-export type TextureSource3D = TexturePixels3D | CompressedPixels3D | object;
+/**
+ * Half-float RGBA rows, top row first, four IEEE 754 binary16 numbers a texel: linear light that may pass 1. `mips`
+ * holds the smaller levels, each half the one before; without them the texture has its largest level only.
+ */
+export interface HalfFloatPixels3D {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint16Array;
+  readonly mips?: readonly Uint16Array[];
+}
+/** What a texture is made from: pixels, half-float pixels, compressed pixels, or an image the browser decoded. */
+export type TextureSource3D = TexturePixels3D | HalfFloatPixels3D | CompressedPixels3D | object;
+/** Whether a value holds half-float pixels. */
+export function isHalfFloatPixels3D(source: unknown): source is HalfFloatPixels3D {
+  return typeof source === 'object' && source !== null && (source as HalfFloatPixels3D).data instanceof Uint16Array;
+}
+/** Whether a source stores numbers no sRGB texture format holds, so that its texture is always linear. */
+export function linearOnlySource3D(source: TextureSource3D): boolean {
+  return isHalfFloatPixels3D(source) || (isCompressedPixels3D(source) && linearOnlyFormat3D(source.format));
+}
+/** Whether a block format has no sRGB variant. */
+export function linearOnlyFormat3D(format: CompressedFormat3D): boolean {
+  return format === 'bc5' || format === 'bc6h';
+}
+/** Every level of half-float pixels, largest first. */
+export function halfFloatLevels3D(source: HalfFloatPixels3D): readonly Uint16Array[] {
+  return source.mips ? [source.data, ...source.mips] : [source.data];
+}
 /** Whether a value holds compressed pixels. */
 export function isCompressedPixels3D(source: unknown): source is CompressedPixels3D {
   return (
@@ -165,11 +196,43 @@ function checkSource(source: TextureSource3D): void {
     });
     return;
   }
+  if (isHalfFloatPixels3D(source)) {
+    const width = requireCount3D(source.width, 'texture width', TEXTURE3D_LIMITS.maxEdge),
+      height = requireCount3D(source.height, 'texture height', TEXTURE3D_LIMITS.maxEdge);
+    const levels = halfFloatLevels3D(source);
+    if (
+      width === 0 ||
+      height === 0 ||
+      levels.length > 1 + Math.floor(Math.log2(Math.max(width, height))) ||
+      levels.some(
+        (level, i) =>
+          !(level instanceof Uint16Array) || level.length !== Math.max(1, width >> i) * Math.max(1, height >> i) * 4
+      )
+    )
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'half-float texture pixels');
+    return;
+  }
   if (!isTexturePixels3D(source)) return;
   const width = requireCount3D(source.width, 'texture width', TEXTURE3D_LIMITS.maxEdge);
   const height = requireCount3D(source.height, 'texture height', TEXTURE3D_LIMITS.maxEdge);
   if (width === 0 || height === 0 || source.data.byteLength !== width * height * 4)
     throw new World3DError('WORLD3D_INPUT_INVALID', 'texture pixels');
+}
+
+/** The colour space of a texture made from `source`: linear for a source that holds nothing else. */
+function sourceColorSpace(
+  source: TextureSource3D,
+  asked: TextureColorSpace3D | undefined
+): TextureColorSpace3D | undefined {
+  if (!linearOnlySource3D(source)) return asked;
+  if (asked === 'srgb')
+    throw new World3DError(
+      'WORLD3D_INPUT_INVALID',
+      'a ' +
+        (isCompressedPixels3D(source) ? source.format : 'half-float') +
+        " texture holds linear data only: leave colorSpace out or give 'linear'"
+    );
+  return 'linear';
 }
 
 abstract class TextureBase3D extends Resource3D {
@@ -221,6 +284,7 @@ export class Texture3D extends TextureBase3D {
   constructor(source: TextureSource3D, options: TextureOptions3D = {}) {
     super(options);
     checkSource(source);
+    this.colorSpace = sourceColorSpace(source, options.colorSpace) ?? this.colorSpace;
     this.#source = source;
   }
   get source(): TextureSource3D {
@@ -230,6 +294,7 @@ export class Texture3D extends TextureBase3D {
   setSource(source: TextureSource3D): void {
     this.assertLive();
     checkSource(source);
+    if (linearOnlySource3D(source)) sourceColorSpace(source, this.colorSpace);
     this.#source = source;
     this.touch();
   }
@@ -251,7 +316,10 @@ export class CubeTexture3D extends TextureBase3D {
   constructor(faces: readonly TextureSource3D[], options: TextureOptions3D = {}) {
     super({ wrapS: 'clamp', wrapT: 'clamp', ...options });
     if (!Array.isArray(faces) || faces.length !== 6) throw new World3DError('WORLD3D_INPUT_INVALID', 'cube faces');
-    for (const face of faces) checkSource(face);
+    for (const face of faces) {
+      checkSource(face);
+      this.colorSpace = sourceColorSpace(face, options.colorSpace) ?? this.colorSpace;
+    }
     this.faces = Object.freeze([...faces]);
   }
 }

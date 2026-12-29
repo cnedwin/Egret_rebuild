@@ -4,6 +4,9 @@
 // passes: shadow atlas, sorted opaque draws, skybox, back-to-front blending.
 // Scene matrices keep OpenGL clip conventions; the shaders remap depth.
 import { preparationDraws3D, writesSceneDepth3D, type PassKind, type PreparedDraw3D } from './pipelinePreparation3D.js';
+import { deviceSource3D, requireSameFaces3D, samplesFormat3D } from './deviceSource3D.js';
+import { streamBackendWebGPU3D } from './streamUpload3D.js';
+import { TextureStreamingSettings3D, streamTextures3D } from './textureStreaming3D.js';
 import { TextureResidency3D, type TextureAllocation3D, type TextureReplacement3D } from './textureResidency3D.js';
 import { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 import type { WebGPUMemory3D } from './webgpuMemory3D.js';
@@ -46,15 +49,24 @@ import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
 import { AutoBatchMesh3D, RenderList3D, requireDrawRange3D } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
+import { StreamedTexture3D } from '../../rendering/world3d/StreamedTexture3D.js';
 import {
   CubeTexture3D,
   RenderTarget3D,
   TEXTURE3D_LIMITS,
   compressedChainLayout3D,
+  halfFloatLevels3D,
   isCompressedPixels3D,
-  isTexturePixels3D
+  isHalfFloatPixels3D,
+  isTexturePixels3D,
+  linearOnlyFormat3D
 } from '../../rendering/world3d/Texture3D.js';
-import type { CompressedFormat3D, CompressedPixels3D, TextureColorSpace3D } from '../../rendering/world3d/Texture3D.js';
+import type {
+  CompressedFormat3D,
+  CompressedPixels3D,
+  HalfFloatPixels3D,
+  TextureColorSpace3D
+} from '../../rendering/world3d/Texture3D.js';
 import type { Texture3D, TextureSource3D } from '../../rendering/world3d/Texture3D.js';
 import {
   FRAME_BLOCK_FLOATS_3D,
@@ -348,6 +360,11 @@ function materialSlots3D(material: Material3D): readonly (Texture3D | undefined)
         material.reflectionMap
       ];
 }
+/** Whether the normal map stores its two slopes only, and the shader works out the third direction. */
+function twoChannelNormal3D(material: Material3D): boolean {
+  const source = material.normalMap?.source;
+  return isCompressedPixels3D(source) && source.format === 'bc5';
+}
 /** Which of those slots hold a target drawn before, one bit each. The mirror image has a place on screen instead. */
 function targetSlots3D(material: Material3D): number {
   if (!material.splat)
@@ -400,6 +417,7 @@ export class WebGPURenderer3D implements Renderer3D {
   shadowsEnabled: boolean;
   /** Bloom, color grading and FXAA; set `enabled` to turn the chain on. */
   readonly postProcess: PostProcessSettings3D = createPostProcessSettings3D();
+  readonly textureStreaming = new TextureStreamingSettings3D();
   viewport: readonly [number, number, number, number] | undefined;
   autoClear = true;
   #post: PostChainWebGPU3D | undefined;
@@ -492,7 +510,20 @@ export class WebGPURenderer3D implements Renderer3D {
   readonly #residency = new TextureResidency3D(
     this,
     (texture, source) => this.prepareChain(texture, source),
-    texture => this.releaseTexture(texture)
+    texture => this.releaseTexture(texture),
+    streamBackendWebGPU3D({
+      device: () => this.device,
+      memory: () => this.#memory,
+      format: texture => this.compressedFormat(texture.format, texture.colorSpace === 'srgb'),
+      present: texture => this.#textures.get(texture)!.texture,
+      replace: (texture, chain) => {
+        const entry = this.#textures.get(texture)!;
+        entry.texture = chain;
+        entry.view = chain.createView();
+        this.#residency.revise(entry);
+      }
+    }),
+    this.textureStreaming
   );
   readonly #targets = new Map<RenderTarget3D, TargetGpu>();
   readonly #materials = new Map<Material3D, MaterialGpu>();
@@ -543,6 +574,7 @@ export class WebGPURenderer3D implements Renderer3D {
   constructor(options: WebGPURenderer3DOptions, device: GPUDevice, ownsDevice: boolean) {
     this.#memory = new WebGPUMemoryTracker3D(options.memoryBudgetBytes);
     this.info.textureResidency = this.#residency.info;
+    this.info.textureStreaming = this.#residency.streaming.info;
     this.#metrics = new WebGPUFrameRecorder3D(this.#memory);
     const canvas = options.canvas;
     const context = (canvas as HTMLCanvasElement).getContext('webgpu') as GPUCanvasContext | null;
@@ -909,6 +941,37 @@ export class WebGPURenderer3D implements Renderer3D {
       [width, height]
     );
   }
+  /** Half-float levels as they are stored, one source a layer: none is generated. */
+  private createHalfFloatTexture(sources: readonly HalfFloatPixels3D[], flipY = false): GPUTexture {
+    const { width, height } = sources[0]!,
+      limit = this.device.limits.maxTextureDimension2D;
+    if (width > limit || height > limit) throw new World3DError('WORLD3D_BUDGET', 'texture size');
+    const chains = sources.map(halfFloatLevels3D);
+    const gpu = this.#memory.texture(this.device, 'textures', {
+      size: [width, height, sources.length],
+      format: HDR_FORMAT,
+      mipLevelCount: chains[0]!.length,
+      usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
+    });
+    chains.forEach((levels, layer) =>
+      levels.forEach((data, mipLevel) => {
+        const w = Math.max(1, width >> mipLevel),
+          h = Math.max(1, height >> mipLevel);
+        let rows = data;
+        if (flipY) {
+          rows = new Uint16Array(data.length);
+          for (let y = 0; y < h; y++) rows.set(data.subarray(y * w * 4, (y + 1) * w * 4), (h - 1 - y) * w * 4);
+        }
+        this.device.queue.writeTexture(
+          { texture: gpu, mipLevel, origin: [0, 0, layer] },
+          rows.buffer as ArrayBuffer,
+          { offset: rows.byteOffset, bytesPerRow: w * 8, rowsPerImage: h },
+          [w, h]
+        );
+      })
+    );
+    return gpu;
+  }
   private generateMipmaps(texture: GPUTexture, layers: number): void {
     const device = this.device,
       format = texture.format;
@@ -1042,7 +1105,11 @@ export class WebGPURenderer3D implements Renderer3D {
       size: [layout.width, layout.height],
       format,
       mipLevelCount: source.levels.length,
-      usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
+      // The small levels of a streamed texture are copied into the larger chains that replace them.
+      usage:
+        TEXTURE_USAGE.TEXTURE_BINDING |
+        TEXTURE_USAGE.COPY_DST |
+        (texture instanceof StreamedTexture3D ? TEXTURE_USAGE.COPY_SRC : 0)
     });
     this.writeCompressedChain(gpu, source, 0);
     return gpu;
@@ -1115,16 +1182,29 @@ export class WebGPURenderer3D implements Renderer3D {
       return { view: target.colorView, sampler: this.sampler(texture), key: 't' + source.id + ':' + source.version };
     }
     const entry = this.textureEntry(texture, () => {
-      if (isCompressedPixels3D(source)) {
-        const gpu = this.createCompressedTexture(texture, source);
+      const image = deviceSource3D(source, format => this.compressedFormat(format, false) !== undefined);
+      if (isCompressedPixels3D(image)) {
+        const gpu = this.createCompressedTexture(texture, image);
         return { texture: gpu, view: gpu.createView() };
       }
-      const [width, height] = isTexturePixels3D(source) ? [source.width, source.height] : hostSize(source);
+      if (isHalfFloatPixels3D(image)) {
+        const gpu = this.createHalfFloatTexture([image], texture.flipY);
+        return { texture: gpu, view: gpu.createView() };
+      }
+      const [width, height] = isTexturePixels3D(image) ? [image.width, image.height] : hostSize(image);
       const gpu = this.createColorTexture(width, height, 1, texture);
-      this.uploadSource(gpu, source, 0, texture.flipY);
+      this.uploadSource(gpu, image, 0, texture.flipY);
       if (gpu.mipLevelCount > 1) this.generateMipmaps(gpu, 1);
       return { texture: gpu, view: gpu.createView() };
     });
+    if (texture instanceof StreamedTexture3D) {
+      const fade = entry.fade ?? 0;
+      return {
+        view: entry.view,
+        sampler: fade ? this.sampler(texture, fade) : entry.sampler,
+        key: texture.id + ':' + entry.revision + ':' + fade
+      };
+    }
     // Sampling is relative to the first resident mip. A new view always invalidates cached material bindings.
     let minLod = 0;
     if (adaptive && detailTexture3D(texture)) {
@@ -1164,23 +1244,33 @@ export class WebGPURenderer3D implements Renderer3D {
       'bc7': ['texture-compression-bc', 'bc7-rgba-unorm'],
       'etc2-rgb8': ['texture-compression-etc2', 'etc2-rgb8unorm'],
       'etc2-rgba8': ['texture-compression-etc2', 'etc2-rgba8unorm'],
-      'astc-4x4': ['texture-compression-astc', 'astc-4x4-unorm']
+      'astc-4x4': ['texture-compression-astc', 'astc-4x4-unorm'],
+      'bc5': ['texture-compression-bc', 'bc5-rg-unorm'],
+      'bc6h': ['texture-compression-bc', 'bc6h-rgb-ufloat']
     };
     const entry = table[format];
-    if (!entry || !this.device.features.has(entry[0])) return undefined;
+    if (!entry || !this.device.features.has(entry[0]) || (srgb && linearOnlyFormat3D(format))) return undefined;
     return (entry[1] + (srgb ? '-srgb' : '')) as GPUTextureFormat;
   }
   /**
    * True when textures in this compressed format can be used on this device, in `colorSpace`, or in both colour
-   * spaces when it is left out. Each WebGPU feature carries the sRGB and linear variants together.
+   * spaces when it is left out. Each WebGPU feature carries the sRGB and linear variants together. BC5 and BC6H have
+   * no sRGB variant and count as usable without it.
    */
   supportsCompressedFormat(format: CompressedFormat3D, colorSpace?: TextureColorSpace3D): boolean {
-    if (colorSpace !== undefined) return this.compressedFormat(format, colorSpace === 'srgb') !== undefined;
-    return this.compressedFormat(format, false) !== undefined && this.compressedFormat(format, true) !== undefined;
+    return samplesFormat3D((name, srgb) => this.compressedFormat(name, srgb) !== undefined, format, colorSpace);
   }
   private textureCube(texture: CubeTexture3D): TextureGpu {
     return this.textureEntry(texture, () => {
-      const first = texture.faces[0]!;
+      const faces = texture.faces.map(face =>
+          deviceSource3D(face, format => this.compressedFormat(format, false) !== undefined)
+        ),
+        first = faces[0]!;
+      if (faces.every(isHalfFloatPixels3D)) {
+        requireSameFaces3D(faces);
+        const gpu = this.createHalfFloatTexture(faces);
+        return { texture: gpu, view: gpu.createView({ dimension: 'cube' }) };
+      }
       if (isCompressedPixels3D(first)) {
         // Faces of one compressed format, as a KTX2 cube map holds them: every stored level is uploaded, none made.
         const format = this.compressedFormat(first.format, texture.colorSpace === 'srgb');
@@ -1189,18 +1279,7 @@ export class WebGPURenderer3D implements Renderer3D {
             'WORLD3D_RESOURCE_FAILED',
             'compressed format ' + first.format + ' is not supported by this device'
           );
-        const faces = texture.faces.filter(isCompressedPixels3D);
-        if (
-          faces.length !== 6 ||
-          faces.some(
-            face =>
-              face.format !== first.format ||
-              face.width !== first.width ||
-              face.height !== first.width ||
-              face.levels.length !== first.levels.length
-          )
-        )
-          throw new World3DError('WORLD3D_INPUT_INVALID', 'cube faces differ in size, format or levels');
+        const blocks = requireSameFaces3D(faces.filter(isCompressedPixels3D));
         const edge = compressedChainLayout3D(first, true).width;
         const gpu = this.#memory.texture(this.device, 'textures', {
           size: [edge, edge, 6],
@@ -1208,12 +1287,12 @@ export class WebGPURenderer3D implements Renderer3D {
           mipLevelCount: first.levels.length,
           usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
         });
-        faces.forEach((face, layer) => this.writeCompressedChain(gpu, face, layer));
+        blocks.forEach((face, layer) => this.writeCompressedChain(gpu, face, layer));
         return { texture: gpu, view: gpu.createView({ dimension: 'cube' }) };
       }
       const size = isTexturePixels3D(first) ? first.width : hostSize(first)[0];
       const gpu = this.createColorTexture(size, size, 6, texture);
-      texture.faces.forEach((face, layer) => this.uploadSource(gpu, face, layer, false));
+      faces.forEach((face, layer) => this.uploadSource(gpu, face, layer, false));
       if (gpu.mipLevelCount > 1) this.generateMipmaps(gpu, 6);
       return { texture: gpu, view: gpu.createView({ dimension: 'cube' }) };
     });
@@ -2014,6 +2093,7 @@ export class WebGPURenderer3D implements Renderer3D {
       map: uv && material.map !== undefined && (!depthOnly || material.alphaMode !== 'opaque' || depthHook),
       mapFromTarget: false,
       normalMap: lit && uv && material.normalMap !== undefined,
+      ...(lit && uv && twoChannelNormal3D(material) ? { normalTwoChannel: true } : {}),
       metallicRoughnessMap: lit && uv && material.metallicRoughnessMap !== undefined && material.shading === 'standard',
       occlusionMap: lit && (uv || occlusionUv1) && material.occlusionMap !== undefined,
       uv1: (occlusionUv1 || emissiveUv1 || lightUv1) && !baked,
@@ -2432,8 +2512,10 @@ export class WebGPURenderer3D implements Renderer3D {
       (material.softness > 0 && this.#softDepth ? 33554432 : 0) |
       (material.splat ? 67108864 : 0) |
       (material.transmission > 0 && this.#grabbed && material.shading === 'standard' ? 134217728 : 0);
-    // Rare enough to stand apart: maps drawn before, and parts that turn both ways. 45 bits are taken below them.
-    const rare = targetSlots3D(material) | (winding === MIXED_WINDING_3D ? 64 : 0);
+    // Rare enough to stand apart: maps drawn before, parts that turn both ways and two-channel normals. 45 bits are
+    // taken below them, and these eight fill what a number holds exactly.
+    const rare =
+      targetSlots3D(material) | (winding === MIXED_WINDING_3D ? 64 : 0) | (twoChannelNormal3D(material) ? 128 : 0);
     const variantKey = rare * 35184372088832 + surface * 131072 + bits;
     let byGeometry = cache.variants.get(geometry.id);
     if (!byGeometry) cache.variants.set(geometry.id, (byGeometry = new Map()));
@@ -2874,7 +2956,9 @@ export class WebGPURenderer3D implements Renderer3D {
     const drawShadows = !outlineMask && this.shadowsEnabled && (reflection?.shadows ?? true);
     setDetailTier3D(list, detailTier3D(this));
     list.build(scene, camera, reflection, drawShadows);
-    this.#residency.begin(list, !reflection && (!target || target === this.#post?.scene));
+    const mainView = !reflection && (!target || target === this.#post?.scene);
+    this.#residency.begin(list, mainView);
+    streamTextures3D(this.#residency.streaming, list, camera, target?.height ?? this.canvas.height, this, mainView);
     this.#serial++;
     this.#objectCount = 0;
     info.frame = list.frame;

@@ -8,7 +8,13 @@ import { loadGltf3D } from '../../rendering/world3d/Gltf3D.js';
 import type { GltfAsset3D, GltfImageRequest3D, GltfLoadOptions3D } from '../../rendering/world3d/Gltf3D.js';
 import { isKtx23D, parseKtx23D } from '../../rendering/world3d/Ktx23D.js';
 import type { Ktx2Options3D } from '../../rendering/world3d/Ktx23D.js';
-import { CubeTexture3D, Texture3D } from '../../rendering/world3d/Texture3D.js';
+import { createStreamedTexture3D } from '../../rendering/world3d/StreamedTexture3D.js';
+import type {
+  StreamedTexture3D,
+  StreamedTextureOptions3D,
+  TextureRangeReader3D
+} from '../../rendering/world3d/StreamedTexture3D.js';
+import { CubeTexture3D, Texture3D, isHalfFloatPixels3D } from '../../rendering/world3d/Texture3D.js';
 import type { TextureOptions3D, TextureSource3D } from '../../rendering/world3d/Texture3D.js';
 
 /** How a 3D asset is loaded: a signal that cancels it, and the most bytes it reads. */
@@ -24,6 +30,8 @@ export interface LoadOptions3D {
 export interface TextureLoadOptions3D extends TextureOptions3D, LoadOptions3D {
   readonly transcodeKtx2?: Ktx2Options3D['transcode'];
   readonly maxKtx2Edge?: number;
+  /** Give 'normal' for a normal map: `transcodeKtx2` may then pick BC5. A normal map also needs `colorSpace: 'linear'`. */
+  readonly usage?: 'normal';
 }
 /** glTF loading options: download limits plus the optional KTX2, meshopt and Draco decoders. */
 export interface GltfUrlLoadOptions3D
@@ -149,6 +157,7 @@ function textureOptions(options: TextureLoadOptions3D): TextureOptions3D {
     schedule: _schedule,
     maxKtx2Edge: _edge,
     transcodeKtx2: _transcode,
+    usage: _usage,
     ...rest
   } = options;
   return rest;
@@ -166,12 +175,15 @@ export async function loadTexture3D(url: string, options: TextureLoadOptions3D =
       parseKtx23D(bytes, {
         ...(options.transcodeKtx2 ? { transcode: options.transcodeKtx2 } : {}),
         ...(options.maxKtx2Edge === undefined ? {} : { maxEdge: options.maxKtx2Edge }),
-        ...(options.colorSpace === undefined ? {} : { colorSpace: options.colorSpace })
+        ...(options.colorSpace === undefined ? {} : { colorSpace: options.colorSpace }),
+        ...(options.usage === undefined ? {} : { usage: options.usage })
       })
     );
     checkActive(options);
-    const levels = 'levels' in parsed.source ? parsed.source.levels.length : 1;
-    return new Texture3D(parsed.source, {
+    const { source } = parsed;
+    const levels =
+      'levels' in source ? source.levels.length : isHalfFloatPixels3D(source) ? 1 + (source.mips?.length ?? 0) : 1;
+    return new Texture3D(source, {
       ...textureOptions(options),
       colorSpace: options.colorSpace ?? parsed.colorSpace,
       flipY: false,
@@ -293,4 +305,47 @@ export async function loadGltfFromUrl3D(url: string, options: GltfUrlLoadOptions
     closeBitmaps();
     throw cause;
   }
+}
+
+/**
+ * Open a KTX2 file whose large levels are read from the server while the game runs, as many as the picture shows. The
+ * server must answer range requests (`Accept-Ranges: bytes`); one that sends whole files works too, but then the whole
+ * file stays in memory. `maxBytes` limits such a file. The file is stored without supercompression, as
+ * `tools/encode-textures3d.mjs` writes it.
+ */
+export async function loadStreamedTexture3D(
+  url: string,
+  options: StreamedTextureOptions3D & Pick<LoadOptions3D, 'maxBytes'> = {}
+): Promise<StreamedTexture3D> {
+  const { maxBytes = DEFAULT_MAX_BYTES, ...rest } = options;
+  byteLimit({ maxBytes });
+  return createStreamedTexture3D(rangeReader(url, maxBytes), { ...rest, name: options.name ?? url });
+}
+function rangeReader(url: string, maxBytes: number): TextureRangeReader3D {
+  let whole: Uint8Array | undefined;
+  return async (offset, length, signal) => {
+    if (whole) return whole.subarray(offset, offset + length);
+    const failed = (reason: string, cause?: unknown): never => {
+      throw new World3DError('WORLD3D_RESOURCE_FAILED', url + ' (' + reason + ')', cause);
+    };
+    let response: Response, bytes: Uint8Array;
+    try {
+      response = await fetch(url, {
+        headers: { Range: 'bytes=' + offset + '-' + (offset + length - 1) },
+        ...(signal instanceof AbortSignal ? { signal } : {})
+      });
+      if (response.ok && response.status !== 206 && Number(response.headers.get('content-length') ?? 0) > maxBytes) {
+        void response.body?.cancel().catch(() => {});
+        throw new World3DError('WORLD3D_BUDGET', url + ': the server sends whole files, and this one passes maxBytes');
+      }
+      bytes = new Uint8Array(await response.arrayBuffer());
+    } catch (cause) {
+      return cause instanceof World3DError ? Promise.reject(cause) : failed('range request', cause);
+    }
+    if (!response.ok) return failed('HTTP ' + response.status);
+    if (response.status === 206) return bytes;
+    if (bytes.byteLength > maxBytes) throw new World3DError('WORLD3D_BUDGET', url);
+    whole = bytes;
+    return whole.subarray(offset, offset + length);
+  };
 }
