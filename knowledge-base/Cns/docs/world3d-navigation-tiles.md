@@ -121,7 +121,7 @@ crowd.onLinkStart = (agent, use) => {
 
 ## 查看和测量
 
-`createDebugGeometry(center, radius, 'lines')` 给出地面各个矩形的轮廓，`'triangles'` 给出表面。`stats` 里有格数、字节数、等待中的工作、上一次 `update` 的用时，以及从上一次改动到生效用了多少毫秒。
+`createDebugGeometry(center, radius, 'lines')` 给出地面各个矩形的轮廓，`'triangles'` 给出表面。它只用来查看，不要每帧调用：半径 100 的一片要几十毫秒。`stats` 里有格数、字节数、等待中的工作、上一次 `update` 的用时，以及从上一次改动到生效用了多少毫秒。
 
 `examples/open-world/navigation.mjs` 是一个有沟、桥、跳跃点和路障的村庄。`examples/open-world/navigation-world.mjs` 在两公里的丘陵上前进，那里有 30,000 棵树和石头，前方不断有落石。
 

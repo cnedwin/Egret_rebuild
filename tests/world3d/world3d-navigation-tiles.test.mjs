@@ -18,6 +18,7 @@ import {
   createTiledNavMesh3D,
   serveNavigation3D
 } from '@egret/engine/world3d';
+import { middle } from '../../examples/open-world/navigation-world.mjs';
 
 const code = value => error => error instanceof World3DError && error.code === value;
 const close = (actual, expected, epsilon = 1e-3) =>
@@ -1180,8 +1181,14 @@ test('numbers that would end in a hang or in no place at all are refused', () =>
   mesh.addGeometry(square(8));
   finish(mesh);
   const refuse = call => assert.throws(call, code('WORLD3D_INPUT_INVALID'));
-  refuse(() => mesh.addLink({ from: [0, 0, 0], to: [90, 0, 0], type: 'x', snapDistance: 1e6 }));
+  refuse(() => mesh.addLink({ from: [0, 0, 0], to: [90, 0, 0], type: 'x', snapDistance: 100 }));
   refuse(() => mesh.moveAlong([0, 0, 0], NaN, 0));
   refuse(() => mesh.raycast([0, 0, 0], 0, Infinity));
   refuse(() => mesh.update(undefined, NaN));
+});
+
+test('the example goes on showing its median after thousands of frames', () => {
+  assert.equal(middle([]), 0);
+  assert.equal(middle([3, 1, 2]), 2);
+  assert.equal(middle(new Array(5000).fill(0.5)), 0.5);
 });

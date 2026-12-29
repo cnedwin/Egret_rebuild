@@ -121,7 +121,7 @@ Coordinates are plain world units. The ground is worked out from whole cell numb
 
 ## Seeing it and measuring it
 
-`createDebugGeometry(center, radius, 'lines')` gives the outlines of the ground's rectangles and `'triangles'` its surface. `stats` counts tiles, bytes, waiting work, the time of the last `update` and the milliseconds from the last change until it was in place.
+`createDebugGeometry(center, radius, 'lines')` gives the outlines of the ground's rectangles and `'triangles'` its surface. It is for looking, not for every frame: 100 around a place takes some tens of milliseconds. `stats` counts tiles, bytes, waiting work, the time of the last `update` and the milliseconds from the last change until it was in place.
 
 `examples/open-world/navigation.mjs` is a village with a ditch, a bridge, jumps and a barricade. `examples/open-world/navigation-world.mjs` rides across 2 km of hills with 30,000 trees and rocks while boulders land ahead.
 

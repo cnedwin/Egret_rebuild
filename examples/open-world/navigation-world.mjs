@@ -171,5 +171,9 @@ export default {
     lab.onToggle(() => (drawnAt = -1));
   }
 };
-const middle = values => values.slice(-1000).sort((a, b) => a - b)[values.length >> 1] ?? 0;
+/** The median of the last thousand numbers. */
+export const middle = values => {
+  const last = values.slice(-1000).sort((a, b) => a - b);
+  return last[last.length >> 1] ?? 0;
+};
 const most = values => values.reduce((a, b) => Math.max(a, b), 0);
