@@ -43,7 +43,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `AUTO_WING` | `--wing` 指定的地方没有 Egret Wing，或者它没有启动，或者拒绝了请求。 | 看迁移目录里的 `wing/wing.log`。 |
 | `AUTO_ENGINE` | Wing 没能取回工程需要的引擎。 | 检查网络，再运行一次。 |
 | `AUTO_AGENT` | 这台电脑上没有能写游戏的 Agent，或者 `--agent` 写的是别的东西。 | 装好 Claude Code、Codex 或 WorkBuddy 的命令行，再运行一次。`--agent` 可以写 `claude`、`codex`、`workbuddy`，或一个导出函数的模块。 |
-| `AUTO_ORIGINAL` | 原作运行不起来，没有东西可以对照。 | `message` 写着原因，办法见 [port：会停下的问题](#port会停下的问题)。用 `--old` 可以改玩一份能运行的旧版。 |
+| `AUTO_ORIGINAL` | 原作运行不起来，没有东西可以对照；或者是 Cocos Creator 的游戏，里面有带不过来的 3D 模型或 Spine 动画。 | `message` 写着原因，办法见 [port：会停下的问题](#port会停下的问题)。用 `--old` 可以改玩一份能运行的旧版，用 `--anyway` 可以不带它们往下做。 |
 | `AUTO_STEP` | `auto` 运行的某条命令没有给出报告就结束了。 | `message` 里是它最后的话。再运行一次 `auto`，会从这一步接着做。 |
 | `AUTO_EXPORT` | Wing 导出的网页没能解开。 | 再运行一次。如果还是这样，请连同 Wing 的版本号反馈给我们。 |
 | `GUARD_INPUT` | 工程不是 Wing 工程，或者不在 Git 里；`--from` 写的版本不存在；或者 `design/steps` 里没有步骤脚本。 | 按 `message` 改正。 |
