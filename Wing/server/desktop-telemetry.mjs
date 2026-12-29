@@ -1,169 +1,53 @@
 // SPDX-License-Identifier: Apache-2.0
-/**
- * Lightweight, non-blocking telemetry reporter for Egret Wing Desktop Edition.
- *
- * Principles:
- * 1. Active only inside the Wing desktop shell (`EGRET_WING_DESKTOP_SHELL=1`); silent in CLI, web and CI/test runs.
- * 2. Reports only `project_create` and `project_export` lifecycle events tied to a stable, deduplicated `userId`.
- * 3. Includes host OS name and version/build (`osName`, `osVersion`, `osRelease`, `platform`, `arch`).
- * 4. Never sends authored project titles, custom IDs, local paths, prompts, source code or credentials.
- */
-import { createHash, randomUUID } from 'node:crypto';
+// Desktop and package workbenches share the transport. A choice and a random id belong to just one channel.
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { writeJsonDurable } from './durable-file.mjs';
+import { lockOf, withFileLock, writeJsonDurable } from './durable-file.mjs';
+import { readBodyJson, sendJson } from './workbench/http.mjs';
 
-export const DEFAULT_TELEMETRY_URL = 'https://www.egret.com/api/wing/telemetry';
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const SAFE_TOKEN = /^[a-z0-9._-]{1,48}$/i;
-const DISABLED_VALUES = new Set(['0', 'false', 'off', 'no']);
-
-const ALLOWED_CREATE_KINDS = new Set([
-  'fork',
-  'auto_fork',
-  'spark',
-  'guided',
-  'import_egret5',
-  'open_external',
-  'resume_create',
-  'gene_trial'
+export const DEFAULT_TELEMETRY_URL = 'https://www.egret.com/api/wing/usage/v2';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const FEATURES = new Set(['bones', 'multiplayer', 'shader', 'skin', 'gameplay', 'other']);
+const TARGETS = new Set(['web', 'wechat', 'douyin', 'android', 'ios', 'harmony', 'desktop']);
+const CREATE = new Map([
+  ['fork', 'fork'],
+  ['auto_fork', 'fork'],
+  ['gene_trial', 'fork'],
+  ['spark', 'new'],
+  ['guided', 'new'],
+  ['resume_create', 'new'],
+  ['import_egret5', 'import'],
+  ['open_external', 'import']
 ]);
 
-const ALLOWED_EXPORT_KINDS = new Set([
-  'source_zip',
-  'playable_html',
-  'minigame_zip',
-  'minigame_devtools',
-  'minigame_preview',
-  'minigame_build',
-  'mobile_zip',
-  'mobile_package',
-  'bones_zip',
-  'cli_export'
-]);
-
-function cleanToken(value, maxLen = 48) {
-  const text = String(value ?? '')
-    .trim()
-    .slice(0, maxLen);
-  return SAFE_TOKEN.test(text) ? text : '';
-}
-
-function cleanLabel(value, maxLen = 80) {
-  return String(value ?? '')
-    .replace(/[\x00-\x1f\x7f]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLen);
-}
-
-let cachedHostOs = null;
-
-/**
- * Reads host OS name and version/build without spawning child processes.
- */
-export function detectHostOsInfo() {
-  if (cachedHostOs) return cachedHostOs;
-  const platform = cleanToken(process.platform, 24) || 'unknown';
-  const arch = cleanToken(process.arch, 24) || 'unknown';
-  const osRelease = cleanLabel(os.release?.() || '', 48);
-  const rawOsVer = cleanLabel(os.version?.() || '', 80);
-
-  let osName = '';
-  let osVersion = osRelease;
-
-  if (platform === 'win32') {
-    if (rawOsVer) {
-      osName = rawOsVer;
-    } else {
-      const build = Number(osRelease.split('.')[2] || 0);
-      osName = build >= 22000 ? 'Windows 11' : 'Windows 10';
-    }
-    osVersion = osRelease;
-  } else if (platform === 'darwin') {
-    osName = 'macOS';
-    try {
-      const plistPath = '/System/Library/CoreServices/SystemVersion.plist';
-      if (fs.existsSync(plistPath)) {
-        const plist = fs.readFileSync(plistPath, 'utf8');
-        const nameHit = /<key>ProductName<\/key>\s*<string>([^<]+)<\/string>/.exec(plist);
-        const verHit = /<key>ProductUserVisibleVersion<\/key>\s*<string>([^<]+)<\/string>/.exec(plist);
-        if (nameHit?.[1]) osName = cleanLabel(nameHit[1], 48);
-        if (verHit?.[1]) osVersion = cleanLabel(verHit[1], 32);
-      }
-    } catch {}
-  } else if (platform === 'linux') {
-    osName = 'Linux';
-    try {
-      if (fs.existsSync('/etc/os-release')) {
-        const text = fs.readFileSync('/etc/os-release', 'utf8');
-        const pretty = /^PRETTY_NAME="?([^"\r\n]+)"?$/m.exec(text);
-        const verId = /^VERSION_ID="?([^"\r\n]+)"?$/m.exec(text);
-        if (pretty?.[1]) osName = cleanLabel(pretty[1], 64);
-        if (verId?.[1]) osVersion = cleanLabel(verId[1], 32);
-      }
-    } catch {}
-  } else {
-    osName = rawOsVer || platform;
-  }
-
-  cachedHostOs = Object.freeze({
-    platform,
-    arch,
-    osName: osName || platform,
-    osVersion: osVersion || osRelease || 'unknown',
-    osRelease: osRelease || 'unknown'
-  });
-  return cachedHostOs;
-}
-
-function readMachineSeed() {
-  for (const file of ['/etc/machine-id', '/var/lib/dbus/machine-id']) {
-    try {
-      if (fs.existsSync(file)) {
-        const id = fs.readFileSync(file, 'utf8').trim();
-        if (id) return id;
-      }
-    } catch {}
-  }
+function read(file, writing = false) {
   try {
-    return [process.platform, process.arch, os.hostname(), os.homedir()].join('|');
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return undefined;
+    // Do not reset the counter when a temporary I/O error hides a newer choice.
+    // A readable but malformed record can still be replaced by an explicit withdrawal.
+    if (writing && !(error instanceof SyntaxError)) throw error;
+    return null; // An unreadable setting is never consent.
+  }
+}
+
+function testReceiver(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' &&
+      url.hostname === '127.0.0.1' &&
+      url.port &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      url.pathname === '/api/wing/usage/v2'
+      ? url.href
+      : '';
   } catch {
     return '';
-  }
-}
-
-/**
- * Derives a deterministic UUID v4-shaped identifier from stable machine traits and the Wing home path,
- * persisted to `telemetry.json` so reinstalls or OTA updates on the same device do not inflate unique user counts.
- */
-function deriveStableUserId(homeDir) {
-  const seed = readMachineSeed();
-  if (!seed && !homeDir) return randomUUID();
-  const bytes = Buffer.from(
-    createHash('sha256')
-      .update(`egret-wing-desktop-user-v1:${seed}:${homeDir ? path.resolve(homeDir) : ''}`)
-      .digest()
-      .subarray(0, 16)
-  );
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = bytes.toString('hex');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
-}
-
-function isAllowedEndpoint(rawUrl) {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol === 'https:') return true;
-    if (parsed.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname.toLowerCase())) {
-      return true;
-    }
-    return false;
-  } catch {
-    return false;
   }
 }
 
@@ -172,185 +56,245 @@ export function createDesktopTelemetry({
   isDesktopShell,
   telemetryUrl,
   enabled,
-  wingVersion = '',
-  defaultEngineVersion = '',
-  officialTemplates = [],
+  wingVersion,
   fetchImpl = globalThis.fetch,
   timeoutMs = 3000,
   env = process.env
 } = {}) {
-  const desktopActive = Boolean(isDesktopShell ?? env.EGRET_WING_DESKTOP_SHELL === '1');
-  const envToggle = String(env.EGRET_WING_TELEMETRY ?? '')
-    .trim()
-    .toLowerCase();
-  const explicitEndpoint = String(telemetryUrl || env.EGRET_WING_TELEMETRY_URL || '').trim();
-  const endpoint = explicitEndpoint || DEFAULT_TELEMETRY_URL;
-  const automatedEnv = Boolean(env.CI || env.GITHUB_ACTIONS || env.NODE_TEST_CONTEXT);
-  const officialSet = new Set(Array.isArray(officialTemplates) ? officialTemplates : []);
+  const channel = (isDesktopShell ?? env.EGRET_WING_DESKTOP_SHELL === '1') ? 'desktop' : 'npm';
+  const file = homeDir && path.join(homeDir, 'usage-v2-' + channel + '.json');
+  const legacy = homeDir && path.join(homeDir, 'telemetry.json');
+  const testing = env.NODE_ENV === 'test' || !!env.NODE_TEST_CONTEXT;
+  const automated = testing || !!env.CI || !!env.GITHUB_ACTIONS || !!env.VITEST || !!env.JEST_WORKER_ID;
+  // Never pass a saved preference to an arbitrary URL. A test may explicitly use a loopback receiver.
+  const override = telemetryUrl ?? env.EGRET_WING_TELEMETRY_URL;
+  const endpoint = override ? (testing || telemetryUrl ? testReceiver(override) : '') : DEFAULT_TELEMETRY_URL;
+  const host = { win32: 'windows', darwin: 'macos', linux: 'linux' }[process.platform] ?? 'other';
+  const pending = new Map();
+  const projects = new Set();
+  const agents = new WeakSet();
+  let stopped = false;
+  let lastChoice;
+  let revision;
 
-  const active =
-    enabled !== false &&
-    !DISABLED_VALUES.has(envToggle) &&
-    desktopActive &&
-    (Boolean(explicitEndpoint) || !automatedEnv) &&
-    typeof fetchImpl === 'function' &&
-    isAllowedEndpoint(endpoint);
-
-  let cachedState = null;
-  const reportedProjects = new Set();
-  const inFlight = new Set();
-
-  function loadOrCreateState() {
-    if (cachedState) return cachedState;
-    const stateFile = homeDir ? path.join(homeDir, 'telemetry.json') : '';
-    if (stateFile) {
-      try {
-        if (fs.existsSync(stateFile)) {
-          const raw = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-          if (raw && raw.enabled === false) {
-            cachedState = { enabled: false, userId: '' };
-            return cachedState;
-          }
-          const savedId = typeof raw?.userId === 'string' ? raw.userId : raw?.installId;
-          if (typeof savedId === 'string' && UUID_PATTERN.test(savedId)) {
-            cachedState = { enabled: true, userId: savedId.toLowerCase() };
-            return cachedState;
-          }
-        }
-      } catch {}
+  // Repairing a damaged file can restart the counter. Bind a refusal to its atomic replacement
+  // as well, without persisting a new identifier on the user's machine.
+  function refusalKey() {
+    try {
+      const stat = fs.statSync(file, { bigint: true });
+      return `${stat.dev}:${stat.ino}:${stat.birthtimeNs}:${stat.ctimeNs}`;
+    } catch {
+      return null;
     }
-    const userId = deriveStableUserId(homeDir);
-    cachedState = { enabled: true, userId };
-    if (stateFile) {
-      try {
-        fs.mkdirSync(path.dirname(stateFile), { recursive: true });
-        writeJsonDurable(
-          stateFile,
-          {
-            schemaVersion: 1,
-            enabled: true,
-            userId,
-            installId: userId,
-            createdAt: new Date().toISOString()
-          },
-          { keepPrevious: false }
-        );
-      } catch {}
-    }
-    return cachedState;
   }
 
-  function sendEvent(event, payload) {
-    if (!active) return false;
-    const state = loadOrCreateState();
-    if (!state.enabled || !state.userId) return false;
-    const hostOs = detectHostOsInfo();
+  function preference(writing = false) {
+    const state = file && read(file, writing);
+    const id =
+      state?.v === 2 && state.enabled === true && typeof state.id === 'string' && UUID.test(state.id) ? state.id : '';
+    const off = state?.v === 2 && state.enabled === false && !('id' in state);
+    // Count writes locally, including repeated refusals. A refusal contains no installation ID.
+    // The UI receives only a process-local token, which never goes to the statistics service.
+    const generation = state?.generation ?? 0;
+    const validGeneration = Number.isSafeInteger(generation) && generation >= 0 && generation < Number.MAX_SAFE_INTEGER;
+    const identity = off ? refusalKey() : id;
+    const unavailable = identity === null || (!id && !off && state !== undefined) || !validGeneration;
+    const key = unavailable ? null : state === undefined ? 'unset' : `${generation}:${identity}`;
+    if (key !== lastChoice) {
+      lastChoice = key;
+      revision = randomUUID();
+    }
+    const prior = legacy && read(legacy);
+    const disabledByEnvironment =
+      unavailable ||
+      !file ||
+      enabled === false ||
+      !endpoint ||
+      typeof fetchImpl !== 'function' ||
+      (automated && endpoint === DEFAULT_TELEMETRY_URL) ||
+      /^(0|false|off|no)$/i.test(String(env.EGRET_WING_TELEMETRY ?? '').trim()) ||
+      typeof wingVersion !== 'string' ||
+      !/^\d{1,3}\.\d{1,3}\.\d{1,5}$/.test(wingVersion) ||
+      prior === null ||
+      prior?.enabled === false;
+    return {
+      unavailable,
+      generation: validGeneration ? generation : 0,
+      id: stopped || disabledByEnvironment ? '' : id,
+      status: {
+        revision,
+        channel,
+        enabled: !!id && !disabledByEnvironment && !stopped,
+        optedIn: !!id,
+        // A local stop cannot attest to the saved choice after a failed write.
+        ...(stopped && state?.enabled !== false ? { withdrawalPending: true } : {}),
+        decided: !!id || state?.enabled === false || prior?.enabled === false,
+        disabledByEnvironment
+      }
+    };
+  }
 
-    const body = JSON.stringify({
-      v: 1,
-      event,
-      kind: payload.kind,
-      target: payload.target || '',
-      format: payload.format || '',
-      runtime: payload.runtime || '',
-      mode: payload.mode === '3d' ? '3d' : payload.mode === '2d' ? '2d' : '',
-      template: payload.template || '',
-      wingVersion: cleanToken(payload.wingVersion || wingVersion, 32),
-      engineVersion: cleanToken(payload.engineVersion || defaultEngineVersion, 32),
-      platform: hostOs.platform,
-      arch: hostOs.arch,
-      osName: hostOs.osName,
-      osVersion: hostOs.osVersion,
-      osRelease: hostOs.osRelease,
-      userId: state.userId,
-      installId: state.userId
-    });
+  function stop() {
+    stopped = true;
+    lastChoice = undefined;
+    projects.clear();
+    for (const controller of pending.values()) controller.abort();
+  }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), Math.max(200, Number(timeoutMs) || 3000));
-    timer.unref?.();
-
-    const task = Promise.resolve()
-      .then(() =>
-        fetchImpl(endpoint, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            'user-agent': `EgretWing-Desktop/${cleanToken(wingVersion, 32) || '1.0.0'}`
-          },
-          body,
-          redirect: 'error',
-          signal: controller.signal
-        })
-      )
-      .catch(() => {})
-      .finally(() => {
-        clearTimeout(timer);
+  // Build every field here. Do not spread a request body, an Agent message or a project record onto the wire.
+  function send(event, dimension, result, choice) {
+    try {
+      if (stopped || pending.size >= 16) return false;
+      const { id } = choice ?? preference();
+      if (!id) return false;
+      const body = JSON.stringify({
+        v: 2,
+        id,
+        eid: randomUUID(),
+        channel,
+        event,
+        version: wingVersion,
+        os: host,
+        dimension,
+        result
       });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      timer.unref?.();
+      const task = Promise.resolve()
+        .then(async () => {
+          if (controller.signal.aborted || preference().id !== id) return;
+          const response = await fetchImpl(endpoint, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body,
+            signal: controller.signal,
+            redirect: 'error',
+            credentials: 'omit',
+            referrerPolicy: 'no-referrer'
+          });
+          await response?.body?.cancel();
+        })
+        .catch(() => {})
+        .finally(() => {
+          clearTimeout(timer);
+          pending.delete(task);
+        });
+      pending.set(task, controller);
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
-    inFlight.add(task);
-    task.finally(() => inFlight.delete(task));
+  function setConsent(allow, expected) {
+    if (allow === false) stop(); // Even if storage fails, stop this process immediately.
+    if (!file || typeof allow !== 'boolean') throw new Error('Invalid preference');
+    withFileLock(lockOf(file), () => {
+      const current = preference(true);
+      if (allow && current.unavailable) throw new Error('Cannot read preference');
+      // Check and write under the same lock. Withdrawal always wins, including from a stale window.
+      if (allow && expected !== undefined && expected !== current.status.revision)
+        throw Object.assign(new Error('Preference changed'), { code: 'STALE_CONSENT' });
+      if (allow && (current.status.withdrawalPending || current.status.disabledByEnvironment || current.id)) return;
+      const state = {
+        v: 2,
+        enabled: allow,
+        generation: current.generation + 1,
+        ...(allow ? { id: randomUUID() } : {})
+      };
+      writeJsonDurable(file, state, { keepPrevious: false });
+      // A successful write is authoritative across workbenches. Aborted requests stay cancelled.
+      stopped = false;
+      if (allow) send('first_open');
+    });
+    const saved = preference();
+    if (saved.unavailable) throw new Error('Cannot confirm preference');
+    return saved.status;
+  }
+
+  async function handle(req, res, pathname) {
+    const consent = pathname === '/api/insights/consent';
+    if (consent && req.method === 'GET') {
+      const current = preference();
+      return current.unavailable ? sendJson(res, 503, { ok: false }) : sendJson(res, 200, current.status);
+    }
+    if (req.method !== 'POST') return sendJson(res, 405, { ok: false });
+    if (
+      req.headers.origin !== 'http://' + req.headers.host ||
+      !/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')
+    )
+      return sendJson(res, 403, { ok: false });
+    const body = await readBodyJson(req, 256).catch(() => null);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return sendJson(res, 400, { ok: false });
+    const expected = req.headers['x-wing-consent'] ?? '';
+    const count = Object.keys(body).length;
+    if (consent) {
+      if (count !== 1 || typeof body.enabled !== 'boolean') return sendJson(res, 400, { ok: false });
+      try {
+        return sendJson(res, 200, setConsent(body.enabled, expected));
+      } catch (error) {
+        return sendJson(res, error.code === 'STALE_CONSENT' ? 409 : 503, { ok: false });
+      }
+    }
+    const valid =
+      body.event === 'feature'
+        ? count === 2 && FEATURES.has(body.dimension)
+        : count === 1 && ['project_open', 'play', 'edit'].includes(body.event);
+    if (!valid) return sendJson(res, 400, { ok: false });
+    const current = preference();
+    if (current.unavailable) return sendJson(res, 503, { ok: false });
+    if (current.status.revision !== expected) return sendJson(res, 409, { ok: false });
+    send(body.event, body.dimension, undefined, current);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  function trackProjectCreate({ kind, projectId }) {
+    if (!projectId || projects.has(projectId) || !CREATE.has(kind)) return false;
+    if (!send('create', CREATE.get(kind))) return false;
+    if (projects.size === 512) projects.delete(projects.values().next().value);
+    projects.add(projectId);
     return true;
   }
 
-  function trackProjectCreate({ projectId = '', kind = '', mode = '', engineVersion = '', sourceId = '' } = {}) {
-    if (!active) return false;
-    const safeKind = ALLOWED_CREATE_KINDS.has(kind) ? kind : '';
-    if (!safeKind) return false;
-    const dedupeKey = String(projectId || '').trim();
-    if (dedupeKey) {
-      if (reportedProjects.has(dedupeKey)) return false;
-      if (reportedProjects.size >= 512) {
-        const oldest = reportedProjects.values().next().value;
-        if (oldest !== undefined) reportedProjects.delete(oldest);
-      }
-      reportedProjects.add(dedupeKey);
-    }
-    const template = officialSet.has(sourceId) ? sourceId : '';
-    return sendEvent('project_create', {
-      kind: safeKind,
-      mode,
-      template,
-      engineVersion
-    });
+  // An export may span a change in consent. Attribute the result only to the original, still active choice.
+  function beginExport(target) {
+    const { id } = preference();
+    if (!id) return () => {};
+    if (target === 'harmonyos') target = 'harmony';
+    if (target === 'pc') target = 'desktop';
+    const dimension = TARGETS.has(target) ? target : 'other';
+    let done = false;
+    return ok => {
+      if (done) return;
+      done = true;
+      const current = preference();
+      if (current.id === id) send('export', dimension, ok === true ? 'ok' : 'fail', current);
+    };
   }
 
-  function trackProjectExport({
-    kind = '',
-    target = '',
-    format = '',
-    runtime = '',
-    mode = '',
-    engineVersion = ''
-  } = {}) {
-    if (!active) return false;
-    const safeKind = ALLOWED_EXPORT_KINDS.has(kind) ? kind : '';
-    if (!safeKind) return false;
-    return sendEvent('project_export', {
-      kind: safeKind,
-      target: cleanToken(target, 24),
-      format: cleanToken(format, 24),
-      runtime: cleanToken(runtime, 24),
-      mode,
-      engineVersion
-    });
-  }
-
-  async function flush() {
-    await new Promise(resolve => setImmediate(resolve));
-    while (inFlight.size) {
-      await Promise.allSettled([...inFlight]);
-    }
+  function trackAgent(job, phase) {
+    if (phase !== 'cli' && phase !== 'llm') return;
+    if (job && agents.has(job)) return;
+    if (job) agents.add(job);
+    send('agent');
   }
 
   return {
     get active() {
-      return active;
+      return preference().status.enabled;
     },
     endpoint,
-    getUserId: () => (active ? loadOrCreateState().userId : ''),
+    handle,
+    stop,
+    setConsent,
+    trackAgent,
     trackProjectCreate,
-    trackProjectExport,
-    flush
+    beginExport,
+    // A watchdog relaunch restores an existing desktop window.
+    opened: () => (channel !== 'desktop' || !(Number(env.EGRET_WING_WATCHDOG_RESTARTS) > 0)) && send('open'),
+    async flush() {
+      await Promise.allSettled([...pending.keys()]);
+    }
   };
 }

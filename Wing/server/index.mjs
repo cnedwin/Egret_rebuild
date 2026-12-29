@@ -272,9 +272,7 @@ export async function createWingServer(options = {}) {
   const mobileDesktop = isDesktopSession
     ? desktopMobile({
         homeDir,
-        env: options.mobileEnv || reserveSigningEnvironment(),
-        onComplete: ({ project, target, format, runtime }) =>
-          trackExportedProject(project, { kind: 'mobile_package', target, format, runtime })
+        env: options.mobileEnv || reserveSigningEnvironment()
       })
     : null;
   // What Wing could not read: kept aside under a `.corrupt-` name, or replaced by its previous generation. The creator
@@ -293,7 +291,7 @@ export async function createWingServer(options = {}) {
     templatesRoot: gamesRoot,
     homeDir,
     protectTemplates,
-    onAutoFork: (sourceId, forked) => trackCreatedProject('auto_fork', forked, sourceId)
+    onAutoFork: (_sourceId, forked) => trackCreatedProject('auto_fork', forked)
   });
   // The recycle bin finishes what a stopped process left before the server answers, and empties old entries daily.
   try {
@@ -333,44 +331,27 @@ export async function createWingServer(options = {}) {
     homeDir,
     isDesktopShell: isDesktopSession,
     telemetryUrl: options.telemetryUrl,
-    enabled: options.telemetryEnabled,
+    // Embedded servers (benchmarks, package verification and scripts) are not workbench launches.
+    enabled:
+      !options.devProxy &&
+      options.telemetryEnabled !== false &&
+      (isDesktopSession || options.workbenchLaunch === true || !!options.telemetryUrl),
     wingVersion: desktop.getStatus().appVersion,
-    defaultEngineVersion: builtinEngine().version,
-    officialTemplates: FEATURED_TEMPLATE_IDS,
     fetchImpl: options.telemetryFetch,
     timeoutMs: options.telemetryTimeoutMs
   });
 
-  function projectTelemetryMeta(projectIdOrObj) {
-    const id = typeof projectIdOrObj === 'string' ? projectIdOrObj : projectIdOrObj?.id || '';
-    try {
-      const resolved = id ? workspace.resolveProject(id) : null;
-      const dir = resolved?.dir || (typeof projectIdOrObj === 'object' ? projectIdOrObj?.diskPath || '' : '');
-      let mode = typeof projectIdOrObj === 'object' && projectIdOrObj?.mode ? projectIdOrObj.mode : '';
-      if (!mode && dir) {
-        const meta = JSON.parse(fs.readFileSync(path.join(dir, 'wing.project.json'), 'utf8'));
-        mode = meta.mode || '';
-      }
-      const engineVersion = dir
-        ? engines.resolveProject(dir).version || builtinEngine().version
-        : builtinEngine().version;
-      return { id, mode, engineVersion };
-    } catch {
-      return { id, mode: '', engineVersion: builtinEngine().version };
-    }
+  function trackCreatedProject(kind, project) {
+    const projectId = typeof project === 'string' ? project : project?.id;
+    telemetry.trackProjectCreate({ projectId, kind });
   }
 
-  function trackCreatedProject(kind, projectOrId, sourceId = '') {
-    if (!telemetry.active) return;
-    const { id, mode, engineVersion } = projectTelemetryMeta(projectOrId);
-    telemetry.trackProjectCreate({ projectId: id, kind, mode, engineVersion, sourceId });
+  // "finish" means all the bytes were handed to the OS. "close" alone also covers interrupted downloads.
+  function observeDownload(res, target) {
+    const finish = telemetry.beginExport(target);
+    res.once('close', () => finish(res.writableFinished && res.statusCode === 200));
   }
 
-  function trackExportedProject(projectId, details = {}) {
-    if (!telemetry.active) return;
-    const { mode, engineVersion } = projectTelemetryMeta(projectId);
-    telemetry.trackProjectExport({ ...details, mode, engineVersion });
-  }
   /** Each game's latest pending engine selection or its failure, until the creator makes another selection. */
   const engineSelections = new Map();
 
@@ -521,6 +502,7 @@ export async function createWingServer(options = {}) {
     getCreateRootDir,
     onProgress(progressEvt) {
       const job = jobs.progress(progressEvt);
+      telemetry.trackAgent(job, progressEvt.phase);
       broadcast('agent-progress', job ? { ...progressEvt, buildId: job.id } : progressEvt);
     }
   });
@@ -611,9 +593,7 @@ export async function createWingServer(options = {}) {
       if (reason === 'project-created') trackCreatedProject('spark', extra || projectId);
       broadcast('project-updated', { projectId, reason, extra });
     },
-    onProjectExported(projectId, details) {
-      trackExportedProject(projectId, details);
-    }
+    beginExport: telemetry.beginExport
   });
 
   function ensureWritableTarget(projectId, options) {
@@ -917,7 +897,7 @@ export async function createWingServer(options = {}) {
       }
       memory.saveGeneNotebook(startGeneTrial(memory.getGeneNotebook(), lab, idea.id, after));
       await workspace.snapshotProject(id, '试做' + idea.name);
-      trackCreatedProject('gene_trial', after.project, sourceId);
+      trackCreatedProject('gene_trial', after.project);
       broadcast('project-created', { project: after.project });
       const catalog = workspace.listCatalog();
       return {
@@ -1060,6 +1040,10 @@ export async function createWingServer(options = {}) {
       }
 
       // 3. REST APIs (`/api/*`)
+      if (pathname === '/api/insights/consent' || pathname === '/api/insights/event') {
+        await telemetry.handle(req, res, pathname);
+        return;
+      }
       if (pathname === '/api/health') {
         const ds = desktop.getStatus();
         sendJson(res, 200, {
@@ -1459,7 +1443,7 @@ export async function createWingServer(options = {}) {
           modular: true
         });
         const catalog = workspace.listCatalog();
-        trackCreatedProject('fork', forked, sourceId);
+        trackCreatedProject('fork', forked);
         broadcast('project-created', { project: forked });
         sendJson(res, 200, {
           project: forked,
@@ -2949,6 +2933,7 @@ export async function createWingServer(options = {}) {
       }
       const bonesExport = /^\/api\/projects\/([^/]+)\/export\/bones\.zip$/.exec(pathname);
       if (bonesExport && req.method === 'GET') {
+        observeDownload(res, 'other');
         if (!owner) throw new RetroError(400, 'PROJECT_KEY_REQUIRED', '请在当前工程内导出角色。');
         const project = editorProject(workspace, bonesExport[1], owner);
         const params = parsedUrl.searchParams;
@@ -2960,7 +2945,6 @@ export async function createWingServer(options = {}) {
           'Content-Disposition': 'attachment; filename="character-bones.zip"'
         });
         res.end(bytes);
-        trackExportedProject(project.id, { kind: 'bones_zip', target: 'bones' });
         return;
       }
       const rigMatch = /^\/api\/projects\/([^/]+)\/retro-rig$/.exec(pathname);
@@ -3212,17 +3196,20 @@ export async function createWingServer(options = {}) {
         }
         const projectId = previewWechat[1];
         if (owner !== undefined) editorProject(workspace, projectId, owner);
-        const bytes = await withFrozenProject(wechatProject(projectId), wechatArchive);
-        res.setHeader('Cache-Control', 'no-store');
-        const wechatOut = await requestWechatOutput({
-          action: 'preview',
-          projectId,
-          bytes,
-          confirm: body.confirm,
-          customCliPath: body.customCliPath ?? ''
-        });
-        if (wechatOut?.ok !== false) {
-          trackExportedProject(projectId, { kind: 'minigame_preview', target: 'wechat' });
+        const finish = telemetry.beginExport('wechat');
+        let wechatOut;
+        try {
+          const bytes = await withFrozenProject(wechatProject(projectId), wechatArchive);
+          res.setHeader('Cache-Control', 'no-store');
+          wechatOut = await requestWechatOutput({
+            action: 'preview',
+            projectId,
+            bytes,
+            confirm: body.confirm,
+            customCliPath: body.customCliPath ?? ''
+          });
+        } finally {
+          finish(!!wechatOut && wechatOut.ok !== false);
         }
         sendJson(res, 200, wechatOut);
         return;
@@ -3247,9 +3234,12 @@ export async function createWingServer(options = {}) {
                 launch: platform === 'douyin' ? body.launch === true : body.launch !== false,
                 customCliPath: String(body.customCliPath || '').trim()
               };
-        const prepared = await prepare(projectId, options);
-        if (operation === 'launch-devtools' && prepared?.ok !== false) {
-          trackExportedProject(projectId, { kind: 'minigame_devtools', target: platform });
+        const finish = operation === 'launch-devtools' && telemetry.beginExport(platform);
+        let prepared;
+        try {
+          prepared = await prepare(projectId, options);
+        } finally {
+          if (finish) finish(!!prepared && prepared.ok !== false);
         }
         sendJson(res, 200, prepared);
         return;
@@ -3258,9 +3248,7 @@ export async function createWingServer(options = {}) {
       const exportHtmlMatch = /^\/api\/projects\/([^/]+)\/export\/playable\.html$/.exec(pathname);
       if (exportHtmlMatch && req.method === 'GET') {
         const projectId = exportHtmlMatch[1];
-        res.once('finish', () => {
-          if (res.statusCode === 200) trackExportedProject(projectId, { kind: 'playable_html', target: 'web' });
-        });
+        observeDownload(res, 'web');
         await downloadProject(res, wechatProject(projectId), projectId + '-playable.html', 'playable');
         return;
       }
@@ -3272,6 +3260,11 @@ export async function createWingServer(options = {}) {
           return;
         }
         const [, id, target, format] = nativeBuild;
+        const requested =
+          req.method === 'POST' &&
+          req.headers['x-wing-mobile'] === 'build' &&
+          req.headers.origin === 'http://' + req.headers.host;
+        const finish = requested ? telemetry.beginExport(target) : undefined;
         if (owner !== undefined) editorProject(workspace, id, owner);
         try {
           const projectDir = resolveProjectDir(id);
@@ -3281,11 +3274,7 @@ export async function createWingServer(options = {}) {
               200,
               mobileDesktop.status(id, target, format, parsedUrl.searchParams.get('runtime') ?? undefined)
             );
-          } else if (
-            req.method === 'POST' &&
-            req.headers['x-wing-mobile'] === 'build' &&
-            req.headers.origin === 'http://' + req.headers.host
-          ) {
+          } else if (requested) {
             const engine = engines.resolveProject(projectDir);
             if (engine.fallback) throw new Error(engine.fallback + '请先选择可用引擎再打包。');
             sendJson(
@@ -3301,17 +3290,20 @@ export async function createWingServer(options = {}) {
                 },
                 target,
                 format,
-                parsedUrl.searchParams.get('runtime') ?? undefined
+                parsedUrl.searchParams.get('runtime') ?? undefined,
+                finish
               )
             );
           } else sendJson(res, 403, { error: '请通过当前桌面工作台发起构建' });
         } catch (error) {
+          finish?.(false);
           sendJson(res, 400, { error: error.message });
         }
         return;
       }
       const mobile = /^\/api\/projects\/([^/]+)\/export\/(mobile|(?:android|ios|harmonyos)\.zip)$/.exec(pathname);
       if (mobile && req.method === 'GET') {
+        if (mobile[2] !== 'mobile') observeDownload(res, mobile[2].slice(0, -4));
         const projectDir = resolveProjectDir(mobile[1]);
         const engine = engines.resolveProject(projectDir);
         if (engine.fallback) {
@@ -3336,15 +3328,6 @@ export async function createWingServer(options = {}) {
           }
           const mobileTarget = mobile[2].slice(0, -4);
           const mobileRuntime = parsedUrl.searchParams.get('runtime') ?? undefined;
-          res.once('finish', () => {
-            if (res.statusCode === 200) {
-              trackExportedProject(mobile[1], {
-                kind: 'mobile_zip',
-                target: mobileTarget,
-                runtime: mobileRuntime || 'native'
-              });
-            }
-          });
           await downloadProject(
             res,
             { ...wechatProject(mobile[1]), vendorDir: engine.dir, engineVersion: engine.version },
@@ -3364,9 +3347,7 @@ export async function createWingServer(options = {}) {
       if (miniGameMatch && req.method === 'GET') {
         const projectId = miniGameMatch[1];
         const kind = miniGameMatch[2];
-        res.once('finish', () => {
-          if (res.statusCode === 200) trackExportedProject(projectId, { kind: 'minigame_zip', target: kind });
-        });
+        observeDownload(res, kind);
         await downloadProject(res, wechatProject(projectId), projectId + '-' + kind + '-minigame.zip', kind);
         return;
       }
@@ -3374,9 +3355,7 @@ export async function createWingServer(options = {}) {
       const exportZipMatch = /^\/api\/projects\/([^/]+)\/export\/source\.zip$/.exec(pathname);
       if (exportZipMatch && req.method === 'GET') {
         const projectId = exportZipMatch[1];
-        res.once('finish', () => {
-          if (res.statusCode === 200) trackExportedProject(projectId, { kind: 'source_zip', target: 'web' });
-        });
+        observeDownload(res, 'web');
         await downloadProject(res, wechatProject(projectId), projectId + '-egret7-source.zip', 'source');
         return;
       }
@@ -3798,6 +3777,7 @@ export async function createWingServer(options = {}) {
   });
   const boundPort = server.address().port;
   desktop.markBootVerified();
+  telemetry.opened();
   const appHandle = {
     server,
     wss,
@@ -3823,6 +3803,7 @@ export async function createWingServer(options = {}) {
       }
     },
     async close() {
+      telemetry.stop();
       stopStorageProblems();
       clearInterval(trashTimer);
       drafts.clear();

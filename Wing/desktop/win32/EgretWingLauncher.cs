@@ -349,6 +349,7 @@ namespace EgretWingDesktop
                     psi.CreateNoWindow = true;
                     // Prove ZERO dependency on system Node in PATH!
                     psi.EnvironmentVariables["PATH"] = Environment.SystemDirectory;
+                    psi.EnvironmentVariables["EGRET_WING_TELEMETRY"] = "0";
                     psi.EnvironmentVariables["EGRET_WING_DESKTOP_SHELL"] = "1";
                     psi.EnvironmentVariables["EGRET_WING_WATCHDOG_RESTARTS"] = restarts.ToString();
                     Process p = Process.Start(psi);

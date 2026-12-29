@@ -59,6 +59,7 @@ export function ProjectHub({
   running,
   services,
   firstRun,
+  privacyNotice,
   onClose,
   onNewGame,
   onOpenProject,
@@ -82,6 +83,7 @@ export function ProjectHub({
   running: BuildSnapshot[];
   services: ServiceRow[] | undefined;
   firstRun: boolean;
+  privacyNotice?: React.ReactNode;
   onClose: (() => void) | null;
   onNewGame: () => void;
   onOpenProject: (id: string) => void;
@@ -182,6 +184,7 @@ export function ProjectHub({
           </div>
         </header>
 
+        {privacyNotice}
         {firstRun && services && (
           <div className="hub-note" style={{ marginTop: -4 }}>
             已检测本机 AI 与生成服务（{services.filter(r => r.state === 'ok').length}/{services.length}{' '}

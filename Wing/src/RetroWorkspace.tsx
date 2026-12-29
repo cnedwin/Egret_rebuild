@@ -48,6 +48,7 @@ type Props = Omit<EditorProps, 'onContext'> & {
   origin: string;
   layout: Layout;
   onTab: (tab: Tab) => void;
+  onAddSkin?: () => void;
   onAssist: (brief: string) => void;
 };
 
@@ -130,6 +131,7 @@ export default function RetroWorkspace(props: Props) {
         <RetroLayout
           files={props.files}
           onOpenSource={openSource}
+          onAddSkin={props.onAddSkin}
           {...common}
           origin={props.origin}
           layout={props.layout}

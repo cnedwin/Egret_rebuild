@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { creature } from '../server/rig-subject.mjs';
 import { AboutWing } from './AboutWing';
+import { PrivacyNotice, useWingPrivacy, WingPrivacy } from './WingPrivacy';
 import { ProjectHistory } from './workbench/ProjectHistory';
 import { EditorForVersion, prepareGame, type EditorWriter } from './workbench/git-editor';
 import { useGitVersions } from './workbench/GitVersions';
@@ -136,6 +137,9 @@ export default function App() {
   modeRef.current = uiMode;
   const [showOnboarding, setShowOnboarding] = useState<boolean>(true);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const privacy = useWingPrivacy();
+  const reportUsage = privacy.report;
+  const shareUsage = privacy.consent?.enabled === true;
   const moreButton = useRef<HTMLButtonElement>(null);
   const [moreMenuOpen, setMoreMenuOpen] = useState<boolean>(false);
   const [profilerOpen, setProfilerOpen] = useState<boolean>(false);
@@ -266,6 +270,9 @@ export default function App() {
 
   // Modals
   const egs = useEgs(notify);
+  useEffect(() => {
+    if (egs.state.phase === 'ready') reportUsage('feature', 'multiplayer');
+  }, [egs.state.phase, reportUsage]);
   const newGame = useNewGame({
     // Until Wing has told of its AIs, the creator is not told that there are none.
     readers: !byokStatus || byokStatus.gameWriters?.length > 0,
@@ -605,6 +612,7 @@ export default function App() {
     setBundle((prev: any) => (prev?.project?.projectKey === key ? { ...prev, ...fields } : prev));
   }
   const tuningDraft = useTuningDraft(editorKey, projectReads, (result, version) => {
+    reportUsage('edit');
     if (openBundle.current?.project?.projectKey !== editorKey || syncAutoFork(result)) return;
     if (version === projectReads.current.sectionVersion('tuning'))
       applySection('tuning', result.projectKey, { tuning: result.tuning, pins: result.pins });
@@ -1470,6 +1478,7 @@ export default function App() {
           : target.projectKey !== original.projectKey || target.id !== activeId)
       )
         throw Error('无法确认工程写入结果，已保留当前文件。');
+      reportUsage('edit');
       if (upgrade) {
         setCodeFileTab(file);
         startModule(saved, target.projectKey);
@@ -1707,6 +1716,19 @@ export default function App() {
   useEffect(() => {
     void loadBootstrap();
   }, []);
+
+  // Count an opened editor once. A background template in the hub and refreshes of the same project do not count.
+  const openedEditor = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!editorKey || projectHubOpen || openedEditor.current === editorKey) return;
+    openedEditor.current = editorKey;
+    reportUsage('project_open');
+  }, [editorKey, projectHubOpen, reportUsage]);
+
+  useEffect(() => {
+    if (!previewOrigin || stageDraft || inRetro) return;
+    postToStage({ type: 'observe-play', stage: liveStage, active: shareUsage });
+  }, [previewOrigin, stageDraft, inRetro, liveStage, shareUsage]);
 
   React.useLayoutEffect(() => {
     activeIdRef.current = activeId;
@@ -1994,11 +2016,16 @@ export default function App() {
         } else if (d.type === 'telemetry') {
           setTelemetry(d);
         } else if (d.type === 'draft-input') {
+          reportUsage('play');
           setDraftProgress('tried');
         } else if (d.type === 'ready') {
           setDraftProgress(value => (value === 'tried' ? value : 'ready'));
           if (!document.activeElement || document.activeElement === document.body) focusStage();
         }
+        return;
+      }
+      if (d.type === 'play-input' && d.stage === liveStage && !projectHubOpen && !editorCoverRef.current) {
+        reportUsage('play');
         return;
       }
       if (d.type === 'slot-delivery' && d.stage === liveStage) {
@@ -2008,6 +2035,7 @@ export default function App() {
       }
       if (d.type === 'ready') {
         if (d.stage === liveStage) stageDelivery.current.inbox.bind(liveStage, d.slotBoot ?? {}, d.slotVersions);
+        if (shareUsage) postToStage({ type: 'observe-play', stage: liveStage, active: true });
         // The hub can open before a newly navigated stage has installed its listener.
         if (projectHubOpen) postToStage({ type: 'hub-visible', stage: liveStage, visible: true });
         if (editorCoverRef.current) postToStage({ type: 'editor-cover', stage: liveStage, visible: true });
@@ -2182,7 +2210,17 @@ export default function App() {
       window.removeEventListener('message', onMessage);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [activeId, bundle?.project?.revision, previewOrigin, compareRecorded, browsingAssets, liveStage, projectHubOpen]);
+  }, [
+    activeId,
+    bundle?.project?.revision,
+    previewOrigin,
+    compareRecorded,
+    browsingAssets,
+    liveStage,
+    projectHubOpen,
+    shareUsage,
+    reportUsage
+  ]);
 
   // Persistent WebSocket live updates + 0ms Mobile Companion Sync + Live Agent & OTA Progress!
   useEffect(() => {
@@ -2469,6 +2507,7 @@ export default function App() {
           ? { ...prev, geneLab: data.bundle.geneLab, coDirectorCards: data.bundle.coDirectorCards }
           : prev
       );
+      reportUsage('feature', 'gameplay');
       setTasteProfile(data.tasteProfile);
       if (action === 'keep') notify('已保留试做副本。原作没有改动。');
       if (action === 'reject') notify('已记下这个取舍。仍可返回原作。');
@@ -2690,6 +2729,7 @@ export default function App() {
         error.name = data?.code || 'SAVE_FAILED';
         throw error;
       }
+      reportUsage('edit');
       // A slower response must not discard a newer draft of the same sheet.
       setTableDrafts(previous => {
         if (previous.get(editorKey) !== tableDrafts.get(editorKey)) return previous;
@@ -2736,6 +2776,7 @@ export default function App() {
   /** An editor beside the chat saved its own files: follow the copy it may have made, or take over what changed. */
   function editorSaved(result: any) {
     if (activeIdRef.current !== activeId) return;
+    reportUsage('edit');
     if (result.filePath) setRetroFile({ project: result.projectId, path: result.filePath });
     if (result.slotId) setRetroSlot({ project: result.projectId, slot: result.slotId });
     if (!syncAutoFork(result)) {
@@ -2770,6 +2811,7 @@ export default function App() {
         const result = await res.json();
         if (activeIdRef.current !== activeId || openBundle.current?.project?.projectKey !== key) return;
         if (!res.ok) throw Error(result.error || '未能保存布局');
+        reportUsage('edit');
         if (result.autoForked) {
           pendingForkUiRestoreRef.current = { paused: true, safeGuide: safeGuideVisible };
           syncAutoFork(result);
@@ -3340,6 +3382,7 @@ export default function App() {
     egs.opened ||
     quickSparkOpen ||
     aboutOpen ||
+    privacy.open ||
     newGame.open ||
     byokModal ||
     codeModal ||
@@ -3525,7 +3568,7 @@ export default function App() {
           const element = e.target as HTMLElement;
           if (
             element.closest(
-              '.gv-actions, [data-testid="project-select"], .mode-controls, .mode-option, [data-testid="open-more-menu"], [data-testid="toggle-egret-theme"], [data-testid="open-code-modal"], [data-testid="open-byok-modal"]'
+              '.gv-actions, [data-testid="project-select"], .mode-controls, .mode-option, [data-testid="open-more-menu"], [data-testid="toggle-egret-theme"], [data-testid="open-privacy"], [data-testid="open-code-modal"], [data-testid="open-byok-modal"]'
             )
           )
             return;
@@ -3873,6 +3916,20 @@ export default function App() {
                 </button>
                 <button
                   type="button"
+                  role="menuitem"
+                  className="popover-item"
+                  data-testid="open-privacy"
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    moreButton.current?.focus();
+                    privacy.show();
+                  }}
+                >
+                  {privacy.text.title}
+                </button>
+                <button
+                  type="button"
                   className="popover-item"
                   role="menuitem"
                   data-testid="open-about"
@@ -3891,6 +3948,7 @@ export default function App() {
         </div>
       </header>
 
+      {privacy.open && <WingPrivacy privacy={privacy} />}
       {aboutOpen && <AboutWing dark={egretTheme === 'dark'} onClose={() => setAboutOpen(false)} />}
       <WorkProgress />
       {/* Main Content: Stage Front-and-Center + Right Companion Dock */}
@@ -3910,8 +3968,14 @@ export default function App() {
                 slotId={retroSlot?.project === activeId ? retroSlot.slot : undefined}
                 rigBrief={retroSlot?.project === activeId ? retroSlot.brief : undefined}
                 onTab={tab => {
-                  if (tab !== retroTab) leaveEditor(() => setRetroTab(tab));
+                  if (tab !== retroTab)
+                    leaveEditor(() => {
+                      setRetroTab(tab);
+                      if (tab === 'rig') reportUsage('feature', 'bones');
+                      if (tab === 'shader') reportUsage('feature', 'shader');
+                    });
                 }}
+                onAddSkin={() => reportUsage('feature', 'skin')}
                 onState={retroState}
                 onRefresh={() => {
                   void loadProject(activeId);
@@ -4775,7 +4839,10 @@ export default function App() {
                 aria-selected={dockTab === key}
                 data-testid={`dock-tab-${key}`}
                 className={`dock-tab ${dockTab === key ? 'active' : ''}`}
-                onClick={() => setDockTab(key)}
+                onClick={() => {
+                  setDockTab(key);
+                  if (key === 'shader' && dockTab !== 'shader') reportUsage('feature', 'shader');
+                }}
               >
                 {label}
                 {key === 'tuning' && tableDrafts.has(editorKey) ? ' •' : ''}
@@ -7844,6 +7911,7 @@ export default function App() {
           running={builds.running}
           services={byokStatus?.services}
           firstRun={firstRun}
+          privacyNotice={<PrivacyNotice privacy={privacy} />}
           onClose={
             activeId
               ? () => {

@@ -10,7 +10,7 @@
     {
       "criticalComment": true,
       "path": "Wing/server/desktop-telemetry.mjs",
-      "originRole": "First-party Egret Wing desktop telemetry client for project creation and export events. Independently authored with AI assistance. Apache-2.0."
+      "originRole": "First-party Egret Wing channel-specific opt-in management and a minimal usage client for desktop and npm. Independently authored with AI assistance. Apache-2.0."
     },
     {
       "criticalComment": true,
@@ -24,15 +24,27 @@
     {
       "criticalComment": true,
       "path": "Wing/tests/desktop-telemetry.test.mjs",
-      "originRole": "First-party end-to-end tests for Wing desktop telemetry, OS/IP collection and per-user attribution. Independently authored with AI assistance. Apache-2.0."
+      "originRole": "First-party Egret Wing consent, deletion, opt-out, channel separation, export outcomes and legacy receiver regressions. Independently authored with AI assistance. Apache-2.0."
     },
     {
       "path": "Wing/docs/TELEMETRY_SERVER.md",
-      "originRole": "First-party English deployment guide for the egret.com Wing desktop telemetry receiver. Independently authored with AI assistance. Apache-2.0."
+      "originRole": "First-party Egret Wing English description of opt-in behavior, event schema and retention. Independently authored with AI assistance. Apache-2.0."
     },
     {
       "path": "Wing/docs/TELEMETRY_SERVER.zh-CN.md",
-      "originRole": "First-party Chinese deployment guide for the egret.com Wing desktop telemetry receiver. Independently authored with AI assistance. Apache-2.0."
+      "originRole": "First-party Egret Wing Chinese description of opt-in behavior, event schema and retention. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/src/WingPrivacy.tsx",
+      "originRole": "First-party Egret Wing usage settings, notice, and localized controls for informed consent. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/src/wing-privacy.css",
+      "originRole": "First-party Egret Wing layout for the optional usage notice and privacy settings. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "Wing/tests/wing-privacy-browser.test.mjs",
+      "originRole": "First-party Egret Wing browser tests for usage choices and workbench actions with a local receiver. Independently authored with AI assistance. Apache-2.0."
     }
   ]
 }
