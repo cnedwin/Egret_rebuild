@@ -35,7 +35,16 @@ Each target takes 16 bytes of graphics memory per vertex, or 32 with normals. Th
 
 `examples/open-world/faces.mjs` is a head with all 52 shapes that speaks, smiles on one side and looks away. 32 shapes move together. Open `/examples/open-world/lab.html?name=faces` as the [examples guide](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/open-world/README.md) says, and switch between 8, 16 and 32.
 
-@@EN@@
+GPU milliseconds for a frame, the middle of 32 frames, in two runs:
+
+| 1920 x 1080, no shadows | 8 | 16 | 32 |
+| --- | --- | --- | --- |
+| WebGPU, one head | 0.39 to 0.85 | 0.46 to 0.92 | 0.52 to 0.92 |
+| WebGPU, twelve people | 1.57 | 1.57 | 1.77 to 2.10 |
+| WebGL2, one head | 0.60 to 0.61 | 0.66 to 0.68 | 0.77 to 0.79 |
+| WebGL2, twelve people | 1.77 to 1.78 | 2.09 to 2.11 | 2.88 |
+
+Shadow maps blend the shapes again. With three cascades, the passes of twelve people on WebGPU add up to 2.03, 2.36 and 3.34 ms. `render()` took the same time with every number. The machine was an Apple M4 Pro with headless Microsoft Edge 159 on 2026-12-30, busy with other work, so read the numbers against each other only. Between the backends, 1.2 % of the pixels of one head differ at all and 0.12 % by more than 16 of 255.
 
 ## Limits
 

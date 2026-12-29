@@ -5,8 +5,8 @@ applies: [world3d]
 triggers: [maxMorphInfluences, MESH3D_LIMITS, "more than eight morph targets", "morph target limit", "expression loses shapes", leftOut, "mouth stays shut while smiling", "变形目标超过八个", "表情少了形状", "同时混合更多形状"]
 local: [bytes, node, face, hero]
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-morph-influences.md, line: 1, commit: 454192696b395edf7e8b7b54b2b7709f1a0f67ac, pin: 454192696b395edf7e8b7b54b2b7709f1a0f67ac }
-engine: 454192696b395edf7e8b7b54b2b7709f1a0f67ac
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-morph-influences.md, line: 1, commit: 0555beeff4dbe0b203396301cc4f1c9f0d08ee4c, pin: 0555beeff4dbe0b203396301cc4f1c9f0d08ee4c }
+engine: 0555beeff4dbe0b203396301cc4f1c9f0d08ee4c
 ---
 
 # Blend up to 32 morph targets of one mesh at once

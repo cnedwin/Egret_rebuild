@@ -35,7 +35,16 @@ await renderer.preparePipelines(scene, camera);
 
 `examples/open-world/faces.mjs` 是一个有全部 52 个形状的头，在说话、歪着嘴笑、看向一边，32 个形状一起动。按[例子说明](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/open-world/README.zh-CN.md)打开 `/examples/open-world/lab.html?name=faces`，可以在 8、16、32 之间切换。
 
-@@ZH@@
+每帧的显卡毫秒数，取 32 帧的中间值，各量两遍：
+
+| 1920 x 1080，不开阴影 | 8 | 16 | 32 |
+| --- | --- | --- | --- |
+| WebGPU，一个头 | 0.39 到 0.85 | 0.46 到 0.92 | 0.52 到 0.92 |
+| WebGPU，十二个人 | 1.57 | 1.57 | 1.77 到 2.10 |
+| WebGL2，一个头 | 0.60 到 0.61 | 0.66 到 0.68 | 0.77 到 0.79 |
+| WebGL2，十二个人 | 1.77 到 1.78 | 2.09 到 2.11 | 2.88 |
+
+画阴影贴图时形状要再混合一遍。用三级阴影时，WebGPU 上十二个人各遍绘制加起来是 2.03、2.36、3.34 毫秒。`render()` 的耗时不随这个数变化。机器是 Apple M4 Pro，无头的 Microsoft Edge 159，2026-12-30，当时还在做别的事，所以这些数只适合互相比较。两种后端之间，一个头的画面有 1.2 % 的像素不完全相同，差别超过 255 分之 16 的占 0.12 %。
 
 ## 限制
 
