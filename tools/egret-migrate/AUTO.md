@@ -27,7 +27,7 @@ If Windows says that running scripts is disabled, write `npx.cmd` in place of `n
 
 The new project goes beside it, as `boats-egret7`. The old one is only read. The [workbench](#the-workbench) opens in your browser. You can close it and come back at any time. The terminal shows its address. At the end you can play both games from there, and a folder beside the project, `boats-egret7-web`, is ready to go [on your web site](#put-it-on-your-web-site).
 
-**The first time it fetches its tools.** They are about 300 MB (TypeScript, Playwright, Egret 7.6.0 and Egret Wing), go into `~/.egret-migrate`, and are not fetched again. A computer without Edge or Chrome gets a browser of about 260 MB as well.
+**The first time it fetches its tools.** They are about 300 MB (TypeScript, Playwright, Egret 7.6.0 and Egret Wing), go into `~/.egret-migrate` (on Windows `%LOCALAPPDATA%\egret-migrate`), and are not fetched again. A computer without Edge or Chrome gets a browser of about 260 MB as well.
 
 **How long it takes.** That depends on the game: a small one of 20 classes took about an hour when it was measured, and a large one of 127 source files with some 9,100 lines took just under nine hours with four agents at once (`--workers 4`). The page and the terminal always say about how long it takes yet. While both games are compared, each way through them takes about 3 GB of memory in the browser. The tool plays as many ways at once as the memory of the computer allows, so more of it saves time.
 
@@ -115,7 +115,7 @@ The exit code is 0 for `finished` and `planned`, and 1 for the others. When it c
 | `--workers 3` | So many pieces at the same time. The default is 2 |
 | `--explore 1800` | So many seconds the tool plays the original by itself. The default is 900 |
 | `--steps ways/boss.mjs` | A way through the game that you wrote, compared like the others. It may also be added after the migration began |
-| `--until plan` | Stops once the project is begun and the pieces are laid out, before an agent writes anything |
+| `--until plan` | Stops once the project is begun and the pieces are laid out, before an agent writes any of the game. An agent may look for the rest of the original before that, which uses some of its allowance. Add `--no-scout` to leave it out |
 | `--anyway` | Goes on with a game of Cocos Creator that has models in 3D or animations of Spine, which cannot be brought over. Without it such a game is not begun |
 | `--no-judge`, `--no-scout` | Leaves out the second agent, or the agent that looks for the rest. `--judge` and `--scout` bring them back in a later run. Once the new project is begun it is too late for `--scout`: add a way of your own with `--steps` |
 | `--no-open`, `--port 4900` | Does not open the page, or gives it this port. A port that is taken is replaced by another |
@@ -157,7 +157,7 @@ The folder of the migration, `boats-egret7-migration`, holds its progress, its p
 
 **The saves of those who played before.** They lie in the browser of each player, which gives them only to the same web site. Put the new game on the site of the old one, and it finds them. On another site everybody begins anew.
 
-**The devices of your players.** The new game asks for more than the old one: iOS 16.4 on an iPhone or iPad, and elsewhere a browser of October 2021 or later (Chrome or Edge 94, Firefox 93). It does not begin on anything older, and the player reads so. If many of yours still have old phones, keep the old page for them as well.
+**The devices of your players.** The new game asks for more than the old one: iOS 16.4 on an iPhone or iPad, Safari 16.4 on a Mac, and elsewhere a browser of October 2021 or later (Chrome or Edge 94, Firefox 93). It does not begin on anything older, and the player reads so. If many of yours still have old phones, keep the old page for them as well.
 
 **Icon, summary and version.** The icon of the page is the first letter of the name, or the picture called `icon` where the project has one. The summary is that of the old page, and the version begins at 2.0.0. Both are changed in Egret Wing: open the new project, go to **发布与测试** (publish and test) and fill in “上架信息” (store details).
 

@@ -50,7 +50,7 @@ It writes a Wing project that runs at once and opens with a gallery of every int
 
 `--id` takes small letters, digits and hyphens. It is part of every asset address and of the save, so choose it once.
 
-Check both the engine recorded in the project and the one running in Wing. Wing 1.8.0 and 1.8.1 ship with Engine 7.5.0. To test 7.6.0, prepare the matching engine and type files in Wing first. Commit the project first. If the stage fails, check `game.mjs` and restore it from Git if replaced.
+Check both the engine recorded in the project and the one running in Wing. Wing 1.9.0 ships with Engine 7.6.0, which new projects use. Wing 1.8.0 and 1.8.1 ship with 7.5.0. Use Wing 1.9.0 or newer. Commit the project first. If the stage fails, check `game.mjs` and restore it from Git if replaced.
 
 **Done when** Wing opens the folder, the gallery shows every interface as the pictures do, the type check passes, all that `design.md` lists to look at is settled or noted, and the folder is under Git.
 
@@ -83,7 +83,7 @@ egret-migrate review --study ./study --game ./pages --project ./new-game --steps
 
 ### 5. Go on in Wing
 
-Take out the gallery and the slots that nothing uses. Run Wing's own check of the project. Export web pages, a single HTML file, a mini-game or an app, and start each export: every one has conditions of its own. Apps for Android, iOS, HarmonyOS and computers need Wing 1.8.0 or newer and the tools of each platform. A frame holds 8 effects or masks of any shape there and words have no shadow, so look at every screen in the app as well. The [guide to packages](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/wing-mobile-builds.md) has the rest.
+Take out the gallery and the slots that nothing uses. Run Wing's own check of the project. Export web pages, a single HTML file, a mini-game or an app, and start each export: every one has conditions of its own. Apps need the tools of each platform and those that fit the engine of the project. For Engine 7.6.0 these are Wing 1.9.0, RSDK 1.3.1 for Android, iOS and HarmonyOS, and desktop player 0.2.1 for computers. A frame holds 8 effects or masks of any shape there and words have no shadow, so look at every screen in the app as well. The [guide to packages](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/en/docs/wing-mobile-builds.md) has the rest.
 
 **Done when** Wing finds no error, the web pages run in a normal browser without the controlled clock, a copy of a real save opens at the address of the old game or the report says that it does not, and the report is written.
 
