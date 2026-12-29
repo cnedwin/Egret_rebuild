@@ -1,0 +1,427 @@
+// SPDX-License-Identifier: Apache-2.0
+// Masses of still instances and impostors without a GPU: what each view draws, held against testing every instance by
+// itself, and the arithmetic of the atlas. The two built private helpers are read as labelled geometry UNITs.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  Impostor3D,
+  MassInstances3D,
+  World3DError,
+  createBoxGeometry3D,
+  createImpostor3D,
+  createMassInstances3D,
+  createPerspectiveCamera3D,
+  createOrthographicCamera3D,
+  createStandardMaterial3D
+} from '@egret/engine/world3d';
+import {
+  impostorAxes3D,
+  impostorDirection3D,
+  impostorFrames3D,
+  placeImpostorTile3D
+} from '../../packages/engine/dist/rendering/world3d/Impostor3D.js';
+import { MASS_RANGE_STRIDE_3D, massPlanes3D } from '../../packages/engine/dist/rendering/world3d/massCull3D.js';
+import { massSource3D } from '../../packages/engine/dist/rendering/world3d/MassInstances3D.js';
+
+const code = value => error => error instanceof World3DError && error.code === value;
+function seeded(state) {
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+const material = createStandardMaterial3D({});
+const box = (w, h) => createBoxGeometry3D({ width: w, height: h, depth: w });
+const ENDS = [40, 120, 300, 900];
+
+function forest(random, { count = 6000, size = 1200, tilt = false, ...options } = {}) {
+  const levels = ENDS.map(distance => ({ geometry: box(4, 10), material, distance }));
+  const mass = createMassInstances3D({ levels, capacity: count, ...options });
+  const placed = [];
+  for (let i = 0; i < count; i++) {
+    const position = [(random() - 0.5) * size, random() * 30, (random() - 0.5) * size],
+      yaw = random() * Math.PI,
+      lean = tilt ? (random() - 0.5) * 2 : 0,
+      rotation = [Math.sin(lean) * Math.cos(yaw), Math.cos(lean) * Math.sin(yaw), Math.sin(lean) * Math.sin(yaw), 0];
+    rotation[3] = Math.cos(lean) * Math.cos(yaw);
+    const scale = 0.6 + random() * 0.9;
+    mass.setInstance(i, position, rotation, scale, i);
+    placed.push({ position, scale, shown: true });
+  }
+  return { mass, placed };
+}
+
+/** Everything a view draws: caller's index (kept in the look bytes) to its [level, fade] pairs. */
+function drawn(mass, view) {
+  const source = massSource3D(mass),
+    found = new Map();
+  for (let r = 0; r < view.rangeCount; r++) {
+    const [level, fading, picked, first, count] = view.ranges.subarray(
+      r * MASS_RANGE_STRIDE_3D,
+      (r + 1) * MASS_RANGE_STRIDE_3D
+    );
+    const rows = picked ? source.picked.rows : source.rows,
+      halves = new Int16Array(rows.buffer),
+      floats = new Float32Array(rows.buffer);
+    for (let row = first; row < first + count; row++) {
+      if (floats[row * 8 + 3] === 0) continue;
+      const index = rows[row * 8 + 6],
+        fade = halves[row * 16 + 14] / 32767;
+      assert.equal(fade !== 0, fading === 1, 'only a fading range holds fading rows');
+      if (!found.has(index)) found.set(index, []);
+      found.get(index).push([level, fade]);
+    }
+  }
+  return found;
+}
+
+/** The same by looking at every instance alone, in doubles. The model is centred on its place. */
+function expected(placed, planes, eye, { bias = 0, reach = Infinity, fade = 0.1, radius } = {}) {
+  const must = new Map(),
+    may = new Map();
+  placed.forEach(({ position, scale, shown }, index) => {
+    if (!shown) return;
+    const distance = Math.hypot(...position.map((value, axis) => value - eye[axis]));
+    if (distance >= Math.min(ENDS.at(-1), reach)) return;
+    let inside = Infinity;
+    for (let p = 0; p < 24; p += 4)
+      inside = Math.min(
+        inside,
+        planes[p] * position[0] + planes[p + 1] * position[1] + planes[p + 2] * position[2] + planes[p + 3]
+      );
+    const level = ENDS.findIndex(end => distance < end),
+      start = ENDS[level] * (1 - fade),
+      share = fade === 0 ? 0 : Math.max(0, (distance - start) / (ENDS[level] - start)),
+      last = ENDS.length - 1,
+      shown0 = Math.min(last, level + bias),
+      shown1 = Math.min(last, level + 1 + bias);
+    const pairs =
+      share === 0 || (level < last && shown0 === shown1)
+        ? [[shown0, 0]]
+        : level === last
+          ? [[shown0, share]]
+          : [
+              [shown0, share],
+              [shown1, -share]
+            ];
+    // Within a hair of an edge either answer is right.
+    const reachOf = radius * scale;
+    may.set(index, pairs);
+    if (inside > -reachOf + 1e-3) must.set(index, pairs);
+    else if (inside < -reachOf - 1e-3) may.delete(index);
+  });
+  return { must, may };
+}
+
+function compare(found, { must, may }, { loose = false } = {}) {
+  for (const [index, pairs] of must) {
+    const got = found.get(index);
+    assert.ok(got, `instance ${index} is seen and not drawn`);
+    assert.deepEqual(
+      got.map(pair => pair[0]).sort(),
+      pairs.map(pair => pair[0]).sort(),
+      `instance ${index} at its levels`
+    );
+    for (const [level, fade] of pairs) {
+      const [, share] = got.find(pair => pair[0] === level);
+      assert.ok(Math.abs(share - fade) < 1e-3, `instance ${index} fades by ${share}, not ${fade}`);
+    }
+  }
+  if (!loose) for (const index of found.keys()) assert.ok(may.has(index), `instance ${index} is drawn and not seen`);
+}
+
+const radius = Math.hypot(4, 10, 4) / 2;
+
+test('MI01 every view draws what testing each instance by itself finds, with its levels and fades', () => {
+  const random = seeded(7);
+  let crossed = 0,
+    faded = 0,
+    whole = 0;
+  for (let round = 0; round < 24; round++) {
+    const fade = round % 5 === 4 ? 0 : 0.1,
+      { mass, placed } = forest(random, { tilt: round % 2 === 1, blockSize: [16, 64, 150][round % 3], fade });
+    const source = massSource3D(mass),
+      eye = [(random() - 0.5) * 1300, 2 + random() * 200, (random() - 0.5) * 1300];
+    const camera = createPerspectiveCamera3D({ fov: 30 + random() * 50, aspect: 1.7, near: 0.1, far: 700 });
+    camera.setPosition(...eye).lookAt((random() - 0.5) * 900, random() * 40, (random() - 0.5) * 900);
+    camera.updateViewMatrices();
+    // A shadow map: another box of space, and still the levels of the camera above.
+    const sun = createOrthographicCamera3D({ height: 160 + random() * 300, aspect: 1, near: 1, far: 900 });
+    sun.setPosition(eye[0] + 200, 400, eye[2] + 100).lookAt(eye[0], 0, eye[2]);
+    sun.updateViewMatrices();
+    mass.shadowLevelBias = round % 3;
+    mass.shadowDistance = round % 4 === 0 ? 200 : Infinity;
+    source.begin(eye);
+    const views = [camera, sun].map((view, slot) => source.collect(slot, view.viewProjectionMatrix));
+    [camera, sun].forEach((view, slot) => {
+      const planes = massPlanes3D(new Float64Array(24), view.viewProjectionMatrix, mass.matrixWorld);
+      const options =
+        slot === 0 ? { radius, fade } : { radius, fade, bias: mass.shadowLevelBias, reach: mass.shadowDistance };
+      const found = drawn(mass, views[slot]);
+      compare(found, expected(placed, planes, eye, options));
+      for (const pairs of found.values()) if (pairs[0][1] !== 0) faded++;
+    });
+    crossed += views[0].pickedCount;
+    whole += views[0].instances - views[0].pickedCount;
+    assert.equal(mass.stats.visible, views[0].instances);
+    assert.equal(mass.stats.rowsWritten, source.picked.used);
+  }
+  // The rounds are worth something only when they reach every path.
+  assert.ok(faded > 500 && crossed > 2000 && whole > 2000, `${faded} ${crossed} ${whole}`);
+});
+
+test('MI02 a moved, turned and scaled node culls in its own space', () => {
+  const random = seeded(3),
+    { mass, placed } = forest(random, { count: 3000 });
+  mass.setPosition(300, -20, 150).setRotation(0.2, 1.1, 0).setScale(0.5);
+  mass.updateWorldMatrices();
+  const camera = createPerspectiveCamera3D({ fov: 60, aspect: 1.5, near: 0.1, far: 500 });
+  camera.setPosition(250, 30, 100).lookAt(320, 0, 180);
+  camera.updateViewMatrices();
+  const source = massSource3D(mass);
+  source.begin(camera.position);
+  const view = source.collect(0, camera.viewProjectionMatrix);
+  const eye = mass.worldToLocal([0, 0, 0], camera.position),
+    planes = massPlanes3D(new Float64Array(24), camera.viewProjectionMatrix, mass.matrixWorld);
+  const found = drawn(mass, view);
+  assert.ok(found.size > 200);
+  compare(found, expected(placed, planes, eye, { radius }));
+});
+
+test('MI03 moving, hiding and adding instances shows in the next frame, and only changed rows are uploaded', () => {
+  const random = seeded(11),
+    { mass, placed } = forest(random, { count: 3000 });
+  const camera = createPerspectiveCamera3D({ fov: 60, aspect: 1.5, near: 0.1, far: 1000 });
+  camera.setPosition(0, 40, 0).lookAt(0, 0, -100);
+  camera.updateViewMatrices();
+  const source = massSource3D(mass),
+    planes = () => massPlanes3D(new Float64Array(24), camera.viewProjectionMatrix, mass.matrixWorld),
+    look = () => {
+      source.begin(camera.position);
+      return drawn(mass, source.collect(0, camera.viewProjectionMatrix));
+    };
+  look();
+  const version = source.rowsVersion,
+    out = new Uint32Array(64);
+  assert.equal(source.edits(version, out), 0);
+  mass.setInstance(5, [0, 0, -60], undefined, 2, 5);
+  placed[5] = { position: [0, 0, -60], scale: 2, shown: true };
+  mass.setVisible(5, false);
+  mass.setVisible(5, true);
+  const near = placed.findIndex(({ position: [x, , z] }, i) => i !== 5 && z < -50 && z > -90 && Math.abs(x) < 20);
+  mass.setVisible(near, false);
+  placed[near].shown = false;
+  const found = look();
+  compare(found, expected(placed, planes(), camera.position, { radius }));
+  assert.ok(found.has(5) && !found.has(near));
+  assert.equal(source.edits(version, out), 4);
+  // A hidden one that is placed again stays hidden and keeps its new size for when it is shown.
+  mass.setInstance(near, placed[near].position, undefined, 1.5, near);
+  assert.ok(!look().has(near));
+  mass.setVisible(near, true);
+  placed[near] = { ...placed[near], scale: 1.5, shown: true };
+  compare(look(), expected(placed, planes(), camera.position, { radius }));
+  const row = new Float32Array(source.rows.buffer),
+    at = [...Array(3000).keys()].find(i => source.rows[i * 8 + 6] === near);
+  assert.ok(Math.abs(row[at * 8 + 3] - 1.5) < 1e-6);
+  for (let i = 0; i < 65; i++) mass.setInstance(i, placed[i].position, undefined, placed[i].scale, i);
+  assert.equal(source.edits(version, out), -1, 'too many changes to list are uploaded as a whole');
+});
+
+test('MI04 an unchanged view writes nothing, and a changed one never leaves another with stale rows', () => {
+  const random = seeded(5),
+    { mass, placed } = forest(random, { count: 4000 }),
+    source = massSource3D(mass);
+  const cameras = [0, 1, 2].map(i => {
+    const camera = createPerspectiveCamera3D({ fov: 50, aspect: 1, near: 0.1, far: 600 });
+    camera.setPosition(0, 20, 0).lookAt(Math.cos(i * 2) * 100, 0, Math.sin(i * 2) * 100);
+    camera.updateViewMatrices();
+    return camera;
+  });
+  const eye = [0, 20, 0],
+    frame = slots => {
+      source.begin(eye);
+      const views = slots.map(slot => source.collect(slot, cameras[slot].viewProjectionMatrix));
+      slots.forEach((slot, i) => {
+        const planes = massPlanes3D(new Float64Array(24), cameras[slot].viewProjectionMatrix, mass.matrixWorld);
+        compare(drawn(mass, views[i]), expected(placed, planes, eye, { radius }));
+      });
+    };
+  frame([0, 1, 2]);
+  const version = source.picked.version;
+  frame([0, 1, 2]);
+  assert.equal(source.picked.version, version);
+  // The first view grows over the rows of the second while that one is left out, then shrinks back.
+  const matrix = cameras[0].viewProjectionMatrix.slice();
+  cameras[0].fov = 110;
+  cameras[0].updateViewMatrices();
+  frame([0]);
+  cameras[0].viewProjectionMatrix.set(matrix);
+  frame([0, 1, 2]);
+  assert.ok(source.picked.version > version);
+});
+
+test('MI05 a still or moving camera leaves no garbage behind', {
+  skip: typeof gc !== 'function' && 'needs --expose-gc'
+}, () => {
+  const { mass } = forest(seeded(9), { count: 20000 }),
+    source = massSource3D(mass),
+    camera = createPerspectiveCamera3D({ fov: 60, aspect: 1.7, near: 0.1, far: 900 });
+  // The camera makes its matrices beforehand: what is held to account here is the collecting.
+  const path = Array.from({ length: 63 }, (_, i) => {
+    camera.setPosition(Math.sin(i * 0.1) * 100, 5, 0);
+    camera.updateViewMatrices();
+    return { eye: camera.position.slice(), matrix: camera.viewProjectionMatrix.slice() };
+  });
+  const frames = count => {
+    for (let i = 0; i < count; i++) {
+      const { eye, matrix } = path[i % path.length];
+      source.begin(eye);
+      for (let slot = 0; slot < 4; slot++) source.collect(slot, matrix);
+    }
+  };
+  frames(2000);
+  gc();
+  const before = process.memoryUsage().heapUsed;
+  frames(2000);
+  const grown = process.memoryUsage().heapUsed - before;
+  assert.ok(grown < 2000 * 64, `${grown} bytes in 2000 frames`);
+});
+
+test('MI06 wrong options say what is wrong', () => {
+  const geometry = box(1, 1),
+    make = options => () =>
+      createMassInstances3D({ levels: [{ geometry, material, distance: 10 }], capacity: 4, ...options });
+  const refused = [
+    { levels: [] },
+    {
+      levels: [
+        { geometry, material, distance: 10 },
+        { geometry, material, distance: 10 }
+      ]
+    },
+    {
+      levels: [
+        { geometry, material },
+        { geometry, material, distance: 10 }
+      ]
+    },
+    { levels: [{ geometry }] },
+    { levels: [{ geometry, material: createStandardMaterial3D({ alphaMode: 'blend' }) }] },
+    { capacity: -1 },
+    { blockSize: 0 },
+    { fade: 0.8 },
+    { shadowDistance: -1 }
+  ];
+  for (const options of refused) assert.throws(make(options), code('WORLD3D_INPUT_INVALID'), JSON.stringify(options));
+  assert.throws(make({ levels: Array(9).fill({ geometry, material, distance: 1 }) }), code('WORLD3D_BUDGET'));
+  assert.throws(make({ capacity: 1e8 }), code('WORLD3D_BUDGET'));
+  const mass = make({})();
+  assert.ok(mass instanceof MassInstances3D);
+  assert.throws(() => mass.setInstance(4, [0, 0, 0]), code('WORLD3D_INPUT_INVALID'));
+  assert.throws(() => mass.setInstance(0, [0, Number.NaN, 0]), code('WORLD3D_INPUT_INVALID'));
+  assert.throws(() => mass.setInstance(0, [0, 0, 0], [0, 0, 0, 0]), code('WORLD3D_INPUT_INVALID'));
+  assert.throws(() => mass.setInstance(0, [0, 0, 0], undefined, 0), code('WORLD3D_INPUT_INVALID'));
+  assert.throws(() => mass.setVisible(0, false), code('WORLD3D_INPUT_INVALID'));
+  assert.equal(mass.worldBoundingSphere[3], -1);
+  mass.setInstance(0, [3, 0, 0]);
+  assert.ok(Math.abs(mass.worldBoundingSphere[0] - 3) < 1e-4);
+  assert.equal(mass.clone().worldBoundingSphere[3], mass.worldBoundingSphere[3]);
+});
+
+test('IM01 the pictures around a view hold it between them, and their axes are square to it', () => {
+  const random = seeded(2);
+  for (const grid of [2, 5, 8, 16])
+    for (let i = 0; i < 500; i++) {
+      const raw = [random() * 2 - 1, random() + 1e-3, random() * 2 - 1],
+        view = raw.map(value => value / Math.hypot(...raw));
+      const frames = impostorFrames3D([], view, grid);
+      let sum = 0;
+      for (let k = 0; k < 9; k += 3) {
+        const [column, row, share] = frames.slice(k, k + 3);
+        assert.ok(column >= 0 && row >= 0 && column < grid && row < grid && share >= -1e-9);
+        sum += share;
+        const direction = impostorDirection3D([], column, row, grid);
+        // A picture with a share is no further off than about one step of the grid.
+        if (share > 0.01 && grid >= 8)
+          assert.ok(direction[0] * view[0] + direction[1] * view[1] + direction[2] * view[2] > 0.8);
+      }
+      assert.ok(Math.abs(sum - 1) < 1e-9);
+    }
+  for (let row = 0; row < 8; row++)
+    for (let column = 0; column < 8; column++) {
+      const d = impostorDirection3D([], column, row, 8),
+        [rx, ry, rz, ux, uy, uz] = impostorAxes3D([], d);
+      const frames = impostorFrames3D([], d, 8);
+      let own = 0;
+      for (let k = 0; k < 9; k += 3) if (frames[k] === column && frames[k + 1] === row) own += frames[k + 2];
+      assert.ok(own > 0.999, 'a view along a picture shows that picture alone');
+      // right x up = direction
+      const cross = [ry * uz - rz * uy, rz * ux - rx * uz, rx * uy - ry * ux];
+      cross.forEach((value, axis) => assert.ok(Math.abs(value - d[axis]) < 1e-6));
+      assert.ok(uy >= -1e-9, 'up is up');
+    }
+});
+
+test('IM02 a picture is averaged as light into its own tile, and its empty texels take the nearest colour', () => {
+  const grid = 2,
+    tile = 8,
+    scale = 2,
+    wide = tile * scale,
+    colors = new Uint8Array(grid * grid * tile * tile * 4).fill(7),
+    normals = new Uint8Array(colors.length).fill(7);
+  const color = new Uint8Array(wide * wide * 4),
+    normal = new Uint8Array(wide * wide * 4),
+    surface = new Uint8Array(wide * wide * 4);
+  const put = (x, y, rgb) => {
+    const at = (y * wide + x) * 4;
+    color.set([...rgb, 255], at);
+    normal.set([128, 255, 128, 255], at);
+    surface.set([200, 255, 51, 255], at);
+  };
+  // One texel: half white, half black. Another a single red sample of four.
+  put(4, 4, [255, 255, 255]);
+  put(5, 4, [255, 255, 255]);
+  put(4, 5, [0, 0, 0]);
+  put(5, 5, [0, 0, 0]);
+  put(12, 12, [255, 0, 0]);
+  const [roughness, covered] = placeImpostorTile3D(colors, normals, grid, tile, 1, 0, scale, color, normal, surface);
+  assert.equal(covered, 5);
+  assert.equal(roughness, 5 * 51);
+  const at = (x, y) => [...colors.subarray((y * grid * tile + x) * 4, (y * grid * tile + x) * 4 + 4)];
+  assert.deepEqual(at(8 + 2, 2), [188, 188, 188, 255], 'half of the light is 188 of 255, not 128');
+  assert.deepEqual(at(8 + 6, 6), [255, 0, 0, 64]);
+  assert.deepEqual(at(8 + 7, 7), [255, 0, 0, 0]);
+  assert.deepEqual(at(8 + 0, 0), [188, 188, 188, 0]);
+  assert.deepEqual(at(7, 2), [7, 7, 7, 7], 'the tile beside it is left alone');
+  const n = (2 * grid * tile + 8 + 2) * 4;
+  assert.deepEqual([...normals.subarray(n, n + 4)], [128, 255, 128, 200]);
+});
+
+test('IM03 an impostor checks its data, owns its textures and stands as the last level', () => {
+  const pixels = { width: 16, height: 16, data: new Uint8Array(1024) },
+    data = { grid: 2, center: [0, 5, 0], radius: 6, roughness: 0.8, color: pixels, normalDepth: pixels };
+  for (const wrong of [{ grid: 1 }, { radius: 0 }, { roughness: 2 }, { center: [0, 0] }, { color: undefined }])
+    assert.throws(() => createImpostor3D({ ...data, ...wrong }), code('WORLD3D_INPUT_INVALID'), JSON.stringify(wrong));
+  const impostor = createImpostor3D(data);
+  assert.ok(impostor instanceof Impostor3D);
+  assert.equal(impostor.color.colorSpace, 'srgb');
+  assert.equal(impostor.normalDepth.colorSpace, 'linear');
+  const mass = createMassInstances3D({
+    levels: [{ geometry: box(4, 10), material, distance: 50 }, { impostor }],
+    capacity: 2000,
+    blockSize: 20
+  });
+  for (let i = 0; i < 2000; i++) mass.setInstance(i, [(i % 50) * 6 - 150, 0, -Math.floor(i / 50) * 6 - 100]);
+  const camera = createPerspectiveCamera3D({ fov: 40, aspect: 1, near: 0.1, far: 5000 });
+  camera.lookAt(0, 0, -100);
+  camera.updateViewMatrices();
+  const source = massSource3D(mass);
+  source.begin(camera.position);
+  const view = source.collect(0, camera.viewProjectionMatrix);
+  assert.equal(view.pickedCount, 0, 'far blocks are drawn whole even where the edge of the view cuts them');
+  assert.ok(view.instances > 500 && view.instances < 2000);
+  impostor.dispose();
+  impostor.dispose();
+  assert.ok(impostor.color.isDisposed && impostor.normalDepth.isDisposed && impostor.geometry.isDisposed);
+});

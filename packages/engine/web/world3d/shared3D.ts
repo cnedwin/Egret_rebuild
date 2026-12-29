@@ -96,3 +96,6 @@ export type {
   FrameReport3D,
   FrameTrace3D
 } from './frameTrace3D.js';
+
+export { bakeImpostor3D } from './impostorBake3D.js';
+export type { BakedImpostor3D, ImpostorBakeOptions3D } from './impostorBake3D.js';
