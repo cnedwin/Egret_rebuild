@@ -66,8 +66,8 @@ export interface CustomShader3D {
   /** Four vec4 parameters, written by the application (time, colors, thresholds). */
   readonly uniforms: Float32Array;
   /**
-   * The pictures the hooks read, as described above. An entry may be replaced by another texture at any time; how many
-   * there are stays.
+   * The pictures the hooks read, as described above. An entry may be replaced by another of its kind at any time; how
+   * many there are stays.
    */
   readonly textures?: (Texture3D | TextureArray3D)[];
 }
