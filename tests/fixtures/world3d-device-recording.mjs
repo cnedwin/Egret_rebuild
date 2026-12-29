@@ -44,19 +44,22 @@ export function recordingDevice(t, { width = 64, height = 32, features = [], lim
   const current = texture({ size: [width, height], format: 'bgra8unorm' });
   live.delete(current);
   const beginRenderPass = descriptor => {
-    const pass = { descriptor, colors: [...(descriptor.colorAttachments ?? [])], label: descriptor.label, draws: [] },
+    const pass = { descriptor, colors: (descriptor.colorAttachments ?? []).map(at => at && { ...at }), label: descriptor.label, draws: [] },
       groups = [],
       vertex = [];
-    let pipeline;
+    let pipeline, viewport;
     lists.passes.push(pass);
     const draw = (count, instances = 1, _first, _base, firstInstance = 0) => {
-      const record = { pass, pipeline, groups: groups.slice(), vertex: vertex.slice(), count, instances, firstInstance };
+      const record = { pass, pipeline, groups: groups.slice(), vertex: vertex.slice(), count, instances, firstInstance, viewport };
       pass.draws.push(record);
       lists.draws.push(record);
     };
     return quiet({
       setPipeline: next => {
         pipeline = next;
+      },
+      setViewport: (...next) => {
+        viewport = next.slice(0, 4);
       },
       setBindGroup: (index, group, offsets = []) => {
         groups[index] = { ...group, offsets: [...offsets] };
