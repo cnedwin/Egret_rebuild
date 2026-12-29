@@ -182,12 +182,47 @@ const NORMALS = /* wgsl */ `
     egretSmooth = normalize(input.normal);
     if (dot(egretSmooth, egretMapped) < 0.0) { egretSmooth = -egretSmooth; }
 `;
+// The place is off the surface, so it needs no slope bias. Its edge shows on skin and cloth, where the single tap that
+// fog makes do with would draw the texels of the shadow map as steps.
+const BEYOND = /* wgsl */ `
+fn egretBeyond(first: i32, at: vec3f, cascaded: bool) -> f32 {
+    var slot = first;
+    if (cascaded) {
+        let viewDepth = -(frame.view * vec4f(at, 1.0)).z;
+        let count = i32(frame.cascadeInfo.y);
+        var cascade = 0;
+        for (var c = 0; c < 3; c++) { if (c < count - 1 && viewDepth > frame.cascadeSplits[c]) { cascade = c + 1; } }
+        if (viewDepth >= frame.cascadeSplits[cascade]) { return 1.0; }
+        slot += cascade;
+    }
+    let clip = frame.shadowMatrix[slot] * vec4f(at, 1.0);
+    if (clip.w <= 0.0) { return 1.0; }
+    let ndc = clip.xyz / clip.w * 0.5 + 0.5;
+    if (any(ndc < vec3f(0.0)) || any(ndc > vec3f(1.0))) { return 1.0; }
+    let rect = frame.shadowRect[slot];
+    let corner = rect.xy + rect.zw;
+    let texel = 1.0 / vec2f(textureDimensions(shadowMap));
+    let lower = min(rect.xy, corner) + 0.5 * texel;
+    let upper = max(rect.xy, corner) - 0.5 * texel;
+    let uv = rect.xy + ndc.xy * rect.zw;
+    let reach = max(vec2f(frame.shadowParams[slot].z), 0.75 * texel);
+    let depth = ndc.z - frame.shadowParams[slot].x;
+    var lit = 0.0;
+    for (var tap = 0; tap < 4; tap++) {
+        // Four corners of a square that is turned, so that no two taps share a row or a column of texels.
+        let side = vec2f(f32(tap & 1), f32(tap >> 1u)) * 2.0 - 1.0;
+        let off = vec2f(0.65 * side.x - 0.25 * side.y, 0.25 * side.x + 0.65 * side.y) * reach;
+        lit += textureSampleCompareLevel(shadowMap, shadowSampler, clamp(uv + off, lower, upper), depth);
+    }
+    return 0.25 * lit;
+}
+`;
 // Whether the light would be seen from a little way toward it, past the thin part that is lit. What is seen already is
-// seen from there too, so only spots in shadow pay for the second look, a single tap. Other lights are as visible from anywhere near.
+// seen from there too, so only spots in shadow pay for the second look. Other lights are as visible from anywhere near.
 const FAR = /* wgsl */ `
     var far = lightVisible;
     if (lightVisible < 0.99 && egretSunIndex >= 0 && all(l == egretSunWay)) {
-        far = max(far, volumeShadow(i32(frame.directionalDirection[egretSunIndex].w), egretPlace.xyz + l * egretPlace.w,
+        far = max(far, egretBeyond(i32(frame.directionalDirection[egretSunIndex].w), egretPlace.xyz + l * egretPlace.w,
             f32(egretSunIndex) == frame.cascadeInfo.x));
     }
 `;
@@ -289,6 +324,7 @@ var<private> egretThickness: vec2f = vec2f(1.0);
     irradiance *= mix(vec3f(1.0), $shadowColor, $stylization);
     s.normal = egretMapped;
 `,
+  declareColor: BEYOND,
   shade: /* wgsl */ `${FAR}
     let style = $stylization;
     let bent = dot(egretMapped, l);
@@ -400,6 +436,7 @@ fn egretNoise(at: vec2f) -> f32 { return fract(52.9829189 * fract(dot(at, vec2f(
     }
 `,
   prefiltered: '        s.normal = egretBody;\n',
+  declareColor: BEYOND,
   shade: /* wgsl */ `${FAR}
     let style = $stylization;
     let t = egretAlong;
@@ -574,6 +611,7 @@ fn egretSheenShare(nv: f32, rough: f32) -> f32 {
     }
 `,
   prefiltered: '        s.normal = egretMapped;\n',
+  declareColor: BEYOND,
   shade: /* wgsl */ `${FAR}
     let style = $stylization;
     let n = egretMapped;

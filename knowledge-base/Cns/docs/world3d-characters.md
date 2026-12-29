@@ -46,7 +46,7 @@ for (const material of [face, hair, eyes, robe]) material.stylization = 0.6;
 
 光在皮肤下面散开 `scatterDistance` 米，红光散得最远，所以弯曲处的明暗交界会变软、带一点红。`curvature` 是表面半径（米）的倒数：胸口约 10，手臂约 60，手指约 130。`thickness` 以米计，让背后的光透过耳朵和手指；默认 0，不透光。一张 `thicknessMap` 同时控制两者：红乘以 `thickness`，绿乘以 `curvature`。长度都以米计，场景用别的单位时要换算。
 
-`faceShadowMap` 用美术画好的脸部阴影代替自动算出的阴影。红色记录每个点的界限：水平方向的光朝头部自己的 +X 那边转过多大角度，这个点就进入暗部，数值是 (1 − cos 角度) / 2；绿色是朝 −X 那边的同一件事；蓝色是这张图在哪里有效。它随 `stylization` 增大而逐渐接管，并且需要 `createCharacterHead3D`。
+`faceShadowMap` 用美术画好的脸部阴影代替自动算出的阴影。红色记录每个点的界限：水平方向的光朝头部自己的 +X 那边转过多大角度，这个点就进入暗部，数值是 (1 − cos 角度) / 2；绿色是朝 −X 那边的同一件事；蓝色是这张图在哪里有效。它随 `stylization` 增大而逐渐接管，并且需要 `createCharacterHead3D`。光从头顶正上方或正下方来时不分左右，这张图会让位给自动画出的阴影。
 
 ## 头发
 
@@ -57,7 +57,7 @@ for (const material of [face, hair, eyes, robe]) material.stylization = 0.6;
 发丝边缘有两种处理，自动选择：
 
 - 没有时间抗锯齿时，把透明度摊到每个像素的四个采样上。请保持 `antialias` 或 `postProcess.msaa` 打开。
-- 有时间抗锯齿时，边缘像素用每帧都变的细颗粒取舍，多帧合起来就是柔软的头发。`dither: true` 会在每一遍都画固定不变的颗粒，只有自己另外做滤波时才用得上。
+- 有时间抗锯齿时，边缘像素用每帧都变的细颗粒取舍，多帧合起来就是柔软的头发。`dither: true` 在没有时间抗锯齿时也画颗粒，而且固定不变，只有自己另外做滤波时才用得上。
 
 两种情况下影子都保持干净的裁剪。
 

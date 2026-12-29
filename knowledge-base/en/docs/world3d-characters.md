@@ -46,7 +46,7 @@ None of these shows at `stylization: 0`. Give all materials of a person the same
 
 Light spreads `scatterDistance` metres under the surface, red the farthest, which softens the border of the shade where the surface is bent. `curvature` is 1 over the radius of the surface in metres: about 10 for a chest, 60 for an arm, 130 for a finger. `thickness` in metres lets light from behind through ears and fingers; 0, the default, lets none. One `thicknessMap` varies both: red times `thickness`, green times `curvature`. All lengths are in metres, so scale them if your scene uses another unit.
 
-`faceShadowMap` replaces the drawn shade of a face by one an artist controls. Red holds, for each spot, how far a level light may go round toward the head's own +X before the spot is dark, as (1 − cos angle) / 2; green is the same toward −X; blue is where the map holds. It takes over as `stylization` grows and needs a `createCharacterHead3D`.
+`faceShadowMap` replaces the drawn shade of a face by one an artist controls. Red holds, for each spot, how far a level light may go round toward the head's own +X before the spot is dark, as (1 − cos angle) / 2; green is the same toward −X; blue is where the map holds. It takes over as `stylization` grows and needs a `createCharacterHead3D`. A light straight above or below the head comes from no side, and there the map gives way to the drawn shade.
 
 ## Hair
 
@@ -57,7 +57,7 @@ Hair is made of cards with strands on them, cut by the alpha of `map`. The stran
 The edges are thinned in one of two ways, chosen by itself:
 
 - Without temporal anti-aliasing, the alpha is spread over the four samples of each pixel. Keep `antialias` or `postProcess.msaa` on.
-- With temporal anti-aliasing, a fine grain that changes with every frame takes the edge pixels, and the gathered frames turn it into soft hair. `dither: true` draws a still grain in every pass, which is only of use with a filter of your own.
+- With temporal anti-aliasing, a fine grain that changes with every frame takes the edge pixels, and the gathered frames turn it into soft hair. `dither: true` draws a still grain without it, which is only of use with a filter of your own.
 
 Shadows keep a clean cut in both.
 

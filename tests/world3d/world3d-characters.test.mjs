@@ -248,6 +248,20 @@ test('the painted shade leaves a spot without light dark, and the map of a face 
   }
 });
 
+test('light through skin, hair and silk is seen past the near side by several taps of the shadow map', async t => {
+  const recording = recordingDevice(t),
+    renderer = await webgpu.createWebGPURenderer3D({ canvas: recording.canvas, device: recording.device });
+  t.after(() => renderer.dispose());
+  for (const name of ['characterSkin', 'characterHair', 'characterSilk']) {
+    const { scene, camera } = stage(kinds[name]());
+    renderer.render(scene, camera);
+    const { code } = recording.take().draws.find(draw => draw.pass.colors.length > 0).pipeline,
+      beyond = code.slice(code.indexOf('fn egretBeyond'));
+    assert.match(code, /far = max\(far, egretBeyond\(/);
+    assert.match(beyond, /for \(var tap = 0; tap < 4; tap\+\+\) \{[^}]*textureSampleCompareLevel\(shadowMap/);
+  }
+});
+
 test('WebGL2 draws the standard material beneath and says so', async t => {
   const { canvas } = recordingGL(),
     renderer = webgl2.createWebGL2Renderer3D({ canvas });
