@@ -469,6 +469,17 @@ test('tiles follow the player, and a path to ground that is not loaded leads tow
   assert.equal(small.stats.tiles, 20);
   assert.ok(small.stats.skippedTiles > 0);
   assert.equal(small.isWalkable([100, field.heightAt(100, 100), 100]), true);
+  // Without a place to be near, the middle of the world is kept.
+  const lost = make({ maxTiles: 20 });
+  lost.addHeightField(field);
+  finish(lost);
+  for (const [x, z] of [
+    [40, 0],
+    [-40, 0],
+    [0, 40],
+    [0, -40]
+  ]) // prettier-ignore
+    assert.equal(lost.isWalkable([x, field.heightAt(x, z), z]), true);
 });
 
 /** A mesh whose work is done at the other end of a message channel, and a way to wait for it. */

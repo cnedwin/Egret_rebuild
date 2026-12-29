@@ -135,17 +135,17 @@ export default {
 
     // ---- what the mesh looks like ----
     const paint = (color, opacity) => {
-      const material = W.createUnlitMaterial3D({ color, transparent: true, opacity });
+      const material = W.createUnlitMaterial3D({ color, transparent: true, opacity, side: 'double' });
       material.fog = material.depthWrite = false;
       const drawn = new W.Mesh3D(new W.Geometry3D(), material);
-      drawn.visible = false;
+      drawn.visible = drawn.castShadow = false;
       scene.addChild(drawn);
       return drawn;
     };
     const area = paint(0x2f9dff, 0.3),
       edges = new W.Mesh3D(new W.Geometry3D(), W.createLineMaterial3D(0x8fd0ff)),
       route = paint(0xffb62e, 0.95);
-    edges.visible = false;
+    edges.visible = edges.castShadow = false;
     route.renderOrder = 1;
     scene.addChild(edges);
     const show = (drawn, geometry) => {

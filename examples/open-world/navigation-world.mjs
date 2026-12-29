@@ -89,7 +89,7 @@ export default {
     material.fog = material.depthWrite = false;
     const area = new W.Mesh3D(new W.Geometry3D(), material),
       edges = new W.Mesh3D(new W.Geometry3D(), W.createLineMaterial3D(0x8fd0ff));
-    area.visible = edges.visible = false;
+    area.visible = edges.visible = area.castShadow = edges.castShadow = false;
     scene.addChild(area);
     scene.addChild(edges);
     const show = (drawn, geometry) => {

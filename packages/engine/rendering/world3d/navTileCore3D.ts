@@ -83,6 +83,7 @@ interface Ask {
 }
 /** Sources over more tiles than this are looked up by their bounds instead of tile by tile. */
 const WIDE = 1024;
+const MIDDLE: readonly number[] = [0, 0];
 
 export class NavTileCore3D {
   readonly #options: NavCoreOptions3D;
@@ -263,10 +264,11 @@ export class NavTileCore3D {
 
   // ---- which tiles ---------------------------------------------------------------
   #distance(tx: number, tz: number): number {
-    const f = this.#focus,
+    // Without a focus the world's middle counts as one, so that what goes over the limit is left out on every side.
+    const f = this.#focus.length === 0 ? MIDDLE : this.#focus,
       x = tx * this.#size,
       z = tz * this.#size;
-    let best = f.length === 0 ? 0 : Infinity;
+    let best = Infinity;
     for (let i = 0; i + 1 < f.length; i += 2) {
       const dx = Math.max(x - f[i]!, 0, f[i]! - x - this.#size),
         dz = Math.max(z - f[i + 1]!, 0, f[i + 1]! - z - this.#size);
