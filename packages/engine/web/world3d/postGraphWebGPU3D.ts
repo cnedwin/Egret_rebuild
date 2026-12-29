@@ -17,6 +17,7 @@ import type {
   PostEffect3D,
   PostEnvironment3D,
   PostHistory3D,
+  PostPyramid3D,
   PostResource3D,
   PostWarmup3D
 } from './postEffects3D.js';
@@ -42,6 +43,9 @@ export const POST_PICTURE_FORMAT_3D: GPUTextureFormat = 'rgba16float';
 const KEPT_GROUPS = 4;
 /** Frames a picture surface stays without use, as when two views of different sizes take turns. */
 const KEPT_FRAMES = 60;
+/** The most picture surfaces, and sizes of one scratch texture, that stay while the size keeps changing. */
+const KEPT_PICTURES = 8,
+  KEPT_SIZES = 2;
 
 /** Resolves a texture of the application to what a pass binds. */
 export type PostTextureSource3D = (texture: Texture3D) => {
@@ -49,9 +53,8 @@ export type PostTextureSource3D = (texture: Texture3D) => {
   readonly sampler: GPUSampler;
 };
 
-interface Surface {
+interface Surface extends PostPyramid3D {
   readonly texture: GPUTexture;
-  readonly view: GPUTextureView;
   readonly width: number;
   readonly height: number;
   readonly format: GPUTextureFormat;
@@ -77,7 +80,7 @@ export interface Groups {
 }
 /** What one effect keeps, by the names it gave. */
 interface Store {
-  readonly scratch: Map<string, Surface>;
+  readonly scratch: Map<string, Surface[]>;
   readonly uniforms: Map<string, GPUBufferBinding & { size: number }>;
   readonly groups: Map<string, Groups>;
   readonly pipelines: Map<string, GPURenderPipeline>;
@@ -290,18 +293,46 @@ export class PostGraphWebGPU3D implements PostContext3D {
         this.#pictures.splice(i, 1);
       }
     }
-    if (!found) this.#pictures.push((found = this.surface(width, height, this.format, false)));
+    if (!found) {
+      found = this.surface(width, height, this.format, false);
+      this.retire(this.#pictures, KEPT_PICTURES - 1);
+      this.#pictures.push(found);
+    }
     found.used = this.#frameNumber;
     return found.view;
   }
-  private surface(width: number, height: number, format: GPUTextureFormat, storage: boolean): Surface {
+  /** Leave at most `count`, the latest used. What this frame has drawn into stays. */
+  private retire(surfaces: Surface[], count: number): void {
+    while (surfaces.length > count) {
+      let oldest = 0;
+      for (let i = 1; i < surfaces.length; i++) if (surfaces[i]!.used < surfaces[oldest]!.used) oldest = i;
+      if (surfaces[oldest]!.used === this.#frameNumber) return;
+      this.memory.destroy(surfaces[oldest]!.texture);
+      surfaces.splice(oldest, 1);
+    }
+  }
+  private surface(
+    width: number,
+    height: number,
+    format: GPUTextureFormat,
+    storage: boolean,
+    mipLevelCount = 1
+  ): Surface {
     return this.memory.prepare(() => {
       const texture = this.memory.texture(this.device, 'post', {
         size: [width, height],
         format,
+        ...(mipLevelCount > 1 ? { mipLevelCount } : {}),
         usage: RENDER_ATTACHMENT | TEXTURE_BINDING | (storage ? STORAGE_BINDING : 0)
       });
-      return { texture, view: texture.createView(), width, height, format, storage, used: this.#frameNumber };
+      const view = texture.createView(),
+        mips =
+          mipLevelCount === 1
+            ? [view]
+            : Array.from({ length: mipLevelCount }, (_, baseMipLevel) =>
+                texture.createView({ baseMipLevel, mipLevelCount: 1 })
+              );
+      return { texture, view, mips, width, height, format, storage, used: this.#frameNumber };
     });
   }
 
@@ -428,16 +459,32 @@ export class PostGraphWebGPU3D implements PostContext3D {
     this.#next = view;
   }
   scratch(name: string, width: number, height: number, format: GPUTextureFormat, storage = false): GPUTextureView {
-    const { scratch } = this.store(),
-      old = scratch.get(name);
-    if (old && fits(old, width, height, format, storage)) {
-      old.used = this.#frameNumber;
-      return old.view;
-    }
-    const next = this.surface(width, height, format, storage);
-    this.memory.destroy(old?.texture);
-    scratch.set(name, next);
-    return next.view;
+    return this.kept(name, width, height, format, storage, 1).view;
+  }
+  pyramid(name: string, width: number, height: number, format: GPUTextureFormat, levels: number): PostPyramid3D {
+    return this.kept(name, width, height, format, false, levels);
+  }
+  private kept(
+    name: string,
+    width: number,
+    height: number,
+    format: GPUTextureFormat,
+    storage: boolean,
+    levels: number
+  ): Surface {
+    const { scratch } = this.store();
+    let sizes = scratch.get(name);
+    if (!sizes) scratch.set(name, (sizes = []));
+    for (const surface of sizes)
+      if (surface.mips.length === levels && fits(surface, width, height, format, storage)) {
+        surface.used = this.#frameNumber;
+        return surface;
+      }
+    // Two views of different sizes may take turns.
+    const next = this.surface(width, height, format, storage, levels);
+    this.retire(sizes, KEPT_SIZES - 1);
+    sizes.push(next);
+    return next;
   }
   history(name: string, width: number, height: number, format: GPUTextureFormat, storage = false): PostHistory3D {
     const effect = this.#effect!,
@@ -643,11 +690,12 @@ export class PostGraphWebGPU3D implements PostContext3D {
   /** Textures of an effect that was turned off go back after a while, not at once, since it may be turned on again. */
   private prune(): void {
     for (const { scratch } of this.#stores.values())
-      for (const [name, surface] of scratch)
-        if (this.#frameNumber - surface.used > KEPT_FRAMES) {
-          this.memory.destroy(surface.texture);
-          scratch.delete(name);
-        }
+      for (const sizes of scratch.values())
+        for (let i = sizes.length - 1; i >= 0; i--)
+          if (this.#frameNumber - sizes[i]!.used > KEPT_FRAMES) {
+            this.memory.destroy(sizes[i]!.texture);
+            sizes.splice(i, 1);
+          }
     for (const ofView of this.#histories.values())
       for (const ofEffect of ofView.values())
         for (const [name, history] of ofEffect)
@@ -668,7 +716,7 @@ export class PostGraphWebGPU3D implements PostContext3D {
   rest(): void {
     for (const view of [...this.#histories.keys()]) this.forgetView(view);
     for (const store of this.#stores.values()) {
-      for (const surface of store.scratch.values()) this.memory.destroy(surface.texture);
+      for (const sizes of store.scratch.values()) for (const surface of sizes) this.memory.destroy(surface.texture);
       for (const binding of store.uniforms.values()) this.memory.destroy(binding.buffer);
       store.scratch.clear();
       store.uniforms.clear();

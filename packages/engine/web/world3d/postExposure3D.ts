@@ -4,14 +4,9 @@
 // (2002), sets the key of a picture, down to one pixel; a second single pixel follows it over time. Nothing is read
 // back, so a frame never waits.
 import { World3DError, requireFinite3D } from '../../rendering/world3d/core3D.js';
-import {
-  FX_FRAME_3D,
-  FX_VERTEX_WGSL_3D,
-  FxPass3D,
-  fxSurface3D,
-  type FxFrame3D,
-  type FxSurface3D
-} from './fullscreenFx3D.js';
+import { FX_FRAME_3D, FxPass3D } from './fullscreenFx3D.js';
+import type { PostEffect3D, PostResource3D } from './postEffects3D.js';
+import { POST_NEEDS_3D } from './postPass3D.js';
 
 /** Automatic exposure to make. */
 export interface AutoExposureOptions3D {
@@ -126,7 +121,6 @@ fn foot(uv: vec2f, pixel: vec2f, i: i32) -> vec2f { return uv + (vec2f(f32(i & 3
 `;
 /** An eighth of the size: r, the logarithm of the light times its weight; g, the weight. */
 export const EXPOSURE_METER_WGSL_3D =
-  FX_VERTEX_WGSL_3D +
   FOOT +
   /* wgsl */ `
 struct Params { a: vec4f, b: vec4f }
@@ -147,7 +141,6 @@ struct Params { a: vec4f, b: vec4f }
 }`;
 /** An eighth of the size again, until one pixel is left. */
 export const EXPOSURE_REDUCE_WGSL_3D =
-  FX_VERTEX_WGSL_3D +
   FOOT +
   /* wgsl */ `
 @group(0) @binding(0) var source: texture_2d<f32>;
@@ -159,9 +152,7 @@ export const EXPOSURE_REDUCE_WGSL_3D =
     return sum / 16.0;
 }`;
 /** One pixel. r: what the picture is multiplied by; g: its logarithm, which the next frame goes on from. */
-export const EXPOSURE_ADAPT_WGSL_3D =
-  FX_VERTEX_WGSL_3D +
-  /* wgsl */ `
+export const EXPOSURE_ADAPT_WGSL_3D = /* wgsl */ `
 struct Params {
     a: vec4f, // lowest and highest stop, the stop of middle gray, the fixed stop
     b: vec4f, // how much of the change is made when it gets brighter, and darker; center weight; 0 follow, 1 at once, 2 fixed
@@ -205,83 +196,102 @@ export function writeExposureParams3D(out: Float32Array, settings: AutoExposure3
   out[7] = settings.fixed !== undefined ? 2 : atOnce ? 1 : 0;
 }
 
-const UNIFORM_COPY_DST = 0x48;
 /** The edge of the square of pixels that one pixel of the next image stands for. */
 const STEP = 8;
-/** The passes of automatic exposure on one device, for one view. */
-export class ExposurePasses3D {
-  readonly #meter = new FxPass3D('exposure-meter', EXPOSURE_METER_WGSL_3D, 'rg16float');
-  readonly #reduce: FxPass3D[] = [];
-  readonly #adapt = new FxPass3D('exposure-adapt', EXPOSURE_ADAPT_WGSL_3D, 'rg32float');
-  readonly #levels: (FxSurface3D | undefined)[] = [];
-  readonly #history: (FxSurface3D | undefined)[] = [undefined, undefined];
-  readonly #params = new Float32Array(8);
-  readonly #list: GPUBindingResource[] = [];
-  #uniform: { buffer: GPUBuffer } | undefined;
-  #sampler: GPUSampler | undefined;
-  #current = 0;
-  #settled = false;
-  #cuts = -1;
-
-  /** Measures `context.color` and gives the view of the pixel that holds this frame's exposure. */
-  record(context: FxFrame3D, settings: AutoExposure3D): GPUTextureView {
-    const { device, memory } = context,
-      list = this.#list;
-    const uniform = (this.#uniform ??= {
-      buffer: memory.buffer(device, 'post', { size: this.#params.byteLength, usage: UNIFORM_COPY_DST })
-    });
-    const sampler = (this.#sampler ??= device.createSampler({ magFilter: 'linear', minFilter: 'linear' }));
-    const atOnce = !this.#settled || this.#cuts !== settings.cuts;
-    writeExposureParams3D(this.#params, settings, context.frame[FX_FRAME_3D.deltaSeconds]!, atOnce);
-    device.queue.writeBuffer(uniform.buffer, 0, this.#params);
-    this.#settled = true;
-    this.#cuts = settings.cuts;
-    let measured = this.#levels[0];
-    if (settings.fixed === undefined || !measured) {
-      let width = Math.ceil(context.width / STEP),
-        height = Math.ceil(context.height / STEP);
-      measured = this.#levels[0] = fxSurface3D(context, measured, width, height, 'rg16float');
+/** The settings a frame has, or undefined without automatic exposure. */
+function asked(value: AutoExposure3D | undefined): AutoExposure3D | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!(value instanceof AutoExposure3D))
+    throw new World3DError(
+      'WORLD3D_INPUT_INVALID',
+      'postProcess.autoExposure must come from createAutoExposure3D, or be undefined'
+    );
+  return value.enabled ? value : undefined;
+}
+/** Automatic exposure as a part of the pass that ends the chain. Every view adapts by itself. */
+export function makeAutoExposure3D(): PostEffect3D {
+  const meter = new FxPass3D(
+      'meter',
+      'exposure-meter',
+      EXPOSURE_METER_WGSL_3D,
+      ['uniform', 'texture', 'sampler'],
+      'rg16float'
+    ),
+    reduce = new FxPass3D('reduce', 'exposure-meter', EXPOSURE_REDUCE_WGSL_3D, ['texture', 'sampler'], 'rg16float'),
+    adapt = new FxPass3D('adapt', 'exposure-adapt', EXPOSURE_ADAPT_WGSL_3D, ['uniform', 'load', 'load'], 'rg32float');
+  const passes = [meter, reduce, adapt],
+    // Eight times smaller each time: six levels reach one pixel from any size a texture has.
+    levels = Array.from({ length: 6 }, (_, i) => 'level' + i),
+    params = new Float32Array(8),
+    list: PostResource3D[] = [],
+    composed: PostResource3D[] = [];
+  let cuts = new WeakMap<object, number>();
+  return {
+    key: 'autoExposure',
+    stage: 'composite',
+    order: 0,
+    active: settings => asked(settings.autoExposure) !== undefined,
+    // The older hook may be the fog that fills the picture: it is to be in the light that is measured.
+    needs: settings => (settings.custom ? POST_NEEDS_3D.settled : 0),
+    composite: {
+      key: 'auto',
+      place: 'exposure',
+      bindings: [{ texture: { sampleType: 'unfilterable-float' } }],
+      wgsl: exposureWgsl3D
+    },
+    warm(maker) {
+      for (const pass of passes) pass.warm(maker);
+    },
+    record(c) {
+      const settings = asked(c.settings.autoExposure);
+      if (!settings) return;
+      const history = c.history('exposure', 1, 1, 'rg32float');
+      writeExposureParams3D(
+        params,
+        settings,
+        c.frame[FX_FRAME_3D.deltaSeconds]!,
+        !history.valid || cuts.get(c.view) !== settings.cuts
+      );
+      cuts.set(c.view, settings.cuts);
+      const uniform = c.uniform('params', params);
+      // A fixed exposure reads nothing it is given here.
+      let measured = history.read;
       if (settings.fixed === undefined) {
-        list.length = 3;
-        list[0] = uniform;
-        list[1] = context.color;
-        list[2] = sampler;
-        this.#meter.draw(context, measured.view, width, height, list);
-        list.length = 2;
-        list[1] = sampler;
-        for (let i = 1; width > 1 || height > 1; i++) {
+        let { width, height } = c;
+        for (let i = 0; i === 0 || width > 1 || height > 1; i++) {
           width = Math.ceil(width / STEP);
           height = Math.ceil(height / STEP);
-          list[0] = measured.view;
-          measured = this.#levels[i] = fxSurface3D(context, this.#levels[i], width, height, 'rg16float');
-          const pass = (this.#reduce[i] ??= new FxPass3D('exposure-meter', EXPOSURE_REDUCE_WGSL_3D, 'rg16float'));
-          pass.draw(context, measured.view, width, height, list);
+          const level = c.scratch(levels[i]!, width, height, 'rg16float');
+          if (i === 0) {
+            list.length = 3;
+            list[0] = uniform;
+            list[1] = c.color;
+            list[2] = c.linear;
+            meter.draw(c, level, width, height, list);
+          } else {
+            list.length = 2;
+            list[0] = measured;
+            list[1] = c.linear;
+            reduce.draw(c, level, width, height, list, levels[i]);
+          }
+          measured = level;
         }
       }
-    }
-    const last = (this.#history[this.#current] = fxSurface3D(context, this.#history[this.#current], 1, 1, 'rg32float'));
-    this.#current ^= 1;
-    const next = (this.#history[this.#current] = fxSurface3D(context, this.#history[this.#current], 1, 1, 'rg32float'));
-    list.length = 3;
-    list[0] = uniform;
-    list[1] = measured.view;
-    list[2] = last.view;
-    this.#adapt.draw(context, next.view, 1, 1, list);
-    return next.view;
-  }
-  /** After the device was lost: what was made on it is gone, and the next frame adapts at once. */
-  forgetDevice(): void {
-    this.#meter.forget();
-    this.#adapt.forget();
-    for (const pass of this.#reduce) pass?.forget();
-    this.#uniform = this.#sampler = undefined;
-    this.#levels.length = 0;
-    this.#history[0] = this.#history[1] = undefined;
-    this.#settled = false;
-  }
-  dispose(memory: FxFrame3D['memory']): void {
-    memory.destroy(this.#uniform?.buffer);
-    for (const surface of [...this.#levels, ...this.#history]) memory.destroy(surface?.texture);
-    this.forgetDevice();
-  }
+      list.length = 3;
+      list[0] = uniform;
+      list[1] = measured;
+      list[2] = history.read;
+      adapt.draw(c, history.write, 1, 1, list);
+      composed[0] = history.write;
+      c.compose(composed);
+      list.length = 0;
+    },
+    forgetView: view => void cuts.delete(view),
+    forgetDevice() {
+      for (const pass of passes) pass.forget();
+      composed.length = 0;
+      cuts = new WeakMap();
+    },
+    dispose() {}
+  };
 }

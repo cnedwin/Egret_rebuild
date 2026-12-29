@@ -5,14 +5,10 @@
 // would have crossed it.
 import { World3DError, requireFinite3D } from '../../rendering/world3d/core3D.js';
 import { mat4Multiply } from '../../rendering/world3d/math3D.js';
-import {
-  FX_FRAME_3D,
-  FX_VERTEX_WGSL_3D,
-  FxPass3D,
-  fxSurface3D,
-  type FxFrame3D,
-  type FxSurface3D
-} from './fullscreenFx3D.js';
+import { FX_FRAME_3D, FxPass3D } from './fullscreenFx3D.js';
+import type { FxBinding3D } from './fullscreenFx3D.js';
+import type { PostEffect3D, PostResource3D } from './postEffects3D.js';
+import { POST_NEEDS_3D } from './postPass3D.js';
 
 /** Motion blur to make. */
 export interface MotionBlurOptions3D {
@@ -65,16 +61,14 @@ struct Params {
 `;
 /** Full size. rg: half of the path each pixel takes while the shutter is open, in pixels; b: distance. */
 export const MOTION_PATH_WGSL_3D =
-  FX_VERTEX_WGSL_3D +
   PARAMS +
   /* wgsl */ `
 @group(0) @binding(1) var velocityTexture: texture_2d<f32>;
 @group(0) @binding(2) var depthTexture: texture_depth_2d;
 @fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
-    let at = vec2i(input.position.xy);
-    let depth = textureLoad(depthTexture, at, 0);
-    // A scene pass that wrote no velocities leaves an image of a single texel here.
-    var moved = textureLoad(velocityTexture, min(at, vec2i(textureDimensions(velocityTexture)) - 1), 0).rg;
+    // The scene may have been drawn smaller than this picture, and one that wrote no velocities leaves a single texel.
+    let depth = textureLoad(depthTexture, vec2i(input.uv * vec2f(textureDimensions(depthTexture))), 0);
+    var moved = textureLoad(velocityTexture, vec2i(input.uv * vec2f(textureDimensions(velocityTexture))), 0).rg;
     if (abs(moved.x) >= ${VELOCITY_WRITTEN_BELOW_3D.toFixed(1)}) {
         // Still things and the sky: only the camera moved them.
         let was = params.before * vec4f(input.uv.x * 2.0 - 1.0, 1.0 - input.uv.y * 2.0, depth * 2.0 - 1.0, 1.0);
@@ -87,7 +81,6 @@ export const MOTION_PATH_WGSL_3D =
 }`;
 /** rg: the longest of the paths read, b: the length of the shortest. */
 const longest = (params: string, edge: string, read: string, shortest: string) =>
-  FX_VERTEX_WGSL_3D +
   params +
   /* wgsl */ `
 @group(0) @binding(${params ? 1 : 0}) var paths: texture_2d<f32>;
@@ -121,7 +114,6 @@ export const MOTION_TILE_WGSL_3D = longest(
 export const MOTION_AROUND_WGSL_3D = longest('', '3', 'clamp(at - 1 + vec2i(x, y), vec2i(0), last)', 'path.b');
 /** Full size: the scene, smeared. */
 export const MOTION_GATHER_WGSL_3D =
-  FX_VERTEX_WGSL_3D +
   PARAMS +
   /* wgsl */ `
 @group(0) @binding(1) var sceneTexture: texture_2d<f32>;
@@ -213,74 +205,86 @@ export function writeMotionParams3D(
   out[23] = 0;
 }
 
-const UNIFORM_COPY_DST = 0x48;
-/** The passes of motion blur on one device. */
-export class MotionBlurPasses3D {
-  readonly #path = new FxPass3D('motion-path', MOTION_PATH_WGSL_3D, 'rgba16float');
-  readonly #block = new FxPass3D('motion-tiles', MOTION_BLOCK_WGSL_3D, 'rgba16float');
-  readonly #tile = new FxPass3D('motion-tiles', MOTION_TILE_WGSL_3D, 'rgba16float');
-  readonly #around = new FxPass3D('motion-tiles', MOTION_AROUND_WGSL_3D, 'rgba16float');
-  readonly #gather = new FxPass3D('motion-blur', MOTION_GATHER_WGSL_3D, 'rgba16float');
-  readonly #params = new Float32Array(MOTION_PARAMS_FLOATS_3D);
-  readonly #list: GPUBindingResource[] = [];
-  #uniform: { buffer: GPUBuffer } | undefined;
-  #sampler: GPUSampler | undefined;
-  #paths: FxSurface3D | undefined;
-  #blocks: FxSurface3D | undefined;
-  #tiles: FxSurface3D | undefined;
-  #arounds: FxSurface3D | undefined;
-
-  /** Draws `context.color` smeared into `output`, which must be another image of the same size. */
-  record(context: FxFrame3D, settings: MotionBlur3D, output: GPUTextureView): void {
-    const { device, memory, width, height } = context,
-      list = this.#list;
-    const uniform = (this.#uniform ??= {
-      buffer: memory.buffer(device, 'post', { size: this.#params.byteLength, usage: UNIFORM_COPY_DST })
-    });
-    writeMotionParams3D(this.#params, context.frame, width, height, settings);
-    device.queue.writeBuffer(uniform.buffer, 0, this.#params);
-    const paths = (this.#paths = fxSurface3D(context, this.#paths, width, height, 'rgba16float'));
-    list.length = 3;
-    list[0] = uniform;
-    list[1] = context.velocity!;
-    list[2] = context.depth;
-    this.#path.draw(context, paths.view, width, height, list);
-    const w = Math.ceil(width / 8),
-      h = Math.ceil(height / 8),
-      edge = this.#params[22]! / 8,
-      tw = Math.ceil(w / edge),
-      th = Math.ceil(h / edge);
-    const blocks = (this.#blocks = fxSurface3D(context, this.#blocks, w, h, 'rgba16float')),
-      tiles = (this.#tiles = fxSurface3D(context, this.#tiles, tw, th, 'rgba16float')),
-      arounds = (this.#arounds = fxSurface3D(context, this.#arounds, tw, th, 'rgba16float'));
-    // Only the tiles need the parameters: a binding its shader does not use has no place in a pass's layout.
-    list.length = 1;
-    list[0] = paths.view;
-    this.#block.draw(context, blocks.view, w, h, list);
-    list.length = 2;
-    list[0] = uniform;
-    list[1] = blocks.view;
-    this.#tile.draw(context, tiles.view, tw, th, list);
-    list.length = 1;
-    list[0] = tiles.view;
-    this.#around.draw(context, arounds.view, tw, th, list);
-    list.length = 5;
-    list[0] = uniform;
-    list[1] = context.color;
-    list[2] = paths.view;
-    list[3] = arounds.view;
-    list[4] = this.#sampler ??= device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
-    this.#gather.draw(context, output, width, height, list);
-  }
-  /** After the device was lost: what was made on it is gone. */
-  forgetDevice(): void {
-    for (const pass of [this.#path, this.#block, this.#tile, this.#around, this.#gather]) pass.forget();
-    this.#uniform = this.#sampler = undefined;
-    this.#paths = this.#blocks = this.#tiles = this.#arounds = undefined;
-  }
-  dispose(memory: FxFrame3D['memory']): void {
-    memory.destroy(this.#uniform?.buffer);
-    for (const surface of [this.#paths, this.#blocks, this.#tiles, this.#arounds]) memory.destroy(surface?.texture);
-    this.forgetDevice();
-  }
+/** The settings a frame has, or undefined without motion blur. */
+function asked(value: MotionBlur3D | undefined): MotionBlur3D | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!(value instanceof MotionBlur3D))
+    throw new World3DError(
+      'WORLD3D_INPUT_INVALID',
+      'postProcess.motionBlur must come from createMotionBlur3D, or be undefined'
+    );
+  return value.enabled && value.shutter > 0 ? value : undefined;
+}
+const PICTURE: GPUTextureFormat = 'rgba16float';
+/** Motion blur as a step of the chain. */
+export function makeMotionBlur3D(): PostEffect3D {
+  const program = (name: string, label: string, wgsl: string, bindings: readonly FxBinding3D[]) =>
+    new FxPass3D(name, label, wgsl, bindings, PICTURE);
+  const path = program('path', 'motion-path', MOTION_PATH_WGSL_3D, ['uniform', 'texture', 'depth']),
+    block = program('block', 'motion-tiles', MOTION_BLOCK_WGSL_3D, ['texture']),
+    tile = program('tile', 'motion-tiles', MOTION_TILE_WGSL_3D, ['uniform', 'texture']),
+    around = program('around', 'motion-tiles', MOTION_AROUND_WGSL_3D, ['texture']),
+    gather = program('gather', 'motion-blur', MOTION_GATHER_WGSL_3D, [
+      'uniform',
+      'texture',
+      'texture',
+      'texture',
+      'sampler'
+    ]);
+  const passes = [path, block, tile, around, gather],
+    params = new Float32Array(MOTION_PARAMS_FLOATS_3D),
+    list: PostResource3D[] = [];
+  return {
+    key: 'motionBlur',
+    stage: 'hdr',
+    order: -1,
+    active: settings => asked(settings.motionBlur) !== undefined,
+    needs: () => POST_NEEDS_3D.depth | POST_NEEDS_3D.velocity,
+    warm(maker) {
+      for (const pass of passes) pass.warm(maker);
+    },
+    record(c) {
+      const settings = asked(c.settings.motionBlur);
+      if (!settings) return;
+      const { width, height } = c;
+      writeMotionParams3D(params, c.frame, width, height, settings);
+      const uniform = c.uniform('params', params),
+        w = Math.ceil(width / 8),
+        h = Math.ceil(height / 8),
+        edge = params[22]! / 8,
+        tw = Math.ceil(w / edge),
+        th = Math.ceil(h / edge);
+      const paths = c.scratch('paths', width, height, PICTURE),
+        blocks = c.scratch('blocks', w, h, PICTURE),
+        tiles = c.scratch('tiles', tw, th, PICTURE),
+        arounds = c.scratch('arounds', tw, th, PICTURE);
+      list.length = 3;
+      list[0] = uniform;
+      list[1] = c.velocity;
+      list[2] = c.depth;
+      path.draw(c, paths, width, height, list);
+      list.length = 1;
+      list[0] = paths;
+      block.draw(c, blocks, w, h, list);
+      list.length = 2;
+      list[0] = uniform;
+      list[1] = blocks;
+      tile.draw(c, tiles, tw, th, list);
+      list.length = 1;
+      list[0] = tiles;
+      around.draw(c, arounds, tw, th, list);
+      list.length = 5;
+      list[0] = uniform;
+      list[1] = c.color;
+      list[2] = paths;
+      list[3] = arounds;
+      list[4] = c.linear;
+      gather.draw(c, c.write(), width, height, list);
+      list.length = 0;
+    },
+    forgetDevice() {
+      for (const pass of passes) pass.forget();
+    },
+    dispose() {}
+  };
 }

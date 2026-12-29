@@ -5,15 +5,9 @@
 // do. Rays are not random, so the picture is still when the scene is, and needs no history. Where a ray finds nothing
 // the surface keeps the reflection its material already drew, and the two are blended, never cut.
 import { World3DError, requireFinite3D } from '../../rendering/world3d/core3D.js';
-import {
-  FX_FRAME_3D,
-  FX_VERTEX_WGSL_3D,
-  FxPass3D,
-  fxSurface3D,
-  type FxEnvironment3D,
-  type FxFrame3D,
-  type FxSurface3D
-} from './fullscreenFx3D.js';
+import { FX_FRAME_3D, FxPass3D } from './fullscreenFx3D.js';
+import type { PostContext3D, PostEffect3D, PostResource3D } from './postEffects3D.js';
+import { POST_NEEDS_3D } from './postPass3D.js';
 
 /** Screen-space reflections to make. */
 export interface ScreenReflectionsOptions3D {
@@ -123,7 +117,6 @@ fn viewRay(clip: vec4f) -> vec3f {
 
 /** First level: the nearest of two by two pixels. A cell past the edge of the picture is as far as the sky. */
 export const REFLECTION_DEPTH_FIRST_WGSL_3D =
-  FX_VERTEX_WGSL_3D +
   /* wgsl */ `
 @group(0) @binding(0) var depthTexture: texture_depth_2d;
 @fragment fn fragmentMain(input: VertexOutput) -> @location(0) f32 {
@@ -135,7 +128,6 @@ export const REFLECTION_DEPTH_FIRST_WGSL_3D =
         min(textureLoad(depthTexture, vec2i(at.x, to.y), 0), textureLoad(depthTexture, to, 0)));
 }`;
 export const REFLECTION_DEPTH_NEXT_WGSL_3D =
-  FX_VERTEX_WGSL_3D +
   /* wgsl */ `
 @group(0) @binding(0) var finer: texture_2d<f32>;
 @fragment fn fragmentMain(input: VertexOutput) -> @location(0) f32 {
@@ -145,7 +137,6 @@ export const REFLECTION_DEPTH_NEXT_WGSL_3D =
 }`;
 /** Half the size at a time, over a wide enough foot that enlarging a small level shows no blocks. */
 export const REFLECTION_COLOR_WGSL_3D =
-  FX_VERTEX_WGSL_3D +
   /* wgsl */ `
 @group(0) @binding(0) var source: texture_2d<f32>;
 @group(0) @binding(1) var linearSampler: sampler;
@@ -161,7 +152,6 @@ fn tap(uv: vec2f) -> vec3f { return min(textureSampleLevel(source, linearSampler
  * ray left the picture with nothing in between, or was not looked for.
  */
 export const REFLECTION_TRACE_WGSL_3D =
-  FX_VERTEX_WGSL_3D +
   PARAMS +
   /* wgsl */ `
 @group(0) @binding(1) var depthTexture: texture_depth_2d;
@@ -225,6 +215,10 @@ fn sceneAt(uv: vec2f, radius: f32) -> vec3f {
     var found = -1.0;
     var gap = 0.0;
     var spent = 0;
+    // Distance of what hides the ray, where that began, and whether the way out of it was taken for the hit.
+    var cover = 0.0;
+    var left = 0.0;
+    var guessed = false;
     for (; spent < STEPS && t < last; spent++) {
         let p = head + line * t;
         let cellSize = f32(1 << u32(level));
@@ -238,25 +232,32 @@ fn sceneAt(uv: vec2f, radius: f32) -> vec3f {
             // The sky is not a thing to meet.
             if (meets < next && near < 1.0) {
                 t = max(t, meets);
-                if (level == 0) { found = t; break; }
+                if (level == 0) { found = t; gap = 0.0; break; }
                 level--;
             } else {
                 t = next;
                 level = min(level + 1, LAST_LEVEL);
             }
         } else if (behind) {
-            // Out of sight behind something: go on without looking until the ray shows again.
+            // Out of sight behind something, until the ray shows again. Where what hid it ends and a farther thing is
+            // in front of the ray all the same, the ray met that thing in hiding: what shows of it is the best guess.
+            let there = distanceOf(near);
+            if (near < 1.0 && there - cover > params.ray.y + there * 0.015) { found = t; guessed = true; break; }
+            cover = there;
             t = next;
+            level = min(level + 1, 4);
         } else if (level > 0) {
             level--;
         } else {
             let there = distanceOf(near);
             gap = (distanceOf(p.z) - there) / (params.ray.y + there * 0.015);
-            if (gap < 1.0) { found = t; break; }
+            // What turns its back to the ray cannot be what the ray meets.
+            let side = textureLoad(normalTexture, vec2i(cell), 0);
+            if (gap < 1.0 && (side.a < 0.5 || dot(normalOf(side), ray) < 0.1)) { found = t; break; }
             behind = true;
             hidden = true;
-            // Larger cells would miss a wall that the ray meets just as it comes out.
-            level = 1;
+            cover = there;
+            left = t;
             t = next;
         }
     }
@@ -267,6 +268,7 @@ fn sceneAt(uv: vec2f, radius: f32) -> vec3f {
     let hit = head + line * found;
     let uv = hit.xy * params.size.zw;
     var sure = 1.0 - smoothstep(0.5, 1.0, gap);
+    if (guessed) { sure = 1.0 - smoothstep(0.25, 0.9, (found - left) * longest * params.size.w); }
     // Fade toward the edges of the picture, the end of the ray and the last of the steps.
     let border = min(uv, 1.0 - uv) * vec2f(size.x / size.y, 1.0);
     sure *= smoothstep(0.0, 0.12, border.x) * smoothstep(0.0, 0.12, border.y);
@@ -285,7 +287,6 @@ fn sceneAt(uv: vec2f, radius: f32) -> vec3f {
 
 /** Half size. Smooths each reflection with its neighbours on the same surface and softens the edge of what was hidden. */
 export const REFLECTION_SMOOTH_WGSL_3D =
-  FX_VERTEX_WGSL_3D +
   PARAMS +
   /* wgsl */ `
 @group(0) @binding(1) var traced: texture_2d<f32>;
@@ -323,34 +324,27 @@ export const REFLECTION_SMOOTH_WGSL_3D =
     }
     let known = open / total;
     sum /= weight;
-    // A lone gap in a reflection takes what lies around it, or it would sparkle as the camera moves.
-    if (middle.a >= 0.0) { sum += around / total * (1.0 - sum.a) * smoothstep(0.5, 0.8, known); }
-    return sum * smoothstep(0.3, 0.8, known);
+    // A narrow gap in a reflection takes what lies around it, or it would sparkle as the camera moves.
+    if (middle.a >= 0.0) { sum += around / max(open, 1.0) * (1.0 - sum.a) * smoothstep(0.15, 0.5, known); }
+    return sum * smoothstep(0.1, 0.5, known);
 }`;
 
 /** Full size. Puts the reflection found in the place of the one the material drew. */
-export function reflectionResolveWgsl3D(cube: boolean): string {
-  return (
-    FX_VERTEX_WGSL_3D +
-    PARAMS +
-    /* wgsl */ `
+export const REFLECTION_RESOLVE_WGSL_3D =
+  PARAMS +
+  /* wgsl */ `
 @group(0) @binding(1) var sceneTexture: texture_2d<f32>;
 @group(0) @binding(2) var depthTexture: texture_depth_2d;
 @group(0) @binding(3) var normalTexture: texture_2d<f32>;
 @group(0) @binding(4) var reflections: texture_2d<f32>;
-${
-  cube
-    ? `@group(0) @binding(5) var environmentMap: texture_cube<f32>;
-@group(0) @binding(6) var environmentSampler: sampler;`
-    : ''
-}
+@group(0) @binding(5) var environmentMap: texture_cube<f32>;
+@group(0) @binding(6) var environmentSampler: sampler;
 /** What the material took for its reflection. */
 fn environmentAt(ray: vec3f, roughness: f32) -> vec3f {
-    ${
-      cube
-        ? 'return textureSampleLevel(environmentMap, environmentSampler, ray, roughness * params.lens.y).rgb * params.lens.z;'
-        : 'return params.ambient.rgb + mix(params.hemisphereGround.rgb, params.hemisphereSky.rgb, ray.y * 0.5 + 0.5);'
+    if (params.lens.w > 0.5) {
+        return textureSampleLevel(environmentMap, environmentSampler, ray, roughness * params.lens.y).rgb * params.lens.z;
     }
+    return params.ambient.rgb + mix(params.hemisphereGround.rgb, params.hemisphereSky.rgb, ray.y * 0.5 + 0.5);
 }
 @fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
     let pixel = vec2i(input.position.xy);
@@ -398,10 +392,11 @@ fn environmentAt(ray: vec3f, roughness: f32) -> vec3f {
         clear = 1.0 - smoothstep(params.fog.y, params.fog.z, far);
         if (params.fog.x > 1.5) { clear = exp(-params.fog.y * params.fog.y * far * far); }
     }
-    return vec4f(max(scene.rgb + (found.rgb - environment * found.a) * share * clear, vec3f(0.0)), scene.a);
-}`
-  );
-}
+    // A material may take less of the environment than the scene has. Then there is less to take back, and what was
+    // found is shown all the same.
+    let rest = max(scene.rgb - environment * found.a * share * clear, vec3f(0.0));
+    return vec4f(rest + found.rgb * share * clear, scene.a);
+}`;
 
 /** True when the picture has perspective: an orthographic view has no distance to walk by. */
 export function reflectionsFit3D(frame: ArrayLike<number>): boolean {
@@ -410,11 +405,8 @@ export function reflectionsFit3D(frame: ArrayLike<number>): boolean {
 }
 export function writeReflectionParams3D(
   out: Float32Array,
-  frame: Float32Array,
-  width: number,
-  height: number,
-  settings: ScreenReflections3D,
-  environment: FxEnvironment3D | undefined
+  { frame, width, height, environment, scene }: PostContext3D,
+  settings: ScreenReflections3D
 ): void {
   const m = FX_FRAME_3D.viewProjection;
   for (let i = 0; i < 16; i++) {
@@ -431,132 +423,136 @@ export function writeReflectionParams3D(
   out[39] = settings.intensity;
   // The second row of the matrix is the camera's up axis times the focal length.
   out[40] = Math.hypot(frame[m + 1]!, frame[m + 5]!, frame[m + 9]!) * height * 0.5;
-  out[41] = environment?.lastMip ?? 0;
-  out[42] = environment?.intensity ?? 0;
-  out[43] = environment?.cube ? 1 : 0;
+  out[41] = environment.lastMip;
+  out[42] = environment.intensity;
+  out[43] = scene.environment && !scene.environment.isDisposed ? 1 : 0;
   for (let c = 0; c < 3; c++) {
-    out[44 + c] = environment?.ambient[c] ?? 0;
-    out[48 + c] = environment?.hemisphereSky[c] ?? 0;
-    out[52 + c] = environment?.hemisphereGround[c] ?? 0;
-    out[56 + c] = environment?.fog[c] ?? 0;
+    out[44 + c] = environment.ambient[c]!;
+    out[48 + c] = environment.hemisphereSky[c]!;
+    out[52 + c] = environment.hemisphereGround[c]!;
+    out[56 + c] = environment.fog[c]!;
   }
 }
 
-const UNIFORM_COPY_DST = 0x48;
-/** The passes of screen-space reflections on one device. */
-export class ReflectionPasses3D {
-  readonly #depthFirst = new FxPass3D('reflect-depth', REFLECTION_DEPTH_FIRST_WGSL_3D, 'r32float');
-  readonly #depthNext = Array.from(
-    { length: DEPTH_LEVELS - 1 },
-    () => new FxPass3D('reflect-depth', REFLECTION_DEPTH_NEXT_WGSL_3D, 'r32float')
-  );
-  readonly #blur = Array.from(
-    { length: COLOR_LEVELS },
-    () => new FxPass3D('reflect-blur', REFLECTION_COLOR_WGSL_3D, 'rgba16float')
-  );
-  readonly #trace = new FxPass3D('reflect-trace', REFLECTION_TRACE_WGSL_3D, 'rgba16float');
-  readonly #smooth = new FxPass3D('reflect-smooth', REFLECTION_SMOOTH_WGSL_3D, 'rgba16float');
-  readonly #resolveCube = new FxPass3D('reflect', reflectionResolveWgsl3D(true), 'rgba16float');
-  readonly #resolveFlat = new FxPass3D('reflect', reflectionResolveWgsl3D(false), 'rgba16float');
-  readonly #params = new Float32Array(REFLECTION_PARAMS_FLOATS_3D);
-  readonly #list: GPUBindingResource[] = [];
-  #uniform: { buffer: GPUBuffer } | undefined;
-  #sampler: GPUSampler | undefined;
-  #depths: FxSurface3D | undefined;
-  #colors: FxSurface3D | undefined;
-  #traced: FxSurface3D | undefined;
-  #smoothed: FxSurface3D | undefined;
-
-  /** Draws `context.color` with reflections into `output`, which must be another image of the same size. */
-  record(context: FxFrame3D, settings: ScreenReflections3D, output: GPUTextureView): void {
-    const { device, memory, width, height } = context,
-      normal = context.normal!,
-      list = this.#list;
-    const uniform = (this.#uniform ??= {
-      buffer: memory.buffer(device, 'post', { size: this.#params.byteLength, usage: UNIFORM_COPY_DST })
-    });
-    const sampler = (this.#sampler ??= device.createSampler({
-      magFilter: 'linear',
-      minFilter: 'linear',
-      mipmapFilter: 'linear'
-    }));
-    writeReflectionParams3D(this.#params, context.frame, width, height, settings, context.environment);
-    device.queue.writeBuffer(uniform.buffer, 0, this.#params);
-    const halfWidth = Math.ceil(width / 2),
-      halfHeight = Math.ceil(height / 2);
-    // Every level is exactly half of the one before, so a cell is found by shifting a pixel's place.
-    const unit = 1 << (DEPTH_LEVELS - 1),
-      depths = (this.#depths = fxSurface3D(
-        context,
-        this.#depths,
-        Math.ceil(halfWidth / unit) * unit,
-        Math.ceil(halfHeight / unit) * unit,
-        'r32float',
-        DEPTH_LEVELS
-      ));
-    list.length = 1;
-    list[0] = context.depth;
-    this.#depthFirst.draw(context, depths.mips[0]!, depths.width, depths.height, list);
-    for (let i = 1; i < DEPTH_LEVELS; i++) {
-      list[0] = depths.mips[i - 1]!;
-      this.#depthNext[i - 1]!.draw(context, depths.mips[i]!, depths.width >> i, depths.height >> i, list);
-    }
-    let levels = 1;
-    while (levels < COLOR_LEVELS && Math.min(halfWidth, halfHeight) >> levels >= 2) levels++;
-    const colors = (this.#colors = fxSurface3D(context, this.#colors, halfWidth, halfHeight, 'rgba16float', levels));
-    list.length = 2;
-    list[1] = sampler;
-    for (let i = 0; i < levels; i++) {
-      list[0] = i === 0 ? context.color : colors.mips[i - 1]!;
-      this.#blur[i]!.draw(context, colors.mips[i]!, Math.max(halfWidth >> i, 1), Math.max(halfHeight >> i, 1), list);
-    }
-    const traced = (this.#traced = fxSurface3D(context, this.#traced, halfWidth, halfHeight, 'rgba16float'));
-    list.length = 7;
-    list[0] = uniform;
-    list[1] = context.depth;
-    list[2] = depths.view;
-    list[3] = normal;
-    list[4] = context.color;
-    list[5] = colors.view;
-    list[6] = sampler;
-    this.#trace.draw(context, traced.view, halfWidth, halfHeight, list);
-    const smoothed = (this.#smoothed = fxSurface3D(context, this.#smoothed, halfWidth, halfHeight, 'rgba16float'));
-    list.length = 3;
-    list[1] = traced.view;
-    list[2] = normal;
-    this.#smooth.draw(context, smoothed.view, halfWidth, halfHeight, list);
-    const cube = context.environment?.cube;
-    list.length = cube ? 7 : 5;
-    list[1] = context.color;
-    list[2] = context.depth;
-    list[3] = normal;
-    list[4] = smoothed.view;
-    if (cube) {
-      list[5] = cube;
-      list[6] = context.environment!.sampler ?? sampler;
-    }
-    (cube ? this.#resolveCube : this.#resolveFlat).draw(context, output, width, height, list);
-  }
-  /** After the device was lost: what was made on it is gone. */
-  forgetDevice(): void {
-    for (const pass of this.passes()) pass.forget();
-    this.#uniform = this.#sampler = undefined;
-    this.#depths = this.#colors = this.#traced = this.#smoothed = undefined;
-  }
-  dispose(memory: FxFrame3D['memory']): void {
-    memory.destroy(this.#uniform?.buffer);
-    for (const surface of [this.#depths, this.#colors, this.#traced, this.#smoothed]) memory.destroy(surface?.texture);
-    this.forgetDevice();
-  }
-  private passes(): FxPass3D[] {
-    return [
-      this.#depthFirst,
-      ...this.#depthNext,
-      ...this.#blur,
-      this.#trace,
-      this.#smooth,
-      this.#resolveCube,
-      this.#resolveFlat
-    ];
-  }
+/** The settings a frame has, or undefined without reflections. */
+function asked(value: ScreenReflections3D | undefined): ScreenReflections3D | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!(value instanceof ScreenReflections3D))
+    throw new World3DError(
+      'WORLD3D_INPUT_INVALID',
+      'postProcess.reflections must come from createScreenReflections3D, or be undefined'
+    );
+  return value.enabled ? value : undefined;
+}
+const PICTURE: GPUTextureFormat = 'rgba16float';
+/** Screen-space reflections as a step of the chain. */
+export function makeScreenReflections3D(): PostEffect3D {
+  const depthFirst = new FxPass3D('depth', 'reflect-depth', REFLECTION_DEPTH_FIRST_WGSL_3D, ['depth'], 'r32float'),
+    depthNext = new FxPass3D('depth-next', 'reflect-depth', REFLECTION_DEPTH_NEXT_WGSL_3D, ['load'], 'r32float'),
+    blur = new FxPass3D('blur', 'reflect-blur', REFLECTION_COLOR_WGSL_3D, ['texture', 'sampler'], PICTURE),
+    trace = new FxPass3D(
+      'trace',
+      'reflect-trace',
+      REFLECTION_TRACE_WGSL_3D,
+      ['uniform', 'depth', 'load', 'texture', 'texture', 'texture', 'sampler'],
+      PICTURE
+    ),
+    smooth = new FxPass3D(
+      'smooth',
+      'reflect-smooth',
+      REFLECTION_SMOOTH_WGSL_3D,
+      ['uniform', 'texture', 'texture'],
+      PICTURE
+    ),
+    resolve = new FxPass3D(
+      'resolve',
+      'reflect',
+      REFLECTION_RESOLVE_WGSL_3D,
+      ['uniform', 'texture', 'depth', 'texture', 'texture', 'cube', 'sampler'],
+      PICTURE
+    );
+  const passes = [depthFirst, depthNext, blur, trace, smooth, resolve],
+    depthGroups = Array.from({ length: DEPTH_LEVELS }, (_, i) => 'depth' + i),
+    blurGroups = Array.from({ length: COLOR_LEVELS }, (_, i) => 'blur' + i),
+    params = new Float32Array(REFLECTION_PARAMS_FLOATS_3D),
+    list: PostResource3D[] = [];
+  let sampler: GPUSampler | undefined;
+  return {
+    key: 'reflections',
+    stage: 'scene',
+    // Ahead of the application's passes, so that its fog lies over what is reflected.
+    order: -1,
+    active: settings => asked(settings.reflections) !== undefined,
+    needs: () => POST_NEEDS_3D.depth | POST_NEEDS_3D.normal,
+    warm(maker) {
+      for (const pass of passes) pass.warm(maker);
+    },
+    record(c) {
+      const settings = asked(c.settings.reflections);
+      if (!settings || !reflectionsFit3D(c.frame)) return;
+      const { width, height } = c;
+      writeReflectionParams3D(params, c, settings);
+      const uniform = c.uniform('params', params);
+      sampler ??= c.device.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear' });
+      const halfWidth = Math.ceil(width / 2),
+        halfHeight = Math.ceil(height / 2);
+      // Every level is exactly half of the one before, so a cell is found by shifting a pixel's place.
+      const unit = 1 << (DEPTH_LEVELS - 1),
+        depthWidth = Math.ceil(halfWidth / unit) * unit,
+        depthHeight = Math.ceil(halfHeight / unit) * unit,
+        depths = c.pyramid('depths', depthWidth, depthHeight, 'r32float', DEPTH_LEVELS);
+      list.length = 1;
+      list[0] = c.depth;
+      depthFirst.draw(c, depths.mips[0]!, depthWidth, depthHeight, list);
+      for (let i = 1; i < DEPTH_LEVELS; i++) {
+        list[0] = depths.mips[i - 1]!;
+        depthNext.draw(c, depths.mips[i]!, depthWidth >> i, depthHeight >> i, list, depthGroups[i]);
+      }
+      let levels = 1;
+      while (levels < COLOR_LEVELS && Math.min(halfWidth, halfHeight) >> levels >= 2) levels++;
+      const colors = c.pyramid('colors', halfWidth, halfHeight, PICTURE, levels);
+      list.length = 2;
+      list[1] = sampler;
+      for (let i = 0; i < levels; i++) {
+        list[0] = i === 0 ? c.color : colors.mips[i - 1]!;
+        blur.draw(
+          c,
+          colors.mips[i]!,
+          Math.max(halfWidth >> i, 1),
+          Math.max(halfHeight >> i, 1),
+          list,
+          blurGroups[i]
+        );
+      }
+      const traced = c.scratch('traced', halfWidth, halfHeight, PICTURE);
+      list.length = 7;
+      list[0] = uniform;
+      list[1] = c.depth;
+      list[2] = depths.view;
+      list[3] = c.normal;
+      list[4] = c.color;
+      list[5] = colors.view;
+      list[6] = sampler;
+      trace.draw(c, traced, halfWidth, halfHeight, list);
+      const smoothed = c.scratch('smoothed', halfWidth, halfHeight, PICTURE);
+      list.length = 3;
+      list[1] = traced;
+      list[2] = c.normal;
+      smooth.draw(c, smoothed, halfWidth, halfHeight, list);
+      list.length = 7;
+      list[1] = c.color;
+      list[2] = c.depth;
+      list[3] = c.normal;
+      list[4] = smoothed;
+      list[5] = c.environment.cube;
+      list[6] = c.environment.sampler;
+      resolve.draw(c, c.write(), width, height, list);
+      list.length = 0;
+    },
+    forgetDevice() {
+      for (const pass of passes) pass.forget();
+      sampler = undefined;
+    },
+    dispose() {}
+  };
 }

@@ -10,7 +10,11 @@ import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import { mat4Invert } from '../../rendering/world3d/math3D.js';
 import type { ToneMapping3D } from './frame3D.js';
+import type { AutoExposure3D } from './postExposure3D.js';
+import type { ColorGrade3D } from './postLut3D.js';
+import type { MotionBlur3D } from './postMotionBlur3D.js';
 import type { PostPass3D } from './postPass3D.js';
+import type { ScreenReflections3D } from './postReflections3D.js';
 
 /**
  * A full-screen hook that runs after ambient occlusion and bloom and before
@@ -124,6 +128,17 @@ export interface PostProcessSettings3D {
   outlineColor: [number, number, number];
   /** Outline width in pixels. */
   outlineThickness: number;
+  /**
+   * Reflections of what the picture shows, from `createScreenReflections3D`. WebGPU, with a perspective camera; the
+   * scene is then drawn without `msaa`.
+   */
+  reflections?: ScreenReflections3D | undefined;
+  /** Exposure that follows the light of the picture, from `createAutoExposure3D`. */
+  autoExposure?: AutoExposure3D | undefined;
+  /** A color table over the finished picture, from `createColorGrade3D`. */
+  lut?: ColorGrade3D | undefined;
+  /** What moves smears along its path, from `createMotionBlur3D`. WebGPU; the scene is then drawn without `msaa`. */
+  motionBlur?: MotionBlur3D | undefined;
 }
 /** Camera values the depth-reading passes need. */
 export interface PostView3D {
@@ -197,7 +212,11 @@ export function createPostProcessSettings3D(): PostProcessSettings3D {
     renderScale: 1,
     outlineLayers: 0,
     outlineColor: [1, 0.6, 0.1],
-    outlineThickness: 2
+    outlineThickness: 2,
+    reflections: undefined,
+    autoExposure: undefined,
+    lut: undefined,
+    motionBlur: undefined
   };
 }
 /**

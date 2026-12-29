@@ -6,6 +6,10 @@ import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import type { PostProcessSettings3D } from './post3D.js';
 import type { PostPassStage3D } from './postPass3D.js';
 import { FRAME_OFFSETS_3D } from './frame3D.js';
+import { makeAutoExposure3D } from './postExposure3D.js';
+import { makeColorGrade3D } from './postLut3D.js';
+import { makeMotionBlur3D } from './postMotionBlur3D.js';
+import { makeScreenReflections3D } from './postReflections3D.js';
 import type { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 
 /**
@@ -133,6 +137,11 @@ export interface PostHistory3D {
   /** False on the first frame, after a change of size or format, and after a frame that did not ask for it. */
   readonly valid: boolean;
 }
+/** A texture with smaller levels, each drawn into and read by itself, and all of them as one. */
+export interface PostPyramid3D {
+  readonly view: GPUTextureView;
+  readonly mips: readonly GPUTextureView[];
+}
 export type PostResource3D = GPUTextureView | GPUSampler | GPUBufferBinding;
 
 /**
@@ -186,6 +195,8 @@ export interface PostContext3D {
   replace(view: GPUTextureView): void;
   /** A texture shared by all views, for what one frame needs. It goes back after 60 frames without use. */
   scratch(name: string, width: number, height: number, format: GPUTextureFormat, storage?: boolean): GPUTextureView;
+  /** The same with `levels` levels, each half the size of the one before, rounded down. */
+  pyramid(name: string, width: number, height: number, format: GPUTextureFormat, levels: number): PostPyramid3D;
   /** Ask once a frame for each name, and write all of `write`. */
   history(name: string, width: number, height: number, format: GPUTextureFormat, storage?: boolean): PostHistory3D;
   /** Write numbers into a uniform buffer of the effect. One name holds one content a frame, whatever reads it. */
@@ -228,4 +239,9 @@ export interface PostContext3D {
 }
 
 /** One line for each effect; a renderer makes its own of each. */
-export const POST_EFFECTS_3D: (() => PostEffect3D)[] = [];
+export const POST_EFFECTS_3D: (() => PostEffect3D)[] = [
+  makeScreenReflections3D,
+  makeMotionBlur3D,
+  makeAutoExposure3D,
+  makeColorGrade3D
+];
