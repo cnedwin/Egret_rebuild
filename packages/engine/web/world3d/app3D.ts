@@ -13,6 +13,7 @@ import type { AnimationMixer3D } from '../../rendering/world3d/Animation3D.js';
 import type { Renderer3D, ToneMapping3D } from './frame3D.js';
 import { createWorld3DHost, startWorld3DLoop } from './host3D.js';
 import { AdaptiveFrame3D, adaptiveViews3D } from './adaptiveFrame3D.js';
+import { PostDemand3D, setDynamicScale3D } from './postPlan3D.js';
 import { World3DView } from './World3DView.js';
 import { suspendProbePost3D } from './probe3D.js';
 import { setDetailTier3D } from '../../rendering/world3d/detail3D.js';
@@ -526,6 +527,7 @@ export async function createWorld3DApp(
   }
   const scope = engine.createScope();
   scope.use(renderer);
+  const postDemand = new PostDemand3D();
 
   const apply = (next: World3DQualityPreset): void => {
     renderer.shadowsEnabled = next.shadows;
@@ -592,6 +594,7 @@ export async function createWorld3DApp(
             post.custom !== undefined ||
             post.dof ||
             post.outlineLayers !== 0 ||
+            postDemand.needsChain(post) ||
             effects.some(active => active()))),
       set: (value: boolean) => {
         enabled = value;
@@ -608,7 +611,10 @@ export async function createWorld3DApp(
   };
   const resize = (camera: Camera3D): void => {
     const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
-    const ratio = Math.min(dpr, WORLD3D_QUALITY_PRESETS[quality].pixelRatio) * scale();
+    // With the scene drawn smaller than the output anyway, its size gives way and the canvas keeps every pixel.
+    const inside = postDemand.scalesInside(renderer.postProcess);
+    setDynamicScale3D(renderer.postProcess, inside ? scale() : 1);
+    const ratio = Math.min(dpr, WORLD3D_QUALITY_PRESETS[quality].pixelRatio) * (inside ? 1 : scale());
     renderer.resizeToDisplaySize(ratio);
     const drawn = renderer.renderSize ?? renderer.canvas;
     if (drawn.height > 0) camera.aspect = drawn.width / drawn.height;

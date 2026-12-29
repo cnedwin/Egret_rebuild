@@ -367,6 +367,62 @@ test('WB03 a batch indexes its merged vertices in 16 bits until they need 32', (
   }
 });
 
+test('WB11 a batch with a damaged value is refused in every frame, and whole again once it is mended', () => {
+  const material = createUnlitMaterial3D({ vertexColors: true });
+  const box = createBoxGeometry3D({});
+  const batch = createBatchedMesh3D(material);
+  try {
+    const item = batch.addGeometry(box);
+    batch.flush();
+    batch.setColorAt(item, NaN, 1, 1);
+    // Half of a batch, without its index, would be drawn as other triangles from the second frame on.
+    for (let frame = 0; frame < 3; frame++) assert.throws(() => batch.beforeRender(), code('WORLD3D_INPUT_INVALID'));
+    batch.setColorAt(item, 0.5, 1, 1);
+    batch.beforeRender();
+    assert.equal(batch.geometry.drawCount, box.index.count);
+    assert.deepEqual([...batch.geometry.index.data], [...box.index.data]);
+    assert.deepEqual([...batch.geometry.getAttribute('color').data.subarray(0, 3)], [0.5, 1, 1]);
+    // Nothing has changed since, so the buffers stay as they are.
+    const { index } = batch.geometry;
+    batch.beforeRender();
+    assert.equal(batch.geometry.index, index);
+  } finally {
+    batch.dispose();
+    box.dispose();
+    material.dispose();
+  }
+});
+
+test('WB12 a batch that grows too large says so once, and the last one that fitted stays whole', () => {
+  const material = createUnlitMaterial3D({});
+  const box = createBoxGeometry3D({}),
+    dense = createBoxGeometry3D({});
+  const batch = createBatchedMesh3D(material);
+  try {
+    batch.addGeometry(box);
+    batch.beforeRender();
+    const { index } = batch.geometry,
+      position = batch.geometry.getAttribute('position');
+    // A shape can have 12582912 indices, and two of these have more together.
+    dense.setIndex(new Uint16Array(6291459));
+    const heavy = [batch.addGeometry(dense), batch.addGeometry(dense)];
+    assert.throws(() => batch.beforeRender(), code('WORLD3D_BUDGET'));
+    for (let frame = 0; frame < 2; frame++) batch.beforeRender();
+    assert.equal(batch.geometry.index, index);
+    assert.equal(batch.geometry.getAttribute('position'), position);
+    assert.equal(batch.geometry.drawCount, box.index.count);
+    for (const item of heavy) batch.deleteGeometry(item);
+    batch.addGeometry(box);
+    batch.beforeRender();
+    assert.equal(batch.geometry.drawCount, 2 * box.index.count);
+  } finally {
+    batch.dispose();
+    dense.dispose();
+    box.dispose();
+    material.dispose();
+  }
+});
+
 /** A .glb holding one primitive of `vertexCount` positions, drawn with `indices` of a glTF component type. */
 function primitiveGlb(vertexCount, indices, componentType, mode = 4) {
   const positions = new Float32Array(vertexCount * 3);

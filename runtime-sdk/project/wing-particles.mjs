@@ -89,8 +89,10 @@ export function createWingParticles(report) {
     mesh.instanceVersion++;
     // The child inherits the emitter's transform and visibility. Restore the
     // exact authored graph even if a later draw fails validation.
+    // A hook of the game's own can write the count again, so no pass may take the emitter itself.
     set(source,'count',0);
     set(source,'layers',0);
+    set(source,'castShadow',false);
     if (source.sorted) set(source,'beforeRender',undefined);
     set(material,'billboard',false);
     set(material,'shader',undefined);

@@ -907,6 +907,23 @@ impl Runtime {
         result.map_err(|message| self.report(format!("{name}: {message}")))
     }
 
+    /// Runs `work` with the global object, to give scripts more than the bridge.
+    pub fn with_global<R>(&mut self, work: impl FnOnce(&mut v8::PinScope, v8::Local<v8::Object>) -> R) -> R {
+        v8::scope!(let scope, &mut self.isolate);
+        let context = v8::Local::new(scope, &self.context);
+        let scope = &mut v8::ContextScope::new(scope, context);
+        let global = context.global(scope);
+        work(scope, global)
+    }
+
+    /// Runs the tasks that V8 left for this thread, such as telling a
+    /// FinalizationRegistry what was collected.
+    pub fn run_platform_tasks(&mut self) {
+        let platform = v8::V8::get_current_platform();
+        while v8::Platform::pump_message_loop(&platform, &self.isolate, false) {}
+        self.checkpoint();
+    }
+
     pub fn checkpoint(&mut self) {
         v8::scope!(let scope, &mut self.isolate);
         let context = v8::Local::new(scope, &self.context);

@@ -386,3 +386,103 @@ export { MassInstances3D, createMassInstances3D } from './MassInstances3D.js';
 export type { MassInstancesOptions3D, MassInstancesStats3D, MassLevel3D } from './MassInstances3D.js';
 export { IMPOSTOR3D_LIMITS, Impostor3D, createImpostor3D } from './Impostor3D.js';
 export type { ImpostorData3D } from './Impostor3D.js';
+// Motion on top of clips: root motion, additive layers, look-at, limb IK, spring bones, and the order they run in.
+export { RootMotion3D, createRootMotion3D } from './RootMotion3D.js';
+export type { RootMotionOptions3D, RootMotionParts3D } from './RootMotion3D.js';
+export { AdditiveLayer3D, createAdditiveClip3D, createAdditiveLayer3D } from './AdditiveLayer3D.js';
+export type { AdditiveClipOptions3D } from './AdditiveLayer3D.js';
+export { LookAt3D, createLookAt3D } from './LookAt3D.js';
+export type { LookAtJoint3D, LookAtOptions3D } from './LookAt3D.js';
+export { LimbIK3D, createLimbIK3D } from './LimbIK3D.js';
+export type { LimbIKOptions3D } from './LimbIK3D.js';
+export { SPRING_BONES3D_LIMITS, SpringBones3D, createSpringBones3D } from './SpringBones3D.js';
+export type { SpringBonesOptions3D, SpringChain3D, SpringCollider3D, SpringTuning3D } from './SpringBones3D.js';
+export { PoseStack3D, createPoseStack3D } from './PoseStack3D.js';
+export type { PoseStep3D } from './PoseStack3D.js';
+export {
+  CUTSCENE3D_LIMITS,
+  CUTSCENE_FORMAT_3D,
+  CUTSCENE_VERSION_3D,
+  Cutscene3D,
+  parseCutscene3D,
+  type CutsceneAnimationTrack3D,
+  type CutsceneCameraTrack3D,
+  type CutsceneClip3D,
+  type CutsceneCurve3D,
+  type CutsceneDocument3D,
+  type CutsceneEase3D,
+  type CutsceneEffectTrack3D,
+  type CutsceneEvent3D,
+  type CutsceneEventTrack3D,
+  type CutsceneFaceTrack3D,
+  type CutsceneFollow3D,
+  type CutsceneKey3D,
+  type CutsceneObjectTrack3D,
+  type CutscenePose3D,
+  type CutsceneShake3D,
+  type CutsceneShot3D,
+  type CutsceneSound3D,
+  type CutsceneSoundTrack3D,
+  type CutsceneSubtitle3D,
+  type CutsceneSubtitleTrack3D,
+  type CutsceneTrack3D,
+  type CutsceneVector3D
+} from './CutsceneDocument3D.js';
+export {
+  CutscenePlayer3D,
+  createCutscenePlayer3D,
+  createParticleEffect3D,
+  type CutsceneActor3D,
+  type CutsceneEffect3D,
+  type CutsceneEnd3D,
+  type CutsceneLens3D,
+  type CutsceneMoment3D,
+  type CutscenePlayerOptions3D,
+  type CutsceneSoundPort3D,
+  type CutsceneState3D
+} from './Cutscene3D.js';
+export {
+  FACE3D_LIMITS,
+  FACE_SHAPES_3D,
+  FaceLayer3D,
+  FacePlayer3D,
+  createFacePlayer3D,
+  type FaceIdleOptions3D,
+  type FaceOptions3D,
+  type FacePose3D,
+  type FaceShape3D
+} from './Face3D.js';
+export {
+  NAV_TILES3D_LIMITS,
+  NavLink3D,
+  NavObstacle3D,
+  NavSourceHandle3D,
+  TiledNavMesh3D,
+  createTiledNavMesh3D,
+  type NavFieldOptions3D,
+  type NavLinkOptions3D,
+  type NavObstacleOptions3D,
+  type NavPathLink3D,
+  type NavSourceOptions3D,
+  type NavTilePath3D,
+  type NavTilePathOptions3D,
+  type NavTileStats3D,
+  type TiledNavMeshOptions3D
+} from './NavigationTiles3D.js';
+export { serveNavigation3D, type NavPort3D } from './navTileCore3D.js';
+export {
+  NavTileAgent3D,
+  TiledNavCrowd3D,
+  createTiledNavCrowd3D,
+  type NavLinkUse3D,
+  type NavTileAgentOptions3D
+} from './NavigationCrowd3D.js';
+export { isHalfFloatPixels3D } from './Texture3D.js';
+export type { HalfFloatPixels3D } from './Texture3D.js';
+export { decodeBlockTexture3D } from './BlockDecode3D.js';
+export { StreamedTexture3D, createStreamedTexture3D } from './StreamedTexture3D.js';
+export type { StreamedTextureOptions3D, TextureRangeReader3D, TextureReadSignal3D } from './StreamedTexture3D.js';
+export { Weather3D, createWeather3D } from './Weather3D.js';
+export type { WeatherOptions3D } from './Weather3D.js';
+export { TEXTURE_ARRAY3D_LIMITS, TextureArray3D, createTextureArray3D } from './TextureArray3D.js';
+export type { TextureArrayOptions3D } from './TextureArray3D.js';

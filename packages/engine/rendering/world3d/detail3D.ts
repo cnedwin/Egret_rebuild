@@ -116,6 +116,7 @@ export function detailMaterial3D(material: Material3D, list?: object, mirrorList
     material.alphaMode === 'opaque' &&
     material.transmission === 0 &&
     !material.shader &&
+    !material.extension &&
     !(list && protectedMaterial(list, material)) &&
     !(mirrorList && protectedMaterial(mirrorList, material))
   );
