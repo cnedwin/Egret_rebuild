@@ -40,7 +40,26 @@ The steps are those of the complete workflow below. The conversion follows fixed
 
 `port` stays beside it. A port carries the classic modules, lists them in `port.json` and can serve players until the rewrite is done. `convert` goes on for projects that already use it.
 
-**Observed results.** The first of the two original games above was rewritten in full. Its 52 skins came over by rule, and nine scripts of steps led through both games. Apart from improvements made on purpose, no difference was visible in the pictures, and 30 battles ended exactly as in the original. The conversion of skins was also measured by itself on 13 projects: in about 25,000 comparisons of places, nearly every control stood where the original engine puts it. These runs used Microsoft Edge on macOS. Safari, Firefox, phones and real services were not part of them. The native players do not have these interfaces yet, so R008 stays open for them.
+**Observed results.** The first of the two original games above was rewritten in full. Its 52 skins came over by rule, and nine scripts of steps led through both games. Apart from improvements made on purpose, no difference was visible in the pictures, and 30 battles ended exactly as in the original. The conversion of skins was also measured by itself on 13 projects: in about 25,000 comparisons of places, nearly every control stood where the original engine puts it. These runs used Microsoft Edge on macOS. Safari, Firefox and real services were not part of them. Packed as apps with Engine 7.5.0, both original games also ran on an Android phone and on an iPhone. The app for HarmonyOS was built and not run on a device, so R008 stays open there.
+
+## Rewriting a whole game with one command
+
+Egret Migrate 1.7 adds `auto`, which goes the route above by itself. In the folder of the old project it plays the original, begins the new project, and has the coding agents on the computer write what the rules cannot decide: Codex, Claude Code or WorkBuddy. A piece joins the game only with clean types, passing tests and an answered ledger. What differs between both games goes back to an agent with the pictures. A page in the browser shows how far it is, and the same command goes on after a stop. [Guide](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/egret-migrate/AUTO.md)
+
+Afterwards, `guard` plays the game as it was before a change and as it is now, and shows what a player would notice. `web` makes the folder for a web site.
+
+These commands also take 2D games of Cocos Creator 3.8, from the project and a build of it for Web Mobile. Scenes and prefabs become interfaces of Egret 7 in code. Animation clips, characters made with DragonBones and maps of Tiled come over by rule. Models in 3D and animations of Spine cannot be brought over: `auto` names them and stops before it begins. [Games of Cocos Creator](https://github.com/cnedwin/Egret_rebuild/blob/main/tools/egret-migrate/COCOS.md)
+
+**Observed results.** Two original games of Egret 5.4.1 and two games by others, made with Cocos Creator, were rewritten from their sources to the end. No picture was judged different.
+
+| Original | Time | Pictures compared |
+| --- | --- | --- |
+| Egret 5.4.1, 20 classes | About an hour | 53: 38 the same, and 15 that look the same 0.4 seconds later |
+| Egret 5.4.1, 127 source files, 96 skins | About 8.7 hours with four agents at once | 535: 487 the same, 48 with very small differences |
+| Cocos Creator 3.8.8, a restaurant | 75 minutes | 129: 127 the same, 2 close |
+| Cocos Creator 3.8.0, a match game with 50 levels | 5 hours 37 minutes | 386: 294 the same, 92 close |
+
+Nobody wrote code for them by hand. The second run was stopped three times to take up a newer build of the tool. These runs used macOS. None of the four new games has been on a real phone, nobody has listened to their sounds, and no whole game has been rewritten on Windows.
 
 ## Migrating a networked lobby
 

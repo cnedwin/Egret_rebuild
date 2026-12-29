@@ -824,8 +824,8 @@ const quoteOf = job =>
 /** Why a run could not go on, by its code. The message itself is shown with it. */
 const FAILURES = {
   AUTO_ORIGINAL: [
-    'The old game hardly runs by itself, so there is nothing to compare with. It may wait for a server, a saved game or a parameter.',
-    '原作自己几乎跑不起来，没有东西可以对照。它可能在等服务器、存档或网址参数。'
+    'The old game cannot be compared with as it is. It hardly runs by itself, or its build for the web does not fit.',
+    '原作现在还没法拿来对照：它自己几乎跑不起来，或者网页版不合适。'
   ],
   AUTO_AGENT: [
     'No AI on this computer can write the game.',

@@ -40,10 +40,10 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `AUTO_GIT` | 没有装 Git，或者比 2.34 旧；新工程被收进了更大的 Git 仓库；或者 Git 拒绝了新工程里的某一步。 | 安装或更新 [Git](https://git-scm.com)，然后新开一个终端，再运行同一条命令。如果已经装了，照 `message` 说的做，例如关掉正在占用某个文件的程序。 |
 | `AUTO_INSTALL` | npm 没能装好某个工具，或者装好了却不能用。`message` 里写着是哪一种原因：连不上网、磁盘满了、没有写入的权限，或者网上暂时没有这个文件。断网和刚发布的文件会先自己再试几次。 | 按 `message` 说的做，再点**再试一次**，或者重新运行 `auto`，已经下好的不用再下。也可以自己装好这个包，再用 `--typescript`、`--playwright`、`--engine` 或 `--wing` 指定它的位置。 |
 | `AUTO_BROWSER` | 电脑上没有 Chrome 或 Edge，下载浏览器也没有成功。 | 检查网络，再运行同一条命令。也可以自己装一个 Chrome 或 Edge。 |
-| `AUTO_WING` | `--wing` 指定的地方没有 Egret Wing，或者它没有启动，或者拒绝了请求。 | 看迁移目录里的 `wing/wing.log`。 |
+| `AUTO_WING` | `--wing` 指定的地方没有 Egret Wing，或者它没有启动，或者拒绝了请求。 | 运行 `auto` 时，看迁移目录里的 `wing/wing.log`。运行 `guard` 和 `web` 时，看 `~/.egret-migrate/wing/wing.log`，Windows 上是 `%LOCALAPPDATA%\egret-migrate\wing\wing.log`。 |
 | `AUTO_ENGINE` | Wing 没能取回工程需要的引擎。 | 检查网络，再运行一次。 |
 | `AUTO_AGENT` | 这台电脑上没有能写游戏的 Agent，或者 `--agent` 写的是别的东西。 | 装好 Claude Code、Codex 或 WorkBuddy 的命令行，再运行一次。`--agent` 可以写 `claude`、`codex`、`workbuddy`，或一个导出函数的模块。 |
-| `AUTO_ORIGINAL` | 原作运行不起来，没有东西可以对照；或者是 Cocos Creator 的游戏，里面有带不过来的 3D 模型或 Spine 动画。 | `message` 写着原因，办法见 [port：会停下的问题](#port会停下的问题)。用 `--old` 可以改玩一份能运行的旧版，用 `--anyway` 可以不带它们往下做。 |
+| `AUTO_ORIGINAL` | 原作运行不起来，没有东西可以对照。Cocos Creator 的工程还有这些情况：不是 3.8 版的，缺了 `.meta` 文件，没有网页版，网页版不是用现在的源码构建的或者混淆过，或者游戏里有带不过来的 3D 模型或 Spine 动画。 | `message` 写着原因，Cocos Creator 的工程还写着办法。白鹭 5 的办法见 [port：会停下的问题](#port会停下的问题)。用 `--old` 可以改玩你指定的那份旧版，用 `--anyway` 可以不带 3D 模型和 Spine 动画往下做。 |
 | `AUTO_STEP` | `auto` 运行的某条命令没有给出报告就结束了。 | `message` 里是它最后的话。再运行一次 `auto`，会从这一步接着做。 |
 | `AUTO_EXPORT` | Wing 导出的网页没能解开。 | 再运行一次。如果还是这样，请连同 Wing 的版本号反馈给我们。 |
 | `GUARD_INPUT` | 工程不是 Wing 工程，或者不在 Git 里；`--from` 写的版本不存在；或者 `design/steps` 里没有步骤脚本。 | 按 `message` 改正。 |
@@ -58,7 +58,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 
 | 诊断码 | 工具发现了什么 | 怎么办 |
 | --- | --- | --- |
-| `STUDY_SOURCE` | `--source` 不是目录，或者里面没有游戏：没有 `egretProperties.json`，没有 Cocos Creator 3.8 工程的 `package.json`，也没有同时具备 `index.html` 和 `manifest.json`。 | 传入工程目录，或 `egret publish` 生成的目录。Cocos Creator 3.0 到 3.7 的工程，请先复制一份，用 3.8 打开，让它自动升级。 |
+| `STUDY_SOURCE` | `--source` 不是目录，或者里面没有游戏：没有 `egretProperties.json`，没有 Cocos Creator 3.8 工程的 `package.json`，也没有同时具备 `index.html` 和 `manifest.json`。也可能是别的版本的 Cocos Creator 工程，或者 `assets` 里缺了 `.meta` 文件。 | 传入工程目录，或 `egret publish` 生成的目录。Cocos Creator 3.0 到 3.7 的工程，请先复制一份，用 3.8 打开，让它自动升级。复制 Cocos Creator 工程时，要把 `.meta` 文件一起带上。 |
 | `STUDY_INPUT` | `--steps` 指定的文件不存在、读不出来，或者没有默认导出函数；或者 `--old` 指定的目录里没有 `index.html`。 | 按 `message` 改正对应的参数。 |
 | `STUDY_TYPESCRIPT` | 没有找到 TypeScript 5，读源码要用它。 | 运行 `npm install --save-dev typescript@5.9.3`，或用 `--typescript <5.x 模块>` 指定。其他主版本不能用。 |
 | `STUDY_OUTPUT` | 输出目录已经存在，或者在旧工程里面。 | 换一个旧工程外面的新目录。 |
@@ -160,7 +160,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 
 ## compare
 
-以下三个引擎警告计入 `renderer.diagnostics.warnings`。
+以下四个引擎警告计入 `renderer.diagnostics.warnings`。
 
 - `BACKEND_FALLBACK` 自动选择后端时发生回退。请按实际后端记录结果。
 - `TEXTURE_MEMORY_SHORT` 设备没有足够的纹理空间。 核对 `peakMissing` 和 `peakHalved`，减少同时可见的图页或缩小图片。

@@ -50,7 +50,7 @@ egret-migrate rewrite --source ./old-game --study ./study --out ./new-game --id 
 
 `--id` 只能用小写字母、数字和连字符。每个素材的地址和存档都用到它，所以一次定好。
 
-先核对工程记录的引擎版本和 Wing 实际载入的版本。Wing 1.8.0 和 1.8.1 自带引擎 7.5.0。要验证 7.6.0，先在 Wing 中准备匹配的引擎和类型文件。先用 Git 保存工程。舞台启动出错时检查 `game.mjs`，如被替换则从 Git 恢复。
+先核对工程记录的引擎版本和 Wing 实际载入的版本。Wing 1.9.0 自带引擎 7.6.0，新工程用的就是它。Wing 1.8.0 和 1.8.1 自带的是 7.5.0。请使用 Wing 1.9.0 或更新版本。先用 Git 保存工程。舞台启动出错时检查 `game.mjs`，如被替换则从 Git 恢复。
 
 **完成标准：** Wing 能打开这个目录，图廊里的每份界面都和截图一样，类型检查通过，`design.md` 里要留意的都已经处理或记下，目录已经交给 Git。
 
@@ -83,7 +83,7 @@ egret-migrate review --study ./study --game ./pages --project ./new-game --steps
 
 ### 5. 在 Wing 里继续
 
-拿掉图廊和没有用到的槽位，运行 Wing 自己的工程检查。导出网页、单个 HTML 文件、小游戏或安装包，每一种都要启动看看：各个平台有各自的条件。Android、iOS、鸿蒙和电脑的安装包需要 Wing 1.8.0 或更新版本，以及各平台自己的工具。安装包里一帧最多画 8 个效果或任意形状的遮罩，文字没有投影，所以每个画面都要在安装包里再看一遍。其余见[打包说明](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/wing-mobile-builds.md)。
+拿掉图廊和没有用到的槽位，运行 Wing 自己的工程检查。导出网页、单个 HTML 文件、小游戏或安装包，每一种都要启动看看：各个平台有各自的条件。安装包需要各平台自己的工具，还要和工程的引擎版本配套。引擎 7.6.0 配 Wing 1.9.0，Android、iOS 和鸿蒙用 RSDK 1.3.1，电脑版用桌面播放器 0.2.1。安装包里一帧最多画 8 个效果或任意形状的遮罩，文字没有投影，所以每个画面都要在安装包里再看一遍。其余见[打包说明](https://github.com/cnedwin/Egret_rebuild/blob/main/knowledge-base/Cns/docs/wing-mobile-builds.md)。
 
 **完成标准：** Wing 没有查出错误；网页版在普通浏览器里不带可控时钟也能玩；在旧游戏的地址下，真实存档的副本能够读取，不能读取的话写进报告；报告写好了。
 
