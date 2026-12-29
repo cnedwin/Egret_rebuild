@@ -6,6 +6,7 @@
 // frame where there is none, with the same results.
 import { World3DError, requireCount3D, requireFinite3D, requirePositive3D } from './core3D.js';
 import { Geometry3D, createGeometry3D } from './Geometry3D.js';
+import { MassInstances3D } from './MassInstances3D.js';
 import { Mesh3D } from './Mesh3D.js';
 import type { NavPoint3D } from './Navigation3D.js';
 import { Object3D } from './Object3D.js';
@@ -574,6 +575,7 @@ export class TiledNavMesh3D {
         if (
           node instanceof Mesh3D &&
           !node.isInstanced &&
+          !(node instanceof MassInstances3D) &&
           node.skeleton === undefined &&
           node.geometry.topology === 'triangles' &&
           (node.geometry.index ?? node.geometry.getAttribute('position'))?.count

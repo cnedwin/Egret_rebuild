@@ -12,6 +12,7 @@ import {
   MassView3D,
   addMassBand3D,
   buildMassBlocks3D,
+  castMassRows3D,
   collectMassView3D,
   createMassBands3D,
   growMassBlock3D,
@@ -102,6 +103,14 @@ export interface MassSource3D {
   collect(slot: number, viewProjection: ArrayLike<number>): MassView3D;
   /** The view a slot was filled with last. */
   view(slot: number): MassView3D;
+  /** Name the instances whose sphere a ray in the space of the node meets, and the matrix that places each in it. */
+  cast(
+    origin: ArrayLike<number>,
+    direction: ArrayLike<number>,
+    visit: (index: number, place: ArrayLike<number>) => void
+  ): void;
+  /** The size of the largest instance placed so far. */
+  readonly largest: number;
   /** Rows changed since `version`, written to `out`; -1 when all of them must be uploaded. */
   edits(version: number, out: Uint32Array): number;
 }
@@ -166,6 +175,7 @@ export class MassInstances3D extends Mesh3D {
   // 0: never placed, 1: placed, 2: placed and hidden.
   readonly #state: Uint8Array;
   #unsorted = true;
+  #largest = 0;
   #revision = 1;
   #rowsVersion = 1;
   #bulk = 1;
@@ -195,8 +205,6 @@ export class MassInstances3D extends Mesh3D {
     const first = levels[0]!;
     super(first.geometry ?? first.impostor?.geometry, first.material);
     this.name = options.name ?? '';
-    // The box of all instances is a poor stand-in for each of them, and a ray would find only the model at the origin.
-    this.pickable = false;
     let before = 0;
     levels.forEach((level, index) => {
       const what = `levels[${index}]`;
@@ -274,6 +282,10 @@ export class MassInstances3D extends Mesh3D {
       begin: (camera, detail, solid) => self.#begin(camera, detail, solid),
       collect: (slot, matrix) => self.#collect(slot, matrix),
       view: slot => self.#views[slot]!,
+      cast: (origin, direction, visit) => self.#cast(origin, direction, visit),
+      get largest() {
+        return self.#largest;
+      },
       edits: (version, out) => self.#editsSince(version, out)
     };
   }
@@ -366,6 +378,7 @@ export class MassInstances3D extends Mesh3D {
     const row = this.#rowOf[index]!,
       data = this.#data,
       hidden = this.#state[index] === 2;
+    if (scale > this.#largest) this.#largest = scale;
     const color = tint === WHITE ? 0xffffffff : packMassTint3D(tint[0]!, tint[1]!, tint[2]!);
     // A golden-ratio sequence: neighbours in the caller's order get numbers far apart.
     packMassRow3D(data.rows, row, x, y, z, hidden ? 0 : scale, qx, qy, qz, qw, color, (index * 0.6180339887498949) % 1);
@@ -463,6 +476,7 @@ export class MassInstances3D extends Mesh3D {
     });
     copy.copyFrom(this);
     copy.distanceScale = this.#distanceScale;
+    copy.#largest = this.#largest;
     copy.#rowOf.set(this.#rowOf);
     copy.#state.set(this.#state);
     copy.#data.rows.set(this.#data.rows);
@@ -483,6 +497,15 @@ export class MassInstances3D extends Mesh3D {
     if (version < this.#bulk || count > EDIT_LIMIT || count > out.length) return -1;
     for (let i = 0; i < count; i++) out[i] = this.#edits[(version + 1 + i) % EDIT_LIMIT]!;
     return count;
+  }
+  #cast(
+    origin: ArrayLike<number>,
+    direction: ArrayLike<number>,
+    visit: (index: number, place: ArrayLike<number>) => void
+  ): void {
+    if (this.#source.parts[0]!.impostor) return;
+    if (this.#unsorted) this.build();
+    castMassRows3D(this.#data, origin, direction, (row, place) => visit(this.#rowOf.indexOf(row), place));
   }
   /** Lay out how far each level reaches, in the picture and in the shadow maps. */
   #layBands(detail: number, solid: boolean): void {

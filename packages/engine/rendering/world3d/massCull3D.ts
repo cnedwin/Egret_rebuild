@@ -4,6 +4,8 @@
 // already on the GPU; only blocks on an edge of the view or of a level are looked at one instance at a time, and only
 // their rows are written again. Nothing here allocates once the scratch arrays have grown to what a scene needs.
 
+import { mat4Compose, rayIntersectBox, rayIntersectSphere, vec3Normalize } from './math3D.js';
+
 /** Bytes and 32-bit words of one instance row. */
 export const MASS_ROW_BYTES_3D = 32;
 export const MASS_ROW_WORDS_3D = 8;
@@ -76,6 +78,8 @@ export class MassView3D {
   pickedCount = 0;
   /** Instances drawn, a fading one counted at both of its levels. */
   instances = 0;
+  /** How near to the eye an instance of each level may stand at most, in the space of the node. */
+  readonly nearest = new Float64Array(MASS_MAX_LEVELS_3D);
   /** The ranges of level `l` that do not fade are those from `starts[2 * l]` to `starts[2 * l + 1]`, the fading ones follow. */
   readonly starts = new Uint32Array(MASS_MAX_LEVELS_3D * 2 + 1);
   /** What the view was collected from, to find one that has not changed: 24 planes and the eye. */
@@ -252,7 +256,8 @@ export function collectMassView3D(
   }
   const { bounds, centers, starts, spheres } = data;
   let found = 0,
-    instances = 0;
+    instances = 0,
+    closest = Infinity;
 
   for (let block = 0; block < data.blocks; block++) {
     const o = block * 6;
@@ -291,6 +296,7 @@ export function collectMassView3D(
       if (middle < half) crossing |= 1 << (p >> 2);
     }
     if (outside) continue;
+    if (nearest < closest) closest = nearest;
 
     const fx = Math.max(-x0, x1),
       fy = Math.max(-y0, y1),
@@ -374,7 +380,10 @@ export function collectMassView3D(
 
   // Ranges, nearest level first, so that what is close hides what is far before it is shaded.
   let total = 0;
-  for (let band = 0; band < count; band++) total += levelRangeCounts[shown[band]!]! + 2;
+  for (let band = 0; band < count; band++) {
+    total += levelRangeCounts[shown[band]!]! + 2;
+    view.nearest[shown[band]!] = Math.max(Math.sqrt(closest), band > 0 ? bands.fades[band - 1]! : 0);
+  }
   if (view.ranges.length < total * MASS_RANGE_STRIDE_3D)
     view.ranges = new Uint32Array(total * 2 * MASS_RANGE_STRIDE_3D);
   const { ranges, starts: rangeStarts } = view,
@@ -559,6 +568,42 @@ export function growMassBlock3D(data: MassBlocks3D, block: number, row: number):
     const slack = 1e-6 * (Math.abs(at) + radius) + 1e-6;
     if (at - radius - slack < bounds[o + axis]!) bounds[o + axis] = at - radius - slack;
     if (at + radius + slack > bounds[o + 3 + axis]!) bounds[o + 3 + axis] = at + radius + slack;
+  }
+}
+
+/**
+ * Name the rows whose sphere a ray meets, with the matrix that places each: 16 numbers that are written over for the
+ * next. The ray lies in the space of the node; its direction may have any length.
+ */
+export function castMassRows3D(
+  data: MassBlocks3D,
+  origin: ArrayLike<number>,
+  direction: ArrayLike<number>,
+  visit: (row: number, place: ArrayLike<number>) => void
+): void {
+  // Copies: whoever is told of a row may use the ray's arrays for something else.
+  const from = [origin[0]!, origin[1]!, origin[2]!],
+    way = vec3Normalize([0, 0, 0], direction),
+    place = new Float32Array(16),
+    places = new Float32Array(data.rows.buffer),
+    halves = new Int16Array(data.rows.buffer);
+  for (let block = 0; block < data.blocks; block++) {
+    if (rayIntersectBox(from, way, data.bounds.subarray(block * 6, block * 6 + 6)) < 0) continue;
+    for (let row = data.starts[block]!; row < data.starts[block + 1]!; row++) {
+      const sphere = data.spheres.subarray(row * 4, row * 4 + 4),
+        at = row * MASS_ROW_WORDS_3D,
+        scale = places[at + 3]!;
+      if (sphere[3]! < 0 || rayIntersectSphere(from, way, sphere) < 0) continue;
+      const turn = halves.subarray(at * 2 + 8, at * 2 + 12),
+        length = Math.hypot(turn[0]!, turn[1]!, turn[2]!, turn[3]!);
+      mat4Compose(
+        place,
+        places.subarray(at, at + 3),
+        Array.from(turn, value => value / length),
+        [scale, scale, scale]
+      );
+      visit(row, place);
+    }
   }
 }
 

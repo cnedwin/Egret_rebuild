@@ -11,6 +11,7 @@ import {
   placeImpostorTile3D
 } from '../../rendering/world3d/Impostor3D.js';
 import type { ImpostorData3D } from '../../rendering/world3d/Impostor3D.js';
+import { MassInstances3D } from '../../rendering/world3d/MassInstances3D.js';
 import { Material3D, createCustomShader3D } from '../../rendering/world3d/Material3D.js';
 import type { CustomShader3D } from '../../rendering/world3d/Material3D.js';
 import { mat4Invert, mat4Multiply } from '../../rendering/world3d/math3D.js';
@@ -106,7 +107,12 @@ export async function bakeImpostor3D(
   source.traverse(node => {
     if (!node.visible) return false;
     if (!(node instanceof Mesh3D)) return true;
-    if (node.skeleton || node instanceof InstancedMesh3D || node.geometry.morphTargets.length > 0)
+    if (
+      node.skeleton ||
+      node instanceof InstancedMesh3D ||
+      node instanceof MassInstances3D ||
+      node.geometry.morphTargets.length > 0
+    )
       throw invalid('impostor source: skinned, instanced and morphing meshes cannot be baked');
     meshes.push(node);
     return true;

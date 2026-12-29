@@ -22,6 +22,7 @@ import {
 } from '../../packages/engine/dist/rendering/world3d/Impostor3D.js';
 import { MASS_RANGE_STRIDE_3D, massPlanes3D } from '../../packages/engine/dist/rendering/world3d/massCull3D.js';
 import { massSource3D } from '../../packages/engine/dist/rendering/world3d/MassInstances3D.js';
+import { TextureView3D } from '../../packages/engine/dist/rendering/world3d/textureDemand3D.js';
 
 const code = value => error => error instanceof World3DError && error.code === value;
 function seeded(state) {
@@ -334,7 +335,7 @@ test('MI06 UNIT wrong options say what is wrong', () => {
     {
       levels: [
         { geometry, material, distance: 10 },
-        { geometry, material, distance: 10 }
+        { geometry, material, distance: 9 }
       ]
     },
     {
@@ -539,4 +540,67 @@ test('MI08 UNIT shadow maps stop at the coarsest model, and a renderer without p
     half = nearest(2);
   assert.ok(count(0)(half) < count(0)(full) && count(1)(half) > count(1)(full));
   assert.equal(half.size, full.size);
+});
+
+test('MI10 UNIT a level that ends where the one before it does is for shadow maps alone', () => {
+  const mass = createMassInstances3D({
+    levels: [
+      { geometry: box(4, 10), material, distance: 40 },
+      { geometry: box(4, 9), material, distance: 40 },
+      { geometry: box(4, 8), material, distance: 100 },
+      { geometry: box(4, 7), material, distance: 100 }
+    ],
+    capacity: 60,
+    fade: 0
+  });
+  for (let i = 0; i < 60; i++) mass.setInstance(i, [0, 0, -4 - i * 2], undefined, 1, named(i));
+  const camera = createPerspectiveCamera3D({ fov: 70, aspect: 1, near: 0.1, far: 5000 });
+  camera.updateViewMatrices();
+  const source = massSource3D(mass),
+    levels = (slot, solid) => {
+      source.begin(at(camera.position), 1, solid);
+      const found = drawn(mass, source.collect(slot, camera.viewProjectionMatrix));
+      return [...new Set([...found.values()].flat().map(pair => pair[0]))].sort();
+    };
+  for (const solid of [false, true]) assert.deepEqual(levels(0, solid), [0, 2]);
+  assert.deepEqual(levels(1, false), [0, 2]);
+  mass.shadowDistances = [20, 20, 50];
+  assert.deepEqual(levels(1, false), [0, 2, 3]);
+  assert.deepEqual(
+    source.parts.map(part => part.pictured),
+    [true, false, true, false]
+  );
+});
+
+test('MI09 UNIT textures are asked for by the nearest instance of a level, wherever the node itself stands', () => {
+  const mass = createMassInstances3D({
+    levels: [
+      { geometry: box(2, 2), material, distance: 50 },
+      { geometry: box(2, 2), material }
+    ],
+    capacity: 200,
+    blockSize: 16
+  });
+  for (let i = 0; i < 200; i++) mass.setInstance(i, [1000, 0, -i * 5], undefined, 2);
+  const camera = createPerspectiveCamera3D({ fov: 90, aspect: 1, near: 0.1, far: 2000 }),
+    view = new TextureView3D(),
+    source = massSource3D(mass);
+  const pixels = (z, level) => {
+    camera.setPosition(1000, 0, z).lookAt(1000, 0, z - 10);
+    camera.updateWorldMatrix();
+    camera.updateViewMatrices();
+    source.begin(camera.matrixWorld, 1, false);
+    const seen = source.collect(0, camera.viewProjectionMatrix);
+    view.set(camera, 1000);
+    const { geometry } = mass.levels[level];
+    return view.pixelsPerUv({ mesh: mass, geometry, material, mass: seen, massPart: level * 2 }, 0);
+  };
+  // Half of the picture, 500 pixels, is as wide as the distance; one unit of the coordinates spans 4 units here.
+  const reach = Math.sqrt(3) * 2;
+  const [near, far] = [pixels(200, 1), pixels(400, 1)];
+  assert.ok(near > (500 * 4) / 200 && near < (500 * 4) / (200 - reach - 32), `${near}`);
+  assert.ok(far < near && far > (500 * 4) / 400, `${far}`);
+  assert.ok(pixels(-300, 0) > 10000, 'among the instances the finest is wanted');
+  const second = pixels(-300, 1);
+  assert.ok(second < (500 * 4) / (45 - reach) + 1 && second > (500 * 4) / 50, `${second}`);
 });
