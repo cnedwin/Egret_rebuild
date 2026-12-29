@@ -60,12 +60,22 @@ fn customNormal(normal: vec3f, worldPosition: vec3f, uv: vec2f) -> vec3f {
 fn customPost(color: vec3f, uv: vec2f) -> vec3f {
     return mix(color, sceneColor(uv), params.custom[0].x) * (1.0 + params.custom[0].y * sceneDepth(uv));
 }`,
+    // What an effect of the engine puts into the composite: exposure(), then gradeOf().
+    exposure: `
+@group(0) @binding(7) var meter: texture_2d<f32>;
+fn exposure() -> f32 { return textureLoad(meter, vec2i(0), 0).x; }
+`,
+    grade: first => `
+@group(0) @binding(${first}) var table: texture_3d<f32>;
+@group(0) @binding(${first + 1}) var tableSampler: sampler;
+fn gradeOf(c: vec3f) -> vec3f { return textureSampleLevel(table, tableSampler, c, 0.0).rgb; }
+`,
     // Calls everything a list pass has.
     postPass: `
 fn postPass(color: vec3f, uv: vec2f) -> vec3f {
     let far = sceneDepth(uv) + rawDepth(uv) + distance(worldPosition(uv), params.cameraPosition.xyz);
     let facing = sceneNormal(uv) * (1.0 - sceneRoughness(uv));
-    let blurred = sceneColor(uv - sceneVelocity(uv) * params.time.w * params.size.zw * params.resolution.xy);
+    let blurred = sceneColor(uv - (sceneVelocity(uv) + cameraVelocity(uv)) * params.time.w * params.size.zw * params.resolution.xy);
     let looked = textureSampleLevel(customTexture0, customTextureSampler, uv, 0.0).rgb * textureLoad(customTexture1, vec2i(0), 0).rgb;
     return mix(color, blurred + looked, params.custom[15].w) * (1.0 + far * params.custom[0].x) + facing * params.custom[0].y;
 }`,
@@ -104,7 +114,7 @@ vec3 customPost(vec3 color, vec2 uv) {
 vec3 postPass(vec3 color, vec2 uv) {
     float far = sceneDepth(uv) + rawDepth(uv) + distance(worldPosition(uv), uCameraPosition.xyz);
     vec3 facing = sceneNormal(uv) * (1.0 - sceneRoughness(uv));
-    vec3 blurred = sceneColor(uv - sceneVelocity(uv) * uTime.w * uSize.zw * uResolution.xy);
+    vec3 blurred = sceneColor(uv - (sceneVelocity(uv) + cameraVelocity(uv)) * uTime.w * uSize.zw * uResolution.xy);
     vec3 looked = texture(customTexture0, uv).rgb * texelFetch(customTexture1, ivec2(0), 0).rgb;
     return mix(color, blurred + looked, uPostCustom[15].w) * (1.0 + far * uPostCustom[0].x) + facing * uPostCustom[0].y;
 }`,
@@ -670,6 +680,20 @@ const skinEntries = [
   { binding: 0, visibility: VERTEX, buffer: { type: 'read-only-storage' } },
   { binding: 1, visibility: VERTEX, buffer: { type: 'read-only-storage' } }
 ];
+const postEntries = [
+  { binding: 0, visibility: FRAGMENT, buffer: {} },
+  { binding: 1, visibility: FRAGMENT, texture: {} },
+  { binding: 2, visibility: FRAGMENT, sampler: {} },
+  { binding: 3, visibility: FRAGMENT, texture: {} },
+  { binding: 4, visibility: FRAGMENT, texture: { sampleType: 'depth' } },
+  { binding: 5, visibility: FRAGMENT, texture: {} },
+  { binding: 6, visibility: FRAGMENT, texture: {} }
+];
+const exposureEntry = { binding: 7, visibility: FRAGMENT, texture: { sampleType: 'unfilterable-float' } };
+const gradeEntries = first => [
+  { binding: first, visibility: FRAGMENT, texture: { viewDimension: '3d' } },
+  { binding: first + 1, visibility: FRAGMENT, sampler: {} }
+];
 /** Bind group layouts by name: WebGPURenderer3D.build(), PostChainWebGPU3D and the sky and depth-resolve passes. */
 export const WEBGPU_LAYOUTS = Object.freeze({
   'world3d-color': [
@@ -694,17 +718,11 @@ export const WEBGPU_LAYOUTS = Object.freeze({
     objectEntries,
     skinEntries
   ],
-  'world3d-post': [
-    [
-      { binding: 0, visibility: FRAGMENT, buffer: {} },
-      { binding: 1, visibility: FRAGMENT, texture: {} },
-      { binding: 2, visibility: FRAGMENT, sampler: {} },
-      { binding: 3, visibility: FRAGMENT, texture: {} },
-      { binding: 4, visibility: FRAGMENT, texture: { sampleType: 'depth' } },
-      { binding: 5, visibility: FRAGMENT, texture: {} },
-      { binding: 6, visibility: FRAGMENT, texture: {} }
-    ]
-  ],
+  'world3d-post': [postEntries],
+  // With what effects put into the composite after them, as TEST_HOOKS declares it.
+  'world3d-post-exposure': [[...postEntries, exposureEntry]],
+  'world3d-post-grade': [[...postEntries, ...gradeEntries(7)]],
+  'world3d-post-exposure-grade': [[...postEntries, exposureEntry, ...gradeEntries(8)]],
   // postGraphWebGPU3D.ts: a pass of postProcess.passes.
   'world3d-post-pass': [
     [
@@ -1146,6 +1164,33 @@ export function enumerateShaderVariants(generators) {
       post.postCompositeWgsl3D(hook),
       outputs.map(format => postPipeline(format))
     );
+  // The composite with the parts of effects, alone and together, beside a hook and without.
+  const { exposure, grade } = TEST_HOOKS.wgsl;
+  addModule(
+    'world3d-post',
+    'post/down-exposure',
+    'whole',
+    { pass: 'down', parts: 'exposure' },
+    post.postDownWgsl3D(exposure),
+    [{ ...postPipeline('rgba16float'), layout: 'world3d-post-exposure' }]
+  );
+  for (const [parts, ...sources] of [
+    ['exposure', exposure, undefined],
+    ['grade', undefined, grade(7)],
+    ['exposure-grade', exposure, grade(8)]
+  ])
+    for (const [name, hook] of [
+      ['none', undefined],
+      ['custom', TEST_HOOKS.wgsl.post]
+    ])
+      addModule(
+        'world3d-post',
+        'post/composite-' + name + '-' + parts,
+        'whole',
+        { pass: 'composite', custom: name, parts },
+        post.postCompositeWgsl3D(hook, ...sources),
+        outputs.map(format => ({ ...postPipeline(format), layout: 'world3d-post-' + parts }))
+      );
   for (const [name, hook] of [
     ['none', undefined],
     ['custom', TEST_HOOKS.wgsl.post],

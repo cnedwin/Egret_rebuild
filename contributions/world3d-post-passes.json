@@ -32,6 +32,11 @@
       "criticalComment": true
     },
     {
+      "path": "examples/open-world/post-outline.mjs",
+      "originRole": "First-party World3D example of ink lines in two stages; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "examples/open-world/post-passes.mjs",
       "originRole": "First-party World3D example of ordered post passes; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
@@ -44,6 +49,11 @@
     {
       "path": "tests/world3d/world3d-post-passes.test.mjs",
       "originRole": "First-party World3D test of post passes and render scale; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-post-effects-unit.test.mjs",
+      "originRole": "First-party World3D unit test of what the engine's post effects are given; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {

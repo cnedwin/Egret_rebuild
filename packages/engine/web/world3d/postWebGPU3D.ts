@@ -24,7 +24,7 @@ import {
   writePostParams3D
 } from './post3D.js';
 import type { CustomPost3D, PostProcessSettings3D, PostView3D } from './post3D.js';
-import type { PostViewState3D } from './postFrame3D.js';
+import type { PostPart3D, PostViewState3D } from './postFrame3D.js';
 import type { PostCompositePart3D, PostEffect3D, PostEnvironment3D, PostResource3D } from './postEffects3D.js';
 import { POST_PICTURE_FORMAT_3D, PostGraphWebGPU3D, newGroups } from './postGraphWebGPU3D.js';
 import type { Groups, PostTextureSource3D } from './postGraphWebGPU3D.js';
@@ -116,6 +116,8 @@ export interface PostExtras3D {
   /** What the scene pass wrote beside its color, where it did. */
   normal: GPUTextureView | undefined;
   velocity: GPUTextureView | undefined;
+  /** Where in the output the view's picture goes, when that is not all of it. */
+  part: PostPart3D | undefined;
 }
 
 export class PostChainWebGPU3D {
@@ -147,6 +149,9 @@ export class PostChainWebGPU3D {
   #graph: PostGraphWebGPU3D | undefined;
   /** Frames since the plan was last extended. */
   #idle = 0;
+  /** What this frame's picture goes to, and which part of it is the view's. */
+  #output: GPUTextureView | undefined;
+  #part: PostPart3D | undefined;
   #depthCopy: { layout: GPUBindGroupLayout; pipeline: GPURenderPipeline } | undefined;
   readonly #depthCopies = new Map<string, Surface & { source: GPUTextureView; group: GPUBindGroup }>();
   readonly #params = new Float32Array(POST_PARAMS_FLOATS_3D);
@@ -217,7 +222,7 @@ export class PostChainWebGPU3D {
       });
       return { texture, view: texture.createView(), width, height };
     });
-    this.#memory.destroy(existing?.texture);
+    this.#memory.park(existing?.texture);
     return next;
   }
   private pipeline(
@@ -357,7 +362,18 @@ export class PostChainWebGPU3D {
         if (hook) make('settle');
       }
       this.#custom = undefined;
-      if (plan.innerWidth < plan.fullWidth && !plan.temporal) make('upscale');
+      if (plan.innerWidth < plan.fullWidth) {
+        if (!plan.temporal) make('upscale');
+        // For what is drawn over the finished picture.
+        if (!this.#depthCopy) {
+          const layout = this.depthCopyLayout();
+          jobs.push(
+            this.#device
+              .createRenderPipelineAsync(this.describeDepthCopy(layout))
+              .then(pipeline => void (this.#depthCopy ??= { layout, pipeline }))
+          );
+        }
+      }
       if (display && !fxaa && !isPostPass3D(plan.display[plan.display.length - 1]!)) make('copy', outputFormat);
       for (const steps of [plan.scene, plan.hdr, plan.composite])
         for (const step of steps)
@@ -381,6 +397,22 @@ export class PostChainWebGPU3D {
     this.#custom = this.#parts = undefined;
     if (fxaa) make('fxaa', outputFormat);
     await Promise.all(jobs);
+  }
+  private depthCopyLayout(): GPUBindGroupLayout {
+    return this.#device.createBindGroupLayout({
+      entries: [{ binding: 0, visibility: FRAGMENT, texture: { sampleType: 'depth' } }]
+    });
+  }
+  private describeDepthCopy(layout: GPUBindGroupLayout): GPURenderPipelineDescriptor {
+    const module = this.#device.createShaderModule({ code: POST_DEPTH_COPY_WGSL_3D, label: 'post/depth' });
+    return {
+      label: 'post/depth',
+      layout: this.#device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+      vertex: { module, entryPoint: 'vertexMain' },
+      fragment: { module, entryPoint: 'fragmentMain', targets: [] },
+      primitive: { topology: 'triangle-list' },
+      depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'always' }
+    };
   }
   private makeGraph(): PostGraphWebGPU3D {
     return new PostGraphWebGPU3D(this.#device, this.#memory, this.metrics, this.textures);
@@ -474,11 +506,17 @@ export class PostChainWebGPU3D {
       }
       group = slot.bound!.group;
     }
+    const part = output === this.#output ? this.#part : undefined;
     const pass = this.metrics.begin(
       encoder,
       {
         colorAttachments: [
-          { view: output, loadOp: load ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }
+          {
+            view: output,
+            loadOp: load || (part && !part.clear) ? 'load' : 'clear',
+            storeOp: 'store',
+            clearValue: [0, 0, 0, 0]
+          }
         ]
       },
       'postprocess',
@@ -486,6 +524,7 @@ export class PostChainWebGPU3D {
       height,
       stage
     );
+    if (part) pass.setViewport(part.x, part.y, part.width, part.height, 0, 1);
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, group);
     pass.draw(3);
@@ -581,32 +620,20 @@ export class PostChainWebGPU3D {
   }
   /**
    * `depth` at another size, as an attachment that can be read too: what is drawn over the finished picture is tested
-   * against it. Copies are kept by `name`.
+   * against it. It fills `part` of the copy. Copies are kept by `name`.
    */
   resizeDepth(
     name: string,
     encoder: GPUCommandEncoder,
     depth: GPUTextureView,
     width: number,
-    height: number
+    height: number,
+    part?: PostPart3D
   ): GPUTextureView {
     const device = this.#device;
     if (!this.#depthCopy) {
-      const layout = device.createBindGroupLayout({
-        entries: [{ binding: 0, visibility: FRAGMENT, texture: { sampleType: 'depth' } }]
-      });
-      const module = device.createShaderModule({ code: POST_DEPTH_COPY_WGSL_3D, label: 'post/depth' });
-      this.#depthCopy = {
-        layout,
-        pipeline: device.createRenderPipeline({
-          label: 'post/depth',
-          layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }),
-          vertex: { module, entryPoint: 'vertexMain' },
-          fragment: { module, entryPoint: 'fragmentMain', targets: [] },
-          primitive: { topology: 'triangle-list' },
-          depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'always' }
-        })
-      };
+      const layout = this.depthCopyLayout();
+      this.#depthCopy = { layout, pipeline: device.createRenderPipeline(this.describeDepthCopy(layout)) };
     }
     const { layout, pipeline } = this.#depthCopy;
     const old = this.#depthCopies.get(name),
@@ -633,6 +660,7 @@ export class PostChainWebGPU3D {
       height,
       'depth-upscale'
     );
+    if (part) pass.setViewport(part.x, part.y, part.width, part.height, 0, 1);
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, copy.group);
     pass.draw(3);
@@ -675,6 +703,8 @@ export class PostChainWebGPU3D {
     this.#height = innerHeight;
     this.#maskView = maskView;
     this.#outline = maskView ? settings : undefined;
+    this.#output = output;
+    this.#part = extras?.part;
     const black = this.#blackView;
     if (settings.ssao && depthView && settings.ssaoIntensity > 0) {
       const ao = (this.#ao = this.surface(this.#ao, innerWidth, innerHeight, LDR));
@@ -714,7 +744,9 @@ export class PostChainWebGPU3D {
         extras.normal,
         extras.velocity,
         width,
-        height
+        height,
+        output,
+        extras.part
       );
       this.stageScene(encoder, extras.plan, custom);
       if (extras.plan.settlesCustom) custom = undefined;
@@ -878,7 +910,7 @@ export class PostChainWebGPU3D {
         'composite'
       );
     }
-    this.#parts = undefined;
+    this.#parts = this.#output = this.#part = undefined;
     this.#partResources.length = 0;
     graph?.finish();
     return this.#slot + (graph?.draws ?? 0);
