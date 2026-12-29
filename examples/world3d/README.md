@@ -13,6 +13,46 @@ Use Node.js 26.7.0 and pnpm 11.25.0 from the repository root:
 
 Open `http://127.0.0.1:4173/examples/world3d/index.html`. Add `?backend=webgpu` or use the link in the header to switch backends.
 
+## Trace a transition
+
+Add `?trace=1` (or `?backend=webgpu&trace=1`), click a mesh and inspect `__world3dExample.trace()`. The normal page does not load [loading-trace.mjs](loading-trace.mjs). The example keeps the last 256 intervals, 256 events and 256 requests in separate buffers. It reports evictions, browser-supported observation types, the first accepted CPU submission, callback intervals, and update and render times. The first callback has no preceding interval. See `firstCallback` for its full cost. On later rows `frameMs` ends when that callback starts. Look at the previous callback and any work in between to explain a gap. A click handler running and a new selection reaching the screen are separate observations.
+
+For another game pass the active backend's `createFrameTrace3D` to `loadingTrace` and pass its `onFrameTiming` to the view. For a 2D HUD pass `onFrameTiming: trace.onOverlayTiming` to `createWorld3DOverlay`. The independent HUD buffer also holds 256 samples. Compare time ranges across loops, since their frame numbers need not match. Use `trace.span('decode', start, performance.now(), { bytes })` around decoding. Record retries with `{ attempt, status }`, preparation, an actual successful hit test, input and state changes on the same clock. Align Worker timestamps via their time origin. Overlapping requests and nested measures must not be added. For per-pass GPU time call `trace.onFrameTiming(sample, metrics)` only with matching frame metrics. Unavailable or pending results stay null. Never force a GPU wait. A long animation frame may expose presentation time, but only a screenshot can confirm the intended image. Call `trace.dispose()` when leaving the scene.
+
+## Prepare the next area
+
+[prepare-transition.mjs](prepare-transition.mjs) uses the public renderers. Run `node --test tests/world3d/world3d-transition.test.mjs` after setup to exercise the example. Start once the current area accepts input. This example prepares a foggy pier, its crew and their reflection. A sign will use an existing quad after the crossing.
+
+```js
+import { prepareTransition } from './prepare-transition.mjs';
+
+const controller = new AbortController();
+const preparation = prepareTransition(renderer, {
+  scene, camera, signal: controller.signal,
+  webgl: {
+    meshes: [pier, crew],
+    passes: [{ fog: true }, { fog: true, reflection: mirror.createPass(camera) }],
+    programOnly: [
+      { geometry: quadGeometry, material: signMaterial, fog: true },
+      { geometry: quadGeometry, material: signMaterial, fog: true, target: mirror.target }
+    ],
+    includeAutoInstancing: true, budgetMs: 2, maxPerSlice: 8
+  }
+});
+const result = await preparation;
+if (result.backend === 'webgpu' && result.pipelinesReady) {
+  await prepareTransition(renderer, { scene, camera, target: mirror.target, signal: controller.signal });
+}
+```
+
+For a mirror matching an ordinary offscreen view, also prepare its output target. This example assumes matching layers, shading, shadow settings and tone mapping, with no post chain or mirror-only effects. WebGPU needs the real meshes in the next scene, including the sign. A target by itself does not model hidden subtrees or mirror overrides. For those cases describe the reflection explicitly on WebGL2 and measure any remaining first-use work on WebGPU.
+
+For WebGL2, choose representative meshes and match each pass to the future draw. Add `{ pass: 'shadow' }` for shadow casters. Use a geometry and material in `programOnly` for an ordinary mesh before creating it. Reflections, skins and authored instances need the actual mesh. The renderer shares program keys across equivalent requests and budgets geometry uploads in slices. One upload is atomic. `programRequests` counts submitted descriptors and `uniqueGeometries` counts selected buffers by geometry identity. Neither measures compiler work or elapsed GPU time.
+
+For WebGPU, supply the actual next scene, camera and optional output `target`. The renderer reads these directly. `webgl` has no effect here. A false `pipelinesReady` means compilation falls back to first use. Even a true result excludes buffer uploads, reflection passes and fullscreen effects.
+
+On leaving early, call `controller.abort()` and await settlement before releasing temporary resources. Cancellation stops further WebGL2 uploads, while an in-flight compiler can finish. Keep shared resources until their last owner leaves. The example does no drawing or disposal. Reissue preparation after device restoration or a change in variants.
+
 ## What it shows
 
 - Standard, Phong, Lambert and unlit materials under a directional light, a spot light and a point light, with a procedural sky used as background and environment.

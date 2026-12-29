@@ -992,6 +992,55 @@ test('script-only launch and navigation failures report startup and never play',
   });
 });
 
+// Only navigation is simulated. Use the real HTTP server and WebAssembly loader with identical bytes under
+// two names so a wrong Content-Type cannot pass by falling back to buffered compilation.
+for (const scriptOnly of [false, true]) {
+  test(`verify serves streaming Wasm and typed assets in ${scriptOnly ? 'staged' : 'directory'} mode`, async () => {
+    const browser = observedBrowser();
+    const dir = fs.mkdtempSync(path.join(browser.out, 'site-'));
+    const file = path.join(dir, 'index.html');
+    const bytes = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
+    const types = {
+      'module.wasm': 'application/wasm',
+      'module.bin': 'application/octet-stream',
+      'texture.webp': 'image/webp',
+      'texture.ktx2': 'image/ktx2',
+      'font.woff2': 'font/woff2'
+    };
+    fs.writeFileSync(file, '<!doctype html>');
+    for (const name of [...Object.keys(types), 'unlisted.wasm']) fs.writeFileSync(path.join(dir, name), bytes);
+    fs.writeFileSync(path.join(browser.out, 'outside.wasm'), bytes);
+    const report = await verifyGame({
+      ...browser,
+      file,
+      scriptOnly,
+      filePaths: ['index.html', ...Object.keys(types)],
+      script: {
+        async default() {
+          for (const method of ['HEAD', 'GET']) {
+            const request = name => fetch(new URL(name, browser.openedUrl), { method });
+            for (const [name, type] of Object.entries(types)) {
+              const response = await request(name + '?v=1');
+              assert.equal(response.status, 200);
+              assert.equal(response.headers.get('content-type'), type, method + ' ' + name);
+              if (method === 'GET' && name === 'module.wasm') await WebAssembly.compileStreaming(response.clone());
+              if (method === 'GET' && name === 'module.bin')
+                await assert.rejects(WebAssembly.compileStreaming(response.clone()), TypeError);
+              assert.deepEqual(
+                new Uint8Array(await response.arrayBuffer()),
+                method === 'GET' ? bytes : new Uint8Array()
+              );
+            }
+            assert.equal((await request('..%2Foutside.wasm')).status, 404);
+            assert.equal((await request('unlisted.wasm')).status, scriptOnly ? 404 : 200);
+          }
+        }
+      }
+    });
+    assert.equal(report.pass, true, report.checks.played?.diagnostic?.message);
+  });
+}
+
 test('script-only serving is confined to the staged entry directory', async () => {
   const browser = observedBrowser();
   const report = await verifyGame({

@@ -47,14 +47,20 @@ if(mode==='auto'){
   app.show(scene,camera,{onFrameTiming:sample=>{tickDelta=sample.deltaSeconds;readback=snapshot()}});
 }else{
   renderer=createWebGL2Renderer3D({canvas,presentationResize:mode,alpha:transparent,antialias:false,shadows:false,preserveDrawingBuffer:true});
-  renderer.setSize(393,659);
+  const demand=params.has('demand');
+  renderer.setSize(...(demand?[491,823]:[393,659]));
   function frame(){
     if(disposed) return;
     const size=renderer.renderSize??canvas;
     camera.aspect=size.width/size.height;
     if(renderer.render(scene,camera))readback=snapshot();
-    raf=requestAnimationFrame(frame);
+    if(!demand)raf=requestAnimationFrame(frame);
   }
+  if(demand)canvas.addEventListener('pointerup',()=>{
+    scene.background=[0.04,0.12,0.8];
+    renderer.setSize(294,494);
+    frame();
+  });
   raf=requestAnimationFrame(frame);
 }
 window.fixture={
@@ -167,6 +173,23 @@ try {
   await page.evaluate(()=>fixture.fit(.6));
   const portrait=await sample('stable-portrait',()=>fixture.get().render[0]===235);visible(portrait);
   assert.deepEqual(portrait.canvas,initial.canvas);assert.ok(portrait.aspect<1);
+  await page.evaluate(()=>fixture.stop());
+
+  // Mobile backing sizes seen in play. One touch submits one resize. No continuous
+  // redraw can repair an otherwise stale presentation before the screenshot.
+  await page.goto(url+'/?mode=stable&demand');
+  await page.waitForFunction(()=>window.fixture?.get()?.painted===1);
+  const resting=await sample('demand-full');visible(resting);
+  assert.deepEqual(resting.canvas,[491,823]);
+  assert.deepEqual(resting.render,[491,823]);
+  if(backend==='webkit')await page.touchscreen.tap(190,310);
+  else await page.mouse.click(190,310);
+  const reduced=await sample('demand-reduced',()=>fixture.get().painted===2);visible(reduced);
+  assert.deepEqual(reduced.canvas,resting.canvas);
+  assert.deepEqual(reduced.render,[294,494]);
+  assert.equal(reduced.painted,2);
+  assert.ok(resting.screenCorner[1]>resting.screenCorner[2]);
+  assert.ok(reduced.screenCorner[2]>reduced.screenCorner[1]*1.5,'new background reached the compositor');
   await page.evaluate(()=>fixture.stop());
 
   // Transparent canvas composition exercises the retained alpha, without

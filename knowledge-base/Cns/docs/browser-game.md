@@ -247,6 +247,8 @@ if (cache) {
 - `rebuiltVertices` 只计新生成的顶点行，排除直接复制的行。`batches` 统计绘制计划中的批次，包括单条指令形成的批次。`reusedBatches` 统计复用的多指令批缓冲区，允许部分行更新。统计范围为 CPU 准备阶段，排除图层烘焙、效果通路和画面呈现。GPU 执行耗时需单独测量。
 - 底层共享宿主也提供 `const read = host.observeSharedPreparation?.()`。调用后采样持续到该宿主释放。`read?.()` 在有数据时返回最近完成的普通绘制批次计划统计，后续提交仍可能失败。需要归因到成功提交的帧时，应以浏览器游戏的计时结果为准。
 
+**WebGL2 提交队列。** 自动循环默认允许两帧等待完成。设置 `webgl2MaxPendingFrames: 1` 后，上一帧使用的绘制目标可用时再绘制，逻辑更新照常进行。画面更新可能延后，取决于上一帧何时完成，快速重绘时可避免额外分配绘制目标。按需绘制的 World3D 叠加层自动使用此设置。WebGPU 与手动绘制不受影响。
+
 **WebKit 保留帧呈现。** WebKit 浏览器上的 WebGL2 按需绘制（含 Play 及透明 World3D 叠加层）请求 `preserveDrawingBuffer: true`。在 Windows Playwright WebKit 样本中，采用原有丢弃缓冲属性时，即使 SDK 接受一次提交、GL 无错误，浏览器也仍显示上一帧。保留缓冲后，首帧及稍后异步图片就绪的变化无需额外绘制即可显示；静止回合仍不提交。连续绘制仍使用原有丢弃缓冲属性；WebGPU 和非 WebKit 浏览器保持不变。保留缓冲可能有额外显存／带宽开销；这项截图回归未测量 iPhone 真机性能。底层宿主仍遵循[显式属性契约](webgl2-executor-contract.md)。
 
 **WebKit 稳定转屏呈现。** 同一浏览器样本中，调整可见 WebGL2 backing 尺寸后，即使后续帧成功提交，画布仍持续空白。WebKit 里的 BrowserGame、Play 和透明 2D 叠加层无论哪种绘制模式，都保留首次准入的可见 backing，而 fit、portrait、输入和工作纹理仍随当前逻辑帧变化。尺寸不同时复用原有 GPU resolve，遵循所选混合空间，不增加绘制通路或 CPU 读回。CSS 根据当前屏幕尺寸缩放；长宽比或尺寸变化很大时，原 backing 可能限制最终清晰度，直至新游戏建立新 backing。按需模式仍仅提交变化帧。底层宿主默认直接缩放，可显式选择稳定缩放但不能同时启用精确尺寸读回。

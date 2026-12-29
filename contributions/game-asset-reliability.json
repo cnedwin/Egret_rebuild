@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "examples/multi-pointer/modal-handoff.mjs",
+      "originRole": "First-party example of cancelling pointer ownership before opening a modal. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/resource-scene/chapter-download.mjs",
+      "originRole": "First-party example of bounded chapter retries, idle timeouts and integrity checks. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/resource-scene/portrait-panel.mjs",
+      "originRole": "First-party example of releasing stale portrait requests and leases. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/screen-check/README.md",
+      "originRole": "First-party instructions for inspecting touch targets and viewport exclusions. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "examples/screen-check/README.zh-CN.md",
+      "originRole": "First-party Simplified Chinese instructions for inspecting touch targets and viewport exclusions. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "examples/screen-check/hit-map.mjs",
+      "originRole": "First-party example of mapping logical controls into CSS pixels and inspecting the usable viewport. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/world3d/loading-trace.mjs",
+      "originRole": "First-party example of bounded observations of loading, input and frame timing. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/world3d/prepare-transition.mjs",
+      "originRole": "First-party example of preparing scene resources through public renderer methods. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/resources/resource-scene-download.test.mjs",
+      "originRole": "First-party tests of chapter download progress, cancellation, retry and integrity. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/resources/resource-scene-panel.test.mjs",
+      "originRole": "First-party tests of portrait ownership and out-of-order completion. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/web/screen-hit-map.test.mjs",
+      "originRole": "First-party tests of target size, clipping and safe area reporting. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-geometry-validation.test.mjs",
+      "originRole": "First-party tests of malformed geometry, derived attributes and edit recovery. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-loading-trace.test.mjs",
+      "originRole": "First-party tests of optional bounded timing and separate overlay observations. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-transition.test.mjs",
+      "originRole": "First-party tests of program preparation, cancellation and lifetime. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": [
+    {
+      "en": "examples/screen-check/README.md",
+      "zh": "examples/screen-check/README.zh-CN.md"
+    }
+  ]
+}

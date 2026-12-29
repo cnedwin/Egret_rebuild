@@ -21,3 +21,50 @@
 源码收集器先校验十二个原始 import-map 别名，再按原字节提供 HTML。它锁定有限的应用、公共 SDK 源码及实际编译产物和声明闭包，以及固定资源与参考。场景不按需加载模块，依赖中不含 GPU 宿主。错误映射、资源身份和模块权限会被拒绝，不会自动修正。
 
 专项 CPU 与编码检查覆盖所有权、取消、最新请求生效、动画和真实场景组合。实际浏览器呈现、固定字体比较、错误对照和最终交付各自验收。[集成记录](../../knowledge-base/Cns/docs/resource-scene-integration.md)记录已接受的环境与结果。完整 UI、导入或带动画的三维角色、完整 Spine 支持、目标设备性能和生产宿主仍须完成各自的验收。
+
+## 章节重试与图文卡片切换
+
+以下两个独立模块使用引擎公开接口，双人场景页面无需加载它们。构建后可以运行受控测试。
+
+```sh
+node --test tests/resources/resource-scene-download.test.mjs tests/resources/resource-scene-panel.test.mjs
+```
+
+### 自定义章节压缩包
+
+普通清单资源使用引擎的清单加载器。[chapter-download.mjs](chapter-download.mjs) 示范浏览器里需要显示字节进度的自定义压缩包。根据可信目录中带版本的 URL 为每个章节注册一次。目录应填写 JavaScript 实际读取的字节数和小写 SHA-256，示例上限为 8 MiB。直接提供压缩包文件，避免再加 HTTP 内容编码。Web Crypto 需要 HTTPS 或 localhost 等安全上下文。
+
+```js
+import { createChapterDownload } from './chapter-download.mjs';
+
+const chapter = createChapterDownload(game.engine, catalog.chapter1, { idleMs: 20000 });
+const scene = game.engine.createScope();
+try {
+  const lease = await chapter.acquire(scene);
+  if (!scene.signal.aborted) await openChapter(lease.value, scene.signal);
+} finally {
+  scene.dispose();
+}
+```
+
+目录条目提供 `{ url, byteLength, sha256 }`。游戏实现 `openChapter`，在异步解码完成、准备应用结果前再次检查取消信号。离开场景时即使还在下载也要调用 `scene.dispose()`。多个读者共用一次请求，各自持有独立租约。最后一个读者取消时才会中断请求。下线目录时先清理读者，再调用 `chapter.dispose()`。
+
+从 `chapter.status` 读取最近一次传输的 `received`、`expected` 和 `phase`。只有已收字节数增加时才延长停滞期限。进度条填满仍需等待 `checking` 变为 `verified`，通过有效租约访问内容。
+
+如果场景在读者仍等待租约时关闭，`acquire` 会以 `ASSET_ACQUIRE_CANCELLED` 拒绝请求。命中缓存时，资源管理器可能已交付租约，异步函数却还没恢复执行。如果场景在这个间隙关闭，`scope.use` 会释放迟到的租约，`acquire` 会以 `SCOPE_CLOSED` 拒绝请求。两种情况都不影响其他读者持有的租约。
+
+遇到 `ASSET_LOAD_FAILED` 时，检查 `error.cause.phase`。若为 `network`、`stalled` 或 503 等暂时性 `http` 故障，可以让重试按钮再次调用 `acquire`。已关闭的场景不重试。遇到 `corrupt` 等问题先排查原因。避免并行发起第二次预加载或悄悄改用另一版本。章节、共享引擎、离线清单和 Worker 缓存要一起更新版本。
+
+### 文字在上，图片晚到
+
+[portrait-panel.mjs](portrait-panel.mjs) 使用 `@egret/engine` 和 `@egret/engine/display`。传入浏览器游戏对象、仍有效的父精灵和已注册纹理提供者的资源引用。
+
+```js
+import { createPortraitPanel } from './portrait-panel.mjs';
+
+const panel = game.scope.use(createPortraitPanel(game, parent));
+const result = await panel.show(portraitRef, 'Pilot');
+if (result.state === 'partial') reportFailures(result.image, result.label);
+```
+
+游戏实现 `reportFailures`，分别读取图片和文字的失败原因。文字可以先出现，图片失败也能继续阅读。图片始终在文字下方。切换选择或重试时调用 `show`，暂时收起并准备复用时调用 `hide`，永久关闭时调用 `dispose`。已过期的请求结束后返回 `obsolete`，迟到的结果无法挂到新的卡片上。销毁父对象也会关闭面板。其他仍需使用同一纹理的卡片应各自持有独立租约。

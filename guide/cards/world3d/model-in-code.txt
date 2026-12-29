@@ -15,9 +15,11 @@ GLB actor? Read its rig, clips and installed types. Move `wing.slot3d` to walk. 
 
 Record at game size. Map windup, contact and recovery to rule ticks. Rules decide hits. Even 1/60 s before contact can be a held pose. Fix one silhouette, timing or foot slip issue and replay the same input and camera.
 
-Mesh a distance field with `createSdfGeometry3D` for creatures and soft forms. Heroes seen close and machines want their own `createGeometry3D`. Wing's kit joins both: `m.mesh(name, geometry)`.
+Use `createSdfGeometry3D` for soft forms, `createGeometry3D` for machines and hero detail. In Wing use `m.mesh(name, geometry)`.
 
-Check four views and loose parts after each step: in Wing on its preview bench, in an engine checkout from `examples/models` with `node tools/model-preview.mjs <Playwright index.mjs> model.mjs model.png`.
+Use finite Float32 values and complete triangles. If an attribute's `touch()` fails, fix its data and retry.
+
+Check four views and loose parts in Wing's preview or from `examples/models` with `node tools/model-preview.mjs <Playwright index.mjs> model.mjs model.png`.
 
 1. **Silhouette.** 2–5 rounded parts (`sdfEllipsoid`, `sdfSphere`, rounded `sdfBox`) in `sdfUnion`, `smooth` near 10% of the main part's size.
 2. **Limbs, ears** as tapered `sdfCapsule(from, to, radius, { radiusEnd })`, one side in `sdfMirror`. Tails, hair, horns: `sdfSweep`*. Vases and posts: `sdfLathe`; signs and blades: `sdfExtrude`.
@@ -41,6 +43,6 @@ const critter = new Mesh3D(
 );
 ```
 
-`triangles` (default 8000): 1500–4000 per prop, 8000–18000 per hero; `simplifyGeometry3D` cuts any mesh. Parts under 1.5 cells thick can vanish: `checkSdfGeometry3D`* names them and the `resolution` (default 64) they need. Rig with `createSdfRig3D`. Build on level load or bake with `tools/bake-models.mjs`, which keeps a rig's skin and clips*.
+`triangles` (default 8000): 1500–4000 per prop, 8000–18000 per hero; `simplifyGeometry3D` cuts any mesh. Parts under 1.5 cells thick can vanish: `checkSdfGeometry3D`* names them and the `resolution` (default 64) they need. Rig with `createSdfRig3D`. Build on load or bake skin and clips* with `tools/bake-models.mjs`.
 
 \* From 7.4.0. See `sdf-tails-and-thin-parts`, `surface-stays-on-model` and `save-model-glb`.

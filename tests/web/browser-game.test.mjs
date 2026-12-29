@@ -3924,3 +3924,134 @@ test('BG40 play gives a turned game its pointer, its touch controls, and what it
       }
     });
 });
+
+for (const mode of ['on-demand', 'continuous']) {
+  test('World3D WebGL2 ' + mode + ' overlay preserves dirty input while the previous frame is pending', async t => {
+    const { createWorld3DOverlay } = await import('@egret/engine/webgl2/world3d');
+    const ports = glPorts(),
+      samples = [],
+      errors = [];
+    const page = laidOutPage({ ports, width: 128, height: 64, empty: true });
+    let requested,
+      updates = 0;
+    // The overlay enables keyboard input as well. Supply its read-only DOM ports.
+    Object.defineProperty(page.globals.Document.prototype, 'activeElement', { get: () => page.document.activeElement });
+    const keys = class extends Event {};
+    for (const key of ['key', 'code', 'repeat', 'isComposing', 'altKey', 'ctrlKey', 'metaKey', 'shiftKey'])
+      Object.defineProperty(keys.prototype, key, { get: () => false });
+    stand(t, {
+      ...page.globals,
+      KeyboardEvent: keys,
+      requestAnimationFrame: callback => {
+        assert.equal(requested, undefined);
+        requested = callback;
+        return 1;
+      },
+      cancelAnimationFrame: () => {
+        requested = undefined;
+      }
+    });
+    const step = ms => {
+      const callback = requested;
+      requested = undefined;
+      callback(ms);
+    };
+    const overlay = await createWorld3DOverlay(
+      {
+        ownerDocument: page.document,
+        parentElement: page.holder,
+        getBoundingClientRect: () => page.holder.getBoundingClientRect()
+      },
+      {
+        width: 128,
+        height: 64,
+        backend: 'webgl2',
+        pixelRatio: 1,
+        renderMode: mode,
+        update: () => {
+          updates++;
+        },
+        onError: e => errors.push(e),
+        onFrameTiming: s => samples.push(s)
+      }
+    );
+    const game = overlay.game;
+    const checks = () => ports.events.filter(e => e[0] === 'checkFramebufferStatus').length;
+    try {
+      const face = game.scope.use(new egret.Sprite());
+      face.graphics.beginFill(1).drawRect(0, 0, 8, 8).endFill();
+      game.stage.addChild(face);
+      const before = checks();
+      ports.autoSignal = false;
+      step(0);
+      step(16);
+      face.alpha = 0.68;
+      game.invalidate();
+      step(33);
+      assert.deepEqual(errors, []);
+      assert.equal(updates, 3);
+      if (mode === 'on-demand') {
+        assert.deepEqual(
+          samples.map(s => s.outcome),
+          ['submitted', 'retained', 'backpressure']
+        );
+        assert.equal(samples[2].pendingFrames, 1);
+        assert.equal(checks() - before, 1);
+        ports.signalAll();
+        await game.host.whenIdle();
+        step(50);
+        step(66);
+        assert.deepEqual(
+          samples.slice(3).map(s => s.outcome),
+          ['submitted', 'retained']
+        );
+        assert.equal(updates, 5);
+        assert.equal(checks() - before, 1);
+        assert.deepEqual(errors, []);
+      } else {
+        assert.deepEqual(
+          samples.map(s => s.outcome),
+          ['submitted', 'submitted', 'backpressure']
+        );
+        assert.equal(checks() - before, 2);
+      }
+    } finally {
+      ports.autoSignal = true;
+      ports.signalAll();
+      await overlay.dispose();
+    }
+    assert.equal(page.canvas.parentNode, null);
+    assert.equal(requested, undefined);
+    assert.equal(ports.live().length, 0);
+  });
+}
+
+test('Browser games use two WebGL2 submissions unless the caller sets a lower limit', async t => {
+  for (const webgl2MaxPendingFrames of [0, 3, 1.5, '1', null]) {
+    await t.test('refuses ' + JSON.stringify(webgl2MaxPendingFrames), async child => {
+      await assert.rejects(hoverGame(child, { webgl2MaxPendingFrames }), coded('BROWSER_GAME_OPTIONS_INVALID'));
+    });
+  }
+  for (const limit of [undefined, 2, 1]) {
+    await t.test('pending limit ' + (limit ?? 'default'), async child => {
+      const ports = glCanvas();
+      const { game, errors, outcomes, step } = await steppedGame(child, ports, false, {
+        renderMode: 'on-demand',
+        ...(limit === undefined ? {} : { webgl2MaxPendingFrames: limit })
+      });
+      try {
+        ports.autoSignal = false;
+        game.loop.start();
+        step(0);
+        game.invalidate();
+        step(16);
+        assert.deepEqual(outcomes, ['submitted', limit === 1 ? 'backpressure' : 'submitted']);
+        assert.deepEqual(errors, []);
+      } finally {
+        ports.autoSignal = true;
+        ports.signalAll();
+        await game.dispose();
+      }
+    });
+  }
+});
