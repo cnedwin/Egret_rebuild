@@ -79,7 +79,7 @@ export interface ShaderFeatures3D {
   readonly objectSpace?: boolean;
   /** What the scene and the material add to the module, in order; composeExtensions3D makes the list. */
   readonly extensions?: readonly ShaderExtension3D[];
-  /** How many textures the material's own hooks have: customTexture0 and on. */
+  /** The textures the material's own hooks have, customTexture0 and on, packed by customTextures3D. */
   readonly customTextures?: number;
   /** What the module writes besides the color, as SCENE_OUTPUTS_3D bits. Velocity comes with its extension. */
   readonly outputs?: number;

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Material3D } from '../../rendering/world3d/Material3D.js';
+import { customTextureCount3D, isCustomArray3D, type Material3D } from '../../rendering/world3d/Material3D.js';
 import type { TangentTurn3D } from '../../rendering/world3d/tangentSide3D.js';
 import type { Texture3D } from '../../rendering/world3d/Texture3D.js';
+import { TextureArray3D } from '../../rendering/world3d/TextureArray3D.js';
 import type { GpuResources3D, Program3D } from './gpuResources3D.js';
 import { TEXTURE_UNITS_3D } from './shaders3D.js';
 
@@ -38,9 +39,14 @@ export const MATERIAL_VARIANT_WEBGL2_3D = Object.freeze({
 } as const);
 const CUSTOM_TEXTURE_NAMES = ['customTexture0', 'customTexture1', 'customTexture2', 'customTexture3'] as const;
 /** The declarations of a custom shader's own textures, which go before its hooks in either stage. */
-export function customTexturesGlsl3D(count: number): string {
+export function customTexturesGlsl3D(packed: number): string {
   let text = '';
-  for (let index = 0; index < count; index++) text += '\nuniform highp sampler2D ' + CUSTOM_TEXTURE_NAMES[index] + ';';
+  for (let index = 0; index < customTextureCount3D(packed); index++)
+    text +=
+      '\nuniform highp sampler2D' +
+      (isCustomArray3D(packed, index) ? 'Array ' : ' ') +
+      CUSTOM_TEXTURE_NAMES[index] +
+      ';';
   return text;
 }
 const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
@@ -170,8 +176,14 @@ export function applyMaterialWebGL23D(
   // The hooks that move vertices or cut pixels run for depth as well.
   const own = material.shader?.textures;
   if (own)
-    for (let index = 0; index < own.length; index++)
-      if (u[CUSTOM_TEXTURE_NAMES[index]!]) resources.bindTexture(TEXTURE_UNITS_3D.customTexture + index, own[index]!);
+    for (let index = 0; index < own.length; index++) {
+      if (!u[CUSTOM_TEXTURE_NAMES[index]!]) continue;
+      const texture = own[index]!,
+        unit = TEXTURE_UNITS_3D.customTexture + index;
+      if (texture.isDisposed) resources.bindWhite(unit, texture instanceof TextureArray3D);
+      else if (texture instanceof TextureArray3D) resources.bindTextureArray(unit, texture);
+      else resources.bindTexture(unit, texture);
+    }
   if (depthOnly) return;
   const e = material.emissiveIntensity;
   if (u['uEmissive'])

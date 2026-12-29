@@ -15,6 +15,7 @@ import { Bone3D, InstancedMesh3D, Mesh3D, Skeleton3D, activeInstances3D } from '
 import { Object3D, Scene3D } from './Object3D.js';
 import { ParticleEmitter3D } from './Particles3D.js';
 import { RenderTarget3D, Texture3D, isCompressedPixels3D, isTexturePixels3D } from './Texture3D.js';
+import { Weather3D, weatherOptions3D } from './Weather3D.js';
 
 /** The format name of a saved scene document. */
 export const SCENE_DOCUMENT_FORMAT_3D = 'egret.world3d.scene';
@@ -325,6 +326,7 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
       entry['backgroundIntensity'] = object.backgroundIntensity;
       entry['environmentIntensity'] = object.environmentIntensity;
       if (object.fog) entry['fog'] = { ...object.fog, color: [...object.fog.color] };
+      if (object.weather) entry['weather'] = weatherOptions3D(object.weather);
     } else if (object instanceof Camera3D) {
       entry['type'] = 'camera';
       Object.assign(entry, {
@@ -546,6 +548,7 @@ export function deserializeScene3D(saved: SceneDocument3D, options: DeserializeO
           scene.backgroundIntensity = entry['backgroundIntensity'] ?? 1;
           scene.environmentIntensity = entry['environmentIntensity'] ?? 1;
           if (entry['fog']) scene.fog = entry['fog'];
+          if (entry['weather']) scene.weather = new Weather3D(entry['weather']);
           node = scene;
           break;
         }

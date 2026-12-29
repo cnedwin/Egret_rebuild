@@ -23,7 +23,8 @@ import {
   isTexturePixels3D
 } from '../../rendering/world3d/Texture3D.js';
 import type { CompressedFormat3D, CompressedPixels3D } from '../../rendering/world3d/Texture3D.js';
-import type { CubeTexture3D, TextureSource3D } from '../../rendering/world3d/Texture3D.js';
+import type { CubeTexture3D, TextureBase3D, TextureSource3D } from '../../rendering/world3d/Texture3D.js';
+import type { TextureArray3D } from '../../rendering/world3d/TextureArray3D.js';
 import { ATTRIBUTE_LOCATIONS_3D, TEXTURE_UNITS_3D } from './shaders3D.js';
 import type { ShaderSources3D } from './shaders3D.js';
 
@@ -102,6 +103,8 @@ interface TextureEntry extends TextureAllocation3D {
   width: number;
   height: number;
   readonly unsubscribe: () => void;
+  /** Which `setLayer` calls the layers of an array include. */
+  layers?: { revision: number; readonly versions: number[] };
 }
 interface BoneEntry {
   readonly texture: WebGLTexture;
@@ -122,6 +125,12 @@ export interface RenderTargetGpu3D {
 const ATTRIBUTE_NAMES = ['position', 'normal', 'uv', 'tangent', 'color', 'joints', 'weights', 'uv1'] as const;
 const PRUNE_INTERVAL = 600;
 
+function flippedRows(data: Uint8Array | Uint8ClampedArray, row: number): Uint8Array {
+  const flipped = new Uint8Array(data.length);
+  for (let at = 0; at < data.length; at += row) flipped.set(data.subarray(at, at + row), data.length - row - at);
+  return flipped;
+}
+
 export class GpuResources3D {
   readonly #gl: WebGL2RenderingContext;
   readonly #owner: object;
@@ -133,7 +142,7 @@ export class GpuResources3D {
   readonly #staticVertices = new Map<Attribute3D, VertexBufferEntry>();
   readonly #instances = new Map<InstancedMesh3D, InstanceEntry>();
   readonly #animations = new Map<AnimationTexture3D, WebGLTexture>();
-  readonly #textures = new Map<Texture3D | CubeTexture3D, TextureEntry>();
+  readonly #textures = new Map<Texture3D | CubeTexture3D | TextureArray3D, TextureEntry>();
   readonly #bones = new Map<Skeleton3D, BoneEntry>();
   readonly #targets = new Map<RenderTarget3D, RenderTargetGpu3D>();
   readonly #anisotropy: { readonly TEXTURE_MAX_ANISOTROPY_EXT: number } | null;
@@ -820,7 +829,7 @@ export class GpuResources3D {
   }
 
   // ---- textures ----------------------------------------------------------------------
-  private applySampler(target: number, texture: Texture3D | CubeTexture3D): void {
+  private applySampler(target: number, texture: TextureBase3D): void {
     const gl = this.#gl;
     const wrap = (mode: string): number =>
       mode === 'clamp' ? gl.CLAMP_TO_EDGE : mode === 'mirror' ? gl.MIRRORED_REPEAT : gl.REPEAT;
@@ -863,7 +872,7 @@ export class GpuResources3D {
       size.videoHeight ?? size.naturalHeight ?? size.height ?? 1
     ];
   }
-  private releaseTexture(texture: Texture3D | CubeTexture3D): void {
+  private releaseTexture(texture: Texture3D | CubeTexture3D | TextureArray3D): void {
     const entry = this.#textures.get(texture);
     if (!entry) return;
     this.#textures.delete(texture);
@@ -909,7 +918,7 @@ export class GpuResources3D {
       throw cause;
     }
   }
-  private textureEntry(texture: Texture3D | CubeTexture3D): TextureEntry {
+  private textureEntry(texture: Texture3D | CubeTexture3D | TextureArray3D): TextureEntry {
     let entry = this.#textures.get(texture);
     if (!entry) {
       const handle = this.#gl.createTexture();
@@ -1033,6 +1042,113 @@ export class GpuResources3D {
       const { uploadWidth, uploadHeight } = layout.levels[index]!;
       gl.compressedTexImage2D(target, index, internal, uploadWidth, uploadHeight, 0, level);
     });
+  }
+  readonly #whites = new Map<number, WebGLTexture>();
+  /** Bind what a custom shader reads in place of a texture that was disposed of. */
+  bindWhite(unit: number, array: boolean): void {
+    const gl = this.#gl,
+      target = array ? gl.TEXTURE_2D_ARRAY : gl.TEXTURE_2D;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    const known = this.#whites.get(target);
+    gl.bindTexture(target, known ?? null);
+    if (known) return;
+    const texture = gl.createTexture();
+    if (!texture) throw new World3DError('WORLD3D_CONTEXT_LOST', 'createTexture');
+    this.#whites.set(target, texture);
+    gl.bindTexture(target, texture);
+    // One level is all there is, so sampling needs no mipmap filter.
+    gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    const pixel = new Uint8Array(4).fill(255);
+    if (array) gl.texImage3D(target, 0, gl.RGBA8, 1, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+    else gl.texImage2D(target, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+  }
+  /** Bind a texture array to a unit, uploading first what is new: all of it, or the layers that were replaced. */
+  bindTextureArray(unit: number, texture: TextureArray3D): void {
+    const gl = this.#gl,
+      target = gl.TEXTURE_2D_ARRAY,
+      { layers } = texture,
+      first = layers[0]!,
+      packed = isCompressedPixels3D(first),
+      entry = this.textureEntry(texture);
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    const known = entry.version === texture.version ? entry.layers : undefined;
+    if (known) {
+      gl.bindTexture(target, entry.texture);
+      if (known.revision === texture.revision) return;
+    } else {
+      // The storage of an array is fixed once made, so another version of it is another texture.
+      if (entry.layers) {
+        const handle = gl.createTexture();
+        if (!handle) throw new World3DError('WORLD3D_CONTEXT_LOST', 'createTexture');
+        gl.deleteTexture(entry.texture);
+        entry.texture = handle;
+      }
+      gl.bindTexture(target, entry.texture);
+      const srgb = texture.colorSpace === 'srgb',
+        format = packed ? this.compressedFormat(first.format, srgb) : srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8;
+      if (format === undefined)
+        throw new World3DError(
+          'WORLD3D_RESOURCE_FAILED',
+          'compressed format ' + (first as CompressedPixels3D).format + ' is not supported by this device'
+        );
+      entry.width = texture.width;
+      entry.height = texture.height;
+      entry.maxMip = packed
+        ? first.levels.length - 1
+        : texture.mipmaps
+          ? Math.floor(Math.log2(Math.max(texture.width, texture.height)))
+          : 0;
+      gl.texStorage3D(target, entry.maxMip + 1, format, texture.width, texture.height, layers.length);
+      this.applySampler(target, texture);
+    }
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    const versions = known?.versions ?? [];
+    for (let layer = 0; layer < layers.length; layer++) {
+      const version = texture.layerVersion(layer);
+      if (versions[layer] === version) continue;
+      versions[layer] = version;
+      this.arrayLayer(texture, layer);
+    }
+    if (!packed && entry.maxMip > 0) gl.generateMipmap(target);
+    entry.version = texture.version;
+    entry.layers = { revision: texture.revision, versions };
+  }
+  private arrayLayer(texture: TextureArray3D, layer: number): void {
+    const gl = this.#gl,
+      target = gl.TEXTURE_2D_ARRAY,
+      source = texture.layers[layer]!;
+    if (isCompressedPixels3D(source)) {
+      const format = this.compressedFormat(source.format, texture.colorSpace === 'srgb')!,
+        layout = compressedChainLayout3D(source, false);
+      source.levels.forEach((level, index) => {
+        const { uploadWidth, uploadHeight } = layout.levels[index]!;
+        gl.compressedTexSubImage3D(target, index, 0, 0, layer, uploadWidth, uploadHeight, 1, format, level);
+      });
+      return;
+    }
+    const { width, height } = texture;
+    if (isTexturePixels3D(source)) {
+      // WebGL2 turns no pixels over on their way into a layer.
+      const data = texture.flipY ? flippedRows(source.data, width * 4) : source.data;
+      gl.texSubImage3D(target, 0, 0, 0, layer, width, height, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      return;
+    }
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, texture.flipY);
+    gl.texSubImage3D(
+      target,
+      0,
+      0,
+      0,
+      layer,
+      width,
+      height,
+      1,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      source as Exclude<TexImageSource, VideoFrame>
+    );
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   }
   /** Bind a cube texture and return its highest mip level (used as a roughness scale). */
   bindCube(unit: number, texture: CubeTexture3D): number {
@@ -1233,6 +1349,7 @@ export class GpuResources3D {
     this.residency.clear(true);
     this.#pendingPrograms.clear();
     this.#clear = undefined;
+    this.#whites.clear();
     this.drawing = undefined;
     for (const entry of this.#geometries.values()) entry.unsubscribe();
     for (const entry of this.#textures.values()) entry.unsubscribe();
@@ -1279,6 +1396,8 @@ export class GpuResources3D {
     }
     for (const entry of this.#programs.values()) gl.deleteProgram(entry.program);
     if (this.#clear) gl.deleteTexture(this.#clear);
+    for (const texture of this.#whites.values()) gl.deleteTexture(texture);
+    this.#whites.clear();
     this.#clear = undefined;
     this.drawing = undefined;
     this.#programs.clear();

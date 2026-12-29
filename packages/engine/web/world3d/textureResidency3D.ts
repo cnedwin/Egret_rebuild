@@ -7,8 +7,8 @@ import type { RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import {
   COMPRESSED_BLOCK_BYTES_3D,
   isCompressedPixels3D,
-  type CompressedPixels3D,
-  type Texture3D
+  Texture3D,
+  type CompressedPixels3D
 } from '../../rendering/world3d/Texture3D.js';
 
 // These are logical material allocations, not a guess at free physical memory. Leave room for both copies.
@@ -302,7 +302,7 @@ export class TextureResidency3D {
       this.use(material.splat.weights, false);
     }
     const own = material.shader?.textures;
-    if (own) for (const texture of own) this.use(texture, false);
+    if (own) for (const texture of own) if (texture instanceof Texture3D) this.use(texture, false);
     const extension = material.extension;
     if (extension)
       for (const { name, kind } of extension.program.textures)

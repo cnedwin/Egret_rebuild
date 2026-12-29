@@ -5,6 +5,7 @@ import { Resource3D, World3DError } from './core3D.js';
 import type { MaterialExtension3D } from './MaterialExtension3D.js';
 import { colorFromHex } from './math3D.js';
 import { Texture3D } from './Texture3D.js';
+import { TextureArray3D } from './TextureArray3D.js';
 
 /**
  * A fragment hook that post-processes a material's shaded color. Supply the
@@ -41,6 +42,8 @@ import { Texture3D } from './Texture3D.js';
  *   GLSL:  texture(customTexture0, uv) to customTexture3
  *   WGSL:  textureSample(customTexture0, customTextureSampler, uv) to customTexture3; in a vertex hook, or after a
  *          branch, textureSampleLevel or textureSampleGrad
+ * A TextureArray3D among them has the layer as well: texture(customTexture0, vec3(uv, 2.0)) in GLSL, and
+ * textureSample(customTexture0, customTextureSampler, uv, 2) in WGSL.
  * WGSL has one sampler for all of them, with the wrapping, filters and anisotropy of the first, so give them the same.
  * Coordinates are used as they are: `offset`, `repeat` and `rotation` belong to `material.map`. The picture of a
  * RenderTarget3D has its first row at the top on WebGPU and at the bottom on WebGL2.
@@ -66,10 +69,27 @@ export interface CustomShader3D {
    * The pictures the hooks read, as described above. An entry may be replaced by another texture at any time; how many
    * there are stays.
    */
-  readonly textures?: Texture3D[];
+  readonly textures?: (Texture3D | TextureArray3D)[];
 }
 /** The most textures a custom shader takes, on both renderers. */
 const MAX_CUSTOM_TEXTURES = 4;
+/**
+ * The textures of a custom shader in one number that programs are told apart by: how many there are in the lowest three
+ * bits, and above them a bit for each that is an array.
+ * @internal
+ */
+export function customTextures3D(shader: CustomShader3D | undefined): number {
+  const textures = shader?.textures;
+  if (textures === undefined) return 0;
+  let packed = textures.length;
+  for (let index = 0; index < textures.length; index++)
+    if (textures[index] instanceof TextureArray3D) packed |= 8 << index;
+  return packed;
+}
+/** @internal */
+export const customTextureCount3D = (packed: number): number => packed & 7;
+/** @internal */
+export const isCustomArray3D = (packed: number, index: number): boolean => (packed & (8 << index)) !== 0;
 /** Makes a material drawn by shaders of your own. */
 export function createCustomShader3D(input: {
   readonly key: string;
@@ -85,7 +105,7 @@ export function createCustomShader3D(input: {
   readonly wgslNormal?: string;
   readonly objectSpace?: boolean;
   readonly uniforms?: ArrayLike<number>;
-  readonly textures?: readonly Texture3D[];
+  readonly textures?: readonly (Texture3D | TextureArray3D)[];
 }): CustomShader3D {
   if (!input || typeof input.key !== 'string' || input.key.length === 0 || /[\s|/]/.test(input.key))
     throw new World3DError('WORLD3D_INPUT_INVALID', 'shader key');
@@ -104,8 +124,14 @@ export function createCustomShader3D(input: {
   if (input.objectSpace !== undefined && typeof input.objectSpace !== 'boolean')
     throw new World3DError('WORLD3D_INPUT_INVALID', 'shader objectSpace');
   const textures = input.textures === undefined ? [] : input.textures;
-  if (!Array.isArray(textures) || textures.some(texture => !(texture instanceof Texture3D)))
-    throw new World3DError('WORLD3D_INPUT_INVALID', 'textures of shader "' + input.key + '" must be Texture3D');
+  if (
+    !Array.isArray(textures) ||
+    textures.some(texture => !(texture instanceof Texture3D || texture instanceof TextureArray3D))
+  )
+    throw new World3DError(
+      'WORLD3D_INPUT_INVALID',
+      'textures of shader "' + input.key + '" must be Texture3D or TextureArray3D'
+    );
   if (textures.length > MAX_CUSTOM_TEXTURES)
     throw new World3DError(
       'WORLD3D_BUDGET',
@@ -125,7 +151,7 @@ export function createCustomShader3D(input: {
     ...(input.glslNormal === undefined ? {} : { glslNormal: input.glslNormal }),
     ...(input.wgslNormal === undefined ? {} : { wgslNormal: input.wgslNormal }),
     ...(input.objectSpace === true ? { objectSpace: true } : {}),
-    ...(textures.length === 0 ? {} : { textures: Object.seal([...textures]) as Texture3D[] }),
+    ...(textures.length === 0 ? {} : { textures: Object.seal([...textures]) as (Texture3D | TextureArray3D)[] }),
     uniforms
   });
 }

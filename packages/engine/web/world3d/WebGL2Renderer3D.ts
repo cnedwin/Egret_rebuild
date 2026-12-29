@@ -8,7 +8,7 @@ import { World3DError } from '../../rendering/world3d/core3D.js';
 import { detailMaterial3D, detailTier3D, setDetailTier3D } from '../../rendering/world3d/detail3D.js';
 import { Geometry3D } from '../../rendering/world3d/Geometry3D.js';
 import type { Light3D } from '../../rendering/world3d/Light3D.js';
-import { Material3D } from '../../rendering/world3d/Material3D.js';
+import { Material3D, customTextures3D } from '../../rendering/world3d/Material3D.js';
 import { linearToSrgb, mat4Invert } from '../../rendering/world3d/math3D.js';
 import type { InstancedMesh3D, Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import { SkinnedInstancedMesh3D, drawnInstances3D } from '../../rendering/world3d/AnimationTexture3D.js';
@@ -59,6 +59,8 @@ import {
 import type { PostProcessSettings3D } from './post3D.js';
 import { PostChainWebGL23D } from './postWebGL23D.js';
 import type { Renderer3D, Renderer3DInfo, ToneMapping3D } from './frame3D.js';
+import { FeatureReport3D } from './featureReport3D.js';
+import { WEBGPU_ONLY_3D } from './webgpuOnly3D.js';
 import { WebGL2FrameMetrics3D } from './webGL2FrameMetrics3D.js';
 import type { World3DFrameMetrics, World3DPassKind, World3DViewKind } from './webGL2FrameMetrics3D.js';
 import { GpuResources3D } from './gpuResources3D.js';
@@ -272,8 +274,11 @@ export class WebGL2Renderer3D implements Renderer3D {
     programs: 0,
     geometries: 0,
     textures: 0,
-    postSamples: 1
+    postSamples: 1,
+    features: {}
   };
+  /** What the picture's scene and materials ask for that only WebGPU draws. */
+  readonly #featureReport = new FeatureReport3D(this.info.features!);
   #multisample: Multisample3D | undefined;
   // The settings the chain runs with when FXAA stands in for multisampling the device does not give.
   readonly #chainSettings = createPostProcessSettings3D();
@@ -831,9 +836,15 @@ export class WebGL2Renderer3D implements Renderer3D {
     post: boolean,
     reflection?: PlanarReflectionPass3D
   ): boolean {
+    const report = !reflection && (!target || this.isPresentationTarget(target)) ? this.#featureReport : undefined;
+    if (report) {
+      report.begin();
+      for (const only of WEBGPU_ONLY_3D) if (only.asked(scene, camera)) report.set(only.key, 'unavailable');
+    }
     const rendered = post
       ? this.renderPost(scene, camera, target)
       : this.renderView(scene, camera, target, 'color', reflection);
+    report?.end();
     if (rendered && target && this.isPresentationTarget(target)) this.presentStableOutput(target);
     return rendered;
   }
@@ -1686,7 +1697,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     if (material.shader?.objectSpace === true && (custom !== undefined || customNormal !== undefined))
       defines.push('OBJECT_SPACE');
     // One key may come with other pictures, never with another number of them in one program.
-    const pictures = (custom ?? customVertex ?? customNormal) ? (material.shader?.textures?.length ?? 0) : 0,
+    const pictures = (custom ?? customVertex ?? customNormal) ? customTextures3D(material.shader) : 0,
       declared = customTexturesGlsl3D(pictures);
     if (pictures > 0) defines.push('CUSTOM_TEXTURES ' + pictures);
     return {
@@ -1708,6 +1719,7 @@ export class WebGL2Renderer3D implements Renderer3D {
   }
   private applyMaterial(program: Program3D, material: Material3D, depthOnly: boolean, turn: TangentTurn3D): void {
     this.#resources.adaptiveMaps = detailMaterial3D(material, this.#list);
+    if (material.extension) this.#featureReport.set(material.extension.program.key, 'unavailable');
     applyMaterialWebGL23D(this.#gl, program.uniforms, this.#resources, this.#scratch9, material, depthOnly, turn);
   }
   private applyState(material: Material3D, shadow: boolean, mirrored: boolean, coverage = false, mixed = false): void {

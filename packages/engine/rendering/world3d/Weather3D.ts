@@ -91,3 +91,9 @@ export class Weather3D {
 export function createWeather3D(options: WeatherOptions3D = {}): Weather3D {
   return new Weather3D(options);
 }
+
+/** What makes the same weather again. @internal */
+export function weatherOptions3D(weather: Weather3D): WeatherOptions3D {
+  const { wetness, snow, rain, gustiness, windStrength, windDirection } = weather;
+  return { wetness, snow, rain, gustiness, windStrength, windDirection: [windDirection[0], windDirection[1]] };
+}

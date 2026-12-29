@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the scene pass of a post-processed WebGPU frame can write beside its color: surfaces for effects that light or
 // blur by them, and how far they moved on screen. A pass that writes neither is made as it always was.
-import { defineShaderExtension3D } from '../../rendering/world3d/MaterialExtension3D.js';
+import { defineShaderExtension3D, type ShaderExtension3D } from '../../rendering/world3d/MaterialExtension3D.js';
 import type { Material3D } from '../../rendering/world3d/Material3D.js';
 import type { Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import type { RenderTarget3D } from '../../rendering/world3d/Texture3D.js';
@@ -27,7 +27,7 @@ export const SCENE_OUTPUT_TARGETS_3D: readonly { readonly format: GPUTextureForm
 ];
 
 /** Carries the two places on screen. Last, so that whatever moved `world` and `previousWorld` before it counts. */
-export const VELOCITY_EXTENSION_3D = defineShaderExtension3D({
+export const VELOCITY_EXTENSION_3D: ShaderExtension3D = defineShaderExtension3D({
   key: 'egret.velocity',
   order: 1000,
   wgsl: {

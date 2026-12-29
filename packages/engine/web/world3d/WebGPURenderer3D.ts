@@ -18,7 +18,12 @@ import {
 } from '../../rendering/world3d/detail3D.js';
 import type { Attribute3D, Geometry3D } from '../../rendering/world3d/Geometry3D.js';
 import type { Light3D } from '../../rendering/world3d/Light3D.js';
-import type { Material3D } from '../../rendering/world3d/Material3D.js';
+import {
+  customTextureCount3D,
+  customTextures3D,
+  isCustomArray3D,
+  type Material3D
+} from '../../rendering/world3d/Material3D.js';
 import { linearToSrgb, mat4Invert } from '../../rendering/world3d/math3D.js';
 import { instanceEdits3D, instanceStreamRevisions3D } from '../../rendering/world3d/Mesh3D.js';
 import { NO_TURN3D, tangentsTurn3D } from '../../rendering/world3d/tangentSide3D.js';
@@ -90,13 +95,12 @@ import {
   DRAW_LAYOUT_ENTRIES_3D,
   ExtensionBindings3D,
   FRAME_LAYOUT_ENTRIES_3D,
-  MATERIAL_LAYOUT_ENTRIES_3D,
-  pictures3D
+  MATERIAL_LAYOUT_ENTRIES_3D
 } from './extensionBindings3D.js';
 import type { FrameBinding3D, MaterialBindings3D } from './extensionBindings3D.js';
 import { FeatureReport3D } from './featureReport3D.js';
 import { FrameExtWriter3D, ViewHistory3D } from './frameExt3D.js';
-import type { SceneExtension3D, SceneView3D } from './sceneExtension3D.js';
+import { SCENE_EXTENSIONS_3D, type SceneExtension3D, type SceneView3D } from './sceneExtension3D.js';
 import {
   SCENE_OUTPUTS_3D,
   SCENE_OUTPUT_TARGETS_3D,
@@ -112,7 +116,7 @@ import {
   needs3D,
   reachesDepth3D
 } from './shaderExtensions3D.js';
-import type { ExtensionTexture3D, ShaderExtension3D } from './shaderExtensions3D.js';
+import type { ExtensionTexture3D, ExtensionTextureKind3D, ShaderExtension3D } from './shaderExtensions3D.js';
 import {
   convertVertexAttribute3D,
   instanceLayout3D,
@@ -299,8 +303,6 @@ interface PassSelection3D {
 const NO_NAMES: readonly string[] = [];
 const NO_JITTER = new Float32Array(2);
 type MutableView3D = { -readonly [K in keyof SceneView3D]: SceneView3D[K] };
-/** The buffer an extension's draw data names, for one mesh. */
-export type DrawDataSource3D = (mesh: Mesh3D, frame: number) => GPUBuffer | undefined;
 interface BonesGpu {
   buffer: GPUBuffer;
   version: number;
@@ -588,10 +590,10 @@ export class WebGPURenderer3D implements Renderer3D {
   >();
   #frameKey = '';
   // ---- what materials and capabilities of the scene add; untouched by a scene that has neither ----
-  /** Capabilities of the scene, added when the renderer is made and never taken out: a bit stands for each. */
-  private readonly sceneExtensions: SceneExtension3D[] = [];
+  /** Capabilities of the scene. The list only grows: a bit stands for each. */
+  private readonly sceneExtensions = SCENE_EXTENSIONS_3D.map(make => make());
   /** Where the storage buffers that extensions name for a draw come from. */
-  private readonly drawData = new Map<string, DrawDataSource3D>();
+  private readonly drawData = new Map(this.sceneExtensions.flatMap(({ drawData = {} }) => Object.entries(drawData)));
   #extended: ExtensionBindings3D | undefined;
   /** What the scene of a post-processed picture writes beside its color: SCENE_OUTPUTS_3D bits its effects need. */
   private sceneOutputs = 0;
@@ -1359,12 +1361,6 @@ export class WebGPURenderer3D implements Renderer3D {
       }
       return known;
     }
-    const limit = this.device.limits.maxTextureArrayLayers;
-    if (layers.length > limit)
-      throw new World3DError(
-        'WORLD3D_BUDGET',
-        'texture array "' + texture.name + '" has ' + layers.length + ' layers; this device allows ' + limit
-      );
     const entry = this.textureEntry(texture, () => {
       const first = layers[0]!;
       let gpu: GPUTexture;
@@ -2024,7 +2020,7 @@ export class WebGPURenderer3D implements Renderer3D {
     }
     for (const extension of extensions) {
       extension.prepare?.(this.#view!);
-      if (this.#view!.main) this.#extensionReport.set(extension.extension.key, 'active');
+      if (this.#view!.main) this.#extensionReport.set(extension.key, 'active');
     }
     this.extended().gather(extensions);
   }
@@ -2109,7 +2105,7 @@ export class WebGPURenderer3D implements Renderer3D {
   /** What the material's group holds past the default bindings, if anything. */
   private bindingsOf(material: Material3D, known?: MaterialBindings3D): MaterialBindings3D | undefined {
     const program = material.extension?.program,
-      pictures = pictures3D(material);
+      pictures = customTextures3D(material.shader);
     if (program === undefined && pictures === 0) return undefined;
     if (known && known.program === program && known.pictures === pictures) return known;
     return this.extended().material(program, pictures);
@@ -2162,31 +2158,39 @@ export class WebGPURenderer3D implements Renderer3D {
         identity += '|' + anisotropy;
       }
     }
-    for (let i = 0; i < pictures; i++) {
-      const texture = material.shader!.textures![i],
-        gpu = texture && !texture.isDisposed ? this.texture2d(texture, false) : undefined;
-      entries.push({ binding: B.customTexture0 - i, resource: gpu?.view ?? this.#white });
-      if (i === 0) entries.push({ binding: B.customSampler, resource: gpu?.sampler ?? this.#defaultSampler });
-      identity += '|' + (gpu?.key ?? '-');
+    for (let i = 0; i < customTextureCount3D(pictures); i++) {
+      const texture = material.shader!.textures![i]!;
+      let view: GPUTextureView,
+        sampler = this.#defaultSampler;
+      if (texture.isDisposed) {
+        view = this.whiteView(isCustomArray3D(pictures, i) ? '2d-array' : '2d');
+        identity += '|-';
+      } else if (texture instanceof TextureArray3D) {
+        ({ view, sampler } = this.textureArray(texture));
+        identity += '|' + texture.id + ':' + texture.version;
+      } else {
+        const gpu = this.texture2d(texture, false);
+        ({ view, sampler } = gpu);
+        identity += '|' + gpu.key;
+      }
+      entries.push({ binding: B.customTexture0 - i, resource: view });
+      if (i === 0) entries.push({ binding: B.customSampler, resource: sampler });
     }
     return identity;
+  }
+  /** What a texture that is missing or disposed of reads as. */
+  private whiteView(kind: ExtensionTextureKind3D): GPUTextureView {
+    if (kind === '2d') return this.#white;
+    if (kind === 'cube') return this.#whiteCube;
+    return (this.#whiteArray ??= this.#whiteTexture.createView({ dimension: '2d-array' }));
   }
   private extensionTexture(
     program: ShaderExtension3D,
     name: string,
-    kind: '2d' | '2d-array' | 'cube',
+    kind: ExtensionTextureKind3D,
     texture: ExtensionTexture3D | undefined
   ): { view: GPUTextureView; key: string } {
-    if (!texture || texture.isDisposed)
-      return {
-        view:
-          kind === '2d'
-            ? this.#white
-            : kind === 'cube'
-              ? this.#whiteCube
-              : (this.#whiteArray ??= this.#whiteTexture.createView({ dimension: '2d-array' })),
-        key: '-'
-      };
+    if (!texture || texture.isDisposed) return { view: this.whiteView(kind), key: '-' };
     if (kind === '2d' && texture instanceof Texture3D) return this.texture2d(texture, false);
     if (kind === '2d-array' && texture instanceof TextureArray3D) {
       const { view } = this.textureArray(texture);
@@ -2552,12 +2556,13 @@ export class WebGPURenderer3D implements Renderer3D {
     };
     const drawn = targets === 0 ? built : { ...built, ...readsTargets3D(built, targets) };
     // The hooks that run in this pass read the material's own textures.
-    const pictures = drawn.customKey === undefined ? 0 : pictures3D(material),
+    const pictures = drawn.customKey === undefined ? 0 : customTextures3D(material.shader),
       program = material.extension?.program;
     if (selection === this.#plain && program === undefined && pictures === 0) return drawn;
-    const parts = selection.extensions
-      .filter(part => (!depthOnly || reachesDepth3D(part.extension)) && part.applies?.(drawn) !== false)
-      .map(({ extension }) => extension);
+    const parts: ShaderExtension3D[] = [];
+    for (const part of selection.extensions)
+      if (part.extension && (!depthOnly || reachesDepth3D(part.extension)) && part.applies?.(drawn) !== false)
+        parts.push(part.extension);
     if (program && (!depthOnly || reachesDepth3D(program))) parts.push(program);
     const outputs = depthOnly
       ? 0
@@ -2933,7 +2938,7 @@ export class WebGPURenderer3D implements Renderer3D {
     const slope = material.polygonOffset?.[0],
       bias = material.polygonOffset?.[1],
       program = material.extension?.program,
-      pictures = pictures3D(material);
+      pictures = customTextures3D(material.shader);
     if (
       !cache ||
       cache.version !== material.version ||

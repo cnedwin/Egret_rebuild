@@ -3,6 +3,7 @@
 // declares what they bind. MaterialExtension3D.ts says what each slot offers. A draw without extensions gets empty
 // strings here, so its shader is the text it has always been.
 import { World3DError } from '../../rendering/world3d/core3D.js';
+import { customTextureCount3D, isCustomArray3D } from '../../rendering/world3d/Material3D.js';
 import { SHADER_EXTENSION_LIMITS_3D } from '../../rendering/world3d/MaterialExtension3D.js';
 import type {
   ExtensionNeed3D,
@@ -21,6 +22,7 @@ export {
 } from '../../rendering/world3d/MaterialExtension3D.js';
 export type {
   ExtensionTexture3D,
+  ExtensionTextureKind3D,
   MaterialExtension3D,
   ShaderExtension3D,
   ShaderSlot3D
@@ -52,7 +54,7 @@ export function composeExtensions3D(
   const places = new Map<string, string>(),
     names = new Set<string>();
   let shade: string | undefined,
-    textures = customTextures,
+    textures = customTextureCount3D(customTextures),
     data = 0;
   sorted.forEach((extension, index) => {
     const { key, wgsl } = extension;
@@ -151,8 +153,8 @@ export function extensionDeclarations3D(f: ShaderFeatures3D): string {
   }
   if (customTextures > 0) {
     text += '\n';
-    for (let index = 0; index < customTextures; index++)
-      text += `@group(1) @binding(${EXTENSION_BINDINGS_3D.customTexture0 - index}) var customTexture${index}: texture_2d<f32>;\n`;
+    for (let index = 0; index < customTextureCount3D(customTextures); index++)
+      text += `@group(1) @binding(${EXTENSION_BINDINGS_3D.customTexture0 - index}) var customTexture${index}: ${TEXTURE_TYPES[isCustomArray3D(customTextures, index) ? '2d-array' : '2d']};\n`;
     text += `@group(1) @binding(${EXTENSION_BINDINGS_3D.customSampler}) var customTextureSampler: sampler;\n`;
   }
   text += slot3D(f, 'declare');

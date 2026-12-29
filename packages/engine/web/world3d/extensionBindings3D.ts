@@ -6,7 +6,7 @@
 // Textures a fragment of an extended draw may read, of the 16 every device allows a stage: the view's four
 // (shadow map, sky, scene color, scene depth), the reflection probes, the material's seven and an extension's four.
 import { World3DError } from '../../rendering/world3d/core3D.js';
-import type { Material3D } from '../../rendering/world3d/Material3D.js';
+import { customTextureCount3D, isCustomArray3D } from '../../rendering/world3d/Material3D.js';
 import type { ExtensionTextureKind3D, ShaderExtension3D } from '../../rendering/world3d/MaterialExtension3D.js';
 import { FRAME_EXT_FLOATS_3D } from './frameExt3D.js';
 import type { SceneExtension3D } from './sceneExtension3D.js';
@@ -111,7 +111,7 @@ export class ExtensionBindings3D {
     this.#storage = this.#previous = this.#zeros;
     this.#cubes = this.#noProbes;
   }
-  /** What a material of this program and this many custom textures binds, or undefined for the default entries. */
+  /** What a material of this program and these custom textures binds, or undefined for the default entries. */
   material(program: ShaderExtension3D | undefined, pictures: number): MaterialBindings3D | undefined {
     if (program === undefined && pictures === 0) return undefined;
     const key =
@@ -122,19 +122,24 @@ export class ExtensionBindings3D {
     let bindings = this.#materials.get(key);
     if (!bindings) {
       const kinds: ExtensionTextureKind3D[] = program?.textures.map(texture => texture.kind) ?? [],
-        entries = [...MATERIAL_LAYOUT_ENTRIES_3D];
-      if (kinds.length + pictures > 4)
+        entries = [...MATERIAL_LAYOUT_ENTRIES_3D],
+        count = customTextureCount3D(pictures);
+      if (kinds.length + count > 4)
         throw new World3DError(
           'WORLD3D_BUDGET',
           'a material takes at most 4 textures for its extension and its custom shader together, not ' +
-            (kinds.length + pictures)
+            (kinds.length + count)
         );
       if (program?.uniforms) entries.push({ binding: EXTENSION_BINDINGS_3D.params, visibility: BOTH, buffer: {} });
       kinds.forEach((viewDimension, i) =>
         entries.push({ binding: EXTENSION_BINDINGS_3D.textures + i, visibility: BOTH, texture: { viewDimension } })
       );
-      for (let i = 0; i < pictures; i++)
-        entries.push({ binding: EXTENSION_BINDINGS_3D.customTexture0 - i, visibility: BOTH, texture: {} });
+      for (let i = 0; i < count; i++)
+        entries.push({
+          binding: EXTENSION_BINDINGS_3D.customTexture0 - i,
+          visibility: BOTH,
+          texture: isCustomArray3D(pictures, i) ? { viewDimension: '2d-array' } : {}
+        });
       if (kinds.length > 0) entries.push({ binding: EXTENSION_BINDINGS_3D.sampler, visibility: BOTH, sampler: {} });
       if (pictures > 0) entries.push({ binding: EXTENSION_BINDINGS_3D.customSampler, visibility: BOTH, sampler: {} });
       entries.sort((a, b) => a.binding - b.binding);
@@ -204,7 +209,7 @@ export class ExtensionBindings3D {
       if ((own && storage) || (ownCubes && cubes) || (ownPrevious && previous))
         throw new World3DError(
           'WORLD3D_INPUT_INVALID',
-          'scene extension "' + extension.extension.key + '" gives a binding another active one gives already'
+          'scene extension "' + extension.key + '" gives a binding another active one gives already'
         );
       storage ??= own;
       cubes ??= ownCubes;
@@ -245,6 +250,3 @@ export class ExtensionBindings3D {
     this.#memory.destroy(this.#black);
   }
 }
-
-/** How many textures a material's custom shader brings. */
-export const pictures3D = (material: Material3D): number => material.shader?.textures?.length ?? 0;
