@@ -100,7 +100,7 @@ GPU time of all passes together on an Apple M4 Pro, WebGPU, the scene drawn at t
 | One person, half the screen | 1920 × 1080 | 2.0 ms | 2.4 ms | 0.4 to 0.5 ms |
 | Twelve people | 1920 × 1080 | 2.6 to 2.7 ms | 3.0 ms | 0.3 to 0.4 ms |
 
-Of the difference for one person at 2560 × 1440, skin takes about 0.3 ms, hair and silk 0.2 ms each, and the eyes too little to tell from the error of 0.07 ms. The painted look costs the same as the lifelike one. The more of the screen people cover, the more it takes.
+Switched on alone for one person at 2560 × 1440, skin adds about 0.3 ms, hair and silk 0.2 ms each and the eyes 0.1 ms, with an error of 0.07 ms; together they add less than that sum. The painted look costs the same as the lifelike one. The more of the screen people cover, the more it takes.
 
 Skin with `thickness`, and hair, look at the sun's shadow a second time where they are in shade. Cards of hair lie over each other, so people farther away need fewer of them.
 
