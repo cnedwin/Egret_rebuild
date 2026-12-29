@@ -369,6 +369,45 @@ test('MI06 UNIT wrong options say what is wrong', () => {
   assert.equal(mass.clone().worldBoundingSphere[3], mass.worldBoundingSphere[3]);
 });
 
+test('MI11 UNIT numbers no 32-bit place can hold are refused, and the largest that are taken still sort', () => {
+  const mass = createMassInstances3D({ levels: [{ geometry: box(1, 1), material }], capacity: 3 }),
+    refused = [
+      [[1e39, 0, 0]],
+      [[0, 0, -1e13]],
+      [[0, 0, 0], undefined, 1e39],
+      [[0, 0, 0], undefined, 1e-46],
+      [[0, 0, 0], undefined, [1, 1, 1]],
+      [[0, 0, 0], undefined, 1, [Number.NaN, 1, 1]],
+      [[0, 0, 0], undefined, 1, 0xffffff]
+    ];
+  for (const given of refused)
+    assert.throws(() => mass.setInstance(0, ...given), code('WORLD3D_INPUT_INVALID'), JSON.stringify(given));
+  mass.setInstance(0, [-1e12, 0, 1e12], undefined, 1e12);
+  mass.setInstance(1, [1e12, 0, -1e12]);
+  mass.setInstance(2, [0, 0, 0]);
+  mass.build();
+  assert.ok(mass.worldBoundingSphere.every(Number.isFinite));
+  assert.ok(mass.stats.blocks <= 1027);
+});
+
+test('MI12 UNIT the counts are those of the last frame, also when the picture or a shadow map saw nothing of it', () => {
+  const mass = createMassInstances3D({ levels: [{ geometry: box(1, 1), material }], capacity: 10 }),
+    source = massSource3D(mass),
+    camera = createPerspectiveCamera3D({ fov: 60, aspect: 1, near: 0.1, far: 100 });
+  for (let i = 0; i < 10; i++) mass.setInstance(i, [0, 0, -5 - i]);
+  camera.updateViewMatrices();
+  const frame = slots => {
+    source.begin(at(camera.position), 1, false);
+    for (const slot of slots) source.collect(slot, camera.viewProjectionMatrix);
+    const { visible, shadowVisible } = mass.stats;
+    return [visible, shadowVisible];
+  };
+  assert.deepEqual(frame([0, 1, 2]), [10, 20]);
+  // A renderer asks for no view that the whole mass lies outside of.
+  assert.deepEqual(frame([1]), [0, 10]);
+  assert.deepEqual(frame([0, 2]), [10, 10]);
+});
+
 test('MI07 UNIT half way between two levels, where rounding is a tie, both part the pixels at one share', () => {
   const levels = [
     { geometry: box(1, 1), material, distance: 40 },

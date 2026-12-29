@@ -79,6 +79,8 @@ const WHITE = [1, 1, 1] as const;
 const invalid = (what: string) => new World3DError('WORLD3D_INPUT_INVALID', what);
 
 const EDIT_LIMIT = 64;
+/** Places and sizes beyond this lose all meaning in 32-bit numbers, and their squares would run out of range. */
+const FARTHEST = 1e12;
 const scratchPlanes = new Float64Array(24);
 
 /** What a renderer asks of a mass of instances. Kept out of the public class. */
@@ -182,7 +184,6 @@ export class MassInstances3D extends Mesh3D {
   readonly #edits = new Uint32Array(EDIT_LIMIT);
   readonly #picked = new MassPicked3D();
   readonly #views: MassView3D[] = [new MassView3D()];
-  #usedViews = 0;
   readonly #eye = new Float64Array(3);
   readonly #inverse = mat4Identity(new Float32Array(16)) as Float32Array;
   #inverseWorld = -1;
@@ -368,9 +369,13 @@ export class MassInstances3D extends Mesh3D {
       qz = rotation[2]!,
       qw = rotation[3]!;
     const length = Math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
-    if (!Number.isFinite(x + y + z)) throw invalid('instance position');
+    if (!(Math.abs(x) <= FARTHEST && Math.abs(y) <= FARTHEST && Math.abs(z) <= FARTHEST))
+      throw invalid('instance position: three numbers, none beyond 1e12');
     if (!(length > 0 && length < Infinity)) throw invalid('instance rotation: a quaternion of four numbers');
-    if (!(scale > 0 && scale < Infinity)) throw invalid('instance scale: one number above 0; use setVisible to hide');
+    if (typeof scale !== 'number' || !(Math.fround(scale) > 0 && scale <= FARTHEST))
+      throw invalid('instance scale: one number above 0 and at most 1e12; use setVisible to hide');
+    if (tint !== WHITE && !Number.isFinite(tint[0]! + tint[1]! + tint[2]!))
+      throw invalid('instance tint: three numbers from 0 to 1');
     qx /= length;
     qy /= length;
     qz /= length;
@@ -434,16 +439,22 @@ export class MassInstances3D extends Mesh3D {
     this.#stats.blocks = this.#data.blocks;
   }
 
-  /** What the last frame drew. The object is kept and filled anew. */
+  /** What the last frame drew that had this node in it. The object is kept and filled anew. */
   get stats(): MassInstancesStats3D {
     const stats = this.#stats,
       views = this.#views;
-    stats.visible = views[0]!.instances;
-    stats.ranges = views[0]!.rangeCount;
-    stats.shadowVisible = stats.shadowRanges = 0;
-    for (let i = 1; i < this.#usedViews; i++) {
-      stats.shadowVisible += views[i]!.instances;
-      stats.shadowRanges += views[i]!.rangeCount;
+    stats.visible = stats.ranges = stats.shadowVisible = stats.shadowRanges = 0;
+    for (let i = 0; i < views.length; i++) {
+      const { frame, instances, rangeCount } = views[i]!;
+      // The picture or a shadow map that all of the mass lies outside of was not collected.
+      if (frame !== this.#picked.frame) continue;
+      if (i === 0) {
+        stats.visible = instances;
+        stats.ranges = rangeCount;
+      } else {
+        stats.shadowVisible += instances;
+        stats.shadowRanges += rangeCount;
+      }
     }
     stats.rowsWritten = this.#picked.used;
     return stats;
@@ -541,7 +552,6 @@ export class MassInstances3D extends Mesh3D {
     if (this.#unsorted) this.build();
     if (this.#bandsDetail !== detail || this.#bandsSolid !== solid) this.#layBands(detail, solid);
     this.#picked.begin();
-    this.#usedViews = 0;
     if (this.#inverseWorld !== this.worldVersion) {
       if (!mat4Invert(this.#inverse, this.matrixWorld)) return false;
       this.#inverseWorld = this.worldVersion;
@@ -557,7 +567,6 @@ export class MassInstances3D extends Mesh3D {
   }
   #collect(slot: number, viewProjection: ArrayLike<number>): MassView3D {
     while (this.#views.length <= slot) this.#views.push(new MassView3D());
-    if (slot >= this.#usedViews) this.#usedViews = slot + 1;
     const view = this.#views[slot]!;
     massPlanes3D(scratchPlanes, viewProjection, this.matrixWorld);
     collectMassView3D(
