@@ -470,6 +470,53 @@ test('without a build for the web all is read, and somebody hears how to make on
   assert.equal(ORIGINS.cocos3.trouble({ source: project() }), undefined);
 });
 
+// Break caught: that models in 3D do not come over stood only in the papers of the new project, with the agents at work already.
+test('a game that shows models in 3D is told so before anything else, and may go on without them', () => {
+  const showing = (name, ...parts) => node(name, { parts: parts.map(type => part(type, {})) }),
+    scene = (...nodes) => fileOf('assets/home.scene', 'scene', sceneText(nodes)),
+    prefab = (name, ...parts) => fileOf(`assets/${name}.prefab`, 'prefab', prefabText(showing(name, ...parts))),
+    // A light, a camera that sees depth and particles in 3D are in flat games as well.
+    flat = scene(
+      showing('light', 'cc.DirectionalLight'),
+      showing('eye', 'cc.Camera'),
+      showing('dust', 'cc.ParticleSystem')
+    ),
+    told = (files, options) =>
+      ORIGINS.cocos3.trouble({
+        source: folder({ ...made('3.8.0'), ...build('build/web-mobile', {}), ...flat, ...files }),
+        ...options
+      });
+  assert.equal(told({}), undefined);
+  for (const type of ['MeshRenderer', 'SkinnedMeshRenderer', 'SkinnedMeshBatchRenderer', 'Terrain', 'ModelComponent']) {
+    const [english, chinese] = told(prefab('hero', `cc.${type}`));
+    assert.match(
+      english,
+      /^The game shows models in 3D, in assets\/hero\.prefab\. So far only 2D .* with --without-3d\.$/
+    );
+    assert.match(chinese, /^这款游戏用到了 3D 模型，在 assets\/hero\.prefab 里。.*没有用到 AI。.*加上 --without-3d/);
+  }
+  // Scenes stand before prefabs, and of many only the first are named.
+  const many = {
+    ...scene(showing('ground', 'cc.MeshRenderer')),
+    ...Object.assign({}, ...['a', 'b', 'c', 'd'].map(name => prefab(name, 'cc.MeshRenderer')))
+  };
+  assert.match(told(many)[0], /in assets\/home\.scene, assets\/a\.prefab, assets\/b\.prefab and 2 more\./);
+  assert.match(told(many)[1], /在 assets\/home\.scene、assets\/a\.prefab、assets\/b\.prefab 等 5 个场景和预制体里。/);
+  assert.equal(told(many, { 'without-3d': true }), undefined);
+  // One that was laid into a scene stands there as the file that it came in. A file that nobody shows is no reason to stop.
+  const model = metaOf('assets/hero.fbx', 'fbx'),
+    laid = scene({
+      ...node('hero'),
+      _prefab: { __type__: 'cc.PrefabInfo', asset: ref(`${idOf('assets/hero.fbx')}@1a2b3`, 'cc.Prefab') }
+    });
+  assert.equal(told({ ...model, 'assets/hero.fbx': '' }), undefined);
+  assert.match(told({ ...model, 'assets/hero.fbx': '', ...laid })[0], /in assets\/home\.scene\./);
+  // Nobody makes a build in vain: this is told before that there is none.
+  const bare = folder({ ...made('3.8.0'), ...many });
+  assert.match(ORIGINS.cocos3.trouble({ source: bare })[0], /models in 3D/);
+  assert.match(ORIGINS.cocos3.trouble({ source: bare, 'without-3d': true })[0], /has no build for the web/);
+});
+
 test('where a project has several builds, it is told which one is read and how to have another', compiles, async () => {
   const [first, second] = ['build/web-mobile', 'build/web-mobile-001'],
     mobile = debug => ({ engine: { platform: 'web-mobile', debug } }),
@@ -499,6 +546,14 @@ test('a folder says which kind of old game it holds, or none', async () => {
   // One of an older version is known as well, and told what to do.
   assert.equal(originIn(before), 'cocos3');
   assert.match(ORIGINS.cocos3.trouble({ source: before })[0], /Cocos Creator 3\.6\.0.*Open a copy of it/);
+  // The first releases of 3.x wrote theirs as the version of the project.
+  const early = folder({ 'package.json': { name: 'steps', type: '3d', version: '3.0.0', uuid: idOf('steps') } });
+  assert.equal(originIn(early), 'cocos3');
+  assert.match(
+    ORIGINS.cocos3.trouble({ source: early })[1],
+    /Cocos Creator 3\.0\.0 的工程.*用 Cocos Creator 3\.8 打开/
+  );
+  assert.equal(originIn(folder({ 'package.json': { name: 'site', type: 'module', version: '3.0.0' } })), undefined);
   await assert.rejects(readCocos3({ source: before }, 'nowhere'), { code: 'STUDY_SOURCE' });
   const [english, chinese] = noProject('/games/x');
   assert.match(

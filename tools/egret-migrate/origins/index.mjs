@@ -8,7 +8,7 @@ import path from 'node:path';
 import { isFile, titleIn } from '../classic-project.mjs';
 import { holdsSecrets } from './cocos3/assets.mjs';
 import { beginCocos3 } from './cocos3/begin.mjs';
-import { cocosIn, findWebBuilds, readCocosProject } from './cocos3/project.mjs';
+import { cocosIn, findWebBuilds, readCocosProject, solidIn } from './cocos3/project.mjs';
 import { outlineOf, readCocos3 } from './cocos3/read.mjs';
 import { beginEgret5 } from './egret5/begin.mjs';
 import { readEgret5 } from './egret5/read.mjs';
@@ -69,10 +69,21 @@ export const ORIGINS = {
     name: ['Cocos Creator 3.8', 'Cocos Creator 3.8'],
     sign: ['a package.json that names Cocos Creator', 'package.json，里面写着 Cocos Creator 的版本'],
     isIn: folder => Boolean(cocosIn(folder)),
-    /** What keeps this one from being brought over, as far as its files tell. `old` is a build that lies elsewhere. */
-    trouble({ source, old }) {
+    /**
+     * What keeps this one from being brought over, as far as its files tell. `old` is a build that lies elsewhere, and
+     * `without-3d` says that the game can do without its models. That comes before the build, which nobody makes in vain.
+     */
+    trouble({ source, old, 'without-3d': isFlat }) {
       const { problem } = cocosIn(source);
       if (problem) return [problem.en, problem.zh];
+      const solid = isFlat ? [] : solidIn(source),
+        some = solid.slice(0, 3),
+        more = solid.length - some.length;
+      if (solid.length)
+        return [
+          `The game shows models in 3D, in ${some.join(', ')}${more ? ` and ${more} more` : ''}. So far only 2D can be brought over, and the new game would have nothing in their place. Nothing was begun, and no AI was asked. If the game can do without these models, run the same command again with --without-3d.`,
+          `这款游戏用到了 3D 模型，在 ${some.join('、')}${more ? ` 等 ${solid.length} 个场景和预制体` : ' '}里。目前只能重写 2D 的部分，新游戏里这些模型的位置会空着。现在什么都还没有开始，也没有用到 AI。没有这些模型也行的话，在同一条命令后面加上 --without-3d，再运行一次。`
+        ];
       if (old || findWebBuilds(source).length) return undefined;
       return [
         'The project has no build for the web, which is needed to see what the original does. Open it in Cocos Creator, choose Project > Build, make a build for Web Mobile with Debug ticked, and run the same command again. A build that lies elsewhere can be named with --old.',

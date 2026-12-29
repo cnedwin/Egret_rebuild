@@ -115,7 +115,7 @@ test('what a command says when it stops comes with what is known about it, in th
 
 test('the help names every option, and each one that it names is there', t => {
   const cwd = folder(t),
-    optionsIn = text => new Set(text.match(/--[a-z][a-z-]*/g)),
+    optionsIn = text => new Set(text.match(/--[a-z][a-z\d-]*/g)),
     all = run(['--help'], { cwd }).stdout;
   // What most people need stands before the list of all commands.
   assert.ok(all.split('\negret-migrate ')[0].includes(`${calledAs()} auto`));

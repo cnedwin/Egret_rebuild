@@ -52,7 +52,7 @@ Everything else is code, and the agents write it anew. `src/kit` has what they n
 
 ## What it does not take
 
-- **3D.** Scenes with models, lights and cameras of their own do not come over.
+- **3D.** Scenes with models, lights and cameras of their own do not come over. If any scene or prefab shows a model, `auto` names it and stops at once, before an agent is asked for anything. When the game can do without its models, go on with `--without-3d`. Their places stay empty, and `design.md` lists them.
 - **Spine, videos and trails.** An empty box stands in their place, and an agent or you put them in. Egret 7 plays all of these, but animations of Spine have to be exported again with Spine 4.3.
 - **Web pages inside the game.** Egret 7 has no part for them. In a game that only runs in browsers, a frame laid over the canvas can show one.
 - **Shaders and materials of your own.** They have to be written anew.

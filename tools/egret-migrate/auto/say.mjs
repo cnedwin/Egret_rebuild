@@ -131,6 +131,11 @@ const OPTIONS = {
     ],
     [
       ['How it works', '怎样做'],
+      [
+        '--without-3d',
+        'go on with a game that shows models in 3D, without them',
+        '游戏里有 3D 模型也照样做，只是不带它们'
+      ],
       ['--explore <900>', 'seconds in which it plays the original by itself', '自己玩原作的秒数'],
       ['--model <agent=model>', 'the model of an AI', '某个 AI 用的模型'],
       ['--effort <level>', 'how hard the AI thinks', 'AI 的思考深度'],
