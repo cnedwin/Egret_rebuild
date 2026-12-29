@@ -30,6 +30,8 @@ export class ModelDesignError extends Error {
 const mainModelLimit = 360_000;
 // A correction with less time than this left would most likely be cut off, and paid for all the same.
 const correctionFloor = 30_000;
+// What a model of parts has at least, when modules that did not end took the time.
+const partsFloor = 120_000;
 // The longest answer the compiler reads, and so the longest a correction sends back whole.
 const answerLimit = 131_072;
 const unavailable = () => new ModelDesignError(503, '请先在 AI 模型中心选用可用的 Codex、Claude Code 或主模型。');
@@ -581,6 +583,8 @@ export function createModelDesigns({ byok, resolveProject, ensureWritableTarget,
             if (base && lacking) throw noBrowser();
             if (base || !(lacking || e?.code === 'MODEL_PLAN_INVALID')) throw e;
             instead = lacking ? 'browser' : 'code';
+            // On a slow computer the modules may have used up the time. The parts have some of their own.
+            until &&= Math.max(until, Date.now() + partsFloor);
           }
         made ??= await fromParts();
         if (

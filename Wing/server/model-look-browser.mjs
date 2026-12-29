@@ -291,15 +291,18 @@ export function openBench({ browserPath = findBrowser(), pageMs = LOOK_PAGE_MS, 
         let asked = Date.now();
         const weigh = async () => {
           while (!finished) {
-            const held = await system
-              .send('SystemInfo.getProcessInfo')
-              .then(({ processInfo }) =>
-                heldBy(
+            // The answer waits behind what the page prints, for as long as the page goes on. A page that is paused
+            // takes no more meanwhile, so one whose browser does not answer soon is paused as where nobody tells.
+            const told = await Promise.race([
+              system.send('SystemInfo.getProcessInfo').catch(() => null),
+              after(STILL_MS, null)
+            ]);
+            const held = told
+              ? await heldBy(
                   browserPath,
-                  processInfo.map(({ id }) => id)
-                )
-              )
-              .catch(() => 0);
+                  told.processInfo.map(({ id }) => id)
+                ).catch(() => 0)
+              : 0;
             if (held > SEALED_BROWSER_BYTES) gone({ crashed: true });
             else if (!held || held > SEALED_BYTES || Date.now() - asked >= SEALED_PAUSE_MS) {
               asked = Date.now();

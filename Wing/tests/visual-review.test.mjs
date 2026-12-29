@@ -10,7 +10,8 @@ import {
   describeLook,
   describePlaytest,
   linkVisualRetest,
-  motionSheet
+  motionSheet,
+  takePicture
 } from '../server/playtest.mjs';
 import { actionStudy } from '../server/action-study.mjs';
 import { reviewPrompt, recheckPrompt, recheckPictures } from '../server/game-review.mjs';
@@ -489,6 +490,77 @@ test('two earlier pictures fit the 2D review and never replace their current cou
   for (const p of result.filter(p => p.reference)) {
     const at = Number(p.says.match(/picture (\d+)/)[1]) - 1;
     assert.equal(p.name, 'prior-' + result[at].name);
+  }
+});
+
+test('a slow game stands still for its picture once it shows something new, and any other goes on', async t => {
+  const names = ['window', 'document', 'requestAnimationFrame'];
+  const previous = names.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  t.after(() => {
+    for (const [name, was] of previous) {
+      if (was) Object.defineProperty(globalThis, name, was);
+      else delete globalThis[name];
+    }
+  });
+  /** Takes one picture of a page whose loop makes `frames`, one of them at a time, and tells how it stood meanwhile. */
+  async function pictured({ drawn = [], frames = [{ frames: 1 }], splash = 0, state = 'running', fails = false }) {
+    const loop = {
+      state,
+      at: { frames: 5, steps: 5, skipped: 0 },
+      snapshot: () => ({ ...loop.at }),
+      stop: () => void (loop.state = 'idle'),
+      start: () => void (loop.state = 'running')
+    };
+    let passed = 0;
+    globalThis.window = {
+      ...(drawn ? { __wingDrawn: drawn } : {}),
+      __wingController: { runtime: { rawGame: { browser: { loop } } } }
+    };
+    globalThis.document = { getElementById: () => (passed < splash ? {} : null) };
+    globalThis.requestAnimationFrame = work =>
+      setImmediate(() => {
+        for (const [key, more] of Object.entries(frames[passed % frames.length])) loop.at[key] += more;
+        passed++;
+        work();
+      });
+    const seen = {};
+    const page = {
+      evaluate: async (work, given) => work(given),
+      async screenshot(options) {
+        Object.assign(seen, { state: loop.state, passed, options });
+        if (fails) throw new Error('no picture');
+        return normal;
+      }
+    };
+    const picture = await takePicture(page, { type: 'png' }).catch(error => error);
+    assert.deepEqual(seen.options, { type: 'png' });
+    return { ...seen, picture, after: loop.state, counted: globalThis.window.__wingDrawn?.length };
+  }
+  const now = performance.now();
+  const quick = Array.from({ length: 20 }, (_, at) => now + at);
+  // Slow: it stops after a new frame, not on the one the picture before it showed, and goes on after.
+  const slow = await pictured({ drawn: quick.slice(0, 3) });
+  assert.deepEqual([slow.state, slow.passed, slow.after, slow.counted], ['idle', 1, 'running', 0]);
+  assert.equal(slow.picture, normal);
+  // The twentieth last frame is more than a second old.
+  assert.equal((await pictured({ drawn: quick.map(at => at - 5000) })).state, 'idle');
+  // The stage's start screen goes first.
+  assert.equal((await pictured({ splash: 4 })).passed, 4);
+  // One that stands still by itself draws nothing new. One whose frames are held back will.
+  assert.equal((await pictured({ frames: [{ steps: 1 }] })).passed, 2);
+  const held = [{ steps: 1, skipped: 1 }, { steps: 1, skipped: 1 }, { steps: 1, skipped: 1 }, { frames: 1 }];
+  assert.equal((await pictured({ frames: held })).passed, 4);
+  // A picture that fails leaves the game going.
+  const failed = await pictured({ fails: true });
+  assert.deepEqual([failed.state, failed.after, failed.picture.message], ['idle', 'running', 'no picture']);
+  // A quick game, one that rests already and a page nobody counts are pictured as they are.
+  for (const [given, state] of [
+    [{ drawn: quick }, 'running'],
+    [{ state: 'idle' }, 'idle'],
+    [{ drawn: null }, 'running']
+  ]) {
+    const left = await pictured(given);
+    assert.deepEqual([left.state, left.after, left.passed], [state, state, 0]);
   }
 });
 

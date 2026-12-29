@@ -46,7 +46,7 @@ const SLOW_MS = 1000;
 const GROWN = { thin: (before, now) => now >= before + 10, buildMs: (before, now) => now >= before * 1.5 };
 /** How often Wing looks for requests, how many wait, and the largest request read. */
 const WATCH_MS = 100;
-const WAITING = 8;
+export const WAITING = 8;
 const REQUEST_BYTES = 64 * 1024;
 /** The largest picture and the largest .glb taken from the page. */
 const PICTURE_BYTES = 4 * 1024 * 1024;

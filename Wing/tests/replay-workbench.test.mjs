@@ -113,9 +113,9 @@ test('a saved moment survives reload, refuses a different scene and replays with
   skip
 }, async t => {
   const project = 'echoes-beneath-ice';
-  // The stage and the workbench share a thread, and the engine asks for GL errors with each frame, which waits until
-  // the graphics process has worked through everything sent to it. Without a graphics card that takes seconds, and a
-  // click waits with it. Nothing here looks at how sharp the picture is, so draw half as many pixels to a side.
+  // The engine asks for GL errors with each frame, which waits until the graphics process has worked through everything
+  // sent to it. Without a graphics card that takes seconds, and all that the stage is asked for waits with it. Nothing
+  // here looks at how sharp the picture is, so draw half as many pixels to a side.
   const { app, page, errors } = await workbench(t, project, '../games', { deviceScaleFactor: 0.5 });
   // Fewer pixels do not shorten every wait. The first drawing of a scene stops for as long at any density, and a
   // Windows runner has spent 19 seconds on five frames; some clicks had not arrived after the usual 30. Opening the

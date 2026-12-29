@@ -1045,15 +1045,23 @@ test('the stage hears for as long as a dialog is open that it is covered, and on
     window.setInterval = (work, ms, ...rest) => every(work, ms === 8000 ? 200 : ms, ...rest);
     window.covered = [];
     window.addEventListener('message', ({ data }) => {
-      if (data?.type === 'editor-cover') window.covered.push(data.visible);
+      if (data?.type === 'editor-cover') window.covered.push(data.visible && (data.playing ? 'note' : 'dialog'));
     });
   });
   await page.reload();
   await page.getByTestId('open-more-menu').click();
   await page.getByTestId('open-about').click();
-  const stage = page.frames().find(frame => frame.url().includes('/stage.html'));
+  // The stage has an address once the project is there.
+  const holder = await page.waitForSelector('[data-testid="main-stage-iframe"][src*="/stage.html"]');
+  const stage = await holder.contentFrame();
   await stage.waitForFunction(() => window.covered.filter(Boolean).length > 3);
+  assert.ok(!(await stage.evaluate(() => window.covered.includes('note'))));
   await page.keyboard.press('Escape');
+  await stage.waitForFunction(() => window.covered.at(-1) === false);
+  // The game goes on under a note, and the stage is told so each time.
+  await page.getByTestId('open-quick-spark').click();
+  await stage.waitForFunction(() => window.covered.slice(-3).every(what => what === 'note'));
+  await page.locator('.modal-card').getByRole('button', { name: '关闭', exact: true }).click();
   await stage.waitForFunction(() => window.covered.at(-1) === false);
   const told = await stage.evaluate(() => window.covered.length);
   await page.waitForTimeout(700);

@@ -741,6 +741,22 @@ test('a module goes back once with its error, and parts take over after two or w
   assert.equal(requests.length, 1);
 });
 
+test('parts have time of their own after modules that took all there was', async t => {
+  let passed = 0;
+  const now = Date.now;
+  t.mock.method(Date, 'now', () => now() + passed);
+  // Each module runs for as long as a slow computer may take over it, and the answers are slow as well.
+  const late = () => {
+    passed += 200_000;
+    return inBlock('broken');
+  };
+  const { requests, run } = planning(t, [late, late, shape], stubModules());
+  const draft = await run('preview', { prompt: '青铜飞鱼' });
+  assert.equal(draft.route, 'parts');
+  assert.equal(draft.instead, 'code');
+  assert.equal(requests.length, 3);
+});
+
 test('a change to a model made from code changes its module, before and after the model is applied', async t => {
   const modules = stubModules();
   const { answers, requests, run, manifest, dir } = planning(t, [inBlock('first'), 'DONE'], modules);

@@ -270,13 +270,17 @@
       const phone = preview === 'wechat' || preview === 'douyin';
       if (phone) {
         document.documentElement.dataset.minigame = preview;
-        const portrait = innerHeight > innerWidth;
-        globalThis.__WING_SAFE_INSETS__ = portrait
-          ? { top: 44, bottom: 24, left: 0, right: 0 }
-          : { top: 0, bottom: 16, left: 36, right: 36 };
-        globalThis.__WING_WEAPP_CAPSULE__ = {
+        // Told by the window as it is when they are asked for: this page has a process of its own, which may hear only
+        // after its first scripts how large it is.
+        const told = (name, get) => Object.defineProperty(globalThis, name, { configurable: true, enumerable: true, get });
+        told('__WING_SAFE_INSETS__', () =>
+          innerHeight > innerWidth
+            ? { top: 44, bottom: 24, left: 0, right: 0 }
+            : { top: 0, bottom: 16, left: 36, right: 36 }
+        );
+        told('__WING_WEAPP_CAPSULE__', () => ({
           top: 10, right: innerWidth - 12, bottom: 42, left: innerWidth - 99, width: 87, height: 32
-        };
+        }));
       }
       const compare = params.has('rev');
       const draft = compare || phone || params.get('draft') === '1';
@@ -1095,11 +1099,12 @@
         // Only the main, default renderer can yield. Keep the hub, game pause,
         // replay and write lifetimes independent. Activity alone never holds a 2D game.
         if (msg.type === 'editor-cover' && (worldPreview || ctrl.runtime.canYieldPreview)) {
-          if (msg.visible === true) {
+          // Under a note a 3D game goes on, with its input recorded: its world alone rests, as `cover` says below.
+          if (msg.visible === true && !(worldPreview && msg.playing === true)) {
             yieldPreview('editor-cover');
             // The workbench says so again and again: what nobody can see goes on resting.
             if (yieldedLoop) armRecovery();
-          } else if (msg.visible === false) endWait('editor-cover');
+          } else if (typeof msg.visible === 'boolean') endWait('editor-cover');
         }
         if (!worldPreview) return;
         if (msg.type === 'editor-activity') {
@@ -1402,6 +1407,10 @@
         });
       }
       if (params.has('rev') && !window.__WING_COMPARISON__) throw Error('无法隔离历史舞台的存档，已停止对照。');
+      // A page in a process of its own may not know yet how large it is, and a game lays itself out by that. A page that
+      // is not shown has no size, and its game starts without one.
+      const measured = performance.now() + 1000;
+      while (!(innerWidth && innerHeight) && performance.now() < measured) await new Promise(next => setTimeout(next, 16));
       const query = new URLSearchParams({ v: String(rev) });
       if (params.has('rev')) query.set('rev', params.get('rev'));
       await import(`/games-live/${encodeURIComponent(projectId)}/game.mjs?${query}`);

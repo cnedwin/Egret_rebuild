@@ -330,6 +330,17 @@ test('only the current main 3D view yields and a covered capture includes fresh 
   // The world sits out the frame after so long a one, where the interface is drawn alone.
   const late = await read(400);
   assert.ok(late.red > 0);
+  // A game may hold its world still itself, and a picture draws nothing over what its player sees.
+  const app = await frame.evaluateHandle(() => window.__wingController.runtime.rawGame.app);
+  await app.evaluate(app => void (app.view.paused = true));
+  assert.equal((await read()).frames, 0);
+  await app.evaluate(app => void (app.view.paused = false));
+  // One whose loop has stopped cannot be told from one that sits out a late frame, which may come here as well.
+  await app.evaluate(app => app.stop());
+  let drawn;
+  for (let tries = 0; tries < 20 && drawn !== 0; tries++) drawn = (await read()).frames;
+  assert.equal(drawn, 0);
+  await app.evaluate(app => app.start());
   await cover(true);
   await frame.waitForFunction(() => window.__wingController.runtime.rawGame.app.view.paused);
   const captured = await read();
@@ -414,6 +425,17 @@ test('a slow main 3D game rests as a whole for as long as it is said to be cover
   await frame.waitForFunction(() => window.loopThen);
   assert.equal(await frame.evaluate(() => window.loopThen), 'running');
   const again = await atRest();
+  // A note is written about a game that goes on, so its world alone rests. The dialog after it stops the whole again.
+  await frame.evaluate(() => {
+    window.slowFrames = 60;
+  });
+  await tell({ type: 'editor-cover', stage: 'live', visible: true, playing: true });
+  // More than a second of slow frames, twice as long as the stage looks at them.
+  await frame.waitForFunction(steps => window.steps > steps + 12, again.steps);
+  const noted = await now();
+  assert.deepEqual([noted.loop, noted.world], ['running', true]);
+  await cover(true);
+  await atRest();
   await cover(false);
   await frame.waitForFunction(
     steps => window.steps > steps && !window.__wingController.runtime.rawGame.app.view.paused,
@@ -426,6 +448,38 @@ test('a slow main 3D game rests as a whole for as long as it is said to be cover
   });
   await frame.waitForFunction(steps => window.steps > steps, left.steps);
   assert.equal((await now()).loop, 'running');
+});
+
+test('a stage starts its game once it knows how large it is, and tells a tall phone from a wide one', {
+  skip
+}, async t => {
+  const { load, page } = await bridge(t);
+  // In a process of its own a page may run its first scripts before it hears its size, and reads none until then.
+  await page.addInitScript(() => {
+    if (window === window.top) return;
+    const names = ['innerWidth', 'innerHeight'];
+    const real = names.map(name => Object.getOwnPropertyDescriptor(window, name));
+    for (const name of names) Object.defineProperty(window, name, { configurable: true, get: () => 0 });
+    setTimeout(() => {
+      names.forEach((name, at) => Object.defineProperty(window, name, real[at]));
+      window.dispatchEvent(new Event('resize'));
+    }, 400);
+    let controller;
+    Object.defineProperty(window, '__wingController', {
+      configurable: true,
+      get: () => controller,
+      set(made) {
+        window.madeAt ??= innerWidth + ' × ' + innerHeight;
+        controller = made;
+      }
+    });
+  });
+  await page.evaluate(() => Object.assign(document.querySelector('iframe'), { width: 360, height: 640 }));
+  const frame = await load('&preview=wechat');
+  assert.deepEqual(
+    await frame.evaluate(() => [window.madeAt, window.__WING_SAFE_INSETS__.top, window.__WING_WEAPP_CAPSULE__.right]),
+    ['360 × 640', 44, 348]
+  );
 });
 
 test('a missing editor adapter leaves the live game running', { skip }, async t => {

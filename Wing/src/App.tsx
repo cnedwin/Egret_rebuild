@@ -854,6 +854,12 @@ export default function App() {
   }
 
   const editorCoverRef = useRef(false);
+  // A note is written about a game that goes on under it: what the player does meanwhile is recorded.
+  const notingRef = useRef(false);
+  function tellCover() {
+    const visible = editorCoverRef.current;
+    postToStage({ type: 'editor-cover', stage: liveStage, visible, playing: visible && notingRef.current });
+  }
   const browsingAssets = dockTab === 'assets' && uiMode !== 'retro';
   useEffect(() => {
     postToStage({ type: 'asset-workspace', active: browsingAssets });
@@ -2044,7 +2050,7 @@ export default function App() {
         if (shareUsage) postToStage({ type: 'observe-play', stage: liveStage, active: true });
         // The hub can open before a newly navigated stage has installed its listener.
         if (projectHubOpen) postToStage({ type: 'hub-visible', stage: liveStage, visible: true });
-        if (editorCoverRef.current) postToStage({ type: 'editor-cover', stage: liveStage, visible: true });
+        if (editorCoverRef.current) tellCover();
         if (browsingAssets) postToStage({ type: 'asset-workspace', active: true });
         setStageError('');
         // A scene can be selected before its asynchronous setup installs the audit player.
@@ -3404,8 +3410,8 @@ export default function App() {
   );
   useEffect(() => {
     editorCoverRef.current = editorCovered;
+    notingRef.current = quickSparkOpen;
     if (!previewOrigin || stageDraft || inRetro) return;
-    const tellCover = () => postToStage({ type: 'editor-cover', stage: liveStage, visible: editorCovered });
     tellCover();
     if (editorCovered) {
       // A stage that rests takes its game up again after twenty seconds in which nobody told it to go on resting.
@@ -3439,7 +3445,7 @@ export default function App() {
     return () => {
       for (const name of events) window.removeEventListener(name, notifyActivity);
     };
-  }, [previewOrigin, stageDraft, inRetro, projectIs3d, liveStage, editorCovered, projectHubOpen]);
+  }, [previewOrigin, stageDraft, inRetro, projectIs3d, liveStage, editorCovered, quickSparkOpen, projectHubOpen]);
 
   const pinnedSet = useMemo(() => {
     return new Set<string>((bundle?.pins || []).map((p: PinEntry) => p.key));

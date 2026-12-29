@@ -42,12 +42,15 @@ Lit by a lamp at your upper left, in a grey room for metal to reflect. The 12 ne
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+/** How long an answer may take: a slow computer takes a minute for a look, and up to eight looks go one by one. */
+export const ANSWER_MS = 600_000;
+
 /**
  * Asks for one look at the game in `root` and resolves with Wing's answer, `{ ok, text, picture, width, height }`,
  * `picture` being the path of a JPEG in the game's folder or null. Gives up with `ok: false` when Wing does not take the
  * request within `takeMs` or does not answer within `answerMs`.
  */
-export async function askForLook(root, request, { takeMs = 15_000, answerMs = 90_000, everyMs = 60 } = {}) {
+export async function askForLook(root, request, { takeMs = 15_000, answerMs = ANSWER_MS, everyMs = 60 } = {}) {
   const folder = path.join(root, ...LOOK_FOLDER.split('/'));
   const id = randomUUID();
   const file = path.join(folder, `${id}.request.json`);
@@ -82,6 +85,8 @@ export async function askForLook(root, request, { takeMs = 15_000, answerMs = 90
       const picture = said.picture ? `${LOOK_FOLDER}/${id}.jpg` : null;
       return { ok: said.ok === true, text: String(said.text ?? ''), picture, width: said.width, height: said.height };
     }
+    // The folder goes when the build ends, and with it who answers.
+    if (!fs.existsSync(folder)) return gone;
     const since = Date.now() - asked;
     if (since > takeMs && fs.existsSync(file)) {
       fs.rmSync(file, { force: true });
