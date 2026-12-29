@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/world3d-terrain-edges.json",
+      "originRole": "First-party changelog entry for terrain edge normals; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-terrain-edges.test.mjs",
+      "originRole": "First-party tests of height field edge normals and shared borders of streamed terrain tiles; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
