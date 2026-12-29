@@ -117,6 +117,20 @@ struct Device {
     lost: Arc<AtomicBool>,
 }
 
+impl Device {
+    fn is_lost(&self) -> bool {
+        self.lost.load(Ordering::Acquire)
+    }
+}
+
+impl Drop for Device {
+    /// A script may leave scopes open. wgpu ends the program unless the last
+    /// that was opened goes first.
+    fn drop(&mut self) {
+        while self.scopes.pop().is_some() {}
+    }
+}
+
 /// Work that crossed from the script, since the last frame ended.
 #[derive(Clone, Copy, Default)]
 pub struct Work {
@@ -162,6 +176,8 @@ pub struct WebGpu {
     opened: Option<wgpu::Adapter>,
     adapters: Vec<wgpu::Adapter>,
     devices: Vec<Device>,
+    /// The first device that was lost, in whose place later ones go.
+    gone: Option<(wgpu::Device, wgpu::Queue)>,
     buffers: Slab<wgpu::Buffer>,
     textures: Slab<Texture>,
     views: Slab<View>,
@@ -205,7 +221,7 @@ impl WebGpu {
     /// returns an error of a lost device where wgpu would end the program.
     fn poll(&mut self) {
         for entry in &self.devices {
-            if entry.lost.load(Ordering::Acquire) {
+            if entry.is_lost() {
                 continue;
             }
             if let Some(core) = entry.device.as_core() {
@@ -216,7 +232,7 @@ impl WebGpu {
 
     fn wait(&self) {
         for entry in &self.devices {
-            if !entry.lost.load(Ordering::Acquire) {
+            if !entry.is_lost() {
                 if let Some(core) = entry.device.as_core() {
                     let _ = core.poll(wgpu::wgt::PollType::Wait { submission_index: None, timeout: None });
                 }
@@ -224,10 +240,22 @@ impl WebGpu {
         }
     }
 
+    /// Lets go of a device whose loss the script hears of now. Its number
+    /// stays, for calls that have to do nothing, but a device holds some MiB
+    /// and a queue of the driver, so all lost ones share the first.
+    fn retire(&mut self, id: u32) {
+        let Some(entry) = self.devices.get_mut(id as usize) else { return };
+        entry.scopes.iter_mut().rev().for_each(resources::Scope::close);
+        match &self.gone {
+            Some((device, queue)) => (entry.device, entry.queue) = (device.clone(), queue.clone()),
+            None => self.gone = Some((entry.device.clone(), entry.queue.clone())),
+        }
+    }
+
     /// Takes every device away, as a driver does that stopped.
     fn lose_devices(&mut self) {
         for entry in &self.devices {
-            if !entry.lost.load(Ordering::Acquire) {
+            if !entry.is_lost() {
                 entry.device.set_device_lost_callback(|_, _| {});
                 entry.device.destroy();
             }
@@ -383,7 +411,10 @@ fn call_events(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, m
                 let message = shared.borrow().explain(message);
                 (1, device, text_of(scope, kind), text_of(scope, &message))
             }
-            Event::Lost { device, reason, message } => (2, device, text_of(scope, reason), text_of(scope, &message)),
+            Event::Lost { device, reason, message } => {
+                shared.borrow_mut().retire(device);
+                (2, device, text_of(scope, reason), text_of(scope, &message))
+            }
         };
         values.push(v8::Number::new(scope, kind as f64).into());
         values.push(v8::Number::new(scope, number as f64).into());
@@ -426,7 +457,7 @@ fn call_decode_picture(scope: &mut v8::PinScope, args: v8::FunctionCallbackArgum
                 }
                 Payload::Picture(picture)
             });
-            inbox.settle(ticket, picture.ok_or_else(|| "The source image could not be decoded.".into()));
+            inbox.settle(ticket, picture.ok_or_else(|| crate::images::REFUSED.into()));
         });
         Ok(Reply::Nothing)
     });
@@ -546,7 +577,7 @@ impl Page {
         let state: Shared = Rc::new(RefCell::new(WebGpu {
             instance: gpu.instance.clone(), power, software: gpu.software,
             counts_nanoseconds: gpu.queue.get_timestamp_period() == 1.0, opened: Some(gpu.adapter.clone()),
-            adapters: Vec::new(), devices: Vec::new(), buffers: Slab::new(), textures: Slab::new(), views: Slab::new(),
+            adapters: Vec::new(), devices: Vec::new(), gone: None, buffers: Slab::new(), textures: Slab::new(), views: Slab::new(),
             samplers: Slab::new(), group_layouts: Slab::new(), pipeline_layouts: Slab::new(), groups: Slab::new(),
             modules: Slab::new(), pipelines: Slab::new(), query_sets: Slab::new(), encoders: Slab::new(), commands: Slab::new(),
             passes: Slab::new(), canvases: Vec::new(), stream: None, inbox: Inbox::default(), jobs: jobs::Jobs::new(),
@@ -697,8 +728,13 @@ impl Page {
         self.state.borrow().picture()
     }
 
+    /// Whether there is a picture to show. A lost device has none: it can
+    /// neither set up a window nor draw into one.
     pub fn is_drawn(&self) -> bool {
-        self.shown_size().is_some()
+        let state = self.state.borrow();
+        state.canvases.first().is_some_and(|canvas| {
+            canvas.shown.is_some() && canvas.device.is_some_and(|device| !state.devices[device as usize].is_lost())
+        })
     }
 
     /// Draws the canvas over a window of the same device.

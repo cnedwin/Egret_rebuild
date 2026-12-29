@@ -116,6 +116,10 @@ impl WebGpu {
     pub fn picture(&self) -> Result<(u32, u32, Vec<u8>), String> {
         let (device, queue) = self.shown_device().ok_or("nothing was drawn: the scene has not configured its canvas for WebGPU. Scenes that webgpu/prepare.mjs packs do so")?;
         let shown = self.canvases.first().and_then(|canvas| canvas.shown.as_ref()).ok_or("the game has not drawn on its canvas")?;
+        // The host cannot copy from a device that is gone.
+        if self.canvases[0].device.is_some_and(|device| self.devices[device as usize].is_lost()) {
+            return Err("the GPU device was lost, and the scene has not drawn with another since".into());
+        }
         let swap = match shown.texture.format().remove_srgb_suffix() {
             wgpu::TextureFormat::Rgba8Unorm => false,
             wgpu::TextureFormat::Bgra8Unorm => true,

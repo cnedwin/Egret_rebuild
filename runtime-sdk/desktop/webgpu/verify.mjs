@@ -33,6 +33,7 @@ mkdirSync(path.join(out, 'files/models'), {recursive: true});
 const pixels = new Uint8Array(8 * 4 * 4);
 for (let at = 0; at < 32; at++) pixels.set(at === 0 ? [255, 0, 0, 255] : at === 24 ? [0, 0, 255, 128] : [at * 7, 160, 90, 255], at * 4);
 writeFileSync(path.join(out, 'files/pictures/corners.png'), pngBytes(8, 4, pixels));
+writeFileSync(path.join(out, 'files/pictures/wide.png'), pngBytes(4097, 1, new Uint8Array(4097 * 4)));
 writeFileSync(path.join(out, 'files/models/box.glb'),
   exportGlb3D(new Mesh3D(createTorusGeometry3D({radius: 0.6, tube: 0.25}), createStandardMaterial3D({color: 0xd08040, roughness: 0.4}))));
 
@@ -49,7 +50,7 @@ function run(backend, name, scene, args) {
     ...(values['allow-software'] ? ['--allow-software'] : []), ...values['library-dir'].flatMap(dir => ['--library-dir', dir]), ...args],
   {encoding: 'utf8', timeout: 10 * 60 * 1000, maxBuffer: 64 * 1024 * 1024});
   const report = existsSync(files[0]) ? JSON.parse(readFileSync(files[0], 'utf8')) : null;
-  if (result.status !== 0) throw Error(`${name} ended with ${result.status}: ${scrub(`${result.stderr}`.trim().split('\n').slice(-6).join('\n'))}`);
+  if (result.status !== 0) throw Error(`${name} ended with ${result.status}: ${scrub(`${result.stderr}\n${report?.failure ?? ''}`.trim().split('\n').slice(-6).join('\n'))}`);
   return {report, log: `${result.stderr}`, picture: decodePng(files[1])};
 }
 function check(backend, name, work) {
@@ -67,7 +68,7 @@ for (const backend of values.backends.split(',').filter(Boolean)) {
     const {report, log, picture} = run(backend, 'check', scenes.check, ['--frames', '60', '--tap', '10:320:180', '--mouse', '20:down:100:50', '--mouse', '22:up:100:50',
       '--wheel', '24:100:50:0:120', '--key', '30:down:KeyW', '--key', '31:up:KeyW', '--pad', '34:a=1', '--resize', '40:800:450']);
     const lines = log.split('\n').map(line => /^\[js\] (check|heard): (.*)$/.exec(line)?.slice(1).join(' ')).filter(Boolean);
-    for (const wanted of ['adapter', 'buffers', 'scopes', 'shaders', 'drawing', 'pictures', 'absent', 'page', 'loss', 'app'])
+    for (const wanted of ['adapter', 'buffers', 'scopes', 'shaders', 'drawing', 'pictures', 'canvas', 'absent', 'page', 'loss', 'app'])
       expect(lines.includes(`check ${wanted}`), `No answer from the check ${wanted}`);
     for (const wanted of ['touch down 320 180', 'touch up', 'click 320 180', 'mouse down 100 50', 'mouse up', 'click 100 50', 'wheel 1', 'key KeyW w', 'pad 0', 'resize 800 450'])
       expect(lines.includes(`heard ${wanted}`), `The scene did not hear ${wanted}; it heard ${lines.filter(line => line.startsWith('heard')).join(', ')}`);
@@ -85,9 +86,20 @@ for (const backend of values.backends.split(',').filter(Boolean)) {
     return {readyMs: one.report.readyMs, firstFrameMs: one.report.firstFrameMs, scriptMs: one.report.captureMs.p50, drawn: one.report.webgpu.lastFrame};
   });
   check(backend, 'a lost device', () => {
-    const {report, picture} = run(backend, 'lost', scenes.courtyard, ['--frames', String(frames), '--lose-device', '20']);
+    const {report, picture, log} = run(backend, 'lost', scenes.courtyard, ['--frames', String(frames), '--lose-device', '0']);
     expect(report.webgpu.devices === 2, `The scene used ${report.webgpu.devices} devices`);
+    expect(!/Uncaptured/.test(log), `The host told more than the loss: ${log}`);
     expect(still && same(still, picture), 'The picture after a lost device differs');
+  });
+  check(backend, 'no picture from a device that is gone', () => {
+    let error;
+    try { run(backend, 'gone', scenes.courtyard, ['--frames', '40', '--lose-device', '39']); } catch (reason) { error = reason.message; }
+    expect(/ended with 1:[^]*the GPU device was lost/.test(error), `The host should say why there is no picture: ${error}`);
+  });
+  check(backend, '80 lost devices give their memory back', () => {
+    const bytes = [1, 80].map(count => run(backend, `lose-${count}`, scenes.check, ['--frames', '40', '--search', `?word=${encodeURIComponent('白鹭')}&lose=${count}`]).report.processPrivateBytes);
+    expect(bytes[1] - bytes[0] < 128 * 1024 * 1024, `${bytes[0] >> 20} MiB grew to ${bytes[1] >> 20}`);
+    return {privateBytes: bytes};
   });
   check(backend, 'another size and back', () => {
     const {picture} = run(backend, 'resized', scenes.courtyard, ['--frames', String(frames), '--resize', '20:640:360', '--resize', '30:1280:720']);

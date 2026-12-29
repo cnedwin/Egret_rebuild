@@ -33,7 +33,7 @@ async function filesOf(directory) {
 export async function prepareWebGpuScene({esbuild: directory, out, entry, example, assets, search = '', width = 1280, height = 720, title, id, sourcemap = false}) {
   if (!directory || !out || !entry === !example) throw Error('Supply --esbuild, --out and one of --entry or --example');
   for (const [name, side] of Object.entries({width, height}))
-    if (!Number.isInteger(side) || side < 1 || side > 8192) throw Error(`--${name} takes 1 to 8192`);
+    if (!Number.isInteger(side) || side < 1 || side > 4096) throw Error(`--${name} takes 1 to 4096`); // As the host reads them.
   if (id !== undefined && !/^(?!\.)(?!.*\.\.)[A-Za-z0-9._-]{1,128}$/.test(id)) throw Error('--id takes 1 to 128 letters, digits, dots, hyphens and underscores');
   if (search && !search.startsWith('?')) throw Error('--search starts with a question mark');
   const target = path.resolve(out);

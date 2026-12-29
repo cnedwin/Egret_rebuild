@@ -224,19 +224,20 @@ impl App {
     }
 
     /// Shows the canvas. The window belongs to the device that draws the
-    /// canvas, which may be another after a device was lost.
-    fn present(&mut self) -> Result<(), String> {
+    /// canvas, which may be another after a device was lost. False if the
+    /// window took nothing, and so did not hold the loop to its display.
+    fn present(&mut self) -> Result<bool, String> {
         let (Some(window), Some(gpu), Some(surface), Some(session)) =
-            (self.window.as_ref(), self.gpu.as_mut(), self.surface.as_ref(), self.session.as_ref()) else { return Ok(()) };
+            (self.window.as_ref(), self.gpu.as_mut(), self.surface.as_ref(), self.session.as_ref()) else { return Ok(false) };
         session.page.take_over(gpu);
         if !session.page.is_drawn() {
-            return Ok(());
+            return Ok(false);
         }
         let size = window.inner_size();
         let other = self.presenter.as_ref().is_none_or(|(device, _)| *device != gpu.device);
         if self.config.is_none() || other {
             if size.width == 0 || size.height == 0 {
-                return Ok(());
+                return Ok(false);
             }
             let linear = self.options.linear_swapchain.unwrap_or(true);
             let config = gpu::surface_config(surface, &gpu.adapter, size.width, size.height, self.options.vsync, linear)
@@ -253,9 +254,9 @@ impl App {
             wgpu::CurrentSurfaceTexture::Success(texture) | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => texture,
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
                 self.config = None;
-                return Ok(());
+                return Ok(false);
             }
-            _ => return Ok(()),
+            _ => return Ok(false),
         };
         let view = texture.texture.create_view(&Default::default());
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
@@ -265,7 +266,7 @@ impl App {
         gpu.queue.submit([encoder.finish()]);
         gpu.queue.present(texture);
         self.measure.window = Some(((size.width, size.height), gpu::Viewport::whole((size.width, size.height))));
-        Ok(())
+        Ok(true)
     }
 
     fn draw(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
@@ -277,7 +278,9 @@ impl App {
         }
         let Some(session) = self.session.as_mut() else { return Ok(()) };
         session.frame(&mut self.measure)?;
-        self.present()?;
+        if !self.present()? {
+            self.next_frame = self.next_frame.max(started + Duration::from_millis(8));
+        }
         self.show_cursor();
         if !self.ready {
             return Ok(());

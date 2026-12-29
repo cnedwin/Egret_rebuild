@@ -94,6 +94,12 @@ test('WG02 files of the scene come through fetch, and nothing from elsewhere', a
     assert.equal((await page.fetch('none.bin')).status, 404);
     await assert.rejects(page.fetch('https://example.invalid/'), /only the files that the scene packs/);
     assert.equal(await (await page.fetch('data:text/plain,a%20b')).text(), 'a b');
+    assert.equal((await page.fetch('100%.bin')).status, 404, 'a percent sign that stands for nothing is itself');
+    assert.equal(new page.URLSearchParams('?done=100%&word=%E7%99%BD').get('done'), '100%');
+    // What a reader does with its bytes stays with the reader.
+    const blob = new page.Blob(['egret']), address = page.URL.createObjectURL(blob);
+    new Uint8Array(await (await page.fetch(address)).arrayBuffer()).fill(0);
+    assert.deepEqual([await blob.text(), await (await page.fetch(address)).text()], ['egret', 'egret']);
   } finally { clearInterval(beat); }
 });
 
@@ -135,6 +141,39 @@ test('WG04 a frame runs the callbacks asked for before it, and an error in one e
   assert.equal(order.length, 1);
   assert.match(failures[0], /broken/);
   assert.equal(page.EgretPage.frame(48), false);
+});
+
+test('WG13 an `on` handler hears what reaches its object, and false or the true of window.onerror prevents', () => {
+  const {page, failures} = open(), heard = [];
+  page.onkeydown = event => { heard.push(`window ${event.code} ${event.currentTarget === page}`); return false; };
+  page.document.onkeydown = event => { heard.push(`document ${event.code}`); };
+  const key = {code: 'KeyW', key: 'w', repeat: false};
+  assert.equal(page.EgretDesktopScene.keyEvent('down', key), true);
+  assert.deepEqual(heard, ['document KeyW', 'window KeyW true']);
+  page.document.addEventListener('keydown', event => event.stopPropagation());
+  assert.equal(page.EgretDesktopScene.keyEvent('down', key), false);
+  assert.equal(heard.length, 3);
+  page.onerror = (message, address, line, column, error) => { heard.push(`${message} ${error.name}`); return true; };
+  page.reportError(new RangeError('too far'));
+  assert.deepEqual([heard.at(-1), failures.length], ['too far RangeError', 0]);
+});
+
+test('WG14 either call clears a timer of either kind', async () => {
+  const {page} = open(), ran = [];
+  page.clearInterval(page.setTimeout(() => ran.push('timeout'), 1));
+  const other = page.setInterval(() => ran.push('interval'), 1);
+  page.clearTimeout(other);
+  let times = 0;
+  await new Promise(resolve => {
+    const id = page.setInterval(() => { if (++times === 3) { page.clearInterval(id); setTimeout(resolve, 20); } }, 1);
+  });
+  page.clearInterval(other); // A timer that still runs would keep the test from ending.
+  assert.deepEqual([ran, times], [[], 3]);
+});
+
+test('WG15 a scene is packed only with a size that the host reads', async () => {
+  const most = Number(/let side = [^\n]*\(1\.0\.\.=(\d+)\.0\)/.exec(await readFile(path.join(root, 'runtime-sdk/desktop/host/src/main.rs'), 'utf8'))[1]);
+  await assert.rejects(prepareWebGpuScene({esbuild: 'none', out: 'none', entry: 'none', width: most + 1}), new RegExp(`--width takes 1 to ${most}$`));
 });
 
 test('WG05 the draws of a pass cross the border once, as words', async () => {

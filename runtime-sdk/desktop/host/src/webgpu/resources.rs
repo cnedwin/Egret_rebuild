@@ -102,10 +102,13 @@ pub fn call_device(scope: &mut PinScope, args: Args, rv: ReturnValue) {
                 inbox.push(Event::Lost { device: id, reason, message });
             }
         });
-        let inbox = gpu.inbox.clone();
+        let (gone, inbox) = (lost.clone(), gpu.inbox.clone());
         device.on_uncaptured_error(Arc::new(move |error| {
-            let (kind, message) = words(error);
-            inbox.push(Event::Uncaptured { device: id, kind, message });
+            // wgpu says that what a lost device makes is invalid. A page hears of the loss alone.
+            if !gone.load(Ordering::Acquire) {
+                let (kind, message) = words(error);
+                inbox.push(Event::Uncaptured { device: id, kind, message });
+            }
         }));
         gpu.devices.push(Device { device, queue, scopes: Vec::new(), lost });
         Ok(Reply::Id(id))
@@ -147,7 +150,9 @@ pub fn call_push_scope(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         let filter = tables::at(tables::ERROR_FILTERS, whole(scope, args.get(1)), "error filter")?;
         gpu.device(whole(scope, args.get(0)))?;
         let entry = &mut gpu.devices[whole(scope, args.get(0)) as usize];
-        entry.scopes.push(Scope { guard: entry.device.push_error_scope(filter), kind: tables::ERROR_FILTERS[whole(scope, args.get(1)) as usize].0, building: Vec::new() });
+        // Lost devices share one, and wgpu ends the program where scopes of two owners mix.
+        let guard = (!entry.is_lost()).then(|| entry.device.push_error_scope(filter));
+        entry.scopes.push(Scope { guard, kind: tables::ERROR_FILTERS[whole(scope, args.get(1)) as usize].0, building: Vec::new() });
         Ok(Reply::Nothing)
     });
 }
@@ -159,6 +164,7 @@ pub fn call_pop_scope(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         gpu.device(whole(scope, args.get(0)))?;
         let device = whole(scope, args.get(0));
         let Some(Scope { guard, kind, building }) = gpu.devices[device as usize].scopes.pop() else { return Ok(Reply::Nothing) };
+        let Some(guard) = guard else { return Ok(Reply::Null) };
         let mut caught = pollster::block_on(guard.pop()).map(words);
         for (error, message) in building.iter().filter_map(|building| building.wait().1.clone()) {
             if error == kind && caught.is_none() {
@@ -255,7 +261,12 @@ pub fn call_texture(scope: &mut PinScope, args: Args, rv: ReturnValue) {
 
 pub fn call_destroy_texture(scope: &mut PinScope, args: Args, rv: ReturnValue) {
     answer(scope, rv, |scope, gpu| {
-        gpu.textures.find(whole(scope, args.get(0)), "GPUTexture")?.texture.destroy();
+        let texture = gpu.textures.find(whole(scope, args.get(0)), "GPUTexture")?;
+        texture.texture.destroy();
+        // The next frame of a canvas then needs another.
+        if let Some(canvas) = texture.canvas {
+            gpu.canvases[canvas as usize].shown = None;
+        }
         Ok(Reply::Nothing)
     });
 }
@@ -589,9 +600,16 @@ pub enum Pipeline {
 
 /// An error scope that a script opened, and the pipelines that build for it.
 pub struct Scope {
-    guard: wgpu::ErrorScopeGuard,
+    /// None on a lost device, which has no errors.
+    guard: Option<wgpu::ErrorScopeGuard>,
     kind: &'static str,
     building: Vec<Arc<Building>>,
+}
+
+impl Scope {
+    pub fn close(&mut self) {
+        self.guard = None;
+    }
 }
 
 impl WebGpu {
@@ -619,7 +637,7 @@ pub fn call_pipeline(scope: &mut PinScope, args: Args, rv: ReturnValue) {
     answer(scope, rv, |scope, gpu| -> Answer {
         let spec = Spec::read(scope, gpu, args.get(1))?;
         let id = whole(scope, args.get(0));
-        let device = gpu.device(id)?.device.clone();
+        let (device, lost) = (gpu.device(id)?.device.clone(), gpu.device(id)?.lost.clone());
         let (ticket, inbox) = (whole(scope, args.get(2)), gpu.inbox.clone());
         let build = move || {
             // Scopes belong to the thread that opened them.
@@ -644,7 +662,7 @@ pub fn call_pipeline(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         let made = building.clone();
         gpu.jobs.run(move || {
             let (pipeline, wrong) = build();
-            if let (false, Some((kind, message))) = (scoped, &wrong) {
+            if let (false, Some((kind, message))) = (scoped || lost.load(Ordering::Acquire), &wrong) {
                 inbox.push(Event::Uncaptured { device: id as u32, kind, message: message.clone() });
             }
             let _ = made.done.set((pipeline, wrong));

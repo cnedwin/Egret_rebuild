@@ -67,6 +67,16 @@
           } catch (error) { report(error); }
           event.#passive = false;
         }
+        const handler = phase !== 1 && event.#stopped < 2 ? current[`on${event.#type}`] : undefined;
+        if (typeof handler === 'function') {
+          count++;
+          try {
+            // `window.onerror` has parameters of its own, and says with true what others say with false.
+            const answer = event instanceof ErrorEvent && current === window
+              ? handler.call(current, event.message, '', 0, 0, event.error) === true : handler.call(current, event) === false;
+            if (answer) event.preventDefault();
+          } catch (error) { report(error); }
+        }
         event.#current = null;
         event.#phase = 0;
         return count;
@@ -95,11 +105,6 @@
     for (let at = path.length - 1; at > 0; at--) heard += deliver(event, path[at], 1, listenersOf(path[at]));
     heard += deliver(event, target, 2, listenersOf(target));
     if (event.bubbles) for (let at = 1; at < path.length; at++) heard += deliver(event, path[at], 3, listenersOf(path[at]));
-    const handler = target[`on${event.type}`];
-    if (typeof handler === 'function') {
-      heard++;
-      try { handler.call(target, event); } catch (error) { report(error); }
-    }
     return heard;
   }
   class EventTarget {
@@ -393,25 +398,30 @@
     frames.delete(id);
     running?.delete(id);
   };
-  const intervals = new Map();
+  const intervals = new Map(), clearHostTimeout = clearTimeout;
   const setInterval = (callback, delay = 0, ...values) => {
-    const id = ++sequence;
+    // Below zero, where no timeout has its number.
+    const id = -++sequence;
     const again = () => {
       intervals.set(id, setTimeout(again, delay));
       callback(...values);
     };
     intervals.set(id, setTimeout(again, delay));
-    // Timers of both kinds are cleared by either call in a page.
-    return -id;
+    return id;
   };
-  const clearInterval = id => {
-    clearTimeout(intervals.get(-id));
-    intervals.delete(-id);
+  /** Clears a timer of either kind, by either name, as a page does. */
+  const clearTimer = id => {
+    clearHostTimeout(intervals.get(id) ?? id);
+    intervals.delete(id);
   };
 
   // ---- Addresses and files --------------------------------------------------------------------
 
   const encoded = value => value.replace(/[^\x21\x23-\x3b\x3d\x3f-\x5f\x61-\x7a\x7c\x7e]/gu, part => encodeURIComponent(part));
+  /** Text without its percent signs, except where they stand for nothing. */
+  const decoded = text => text.replace(/(?:%[0-9a-f]{2})+/gi, part => {
+    try { return decodeURIComponent(part); } catch { return part; }
+  });
   class URLSearchParams {
     #pairs = [];
     #changed;
@@ -419,7 +429,7 @@
       if (typeof init === 'string') {
         for (const part of init.replace(/^\?/, '').split('&')) {
           if (part === '') continue;
-          const at = part.indexOf('='), plain = text => decodeURIComponent(text.replaceAll('+', ' '));
+          const at = part.indexOf('='), plain = text => decoded(text.replaceAll('+', ' '));
           this.#pairs.push(at < 0 ? [plain(part), ''] : [plain(part.slice(0, at)), plain(part.slice(at + 1))]);
         }
       } else for (const [name, value] of typeof init[Symbol.iterator] === 'function' ? init : Object.entries(init)) this.#pairs.push([String(name), String(value)]);
@@ -535,11 +545,20 @@
     entries() { return this.#values.entries(); }
     forEach(callback) { this.#values.forEach((value, name) => callback(value, name, this)); }
   }
+  let answerWith;
   class Response {
     #bytes;
     #used = false;
+    static {
+      // An answer that has the bytes to itself, so that it can hand them out as they are.
+      answerWith = (bytes, init) => {
+        const answer = new Response(null, init);
+        answer.#bytes = new Uint8Array(bytes);
+        return answer;
+      };
+    }
     constructor(bytes = null, {status = 200, statusText = '', headers = {}, url = ''} = {}) {
-      this.#bytes = bytes === null ? new Uint8Array() : bytesOf(bytes);
+      this.#bytes = bytes === null ? new Uint8Array() : bytesOf(bytes).slice();
       this.status = status;
       this.statusText = statusText;
       this.url = url;
@@ -565,7 +584,7 @@
     async blob() { return new Blob([this.#take()], {type: this.headers.get('content-type') ?? ''}); }
     clone() {
       if (this.#used) throw TypeError('The body was read already');
-      return new Response(this.#bytes.slice(), {status: this.status, statusText: this.statusText, headers: [...this.headers], url: this.url});
+      return new Response(this.#bytes, {status: this.status, statusText: this.statusText, headers: [...this.headers], url: this.url});
     }
   }
   const TYPES = {png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', json: 'application/json', gltf: 'model/gltf+json',
@@ -586,13 +605,13 @@
       return new Response(blob, {url: href, headers: {'content-type': blob.type, 'content-length': blob.size}});
     }
     if (address.origin !== location.origin) throw TypeError(`Failed to fetch ${href}: this host reads only the files that the scene packs`);
-    const name = decodeURIComponent(address.pathname.slice(1));
+    const name = decoded(address.pathname.slice(1));
     const read = native.wait(ticket => native.readAsset(name, ticket), {refuse: message => message === 'NotFoundError' ? null : TypeError(message)});
     const stopped = signal && new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}));
     try {
       const bytes = await (stopped ? Promise.race([read, stopped]) : read);
       const type = TYPES[name.slice(name.lastIndexOf('.') + 1).toLowerCase()] ?? 'application/octet-stream';
-      return new Response(bytes, {url: href, headers: {'content-type': type, 'content-length': bytes.byteLength}});
+      return answerWith(bytes, {url: href, headers: {'content-type': type, 'content-length': bytes.byteLength}});
     } catch (error) {
       if (error !== null) throw error;
       return new Response(null, {url: href, status: 404, statusText: 'Not Found'});
@@ -781,7 +800,7 @@
   for (const [name, value] of Object.entries({Event, EventTarget, CustomEvent, ErrorEvent, UIEvent, FocusEvent, MouseEvent, PointerEvent, WheelEvent,
     KeyboardEvent, MediaQueryListEvent, MediaQueryList, ResizeObserver, Window, Node, Element, HTMLElement, HTMLCanvasElement, Document,
     CSSStyleDeclaration, URL, URLSearchParams, Blob, Headers, Response, TextDecoder, TextEncoder, ImageBitmap,
-    fetch, createImageBitmap, requestAnimationFrame, cancelAnimationFrame, setInterval, clearInterval, reportError: report,
+    fetch, createImageBitmap, requestAnimationFrame, cancelAnimationFrame, setInterval, clearInterval: clearTimer, clearTimeout: clearTimer, reportError: report,
     matchMedia: query => new MediaQueryList(query), getComputedStyle: element => element.style,
     window, self: window, document, navigator, location, EgretDesktopScene: scene, EgretPage: page})) define(name, value);
   for (const [name, read] of Object.entries({innerWidth: () => Math.round(size.width), innerHeight: () => Math.round(size.height), devicePixelRatio: () => size.density}))

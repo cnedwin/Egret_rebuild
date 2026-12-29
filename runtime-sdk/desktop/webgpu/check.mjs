@@ -76,6 +76,10 @@ const checks = {
     }, {once: true}));
     device.createTexture({size: [1 << 20, 4], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING});
     if (!((await heard) instanceof GPUValidationError)) throw Error('An error outside a scope is not a GPUValidationError');
+    // A run that ends with scopes open still ends well.
+    left = await open();
+    left.pushErrorScope('validation');
+    left.pushErrorScope('internal');
   },
   async shaders(device) {
     device.pushErrorScope('validation');
@@ -156,6 +160,25 @@ const checks = {
     same([missing.ok, missing.status], [false, 404], 'the answer for a file that is not packed');
     await refused(() => fetch('https://example.invalid/a.png'), /TypeError.*packs/, 'a file from elsewhere');
     await refused(() => createImageBitmap(new Blob([new Uint8Array(8)])), /InvalidStateError/, 'a picture of no known kind');
+    const wide = await (await fetch('pictures/wide.png')).blob();
+    await refused(() => createImageBitmap(wide), /InvalidStateError.*4096/, 'a picture that is too wide');
+  },
+  async canvas(device) {
+    const context = document.querySelector('canvas').getContext('webgpu');
+    context.configure({device, format: 'bgra8unorm'});
+    const clear = () => {
+      const encoder = device.createCommandEncoder();
+      encoder.beginRenderPass({colorAttachments: [{view: context.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store'}]}).end();
+      device.queue.submit([encoder.finish()]);
+    };
+    clear();
+    context.getCurrentTexture().destroy();
+    // A page has a new texture in the next frame, whatever became of the last one.
+    await new Promise(requestAnimationFrame);
+    device.pushErrorScope('validation');
+    clear();
+    same((await device.popErrorScope())?.message, undefined, 'the frame after a destroyed texture');
+    context.unconfigure();
   },
   async absent(device) {
     const encoder = device.createCommandEncoder(), wanted = {
@@ -188,11 +211,34 @@ const checks = {
     device.destroy();
     same((await device.lost).reason, 'destroyed', 'the reason of a loss');
     await mapped;
-    // On a lost device calls do nothing, as in a page.
-    device.createBuffer({size: 16, usage: GPUBufferUsage.VERTEX});
+    // On a lost device calls do nothing, as in a page: what they make is wrong, but only the loss is told.
+    const late = device.createBuffer({size: 16, usage: GPUBufferUsage.COPY_DST});
+    device.queue.writeBuffer(late, 0, new Uint8Array(16));
     device.queue.submit([]);
+    device.pushErrorScope('validation');
+    device.createSampler({maxAnisotropy: 0});
+    same(await device.popErrorScope(), null, 'the scope of a lost device');
+    const done = device.queue.onSubmittedWorkDone().then(() => 'done');
+    same(await Promise.race([done, new Promise(resolve => setTimeout(() => resolve('waits'), 1000))]), 'done', 'the end of work on a lost device');
   }
 };
+const open = async () => (await navigator.gpu.requestAdapter()).requestDevice();
+/** Holds on to a device for as long as the scene runs. */
+let left;
+
+/** Opens devices and has the GPU take each away, as a driver may do time and again in a long game. */
+async function loseDevices(count) {
+  for (let at = 0; at < count; at++) {
+    const device = await open();
+    const view = device.createTexture({size: [1024, 1024], format: 'rgba8unorm', usage: GPUTextureUsage.RENDER_ATTACHMENT}).createView();
+    const encoder = device.createCommandEncoder();
+    encoder.beginRenderPass({colorAttachments: [{view, loadOp: 'clear', storeOp: 'store'}]}).end();
+    device.queue.submit([encoder.finish()]);
+    await device.queue.onSubmittedWorkDone();
+    device.destroy();
+    await device.lost;
+  }
+}
 
 /** Copies a texture of four bytes a pixel and gives its pixels by place. */
 async function reader(device, texture) {
@@ -223,6 +269,8 @@ export async function start(canvas) {
     device.destroy();
     console.info(`check: ${name}`);
   }
+
+  await loseDevices(Number(new URLSearchParams(location.search).get('lose') ?? 0));
 
   const app = await createWorld3DApp(canvas, {backend: 'webgpu', quality: 'high', dynamicResolution: false});
   same([app.backend, app.fellBack], ['webgpu', false], 'the backend of an app');

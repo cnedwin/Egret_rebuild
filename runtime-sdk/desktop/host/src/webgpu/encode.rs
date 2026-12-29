@@ -136,7 +136,13 @@ pub fn call_work_done(scope: &mut PinScope, args: Args, rv: ReturnValue) {
     answer(scope, rv, |scope, gpu| {
         let ticket = whole(scope, args.get(1)) as u32;
         let inbox = gpu.inbox.clone();
-        gpu.device(whole(scope, args.get(0)))?.queue.on_submitted_work_done(move || inbox.settle(ticket, Ok(Payload::Nothing)));
+        let entry = gpu.device(whole(scope, args.get(0)))?;
+        if entry.is_lost() {
+            // Nothing asks a lost device what it has finished.
+            inbox.settle(ticket, Ok(Payload::Nothing));
+        } else {
+            entry.queue.on_submitted_work_done(move || inbox.settle(ticket, Ok(Payload::Nothing)));
+        }
         Ok(Reply::Nothing)
     });
 }
