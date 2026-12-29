@@ -57,6 +57,12 @@ export interface TiledNavMeshOptions3D {
   /** Milliseconds `update` may use on the calling thread. Defaults to 0.5. */
   readonly frameBudgetMs?: number;
   /**
+   * Answer every `requestPath` alike in every run: from the changes and the focus given before it, none given after it,
+   * and all the ground near the focus. For rules played in fixed steps, replays and saved games. A path then waits
+   * until the ground near the focus is built. Defaults to false.
+   */
+  readonly replayable?: boolean;
+  /**
    * A worker that runs `serveNavigation3D(self)`. Without one the work is done in slices by `update`. It serves one
    * mesh at a time: give each mesh its own, or use it again after `dispose`.
    */
@@ -307,6 +313,8 @@ export class TiledNavMesh3D {
   readonly agentRadius: number;
   readonly agentHeight: number;
   readonly loadRadius: number;
+  /** Whether paths come out alike in every run, as asked for when it was made. */
+  readonly replayable: boolean;
   /** Milliseconds `update` may use on this thread. */
   frameBudgetMs: number;
   readonly stats: NavTileStats3D;
@@ -334,6 +342,8 @@ export class TiledNavMesh3D {
   readonly #sources = new Map<number, { readonly handle: NavSourceHandle3D; readonly geometry: Shared | undefined }>();
   readonly #geometry = new Map<object, Shared>();
   readonly #links = new Map<number, NavLink3D>();
+  /** Connections taken away from a replayable mesh while paths asked for before that may still use them. */
+  readonly #goneLinks = new Map<number, NavLink3D>();
   readonly #asked = new Map<number, Waiting>();
   readonly #waits: { readonly seq: number; readonly all: boolean; readonly resolve: () => void }[] = [];
   /** @internal */ readonly watchers = new Set<(key: number) => void>();
@@ -377,6 +387,7 @@ export class TiledNavMesh3D {
     if (maxTiles < 1) throw new World3DError('WORLD3D_INPUT_INVALID', 'maxTiles must be at least 1');
     this.frameBudgetMs = requirePositive3D(options.frameBudgetMs ?? 0.5, 'frameBudgetMs');
     this.onError = options.onError;
+    this.replayable = options.replayable === true;
     const config: NavTileConfig3D = {
       cell,
       cells,
@@ -386,7 +397,11 @@ export class TiledNavMesh3D {
       minUp: Math.cos(slope) - 1e-9
     };
     this.#store = new NavTileStore3D(config);
-    this.#open = { t: 'open', id: ++opened, options: { config, radius: this.loadRadius, maxTiles } };
+    this.#open = {
+      t: 'open',
+      id: ++opened,
+      options: { config, radius: this.loadRadius, maxTiles, replayable: this.replayable }
+    };
     this.#patience = requirePositive3D(options.portTimeoutMs ?? 5000, 'portTimeoutMs');
     this.stats = {
       mode: options.port ? 'worker' : 'main',
@@ -613,7 +628,8 @@ export class TiledNavMesh3D {
       width: field.width,
       depth: field.depth,
       // A copy: a tile may be built in several slices, and the caller may write new heights meanwhile.
-      heights: this.#core ? field.heights.slice() : field.heights,
+      // The same for the copy kept until a worker answers. A worker that did has one of its own.
+      heights: this.#core || this.#unheard ? field.heights.slice() : field.heights,
       x,
       y,
       z,
@@ -690,6 +706,7 @@ export class TiledNavMesh3D {
   removeLink(link: NavLink3D): void {
     if (this.#disposed || this.#links.get(link.id) !== link) return;
     this.#links.delete(link.id);
+    if (this.replayable && this.#asked.size > 0) this.#goneLinks.set(link.id, link);
     this.#store.deleteLink(link.id);
     this.#send({ t: 'unlink', id: link.id });
   }
@@ -739,17 +756,22 @@ export class TiledNavMesh3D {
     stats.bytes = this.#store.bytes;
     stats.updateMs = navClock3D() - start;
   }
-  /** Pass a focus on only when it has moved far enough to matter: an eighth of a tile, which the core allows for. */
+  /**
+   * Pass a focus on only when it has moved far enough to matter: an eighth of a tile, which the core allows for. A
+   * replayable mesh passes on the middle of the tile a place is in, so the way it came there makes no difference.
+   */
   #look(focus: ArrayLike<number> | readonly ArrayLike<number>[]): void {
     const many = typeof focus[0] !== 'number',
       count = many ? focus.length : 1,
       places = this.#focus,
-      step = this.loadRadius === Infinity ? this.tileSize : this.tileSize / 8;
+      size = this.tileSize,
+      step = this.replayable ? 0 : this.loadRadius === Infinity ? size : size / 8,
+      place = (value: number): number => (this.replayable ? (Math.floor(value / size) + 0.5) * size : value);
     let moved = places.length !== count * 2 || Number.isNaN(this.#focusTile);
     for (let i = 0; i < count; i++) {
       const p = (many ? focus[i] : focus) as ArrayLike<number>,
-        x = p[0]!,
-        z = p[2]!;
+        x = place(p[0]!),
+        z = place(p[2]!);
       if (!Number.isFinite(x) || !Number.isFinite(z)) throw new World3DError('WORLD3D_INPUT_INVALID', 'focus');
       if (Math.hypot(x - places[i * 2]!, z - places[i * 2 + 1]!) > step) moved = true;
     }
@@ -759,8 +781,8 @@ export class TiledNavMesh3D {
     // Every place is brought up to date, not only the one that moved far enough.
     for (let i = 0; i < count; i++) {
       const p = (many ? focus[i] : focus) as ArrayLike<number>;
-      places[i * 2] = p[0]!;
-      places[i * 2 + 1] = p[2]!;
+      places[i * 2] = place(p[0]!);
+      places[i * 2 + 1] = place(p[2]!);
     }
     this.#send({ t: 'focus', seq: ++this.#seq, points: places.slice() });
   }
@@ -785,7 +807,11 @@ export class TiledNavMesh3D {
         this.#asked.delete(m.id);
         // A connection taken away since the search is no way through; ask again.
         if (m.path && !this.#linksKnown(m.path)) this.#ask(m.id, waiting);
-        else waiting.answer(m.path && this.#finish(m.path));
+        else {
+          const path = m.path && this.#finish(m.path);
+          if (this.#asked.size === 0) this.#goneLinks.clear();
+          waiting.answer(path);
+        }
         break;
       }
       case 'progress': {
@@ -812,9 +838,20 @@ export class TiledNavMesh3D {
         break;
     }
   }
-  /** True when every tile near the focus is built and shows every change made so far. */
+  /**
+   * True when every tile near the focus is built and shows every change made so far. Questions answered at once, such as
+   * `findPath`, `raycast` and `moveAlong`, and a crowd, then see the same ground in every run.
+   */
   get settled(): boolean {
     return this.#doneSeq >= this.#seq && this.stats.missingTiles + this.stats.changedTiles === 0;
+  }
+  /** Paths asked for, by `requestPath` and by crowds, that have not come back yet. */
+  get pendingPaths(): number {
+    return this.#asked.size;
+  }
+  /** @internal Changes with the ground: for a replayable mesh with what was asked, not with how often it was built. */
+  get era(): number {
+    return this.replayable ? this.#seq : this.revision;
   }
   /** Resolves when every change made so far shows in the tiles that were already loaded. `update` must keep running. */
   whenChangesApplied(): Promise<void> {
@@ -899,8 +936,8 @@ export class TiledNavMesh3D {
   }
   /**
    * Ask for a path. It is searched for in the worker, or in slices by `update`, after every change made before this
-   * call, and arrives in a later `update`. Undefined when either end is too far from walkable ground, or when the
-   * mesh was disposed of first.
+   * call, and arrives in a later `update`. A change made after this call may be in it too, unless the mesh is
+   * `replayable`. Undefined when either end is too far from walkable ground, or when the mesh was disposed of first.
    */
   requestPath(
     start: ArrayLike<number>,
@@ -941,8 +978,11 @@ export class TiledNavMesh3D {
     }
     return true;
   }
+  #link(id: number): NavLink3D | undefined {
+    return this.#links.get(id) ?? this.#goneLinks.get(id);
+  }
   #linksKnown(found: NavFoundPath3D): boolean {
-    for (let i = 1; i < found.links.length; i += 3) if (!this.#links.has(found.links[i]!)) return false;
+    for (let i = 1; i < found.links.length; i += 3) if (!this.#link(found.links[i]!)) return false;
     return true;
   }
   #finish(found: NavFoundPath3D): NavTrackedPath3D {
@@ -953,7 +993,7 @@ export class TiledNavMesh3D {
     for (let i = 0; i < found.links.length; i += 3)
       links.push({
         at: found.links[i]!,
-        link: this.#links.get(found.links[i + 1]!)!,
+        link: this.#link(found.links[i + 1]!)!,
         reversed: found.links[i + 2] === 1
       });
     let length = 0;
@@ -1003,6 +1043,7 @@ export class TiledNavMesh3D {
     this.#sources.clear();
     this.#geometry.clear();
     this.#links.clear();
+    this.#goneLinks.clear();
     this.watchers.clear();
     const asked = [...this.#asked.values()],
       waits = this.#waits.splice(0);

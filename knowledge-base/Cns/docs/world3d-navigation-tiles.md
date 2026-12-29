@@ -100,6 +100,39 @@ crowd.onLinkStart = (agent, use) => {
 
 坐标就是普通的世界单位。地面按整数格号推算，所以一格的结果和之前加载过什么无关，重建出来的格子和整张一次建成的相同。格子里的位置存的是小格号，高度用单精度保存，所以离原点再远也不会变粗。
 
+## 每次运行都走同一条路
+
+按固定步数推进的规则，无论用于重放、读档还是测试，都需要每次得到同一条路径，而后台线程有时快有时慢。建网格时加上 `replayable: true`：
+
+```js
+const navMesh = createTiledNavMesh3D({ port: worker, loadRadius: 100, replayable: true });
+
+// 在规则的固定步里：
+navMesh.update(player.position, 0);                    // 中心点跟着规则走，不跟着画面走
+const ticket = { due: step + 6, done: false, path: undefined };
+navMesh.requestPath(from, to).then(path => { ticket.path = path; ticket.done = true; });
+
+// 每帧照常调用 navMesh.update()；走到第 ticket.due 步时，ticket.done 还是 false 就等。
+```
+
+这时每个 `requestPath` 只看请求之前给出的改动、连接和中心点，不看之后的，并且等中心点附近的地面全部建好才计算。无论用后台线程，还是在页面上按任意 `frameBudgetMs` 分段做，或者在 Node 里跑，每个点、代价和用到的连接都逐位相同。保留哪些格子只取决于中心点落在哪一格。所以读档后新建的网格，只要按同样的顺序给它同样的地面、障碍物和连接，找到的路就和玩了几个小时的那张一样。
+
+`settled` 说明到现在为止的改动是不是都算进了网格，并且附近的地面都已建好；不打开这个选项时也能用。`whenChangesApplied()` 不等新地面。`pendingPaths` 是还没有回来的路径数。`findPath`、`raycast`、`moveAlong` 和人群读的是当下已有的格子，所以在固定步里要先确认可以继续：
+
+```js
+if (!navMesh.settled || navMesh.pendingPaths > 0) return; // 等一等：调用 navMesh.update()，下一帧再看
+crowd.update(1 / 30);
+```
+
+保证的前提是：同一份引擎代码、同样的选项、同样顺序的同样调用，并且在同样的步数给出中心点。下面这些情况不保证：
+
+- 传进去的数本身就不同。`Math.sin`、`Math.cos` 和 `Math.atan2` 在 Node 26 和 Edge 159 里最后几位就不一样；`Math.sqrt` 和 `Math.hypot` 是一样的；
+- 换成使用另一种 JavaScript 引擎的浏览器。Safari 的引擎算出的最后几位不同，而两条路长度几乎相等时，最后一位就可能决定走哪条；
+- 人群没有等就往前走，每步的时长不固定，或者 `stats.skippedTiles` 大于 0；
+- 没有打开这个选项，又一直有改动。如果每次请求前都等到 `settled`，答案回来之前也不做任何改动，那么不打开时得到的路径也是一样的。
+
+代价是等待。用后台线程、以每秒 12 米穿过 2 公里的世界时，路径返回的中位数都是 17 毫秒左右，95% 从 18 毫秒变成 34 毫秒；保留的格子从 57 格变成 69 格。在页面上每帧只用半毫秒时，这个速度下工作做不完，路径会晚好几秒。请使用后台线程，或者在必须等待的那一步调用 `navMesh.update(undefined, Infinity)`，它会一次做完所有工作。
+
 ## 选项和限制
 
 | 选项 | 默认值 | 含义 |
@@ -112,6 +145,7 @@ crowd.onLinkStart = (agent, use) => {
 | `loadRadius` | Infinity | 在中心点多远以内保留格子 |
 | `maxTiles` | 1024 | 最多同时保留的格数；`stats.skippedTiles` 是没放下的格数 |
 | `frameBudgetMs` | 0.5 | `update` 可以用的时间 |
+| `replayable` | false | 每次运行得到同样的路径，见上文 |
 
 - 比小格还小的细节会丢失：比角色加两个小格还窄的缝可能被当成走不通。按默认值、半径 0.4，在随机角度的方块旁边，能走的地面从离方块 0.51 到 1.06 的地方开始；换成别的大小时，最多可能比半径近大约十分之一个半径。
 - 不支持地面代价，例如尽量绕开泥地；不会自动找出可以跳的地方；也不能把格子提前建好存成文件。
@@ -123,8 +157,8 @@ crowd.onLinkStart = (agent, use) => {
 
 `createDebugGeometry(center, radius, 'lines')` 给出地面各个矩形的轮廓，`'triangles'` 给出表面。它只用来查看，不要每帧调用：半径 100 的一片要几十毫秒。`stats` 里有格数、字节数、等待中的工作、上一次 `update` 的用时，以及从上一次改动到生效用了多少毫秒。
 
-`examples/open-world/navigation.mjs` 是一个有沟、桥、跳跃点和路障的村庄。`examples/open-world/navigation-world.mjs` 在两公里的丘陵上前进，那里有 30,000 棵树和石头，前方不断有落石。
+`examples/open-world/navigation.mjs` 是一个有沟、桥、跳跃点和路障的村庄。`examples/open-world/navigation-world.mjs` 在两公里的丘陵上前进，那里有 30,000 棵树和石头，前方不断有落石。`examples/open-world/navigation-replay.mjs` 把同一群人走两遍，一遍在后台线程，一遍在页面上，并显示打开和关掉 `replayable` 时两遍相差多远。
 
-`tests/world3d/world3d-navigation-tiles.test.mjs` 把随机改动后局部重建的地面，和用别的格子大小、别的添加顺序一次建成的网格逐个小格对比，并把路径和逐小格搜索的结果对比；还检查障碍物、连接、移动的格子、后台线程和群体。
+`tests/world3d/world3d-navigation-tiles.test.mjs` 把随机改动后局部重建的地面，和用别的格子大小、别的添加顺序一次建成的网格逐个小格对比，并把路径和逐小格搜索的结果对比；还检查障碍物、连接、移动的格子、后台线程和群体。`tests/world3d/world3d-navigation-replay.test.mjs` 用不同的快慢、迟到的回复和后台线程走同一套规则，并比较每一个数。
 
 地面用 Recast 库公开的做法求出：按竖列采样实体，找出头顶有空间的可站面，去掉悬崖边，再按角色半径向内收。路径用 simple stupid funnel 算法拉直。两者都出自 Mikko Mononen；没有使用他们的代码。
