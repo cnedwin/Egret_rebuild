@@ -24,8 +24,8 @@ export interface SaveStoreOptions<T> {
   readonly defaults: () => T;
   /**
    * Steps from an older version: `migrations[n]` turns data of version n into version n + 1. A save older than
-   * the oldest step, or newer than this build, starts again from the defaults and is kept aside under
-   * `<key>.unread` so nothing is lost.
+   * the oldest step, or newer than this build, starts again from the defaults. Its original text must be kept
+   * under `<key>.unread` before a replacement can be saved.
    */
   readonly migrations?: Readonly<Record<number, (data: unknown) => unknown>>;
   /** Checks loaded data; a save that fails it starts from the defaults. Defaults to accepting any object. */
@@ -178,12 +178,9 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
       /* A failing listener must not break loading. */
     }
   };
-  const keepAside = (text: string): void => {
-    try {
-      storage.setItem(key + '.unread', text);
-    } catch {
-      /* Nothing more can be done for it. */
-    }
+  const keepAside = (original: string): void => {
+    const aside = key + '.unread';
+    if (storage.getItem(aside) !== original) storage.setItem(aside, original);
   };
 
   // Reads text into data of this version, or explains why not.
@@ -220,11 +217,14 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
   let known: string | null = null;
   let good: string | null = null;
   let newer = false;
-  let readFailed = false;
+  // Until a successful write or explicit removal, recovery owns only the original text. A failed
+  // getItem leaves known null, so a later write is safe only if the slot proves to be empty.
+  let recovering = false;
+  let writeMigration = true;
   try {
     text = storage.getItem(key);
   } catch (cause) {
-    readFailed = true;
+    recovering = true;
     report('unreadable', cause);
   }
   known = text;
@@ -236,7 +236,15 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
       if (guard) good = text;
     } else {
       report(result.problem, result.cause);
-      keepAside(text);
+      recovering = true;
+      try {
+        keepAside(text);
+      } catch (cause) {
+        // A full origin might allow a shorter replacement. Do not write a migrated backup
+        // over the only copy of the primary save, or retry the failed copy during this open.
+        writeMigration = false;
+        report('write-failed', cause);
+      }
       if (guard && result.problem === 'too-new') newer = true;
       else if (guard) {
         // The save of the session before is older by construction, but it reads.
@@ -269,9 +277,9 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
   };
   // The one place a save is stored. The text is built as it always was, and the function the next launch runs on it
   // runs now: a text this store writes under `key` is a text this store reads back without a problem. Nothing is
-  // stored, and `data` is not replaced, when it would not be. `merged` is the other page's text that `next` was
-  // merged with, which this write alone may replace.
-  const commit = (next: T, replace: boolean, merged: string | null = null): boolean => {
+  // stored, and `data` is not replaced, when it would not be. A merged write alone may replace the
+  // other page's text. Retain our own contribution separately for retries if the write fails.
+  const commit = (next: T, replace: boolean, merged?: { text: string; mine: T }): boolean => {
     let text: string;
     try {
       text = JSON.stringify({
@@ -300,21 +308,6 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
       );
       return false;
     }
-    // A failed read gives us no evidence that the slot was empty. On recovery let the game
-    // reopen the existing save instead of overwriting it with defaults, even without guard.
-    if (readFailed) {
-      let current: string | null;
-      try {
-        current = storage.getItem(key);
-      } catch (cause) {
-        report('write-failed', cause);
-        return false;
-      }
-      if (current !== null) {
-        report('write-failed', new EgretError('SAVE_STORE_CONFLICT'));
-        return false;
-      }
-    }
     if (guard) {
       let loss: string | undefined;
       try {
@@ -326,6 +319,8 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
         report('invalid', new TypeError('The save data is not stored as it is: ' + loss + '.'));
         return false;
       }
+    }
+    if (guard || recovering) {
       let current: string | null;
       try {
         current = storage.getItem(key);
@@ -333,26 +328,30 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
         report('write-failed', cause);
         return false;
       }
+      if (recovering && current !== known) {
+        report('write-failed', new EgretError('SAVE_STORE_CONFLICT'));
+        return false;
+      }
       if (newer) return false;
-      if (current !== null && current !== (merged ?? known)) {
+      if (current !== null && current !== (merged?.text ?? known)) {
         // Another page stored a save since this store last saw the key. It is never written over unseen. A write
         // refused here leaves `known` as it was, so every later write is refused too until the store is made again,
         // or merges again: only a merged save that is stored counts as having seen the other one.
         const theirs = read(current);
         if ('data' in theirs) {
-          if (merge === undefined || merged !== null) {
+          if (merge === undefined || merged !== undefined) {
             report('write-failed', new EgretError('SAVE_STORE_CONFLICT'));
             return false;
           }
           let combined: T;
           try {
-            combined = merge(theirs.data, next);
+            combined = merge(theirs.data, copyOf(next));
           } catch (cause) {
             report('write-failed', cause);
             return false;
           }
           if (!validate(combined)) return refuse(combined);
-          return commit(combined, true, current);
+          return commit(combined, true, { text: current, mine: next });
         }
         if (theirs.problem === 'too-new') {
           newer = true;
@@ -360,31 +359,44 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
           report('too-new');
           return false;
         }
-        keepAside(current);
+        recovering = true;
         known = current;
       }
+    }
+    try {
       if (good !== null) {
+        const backup = key + '.bak';
         try {
-          storage.setItem(key + '.bak', good);
-          good = null;
+          storage.setItem(backup, good);
         } catch (cause) {
-          report('write-failed', cause);
+          // Another store may already have kept this exact generation.
+          if (storage.getItem(backup) !== good) throw cause;
+        }
+        good = null;
+      }
+      if (recovering && known !== null) {
+        // The copy may have failed at quota, or disappeared since opening. Keep checking on
+        // retries, even after the copy succeeds, until the primary write also succeeds.
+        keepAside(known);
+        if (storage.getItem(key) !== known) {
+          report('write-failed', new EgretError('SAVE_STORE_CONFLICT'));
+          return false;
         }
       }
-    }
-    if (replace) data = next;
-    try {
+      if (replace) data = next;
       storage.setItem(key, text);
-      readFailed = false;
+      recovering = false;
       known = text;
       return true;
     } catch (cause) {
+      // Retrying save() must not merge the other page's reward into an already merged copy.
+      if (replace) data = merged ? merged.mine : next;
       report('write-failed', cause);
       return false;
     }
   };
   // A migrated save is written back at once in its new form.
-  if (loadedVersion !== undefined && loadedVersion < version) commit(data, false);
+  if (writeMigration && loadedVersion !== undefined && loadedVersion < version) commit(data, false);
 
   const store: SaveStore<T> = {
     get data() {
@@ -415,7 +427,7 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
         storage.removeItem(key);
         // The key holds nothing now, so no save of a newer version either: the next write is a first one.
         known = null;
-        readFailed = false;
+        recovering = false;
         good = null;
         newer = false;
         if (guard) storage.removeItem(key + '.bak');

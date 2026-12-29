@@ -13,7 +13,7 @@ engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 
 # Find where a frame's time goes with @egret/devtools
 
-Measure before changing anything. A slow frame is either the page's own work (rules, view, engine capture and submit) or the wait for the GPU and display. They need different fixes.
+Time page work separately from waiting for the GPU and display.
 
 ```js
 import { createEngineProbe, frameLoopSource } from '@egret/devtools';
@@ -32,7 +32,7 @@ function frame(dt) {            // a game with its own loop
 
 Open the page with `?egretDebug=1`. Outside debug mode the monitor is inert and costs one empty call.
 
-Read the hints, not the raw graph:
+Check the hints.
 
 | Hint | Means | Do |
 | --- | --- | --- |
@@ -41,9 +41,8 @@ Read the hints, not the raw graph:
 | `slow-frames` | slow, and neither of the above clearly | split the frame into more `measure` sections |
 | `recent-hitch` | one long frame in the last 600 | open the Hitches tab; first-use shader links are common (see `prepare-programs`) |
 
-Rules:
-
-- Name the sections after the game's parts (`rules`, `view`, `draw`). Jelly Pandas times rules, view and drawing apart in its `?stats=1` readout for this reason.
+- `BrowserGameOptions.webgl2MaxPendingFrames` defaults to 2. Try 1 to reuse a busy HUD target and check tap latency. On-demand World3D overlays already do this on WebGL2.
+- Time `rules`, `view` and `draw` separately, as in Jelly Pandas `?stats=1`.
 - Give `createEngineProbe` the Host and loop the game makes itself to split the engine's share into `clock`, `capture` and `submit`. `createBrowserGame` makes them inside, so only frame pacing is seen there.
 - A 3D game made with `createWorld3DApp` can show `createWorld3DStats` instead: frame time, the game's laps, draw calls, triangles and lights dropped.
 - In the World3D example, use `?trace=1` for bounded timing. Align loading, input, 3D and HUD callbacks on the same clock. A CPU submission does not establish GPU completion or presentation. Repeat without tracing for the comparison.

@@ -8,7 +8,7 @@
 // instanced draw.
 import { worldRenderSphere3D } from './AnimationTexture3D.js';
 import type { Camera3D } from './Camera3D.js';
-import { nextRenderBuild3D, renderBuilds3D } from './core3D.js';
+import { nextRenderBuild3D, renderBuilds3D, World3DError } from './core3D.js';
 import {
   type DetailView3D,
   beginDetailView3D,
@@ -41,6 +41,29 @@ export interface RenderItem3D {
   /** What else must match for meshes to share an instanced draw: layers, receiving shadows, being instanceable at all. */
   group?: number;
 }
+
+/**
+ * A later beforeRender hook may change a mesh already in the list. Read the geometry's validated
+ * count again before uploading, including for shadow draws assembled outside the color list.
+ */
+export function requireDrawRange3D({ geometry, start, count }: RenderItem3D): void {
+  const available = geometry.drawCount;
+  if (start === 0 && count === available) return;
+  const unit = geometry.index ? 'index' : 'vertex';
+  if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(count) || count < 0)
+    throw new World3DError('WORLD3D_INPUT_INVALID', `${unit} draw start and count must be non-negative integers`);
+  if (count > available - start)
+    throw new World3DError('WORLD3D_INPUT_INVALID', `${unit} draw from ${start} with count ${count} exceeds ${available}`);
+  // A subrange can begin at any element. Only the count must form whole primitives.
+  const size = geometry.topology === 'triangles' ? 3 : geometry.topology === 'lines' ? 2 : 1;
+  const tail = count % size;
+  if (tail)
+    throw new World3DError(
+      'WORLD3D_INPUT_INVALID',
+      `incomplete ${size === 3 ? 'triangle' : 'line'} at ${unit} ${start + count - tail} in draw range`
+    );
+}
+
 /** What building a render list counted: nodes visited, culled, and lights dropped. */
 export interface RenderStats3D {
   visited: number;
@@ -728,7 +751,7 @@ export class RenderList3D {
     // An invisible material still hides its mesh when the scene overrides materials.
     if (!own.visible) return;
     const material = this.#override ?? own;
-    if (!material.visible || material.isDisposed || count <= 0) return;
+    if (!material.visible || material.isDisposed || count === 0) return;
     if (protectedDepth && this.#detail) {
       this.#detail.materials.set(material, this.#detail.frame);
       if (

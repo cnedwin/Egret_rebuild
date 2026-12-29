@@ -423,3 +423,216 @@ test('denied browser reads use isolated memory without writing to the inaccessib
     assert.deepEqual(writes, []);
   });
 });
+
+// A full origin can still accept a shorter replacement. Never use the primary slot to make room
+// for a migration until its unread original has somewhere safe to go.
+function withFullSave({ guard = true, backup = false, unread, valid = false }, check) {
+  const original = ' ' + JSON.stringify({ version: 1, data: { score: 77, history: Array(64).fill(4) } }) + ' ';
+  const entries = new Map([['run', valid ? '{"version":2,"data":{"score":12}}' : original]]);
+  if (backup) entries.set('run.bak', '{"version":1,"data":{"score":0}}');
+  if (unread !== undefined) entries.set('run.unread', unread === true ? original : unread);
+  const quota = new DOMException('full', 'QuotaExceededError');
+  const denied = new DOMException('read only', 'SecurityError');
+  const problems = [], writes = [];
+  const policy = { full: true, readOnly: false, refuseMain: false };
+  withStorage({
+    getItem: key => entries.get(key) ?? null,
+    setItem(key, value) {
+      writes.push(key);
+      if (policy.readOnly || (policy.refuseMain && key === 'run')) throw denied;
+      if (policy.full && value.length > (entries.get(key)?.length ?? 0)) throw quota;
+      entries.set(key, value);
+    },
+    removeItem(key) {
+      if (policy.readOnly) throw denied;
+      entries.delete(key);
+    }
+  }, () => {
+    const open = () => createSaveStore({
+      key: 'run', version: 2, guard, storage: browserSaveStorage(),
+      defaults: () => ({ score: 0 }),
+      migrations: { 1: data => {
+        if (data.history) throw new Error('History needs a newer migration');
+        return { score: data.score };
+      } },
+      onProblem: problem => problems.push(problem)
+    });
+    check({ open, entries, original, policy, quota, denied, writes, problems });
+  });
+}
+
+test('quota cannot turn automatic migration of an older backup into loss of the primary save', () => {
+  withFullSave({ backup: true }, ({ open, entries, original, policy, quota, writes, problems }) => {
+    const before = [...entries];
+    const store = open();
+    assert.deepEqual([...entries], before);
+    assert.deepEqual(writes, ['run.unread']);
+    assert.deepEqual(problems.map(p => p.kind), ['migration-failed', 'write-failed']);
+    assert.equal(problems.at(-1).cause, quota);
+    assert.equal(store.loadedVersion, 1);
+    assert.deepEqual(store.data, { score: 0 });
+    assert.equal(store.update(data => { data.score++; }), false);
+    assert.equal(store.data.score, 1, 'retry the accepted change without paying twice');
+    assert.equal(problems.at(-1).cause, quota);
+    assert.deepEqual([...entries], before);
+    policy.full = false;
+    assert.equal(store.save(), true);
+    assert.equal(entries.get('run.unread'), original);
+    assert.equal(entries.get('run.bak'), before[1][1]);
+    assert.deepEqual(writes.slice(-2), ['run.unread', 'run']);
+    assert.equal(open().data.score, 1);
+  });
+});
+
+test('a failed aside copy protects the original and detects conflicts even without guard', () => {
+  for (const guard of [false, true]) {
+    withFullSave({ guard, unread: 'prior' }, ({ open, entries, policy, problems }) => {
+      const before = [...entries], store = open();
+      assert.equal(store.save(), false);
+      assert.equal(store.import('{"version":2,"data":{"score":3}}'), false);
+      assert.equal(store.reset(), false);
+      assert.deepEqual([...entries], before);
+      policy.full = false;
+      const newer = '{"version":2,"data":{"score":99}}';
+      entries.set('run', newer);
+      assert.equal(store.save(), false);
+      assert.equal(problems.at(-1).cause.code, 'SAVE_STORE_CONFLICT');
+      assert.equal(entries.get('run'), newer);
+      assert.equal(entries.get('run.unread'), 'prior');
+      assert.equal(open().data.score, 99);
+    });
+  }
+});
+
+test('an identical aside copy needs no extra write and a failed remove keeps recovery active', () => {
+  withFullSave({ unread: true, backup: true }, ({ open, entries, original, writes }) => {
+    open();
+    assert.deepEqual(writes, ['run']);
+    assert.equal(entries.get('run.unread'), original);
+    assert.equal(JSON.parse(entries.get('run')).version, 2);
+  });
+  withFullSave({ unread: 'prior', backup: true }, ({ open, entries, policy, denied, problems }) => {
+    policy.readOnly = true;
+    const before = [...entries], store = open();
+    assert.equal(problems.at(-1).cause, denied);
+    store.remove();
+    assert.equal(problems.at(-1).cause, denied);
+    policy.readOnly = false;
+    assert.equal(store.save(), false);
+    assert.deepEqual([...entries], before);
+    store.remove();
+    assert.deepEqual([...entries], [['run.unread', 'prior']]);
+    policy.full = false;
+    assert.equal(store.save({ score: 2 }), true);
+    assert.equal(open().data.score, 2);
+  });
+});
+
+test('failed primary write after recovery still checks the original on the next retry', () => {
+  withFullSave({ guard: false }, ({ open, entries, original, policy, denied, problems }) => {
+    const store = open();
+    policy.full = false;
+    policy.refuseMain = true;
+    assert.equal(store.save({ score: 5 }), false);
+    assert.equal(problems.at(-1).cause, denied);
+    assert.equal(entries.get('run'), original);
+    assert.equal(entries.get('run.unread'), original);
+    policy.refuseMain = false;
+    const newer = '{"version":2,"data":{"score":99}}';
+    entries.set('run', newer);
+    assert.equal(store.save(), false);
+    assert.equal(problems.at(-1).cause.code, 'SAVE_STORE_CONFLICT');
+    assert.equal(entries.get('run'), newer);
+  });
+});
+
+test('a guarded write protects unread text first encountered after opening', () => {
+  withFullSave({ valid: true }, ({ open, entries, original, policy, quota, problems }) => {
+    const store = open();
+    entries.set('run', original);
+    assert.equal(store.save({ score: 13 }), false);
+    assert.equal(problems.at(-1).cause, quota);
+    assert.equal(entries.get('run'), original);
+    policy.full = false;
+    assert.equal(store.save(), true);
+    assert.equal(entries.get('run.unread'), original);
+    assert.equal(open().data.score, 13);
+  });
+});
+
+// The same quota rule applies to a good guarded save. Its smaller replacement must not bypass the backup.
+test('guard preserves a readable original before writing a smaller automatic migration', () => {
+  for (const guard of [true, false]) {
+    const original = JSON.stringify({ version: 1, data: { score: 12, extras: 'x'.repeat(128) } });
+    const entries = new Map([['run', original]]);
+    const quota = new DOMException('full', 'QuotaExceededError'), problems = [];
+    let full = true;
+    const store = createSaveStore({
+      key: 'run', guard, version: 2, defaults: () => ({ score: 0 }),
+      migrations: { 1: data => ({ score: data.score }) },
+      onProblem: problem => problems.push(problem),
+      storage: {
+        getItem: key => entries.get(key) ?? null,
+        setItem(key, value) {
+          if (full && value.length > (entries.get(key)?.length ?? 0)) throw quota;
+          entries.set(key, value);
+        },
+        removeItem: key => entries.delete(key)
+      }
+    });
+    assert.equal(store.data.score, 12);
+    if (guard) {
+      assert.equal(entries.get('run'), original);
+      assert.equal(problems.at(-1).cause, quota);
+      assert.equal(store.update(data => { data.score++; }), false);
+      assert.equal(store.data.score, 13);
+      assert.equal(entries.get('run'), original);
+      full = false;
+      assert.equal(store.save(), true);
+      assert.equal(entries.get('run.bak'), original);
+      assert.equal(JSON.parse(entries.get('run')).data.score, 13);
+    } else {
+      assert.equal(problems.length, 0);
+      assert.equal(entries.has('run.bak'), false);
+      assert.equal(JSON.parse(entries.get('run')).data.score, 12);
+    }
+    assert.equal(JSON.parse(entries.get('run')).version, 2);
+  }
+});
+
+test('a failed guarded backup or merged write retries the local reward once against the latest save', () => {
+  for (const failed of ['run.bak', 'run']) {
+    const original = '{"version":1,"data":{"score":0}}';
+    const entries = new Map([['run', original]]), problems = [];
+    const quota = new DOMException('full', 'QuotaExceededError');
+    let full = false;
+    const storage = {
+      getItem: key => entries.get(key) ?? null,
+      setItem(key, value) {
+        if (full && key === failed) throw quota;
+        entries.set(key, value);
+      },
+      removeItem: key => entries.delete(key)
+    };
+    const open = merge => createSaveStore({
+      key: 'run', version: 1, guard: true, storage, merge, defaults: () => ({ score: 0 }),
+      onProblem: problem => problems.push(problem)
+    });
+    const first = open(), second = open((theirs, mine) => {
+      mine.score += theirs.score;
+      return mine;
+    });
+    assert.equal(first.save({ score: 10 }), true);
+    entries.delete('run.bak');
+    full = true;
+    assert.equal(second.update(data => { data.score++; }), false);
+    assert.equal(problems.at(-1).cause, quota);
+    assert.equal(open().data.score, 10);
+    assert.equal(first.save({ score: 20 }), failed !== 'run');
+    if (failed === 'run.bak') entries.set('run.bak', original); // An identical copy now exists but cannot be rewritten.
+    else full = false;
+    assert.equal(second.save(), true);
+    assert.equal(open().data.score, failed === 'run' ? 11 : 21);
+    assert.equal(entries.get('run.bak'), original);
+  }
+});

@@ -125,3 +125,9 @@ declare const world: import('@egret/engine/webgl2/world3d').Play3DGame;
 world.frameRate = 30;
 const attached: Partial<import('@egret/engine/webgl2/world3d').Play3DAttachedOptions> = { frameRate: 30 };
 void attached;
+
+const onePending: BrowserGameOptions = { ...options, webgl2MaxPendingFrames: 1 };
+const twoPending: BrowserGameOptions = { ...options, webgl2MaxPendingFrames: 2 };
+// @ts-expect-error the automatic loop cannot exceed the Host's two-frame queue
+const threePending: BrowserGameOptions = { ...options, webgl2MaxPendingFrames: 3 };
+void [onePending, twoPending, threePending];

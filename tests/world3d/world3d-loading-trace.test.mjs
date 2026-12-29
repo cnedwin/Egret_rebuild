@@ -30,7 +30,12 @@ test('loading diagnostics stay off by default and keep CPU, GPU and presentation
   let gpuTime = { status: 'pending' };
   tick(2, 160, 'rendered', { cpuSubmissionMs: 1, triangles: 1, drawCalls: 1, passes: [{ get gpuTime() { return gpuTime; } }] });
   tick(3, 177, 'rendered');
+  trace.onOverlayTiming({ id: 1, outcome: 'backpressure', pendingFrames: 1 });
+  trace.onOverlayTiming({ id: 2, outcome: 'submitted', pendingFrames: 0 });
+  trace.onOverlayTiming({ id: 3, outcome: 'retained' });
   const a = trace.report();
+  assert.deepEqual(a.overlay.map(s => s.pendingFrames), [1, 0, undefined]);
+  assert.equal(Object.hasOwn(a.overlay[2], 'pendingFrames'), false);
   assert.equal(a.firstSubmit, 165);
   assert.equal(a.frames[0].frameMs, 60);
   assert.equal(a.frames[0].renderMs, 3);

@@ -35,7 +35,7 @@ if (!saved) console.warn("Save failed. Check the cause before retrying");
 else if (!storage.persistent) console.warn("Progress is available only during this visit");
 ```
 
-Read even at quota. After `unreadable`, stop automatic writes and reopen once access returns. A conflicting save blocks writes. Backup to `<key>.unread` is best effort. If the browser reports QuotaExceededError on `write-failed`, free space and retry `save.save()` without repeating the reward. Verify by reopening. See `save-update-callbacks`.
+Read even at quota. After `unreadable`, stop automatic writes and reopen once access returns. A conflicting save blocks writes. Preserve rejected text under `<key>.unread` before replacement. If the browser reports QuotaExceededError on `write-failed`, free space and retry `save.save()` without repeating the reward. Verify by reopening. See `save-update-callbacks`.
 
 Rules:
 

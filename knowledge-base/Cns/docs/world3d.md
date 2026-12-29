@@ -700,6 +700,8 @@ await play({
 
 `createOrbitControls3D(camera, element, options)` 基于 Pointer Events 提供环绕、平移和缩放，包括双指平移与捏合、阻尼和可选的自动旋转。
 
+用 `createWorld3DOverlay` 创建的按需绘制 WebGL2 叠加层，自动循环最多保留一个尚未完成的提交。上一帧还在使用绘制目标时，输入处理和逻辑更新继续执行，等目标可用再提交最新画面。控件变化可能稍后显示，短时间连续操作时不必为此再申请、校验一张全尺寸绘制目标。连续绘制、WebGPU 和独立的 2D 游戏仍使用原有队列。诊断时可查看[计时示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/world3d/README.zh-CN.md)中的 `pendingFrames` 和 `backpressure`。
+
 ## 示例与检查
 
 [World3D 示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/world3d/README.zh-CN.md)在任一后端上展示灯光、阴影、实例化、蒙皮、变形、粒子、渲染目标、拾取和轨道控制。

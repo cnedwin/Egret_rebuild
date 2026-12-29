@@ -67,7 +67,10 @@ export function loadingTrace({ enabled = false, createFrameTrace3D, capacity = 2
     onOverlayTiming(sample) {
       if (stopped) return;
       const { id, callbackStartMs: start, callbackEndMs: end, updateMs, decisionMs, prepareMs, renderMs, outcome } = sample;
-      overlay[overlays++ % capacity] = { id, start, end, updateMs, decisionMs, prepareMs, renderMs, outcome };
+      overlay[overlays++ % capacity] = {
+        id, start, end, updateMs, decisionMs, prepareMs, renderMs, outcome,
+        ...(sample.pendingFrames === undefined ? {} : { pendingFrames: sample.pendingFrames })
+      };
     },
     report() {
       if (!stopped && observer) collect(observer.takeRecords());

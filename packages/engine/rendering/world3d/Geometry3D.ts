@@ -32,7 +32,17 @@ export const ATTRIBUTE_3D = Object.freeze({
 function requireFiniteAttribute(name: string, data: AttributeArray3D, size: number): void {
   if (data instanceof Uint16Array || data instanceof Uint8Array || data instanceof Uint32Array ||
       data instanceof Int16Array || data instanceof Int8Array) return;
-  for (let i = 0; i < data.length; i++) {
+  let i = 0;
+  if (data instanceof Float32Array) {
+    // Eight finite Float32 values cannot overflow a JS Number. NaN or either infinity makes the
+    // sum non-finite. Restart at the first suspect block to report the exact component in order.
+    for (; i + 7 < data.length; i += 8) {
+      const sum = data[i]! + data[i + 1]! + data[i + 2]! + data[i + 3]! +
+        data[i + 4]! + data[i + 5]! + data[i + 6]! + data[i + 7]!;
+      if (!Number.isFinite(sum)) break;
+    }
+  }
+  for (; i < data.length; i++) {
     if (!Number.isFinite(Math.fround(data[i]!)))
       throw new World3DError(
         'WORLD3D_INPUT_INVALID',
@@ -81,13 +91,36 @@ interface IndexEditRule {
   readonly capacity: number;
   view: Uint16Array | Uint32Array;
 }
-const editRules = new WeakMap<Attribute3D, string | IndexEditRule>();
+interface VertexEditRule {
+  name: string;
+  view: AttributeArray3D;
+}
+const editRules = new WeakMap<Attribute3D, VertexEditRule | IndexEditRule>();
 const rejectedEdits = new WeakMap<Attribute3D, unknown>();
-// A failed morph replacement may already have changed the arrays retained by other meshes.
-// Mark candidate buffers only on failure, including overlapping views of the same storage.
-const suspectMorphBuffers = new WeakMap<ArrayBufferLike, number>();
+// Separate wrappers, including morphs, may borrow overlapping views. Report the candidate storage
+// on a rejected edit. Only a buffer with a prior failure needs to announce later repairs.
+const suspectBuffers = new WeakMap<ArrayBufferLike, number>();
 let rejectedRevision = 0,
+  repairRevision = 0,
   oversizedMorphEdit = 0;
+
+function markBuffer(data: unknown, rejected: boolean): void {
+  if (!ArrayBuffer.isView(data)) return;
+  if (rejected) suspectBuffers.set(data.buffer, ++rejectedRevision);
+  // A successful update can unblock a failed view. Never make a healthy static mesh check its
+  // data again just because a different stream in the same buffer keeps animating.
+  else if (suspectBuffers.has(data.buffer)) repairRevision++;
+}
+
+function changedSince(view: AttributeArray3D, revision: number): boolean {
+  return (suspectBuffers.get(view.buffer) ?? 0) > revision;
+}
+
+function checkAttribute(name: string, attribute: Attribute3D, data: AttributeArray3D): void {
+  if (data.length !== attribute.count * attribute.itemSize)
+    throw new World3DError('WORLD3D_INPUT_INVALID', name + ' length changed, replace the attribute');
+  requireFiniteAttribute(name, data, attribute.itemSize);
+}
 
 function markMorphChanges(targets: readonly MorphTarget3D[], rejected: boolean): void {
   // Avoid walking an over-budget list. Other owners will check their own bounded lists once.
@@ -96,10 +129,8 @@ function markMorphChanges(targets: readonly MorphTarget3D[], rejected: boolean):
     return;
   }
   for (const target of targets) {
-    for (const data of [target?.position, target?.normal]) {
-      if (ArrayBuffer.isView(data) && (rejected || suspectMorphBuffers.has(data.buffer)))
-        suspectMorphBuffers.set(data.buffer, ++rejectedRevision);
-    }
+    markBuffer(target?.position, rejected);
+    markBuffer(target?.normal, rejected);
   }
 }
 
@@ -131,9 +162,10 @@ export class Attribute3D {
   }
   touch(): void {
     const rule = editRules.get(this);
+    let data: AttributeArray3D | undefined;
     try {
-      const data = this.data;
-      if (typeof rule === 'object') {
+      data = this.data;
+      if (rule && 'vertices' in rule) {
         // Older JS cullers swap the active index view before touch(). Accept a bounded
         // replacement of the same width, never an implicit resize of the bound view.
         if (data !== rule.view) {
@@ -149,16 +181,19 @@ export class Attribute3D {
         rule.view = data as Uint16Array | Uint32Array;
         this.#count = data.length;
       } else {
-        if (data.length !== this.#count * this.itemSize)
-          throw new World3DError('WORLD3D_INPUT_INVALID', (rule ?? 'attribute') + ' length changed, replace the attribute');
-        requireFiniteAttribute(rule ?? 'attribute', data, this.itemSize);
+        checkAttribute(rule?.name ?? 'attribute', this, data);
+        if (rule) rule.view = data;
       }
     } catch (error) {
       rejectedEdits.set(this, error);
       rejectedRevision++;
+      markBuffer(data, true);
       throw error;
     }
-    if (rejectedRevision) rejectedEdits.delete(this);
+    if (rejectedRevision) {
+      if (rejectedEdits.delete(this)) repairRevision++;
+      markBuffer(data, false);
+    }
     this.#version++;
   }
 }
@@ -214,7 +249,7 @@ export class Geometry3D extends Resource3D {
   #indexedVertices = 0;
   #checkedRevision = rejectedRevision;
   #checkedLayout = 0;
-  #morphFailure: unknown;
+  #editFailure: { revision: number; repair: number; layout: number; error: unknown } | undefined;
   #invalidIndex: { version: number; error: unknown } | undefined;
   #groups: GeometryGroup3D[] = [];
   #morphTargets: MorphTarget3D[] = [];
@@ -265,37 +300,53 @@ export class Geometry3D extends Resource3D {
     }
     return count;
   }
+  #reviewEdits(): void {
+    const revision = rejectedRevision;
+    const previous = this.#checkedRevision;
+    const failure = this.#editFailure;
+    if (failure?.revision === revision && failure.repair === repairRevision && failure.layout === this.#layoutVersion)
+      throw failure.error;
+    try {
+      const index = this.#index;
+      if (index) {
+        if (rejectedEdits.has(index)) throw rejectedEdits.get(index);
+        const view = editRules.get(index)!.view;
+        if (changedSince(view, previous)) {
+          if (view.length !== index.count)
+            throw new World3DError('WORLD3D_INPUT_INVALID', 'index length changed, use setIndex');
+          requireIndices(view, this.vertexCount);
+          this.#invalidIndex = undefined;
+          this.#indexedVertices = this.vertexCount;
+        }
+      }
+      for (const [name, attribute] of this.#attributes) {
+        if (rejectedEdits.has(attribute)) throw rejectedEdits.get(attribute);
+        const view = editRules.get(attribute)!.view;
+        if (changedSince(view, previous)) checkAttribute(name, attribute, view);
+      }
+      for (const { position, normal } of this.#morphTargets) {
+        if (position && (oversizedMorphEdit > previous || changedSince(position, previous))) {
+          this.#checkedLayout = 0;
+          requireFiniteAttribute('morph position', position, 3);
+        }
+        if (normal && (oversizedMorphEdit > previous || changedSince(normal, previous))) {
+          this.#checkedLayout = 0;
+          requireFiniteAttribute('morph normal', normal, 3);
+        }
+      }
+    } catch (error) {
+      // Keep the last fully checked revision. Removing this view may reveal another damaged one.
+      this.#editFailure = { revision, repair: repairRevision, layout: this.#layoutVersion, error };
+      throw error;
+    }
+    this.#checkedRevision = revision;
+    this.#editFailure = undefined;
+  }
   #cornerCount(): number {
     const index = this.#index;
     const count = index ? index.count : this.vertexCount;
-    if (this.#checkedRevision !== rejectedRevision) {
-      if (index && rejectedEdits.has(index)) throw rejectedEdits.get(index);
-      for (const attribute of this.#attributes.values())
-        if (rejectedEdits.has(attribute)) throw rejectedEdits.get(attribute);
-      const previous = this.#checkedRevision;
-      this.#checkedRevision = rejectedRevision;
-      if (
-        oversizedMorphEdit > previous ||
-        this.#morphTargets.some(({ position, normal }) =>
-          (position && (suspectMorphBuffers.get(position.buffer) ?? 0) > previous) ||
-          (normal && (suspectMorphBuffers.get(normal.buffer) ?? 0) > previous)
-        )
-      ) {
-        this.#checkedLayout = 0;
-        // Cache a failure as well. Further draws cannot keep scanning a rejected buffer.
-        try {
-          for (const { position, normal } of this.#morphTargets) {
-            if (position) requireFiniteAttribute('morph position', position, 3);
-            if (normal) requireFiniteAttribute('morph normal', normal, 3);
-          }
-          this.#morphFailure = undefined;
-        } catch (error) {
-          this.#morphFailure = error;
-        }
-      }
-    }
+    if (this.#checkedRevision !== rejectedRevision) this.#reviewEdits();
     requirePrimitives(this.topology, count, !!index);
-    if (this.#morphFailure) throw this.#morphFailure;
     // Positions and indices can be replaced in either order. Check a changed vertex limit once, at use.
     if (index && this.#indexedVertices < 0) {
       if (this.#invalidIndex?.version === index.version) throw this.#invalidIndex.error;
@@ -317,7 +368,7 @@ export class Geometry3D extends Resource3D {
       this.#indexedVertices = -1;
       this.#invalidIndex = undefined;
       const rule = editRules.get(this.#index);
-      if (typeof rule === 'object') rule.vertices = count;
+      if (rule && 'vertices' in rule) rule.vertices = count;
     }
   }
 
@@ -325,12 +376,18 @@ export class Geometry3D extends Resource3D {
     this.assertLive();
     if (!(attribute instanceof Attribute3D) || typeof name !== 'string' || name.length === 0)
       throw new World3DError('WORLD3D_INPUT_INVALID', 'attribute');
-    requireCount3D(attribute.count, 'vertex count', GEOMETRY3D_LIMITS.maxVertices);
-    if (attribute.data.length !== attribute.count * attribute.itemSize)
-      throw new World3DError('WORLD3D_INPUT_INVALID', name + ' length changed, replace the attribute');
-    requireFiniteAttribute(name, attribute.data, attribute.itemSize);
-    if (rejectedEdits.has(attribute)) throw rejectedEdits.get(attribute);
-    if (typeof editRules.get(attribute) !== 'object') editRules.set(attribute, name);
+    const data = attribute.data;
+    try {
+      requireCount3D(attribute.count, 'vertex count', GEOMETRY3D_LIMITS.maxVertices);
+      checkAttribute(name, attribute, data);
+      if (rejectedEdits.has(attribute)) throw rejectedEdits.get(attribute);
+    } catch (error) {
+      markBuffer(data, true);
+      throw error;
+    }
+    if (rejectedRevision) markBuffer(data, false);
+    const rule = editRules.get(attribute);
+    if (!rule || !('vertices' in rule)) editRules.set(attribute, { name, view: data });
     this.#attributes.set(name, attribute);
     if (name === 'position') this.#positionsChanged(attribute.count);
     this.#layoutVersion++;
@@ -360,11 +417,18 @@ export class Geometry3D extends Resource3D {
       const vertexCount = this.vertexCount;
       if (!(Array.isArray(index) || ArrayBuffer.isView(index)) || index instanceof DataView)
         throw new World3DError('WORLD3D_INPUT_INVALID', 'index');
-      requireCount3D(index.length, 'index count', GEOMETRY3D_LIMITS.maxIndices);
-      const keep = index instanceof Uint16Array || index instanceof Uint32Array;
-      const data = keep ? index : createIndexArray3D(vertexCount, index.length);
-      requireIndices(index, vertexCount, keep ? undefined : data);
-      requirePrimitives(this.topology, data.length, true);
+      let data: Uint16Array | Uint32Array;
+      try {
+        requireCount3D(index.length, 'index count', GEOMETRY3D_LIMITS.maxIndices);
+        const keep = index instanceof Uint16Array || index instanceof Uint32Array;
+        data = keep ? index : createIndexArray3D(vertexCount, index.length);
+        requireIndices(index, vertexCount, keep ? undefined : data);
+        requirePrimitives(this.topology, data.length, true);
+      } catch (error) {
+        markBuffer(index, true);
+        throw error;
+      }
+      if (rejectedRevision) markBuffer(index, false);
       this.#index = new Attribute3D(data, 1);
       this.#indexedVertices = vertexCount;
       editRules.set(this.#index, { vertices: vertexCount, capacity: data.length, view: data });
@@ -409,7 +473,6 @@ export class Geometry3D extends Resource3D {
       throw error;
     }
     if (rejectedRevision) markMorphChanges(targets, false);
-    this.#morphFailure = undefined;
     this.#morphTargets = targets.map(target => Object.freeze({ ...target }));
     this.invalidateBounds();
     this.#layoutVersion++;
@@ -475,11 +538,30 @@ export class Geometry3D extends Resource3D {
   // ---- derived attributes ------------------------------------------------
   // The caller owns the arrays and may derive new data before calling touch(). Recheck the actual sources
   // on explicit recomputation, including indices changed in place. An ordinary draw never calls this path.
+  #checkSource(name: string, attribute: Attribute3D): void {
+    try {
+      checkAttribute(name, attribute, attribute.data);
+    } catch (error) {
+      markBuffer(attribute.data, true);
+      throw error;
+    }
+  }
   #triangleCorners(position: Attribute3D): number {
+    // An explicit derivation may follow a repair before touch(). Only ordinary draws reuse a cached refusal.
+    this.#editFailure = undefined;
     const count = this.#cornerCount();
     if (position.itemSize !== 3) throw new World3DError('WORLD3D_INPUT_INVALID', 'position needs 3 components');
-    requireFiniteAttribute('position', position.data, 3);
-    if (this.#index) requireIndices(this.#index.data, position.count);
+    this.#checkSource('position', position);
+    if (this.#index) {
+      try {
+        if (this.#index.data.length !== count)
+          throw new World3DError('WORLD3D_INPUT_INVALID', 'index length changed, use setIndex');
+        requireIndices(this.#index.data, position.count);
+      } catch (error) {
+        markBuffer(this.#index.data, true);
+        throw error;
+      }
+    }
     return count;
   }
 
@@ -541,8 +623,8 @@ export class Geometry3D extends Resource3D {
       throw new World3DError('WORLD3D_INPUT_INVALID', 'normal needs 3 components and the position vertex count');
     if (uv.itemSize !== 2 || uv.count !== vertexCount)
       throw new World3DError('WORLD3D_INPUT_INVALID', 'uv needs 2 components and the position vertex count');
-    requireFiniteAttribute('normal', n, 3);
-    requireFiniteAttribute('uv', t, 2);
+    this.#checkSource('normal', normal);
+    this.#checkSource('uv', uv);
     // Each triangle's tangent and bitangent, and its handedness at each corner's normal: 0 where its mapping is flat.
     const faces = new Float32Array(corners * 2),
       signs = new Int8Array(corners),
@@ -659,11 +741,16 @@ export class Geometry3D extends Resource3D {
     if (remapped) {
       // Reject arithmetic overflow and stale copy sources before replacing even the first attribute.
       requireFiniteAttribute('tangent', out, 4);
-      this.#checkMorphTargets(this.#morphTargets);
+      try {
+        this.#checkMorphTargets(this.#morphTargets);
+      } catch (error) {
+        markMorphChanges(this.#morphTargets, true);
+        throw error;
+      }
       for (const [name, attribute] of this.#attributes) {
         if (name === 'tangent') continue;
         if (attribute.count !== vertexCount) throw new World3DError('WORLD3D_INPUT_INVALID', name + ' vertex count');
-        requireFiniteAttribute(name, attribute.data, attribute.itemSize);
+        this.#checkSource(name, attribute);
       }
       // Every attribute and morph target reaches the copies before the index names them.
       for (const [name, attribute] of [...this.#attributes]) {

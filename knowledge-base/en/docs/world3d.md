@@ -701,6 +701,8 @@ For a 2D interface above a 3D scene, either stack a transparent shared 2D host c
 
 `createOrbitControls3D(camera, element, options)` provides orbit, pan and zoom with Pointer Events, including two-finger pan and pinch, damping and optional automatic rotation.
 
+An on-demand WebGL2 overlay made with `createWorld3DOverlay` keeps at most one automatic frame in flight. If input changes a control before that frame retires, the loop keeps processing input and updates, then submits the latest dirty state when the working target is available. This can defer the next visual change. It avoids asking the driver to allocate and validate another full-size target for a short burst of input. Continuous overlays, WebGPU and standalone games keep their usual queue. For diagnostics see `pendingFrames` and the `backpressure` outcome in the [timing example](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/world3d/README.md).
+
 ## Example and checks
 
 The [World3D example](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/world3d/README.md) shows lights, shadows, instancing, skinning, morphing, particles, a render target, picking and orbit controls on either backend.
