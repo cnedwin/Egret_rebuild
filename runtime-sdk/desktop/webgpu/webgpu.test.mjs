@@ -90,6 +90,7 @@ test('WG02 files of the scene come through fetch, and nothing from elsewhere', a
     assert.equal(answer.headers.get('content-type'), 'application/json');
     assert.equal((await answer.json()).name, '院子');
     await assert.rejects(answer.text(), /read already/);
+    assert.throws(() => answer.clone(), /read already/);
     assert.equal((await page.fetch('none.bin')).status, 404);
     await assert.rejects(page.fetch('https://example.invalid/'), /only the files that the scene packs/);
     assert.equal(await (await page.fetch('data:text/plain,a%20b')).text(), 'a b');
