@@ -51,6 +51,7 @@ mist.uniforms[0] = 2; // 下一帧就按新的数画
 | `sceneNormal(uv)` | 世界空间的单位法线；场景没有写法线时由深度推出 |
 | `sceneRoughness(uv)` | 0 到 1；场景没有写时是 1 |
 | `sceneVelocity(uv)` | 从上一帧到现在的移动，单位是 `uv`；场景没有写时按相机的移动推出 |
+| `cameraVelocity(uv)` | 只算其中相机造成的那部分，由深度推出 |
 
 | WGSL | GLSL | 内容 |
 | --- | --- | --- |
@@ -62,6 +63,25 @@ mist.uniforms[0] = 2; // 下一帧就按新的数画
 | `customTexture0`、`customTexture1`，配 `customTextureSampler` | `customTexture0`、`customTexture1` | `textures` 里的贴图 |
 
 `uv` 在 WGSL 里从上往下，在 GLSL 里从下往上。WGSL 的条件分支里不能用 `textureSample`，请用 `textureSampleLevel` 或 `textureLoad`。上限写在 `POST_PASS_LIMITS_3D` 里：64 个数，两张贴图。`reads` 可以列出 `depth`、`normal`、`velocity`；着色器里用到的会自动加上。
+
+在 WebGPU 上，读 `sceneNormal`、`sceneRoughness` 或 `sceneVelocity` 的处理会让场景在画颜色的同时写出它们。这样的场景每像素只有一次采样，所以这段时间 `postProcess.msaa` 不起作用，`features.msaa` 是 `unavailable`；FXAA 照常运行。`cameraVelocity`、深度和位置没有这个代价。不受光照的材质、实例和透明的物体不写自己的移动，按相机的移动算。在 WebGL2 上，法线一律由深度推出，移动一律按相机算，多重采样保留。
+
+## 给物体画线
+
+`examples/open-world/post-outline.mjs` 在深度拐弯或法线转向的地方画墨线。这种处理请放在 `scene` 阶段：线会经过后面随时间平滑画面的效果。放在 `display` 阶段，线盖在成品上，清晰、颜色由你定，但后面不再有东西平滑它；一旦有效果逐帧移动场景的采样位置，线就会闪。在一个 960 × 540、有八个采样位置、随时间取平均的测试场景里，线放在 `scene` 时每帧明显变化的像素是 2 个，放在 `display` 时约 3100 个。`postProcess.custom` 的末端和泛光也都在 `scene` 阶段之后。
+
+## 在游戏运行中打开
+
+处理、次序、数字和 `renderScale` 都可以在任意两帧之间改；除了新尺寸的画面，没有东西要重建。新着色器的第一帧要等它的管线，所以请在显示菜单时先备好。`preparePipelines` 的第四个参数是要预备的设置，正在使用的设置不受影响：
+
+```js
+const later = { ...renderer.postProcess, passes: [mist], renderScale: 0.75 };
+await renderer.preparePipelines(scene, camera, undefined, later);
+```
+
+## 一张画面里有几个视图
+
+设了 `renderer.viewport` 时，用了处理、引擎效果或比例的每个视图都按自己那块的尺寸单独走一遍后期。`uv` 在那一块里从 0 到 1，深度和位置从边到边都是这个视图的。请给每个视图各用一个相机，因为移动是和同一个相机的上一帧比的。`autoClear = false` 时输出的其余部分保持原样；为 `true` 时其余部分清成透明黑，不是背景。在 WebGPU 上，大小不同的视图轮流使用各自的画面，每种尺寸都占一份显存；在 WebGL2 上这些画面每次都要重建，所以在那里请让各视图一样大。画在后期之后的东西在 WebGL2 上没有 `softness` 渐隐，和场景画小时一样。
 
 ## 把旧的钩子放进列表
 
@@ -90,4 +110,4 @@ atmosphere.update(camera, sunDirection);
 
 ## 开销和范围
 
-每一遍是一次全屏绘制，画进该阶段尺寸的半浮点画面。这些画面在使用期间保留，最后一遍拿掉 60 帧后归还；稳定以后每帧不会新建显卡对象。例子 `examples/open-world/post-passes.mjs` 演示了两遍排好序的场景处理、一遍显示处理、缩小的尺寸，以及画在画面之上的牌子。2026-12-30 在 Apple M4 Pro 的无头 Edge 159 上用两个后端画过；其他浏览器、Windows 和手机没有检查。
+每一遍是一次全屏绘制，画进该阶段尺寸的半浮点画面。这些画面在使用期间保留，最后一遍拿掉 60 帧后归还；稳定以后每帧不会新建显卡对象。例子 `examples/open-world/post-passes.mjs` 演示了两遍排好序的场景处理、一遍显示处理、缩小的尺寸，以及画在画面之上的牌子。两个例子都在 2026-12-30 在 Apple M4 Pro 的无头 Edge 159 上用两个后端画过；其他浏览器、Windows 和手机没有检查。

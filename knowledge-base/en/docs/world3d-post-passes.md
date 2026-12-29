@@ -51,6 +51,7 @@ Within a stage a smaller `order` runs first, and equal orders run as listed. `en
 | `sceneNormal(uv)` | Unit world normal; worked out from depth where the scene pass wrote none |
 | `sceneRoughness(uv)` | 0 to 1; 1 where the scene pass wrote none |
 | `sceneVelocity(uv)` | Movement since the last frame, in `uv`; by the camera's movement where the scene pass wrote none |
+| `cameraVelocity(uv)` | The camera's part of that movement alone, worked out from depth |
 
 | WGSL | GLSL | Holds |
 | --- | --- | --- |
@@ -62,6 +63,25 @@ Within a stage a smaller `order` runs first, and equal orders run as listed. `en
 | `customTexture0`, `customTexture1` with `customTextureSampler` | `customTexture0`, `customTexture1` | The entries of `textures` |
 
 `uv` runs top-down in WGSL and bottom-up in GLSL. Use `textureSampleLevel` or `textureLoad` in WGSL inside a condition, where `textureSample` is not allowed. `POST_PASS_LIMITS_3D` states the limits: 64 numbers and two textures. `reads` lists `depth`, `normal` and `velocity`; what the source calls is added by itself.
+
+On WebGPU a pass that reads `sceneNormal`, `sceneRoughness` or `sceneVelocity` makes the scene pass write them beside its color. Such a scene has one sample a pixel, so `postProcess.msaa` does nothing meanwhile and `features.msaa` says `unavailable`; FXAA still runs. `cameraVelocity`, depth and positions cost none of this. Materials without lighting, instances and what is see-through write no movement of their own and take the camera's. On WebGL2 normals always come from depth and movement from the camera, and multisampling stays.
+
+## Lines around things
+
+`examples/open-world/post-outline.mjs` draws ink lines where depth bends or the normal turns. Put such a pass in the `scene` stage: its lines then go through whatever smooths the picture over time. In the `display` stage they lie on the finished picture, sharp and in a color of their own, but nothing smooths them any more, and they flicker as soon as an effect moves the scene's samples from frame to frame. A test scene with eight sample places and an average over time at 960 × 540 had 2 pixels that changed visibly in each frame with the lines in `scene`, and about 3,100 with them in `display`. The end of `postProcess.custom` and bloom are past the `scene` stage too.
+
+## Turning things on during play
+
+Passes, their order, their numbers and `renderScale` can change between any two frames; nothing is built again but the surfaces of a new size. The first frame of a new shader waits for its pipeline, so prepare it while a menu is up. `preparePipelines` takes the settings to prepare for as its fourth argument, and leaves those in use alone:
+
+```js
+const later = { ...renderer.postProcess, passes: [mist], renderScale: 0.75 };
+await renderer.preparePipelines(scene, camera, undefined, later);
+```
+
+## Several views in one picture
+
+With `renderer.viewport`, each view that has passes, an effect of the engine or a scale goes through the chain on its own, at the size of its part. `uv` runs from 0 to 1 over the part, and depth and positions are the view's from edge to edge. Give each view a camera of its own, since movement is measured from the last frame of the same camera. With `autoClear = false` the rest of the output stays as it was; with it, the rest is cleared to transparent black, not to the background. Views of different sizes take turns with their surfaces on WebGPU, which costs memory for each size; on WebGL2 the surfaces are made again each time, so give views there equal sizes. What is drawn after the chain loses the fade of `softness` there, as with a smaller scene.
 
 ## An older hook in the list
 
@@ -90,4 +110,4 @@ A pass that cannot be right is refused at once: `WORLD3D_INPUT_INVALID` for a wr
 
 ## Cost and scope
 
-Each pass is one full-screen draw into a half-float surface of the stage's size. The chain keeps the surfaces while they are used and gives them back 60 frames after the last pass is gone; a settled frame makes no GPU object. The example `examples/open-world/post-passes.mjs` shows two ordered scene passes, a display pass, the reduced size and a sign over the picture. It was drawn with both backends in headless Edge 159 on an Apple M4 Pro on 2026-12-30; other browsers, Windows and phones were not checked.
+Each pass is one full-screen draw into a half-float surface of the stage's size. The chain keeps the surfaces while they are used and gives them back 60 frames after the last pass is gone; a settled frame makes no GPU object. The example `examples/open-world/post-passes.mjs` shows two ordered scene passes, a display pass, the reduced size and a sign over the picture. Both examples were drawn with both backends in headless Edge 159 on an Apple M4 Pro on 2026-12-30; other browsers, Windows and phones were not checked.

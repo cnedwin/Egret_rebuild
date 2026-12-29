@@ -21,7 +21,7 @@ import type {
   PostWarmup3D
 } from './postEffects3D.js';
 import { FRAME_EXT_FLOATS_3D, FRAME_EXT_OFFSETS_3D } from './frameExt3D.js';
-import type { PostViewState3D } from './postFrame3D.js';
+import type { PostPart3D, PostViewState3D } from './postFrame3D.js';
 import type { PostPassNode3D } from './postPass3D.js';
 import type { PostPlan3D, PostStep3D } from './postPlan3D.js';
 import { isPostPass3D } from './postPlan3D.js';
@@ -152,6 +152,8 @@ export class PostGraphWebGPU3D implements PostContext3D {
     storeOp: 'store',
     clearValue: [0, 0, 0, 0]
   };
+  #output: GPUTextureView | undefined;
+  #part: PostPart3D | undefined;
   readonly #descriptor: GPURenderPassDescriptor = { colorAttachments: [this.#attachment] };
 
   constructor(
@@ -224,9 +226,13 @@ export class PostGraphWebGPU3D implements PostContext3D {
     normal: GPUTextureView | undefined,
     velocity: GPUTextureView | undefined,
     width: number,
-    height: number
+    height: number,
+    output: GPUTextureView,
+    part: PostPart3D | undefined
   ): void {
     if (!this.#open) this.open();
+    this.#output = output;
+    this.#part = part;
     this.encoder = encoder;
     this.settings = settings;
     this.scene = scene;
@@ -253,6 +259,7 @@ export class PostGraphWebGPU3D implements PostContext3D {
   /** Keep neither the scene nor the camera between frames. */
   finish(): void {
     this.scene = this.camera = this.encoder = this.view = undefined!;
+    this.#output = this.#part = undefined;
     this.parts.clear();
   }
   /** The members every list pass of the frame shares. */
@@ -435,7 +442,7 @@ export class PostGraphWebGPU3D implements PostContext3D {
       return old.view;
     }
     const next = this.surface(width, height, format, storage);
-    this.memory.destroy(old?.texture);
+    this.memory.park(old?.texture);
     scratch.set(name, next);
     return next.view;
   }
@@ -608,7 +615,8 @@ export class PostGraphWebGPU3D implements PostContext3D {
     load = false
   ): void {
     this.#attachment.view = target;
-    this.#attachment.loadOp = load ? 'load' : 'clear';
+    const part = target === this.#output ? this.#part : undefined;
+    this.#attachment.loadOp = load || (part && !part.clear) ? 'load' : 'clear';
     // The recorder may have asked this descriptor for timestamps in an earlier frame.
     delete this.#descriptor.timestampWrites;
     const pass = this.metrics.begin(
@@ -621,6 +629,7 @@ export class PostGraphWebGPU3D implements PostContext3D {
       undefined,
       label
     );
+    if (part) pass.setViewport(part.x, part.y, part.width, part.height, 0, 1);
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, group);
     pass.draw(3);
