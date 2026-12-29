@@ -69,6 +69,7 @@ import { PostViews3D } from './postFrame3D.js';
 import { PostPlan3D } from './postPlan3D.js';
 import type { Renderer3D, Renderer3DInfo, ToneMapping3D } from './frame3D.js';
 import { FeatureReport3D } from './featureReport3D.js';
+import { MANY_MORPH_INFLUENCES_3D, manyMorphs3D } from './manyMorphs3D.js';
 import { FrameExtWriter3D, ViewHistory3D } from './frameExt3D.js';
 import { WEBGPU_ONLY_3D } from './webgpuOnly3D.js';
 import { WebGL2FrameMetrics3D } from './webGL2FrameMetrics3D.js';
@@ -347,6 +348,8 @@ export class WebGL2Renderer3D implements Renderer3D {
   #lightMatrix: Float32Array = new Float32Array(16);
   readonly #morphIndices = new Int32Array(MAX_MORPH_INFLUENCES_3D);
   readonly #morphWeights = new Float32Array(MAX_MORPH_INFLUENCES_3D);
+  readonly #manyMorphIndices = new Int32Array(MANY_MORPH_INFLUENCES_3D);
+  readonly #manyMorphWeights = new Float32Array(MANY_MORPH_INFLUENCES_3D);
   readonly #onLost: (event: Event) => void;
   readonly #onRestored: () => void;
 
@@ -1890,6 +1893,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     if (material.vertexColors && geometry.getAttribute('color') && !baked) variant |= V.color;
     if (skinned) variant |= V.skin;
     if (morphAttributes > 0) variant |= V.morph | (morphAttributes === 2 ? V.morphNormals : 0);
+    if (morphAttributes > 0 && mesh && manyMorphs3D(mesh, geometry)) variant |= V.manyMorphs;
     if (instanced) variant |= V.instancing | ((mesh as InstancedMesh3D).instanceColors ? V.instanceColor : 0);
     if (
       !skinned &&
@@ -2018,7 +2022,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     if (gpu.morph && crowd && u['uMorphCount'])
       gl.uniform1i(
         u['uMorphCount'],
-        Math.min(MAX_MORPH_INFLUENCES_3D, crowd.animations.morphCount, geometry.morphTargets.length)
+        Math.min(crowd.maxMorphInfluences, crowd.animations.morphCount, geometry.morphTargets.length)
       );
     const wire =
       material.wireframe && !shadow && geometry.topology === 'triangles' ? resources.wireframe(geometry) : undefined;
@@ -2062,13 +2066,15 @@ export class WebGL2Renderer3D implements Renderer3D {
       u = program.uniforms,
       morph = gpu.morph!,
       weights = mesh.morphWeights;
-    const indices = this.#morphIndices,
-      values = this.#morphWeights;
+    const many = manyMorphs3D(mesh, mesh.geometry),
+      limit = many ? mesh.maxMorphInfluences : MAX_MORPH_INFLUENCES_3D,
+      indices = many ? this.#manyMorphIndices : this.#morphIndices,
+      values = many ? this.#manyMorphWeights : this.#morphWeights;
     let count = 0;
     for (let i = 0; i < weights.length; i++) {
       const weight = weights[i]!;
       if (weight === 0) continue;
-      if (count < MAX_MORPH_INFLUENCES_3D) {
+      if (count < limit) {
         indices[count] = i;
         values[count] = weight;
         count++;

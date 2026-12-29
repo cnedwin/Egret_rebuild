@@ -44,6 +44,7 @@ import {
 } from '../../rendering/world3d/winding3D.js';
 import { wireIndices3D, wireRevision3D } from '../../rendering/world3d/wireIndices3D.js';
 import type { InstancedMesh3D, Mesh3D, Skeleton3D } from '../../rendering/world3d/Mesh3D.js';
+import { manyMorphsAsked3D } from '../../rendering/world3d/morphInfluences3D.js';
 import {
   type AnimationTexture3D,
   SkinnedInstancedMesh3D,
@@ -118,6 +119,8 @@ import {
 } from './extensionBindings3D.js';
 import type { FrameBinding3D, MaterialBindings3D } from './extensionBindings3D.js';
 import { FeatureReport3D } from './featureReport3D.js';
+import { manyMorphs3D } from './manyMorphs3D.js';
+import { WideObjects3D, wideCasterSlots3D, wideSlots3D } from './wideObjects3D.js';
 import { FrameExtWriter3D, ViewHistory3D } from './frameExt3D.js';
 import { SCENE_EXTENSIONS_3D, type SceneExtension3D, type SceneView3D } from './sceneExtension3D.js';
 import {
@@ -590,6 +593,8 @@ export class WebGPURenderer3D implements Renderer3D {
   #maxDisplayEdge!: number;
   #objectBuffer!: GPUBuffer;
   #objectGroup!: GPUBindGroup;
+  /** Made for the first mesh that blends many morph targets. */
+  #wideObjects: WideObjects3D | undefined;
   // Caches of device objects, emptied when the device is lost.
   readonly #modules = new Map<string, GPUShaderModule>();
   readonly #pipelines = new Map<string, GPURenderPipeline>();
@@ -956,6 +961,16 @@ export class WebGPURenderer3D implements Renderer3D {
       layout: this.#objectLayout,
       entries: [{ binding: 0, resource: { buffer, size: OBJECT_BLOCK_BYTES_3D } }]
     });
+  }
+  private wideObjects(): WideObjects3D {
+    if (this.#wideObjects?.device !== this.device)
+      this.#wideObjects = new WideObjects3D(this.device, {
+        frame: this.#frameLayout,
+        depthFrame: this.#depthFrameLayout,
+        material: this.#materialLayout,
+        draw: this.#skinLayout
+      });
+    return this.#wideObjects;
   }
   private createSkinGroup(bones: GPUBuffer, morph: GPUBuffer): GPUBindGroup {
     return this.device.createBindGroup({
@@ -2654,6 +2669,7 @@ export class WebGPURenderer3D implements Renderer3D {
       skinning,
       morph: gpu.morph !== undefined,
       morphNormals: gpu.morph?.channels === 2,
+      ...(gpu.morph !== undefined && manyMorphs3D(mesh, item.geometry) ? { manyMorphs: true } : {}),
       skinInstancing: instanced && !skinning && mesh instanceof SkinnedInstancedMesh3D && gpu.skin !== undefined,
       splat: !depthOnly && uv && material.splat !== undefined,
       gpuParticles: instanced && !depthOnly && mesh instanceof GpuParticles3D,
@@ -2916,17 +2932,20 @@ export class WebGPURenderer3D implements Renderer3D {
               {
                 frame: depthOnly ? this.#depthFrameLayout : this.#frameLayout,
                 material: this.#materialLayout,
-                object: this.#objectLayout,
+                object: features.manyMorphs ? this.wideObjects().layout : this.#objectLayout,
                 draw: this.#skinLayout
               },
               depthOnly,
               extended,
               bindings,
-              data.length
+              data.length,
+              features.manyMorphs
             )
-          : depthOnly
-            ? this.#depthPipelineLayout
-            : this.#pipelineLayout,
+          : features.manyMorphs
+            ? this.wideObjects().pipeline(depthOnly)
+            : depthOnly
+              ? this.#depthPipelineLayout
+              : this.#pipelineLayout,
       vertex: { module, entryPoint: 'vertexMain', buffers: inputs.buffers },
       primitive: {
         topology,
@@ -2982,12 +3001,14 @@ export class WebGPURenderer3D implements Renderer3D {
     turn: TangentTurn3D,
     face: number,
     sign: number,
-    previous: Float32Array | undefined
+    previous: Float32Array | undefined,
+    wide: boolean
   ): number {
-    const index = this.#objectCount++,
+    const index = this.#objectCount,
       o = index * (OBJECT_BLOCK_BYTES_3D / 4),
       floats = this.#objectFloats,
       ints = this.#objectInts;
+    this.#objectCount += wide ? 2 : 1;
     if (skinned) {
       floats.set(IDENTITY4, o);
       floats.set(mesh.bindMatrix, o + 28);
@@ -3043,7 +3064,8 @@ export class WebGPURenderer3D implements Renderer3D {
     const instanced = mesh.isInstanced;
     // The same number sized the instance upload, so the draw never reads past the stream.
     const instances = instanced ? drawnInstances3D(mesh as InstancedMesh3D) : 1;
-    if (instances <= 0 || this.#objectCount >= this.#objectCapacity) return;
+    const wide = gpu.morph !== undefined && manyMorphs3D(mesh, geometry);
+    if (instances <= 0 || this.#objectCount + (wide ? 2 : 1) > this.#objectCapacity) return;
     const surfaces = this.surfaceStreams(mesh, geometry, gpu);
     const skinned = mesh.skeleton !== undefined && gpu.skin !== undefined;
     // Shadow maps draw both faces, and the members of a folded batch never mirror.
@@ -3143,8 +3165,10 @@ export class WebGPURenderer3D implements Renderer3D {
     const rare =
       targetSlots3D(material) | (winding === MIXED_WINDING_3D ? 64 : 0) | (twoChannelNormal3D(material) ? 128 : 0);
     const variantKey = rare * 35184372088832 + surface * 131072 + bits;
-    let byGeometry = cache.variants.get(geometry.id);
-    if (!byGeometry) cache.variants.set(geometry.id, (byGeometry = new Map()));
+    // The key is full, so draws that blend many morph targets are told apart by the sign of the geometry's number.
+    const shape = wide ? -geometry.id : geometry.id;
+    let byGeometry = cache.variants.get(shape);
+    if (!byGeometry) cache.variants.set(shape, (byGeometry = new Map()));
     let variant = byGeometry.get(variantKey);
     // The selected primitive and strip index format can change independently of attribute layout.
     const strip = stripIndexFormat(geometry, gpu);
@@ -3199,7 +3223,7 @@ export class WebGPURenderer3D implements Renderer3D {
     }
     // Baked instances are drawn without the tangents of their geometry.
     const turn = features.normalMap && !features.tangent ? tangentsTurn3D(geometry, material.map) : NO_TURN3D;
-    pass.setBindGroup(2, this.#objectGroup, [
+    pass.setBindGroup(2, wide ? this.wideObjects().group(this.#objectBuffer) : this.#objectGroup, [
       this.writeObject(
         mesh,
         gpu,
@@ -3207,7 +3231,8 @@ export class WebGPURenderer3D implements Renderer3D {
         turn,
         drawnFace3D(mirrored, wire || geometry.topology !== 'triangles'),
         sign,
-        ((features.outputs ?? 0) & SCENE_OUTPUTS_3D.velocity) !== 0 ? this.#history!.motion.previous(mesh) : undefined
+        ((features.outputs ?? 0) & SCENE_OUTPUTS_3D.velocity) !== 0 ? this.#history!.motion.previous(mesh) : undefined,
+        wide
       )
     ]);
     const skinGroup = this.skin(mesh, gpu, features.skinning, frame, variant.data);
@@ -3705,6 +3730,10 @@ export class WebGPURenderer3D implements Renderer3D {
     for (const plan of plans)
       for (const mesh of plan.casters)
         needed += Array.isArray(mesh.material) ? Math.max(mesh.geometry.groups.length, 1) : 1;
+    if (manyMorphsAsked3D()) {
+      needed += wideSlots3D(list.opaque) * (soft ? 2 : 1) + wideSlots3D(list.transparent);
+      for (const plan of plans) needed += wideCasterSlots3D(plan.casters);
+    }
     if (needed > this.#objectCapacity) {
       // Publish capacity only when the CPU views and GPU binding can all address the new range.
       let capacity = this.#objectCapacity;
