@@ -7,7 +7,7 @@ import { TURN_WGSL_3D } from '../../rendering/world3d/turn3D.js';
 import type { ShaderExtension3D } from '../../rendering/world3d/MaterialExtension3D.js';
 import { SCENE_OUTPUTS_3D } from './sceneOutputs3D.js';
 import { extensionDeclarations3D, extensionKey3D, hasSlot3D, needs3D, slot3D } from './shaderExtensions3D.js';
-import { countsPreviousRows3D, previousDeclarations3D, previousPlace3D } from './velocity3D.js';
+import { countsPreviousRows3D, lastCustomVertex3D, previousDeclarations3D, previousPlace3D } from './velocity3D.js';
 
 export interface ShaderFeatures3D {
   readonly shading: 'unlit' | 'lambert' | 'phong' | 'standard' | 'toon' | 'matcap';
@@ -1101,6 +1101,7 @@ export function buildMaterialWgsl3D(features: ShaderFeatures3D): string {
     (features.customVertexWgsl ?? '') +
     '\n' +
     (writesVelocity(features) ? previousDeclarations3D(features) : '') +
+    lastCustomVertex3D(features) +
     vertexSource(features) +
     (features.customWgsl ?? '') +
     '\n' +

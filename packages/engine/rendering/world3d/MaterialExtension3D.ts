@@ -32,7 +32,8 @@ import type { TextureArray3D } from './TextureArray3D.js';
  * - `vertexWorld` (depth): the same, and `world`, `model` and `normalMatrix`. `normal` is still the geometry's.
  *   Where `writesVelocity`, `previousWorld` is the vertex as the last frame placed it, by its last matrix, bones,
  *   instance, morph targets and vertex hook: a piece that moves `world` by the time moves it too, by the last frame's
- *   time.
+ *   time. A piece that places the vertex itself, and so calls the material's `customVertex` again where there is one,
+ *   calls `lastCustomVertex`, of the same arguments, for `previousWorld`: that is the hook with its last numbers.
  * - `vertexOutput` (depth): `output`, complete, and all of the above. Fill the varyings here.
  *
  * Fragment stage, in this order:

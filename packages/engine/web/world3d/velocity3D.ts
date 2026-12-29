@@ -5,6 +5,7 @@
 import { SkinnedInstancedMesh3D, crowdPoses3D, drawnInstances3D } from '../../rendering/world3d/AnimationTexture3D.js';
 import { activeInstances3D, instanceStreamRevisions3D } from '../../rendering/world3d/Mesh3D.js';
 import type { InstancedMesh3D } from '../../rendering/world3d/Mesh3D.js';
+import { VELOCITY_EXTENSION_3D } from './sceneOutputs3D.js';
 import type { ShaderFeatures3D } from './wgsl3D.js';
 
 /** Vec4f of the buffer that belong to nobody: an offset of 0 says that there is no last frame. */
@@ -277,6 +278,20 @@ fn previousMatrix(at: u32) -> mat4x4f {
   const hook = f.customVertexWgsl === undefined ? undefined : previousHook3D(f.customVertexWgsl);
   if (hook !== undefined) text += `\nvar<private> previousCustom: array<vec4f, 4>;\n${hook}\n`;
   return text;
+}
+/**
+ * For an extension that places the vertices itself: `lastCustomVertex` is the material's vertex hook as the last frame
+ * ran it, and in a pass without velocity the hook as it is.
+ */
+export function lastCustomVertex3D(f: ShaderFeatures3D): string {
+  if (f.customVertexWgsl === undefined || f.extensions === undefined) return '';
+  const moves = f.extensions.includes(VELOCITY_EXTENSION_3D) && knowsPreviousPlace(f),
+    own = moves && previousHook3D(f.customVertexWgsl) !== undefined;
+  return `
+fn lastCustomVertex(world: vec3f, position: vec3f, normal: vec3f, uv: vec2f, color: vec4f) -> vec3f {
+    return customVertex${own ? 'Before' : ''}(world, position, normal, uv, color);
+}
+`;
 }
 /**
  * Statements of the vertex stage that set `previousWorld`, a vec4f in the world: the vertex as the last frame placed

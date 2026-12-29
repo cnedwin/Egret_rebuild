@@ -147,6 +147,28 @@ export function extensionRows({ wgsl3D, world3d }) {
         { shading: 'standard', pass: 'hdr', normal: true, uv: true, vertexHook, ...flags },
         { outputs: 2 }
       );
+  // An extension that places the vertices itself runs the hook again, this frame's and the last one's.
+  const again = {
+    ...own,
+    key: 'census.again',
+    uniforms: 0,
+    textures: [],
+    moves: true,
+    wgsl: {
+      vertexWorld: `world = vec4f(customVertex(world.xyz, position, normal, vertexUv, vertexColor), 1.0);
+    if (writesVelocity) { previousWorld = vec4f(lastCustomVertex(previousWorld.xyz, position, normal, vertexUv, vertexColor), 1.0); }`
+    }
+  };
+  for (const [pass, outputs] of [
+    ['hdr', 2],
+    ['canvas', 0],
+    ['depth', 0]
+  ])
+    add(
+      'moved-again-' + pass,
+      { shading: 'standard', pass, normal: true, uv: true, vertexHook: true },
+      { extensions: [again], ...(outputs ? { outputs } : {}) }
+    );
   // The maps of a scene that is gathered from several frames are read a little sharper, seen through or not.
   for (const shading of [...LIT, 'unlit', 'matcap'])
     add('gathered-' + shading, { shading, pass: 'hdr' }, { outputs: 2, mipBias: true }, true);
