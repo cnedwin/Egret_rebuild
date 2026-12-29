@@ -16,7 +16,12 @@ const finite = geometry => {
 };
 
 test('geometry checks the stored float, including overflow and attributes supplied alongside normals', () => {
-  for (const [name, size] of [['position', 3], ['uv', 2], ['normal', 3], ['color', 4]]) {
+  for (const [name, size] of [
+    ['position', 3],
+    ['uv', 2],
+    ['normal', 3],
+    ['color', 4]
+  ]) {
     for (const value of [NaN, Infinity, -Infinity, 1e100, -1e100]) {
       const input = { ...plane(), normals: normals.slice(), colors: new Float64Array(16) };
       input[name + 's'][size] = value;
@@ -48,7 +53,11 @@ test('triangle tails are rejected at their first corner with or without indices 
 });
 
 test('points, line pairs, open strips, empty draws and complete degenerate faces stay legal', () => {
-  for (const [topology, count] of [['points', 1], ['lines', 4], ['line-strip', 5]]) {
+  for (const [topology, count] of [
+    ['points', 1],
+    ['lines', 4],
+    ['line-strip', 5]
+  ]) {
     const input = { ...plane(), topology };
     input.indices.length = count;
     const geometry = createGeometry3D(input).computeNormals().computeTangents();
@@ -57,7 +66,10 @@ test('points, line pairs, open strips, empty draws and complete degenerate faces
     assert.equal(geometry.getAttribute('tangent'), undefined);
     assert.equal(createGeometry3D({ positions: new Float32Array(count * 3), topology }).drawCount, count);
   }
-  assert.throws(() => createGeometry3D({ ...plane(), topology: 'lines', indices: [1, 2, 3] }), invalid(/line.*index 2/));
+  assert.throws(
+    () => createGeometry3D({ ...plane(), topology: 'lines', indices: [1, 2, 3] }),
+    invalid(/line.*index 2/)
+  );
   assert.equal(createGeometry3D({ ...plane(), indices: [] }).drawCount, 0);
   const flat = createGeometry3D({ ...plane(), indices: [0, 0, 0, 1, 2, 3] }).computeTangents();
   finite(flat);
@@ -68,7 +80,9 @@ test('points, line pairs, open strips, empty draws and complete degenerate faces
 
 test('replacement is transactional and both derivations recheck borrowed inputs before publishing', () => {
   const geometry = createGeometry3D(plane()).computeTangents();
-  const before = [...geometry.attributes], index = geometry.index, layout = geometry.layoutVersion;
+  const before = [...geometry.attributes],
+    index = geometry.index,
+    layout = geometry.layoutVersion;
   const bad = new Float32Array(16);
   bad[7] = Infinity;
   assert.throws(() => geometry.setAttribute('tangent', new Attribute3D(bad, 4)), invalid(/tangent.*vertex 1.*finite/));
@@ -102,7 +116,8 @@ test('replacement is transactional and both derivations recheck borrowed inputs 
 test('bad in-place edits cannot advance versions or reach a draw, then a corrected touch unblocks the mesh', () => {
   const geometry = createGeometry3D(plane()).computeTangents();
   for (const [name, attribute] of [...geometry.attributes, ['index', geometry.index]]) {
-    const old = attribute.data[0], version = attribute.version;
+    const old = attribute.data[0],
+      version = attribute.version;
     attribute.data[0] = name === 'index' ? 4 : NaN;
     const error = invalid(new RegExp(name + '.*0'));
     assert.throws(() => attribute.touch(), error);
@@ -130,7 +145,8 @@ test('low-level assembly allows indices after positions and refuses stale indice
 
 test('finite input with overflowing normal or tangent arithmetic cannot replace a valid frame', () => {
   const geometry = createGeometry3D(plane()).computeTangents();
-  const previous = geometry.getAttribute('normal'), tangent = geometry.getAttribute('tangent');
+  const previous = geometry.getAttribute('normal'),
+    tangent = geometry.getAttribute('tangent');
   const p = geometry.getAttribute('position').data;
   p[3] = p[7] = 1e30;
   assert.throws(() => geometry.computeNormals(), invalid(/normal.*vertex.*finite/));
@@ -151,9 +167,10 @@ test('a rejected shared edit blocks both owners, with no static vertex reads bet
       return data;
     }
   });
-  const owners = [[0, 1, 2], [0, 2, 3]].map(indices =>
-    new Geometry3D().setAttribute('position', position).setIndex(indices)
-  );
+  const owners = [
+    [0, 1, 2],
+    [0, 2, 3]
+  ].map(indices => new Geometry3D().setAttribute('position', position).setIndex(indices));
   const other = createGeometry3D(plane());
   data[1] = Infinity;
   assert.throws(() => position.touch(), invalid(/position.*vertex 0.*component 1/));
@@ -162,8 +179,7 @@ test('a rejected shared edit blocks both owners, with no static vertex reads bet
   data[1] = 0;
   position.touch();
   const ready = reads;
-  for (let frame = 0; frame < 100; frame++)
-    for (const owner of owners) assert.equal(owner.drawCount, 3);
+  for (let frame = 0; frame < 100; frame++) for (const owner of owners) assert.equal(owner.drawCount, 3);
   assert.equal(reads, ready);
 });
 
@@ -270,7 +286,15 @@ test('touch rejects resized attributes and indices without changing their versio
 
 test('a draw checks vertex layout after changes while permitting staged replacement and custom data', () => {
   const attr = (count, size) => new Attribute3D(new Float32Array(count * size), size);
-  for (const [name, size] of [['uv', 2], ['uv1', 2], ['normal', 3], ['color', 4], ['tangent', 4], ['joints', 4], ['weights', 4]]) {
+  for (const [name, size] of [
+    ['uv', 2],
+    ['uv1', 2],
+    ['normal', 3],
+    ['color', 4],
+    ['tangent', 4],
+    ['joints', 4],
+    ['weights', 4]
+  ]) {
     const g = new Geometry3D().setAttribute(name, attr(4, size)).setAttribute('position', attr(4, 3));
     g.setIndex([0, 1, 2]);
     assert.equal(g.drawCount, 3);
@@ -294,7 +318,8 @@ test('a draw checks vertex layout after changes while permitting staged replacem
 
 test('overlapping morph views recover together and changed target lengths invalidate a checked layout', () => {
   const buffer = new ArrayBuffer(48, { maxByteLength: 60 });
-  const left = new Float32Array(buffer), right = new Float32Array(buffer);
+  const left = new Float32Array(buffer),
+    right = new Float32Array(buffer);
   const bind = position => [{ name: 'sway', position }];
   const a = createGeometry3D(plane()).setMorphTargets(bind(left));
   const b = createGeometry3D(plane()).setMorphTargets(bind(right));
@@ -303,11 +328,18 @@ test('overlapping morph views recover together and changed target lengths invali
   left[11] = Infinity;
   assert.throws(() => a.setMorphTargets(bind(left)), invalid(/morph position/));
   let first;
-  assert.throws(() => b.drawCount, error => {
-    first = error;
-    return error.code === 'WORLD3D_INPUT_INVALID';
-  });
-  for (let frame = 0; frame < 100; frame++) assert.throws(() => b.drawCount, error => error === first);
+  assert.throws(
+    () => b.drawCount,
+    error => {
+      first = error;
+      return error.code === 'WORLD3D_INPUT_INVALID';
+    }
+  );
+  for (let frame = 0; frame < 100; frame++)
+    assert.throws(
+      () => b.drawCount,
+      error => error === first
+    );
   left[11] = 0;
   a.setMorphTargets(bind(left));
   assert.equal(b.drawCount, 6);
@@ -345,10 +377,11 @@ for (const operation of ['replace', 'touch']) {
       const b = createGeometry3D(plane()).setIndex(values.subarray(0, 3));
       const separate = createGeometry3D(plane()).setIndex(values.subarray(3));
       const larger = createGeometry3D({ positions: new Float32Array(45 * 3), indices: [] }).setIndex(values);
-      const old = a.index, version = old.version;
+      const old = a.index,
+        version = old.version;
       values[1] = 44;
       const error = invalid(/index 1: index out of range/);
-      assert.throws(() => operation === 'touch' ? old.touch() : a.setIndex(values), error);
+      assert.throws(() => (operation === 'touch' ? old.touch() : a.setIndex(values)), error);
       assert.equal(a.index, old);
       assert.equal(old.version, version);
       assert.throws(() => b.drawCount, error);
@@ -375,7 +408,7 @@ for (const operation of ['replace', 'touch']) {
     const other = createGeometry3D(plane()).setAttribute('position', new Attribute3D(values.subarray(15), 3));
     for (const mesh of [a, b, morph, other]) assert.equal(mesh.drawCount, 6);
     values[7] = Infinity;
-    const reject = () => operation === 'touch' ? first.touch() : a.setAttribute('position', new Attribute3D(view, 3));
+    const reject = () => (operation === 'touch' ? first.touch() : a.setAttribute('position', new Attribute3D(view, 3)));
     assert.throws(reject, invalid(/position at vertex 2, component 1/));
     assert.throws(() => b.drawCount, invalid(/position at vertex 1, component 1/));
     assert.throws(() => a.drawCount, invalid(/position at vertex 2/));

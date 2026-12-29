@@ -23,9 +23,10 @@ export async function prepareTransition(renderer, { scene, camera, target, signa
   for (const mesh of new Set(meshes)) {
     const { geometry } = mesh;
     geometries.add(geometry);
-    const materials = Array.isArray(mesh.material) && geometry.groups.length
-      ? new Set(geometry.groups.map(group => mesh.materialAt(group.materialIndex)))
-      : [mesh.materialAt(0)];
+    const materials =
+      Array.isArray(mesh.material) && geometry.groups.length
+        ? new Set(geometry.groups.map(group => mesh.materialAt(group.materialIndex)))
+        : [mesh.materialAt(0)];
     for (const material of materials) {
       for (const view of passes) {
         if (view.pass === 'shadow' && !mesh.castShadow) continue;

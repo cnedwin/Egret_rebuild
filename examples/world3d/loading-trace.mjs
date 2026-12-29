@@ -1,11 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 // Developer instrumentation. Pass createFrameTrace3D from the backend already in use.
 // All times use the page's performance.now() clock. Keep one trace per scene transition.
-export function loadingTrace({ enabled = false, createFrameTrace3D, capacity = 256, Observer = globalThis.PerformanceObserver } = {}) {
+export function loadingTrace({
+  enabled = false,
+  createFrameTrace3D,
+  capacity = 256,
+  Observer = globalThis.PerformanceObserver
+} = {}) {
   if (!enabled) return undefined;
   const frames = createFrameTrace3D({ capacity, slowMs: 50 });
-  const events = [], requests = [], kinds = [], samples = [], overlay = [];
-  let count = 0, transfers = 0, ticks = 0, overlays = 0, previous, firstCallback, firstSubmit, stopped = false;
+  const events = [],
+    requests = [],
+    kinds = [],
+    samples = [],
+    overlay = [];
+  let count = 0,
+    transfers = 0,
+    ticks = 0,
+    overlays = 0,
+    previous,
+    firstCallback,
+    firstSubmit,
+    stopped = false;
   const text = value => String(value).slice(0, 96);
   // One module graph can arrive in a single observer callback, after the scene was already built.
   // A separate ring prevents those buffered requests from erasing all transition milestones.
@@ -13,9 +29,10 @@ export function loadingTrace({ enabled = false, createFrameTrace3D, capacity = 2
     if (event.name.startsWith('request/')) requests[transfers++ % capacity] = event;
     else events[count++ % capacity] = event;
   };
-  const snapshot = (ring, total) => Array.from({ length: ring.length }, (_, i) => ({
-    ...ring[(total - ring.length + i) % capacity]
-  }));
+  const snapshot = (ring, total) =>
+    Array.from({ length: ring.length }, (_, i) => ({
+      ...ring[(total - ring.length + i) % capacity]
+    }));
   function span(name, start, end = start, fields = {}) {
     if (stopped) return;
     if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) throw new RangeError('Invalid span');
@@ -66,21 +83,43 @@ export function loadingTrace({ enabled = false, createFrameTrace3D, capacity = 2
     // The HUD uses a separate frame loop. Join by timestamps, never by World3D frame number.
     onOverlayTiming(sample) {
       if (stopped) return;
-      const { id, callbackStartMs: start, callbackEndMs: end, updateMs, decisionMs, prepareMs, renderMs, outcome } = sample;
+      const {
+        id,
+        callbackStartMs: start,
+        callbackEndMs: end,
+        updateMs,
+        decisionMs,
+        prepareMs,
+        renderMs,
+        outcome
+      } = sample;
       overlay[overlays++ % capacity] = {
-        id, start, end, updateMs, decisionMs, prepareMs, renderMs, outcome,
+        id,
+        start,
+        end,
+        updateMs,
+        decisionMs,
+        prepareMs,
+        renderMs,
+        outcome,
         ...(sample.pendingFrames === undefined ? {} : { pendingFrames: sample.pendingFrames })
       };
     },
     report() {
       if (!stopped && observer) collect(observer.takeRecords());
       const report = frames.report();
-      const timeline = snapshot(events, count).concat(snapshot(requests, transfers)).sort((a, b) => a.start - b.start);
+      const timeline = snapshot(events, count)
+        .concat(snapshot(requests, transfers))
+        .sort((a, b) => a.start - b.start);
       return {
-        observed: [...kinds], firstSubmit, timeline,
+        observed: [...kinds],
+        firstSubmit,
+        timeline,
         firstCallback: firstCallback && { ...firstCallback },
-        droppedEvents: count - events.length, droppedRequests: transfers - requests.length,
-        overlay: snapshot(overlay, overlays), droppedOverlay: overlays - overlay.length,
+        droppedEvents: count - events.length,
+        droppedRequests: transfers - requests.length,
+        overlay: snapshot(overlay, overlays),
+        droppedOverlay: overlays - overlay.length,
         ...report,
         frames: report.frames.map((row, i) => ({ ...row, ...samples[(ticks - samples.length + i) % capacity] }))
       };

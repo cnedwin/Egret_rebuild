@@ -289,57 +289,74 @@ function withStorage(port, check) {
 
 test('browser saves read and migrate at quota, report failed writes, and retry without losing the original', () => {
   const original = ' { "version":1, "data":{"level":8,"name":"阿雪"} } ';
-  const entries = new Map([['run', original], ['__egret_probe__', 'player data']]);
+  const entries = new Map([
+    ['run', original],
+    ['__egret_probe__', 'player data']
+  ]);
   const quota = new DOMException('test storage full', 'QuotaExceededError');
   let full = true;
   const writes = [];
-  withStorage({
-    getItem: key => entries.get(key) ?? null,
-    setItem(key, value) {
-      writes.push(key);
-      if (full) throw quota;
-      entries.set(key, value);
+  withStorage(
+    {
+      getItem: key => entries.get(key) ?? null,
+      setItem(key, value) {
+        writes.push(key);
+        if (full) throw quota;
+        entries.set(key, value);
+      },
+      removeItem: key => entries.delete(key)
     },
-    removeItem: key => entries.delete(key)
-  }, () => {
-    const problems = [];
-    const open = storage => createSaveStore({
-      key: 'run', version: 2, storage,
-      defaults: () => ({ stage: 0 }),
-      migrations: { 1: old => ({ stage: old.level, name: old.name }) },
-      onProblem: p => problems.push(p)
-    });
-    const storage = browserSaveStorage();
-    assert.equal(storage.getItem('run'), original);
-    assert.equal(storage.persistent, true, 'backed by localStorage even when full');
-    assert.deepEqual(writes, [], 'opening storage never writes a probe');
-    const run = open(storage);
-    assert.equal(run.loadedVersion, 1);
-    assert.deepEqual(run.data, { stage: 8, name: '阿雪' });
-    assert.equal(problems.length, 1);
-    assert.equal(problems[0].kind, 'write-failed');
-    assert.equal(problems[0].cause, quota);
-    assert.equal(run.save(), false);
-    assert.throws(() => storage.setItem('run', 'bad'), error => error === quota);
-    assert.equal(entries.get('run'), original);
-    assert.equal(open(browserSaveStorage()).data.stage, 8);
-    assert.equal(entries.get('run'), original);
-    full = false;
-    assert.equal(run.save(), true);
-    const migrated = entries.get('run');
-    assert.equal(open(browserSaveStorage()).loadedVersion, 2);
-    assert.equal(entries.get('__egret_probe__'), 'player data');
-    full = true;
-    assert.equal(run.update(data => { data.stage++; }), false);
-    assert.equal(problems.at(-1).cause, quota);
-    assert.equal(entries.get('run'), migrated);
-    assert.equal(open(browserSaveStorage()).data.stage, 8);
-    full = false;
-    assert.equal(run.save(), true);
-    assert.equal(open(browserSaveStorage()).data.stage, 9);
-    storage.removeItem('run');
-    assert.deepEqual([...entries], [['__egret_probe__', 'player data']]);
-  });
+    () => {
+      const problems = [];
+      const open = storage =>
+        createSaveStore({
+          key: 'run',
+          version: 2,
+          storage,
+          defaults: () => ({ stage: 0 }),
+          migrations: { 1: old => ({ stage: old.level, name: old.name }) },
+          onProblem: p => problems.push(p)
+        });
+      const storage = browserSaveStorage();
+      assert.equal(storage.getItem('run'), original);
+      assert.equal(storage.persistent, true, 'backed by localStorage even when full');
+      assert.deepEqual(writes, [], 'opening storage never writes a probe');
+      const run = open(storage);
+      assert.equal(run.loadedVersion, 1);
+      assert.deepEqual(run.data, { stage: 8, name: '阿雪' });
+      assert.equal(problems.length, 1);
+      assert.equal(problems[0].kind, 'write-failed');
+      assert.equal(problems[0].cause, quota);
+      assert.equal(run.save(), false);
+      assert.throws(
+        () => storage.setItem('run', 'bad'),
+        error => error === quota
+      );
+      assert.equal(entries.get('run'), original);
+      assert.equal(open(browserSaveStorage()).data.stage, 8);
+      assert.equal(entries.get('run'), original);
+      full = false;
+      assert.equal(run.save(), true);
+      const migrated = entries.get('run');
+      assert.equal(open(browserSaveStorage()).loadedVersion, 2);
+      assert.equal(entries.get('__egret_probe__'), 'player data');
+      full = true;
+      assert.equal(
+        run.update(data => {
+          data.stage++;
+        }),
+        false
+      );
+      assert.equal(problems.at(-1).cause, quota);
+      assert.equal(entries.get('run'), migrated);
+      assert.equal(open(browserSaveStorage()).data.stage, 8);
+      full = false;
+      assert.equal(run.save(), true);
+      assert.equal(open(browserSaveStorage()).data.stage, 9);
+      storage.removeItem('run');
+      assert.deepEqual([...entries], [['__egret_probe__', 'player data']]);
+    }
+  );
 });
 
 test('a transient read failure on the save key cannot turn defaults into a replacement save', () => {
@@ -348,38 +365,55 @@ test('a transient read failure on the save key cannot turn defaults into a repla
   for (const guard of [false, true]) {
     const entries = new Map([['run', original]]);
     let blocked = true;
-    withStorage({
-      getItem(key) {
-        if (blocked && key !== '__egret_probe__') throw denied;
-        return entries.get(key) ?? null;
+    withStorage(
+      {
+        getItem(key) {
+          if (blocked && key !== '__egret_probe__') throw denied;
+          return entries.get(key) ?? null;
+        },
+        setItem: (key, value) => entries.set(key, value),
+        removeItem: key => entries.delete(key)
       },
-      setItem: (key, value) => entries.set(key, value),
-      removeItem: key => entries.delete(key)
-    }, () => {
-      const problems = [];
-      const open = key => createSaveStore({ key, guard, version: 1, defaults: () => ({ best: 0 }),
-        storage: browserSaveStorage(), onProblem: problem => problems.push(problem) });
-      const run = open('run');
-      const blank = open('new');
-      assert.equal(problems[0].kind, 'unreadable');
-      assert.equal(run.save(), false);
-      assert.equal(problems.at(-1).cause, denied);
-      blocked = false;
-      assert.equal(run.update(data => { data.best = 1; }), false);
-      assert.equal(problems.at(-1).cause.code, 'SAVE_STORE_CONFLICT');
-      assert.equal(run.save(), false);
-      assert.deepEqual([...entries], [['run', original]]);
-      assert.equal(open('run').data.best, 5000);
-      assert.equal(blank.save({ best: 1 }), true);
-      assert.equal(open('new').data.best, 1);
-    });
+      () => {
+        const problems = [];
+        const open = key =>
+          createSaveStore({
+            key,
+            guard,
+            version: 1,
+            defaults: () => ({ best: 0 }),
+            storage: browserSaveStorage(),
+            onProblem: problem => problems.push(problem)
+          });
+        const run = open('run');
+        const blank = open('new');
+        assert.equal(problems[0].kind, 'unreadable');
+        assert.equal(run.save(), false);
+        assert.equal(problems.at(-1).cause, denied);
+        blocked = false;
+        assert.equal(
+          run.update(data => {
+            data.best = 1;
+          }),
+          false
+        );
+        assert.equal(problems.at(-1).cause.code, 'SAVE_STORE_CONFLICT');
+        assert.equal(run.save(), false);
+        assert.deepEqual([...entries], [['run', original]]);
+        assert.equal(open('run').data.best, 5000);
+        assert.equal(blank.save({ best: 1 }), true);
+        assert.equal(open('new').data.best, 1);
+      }
+    );
   }
 });
 
 test('a failed first recovery write does not let a retry clobber a newly available save', () => {
   const original = '{"version":1,"data":{"stage":99}}';
   const problems = [];
-  let blocked = true, full = true, slot = null;
+  let blocked = true,
+    full = true,
+    slot = null;
   const storage = {
     getItem() {
       if (blocked) throw new DOMException('temporarily blocked', 'SecurityError');
@@ -389,10 +423,18 @@ test('a failed first recovery write does not let a retry clobber a newly availab
       if (full) throw new DOMException('full', 'QuotaExceededError');
       slot = value;
     },
-    removeItem() { slot = null; }
+    removeItem() {
+      slot = null;
+    }
   };
-  const open = () => createSaveStore({ key: 'recovery', storage, version: 1,
-    defaults: () => ({ stage: 0 }), onProblem: p => problems.push(p) });
+  const open = () =>
+    createSaveStore({
+      key: 'recovery',
+      storage,
+      version: 1,
+      defaults: () => ({ stage: 0 }),
+      onProblem: p => problems.push(p)
+    });
   const game = open();
   assert.equal(problems[0].kind, 'unreadable');
   blocked = false;
@@ -409,19 +451,24 @@ test('a failed first recovery write does not let a retry clobber a newly availab
 test('denied browser reads use isolated memory without writing to the inaccessible store', () => {
   const denied = new DOMException('test read blocked', 'SecurityError');
   const writes = [];
-  withStorage({
-    getItem() { throw denied; },
-    setItem: key => writes.push(key),
-    removeItem: key => writes.push(key)
-  }, () => {
-    const storage = browserSaveStorage();
-    assert.equal(storage.persistent, false);
-    storage.setItem('run', 'temporary');
-    assert.equal(storage.getItem('run'), 'temporary');
-    assert.equal(browserSaveStorage().getItem('run'), null);
-    storage.removeItem('run');
-    assert.deepEqual(writes, []);
-  });
+  withStorage(
+    {
+      getItem() {
+        throw denied;
+      },
+      setItem: key => writes.push(key),
+      removeItem: key => writes.push(key)
+    },
+    () => {
+      const storage = browserSaveStorage();
+      assert.equal(storage.persistent, false);
+      storage.setItem('run', 'temporary');
+      assert.equal(storage.getItem('run'), 'temporary');
+      assert.equal(browserSaveStorage().getItem('run'), null);
+      storage.removeItem('run');
+      assert.deepEqual(writes, []);
+    }
+  );
 });
 
 // A full origin can still accept a shorter replacement. Never use the primary slot to make room
@@ -433,32 +480,42 @@ function withFullSave({ guard = true, backup = false, unread, valid = false }, c
   if (unread !== undefined) entries.set('run.unread', unread === true ? original : unread);
   const quota = new DOMException('full', 'QuotaExceededError');
   const denied = new DOMException('read only', 'SecurityError');
-  const problems = [], writes = [];
+  const problems = [],
+    writes = [];
   const policy = { full: true, readOnly: false, refuseMain: false };
-  withStorage({
-    getItem: key => entries.get(key) ?? null,
-    setItem(key, value) {
-      writes.push(key);
-      if (policy.readOnly || (policy.refuseMain && key === 'run')) throw denied;
-      if (policy.full && value.length > (entries.get(key)?.length ?? 0)) throw quota;
-      entries.set(key, value);
+  withStorage(
+    {
+      getItem: key => entries.get(key) ?? null,
+      setItem(key, value) {
+        writes.push(key);
+        if (policy.readOnly || (policy.refuseMain && key === 'run')) throw denied;
+        if (policy.full && value.length > (entries.get(key)?.length ?? 0)) throw quota;
+        entries.set(key, value);
+      },
+      removeItem(key) {
+        if (policy.readOnly) throw denied;
+        entries.delete(key);
+      }
     },
-    removeItem(key) {
-      if (policy.readOnly) throw denied;
-      entries.delete(key);
+    () => {
+      const open = () =>
+        createSaveStore({
+          key: 'run',
+          version: 2,
+          guard,
+          storage: browserSaveStorage(),
+          defaults: () => ({ score: 0 }),
+          migrations: {
+            1: data => {
+              if (data.history) throw new Error('History needs a newer migration');
+              return { score: data.score };
+            }
+          },
+          onProblem: problem => problems.push(problem)
+        });
+      check({ open, entries, original, policy, quota, denied, writes, problems });
     }
-  }, () => {
-    const open = () => createSaveStore({
-      key: 'run', version: 2, guard, storage: browserSaveStorage(),
-      defaults: () => ({ score: 0 }),
-      migrations: { 1: data => {
-        if (data.history) throw new Error('History needs a newer migration');
-        return { score: data.score };
-      } },
-      onProblem: problem => problems.push(problem)
-    });
-    check({ open, entries, original, policy, quota, denied, writes, problems });
-  });
+  );
 }
 
 test('quota cannot turn automatic migration of an older backup into loss of the primary save', () => {
@@ -467,11 +524,19 @@ test('quota cannot turn automatic migration of an older backup into loss of the 
     const store = open();
     assert.deepEqual([...entries], before);
     assert.deepEqual(writes, ['run.unread']);
-    assert.deepEqual(problems.map(p => p.kind), ['migration-failed', 'write-failed']);
+    assert.deepEqual(
+      problems.map(p => p.kind),
+      ['migration-failed', 'write-failed']
+    );
     assert.equal(problems.at(-1).cause, quota);
     assert.equal(store.loadedVersion, 1);
     assert.deepEqual(store.data, { score: 0 });
-    assert.equal(store.update(data => { data.score++; }), false);
+    assert.equal(
+      store.update(data => {
+        data.score++;
+      }),
+      false
+    );
     assert.equal(store.data.score, 1, 'retry the accepted change without paying twice');
     assert.equal(problems.at(-1).cause, quota);
     assert.deepEqual([...entries], before);
@@ -487,7 +552,8 @@ test('quota cannot turn automatic migration of an older backup into loss of the 
 test('a failed aside copy protects the original and detects conflicts even without guard', () => {
   for (const guard of [false, true]) {
     withFullSave({ guard, unread: 'prior' }, ({ open, entries, policy, problems }) => {
-      const before = [...entries], store = open();
+      const before = [...entries],
+        store = open();
       assert.equal(store.save(), false);
       assert.equal(store.import('{"version":2,"data":{"score":3}}'), false);
       assert.equal(store.reset(), false);
@@ -513,7 +579,8 @@ test('an identical aside copy needs no extra write and a failed remove keeps rec
   });
   withFullSave({ unread: 'prior', backup: true }, ({ open, entries, policy, denied, problems }) => {
     policy.readOnly = true;
-    const before = [...entries], store = open();
+    const before = [...entries],
+      store = open();
     assert.equal(problems.at(-1).cause, denied);
     store.remove();
     assert.equal(problems.at(-1).cause, denied);
@@ -565,10 +632,14 @@ test('guard preserves a readable original before writing a smaller automatic mig
   for (const guard of [true, false]) {
     const original = JSON.stringify({ version: 1, data: { score: 12, extras: 'x'.repeat(128) } });
     const entries = new Map([['run', original]]);
-    const quota = new DOMException('full', 'QuotaExceededError'), problems = [];
+    const quota = new DOMException('full', 'QuotaExceededError'),
+      problems = [];
     let full = true;
     const store = createSaveStore({
-      key: 'run', guard, version: 2, defaults: () => ({ score: 0 }),
+      key: 'run',
+      guard,
+      version: 2,
+      defaults: () => ({ score: 0 }),
       migrations: { 1: data => ({ score: data.score }) },
       onProblem: problem => problems.push(problem),
       storage: {
@@ -584,7 +655,12 @@ test('guard preserves a readable original before writing a smaller automatic mig
     if (guard) {
       assert.equal(entries.get('run'), original);
       assert.equal(problems.at(-1).cause, quota);
-      assert.equal(store.update(data => { data.score++; }), false);
+      assert.equal(
+        store.update(data => {
+          data.score++;
+        }),
+        false
+      );
       assert.equal(store.data.score, 13);
       assert.equal(entries.get('run'), original);
       full = false;
@@ -603,7 +679,8 @@ test('guard preserves a readable original before writing a smaller automatic mig
 test('a failed guarded backup or merged write retries the local reward once against the latest save', () => {
   for (const failed of ['run.bak', 'run']) {
     const original = '{"version":1,"data":{"score":0}}';
-    const entries = new Map([['run', original]]), problems = [];
+    const entries = new Map([['run', original]]),
+      problems = [];
     const quota = new DOMException('full', 'QuotaExceededError');
     let full = false;
     const storage = {
@@ -614,22 +691,35 @@ test('a failed guarded backup or merged write retries the local reward once agai
       },
       removeItem: key => entries.delete(key)
     };
-    const open = merge => createSaveStore({
-      key: 'run', version: 1, guard: true, storage, merge, defaults: () => ({ score: 0 }),
-      onProblem: problem => problems.push(problem)
-    });
-    const first = open(), second = open((theirs, mine) => {
-      mine.score += theirs.score;
-      return mine;
-    });
+    const open = merge =>
+      createSaveStore({
+        key: 'run',
+        version: 1,
+        guard: true,
+        storage,
+        merge,
+        defaults: () => ({ score: 0 }),
+        onProblem: problem => problems.push(problem)
+      });
+    const first = open(),
+      second = open((theirs, mine) => {
+        mine.score += theirs.score;
+        return mine;
+      });
     assert.equal(first.save({ score: 10 }), true);
     entries.delete('run.bak');
     full = true;
-    assert.equal(second.update(data => { data.score++; }), false);
+    assert.equal(
+      second.update(data => {
+        data.score++;
+      }),
+      false
+    );
     assert.equal(problems.at(-1).cause, quota);
     assert.equal(open().data.score, 10);
     assert.equal(first.save({ score: 20 }), failed !== 'run');
-    if (failed === 'run.bak') entries.set('run.bak', original); // An identical copy now exists but cannot be rewritten.
+    if (failed === 'run.bak')
+      entries.set('run.bak', original); // An identical copy now exists but cannot be rewritten.
     else full = false;
     assert.equal(second.save(), true);
     assert.equal(open().data.score, failed === 'run' ? 11 : 21);

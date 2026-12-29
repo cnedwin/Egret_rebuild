@@ -626,7 +626,8 @@ test('a failed touch between scheduling and upload blocks preparation and draw u
   scene.addChild(f.mesh);
   try {
     const pending = f.renderer.prepareGeometries([geometry]);
-    const before = position.data[0], invalid = code('WORLD3D_INPUT_INVALID');
+    const before = position.data[0],
+      invalid = code('WORLD3D_INPUT_INVALID');
     position.data[0] = NaN;
     assert.throws(() => position.touch(), invalid);
     await assert.rejects(pending, invalid);

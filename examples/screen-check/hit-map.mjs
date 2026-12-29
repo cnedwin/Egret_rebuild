@@ -6,10 +6,12 @@ function inside(a, b) {
 }
 
 function clip(a, b) {
-  const x = Math.max(a.x, b.x), y = Math.max(a.y, b.y);
+  const x = Math.max(a.x, b.x),
+    y = Math.max(a.y, b.y);
   if (inside(a, b)) return { x, y, width: a.width, height: a.height };
   return {
-    x, y,
+    x,
+    y,
     width: Math.max(0, Math.min(a.x + a.width, b.x + b.width) - x),
     height: Math.max(0, Math.min(a.y + a.height, b.y + b.height) - y)
   };
@@ -26,7 +28,8 @@ export function measureHitMap(controls, screen, { minimum = 44, viewport = scree
     throw new RangeError('Expected non-negative CSS margins');
   const surface = clip(screen.canvas, viewport);
   const safe = clip(screen.safe, surface);
-  const width = safe.width - left - right, height = safe.height - top - bottom;
+  const width = safe.width - left - right,
+    height = safe.height - top - bottom;
   const frame = width > 0 && height > 0 ? { x: safe.x + left, y: safe.y + top, width, height } : null;
   const targets = controls.map((item, i) => {
     const visible = clip(item, surface);
@@ -76,7 +79,9 @@ export function showHitMap({ minimum = 44, reserve, scene } = {}) {
       ? { x: view.offsetLeft, y: view.offsetTop, width: view.width, height: view.height }
       : { x: 0, y: 0, width: innerWidth, height: innerHeight };
     snapshot = measureHitMap(items, screen, {
-      minimum, viewport, reserve: typeof reserve === 'function' ? reserve(screen) : reserve
+      minimum,
+      viewport,
+      reserve: typeof reserve === 'function' ? reserve(screen) : reserve
     });
     if (layer.width !== innerWidth) layer.width = innerWidth;
     if (layer.height !== innerHeight) layer.height = innerHeight;
@@ -96,13 +101,14 @@ export function showHitMap({ minimum = 44, reserve, scene } = {}) {
     for (const target of snapshot.targets) {
       const { visible: r, outsideSafe, small, clipped, overlaps, blockedBy, coveredBy } = target;
       if (!r.width || !r.height) continue;
-      const color = outsideSafe || small || clipped || overlaps.length || blockedBy || coveredBy?.length
-        ? '#ff7285' : '#76ffc0';
+      const color =
+        outsideSafe || small || clipped || overlaps.length || blockedBy || coveredBy?.length ? '#ff7285' : '#76ffc0';
       outline(r, color);
       // Compact labels round down so a sub-threshold size never reads as 44.
-      const size = r.width < 78
-        ? Math.floor(r.width) + '×' + Math.floor(r.height)
-        : r.width.toFixed(2) + '×' + r.height.toFixed(2);
+      const size =
+        r.width < 78
+          ? Math.floor(r.width) + '×' + Math.floor(r.height)
+          : r.width.toFixed(2) + '×' + r.height.toFixed(2);
       const labelWidth = ctx.measureText(size).width + 4;
       const x = Math.max(0, Math.min(r.x, layer.width - labelWidth));
       const y = r.width >= labelWidth || r.y < 15 ? r.y : r.y - 15;
@@ -114,8 +120,12 @@ export function showHitMap({ minimum = 44, reserve, scene } = {}) {
   }
   const map = {
     controls,
-    get snapshot() { return snapshot; },
-    get lastScenePress() { return lastScenePress; },
+    get snapshot() {
+      return snapshot;
+    },
+    get lastScenePress() {
+      return lastScenePress;
+    },
     dispose() {
       if (globalThis.__egretAgent === map) delete globalThis.__egretAgent;
       scene?.removeEventListener('pointerdown', press);

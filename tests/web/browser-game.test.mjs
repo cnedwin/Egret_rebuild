@@ -3928,9 +3928,12 @@ test('BG40 play gives a turned game its pointer, its touch controls, and what it
 for (const mode of ['on-demand', 'continuous']) {
   test('World3D WebGL2 ' + mode + ' overlay preserves dirty input while the previous frame is pending', async t => {
     const { createWorld3DOverlay } = await import('@egret/engine/webgl2/world3d');
-    const ports = glPorts(), samples = [], errors = [];
+    const ports = glPorts(),
+      samples = [],
+      errors = [];
     const page = laidOutPage({ ports, width: 128, height: 64, empty: true });
-    let requested, updates = 0;
+    let requested,
+      updates = 0;
     // The overlay enables keyboard input as well. Supply its read-only DOM ports.
     Object.defineProperty(page.globals.Document.prototype, 'activeElement', { get: () => page.document.activeElement });
     const keys = class extends Event {};
@@ -3944,7 +3947,9 @@ for (const mode of ['on-demand', 'continuous']) {
         requested = callback;
         return 1;
       },
-      cancelAnimationFrame: () => { requested = undefined; }
+      cancelAnimationFrame: () => {
+        requested = undefined;
+      }
     });
     const step = ms => {
       const callback = requested;
@@ -3952,10 +3957,22 @@ for (const mode of ['on-demand', 'continuous']) {
       callback(ms);
     };
     const overlay = await createWorld3DOverlay(
-      { ownerDocument: page.document, parentElement: page.holder, getBoundingClientRect: () => page.holder.getBoundingClientRect() },
       {
-        width: 128, height: 64, backend: 'webgl2', pixelRatio: 1, renderMode: mode,
-        update: () => { updates++; }, onError: e => errors.push(e), onFrameTiming: s => samples.push(s)
+        ownerDocument: page.document,
+        parentElement: page.holder,
+        getBoundingClientRect: () => page.holder.getBoundingClientRect()
+      },
+      {
+        width: 128,
+        height: 64,
+        backend: 'webgl2',
+        pixelRatio: 1,
+        renderMode: mode,
+        update: () => {
+          updates++;
+        },
+        onError: e => errors.push(e),
+        onFrameTiming: s => samples.push(s)
       }
     );
     const game = overlay.game;
@@ -3974,19 +3991,28 @@ for (const mode of ['on-demand', 'continuous']) {
       assert.deepEqual(errors, []);
       assert.equal(updates, 3);
       if (mode === 'on-demand') {
-        assert.deepEqual(samples.map(s => s.outcome), ['submitted', 'retained', 'backpressure']);
+        assert.deepEqual(
+          samples.map(s => s.outcome),
+          ['submitted', 'retained', 'backpressure']
+        );
         assert.equal(samples[2].pendingFrames, 1);
         assert.equal(checks() - before, 1);
         ports.signalAll();
         await game.host.whenIdle();
         step(50);
         step(66);
-        assert.deepEqual(samples.slice(3).map(s => s.outcome), ['submitted', 'retained']);
+        assert.deepEqual(
+          samples.slice(3).map(s => s.outcome),
+          ['submitted', 'retained']
+        );
         assert.equal(updates, 5);
         assert.equal(checks() - before, 1);
         assert.deepEqual(errors, []);
       } else {
-        assert.deepEqual(samples.map(s => s.outcome), ['submitted', 'submitted', 'backpressure']);
+        assert.deepEqual(
+          samples.map(s => s.outcome),
+          ['submitted', 'submitted', 'backpressure']
+        );
         assert.equal(checks() - before, 2);
       }
     } finally {

@@ -28,7 +28,12 @@ import {
   windingSign3D
 } from '../../rendering/world3d/winding3D.js';
 import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
-import { AutoBatchMesh3D, canAutoInstance3D, RenderList3D, requireDrawRange3D } from '../../rendering/world3d/RenderList3D.js';
+import {
+  AutoBatchMesh3D,
+  canAutoInstance3D,
+  RenderList3D,
+  requireDrawRange3D
+} from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
 import { CubeTexture3D, RenderTarget3D, TEXTURE3D_LIMITS } from '../../rendering/world3d/Texture3D.js';
 import type { CompressedFormat3D, TextureColorSpace3D } from '../../rendering/world3d/Texture3D.js';

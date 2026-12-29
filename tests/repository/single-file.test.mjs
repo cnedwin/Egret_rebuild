@@ -1026,7 +1026,10 @@ for (const scriptOnly of [false, true]) {
               if (method === 'GET' && name === 'module.wasm') await WebAssembly.compileStreaming(response.clone());
               if (method === 'GET' && name === 'module.bin')
                 await assert.rejects(WebAssembly.compileStreaming(response.clone()), TypeError);
-              assert.deepEqual(new Uint8Array(await response.arrayBuffer()), method === 'GET' ? bytes : new Uint8Array());
+              assert.deepEqual(
+                new Uint8Array(await response.arrayBuffer()),
+                method === 'GET' ? bytes : new Uint8Array()
+              );
             }
             assert.equal((await request('..%2Foutside.wasm')).status, 404);
             assert.equal((await request('unlisted.wasm')).status, scriptOnly ? 404 : 200);

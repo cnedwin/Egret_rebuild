@@ -30,15 +30,28 @@ export const ATTRIBUTE_3D = Object.freeze({
 } as const);
 
 function requireFiniteAttribute(name: string, data: AttributeArray3D, size: number): void {
-  if (data instanceof Uint16Array || data instanceof Uint8Array || data instanceof Uint32Array ||
-      data instanceof Int16Array || data instanceof Int8Array) return;
+  if (
+    data instanceof Uint16Array ||
+    data instanceof Uint8Array ||
+    data instanceof Uint32Array ||
+    data instanceof Int16Array ||
+    data instanceof Int8Array
+  )
+    return;
   let i = 0;
   if (data instanceof Float32Array) {
     // Eight finite Float32 values cannot overflow a JS Number. NaN or either infinity makes the
     // sum non-finite. Restart at the first suspect block to report the exact component in order.
     for (; i + 7 < data.length; i += 8) {
-      const sum = data[i]! + data[i + 1]! + data[i + 2]! + data[i + 3]! +
-        data[i + 4]! + data[i + 5]! + data[i + 6]! + data[i + 7]!;
+      const sum =
+        data[i]! +
+        data[i + 1]! +
+        data[i + 2]! +
+        data[i + 3]! +
+        data[i + 4]! +
+        data[i + 5]! +
+        data[i + 6]! +
+        data[i + 7]!;
       if (!Number.isFinite(sum)) break;
     }
   }
@@ -169,8 +182,10 @@ export class Attribute3D {
         // Older JS cullers swap the active index view before touch(). Accept a bounded
         // replacement of the same width, never an implicit resize of the bound view.
         if (data !== rule.view) {
-          if (!(data instanceof Uint16Array || data instanceof Uint32Array) ||
-              data.BYTES_PER_ELEMENT !== rule.view.BYTES_PER_ELEMENT)
+          if (
+            !(data instanceof Uint16Array || data instanceof Uint32Array) ||
+            data.BYTES_PER_ELEMENT !== rule.view.BYTES_PER_ELEMENT
+          )
             throw new World3DError('WORLD3D_INPUT_INVALID', 'index type changed, use setIndex');
           if (data.length > rule.capacity)
             throw new World3DError('WORLD3D_INPUT_INVALID', 'index length exceeds capacity, use setIndex');

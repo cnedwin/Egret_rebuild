@@ -5,7 +5,8 @@ import { observeDisplay } from '@egret/engine/display';
 // Give each selection its own scope. A later selection can reuse the parent without reviving a retired card.
 export function createPortraitPanel(game, parent) {
   const { engine } = game;
-  let current, closed = false;
+  let current,
+    closed = false;
   const unsubscribe = observeDisplay(parent, { disposed: dispose });
   function dispose() {
     if (closed) return;
@@ -29,7 +30,8 @@ export function createPortraitPanel(game, parent) {
     try {
       // Reserve both layers synchronously. Artwork that arrives last can never cover the caption.
       const card = scope.use(new Sprite());
-      const art = new Sprite(), words = new Sprite();
+      const art = new Sprite(),
+        words = new Sprite();
       card.addChild(art);
       card.addChild(words);
       parent.addChild(card);

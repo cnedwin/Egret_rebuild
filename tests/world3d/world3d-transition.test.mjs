@@ -16,8 +16,10 @@ import {
 import { prepareTransition } from '../../examples/world3d/prepare-transition.mjs';
 
 test('WebGL2 stages only selected buffers and preserves draw variants and future ordinary materials', async t => {
-  const shared = createBoxGeometry3D(), future = createPlaneGeometry3D();
-  const solid = createStandardMaterial3D(), cutout = createStandardMaterial3D({ depthWrite: false });
+  const shared = createBoxGeometry3D(),
+    future = createPlaneGeometry3D();
+  const solid = createStandardMaterial3D(),
+    cutout = createStandardMaterial3D({ depthWrite: false });
   t.after(() => [shared, future, solid, cutout].forEach(resource => resource.dispose()));
   shared.clearGroups().addGroup(0, 6, 0).addGroup(6, 6, 0).addGroup(12, 24, 1);
   const mesh = new Mesh3D(shared, [solid, cutout]);
@@ -59,9 +61,12 @@ test('WebGL2 stages only selected buffers and preserves draw variants and future
 });
 
 test('an aborted upload waits for shader work, preserves both failures and never starts a cancelled visit', async () => {
-  const controller = new AbortController(), pending = Promise.withResolvers();
-  const upload = new Error('upload'), shader = new Error('shader');
-  let started = 0, settled = false;
+  const controller = new AbortController(),
+    pending = Promise.withResolvers();
+  const upload = new Error('upload'),
+    shader = new Error('shader');
+  let started = 0,
+    settled = false;
   const port = {
     async preparePrograms() {
       started++;
@@ -73,20 +78,26 @@ test('an aborted upload waits for shader work, preserves both failures and never
       throw upload;
     }
   };
-  const first = prepareTransition(port, { signal: controller.signal }).finally(() => { settled = true; });
+  const first = prepareTransition(port, { signal: controller.signal }).finally(() => {
+    settled = true;
+  });
   await assert.rejects(prepareTransition(port, { signal: controller.signal }), error => error === upload);
   assert.equal(started, 1);
   assert.equal(settled, false);
   pending.resolve();
-  await assert.rejects(first, error => error instanceof AggregateError &&
-    error.errors[0] === shader && error.errors[1] === upload);
+  await assert.rejects(
+    first,
+    error => error instanceof AggregateError && error.errors[0] === shader && error.errors[1] === upload
+  );
 });
 
 test('WebGPU distinguishes unsupported async compilation and refuses a stale completion', async () => {
-  const scene = new Scene3D(), camera = createPerspectiveCamera3D();
+  const scene = new Scene3D(),
+    camera = createPerspectiveCamera3D();
   const controller = new AbortController();
   const mirror = new RenderTarget3D(128, 128);
-  let ready = false, expectedTarget;
+  let ready = false,
+    expectedTarget;
   const port = {
     async preparePipelines(s, c, target) {
       assert.equal(s, scene);

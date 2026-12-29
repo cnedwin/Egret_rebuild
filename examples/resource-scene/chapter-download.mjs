@@ -8,8 +8,15 @@ export function createChapterDownload(
   { url, byteLength, sha256 },
   { idleMs = 20000, createRequest = () => new XMLHttpRequest(), now = () => performance.now() } = {}
 ) {
-  if (typeof url !== 'string' || !url.trim() || !Number.isSafeInteger(byteLength) || byteLength < 1 ||
-      byteLength > 8 * 1024 * 1024 || typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256))
+  if (
+    typeof url !== 'string' ||
+    !url.trim() ||
+    !Number.isSafeInteger(byteLength) ||
+    byteLength < 1 ||
+    byteLength > 8 * 1024 * 1024 ||
+    typeof sha256 !== 'string' ||
+    !/^[0-9a-f]{64}$/.test(sha256)
+  )
     throw new TypeError('Expected a chapter URL, a size up to 8 MiB and a lowercase SHA-256 digest');
   if (!Number.isInteger(idleMs) || idleMs < 1 || idleMs > 300000) throw new RangeError('Invalid idle deadline');
 
@@ -21,7 +28,9 @@ export function createChapterDownload(
       const progress = { phase: 'loading', received: 0 };
       latest = progress;
       return new Promise((resolve, reject) => {
-        let xhr, start, done = false;
+        let xhr,
+          start,
+          done = false;
         function finish(phase, value) {
           if (done) return;
           done = true;

@@ -41,9 +41,13 @@ const useWebGPU = new URLSearchParams(location.search).get('backend') === 'webgp
 const backend = await (useWebGPU ? import('@egret/engine/webgpu/world3d') : import('@egret/engine/webgl2/world3d'));
 const { createOrbitControls3D, createWorld3DHost, createWorld3DView, startWorld3DLoop } = backend;
 
-const trace = new URLSearchParams(location.search).get('trace') === '1'
-  ? (await import('./loading-trace.mjs')).loadingTrace({ enabled: true, createFrameTrace3D: backend.createFrameTrace3D })
-  : undefined;
+const trace =
+  new URLSearchParams(location.search).get('trace') === '1'
+    ? (await import('./loading-trace.mjs')).loadingTrace({
+        enabled: true,
+        createFrameTrace3D: backend.createFrameTrace3D
+      })
+    : undefined;
 const canvas = document.querySelector('#stage');
 const status = document.querySelector('#status');
 const report = text => {

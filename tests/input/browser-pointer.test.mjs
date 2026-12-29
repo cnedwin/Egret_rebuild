@@ -400,27 +400,37 @@ test('MP browser releases one of three controls without stealing the other conta
     down(-3, 50);
     down(4, 170);
     down(5, 110);
-    assert.deepEqual(notifications.map(event => event.target), [left, right, wheel]);
+    assert.deepEqual(
+      notifications.map(event => event.target),
+      [left, right, wheel]
+    );
     const [steer, throttle, trim] = input.contacts.map(contact => contact.session);
     assert.equal(input.cancel(throttle, 'owner'), true);
     up(4);
     assert.deepEqual([...browser.captures], [-3, 5]);
     browser.emit(browser.window, 'pointermove', { pointerId: -3, clientX: 170 });
     browser.emit(browser.window, 'pointermove', { pointerId: 5, clientX: 50 });
-    assert.deepEqual(notifications.slice(-2).map(n => [n.kind, n.contact.session, n.target]), [
-      ['move', steer, left],
-      ['move', trim, wheel]
-    ]);
+    assert.deepEqual(
+      notifications.slice(-2).map(n => [n.kind, n.contact.session, n.target]),
+      [
+        ['move', steer, left],
+        ['move', trim, wheel]
+      ]
+    );
     browser.emit(browser.canvas, 'lostpointercapture', { pointerId: 5 });
     up(5);
     assert.deepEqual([...browser.captures], [-3]);
     up(-3);
-    assert.deepEqual(notifications.filter(n => n.kind === 'cancel' || n.kind === 'end')
-      .map(n => [n.contact.session, n.kind, n.reason]), [
-      [throttle, 'cancel', 'owner'],
-      [trim, 'cancel', 'lostcapture'],
-      [steer, 'end', undefined]
-    ]);
+    assert.deepEqual(
+      notifications
+        .filter(n => n.kind === 'cancel' || n.kind === 'end')
+        .map(n => [n.contact.session, n.kind, n.reason]),
+      [
+        [throttle, 'cancel', 'owner'],
+        [trim, 'cancel', 'lostcapture'],
+        [steer, 'end', undefined]
+      ]
+    );
     assert.equal(input.contacts.length, 0);
     assert.equal(browser.captures.size, 0);
   }));
@@ -447,12 +457,21 @@ test('MP browser modal, pause, rotation and blur release captures once and ignor
       }
       up(11);
       up(12);
-      assert.deepEqual(notifications.map(n => [n.kind, n.contact.session.pointerId, n.reason]), [
-        ['begin', 11, undefined], ['begin', 12, undefined], ['cancel', 11, reason], ['cancel', 12, reason]
-      ]);
+      assert.deepEqual(
+        notifications.map(n => [n.kind, n.contact.session.pointerId, n.reason]),
+        [
+          ['begin', 11, undefined],
+          ['begin', 12, undefined],
+          ['cancel', 11, reason],
+          ['cancel', 12, reason]
+        ]
+      );
       down(11);
       up(11);
-      assert.deepEqual(notifications.slice(-2).map(n => n.kind), ['begin', 'end']);
+      assert.deepEqual(
+        notifications.slice(-2).map(n => n.kind),
+        ['begin', 'end']
+      );
     }
   }));
 

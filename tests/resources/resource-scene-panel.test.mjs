@@ -9,7 +9,9 @@ import { createPortraitPanel } from '../../examples/resource-scene/portrait-pane
 async function setup(t) {
   const engine = await createEngine({ host: host().adapter });
   t.after(() => engine.dispose());
-  const labels = [], jobs = [], disposed = [];
+  const labels = [],
+    jobs = [],
+    disposed = [];
   const type = createAssetType('panel-art', isTexture);
   const ref = id => createAssetRef(type, id);
   engine.assets.register(type, {
@@ -25,15 +27,18 @@ async function setup(t) {
   });
   const root = new Sprite();
   engine.stage.addChild(root);
-  const panel = createPortraitPanel({
-    engine,
-    createLabel({ text, scope }) {
-      const display = scope.use(new Sprite());
-      const job = { ...deferred(), text, display };
-      labels.push(job);
-      return job.promise;
-    }
-  }, root);
+  const panel = createPortraitPanel(
+    {
+      engine,
+      createLabel({ text, scope }) {
+        const display = scope.use(new Sprite());
+        const job = { ...deferred(), text, display };
+        labels.push(job);
+        return job.promise;
+      }
+    },
+    root
+  );
   return { engine, root, panel, ref, labels, jobs, disposed };
 }
 

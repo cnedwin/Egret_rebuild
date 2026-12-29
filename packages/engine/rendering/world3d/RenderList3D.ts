@@ -53,7 +53,10 @@ export function requireDrawRange3D({ geometry, start, count }: RenderItem3D): vo
   if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(count) || count < 0)
     throw new World3DError('WORLD3D_INPUT_INVALID', `${unit} draw start and count must be non-negative integers`);
   if (count > available - start)
-    throw new World3DError('WORLD3D_INPUT_INVALID', `${unit} draw from ${start} with count ${count} exceeds ${available}`);
+    throw new World3DError(
+      'WORLD3D_INPUT_INVALID',
+      `${unit} draw from ${start} with count ${count} exceeds ${available}`
+    );
   // A subrange can begin at any element. Only the count must form whole primitives.
   const size = geometry.topology === 'triangles' ? 3 : geometry.topology === 'lines' ? 2 : 1;
   const tail = count % size;

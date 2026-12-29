@@ -13,7 +13,10 @@ test('fractional CSS targets retain precision and the project selects its own mi
   const controls = [rect(2, 10, 42.41, 45), rect(51, 10, 44, 44), rect(101, 10, 44, 43.99)];
   const cover = screen(873, 269);
   const read = minimum => measureHitMap(controls, cover, { minimum }).targets;
-  assert.deepEqual(read().map(t => t.small), [true, false, true]);
+  assert.deepEqual(
+    read().map(t => t.small),
+    [true, false, true]
+  );
   assert.equal(read()[0].visible.width, 42.41);
   assert.ok(read(48).every(t => t.small));
   assert.ok(read(42).every(t => !t.small));
@@ -24,9 +27,14 @@ test('visual viewport, scene insets and project HUD margins use one CSS coordina
   const full = screen(411, 757);
   const reserve = { top: 172, bottom: 227 };
   assert.deepEqual(measureHitMap([], full, { reserve }).frame, rect(0, 172, 411, 358));
-  const map = measureHitMap([rect(32, 65, 50, 50), rect(350, 650, 55, 60)], {
-    ...full, safe: rect(30, 70, 350, 655)
-  }, { viewport: rect(15, 25, 380, 670), reserve });
+  const map = measureHitMap(
+    [rect(32, 65, 50, 50), rect(350, 650, 55, 60)],
+    {
+      ...full,
+      safe: rect(30, 70, 350, 655)
+    },
+    { viewport: rect(15, 25, 380, 670), reserve }
+  );
   assert.deepEqual(map.safe, rect(30, 70, 350, 625));
   assert.deepEqual(map.frame, rect(30, 242, 350, 226));
   assert.equal(map.targets[0].outsideSafe, true);
@@ -46,7 +54,10 @@ test('clipped hits retain their source and blockers, related nodes and touching 
   ];
   const before = structuredClone(raw);
   const { targets } = measureHitMap(raw, screen(1600, 900));
-  assert.deepEqual(targets.map(t => t.overlaps), [[], ['button'], ['row'], []]);
+  assert.deepEqual(
+    targets.map(t => t.overlaps),
+    [[], ['button'], ['row'], []]
+  );
   assert.ok(targets[1].clipped && targets[1].small);
   assert.deepEqual(targets[1].authored, raw[1].authored);
   assert.equal(targets[2].blockedBy, 'glass');

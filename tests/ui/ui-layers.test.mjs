@@ -357,9 +357,15 @@ test('new and prebuilt modals retire held contacts once and admit only fresh pre
     const choice = await f.panel('choice', 0, 0, 160, 120, options => tryCreateModalRoot(options, () => true));
     assert.equal(input.state, 'active');
     assert.equal(input.contacts.length, 0);
-    assert.deepEqual(cancelled, [[-23, 'suspended'], [24, 'suspended']]);
+    assert.deepEqual(cancelled, [
+      [-23, 'suspended'],
+      [24, 'suspended']
+    ]);
     layers.register({
-      id: 'choice', root: choice.root, kind: 'modal', initialFocus: { listId: 'choice-rows', key: 'k0' }
+      id: 'choice',
+      root: choice.root,
+      kind: 'modal',
+      initialFocus: { listId: 'choice-rows', key: 'k0' }
     });
     // A third press arrives before the prepared layer takes ownership.
     const late = down(25, 20, 20);
@@ -370,7 +376,11 @@ test('new and prebuilt modals retire held contacts once and admit only fresh pre
     assert.equal(opened.kind, 'committed');
     assert.deepEqual(opened.postCommitErrors, []);
     assert.equal(keyboard.getSnapshot().focusedId, 'choice:k0');
-    assert.deepEqual(cancelled, [[-23, 'suspended'], [24, 'suspended'], [25, 'suspended']]);
+    assert.deepEqual(cancelled, [
+      [-23, 'suspended'],
+      [24, 'suspended'],
+      [25, 'suspended']
+    ]);
     assert.equal(input.contacts.length, 0);
     f.seen.length = 0;
     for (const old of [stick, guard, late]) assert.equal(release(old), false);
@@ -379,7 +389,10 @@ test('new and prebuilt modals retire held contacts once and admit only fresh pre
     assert.ok(fresh && fresh !== stick);
     assert.equal(release(stick), false);
     assert.equal(release(fresh), true);
-    assert.deepEqual(f.seen, [['choice', 'k0', 'begin'], ['choice', 'k0', 'end']]);
+    assert.deepEqual(f.seen, [
+      ['choice', 'k0', 'begin'],
+      ['choice', 'k0', 'end']
+    ]);
     layers.close('choice');
     assert.equal(layers.sync().kind, 'committed');
     assert.equal(keyboard.getSnapshot().focusedId, 'base:k1');
@@ -389,7 +402,12 @@ test('new and prebuilt modals retire held contacts once and admit only fresh pre
 test('a modal request respects suspension and withdrawal from a cancellation callback', async () =>
   owned(async ({ input, engine, scope }) => {
     const options = {
-      engine, scope, input, id: 'choice', viewport: { width: 100, height: 80 }, density: 1,
+      engine,
+      scope,
+      input,
+      id: 'choice',
+      viewport: { width: 100, height: 80 },
+      density: 1,
       tree: { id: 'answer', kind: 'leaf', explicitWidth: 100, explicitHeight: 80 }
     };
     let wanted = true;

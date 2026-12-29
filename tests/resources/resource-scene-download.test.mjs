@@ -7,7 +7,11 @@ import { deferred, flush, host } from '../helpers/engine.mjs';
 import { createChapterDownload } from '../../examples/resource-scene/chapter-download.mjs';
 
 const bytes = new Uint8Array([1, 2, 3, 4]);
-const chapter = { url: '/chapter.gz?v=1', byteLength: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+const chapter = {
+  url: '/chapter.gz?v=1',
+  byteLength: bytes.length,
+  sha256: createHash('sha256').update(bytes).digest('hex')
+};
 
 async function setup(t) {
   const engine = await createEngine({ host: host().adapter });
@@ -44,8 +48,10 @@ async function setup(t) {
 
 test('chapter demand shares one transfer and only increasing bytes extend its idle deadline', async t => {
   const { engine, download, requests, advance } = await setup(t);
-  const a = engine.createScope(), b = engine.createScope();
-  const first = download.acquire(a), second = download.acquire(b);
+  const a = engine.createScope(),
+    b = engine.createScope();
+  const first = download.acquire(a),
+    second = download.acquire(b);
   assert.equal(requests.length, 1);
   const [xhr] = requests;
   assert.equal(xhr.timeout, 100);
@@ -106,8 +112,11 @@ test('chapter failure keeps the cause, offers a fresh attempt and ignores late e
 
 test('chapter cancellation affects only the last reader and out-of-order checks cannot publish stale bytes', async t => {
   const { engine, download, requests } = await setup(t);
-  const a = engine.createScope(), b = engine.createScope(), c = engine.createScope();
-  const first = download.acquire(a), other = download.acquire(b);
+  const a = engine.createScope(),
+    b = engine.createScope(),
+    c = engine.createScope();
+  const first = download.acquire(a),
+    other = download.acquire(b);
   a.dispose();
   await assert.rejects(first, { code: 'ASSET_ACQUIRE_CANCELLED' });
   assert.ok(!requests[0].aborted);
@@ -136,7 +145,8 @@ test('chapter cancellation affects only the last reader and out-of-order checks 
 
 test('a reader closed before scope.use releases its cached chapter lease without disturbing the first reader', async t => {
   const { engine, download, requests } = await setup(t);
-  const a = engine.createScope(), b = engine.createScope();
+  const a = engine.createScope(),
+    b = engine.createScope();
   const first = download.acquire(a);
   requests[0].finish();
   const owner = await first;
