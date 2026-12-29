@@ -214,7 +214,7 @@ export class TiledNavCrowd3D {
     const mesh = this.navMesh;
     if (agent.request) mesh.cancel(agent.request);
     agent.stale = agent.moved = false;
-    agent.revision = mesh.revision;
+    agent.revision = mesh.era;
     agent.request = mesh.ask(
       agent.position,
       agent.target!,
@@ -372,7 +372,7 @@ export class TiledNavCrowd3D {
         break;
       }
       // The way leads on into ground that was not loaded; look again when more of it is.
-      if (path.beyond && !agent.stale && !agent.request && agent.revision !== mesh.revision) {
+      if (path.beyond && !agent.stale && !agent.request && agent.revision !== mesh.era) {
         const left = path.points.length - agent.next;
         agent.stalled += dt;
         if (left < 2 || agent.stalled > 1) {

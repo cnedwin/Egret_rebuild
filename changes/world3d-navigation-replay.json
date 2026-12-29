@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "Ways through a large 3D world can be replayed exactly",
+    "body": "`createTiledNavMesh3D({ replayable: true })` answers each `requestPath` from what was asked before it and nothing later, over all the ground near the focus. Rules that read a path at a fixed step, and wait for it when it is not there yet, get the same points and cost in every run, with or without a worker. `settled` with the new `pendingPaths` says when a crowd may take its next step alike. Without the option, two connections of one price no longer change places with the order tiles are built in. See [the same ways in every run](docs/world3d-navigation-tiles.md#the-same-ways-in-every-run)."
+  },
+  "zh": {
+    "title": "大世界的寻路结果可以原样重放",
+    "body": "`createTiledNavMesh3D({ replayable: true })` 回答每个 `requestPath` 时，只看这次请求之前的改动，不看之后的，并且等玩家附近的地面都建好。规则层在固定的步数取路径，没到就等，这样每次运行得到的每个点和代价都一样，有没有后台线程都行。用 `settled` 加上新的 `pendingPaths` 可以判断人群能不能走下一步。没打开这个选项时也有一处改进：两条代价相同的连接选哪条，不再随格子建好的先后而变。详见[每次运行都走同一条路](docs/world3d-navigation-tiles.md#每次运行都走同一条路)。"
+  },
+  "guide": ["world3d-navigation-tiles"]
+}
