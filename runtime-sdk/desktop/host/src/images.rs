@@ -8,6 +8,9 @@ pub struct Image {
 
 const MAX_EDGE: u32 = 4096;
 
+/// What to say of a picture that `decode` gives nothing for.
+pub const REFUSED: &str = "The picture could not be read. This host reads whole PNG and JPEG files, at most 4096 pixels wide and high.";
+
 pub fn decode(bytes: &[u8]) -> Option<Image> {
     if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
         decode_png(bytes)

@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/BlockDecode3D.ts",
+      "originRole": "First-party World3D decoder of BC1, BC3, BC4, BC5, BC6H and BC7 blocks after the published format description; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/StreamedTexture3D.ts",
+      "originRole": "First-party World3D texture that reads its large levels from a KTX2 file by byte range; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/textureDemand3D.ts",
+      "originRole": "First-party World3D estimate of how many pixels a drawn texture covers; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/deviceSource3D.ts",
+      "originRole": "First-party World3D choice between a texture's blocks and their decoded pixels for a device; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/streamUpload3D.ts",
+      "originRole": "First-party World3D filling of streamed texture levels on WebGPU and WebGL2; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/textureStreaming3D.ts",
+      "originRole": "First-party World3D planner of streamed texture levels within a memory budget and limits for each frame; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/lib/textures3d.mjs",
+      "originRole": "First-party World3D texture tool library of level chains, a BC4 and BC5 encoder and a KTX2 writer; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/encode-textures3d.mjs",
+      "originRole": "First-party World3D command that encodes pictures as BC5, BC7 and BC6H KTX2 files; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-pc-textures.test.mjs",
+      "originRole": "First-party World3D tests of BC5, BC6H and half-float textures and their encoder; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-texture-streaming.test.mjs",
+      "originRole": "First-party World3D tests of streamed texture levels, budget, fading and failures; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/textures.mjs",
+      "originRole": "First-party World3D open world example of forty streamed 4096 x 4096 textures; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/textures/stone.mjs",
+      "originRole": "First-party World3D example helper that draws stone slabs and serves them as KTX2 files; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/textures/blocks.mjs",
+      "originRole": "First-party World3D example helper with small BC1 and BC5 encoders; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-desktop-textures.md",
+      "originRole": "First-party guide to World3D textures for desktop graphics cards; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-desktop-textures.md",
+      "originRole": "First-party Chinese reading of the guide to World3D textures for desktop graphics cards; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-desktop-textures.json",
+      "originRole": "First-party World3D changelog entry; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/world3d-desktop-textures.txt",
+      "originRole": "First-party World3D topic card on desktop textures and streaming; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-desktop-textures.md",
+      "zh": "knowledge-base/Cns/docs/world3d-desktop-textures.md"
+    }
+  ]
+}

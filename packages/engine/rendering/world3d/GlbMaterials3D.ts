@@ -404,6 +404,12 @@ export class GlbMaterials3D {
           m.shader.key +
           '), which a .glb cannot hold. Its colour, factors and maps were written without it.'
       );
+    if (m.extension !== undefined)
+      lose(
+        'has shading of its own kind (' +
+          m.extension.program.key +
+          '), which a .glb cannot hold. Its colour, factors and maps were written without it.'
+      );
     if (!standard && m.shading !== 'unlit')
       lose(
         'has ' +

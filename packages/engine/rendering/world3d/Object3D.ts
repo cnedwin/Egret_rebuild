@@ -18,6 +18,7 @@ import {
   quatNormalize,
   vec3TransformMat4
 } from './math3D.js';
+import type { Weather3D } from './Weather3D.js';
 
 /** What kind of node an object is. */
 export type Object3DKind = 'object' | 'scene' | 'mesh' | 'camera' | 'light' | 'bone';
@@ -375,6 +376,16 @@ export class Scene3D extends Object3D {
    * negative side (n . p + d < 0) are not drawn. Shadows are not clipped.
    */
   clippingPlanes: readonly (readonly [number, number, number, number])[] = [];
+  /**
+   * Wetness, snow, rain and wind, for the materials and effects that follow the weather. Only the WebGPU renderer
+   * hands it to them; without any that ask, it changes nothing.
+   */
+  weather: Weather3D | undefined;
+  /**
+   * The time in seconds that moving materials and effects are drawn at. Leave it undefined and the renderer keeps its
+   * own clock; set it each frame to pause, slow down or repeat what they show, or to draw the same picture twice.
+   */
+  time: number | undefined;
   constructor() {
     super('scene');
   }

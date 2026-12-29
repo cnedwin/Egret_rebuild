@@ -3,7 +3,7 @@
 // weighted actions onto a node hierarchy. Time is explicit; the mixer never
 // reads a clock, so callers drive it from the Engine game clock.
 import { World3DError, renderBuilds3D, requireCount3D, requireFinite3D } from './core3D.js';
-import { quatNormalize, quatSlerp } from './math3D.js';
+import { quatNormalize } from './math3D.js';
 import { Mesh3D } from './Mesh3D.js';
 import type { Object3D } from './Object3D.js';
 
@@ -90,6 +90,38 @@ export function createAnimationClip3D(input: {
   return new AnimationClip3D(input.name ?? '', input.tracks, input.duration);
 }
 
+/** `quatSlerp` between two keys inside one array: a view per key would be thousands of short-lived objects a frame. */
+function slerpKeys(out: Float32Array, values: Float32Array, a: number, b: number, t: number): void {
+  const ax = values[a]!,
+    ay = values[a + 1]!,
+    az = values[a + 2]!,
+    aw = values[a + 3]!;
+  let bx = values[b]!,
+    by = values[b + 1]!,
+    bz = values[b + 2]!,
+    bw = values[b + 3]!,
+    cosine = ax * bx + ay * by + az * bz + aw * bw;
+  if (cosine < 0) {
+    cosine = -cosine;
+    bx = -bx;
+    by = -by;
+    bz = -bz;
+    bw = -bw;
+  }
+  let s0 = 1 - t,
+    s1 = t;
+  if (1 - cosine > 1e-6) {
+    const omega = Math.acos(cosine),
+      sine = Math.sin(omega);
+    s0 = Math.sin((1 - t) * omega) / sine;
+    s1 = Math.sin(t * omega) / sine;
+  }
+  out[0] = s0 * ax + s1 * bx;
+  out[1] = s0 * ay + s1 * by;
+  out[2] = s0 * az + s1 * bz;
+  out[3] = s0 * aw + s1 * bw;
+}
+
 /** Evaluate one track at `time` into `out`; `hint` caches the last key index. */
 export function sampleAnimationTrack3D(
   track: AnimationTrack3D,
@@ -97,7 +129,14 @@ export function sampleAnimationTrack3D(
   out: Float32Array,
   hint: { index: number }
 ): void {
-  const times = track.times,
+  sampleClock[0] = time;
+  sampleAt(track, sampleClock, out, hint);
+}
+const sampleClock = new Float64Array(2);
+// The time comes in an array because a number given to a call this large is boxed, once per track per frame.
+function sampleAt(track: AnimationTrack3D, clock: Float64Array, out: Float32Array, hint: { index: number }): void {
+  const time = clock[0]!,
+    times = track.times,
     values = track.values,
     size = track.size,
     last = times.length - 1;
@@ -149,7 +188,7 @@ export function sampleAnimationTrack3D(
     }
     if (track.path === 'quaternion') quatNormalize(out, out);
   } else if (track.path === 'quaternion') {
-    quatSlerp(out, values.subarray(a, a + 4), values.subarray(b, b + 4), t);
+    slerpKeys(out, values, a, b, t);
   } else {
     for (let i = 0; i < size; i++) out[i] = values[a + i]! + (values[b + i]! - values[a + i]!) * t;
   }
@@ -177,8 +216,10 @@ class PropertyMix {
     if (this.path === 'scale') return target.scale;
     return (target as Mesh3D).morphWeights;
   }
-  add(sample: Float32Array, weight: number): void {
-    const accumulated = this.accumulated,
+  /** The weight is the second number of `clock`; the first is the time the sample was taken at. */
+  add(sample: Float32Array, clock: Float64Array): void {
+    const weight = clock[1]!,
+      accumulated = this.accumulated,
       size = this.size;
     if (this.weight === 0) {
       for (let i = 0; i < size; i++) accumulated[i] = sample[i]! * weight;
@@ -218,10 +259,26 @@ class PropertyMix {
     const weight = this.weight,
       accumulated = this.accumulated,
       size = Math.min(this.size, storage.length);
-    if (weight < 1) this.add(base, 1 - weight);
+    if (weight < 1) {
+      sampleClock[1] = 1 - weight;
+      this.add(base, sampleClock);
+    }
     const total = this.weight;
-    if (this.path === 'quaternion') quatNormalize(storage, accumulated);
-    else for (let i = 0; i < size; i++) storage[i] = accumulated[i]! / total;
+    if (this.path === 'quaternion') {
+      const x = accumulated[0]!,
+        y = accumulated[1]!,
+        z = accumulated[2]!,
+        w = accumulated[3]!,
+        length = Math.sqrt(x * x + y * y + z * z + w * w);
+      if (length === 0) quatNormalize(storage, accumulated);
+      else {
+        const inverse = 1 / length;
+        storage[0] = x * inverse;
+        storage[1] = y * inverse;
+        storage[2] = z * inverse;
+        storage[3] = w * inverse;
+      }
+    } else for (let i = 0; i < size; i++) storage[i] = accumulated[i]! / total;
     this.weight = 0;
   }
   restore(): void {
@@ -234,6 +291,24 @@ interface BoundTrack {
   readonly mix: PropertyMix;
   readonly hint: { index: number };
 }
+
+/** What the last update of an action played: root motion reads it, the public entry does not have it. */
+export interface ActionPlayback3D {
+  /** Clip time before the update, and after it without folding loops, so a wrapped frame keeps its length. */
+  from: number;
+  to: number;
+  /** The clip time whose pose it wrote. A callback at the end of a clip may have moved the action on since. */
+  time: number;
+  loop: AnimationLoop3D;
+  /** The weight it blended by; 0 when it did not play. */
+  weight: number;
+  /** True when it plays over named subtrees only. */
+  overlay: boolean;
+  /** The tracks it plays; another array once its mask changes. */
+  tracks: readonly { readonly track: AnimationTrack3D; readonly mix: { readonly target: Object3D } }[];
+}
+export let readPlayback3D: (action: AnimationAction3D, out: ActionPlayback3D) => void;
+export let mixerActions3D: (mixer: AnimationMixer3D) => ReadonlyMap<AnimationClip3D, AnimationAction3D>;
 
 /** One clip playing on a mixer: play, stop and reset it, fade it in or out, or cross-fade to another. */
 export class AnimationAction3D {
@@ -260,6 +335,21 @@ export class AnimationAction3D {
   #fromRoundoff = 0;
   #toRoundoff = 0;
   #path: AnimationLoop3D = 'once';
+  #played = 0;
+  #playedFrom = 0;
+  #playedTo = 0;
+  #playedTime = 0;
+  static {
+    readPlayback3D = (action, out) => {
+      out.from = action.#playedFrom;
+      out.to = action.#playedTo;
+      out.time = action.#playedTime;
+      out.loop = action.#path;
+      out.weight = action.#played;
+      out.overlay = action.#active !== action.#bound;
+      out.tracks = action.#active;
+    };
+  }
   /** @internal Created by AnimationMixer3D.clipAction(). */
   constructor(
     readonly clip: AnimationClip3D,
@@ -404,6 +494,7 @@ export class AnimationAction3D {
    */
   advance(delta: number, scratch: Float32Array, pose = true): void {
     this.#from = this.#to = this.#time;
+    this.#played = 0;
     if (!this.#running) return;
     const duration = this.clip.duration;
     let finished = false;
@@ -446,12 +537,16 @@ export class AnimationAction3D {
       if (this.loop === 'once') this.#to = time;
       this.#time = time;
     }
-    const weight = this.effectiveWeight;
+    const weight = (this.#played = this.effectiveWeight);
+    this.#playedFrom = this.#from;
+    this.#playedTo = this.#to;
+    this.#playedTime = this.#time;
     if (weight > 0 && pose) {
+      sampleClock[0] = this.#time;
+      sampleClock[1] = weight;
       for (const bound of this.#active) {
-        const sample = scratch.subarray(0, bound.track.size);
-        sampleAnimationTrack3D(bound.track, this.#time, sample, bound.hint);
-        bound.mix.add(sample, weight);
+        sampleAt(bound.track, sampleClock, scratch, bound.hint);
+        bound.mix.add(scratch, sampleClock);
       }
     }
     if (finished) {
@@ -477,6 +572,9 @@ export class AnimationMixer3D {
   cullWhenNotDrawn = false;
   readonly #mixes = new Map<string, PropertyMix>();
   readonly #actions = new Map<AnimationClip3D, AnimationAction3D>();
+  static {
+    mixerActions3D = mixer => mixer.#actions;
+  }
   #scratch = new Float32Array(16);
   #driven: Mesh3D[] | undefined;
   // Render-list builds counted at the last update, -1 before it.

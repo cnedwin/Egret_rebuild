@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A scene with the browser renderer, from its start through its frames, and
+//! the loop of a run without a window.
+use super::{Page, Work};
+use crate::{gpu, js, pads, pointer, Measure, Options, SceneFile};
+use std::time::{Duration, Instant};
+use winit::keyboard::ModifiersState;
+
+/// How long a scene may load before the run gives up on it.
+const START: Duration = Duration::from_secs(120);
+
+/// What crossing into the host cost, frame by frame.
+#[derive(Default)]
+struct Costs {
+    native: Vec<f64>,
+    replay: Vec<f64>,
+    pass: Vec<f64>,
+    submit: Vec<f64>,
+    write: Vec<f64>,
+    calls: Vec<f64>,
+    draws: Vec<f64>,
+    passes: Vec<f64>,
+    last: Work,
+}
+
+impl Costs {
+    fn add(&mut self, work: Work) {
+        self.native.push(work.native_ms);
+        self.replay.push(work.replay_ms);
+        self.pass.push(work.pass_ms);
+        self.submit.push(work.submit_ms);
+        self.write.push(work.write_ms);
+        self.calls.push(work.calls as f64);
+        self.draws.push(work.draws as f64);
+        self.passes.push(work.passes as f64);
+        self.last = work;
+    }
+
+    fn json(&self) -> String {
+        let last = &self.last;
+        let parts = [("nativeMs", &self.native), ("replayMs", &self.replay), ("passMs", &self.pass), ("submitMs", &self.submit),
+            ("writeMs", &self.write), ("calls", &self.calls), ("draws", &self.draws), ("passes", &self.passes)];
+        let parts: Vec<String> = parts.iter().map(|(name, values)| format!("\"{name}\":{}", crate::summary(values))).collect();
+        format!("{},\"lastFrame\":{{\"calls\":{},\"words\":{},\"draws\":{},\"passes\":{},\"submits\":{},\"writtenBytes\":{}}}",
+            parts.join(","), last.calls, last.words, last.draws, last.passes, last.submits, last.written)
+    }
+}
+
+/// The script of a scene and the page it runs in.
+pub struct Session {
+    pub runtime: js::Runtime,
+    pub page: Page,
+    costs: Costs,
+}
+
+impl Session {
+    pub fn open(options: &Options, scene: &SceneFile, gpu: &gpu::Gpu, size: (f64, f64), density: f64) -> Result<Self, String> {
+        let mut runtime = crate::open_runtime(options, 2.0, false, None)?;
+        let search = options.search.as_deref().or(scene.search.as_deref()).unwrap_or("");
+        let page = Page::install(&mut runtime, gpu, options.power, size, density, search)?;
+        crate::run_scene(options, &mut runtime)?;
+        Ok(Self { runtime, page, costs: Costs::default() })
+    }
+
+    /// Runs due timers and delivers what has finished. True if a script ran.
+    pub fn turn(&mut self) -> Result<bool, String> {
+        let ran = self.runtime.pump() | self.page.turn(&mut self.runtime)?;
+        match &self.runtime.state.borrow().failure {
+            Some(failure) => Err(failure.clone()),
+            None => Ok(ran),
+        }
+    }
+
+    /// Runs one frame of the page and notes what it took.
+    pub fn frame(&mut self, measure: &mut Measure) -> Result<(), String> {
+        self.page.take_work();
+        let started = Instant::now();
+        self.page.frame(&mut self.runtime)?;
+        measure.capture.push(gpu::elapsed_ms(started));
+        self.costs.add(self.page.take_work());
+        match &self.runtime.state.borrow().failure {
+            Some(failure) => Err(failure.clone()),
+            None => Ok(()),
+        }
+    }
+
+    /// One step of the loop until the scene says that it is ready. A clock
+    /// that goes by frames stands still while the scene waits for a file, a
+    /// picture or a pipeline, so that loading takes no time of the game.
+    fn load(&mut self, interval_ms: f64) -> Result<Option<(u32, u32)>, String> {
+        let ran = self.turn()?;
+        if let Some(size) = self.runtime.state.borrow().ready {
+            return Ok(Some(size));
+        }
+        let waits = self.page.is_waiting(&mut self.runtime);
+        let clock = self.runtime.state.borrow().virtual_ms;
+        match clock {
+            Some(now) if !waits => {
+                self.runtime.state.borrow_mut().virtual_ms = Some(now + interval_ms);
+                self.page.frame(&mut self.runtime)?;
+            }
+            Some(_) => {}
+            None => {
+                self.page.frame(&mut self.runtime)?;
+            }
+        }
+        if !ran {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Ok(None)
+    }
+
+    pub fn describe(&self) -> String {
+        format!("{{{},{}}}", self.page.json(), self.costs.json())
+    }
+}
+
+pub fn run_headless(options: Options, scene: SceneFile, process_start: Instant) -> i32 {
+    let mut measure = Measure::default();
+    let interval = Duration::from_secs_f64(1.0 / scene.frame_rate);
+    let started = Instant::now();
+    let mut gpu = match gpu::open(options.backend, options.software, options.compiler, options.power, None) {
+        Ok((gpu, _)) => gpu,
+        Err(error) => {
+            crate::finish(&options, crate::report(&options, None, None, &measure, None, None, Some(&error)));
+            return 1;
+        }
+    };
+    measure.phases.push(("gpuOpen", gpu::elapsed_ms(started)));
+    eprintln!("egret: {:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
+    let size = scene.size.unwrap_or((960, 540));
+    let started = Instant::now();
+    let mut session = match Session::open(&options, &scene, &gpu, (size.0 as f64, size.1 as f64), options.scale) {
+        Ok(session) => session,
+        Err(error) => {
+            crate::finish(&options, crate::report(&options, Some(&gpu), None, &measure, None, None, Some(&error)));
+            return 1;
+        }
+    };
+    measure.phases.push(("runtime", gpu::elapsed_ms(started)));
+    let failure = frames(&options, &mut session, &mut gpu, &mut measure, size, interval, process_start).err();
+    measure.webgpu = Some(session.describe());
+    let stage = session.page.shown_size();
+    let text = crate::report(&options, Some(&gpu), Some(&mut session.runtime), &measure, Some(size), stage, failure.as_deref());
+    crate::finish(&options, text);
+    if failure.is_some() { 1 } else { 0 }
+}
+
+fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure: &mut Measure, size: (u32, u32), interval: Duration,
+    process_start: Instant) -> Result<(), String> {
+    let since_start = || process_start.elapsed().as_secs_f64() * 1000.0;
+    let started = Instant::now();
+    while session.load(interval.as_secs_f64() * 1000.0)?.is_none() {
+        if started.elapsed() > START {
+            return Err(format!("the scene did not become ready within {} seconds", START.as_secs()));
+        }
+    }
+    session.page.take_over(gpu);
+    measure.phases.push(("sceneReady", gpu::elapsed_ms(started)));
+    measure.ready_ms = Some(since_start());
+    measure.virtual_ready_ms = session.runtime.state.borrow().virtual_ms;
+    let (mut size, mut density) = ((size.0 as f64, size.1 as f64), options.scale);
+    let (mut mouse, mut modifiers, mut pad) = (pointer::Mouse::default(), ModifiersState::empty(), None);
+    if !options.pad_steps.is_empty() {
+        measure.pad_reader = Some("script");
+    }
+    let mut next = Instant::now();
+    for index in 0..options.frames.unwrap_or(120) {
+        if options.paced {
+            let now = Instant::now();
+            if next > now {
+                std::thread::sleep(next - now);
+            }
+            next += interval;
+        }
+        // The same inputs draw the same frames only if what was asked of a
+        // thread is there by the same frame.
+        let clock = session.runtime.state.borrow().virtual_ms;
+        session.turn()?;
+        if let Some(now) = clock {
+            let asked = Instant::now();
+            while session.page.is_waiting(&mut session.runtime) && asked.elapsed() < Duration::from_secs(10) {
+                if !session.turn()? {
+                    std::thread::sleep(Duration::from_micros(200));
+                }
+            }
+            session.runtime.state.borrow_mut().virtual_ms = Some(now + interval.as_secs_f64() * 1000.0);
+            session.turn()?;
+        }
+        for &(_, points, pixels) in options.resizes.iter().filter(|(at, ..)| *at == index) {
+            (size, density) = (points, pixels.unwrap_or(density));
+            session.page.resize(&mut session.runtime, size, density)?;
+            eprintln!("egret: window at frame {index} {size:?} by {density}");
+        }
+        input(options, session, measure, index, (size, density), (&mut mouse, &mut modifiers, &mut pad))?;
+        if options.lose_device == Some(index) {
+            eprintln!("egret: frame {index} takes the GPU device away");
+            session.page.lose_devices();
+        }
+        let frame_start = Instant::now();
+        if let Some(last) = measure.last_frame.replace(frame_start) {
+            measure.interval.push(crate::ms(frame_start - last));
+        }
+        session.frame(measure)?;
+        let waited = Instant::now();
+        session.page.wait();
+        measure.gpu.push(gpu::elapsed_ms(waited));
+        measure.frames += 1;
+        if measure.first_frame_ms.is_none() {
+            measure.first_frame_ms = Some(since_start());
+            measure.phases.push(("firstFrame", gpu::elapsed_ms(frame_start)));
+        }
+    }
+    let window = ((size.0 * density).round() as u32, (size.1 * density).round() as u32);
+    measure.window = Some((window, gpu::Viewport::whole(window)));
+    session.page.take_over(gpu);
+    if let Some(path) = &options.screenshot {
+        let (width, height, pixels) = session.page.picture()?;
+        crate::write_png(path, width, height, &pixels)?;
+    }
+    Ok(())
+}
+
+/// What the command line has the player do in this frame.
+fn input(options: &Options, session: &mut Session, measure: &mut Measure, index: u32, (size, density): ((f64, f64), f64),
+    (mouse, modifiers, pad): (&mut pointer::Mouse, &mut ModifiersState, &mut Option<pads::Pad>)) -> Result<(), String> {
+    let runtime = &mut session.runtime;
+    let place = pointer::Place { x: 0.0, y: 0.0, width: size.0 * density, height: size.1 * density };
+    for &(at, x, y) in &options.taps {
+        let phase = if index == at { "down" } else if index == at + 2 { "up" } else { continue };
+        let args = [js::Arg::Text(phase.into()), js::Arg::Number(1.0), js::Arg::Number(x), js::Arg::Number(y),
+            js::Arg::Number(size.0), js::Arg::Number(size.1)];
+        measure.taps_sent += 1;
+        measure.taps_accepted += u32::from(runtime.call_bool("EgretDesktopScene", "touch", &args)?);
+    }
+    for (_, step) in options.mouse_steps.iter().filter(|(at, _)| *at == index) {
+        crate::step_mouse(runtime, mouse, *step, ((density, density), density), place, pointer::held(*modifiers), measure)?;
+    }
+    for (_, down, code) in options.keys.iter().filter(|(at, ..)| *at == index) {
+        modifiers.set(crate::modifier_of(code), *down);
+        let key = crate::key_of_code(code);
+        let key = if modifiers.shift_key() && key.len() == 1 { key.to_ascii_uppercase() } else { key };
+        let taken = tell_key(runtime, code, &key, *modifiers, *down, false)?;
+        eprintln!("egret: key {} {code} at frame {index} taken={taken}", if *down { "down" } else { "up" });
+        measure.keys_sent += 1;
+        measure.keys_taken += u32::from(taken);
+    }
+    if pads::script(pad, &options.pad_steps, index) {
+        runtime.call_void("EgretDesktopScene", "gamepads", &[js::Arg::Json(pads::to_json(pad.as_slice(), false))])?;
+        measure.pad_updates += 1;
+        measure.pad_most = 1;
+    }
+    Ok(())
+}
+
+pub fn tell_key(runtime: &mut js::Runtime, code: &str, key: &str, modifiers: ModifiersState, down: bool, repeat: bool) -> Result<bool, String> {
+    let sample = crate::key_sample(code, key, modifiers, repeat);
+    let phase = if down { "down" } else { "up" };
+    runtime.call_bool("EgretDesktopScene", "keyEvent", &[js::Arg::Text(phase.into()), js::Arg::Json(sample)])
+}

@@ -35,6 +35,19 @@ function placed({matrixWorld:m}) {
   const sum = m[0]+m[1]+m[2]+m[3]+m[4]+m[5]+m[6]+m[7]+m[8]+m[9]+m[10]+m[11]+m[12]+m[13]+m[14]+m[15];
   return sum-sum===0;
 }
+// The packet carries the place of every bone times its inverse bind matrix. Numbers this large are broken as well,
+// since their product may not be finite.
+function moderate(values) {
+  let sum = 0;
+  for (let i=0; i<values.length; i++) sum+=values[i]*values[i];
+  return sum<1e36;
+}
+// The meshes of one figure share a skeleton, and it is looked at once.
+function posed({skeleton,bindMatrix},poses) {
+  if (!poses.has(skeleton)) poses.set(skeleton,moderate(skeleton.inverseBindMatrices) &&
+    skeleton.bones.every(bone=>moderate(bone.matrixWorld)));
+  return poses.get(skeleton) && moderate(bindMatrix);
+}
 const slotsOf = node => Array.isArray(node.material) ? node.material : [node.material];
 
 function postSettings(renderer, automaticBloom, report) {
@@ -267,20 +280,23 @@ function geometryAdapter(report) {
   // The authored geometry itself when the packet can read it, otherwise a private view of it. Undefined when its
   // positions or indices cannot be drawn anywhere.
   function plan(source,gain) {
-    let held = plans.get(source);
+    const held = plans.get(source);
     if (unchanged(held,source,gain)) return held.geometry;
+    const next = {gain,layout:source.layoutVersion,index:source.index,revision:source.index?.version,own:held?.own,
+      streams:[...source.attributes.values()].map(attr=>[attr,attr.version])};
+    plans.set(source,next);
+    return next.geometry=view(source,gain,held,next);
+  }
+
+  function view(source,gain,held,next) {
     const count = source.vertexCount, position = numbers(source,'position',3);
     const wanted = {position:position?.broken ? undefined : position?.result};
     const index = source.index?.data;
-    const reindexed = !sameIndex(held,source.index);
-    const next = {gain,layout:source.layoutVersion,index:source.index,revision:source.index?.version,copy:held?.copy,
-      streams:[...source.attributes.values()].map(attr=>[attr,attr.version])};
-    let highest = reindexed ? -1 : held.highest;
+    let highest = sameIndex(held,source.index) ? held.highest ?? -1 : -1;
     if (index && highest<0) for (const value of index) if (value>highest) highest=value;
     next.highest = highest;
-    plans.set(source,next);
     const length = index ? index.length : count, whole = length-length%3;
-    if (!wanted.position || highest>=count || count<3 || !whole) return next.geometry=undefined;
+    if (!wanted.position || highest>=count || count<3 || !whole) return;
     wanted.normal = numbers(source,'normal',3)?.result;
     wanted.uv = numbers(source,'uv',2)?.result;
     wanted.color = colorAttribute(source,gain);
@@ -288,20 +304,23 @@ function geometryAdapter(report) {
     if (rig) {wanted.joints=rig.joints;wanted.weights=rig.weights;}
     // Tangents never cross the wire: the native shader takes the direction of the texture coordinates instead.
     if (index && whole===length && wanted.normal && !source.getAttribute('tangent') &&
-        streams.every(([name])=>source.getAttribute(name) === wanted[name])) return next.geometry=source;
-    const copy = next.copy ??= new Geometry3D();
-    const moved = copy.getAttribute('position') !== wanted.position || held?.moved !== wanted.position.version;
-    next.moved = wanted.position.version;
+        streams.every(([name])=>source.getAttribute(name) === wanted[name])) return source;
+    // One copy serves for good, since a phone holds a limited count of numbers. It notes what it wears once it is whole:
+    // the engine can refuse it half way, and the authored geometry can be drawn in between with another index.
+    const own = next.own ??= {copy:new Geometry3D()}, {copy} = own;
+    const moved = own.position !== wanted.position || own.moved !== wanted.position.version;
+    const reindexed = !sameIndex(own,source.index);
     if (copy.index && copy.vertexCount !== count) copy.setIndex(undefined);
     for (const [name] of streams) if (name !== 'normal') sync(copy,name,wanted[name]);
-    if (index ? reindexed || !copy.index : copy.index?.count !== whole) {
+    if (reindexed || copy.index?.count !== whole) {
       copy.setIndex(index ? whole===length ? index : index.subarray(0,whole) :
         (count>65535 ? new Uint32Array(whole) : new Uint16Array(whole)).map((_,i)=>i));
     }
     if (moved) copy.invalidateBounds();
     if (wanted.normal) {sync(copy,'normal',wanted.normal);derived.delete(copy);}
     else if (moved || reindexed || !derived.has(copy)) {copy.computeNormals();derived.add(copy);}
-    return next.geometry=copy;
+    Object.assign(own,{index:source.index,revision:source.index?.version,position:wanted.position,moved:wanted.position.version});
+    return copy;
   }
 
   // Each mesh of a morphing geometry has its own weights, so its shape belongs to the mesh.
@@ -316,7 +335,8 @@ function geometryAdapter(report) {
     if (versions.every((value,i)=>value===held.versions[i]) && weights.every((value,i)=>value===held.weights[i]))
       return geometry;
     const fresh = held.versions[2] !== versions[2] || held.versions[3] !== versions[3];
-    held.versions=versions;held.weights=weights;
+    // A shape that the engine refuses on the way is not done, and is tried again in the next frame.
+    held.versions=[];
     for (const [name,rest] of [['position',position],['normal',normal]]) {
       const attr = held[name] ??= new Attribute3D(new Float32Array(rest.data.length),3);
       sync(geometry,name,attr);
@@ -333,6 +353,7 @@ function geometryAdapter(report) {
       geometry.computeNormals();
       derived.add(geometry);
     } else derived.delete(geometry);
+    held.versions=versions;held.weights=weights;
     return geometry;
   }
 
@@ -451,7 +472,8 @@ function geometryAdapter(report) {
         piece.corners.push(index[at],index[at+1],index[at+2]);
       }
     }
-    if (pieces.length===1 && pieces[0].corners.length===index.length) return [{slot:pieces[0].slot,whole:true}];
+    // A crowded rig is never whole: vertices that no triangle has can name the joints that are too many.
+    if (!rig && pieces.length===1 && pieces[0].corners.length===index.length) return [{slot:pieces[0].slot,whole:true}];
     const rows = new Uint32Array(geometry.vertexCount);
     for (const piece of pieces) {
       const vertices = [];
@@ -462,7 +484,8 @@ function geometryAdapter(report) {
       delete piece.corners;
       delete piece.joints;
     }
-    return pieces;
+    // A slot can have nothing but triangles without area, and the packet takes no shape with fewer than three vertices.
+    return pieces.filter(piece=>piece.vertices.length>2);
   }
 
   // A crowd plays its clips from a texture the native packet does not have. It stands in the first pose of its first
@@ -473,7 +496,7 @@ function geometryAdapter(report) {
     if (!poses.has(animations)) poses.set(animations,new WeakMap());
     const held = poses.get(animations).get(source);
     const position = base.getAttribute('position'), normal = base.getAttribute('normal');
-    const seen = [base.layoutVersion,position.version,normal.version,base.index.version,rig,...source.groups];
+    const seen = [base,base.layoutVersion,position,position.version,normal,normal.version,base.index.version,rig,...source.groups];
     if (held?.seen.length === seen.length && held.seen.every((value,i)=>value===seen[i])) return held.geometry;
     // Frame zero holds the turning points of the bones. Poses start at frame one, and every texture has that frame.
     const {data,stride,boneCount,clips} = animations, frame = 16*stride*(clips[0]?.start ?? 1);
@@ -715,6 +738,7 @@ function textureAdapter(report) {
     for (const material of materials) images(material,second.has(material),set);
     sky(scene,set);
     budget(materials,PAGES-(scene.environment ? 6 : 0),set);
+    return materials;
   }};
 }
 
@@ -930,16 +954,20 @@ function adaptWater(m,set,report) {
 // Everything that can take part in the frame. A level of detail is chosen while the frame is built, so each level counts.
 // The encoder also checks the rows of hidden groups, which show none.
 function shownNodes(scene,set) {
-  const nodes = {meshes:[],lights:[]};
-  const visit = (node,shown) => {
+  const nodes = {meshes:[],lights:[],idle:new Set()};
+  const visit = (node,shown,idle) => {
     if (node instanceof Mesh3D) {
-      if (shown) nodes.meshes.push(node);
-      else if (node instanceof InstancedMesh3D) set(node,'count',0);
+      if (shown) {
+        nodes.meshes.push(node);
+        if (idle) nodes.idle.add(node);
+      } else if (node instanceof InstancedMesh3D) set(node,'count',0);
     } else if (shown && node instanceof Light3D) nodes.lights.push(node);
     const levels = node instanceof Lod3D;
-    for (const child of node.children) visit(child,shown && (levels || child.visible));
+    // The encoder chooses the level. One that is hidden was not chosen in the last frame, and at first none was.
+    for (const child of node.children) visit(child,shown && (levels || child.visible),
+      idle || (levels && (node.currentLevel<0 || !child.visible)));
   };
-  visit(scene,scene.visible);
+  visit(scene,scene.visible,false);
   return nodes;
 }
 
@@ -988,7 +1016,10 @@ function objectAdapter(report) {
       child[key]=node[key];
     if (grouped) for (const key of ['instanceMatrices','instanceColors','capacity','count','instanceVersion','boundsScale'])
       child[key]=node[key];
-    else child.skeleton=node.skeleton;
+    else {
+      child.skeleton=node.skeleton;
+      child.bindMatrix.set(node.bindMatrix);
+    }
     child.geometry=shape;
     child.material=material;
     child.lastDrawnBuild=0;
@@ -1059,27 +1090,49 @@ function objectAdapter(report) {
     set(mesh,'geometry',shape);
     set(mesh,'material',material);
     if (mesh instanceof InstancedMesh3D) rows(mesh,material.alphaMode==='blend',set);
-    else palette(mesh,set);
+    else {
+      palette(mesh,set);
+      if (state.poses && mesh.skeleton && !posed(mesh,state.poses)) {
+        state.maimed=true;
+        report('broken-object-left-out');
+        return leaveOut(mesh,set);
+      }
+    }
     state.materials.add(material);
     state.draws.push(mesh);
   }
 
   function object(node,camera,state,set,cleanup) {
     const grouped = node instanceof InstancedMesh3D, crowd = node instanceof SkinnedInstancedMesh3D;
-    if (grouped && !activeRows(node)) return standIn(node,set);
-    if (!placed(node) || (node.beforeRender && !grouped && flattened(node))) {
+    // The hooks of crowds and emitters are the engine's own, and the encoder runs them. It also runs the hook of an
+    // instance group whose level of detail was not shown in the last frame, if it chooses that level now.
+    const hooked = Boolean(node.beforeRender) && !crowd && !(node instanceof GpuParticles3D) &&
+      !(grouped && state.idle.has(node));
+    if (grouped && !hooked && !activeRows(node)) return standIn(node,set);
+    if (!placed(node) || (hooked && !grouped && flattened(node))) {
       report('broken-object-left-out');
       return leaveOut(node,set);
     }
-    // Ground chooses the detail of each chunk while the frame is built. Every level is a plain shape already.
-    if (node.parent instanceof Terrain3D) return finish(node,node.geometry,node.material,state,set);
+    // Ground chooses the detail of each chunk while the frame is built. Every level is a plain shape already. A decal
+    // or a house that stands on the ground is an object like any other.
+    if (node.parent instanceof Terrain3D && node.name === 'terrain-chunk')
+      return finish(node,node.geometry,node.material,state,set);
     let gain = 1, built = false;
-    if (node.beforeRender && !grouped && !node.geometry.isDisposed) {
+    if (hooked && !node.geometry.isDisposed) {
       // Ribbons, fat lines and batches build their vertices lazily. Build once before taking normals and colors,
-      // including on the first active frame.
-      node.beforeRender(camera);
+      // including on the first active frame. What they compute can be refused as well.
+      const worn = node.material;
+      try { node.beforeRender(camera); }
+      catch (error) {
+        if (error?.code !== 'WORLD3D_INPUT_INVALID') throw error;
+        report('broken-geometry-left-out');
+        return leaveOut(node,set);
+      }
       built=true;
       set(node,'beforeRender',undefined);
+      if (grouped && !activeRows(node)) return standIn(node,set);
+      // The materials of this frame were prepared, and their images have pages. Another one is worn from the next frame on.
+      if (node.material !== worn && slotsOf(node).some(material=>!state.prepared.has(material))) set(node,'material',worn);
       if (node instanceof Trail3D) {
         gain=Math.max(1,...node.color,...node.endColor);
         if (gain>1) {
@@ -1378,11 +1431,11 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
     if (!levels && Math.max(w,h)<=2048 && finite(reflection.plane) && reflection.mirror.update(camera,reflection.plane)) return reflection;
     report('reflection-left-out');
   }
-  function adapt(snapshot,set,cleanup) {
+  function adapt(snapshot,set,cleanup,{wary,eager}) {
     const {scene,camera,shadows} = snapshot;
     scene.updateWorldMatrices();
     camera.updateViewMatrices();
-    images.prepare(scene,set);
+    const prepared = images.prepare(scene,set);
     textures.apply(set);
     let nodes = shownNodes(scene,set), changed = false;
     const used = new Set();
@@ -1424,7 +1477,7 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
       set(reflection.mirror,'shadows',false);
     }
     const state = {shapes:new Map(),draws:[],materials:new Set(),solid:new Set(),water:new Set(),mirrors:new Map(),waters:0,panes:0,
-      camera,mirrored:Boolean(reflection)};
+      camera,mirrored:Boolean(reflection),idle:eager ? new Set() : nodes.idle,poses:wary ? new Map() : undefined,maimed:false,prepared};
     for (const node of nodes.meshes) adaptObject(node,camera,state,set,cleanup);
     for (const material of state.materials) {
       if (state.water.has(material)) adaptWater(material,set,report);
@@ -1438,7 +1491,7 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
       const water = state.draws.filter(mesh=>state.water.has(mesh.material) && !mesh.material.reflectionMap);
       reflection.hidden=[...new Set([...reflection.hidden,...water])];
     }
-    return state.draws;
+    return state;
   }
   return {
     attach({canvas}) {
@@ -1457,38 +1510,47 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
       });
     },
     compose(current) {
-      let snapshot, crowded = 0, frames = 0;
+      let snapshot, crowded = 0, frames = 0, wary = false;
       const options = wingWorldOptions(adaptiveAnisotropy);
       if (hooks) {
         options[hooks.flag] = hooks.declarations;
         for (const {shader} of hooks.declarations) shaderKeys.add(shader.key);
       }
       const native = createPortableWorld3D(()=>snapshot,options);
-      const encode = (share,args) => {
+      const encode = (share,args,eager) => {
         snapshot = {...current()};
         try {
           return borrowed((set,cleanup) => {
-            const draws = adapt(snapshot,set,cleanup);
+            const {draws,maimed} = adapt(snapshot,set,cleanup,{wary,eager});
             const left = share ? trim(draws,snapshot.camera,Boolean(snapshot.reflection),share,set) : 0;
-            return {bytes:native.encode(...args),left};
+            return {bytes:native.encode(...args),left,maimed};
           });
         } finally { snapshot = undefined; }
       };
       return {...native,encode(...args){
         // Only a frame that is refused, or that follows a crowded one, is measured. The packet's own sum is finer than
         // the measure, so a frame it still refuses is tried with less, and the next frame starts from what passed. Every
-        // two seconds or so a crowded scene is tried whole again. Any other refusal is the caller's to see.
-        const shares = [0,1,.7,.4], from = ++frames%120 ? shares.indexOf(crowded) : 0;
-        let refusal;
-        for (const share of shares.slice(from)) {
+        // two seconds or so a crowded scene is tried whole again.
+        // The packet looks at every bone as it writes it. So damaged ones are looked for here only once it has refused a
+        // frame, and then in every frame until none is left. A hook that the encoder runs can refuse the frame as well.
+        // The frame is then built once more, with every hook run first. Any other refusal ends the game.
+        const shares = [0,1,.7,.4];
+        let step = ++frames%120 ? shares.indexOf(crowded) : 0, again = false, refusal;
+        while (step<shares.length) {
           try {
-            const {bytes,left} = encode(share,args);
-            crowded = left ? share : 0;
+            const {bytes,left,maimed} = encode(shares[step],args,again);
+            crowded = left ? shares[step] : 0;
+            wary = maimed;
             if (left) report('frame-limit');
             return bytes;
           } catch (error) {
             refusal ??= error;
-            if (!(error instanceof RangeError)) break;
+            if (error instanceof RangeError) {
+              // The bones may be the reason, so the same share is tried once more with an eye on them.
+              if (wary || !step) step++;
+              wary = true;
+            } else if (again || error?.code !== 'WORLD3D_INPUT_INVALID') break;
+            again = true;
           }
         }
         throw refusal;

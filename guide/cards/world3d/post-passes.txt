@@ -1,0 +1,38 @@
+---
+id: post-passes
+title: Several full-screen passes in a 3D game, and a scene drawn smaller than the canvas
+applies: [world3d]
+triggers: [createPostPass3D, postPassFromCustom3D, renderScale, "postProcess.passes", internalWidth, "info.features", "screen-space effect", "world position from depth", "lower resolution", "upscale", "后期处理", "全屏效果", "高度雾", "内部分辨率", "两个后期怎么排序", "画面太慢想降分辨率"]
+local: [mist, uv, color, order, postPass, worldPosition, sceneColor, sceneDepth, rawDepth, sceneNormal, sceneRoughness, sceneVelocity]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-post-passes.md, line: 1, commit: 7c3a142bcf99d527a7ac72b584bbdc4fe96d9b33, pin: 7c3a142bcf99d527a7ac72b584bbdc4fe96d9b33 }
+engine: 7c3a142bcf99d527a7ac72b584bbdc4fe96d9b33
+---
+
+# Several full-screen passes in a 3D game, and a scene drawn smaller than the canvas
+
+`postProcess.custom` holds one hook. For more than one, or for a place in the chain of your choice, make passes with `createPostPass3D` and put them in `renderer.postProcess.passes`.
+
+```js
+import { createPostPass3D } from '@egret/engine/webgpu/world3d'; // also in webgl2/world3d
+
+const mist = createPostPass3D({
+  key: 'mist', stage: 'scene', order: 1,
+  wgsl: 'fn postPass(color: vec3f, uv: vec2f) -> vec3f { return mix(color, params.custom[0].rgb, exp(-max(worldPosition(uv).y, 0.0))); }',
+  glsl: 'vec3 postPass(vec3 color, vec2 uv) { return mix(color, uPostCustom[0].rgb, exp(-max(worldPosition(uv).y, 0.0))); }',
+  uniforms: [0.6, 0.7, 0.8]
+});
+renderer.postProcess.enabled = true;
+renderer.postProcess.passes = [mist];
+renderer.postProcess.renderScale = 0.75;
+```
+
+- `stage`: `scene` is linear light at the scene's size, `hdr` linear light before bloom, `display` the finished sRGB picture. Smaller `order` first.
+- Shaders may call `sceneColor`, `sceneDepth`, `rawDepth`, `worldPosition`, `sceneNormal`, `sceneRoughness` and `sceneVelocity`. `uv` is top-down in WGSL, bottom-up in GLSL.
+- `POST_PASS_LIMITS_3D`: 64 `uniforms`, 2 `textures`. Write into `mist.uniforms` at any time; `mist.enabled = false` skips it.
+- `postPassFromCustom3D(atmosphere.post)` puts an older hook into the list.
+- `PostProcessSettings3D.renderScale` 0.5 to 1 draws fewer pixels and enlarges them; signs with `toneMapped = false` stay sharp. `createWorld3DApp` then varies this size, not the canvas.
+- `renderer.info.features['pass:mist']` is `active`, `unavailable` (no shader for this backend) or `failed` (did not compile). `Renderer3DInfo.internalWidth` and `Renderer3DInfo.internalHeight` are the size drawn.
+- In TypeScript: `PostPassOptions3D` goes in, `PostPass3D` comes out and is what `PostProcessSettings3D.passes` holds; `PostPassStage3D` and `PostPassInput3D` name its place and what it reads; `Renderer3DInfo.features` maps names to `FeatureStatus3D`. In `measureFrame`, `WebGPUFramePass3D.label` is the pass's key.
+
+一个以上的全屏效果用 `createPostPass3D` 放进 `postProcess.passes` 排序；画面太慢时把 `renderScale` 设到 0.75 左右，界面和牌子仍然清楚。

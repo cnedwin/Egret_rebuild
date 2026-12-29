@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "World3D plays cutscenes, moves faces and makes lip sync",
+    "body": "A cutscene is one JSON document of shots, clips, faces, objects, effects, sounds, subtitles and events. `parseCutscene3D` names the track and key of a mistake, and `createCutscenePlayer3D` shows the same picture at the same time whether it was played or jumped to, then gives back what it borrowed. Events with `catchUp` survive a skip. `createFacePlayer3D` moves a model by the 52 usual shape names, with layers, blinks and small eye movements. `tools/lip-sync.mjs` makes mouth tracks from WAV files or from tables of sounds and words; it was measured on synthetic speech only. See [cutscenes, faces and lip sync](docs/world3d-cutscene.md)."
+  },
+  "zh": {
+    "title": "World3D 可以播放过场、驱动表情、生成口型",
+    "body": "一段过场就是一份 JSON，写镜头、动作、表情、物体、特效、声音、字幕和事件。`parseCutscene3D` 会指出写错的是哪条轨道的哪个关键帧；`createCutscenePlayer3D` 保证播到某一刻和跳到那一刻的画面相同，结束后把借用的东西还回去。带 `catchUp` 的事件在跳过时也不会丢。`createFacePlayer3D` 用通行的 52 个形状名字驱动模型，可以叠加几层，自带眨眼和轻微眼动。`tools/lip-sync.mjs` 从 WAV，或者从音素、文字时间表生成口型轨道；只在合成语音上量过准确率。详见[过场、表情和口型](docs/world3d-cutscene.md)。"
+  },
+  "guide": ["cutscene", "cutscene-file", "face-shapes"]
+}

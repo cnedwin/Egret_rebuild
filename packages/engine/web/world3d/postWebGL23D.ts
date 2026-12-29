@@ -5,20 +5,30 @@
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import { Material3D } from '../../rendering/world3d/Material3D.js';
 import { RenderTarget3D } from '../../rendering/world3d/Texture3D.js';
+import type { Texture3D } from '../../rendering/world3d/Texture3D.js';
 import type { ToneMapping3D } from './frame3D.js';
 import type { GpuResources3D, Program3D } from './gpuResources3D.js';
 import {
+  POST_COPY_GLSL_3D,
   POST_DOF_GLSL_3D,
   POST_DOWN_GLSL_3D,
   POST_FXAA_GLSL_3D,
   POST_SSAO_GLSL_3D,
+  POST_UPSCALE_GLSL_3D,
   POST_UP_GLSL_3D,
   POST_VERTEX_GLSL_3D,
   bloomLevelCount3D,
   postCompositeGlsl3D,
+  postPassGlsl3D,
+  postSettleGlsl3D,
   writeCompositeParams3D
 } from './post3D.js';
-import type { PostProcessSettings3D, PostView3D } from './post3D.js';
+import type { CustomPost3D, PostProcessSettings3D, PostView3D } from './post3D.js';
+import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
+import { FRAME_EXT_OFFSETS_3D } from './frameExt3D.js';
+import type { PostPassNode3D } from './postPass3D.js';
+import { isPostPass3D } from './postPlan3D.js';
+import type { PostPlan3D, PostStep3D } from './postPlan3D.js';
 
 interface Surface {
   texture: WebGLTexture;
@@ -26,6 +36,19 @@ interface Surface {
   width: number;
   height: number;
   format: number;
+}
+
+const NONE = [0, 0, 0, 0] as const,
+  DECODE = [0, 0, 1, 0] as const;
+/** Frames a picture surface stays without use. */
+const KEPT_FRAMES = 60;
+
+/** What run() takes beside the settings when the plan is extended. */
+export interface PostExtrasWebGL23D {
+  readonly plan: PostPlan3D;
+  camera: Camera3D;
+  /** The frame's numbers, laid out as FRAME_EXT_OFFSETS_3D says. */
+  readonly frame: Float32Array;
 }
 
 export class PostChainWebGL23D {
@@ -51,6 +74,17 @@ export class PostChainWebGL23D {
   #aoOn = false;
   #custom: Float32Array | undefined;
   #outline: PostProcessSettings3D | undefined;
+  // The picture of an extended plan, and the surfaces it moves through.
+  readonly #pictures: (Surface & { used: number })[] = [];
+  #picture: WebGLTexture | null = null;
+  #width = 1;
+  #height = 1;
+  #frame = 0;
+  readonly #programs = new WeakMap<PostPassNode3D, Program3D>();
+  readonly #sources = new Map<string, string[]>();
+  #draws = 0;
+  /** Frames since the plan was last extended. */
+  #idle = 0;
 
   constructor(gl: WebGL2RenderingContext, resources: GpuResources3D) {
     this.#gl = gl;
@@ -116,6 +150,177 @@ export class PostChainWebGL23D {
     if (customLocation && this.#custom) gl.uniform4fv(customLocation, this.#custom);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
+  // ---- the steps of an extended plan --------------------------------------------
+  /** A surface of this size that is not the picture. Allocation binds on unit 0, which every pass binds itself. */
+  private spare(width: number, height: number): Surface {
+    const gl = this.#gl,
+      format = this.#resources.floatTargets ? gl.RGBA16F : gl.RGBA8;
+    let found: (Surface & { used: number }) | undefined;
+    for (let i = this.#pictures.length - 1; i >= 0; i--) {
+      const surface = this.#pictures[i]!;
+      if (
+        surface.width === width &&
+        surface.height === height &&
+        surface.format === format &&
+        surface.texture !== this.#picture
+      )
+        found = surface;
+      else if (this.#frame - surface.used > KEPT_FRAMES) {
+        gl.deleteTexture(surface.texture);
+        gl.deleteFramebuffer(surface.framebuffer);
+        this.#pictures.splice(i, 1);
+      }
+    }
+    if (!found) {
+      gl.activeTexture(gl.TEXTURE0);
+      found = { ...this.surface(undefined, width, height, format), used: 0 };
+      this.#pictures.push(found);
+    }
+    found.used = this.#frame;
+    return found;
+  }
+  private picture(texture: WebGLTexture, width: number, height: number): void {
+    this.#picture = texture;
+    this.#width = width;
+    this.#height = height;
+  }
+  private bindAt(unit: number, texture: WebGLTexture | null): void {
+    const gl = this.#gl;
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+  }
+  /** A texture of the application, or black where there is none. */
+  private bindOwn(unit: number, texture: Texture3D | undefined): void {
+    if (texture && !texture.isDisposed) this.#resources.bindTexture(unit, texture);
+    else this.bindAt(unit, this.#black);
+  }
+  /** Draw the picture into a surface of the given size with one of the chain's own programs. */
+  private through(key: string, fragment: () => string, width: number, height: number): void {
+    const next = this.spare(width, height),
+      program = this.#resources.program(key, () => ({ vertex: POST_VERTEX_GLSL_3D, fragment: fragment() }));
+    this.pass(program, this.#picture!, next.framebuffer, width, height, NONE, NONE);
+    this.picture(next.texture, width, height);
+    this.#draws++;
+  }
+  /** Put what the composite would have added to the scene into the picture now, ahead of the steps that read it. */
+  private settle(custom: CustomPost3D | undefined): void {
+    this.#custom = custom?.uniforms;
+    this.through(
+      'post/settle' + (custom ? '|' + custom.key : ''),
+      () => postSettleGlsl3D(custom?.glsl),
+      this.#width,
+      this.#height
+    );
+    this.#custom = undefined;
+  }
+  /** A pass of the application's list. Its program may fail: the pass is then left out from here on. */
+  private listed(
+    pass: PostPassNode3D,
+    extras: PostExtrasWebGL23D,
+    output: WebGLFramebuffer | null | undefined,
+    decode: boolean
+  ): boolean {
+    const gl = this.#gl,
+      resources = this.#resources,
+      source = pass.glsl!;
+    let program = this.#programs.get(pass);
+    try {
+      if (!program) {
+        program = resources.program(this.nameOf(pass.key, source), () => ({
+          vertex: POST_VERTEX_GLSL_3D,
+          fragment: postPassGlsl3D(source)
+        }));
+        this.#programs.set(pass, program);
+      }
+    } catch (cause) {
+      if (!(cause instanceof World3DError) || cause.code !== 'WORLD3D_SHADER_FAILED') throw cause;
+      extras.plan.refused.set(pass.key, source);
+      // The browser prints no message for a WebGL2 shader; say it once without losing the frame.
+      if (typeof reportError === 'function') reportError(cause);
+      return false;
+    }
+    const { frame, camera } = extras,
+      F = FRAME_EXT_OFFSETS_3D,
+      u = program.uniforms,
+      width = this.#width,
+      height = this.#height;
+    const next = output === undefined ? this.spare(width, height) : undefined;
+    // Before the pass binds its framebuffer: a texture of a render target may make that target first.
+    if (u['customTexture0']) this.bindOwn(5, pass.textures[0]);
+    if (u['customTexture1']) this.bindOwn(6, pass.textures[1]);
+    gl.useProgram(program.program);
+    if (u['customTexture0']) gl.uniform1i(u['customTexture0'], 5);
+    if (u['customTexture1']) gl.uniform1i(u['customTexture1'], 6);
+    if (u['uPostCustom']) gl.uniform4fv(u['uPostCustom'], pass.uniforms);
+    if (u['uPreviousViewProjection'])
+      gl.uniformMatrix4fv(u['uPreviousViewProjection'], false, frame, F.previousViewProjection, 16);
+    if (u['uCameraMatrix']) gl.uniformMatrix4fv(u['uCameraMatrix'], false, camera.matrixWorld);
+    if (u['uSize']) gl.uniform4f(u['uSize'], width, height, 1 / width, 1 / height);
+    if (u['uResolution']) gl.uniform4fv(u['uResolution'], frame, F.size, 4);
+    if (u['uTime']) gl.uniform4fv(u['uTime'], frame, F.time, 4);
+    const m = camera.matrixWorld;
+    if (u['uCameraPosition']) gl.uniform4f(u['uCameraPosition'], m[12]!, m[13]!, m[14]!, 1);
+    if (u['uDecode']) gl.uniform1f(u['uDecode'], decode ? 1 : 0);
+    this.pass(program, this.#picture!, next ? next.framebuffer : (output ?? null), width, height, NONE, NONE);
+    if (next) this.picture(next.texture, width, height);
+    this.#draws++;
+    return true;
+  }
+  /** Another pass may come with the same key after this one has gone: its program has a number behind the name. */
+  private nameOf(key: string, source: string): string {
+    let sources = this.#sources.get(key);
+    if (!sources) this.#sources.set(key, (sources = []));
+    let at = sources.indexOf(source);
+    if (at < 0) at = sources.push(source) - 1;
+    return 'post/pass/' + key + (at > 0 ? '/' + (at + 1) : '');
+  }
+  private steps(steps: readonly PostStep3D[], extras: PostExtrasWebGL23D): void {
+    for (const step of steps) {
+      if (!isPostPass3D(step)) continue;
+      if (step.custom) this.settle(step.custom);
+      else this.listed(step, extras, undefined, false);
+    }
+  }
+  /** The scene stage and the enlargement: from the scene's size to the output's. */
+  private stageScene(
+    extras: PostExtrasWebGL23D,
+    ao: Surface | undefined,
+    custom: CustomPost3D | undefined,
+    width: number,
+    height: number
+  ): void {
+    const { plan } = extras;
+    if (ao && plan.settlesOcclusion) {
+      const together = plan.settlesCustom && plan.scene.length === 0 ? custom : undefined;
+      this.bindAt(3, ao.texture);
+      this.#aoOn = true;
+      this.settle(together);
+      this.#aoOn = false;
+      if (together) custom = undefined;
+    }
+    this.steps(plan.scene, extras);
+    if (custom && plan.settlesCustom) this.settle(custom);
+    if (this.#width !== width || this.#height !== height)
+      this.through('post/upscale', () => POST_UPSCALE_GLSL_3D, width, height);
+  }
+  /** The display stage on the encoded picture; the last pass writes the output itself unless FXAA follows. */
+  private stageDisplay(
+    extras: PostExtrasWebGL23D,
+    output: WebGLFramebuffer | null | undefined,
+    outputEncodes: boolean
+  ): void {
+    const steps = extras.plan.display,
+      last = steps.length - 1;
+    for (let i = 0; i < last; i++) this.listed(steps[i] as PostPassNode3D, extras, undefined, false);
+    if (this.listed(steps[last] as PostPassNode3D, extras, output, output !== undefined && outputEncodes)) return;
+    if (output === undefined) return;
+    const copy = this.#resources.program('post/copy', () => ({
+      vertex: POST_VERTEX_GLSL_3D,
+      fragment: POST_COPY_GLSL_3D
+    }));
+    this.pass(copy, this.#picture!, output, this.#width, this.#height, outputEncodes ? DECODE : NONE, NONE);
+    this.#draws++;
+  }
   /**
    * Process `sceneTexture` into `output` (null for the canvas).
    * `outputEncodes` is true when the output converts linear values to sRGB on write.
@@ -131,10 +336,14 @@ export class PostChainWebGL23D {
     outputEncodes: boolean,
     settings: PostProcessSettings3D,
     toneMapping: ToneMapping3D,
-    vao: WebGLVertexArrayObject | null
+    vao: WebGLVertexArrayObject | null,
+    extras?: PostExtrasWebGL23D
   ): number {
     const gl = this.#gl,
-      resources = this.#resources;
+      resources = this.#resources,
+      // Everything of the scene stage works at the size the scene was drawn.
+      innerWidth = extras?.plan.innerWidth ?? width,
+      innerHeight = extras?.plan.innerHeight ?? height;
     gl.bindVertexArray(vao);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
@@ -151,7 +360,7 @@ export class PostChainWebGL23D {
     // Allocate before binding the shared units: allocation binds on the active unit.
     // The built-in composite samples only red. A custom shader can read every channel.
     const aoFormat = settings.custom?.glsl !== undefined ? gl.RGBA8 : gl.R8;
-    const ao = useAo ? (this.#ao = this.surface(this.#ao, width, height, aoFormat)) : undefined;
+    const ao = useAo ? (this.#ao = this.surface(this.#ao, innerWidth, innerHeight, aoFormat)) : undefined;
     const hdrFormat = resources.floatTargets ? gl.RGBA16F : gl.RGBA8;
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, depthTexture ?? null);
@@ -165,12 +374,30 @@ export class PostChainWebGL23D {
         program,
         sceneTexture,
         ao.framebuffer,
-        width,
-        height,
+        innerWidth,
+        innerHeight,
         [Math.max(settings.ssaoRadius, 0.001), settings.ssaoIntensity, settings.ssaoBias, 0],
         [0, 0, 0, 0]
       );
       draws++;
+    }
+    // The hook needs depth; without a depth texture it is left out rather than reading garbage.
+    let custom = depthTexture !== undefined && settings.custom?.glsl !== undefined ? settings.custom : undefined;
+    this.#draws = 0;
+    if (extras) {
+      this.#frame++;
+      this.#idle = 0;
+      this.ensureBlack();
+      this.picture(sceneTexture, innerWidth, innerHeight);
+      this.stageScene(extras, ao, custom, width, height);
+      if (extras.plan.settlesCustom) custom = undefined;
+      sceneTexture = this.#picture!;
+    } else if (this.#pictures.length > 0 && ++this.#idle > KEPT_FRAMES) {
+      for (const surface of this.#pictures) {
+        gl.deleteTexture(surface.texture);
+        gl.deleteFramebuffer(surface.framebuffer);
+      }
+      this.#pictures.length = 0;
     }
     if (settings.dof && depthTexture !== undefined && settings.dofRadius > 0) {
       // Everything after this reads the blurred image as the scene.
@@ -190,6 +417,11 @@ export class PostChainWebGL23D {
       );
       sceneTexture = dof.texture;
       draws++;
+    }
+    if (extras && extras.plan.hdr.length > 0) {
+      this.picture(sceneTexture, width, height);
+      this.steps(extras.plan.hdr, extras);
+      sceneTexture = this.#picture!;
     }
     const levels = bloomLevelCount3D(settings, width, height);
     if (levels > 0) {
@@ -235,30 +467,48 @@ export class PostChainWebGL23D {
       }
       gl.disable(gl.BLEND);
     }
-    if (!this.#black) {
-      this.#black = gl.createTexture();
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.#black);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-    }
+    this.ensureBlack();
+    const display = extras !== undefined && extras.plan.display.length > 0;
     // Allocate the intermediate before binding unit 1: allocation binds on the active unit.
-    const ldr = settings.fxaa ? (this.#ldr = this.surface(this.#ldr, width, height, gl.RGBA8)) : undefined;
+    const encoded = display ? this.spare(width, height) : undefined;
+    const ldr = settings.fxaa && !display ? (this.#ldr = this.surface(this.#ldr, width, height, gl.RGBA8)) : undefined;
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, levels > 0 ? this.#levels[0]!.texture : this.#black);
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, maskTexture ?? this.#black);
     gl.activeTexture(gl.TEXTURE3);
-    gl.bindTexture(gl.TEXTURE_2D, ao ? ao.texture : this.#black);
-    this.#aoOn = ao !== undefined;
-    // The hook needs depth; without a depth texture it is left out rather than reading garbage.
-    const custom = depthTexture !== undefined && settings.custom?.glsl !== undefined ? settings.custom : undefined;
+    this.#aoOn = ao !== undefined && !extras?.plan.settlesOcclusion;
+    gl.bindTexture(gl.TEXTURE_2D, this.#aoOn ? ao!.texture : this.#black);
     this.#custom = custom?.uniforms;
     const composite = resources.program('post/composite' + (custom ? '|' + custom.key : ''), () => ({
       vertex: POST_VERTEX_GLSL_3D,
       fragment: postCompositeGlsl3D(custom?.glsl)
     }));
     const p = this.#params;
-    if (ldr) {
+    if (encoded) {
+      writeCompositeParams3D(p, settings, levels, toneMapping, true);
+      this.pass(
+        composite,
+        sceneTexture,
+        encoded.framebuffer,
+        width,
+        height,
+        [p[0]!, p[1]!, p[2]!, p[3]!],
+        [p[4]!, p[5]!, p[6]!, p[7]!]
+      );
+      draws++;
+      this.#custom = undefined;
+      this.picture(encoded.texture, width, height);
+      this.stageDisplay(extras!, settings.fxaa ? undefined : output, outputEncodes);
+      if (settings.fxaa) {
+        const fxaa = resources.program('post/fxaa', () => ({
+          vertex: POST_VERTEX_GLSL_3D,
+          fragment: POST_FXAA_GLSL_3D
+        }));
+        this.pass(fxaa, this.#picture!, output, width, height, [1 / width, 1 / height, outputEncodes ? 1 : 0, 0], NONE);
+        draws++;
+      }
+    } else if (ldr) {
       // FXAA works on display-encoded color, so the composite always encodes into the intermediate.
       writeCompositeParams3D(p, settings, levels, toneMapping, true);
       this.pass(
@@ -294,6 +544,12 @@ export class PostChainWebGL23D {
       );
       draws++;
     }
+    if (extras) {
+      this.bindAt(6, null);
+      this.bindAt(5, null);
+      this.#picture = null;
+      draws += this.#draws;
+    }
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE3);
@@ -309,12 +565,21 @@ export class PostChainWebGL23D {
     gl.depthMask(true);
     return draws;
   }
+  private ensureBlack(): void {
+    if (this.#black) return;
+    const gl = this.#gl;
+    this.#black = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.#black);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  }
   /** Release GPU objects. Pass `lost` after a context loss, when they are already gone. */
   dispose(lost = false): void {
     const gl = this.#gl;
     if (!lost) {
       for (const surface of [
         ...this.#levels,
+        ...this.#pictures,
         ...(this.#ldr ? [this.#ldr] : []),
         ...(this.#ao ? [this.#ao] : []),
         ...(this.#dof ? [this.#dof] : [])
@@ -325,6 +590,7 @@ export class PostChainWebGL23D {
       if (this.#black) gl.deleteTexture(this.#black);
     }
     this.#levels.length = 0;
+    this.#pictures.length = 0;
     this.#ldr = undefined;
     this.#ao = undefined;
     this.#dof = undefined;
