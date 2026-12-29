@@ -55,11 +55,13 @@ function stage() {
       effects: { sparks: W.createParticleEffect3D(sparks) },
       onEvent: event => events.push([event.name, event.caughtUp])
     });
+  scene.addChild(sparks);
   const seen = () => {
     const out = [camera.fov, lens.dof, lens.dofFocus, lens.dofRadius];
     scene.traverse(node => {
       out.push(node.visible, ...node.position, ...node.quaternion, ...node.scale);
       if (node instanceof W.Mesh3D) out.push(...node.morphWeights);
+      if (node === sparks) out.push(...sparks.instanceMatrices.subarray(0, sparks.count * 16));
     });
     return out;
   };
@@ -75,10 +77,10 @@ test('W3FILM02 the film looks the same however a moment is reached, and puts eve
   const moments = [];
   while (played.player.state === 'playing') {
     played.player.update(1 / 60);
-    if (moments.length < 12 && played.player.time > moments.length * 1.3 + 0.2)
+    if (moments.length < 24 && played.player.time > moments.length * 0.65 + 0.2)
       moments.push({ time: played.player.time, picture: played.seen(), left: played.faces.keeper.leftOut });
   }
-  assert.equal(moments.length, 12);
+  assert.equal(moments.length, 24);
   // Last to first, so that no jump can lean on the one before it.
   for (const { time, picture } of moments.reverse()) {
     jumped.player.seek(time);

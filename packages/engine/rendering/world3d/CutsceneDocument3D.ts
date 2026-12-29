@@ -684,7 +684,7 @@ export function parseCutscene3D(source: string | CutsceneDocument3D): Cutscene3D
       throw new World3DError('WORLD3D_INPUT_INVALID', 'cutscene is not JSON: ' + (cause as Error).message, cause);
     }
   }
-  const root = record(input, 'document', ['format', 'version', 'name', 'duration', 'poses', 'tracks']);
+  const root = record(input, 'file', ['format', 'version', 'name', 'duration', 'poses', 'tracks']);
   if (root['format'] !== CUTSCENE_FORMAT_3D)
     invalid('format', 'must be "' + CUTSCENE_FORMAT_3D + '", not ' + shown(root['format']));
   if (root['version'] !== CUTSCENE_VERSION_3D)

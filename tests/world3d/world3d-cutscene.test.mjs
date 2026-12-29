@@ -331,11 +331,14 @@ test('W3CUT03 any moment is the same reached by playing, by jumping, or by jumpi
   }
   assert.equal(player.time, 10);
   assert.ok(pictures.length > 400);
-  const jumped = stage(),
-    other = createCutscenePlayer3D(full(), { ...jumped.options, holdAtEnd: true });
+  const jumped = stage();
+  // What the face was doing before has no part in what the film shows.
+  jumped.face.update(6.9);
+  const other = createCutscenePlayer3D(full(), { ...jumped.options, holdAtEnd: true });
   let at = 0;
   for (let i = 0; i < 160; i++) {
-    at = (at + 131) % pictures.length;
+    // Forward at first, then back, by steps that land twice within one effect.
+    at = (at + (i < 80 ? 131 : pictures.length - 37)) % pictures.length;
     const [time, picture] = pictures[at];
     other.seek(time);
     const now = jumped.read();
@@ -467,7 +470,7 @@ test('W3CUT06 the camera, lens, actors and faces go back as they were; `keep` st
     const scene = stage();
     scene.face.layer('expression').set({ mouthSmileLeft: 0.3 });
     scene.face.layer('expression').weight = 0.5;
-    scene.face.update(0);
+    scene.face.update(1.7);
     const before = scene.read(),
       door = doorAt(scene);
     const player = createCutscenePlayer3D(full(), scene.options);
@@ -485,6 +488,7 @@ test('W3CUT06 the camera, lens, actors and faces go back as they were; `keep` st
       assert.deepEqual(scene.read(), before);
     }
     assert.equal(scene.face.layer('expression').weight, 0.5);
+    assert.equal(scene.face.time, 1.7);
     near(scene.face.layer('expression').values.subarray(23, 24), [0.3]);
     // What was given back can be taken again, by another cutscene too.
     createCutscenePlayer3D(full(), scene.options).play().stop();
@@ -639,6 +643,10 @@ test('W3CUT12 a masked track moves its part of the actor over the clip below it'
       { type: 'animation', actor: 'hero', clips: [{ clip: 'wave', time: 0, duration: 10 }] },
       { type: 'animation', actor: 'hero', mask: ['arm'], clips: [{ clip: 'nod', time: 0, duration: 10, loop: false }] }
     ]);
+  // The clip above moves the whole actor too, but the mask lets only its arm through.
+  const [wave, nod] = scene.clips,
+    whole = { targetName: 'hero', path: 'position', times: [0], values: [7, 7, 7] };
+  scene.clips.splice(0, 2, wave, createAnimationClip3D({ name: 'nod', tracks: [...nod.tracks, whole] }));
   createCutscenePlayer3D(document, scene.options).seek(9.5);
   near([...scene.arm.quaternion], [Math.SQRT1_2, 0, 0, Math.SQRT1_2]);
   near([scene.hero.position[1]], [0.25]);
@@ -678,13 +686,14 @@ test('W3CUT14 each spoken line may have its own mouth track: tracks of one layer
     film([
       line(1, 0.8),
       line(5, 0.6, { weight: 0.5 }),
+      line(5, 0.2),
       // Not closed at its ends, so it holds them.
       { type: 'face', face: name, layer: 'mouth', curves: { times: [8, 9], shapes: { mouthSmileLeft: [0.4, 0.2] } } }
     ]),
     scene.options
   );
   const jaw = time => player.seek(time) && face.value('jawOpen');
-  near([jaw(0.5), jaw(2), jaw(4), jaw(6), jaw(9.5)], [0, 0.8, 0, 0.3, 0]);
+  near([jaw(0.5), jaw(2), jaw(4), jaw(6), jaw(9.5)], [0, 0.8, 0, 0.5, 0]);
   near([face.value('mouthSmileLeft')], [0.2]);
   player.seek(3);
   near([face.value('mouthSmileLeft')], [0.4]);

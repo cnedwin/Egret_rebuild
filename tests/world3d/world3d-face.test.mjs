@@ -24,8 +24,17 @@ const still = { idle: false };
 test('W3FACE01 there are 52 shapes, each with its other side', () => {
   assert.equal(FACE_SHAPES_3D.length, 52);
   assert.equal(new Set(FACE_SHAPES_3D).size, 52);
-  for (const name of ['jawOpen', 'eyeBlinkLeft', 'mouthSmileRight', 'tongueOut'])
-    assert.ok(FACE_SHAPES_3D.includes(name));
+  // The names other tools write, so a misspelling here would leave a model's shape unmoved.
+  const both =
+      'eyeBlink eyeLookDown eyeLookIn eyeLookOut eyeLookUp eyeSquint eyeWide mouthSmile mouthFrown mouthDimple ' +
+      'mouthStretch mouthPress mouthLowerDown mouthUpperUp browDown browOuterUp cheekSquint noseSneer',
+    single =
+      'jawForward jawLeft jawRight jawOpen mouthClose mouthFunnel mouthPucker mouthLeft mouthRight mouthRollLower ' +
+      'mouthRollUpper mouthShrugLower mouthShrugUpper browInnerUp cheekPuff tongueOut';
+  assert.deepEqual(
+    [...FACE_SHAPES_3D].sort(),
+    [...single.split(' '), ...both.split(' ').flatMap(name => [name + 'Left', name + 'Right'])].sort()
+  );
   for (const name of FACE_SHAPES_3D)
     if (name.endsWith('Left')) assert.ok(FACE_SHAPES_3D.includes(name.replace('Left', 'Right')), name);
 });
