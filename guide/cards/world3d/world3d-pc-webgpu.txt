@@ -1,0 +1,47 @@
+---
+id: world3d-pc-webgpu
+title: Run a World3D scene with the browser's renderer in the desktop host
+applies: [world3d]
+triggers: ["desktop host webgpu", "World3D on PC", "WebGPURenderer3D without a browser", "more than 56 bones", "egret-desktop --renderer webgpu", "webgpu/prepare.mjs", "native PC World3D", "桌面宿主 WebGPU", "电脑版 3D", "超过 56 根骨头", "不用浏览器跑 3D"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-pc-webgpu.md, line: 1, commit: dc1f7b8671732f2478c2b3914cb29e4a338678a9, pin: dc1f7b8671732f2478c2b3914cb29e4a338678a9 }
+engine: dc1f7b8671732f2478c2b3914cb29e4a338678a9
+---
+
+# Run a World3D scene with the browser's renderer in the desktop host
+
+The desktop host draws `play3d` games with a renderer of its own, at most 56 bones in a model. A scene written on `@egret/engine/webgpu/world3d` can bring `WebGPURenderer3D` itself. This is a prototype, checked on Metal only, and off unless the scene asks for it.
+
+Export `start(canvas)`, use the canvas you are given, and return the app:
+
+```js
+import { createWorld3DApp } from '@egret/engine/webgpu/world3d';
+
+export async function start(canvas) {
+  const app = await createWorld3DApp(canvas, { backend: 'webgpu', quality: 'high' });
+  app.show(scene, camera, { onUpdate: delta => { /* move things */ } });
+  return app;
+}
+```
+
+```text
+node runtime-sdk/desktop/webgpu/prepare.mjs --esbuild <esbuild> --entry game.mjs --assets files --id org.example.game --out packed
+egret-desktop --scene packed --headless --frames 60 --fixed-step --screenshot frame.png --report frame.json
+```
+
+- **Files.** Everything under `--assets` is there for `fetch('its/path.glb')`, `loadGltfFromUrl3D` and `loadTexture3D`. Other addresses are refused.
+- **Settings.** `--search "?name=value"` is what the scene reads from `location.search`.
+- **First frame.** Pipelines asked for in one frame build side by side on threads. Still prepare them on a loading screen: a driver that has never seen the shaders took about a second.
+- **A lost device.** Test with `--lose-device 20`. `renderer.restoreDevice()` goes on with a new one.
+
+Common mistakes:
+
+- `createWorld3DApp` without `backend: 'webgpu'` opens WebGL2, which this host does not have, and ends with `WORLD3D_CONTEXT_UNAVAILABLE: webgl2`.
+- `await` outside a function does not pack. Move it into `start`.
+- HTML buttons, a 2D canvas, sound, pointer lock and Workers are missing. Draw the interface in World3D. A call that is missing says so with its name.
+- Pictures are PNG or JPEG up to 4096 on a side. KTX2 files that need a transcoder do not load.
+
+**Compare.** `runtime-sdk/desktop/webgpu/compare.mjs` draws the same packed scene in the host and in a headless browser and writes both pictures, their difference and timings. Take time from frames, not from the clock, and chance from a seeded stream.
+
+场景要导出 start(canvas)，并把应用返回。先用无头截图和浏览器比，再开窗口。Direct3D 12 和 Vulkan 还没有实际跑过。
