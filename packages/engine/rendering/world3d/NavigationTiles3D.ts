@@ -10,12 +10,7 @@ import { Mesh3D } from './Mesh3D.js';
 import type { NavPoint3D } from './Navigation3D.js';
 import { Object3D } from './Object3D.js';
 import type { HeightField3D } from './Terrain3D.js';
-import {
-  type NavBlockSource3D,
-  type NavFieldSource3D,
-  type NavTileConfig3D,
-  type NavTriangles3D
-} from './navTileBuild3D.js';
+import { type NavBlockSource3D, type NavFieldSource3D, type NavTileConfig3D } from './navTileBuild3D.js';
 import {
   NavTileCore3D,
   navClock3D,
@@ -60,9 +55,12 @@ export interface TiledNavMeshOptions3D {
   readonly maxTiles?: number;
   /** Milliseconds `update` may use on the calling thread. Defaults to 0.5. */
   readonly frameBudgetMs?: number;
-  /** A worker that runs `serveNavigation3D(self)`. Without one the work is done in slices by `update`. */
+  /**
+   * A worker that runs `serveNavigation3D(self)`. Without one the work is done in slices by `update`. It serves one
+   * mesh at a time: give each mesh its own, or use it again after `dispose`.
+   */
   readonly port?: NavPort3D;
-  /** How long to wait for the worker's first answer before doing its work here. Defaults to 5000. */
+  /** How long to wait for the worker's first answer, while updates run, before doing its work here. Defaults to 5000. */
   readonly portTimeoutMs?: number;
   /** Told when a tile could not be built or a request not carried out. */
   readonly onError?: (error: World3DError) => void;
@@ -79,14 +77,20 @@ export interface NavObstacleOptions3D {
   readonly height?: number;
   /** A box's turn about the vertical axis, in radians, as a node's `setEuler(0, yaw, 0)`. Defaults to 0. */
   readonly yaw?: number;
-  /** Whether its top can be walked on, as a platform's. Defaults to false. */
+  /**
+   * Whether its top can be walked on, as a platform's. Defaults to false. One no higher than a step above walkable
+   * ground is walked over either way.
+   */
   readonly walkable?: boolean;
 }
 /** Triangles or ground to add to a tiled navigation mesh. */
 export interface NavSourceOptions3D {
   /** Where the geometry stands: a column-major 4 by 4 matrix such as `node.matrixWorld`. */
   readonly matrix?: ArrayLike<number>;
-  /** False for things that are only in the way, such as trees; none of their faces can be walked on. Defaults to true. */
+  /**
+   * False for things that are only in the way, such as trees: their faces cannot be walked on, unless they lie no more
+   * than a step above walkable ground. Defaults to true.
+   */
   readonly walkable?: boolean;
 }
 /** Where a height field lies, and the height under which its ground cannot be walked. */
@@ -108,7 +112,7 @@ export interface NavLinkOptions3D {
   readonly cost?: number;
   /** The ability a body needs, looked up in a request's `abilities`. Defaults to `type`. */
   readonly ability?: string;
-  /** How far each end may lie from the walkable ground. Defaults to twice the agent's radius plus a cell. */
+  /** How far each end may lie from the walkable ground, at most two tiles. Defaults to twice the agent's radius plus a cell. */
   readonly snapDistance?: number;
   readonly enabled?: boolean;
   readonly userData?: unknown;
@@ -134,7 +138,10 @@ export interface NavTilePath3D {
   readonly points: NavPoint3D[];
   /** False when the end could not be reached and the path stops at the nearest place that can. */
   readonly complete: boolean;
-  /** True when the end lies over ground that is not loaded; the path leads to the edge of what is, on the way there. */
+  /**
+   * True when the end lies outside what is loaded and the path leads to where the ground, or a connection, goes on.
+   * False when nothing that can be reached leads any farther, as at the end of the world.
+   */
   readonly beyond: boolean;
   /** Distance walked, connections left out. */
   readonly length: number;
@@ -167,6 +174,9 @@ export interface NavTileStats3D {
 export interface NavTrackedPath3D extends NavTilePath3D {
   readonly tiles: readonly number[];
 }
+/** Ports with a mesh at this end. */
+const taken = new WeakSet<NavPort3D>();
+let opened = 0;
 type Answer = (path: NavTrackedPath3D | undefined) => void;
 interface Waiting {
   readonly ask: NavSearch3D;
@@ -240,12 +250,15 @@ export class NavLink3D {
     );
     this.#enabled = options.enabled !== false;
     this.#snap = requirePositive3D(options.snapDistance ?? mesh.agentRadius * 2 + mesh.cellSize, 'link snapDistance');
+    if (this.#snap > mesh.tileSize * 2)
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'link snapDistance must be at most two tiles');
   }
   get cost(): number {
     return this.#cost;
   }
   set cost(value: number) {
-    this.#cost = price(value);
+    if (this.#cost === price(value)) return;
+    this.#cost = value;
     this.#mesh.sendLink(this);
   }
   /** Close or open it, as for a drawbridge or a portal without power. */
@@ -306,7 +319,9 @@ export class TiledNavMesh3D {
   #port: NavPort3D | undefined;
   /** Everything asked of a worker that has not answered yet, to be done here if it never does. */
   #unheard: NavRequest3D[] | undefined;
-  readonly #deadline: number;
+  /** Milliseconds left for a worker to answer, counted from update to update. */
+  #patience: number;
+  #seen = navClock3D();
   readonly #inbox: NavReply3D[] = [];
   #read = 0;
   #disposed = false;
@@ -324,7 +339,11 @@ export class TiledNavMesh3D {
   readonly #focus: number[] = [];
   #focusTile = NaN;
   readonly #listener = (event: { readonly data: unknown }): void => {
-    this.#inbox.push(event.data as NavReply3D);
+    const reply = event.data as NavReply3D;
+    // Until it answers this mesh, a worker used before is still sending what its last mesh asked for.
+    if (reply.t === 'ready') {
+      if (reply.id === this.#open.id) this.#unheard = undefined;
+    } else if (!this.#unheard) this.#inbox.push(reply);
   };
 
   constructor(options: TiledNavMeshOptions3D = {}) {
@@ -366,8 +385,8 @@ export class TiledNavMesh3D {
       minUp: Math.cos(slope) - 1e-9
     };
     this.#store = new NavTileStore3D(config);
-    this.#open = { t: 'open', options: { config, radius: this.loadRadius, maxTiles } };
-    this.#deadline = navClock3D() + requirePositive3D(options.portTimeoutMs ?? 5000, 'portTimeoutMs');
+    this.#open = { t: 'open', id: ++opened, options: { config, radius: this.loadRadius, maxTiles } };
+    this.#patience = requirePositive3D(options.portTimeoutMs ?? 5000, 'portTimeoutMs');
     this.stats = {
       mode: options.port ? 'worker' : 'main',
       tiles: 0,
@@ -381,6 +400,12 @@ export class TiledNavMesh3D {
     };
     if (options.port) {
       if (typeof options.port.postMessage !== 'function') throw new World3DError('WORLD3D_INPUT_INVALID', 'port');
+      if (taken.has(options.port))
+        throw new World3DError(
+          'WORLD3D_INPUT_INVALID',
+          'this port already serves another navigation mesh; give each mesh a worker of its own'
+        );
+      taken.add(options.port);
       this.#port = options.port;
       this.#unheard = [];
       this.#port.addEventListener('message', this.#listener);
@@ -406,8 +431,7 @@ export class TiledNavMesh3D {
   #takeOver(): void {
     const unheard = this.#unheard!;
     this.#unheard = undefined;
-    this.#port!.removeEventListener('message', this.#listener);
-    this.#port = undefined;
+    this.#release();
     this.stats.mode = 'main';
     this.#core = new NavTileCore3D(this.#open.options, reply => this.#inbox.push(reply));
     for (const message of unheard) if (message.t !== 'open') this.#core.handle(message);
@@ -417,6 +441,14 @@ export class TiledNavMesh3D {
         'the navigation worker did not answer; its work is done on this thread'
       )
     );
+  }
+  /** Let go of the worker, which stops its work should it still come to it. */
+  #release(): void {
+    if (!this.#port) return;
+    this.#port.postMessage({ t: 'close' } satisfies NavRequest3D);
+    this.#port.removeEventListener('message', this.#listener);
+    taken.delete(this.#port);
+    this.#port = undefined;
   }
   #change(): number {
     this.#seq++;
@@ -463,12 +495,11 @@ export class TiledNavMesh3D {
       id: this.#next++,
       key: source,
       version,
-      triangles: { positions, indices },
       bounds,
       uses: 1
     };
     this.#geometry.set(source, shared);
-    this.#send({ t: 'geometry', id: shared.id, triangles: shared.triangles });
+    this.#send({ t: 'geometry', id: shared.id, triangles: { positions, indices } });
     return shared;
   }
   #unshare(shared: Shared): void {
@@ -518,14 +549,19 @@ export class TiledNavMesh3D {
       bounds[4] = Math.max(bounds[4]!, wz);
       bounds[5] = Math.max(bounds[5]!, wy);
     }
-    this.#place({ kind: 'mesh', id, bounds, walkable: options.walkable !== false, matrix, geometry: shared.id });
+    try {
+      this.#place({ kind: 'mesh', id, bounds, walkable: options.walkable !== false, matrix, geometry: shared.id });
+    } catch (error) {
+      this.#unshare(shared);
+      throw error;
+    }
     const handle = new NavSourceHandle3D(this, id);
     this.#sources.set(id, { handle, geometry: shared });
     return handle;
   }
   /**
-   * Add every mesh under a node where it stands now. Instanced and skinned meshes are left out; add an instanced
-   * mesh's geometry once per place with `addGeometry`.
+   * Add every mesh under a node where it stands now, or none when one is refused. Instanced and skinned meshes are left
+   * out; add an instanced mesh's geometry once per place with `addGeometry`.
    */
   addObject(object: Object3D, options: { readonly walkable?: boolean } = {}): NavSourceHandle3D[] {
     if (!(object instanceof Object3D)) throw new World3DError('WORLD3D_INPUT_INVALID', 'navigation object');
@@ -533,17 +569,23 @@ export class TiledNavMesh3D {
     while (root.parent) root = root.parent;
     root.updateWorldMatrices(true);
     const handles: NavSourceHandle3D[] = [];
-    object.traverse(node => {
-      if (
-        node instanceof Mesh3D &&
-        !node.isInstanced &&
-        node.skeleton === undefined &&
-        node.geometry.topology === 'triangles'
-      )
-        handles.push(
-          this.addGeometry(node.geometry, { matrix: node.matrixWorld, walkable: options.walkable !== false })
-        );
-    });
+    try {
+      object.traverse(node => {
+        if (
+          node instanceof Mesh3D &&
+          !node.isInstanced &&
+          node.skeleton === undefined &&
+          node.geometry.topology === 'triangles' &&
+          (node.geometry.index ?? node.geometry.getAttribute('position'))?.count
+        )
+          handles.push(
+            this.addGeometry(node.geometry, { matrix: node.matrixWorld, walkable: options.walkable !== false })
+          );
+      });
+    } catch (error) {
+      for (const handle of handles) handle.remove();
+      throw error;
+    }
     return handles;
   }
   /** Add the ground of a height field. After changing its heights, remove it and add it again. */
@@ -669,9 +711,15 @@ export class TiledNavMesh3D {
    */
   update(focus?: ArrayLike<number> | readonly ArrayLike<number>[], budgetMs = this.frameBudgetMs): void {
     this.#live();
+    if (!(budgetMs >= 0)) throw new World3DError('WORLD3D_INPUT_INVALID', 'the budget of an update must be 0 or more');
     const start = navClock3D(),
       stats = this.stats;
-    if (this.#unheard && start > this.#deadline && this.#inbox.length === 0) this.#takeOver();
+    if (this.#unheard) {
+      // One long frame, as while a level is made, counts little: the answer may be waiting for it to end.
+      this.#patience -= Math.min(start - this.#seen, 100);
+      this.#seen = start;
+      if (this.#patience < 0) this.#takeOver();
+    }
     if (focus) this.#look(focus);
     // A slice may run a little over, so stop just short of the budget.
     const until = start + budgetMs * 0.9;
@@ -689,31 +737,24 @@ export class TiledNavMesh3D {
     stats.bytes = this.#store.bytes;
     stats.updateMs = navClock3D() - start;
   }
-  /** Pass a focus on only when it enters another tile. */
+  /** Pass a focus on only when it has moved far enough to matter: an eighth of a tile, which the core allows for. */
   #look(focus: ArrayLike<number> | readonly ArrayLike<number>[]): void {
     const many = typeof focus[0] !== 'number',
       count = many ? focus.length : 1,
-      places = this.#focus;
+      places = this.#focus,
+      step = this.loadRadius === Infinity ? this.tileSize : this.tileSize / 8;
     let moved = places.length !== count * 2 || Number.isNaN(this.#focusTile);
     for (let i = 0; i < count; i++) {
       const p = (many ? focus[i] : focus) as ArrayLike<number>,
         x = p[0]!,
         z = p[2]!;
       if (!Number.isFinite(x) || !Number.isFinite(z)) throw new World3DError('WORLD3D_INPUT_INVALID', 'focus');
-      if (
-        moved ||
-        Math.floor(x / this.tileSize) !== Math.floor(places[i * 2]! / this.tileSize) ||
-        Math.floor(z / this.tileSize) !== Math.floor(places[i * 2 + 1]! / this.tileSize)
-      ) {
-        places[i * 2] = x;
-        places[i * 2 + 1] = z;
-        moved = true;
-      }
+      if (Math.hypot(x - places[i * 2]!, z - places[i * 2 + 1]!) > step) moved = true;
     }
     if (!moved) return;
     places.length = count * 2;
     this.#focusTile = 0;
-    // Every place is brought up to date, not only the one that crossed a border.
+    // Every place is brought up to date, not only the one that moved far enough.
     for (let i = 0; i < count; i++) {
       const p = (many ? focus[i] : focus) as ArrayLike<number>;
       places[i * 2] = p[0]!;
@@ -724,9 +765,6 @@ export class TiledNavMesh3D {
   #take(m: NavReply3D): void {
     const stats = this.stats;
     switch (m.t) {
-      case 'ready':
-        this.#unheard = undefined;
-        break;
       case 'tile': {
         this.#store.put(m.data);
         this.revision++;
@@ -806,6 +844,7 @@ export class TiledNavMesh3D {
   /** How far a straight walk gets, from 0 to 1; 1 means nothing is in the way. 0 when the start is off the mesh. */
   raycast(from: ArrayLike<number>, x: number, z: number): number {
     const store = this.#store;
+    if (!Number.isFinite(x) || !Number.isFinite(z)) throw new World3DError('WORLD3D_INPUT_INVALID', 'raycast target');
     if (!store.locate(from[0]!, from[1]!, from[2]!, this.agentHeight)) return 0;
     return store.trace(store.outTile!, store.outPoly, from[0]!, from[2]!, x, z);
   }
@@ -815,6 +854,7 @@ export class TiledNavMesh3D {
    */
   moveAlong(from: ArrayLike<number>, x: number, z: number, out: NavPoint3D = [0, 0, 0]): NavPoint3D | undefined {
     const store = this.#store;
+    if (!Number.isFinite(x) || !Number.isFinite(z)) throw new World3DError('WORLD3D_INPUT_INVALID', 'move target');
     if (!store.move(from[0]!, from[1]!, from[2]!, x, z)) return undefined;
     out[0] = store.outX;
     out[1] = store.outY;
@@ -953,11 +993,9 @@ export class TiledNavMesh3D {
   /** Stop all work and answer every waiting request. The worker itself is the caller's to end. */
   dispose(): void {
     if (this.#disposed) return;
-    this.#port?.postMessage({ t: 'close' } satisfies NavRequest3D);
     this.#disposed = true;
-    this.#port?.removeEventListener('message', this.#listener);
-    this.#port = undefined;
-    this.#core = undefined;
+    this.#release();
+    this.#core = this.#unheard = undefined;
     this.#inbox.length = this.#read = 0;
     for (const key of [...this.#store.tiles.keys()]) this.#store.drop(key);
     this.#sources.clear();
@@ -975,7 +1013,6 @@ interface Shared {
   readonly id: number;
   readonly key: object;
   readonly version: string;
-  readonly triangles: NavTriangles3D;
   /** Least x, y and z, then greatest. */
   readonly bounds: Float64Array;
   uses: number;

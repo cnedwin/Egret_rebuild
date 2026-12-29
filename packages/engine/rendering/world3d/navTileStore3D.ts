@@ -23,7 +23,7 @@ export interface NavLinkRecord3D {
 export interface NavFoundPath3D {
   readonly points: number[];
   readonly complete: boolean;
-  /** The goal lies over a tile that is not in memory; the path leads to the edge of what is. */
+  /** The goal lies over a tile that is not in memory, and the path leads to where the ground, or a connection, goes on. */
   readonly beyond: boolean;
   readonly cost: number;
   /** For each connection used: the point it starts at, its id, and 1 when taken from `to` to `from`. */
@@ -72,6 +72,10 @@ export const navTileZ3D = (key: number): number => (key % 65536) - WORLD;
 /** How far inside an opening's ends a path passes, which keeps it off the exact edge of the ground. */
 const INSET = 1e-3;
 const EDGE = 1e-6;
+/** Enough to be on one side of an edge, and so little that a walk from there still counts as along the edge. */
+const HAIR = 1e-9;
+/** Up to this many connections cheaper than the ground they skip, a search knows where each may lead. */
+const CHEAP = 48;
 const end = (): End => ({ tile: undefined, poly: 0, x: 0, y: 0, z: 0 });
 
 /** Turn from a to b as seen from o: above zero when b lies to the right of a. */
@@ -273,6 +277,15 @@ export class NavTileStore3D {
     if (tile) this.#last = tile;
     return tile;
   }
+  /** True when a tile in memory covers any of these world cells. */
+  #anyTile(x0: number, z0: number, x1: number, z1: number): boolean {
+    const { cells } = this.config,
+      lastX = Math.floor(x1 / cells),
+      lastZ = Math.floor(z1 / cells);
+    for (let tz = Math.floor(z0 / cells); tz <= lastZ; tz++)
+      for (let tx = Math.floor(x0 / cells); tx <= lastX; tx++) if (this.tiles.has(navTileKey3D(tx, tz))) return true;
+    return false;
+  }
   /** The standing place over or under a point, no farther up or down than `reach`. */
   locate(x: number, y: number, z: number, reach: number): boolean {
     const { cell, cells } = this.config,
@@ -307,6 +320,8 @@ export class NavTileStore3D {
       gx = Math.floor(x / cell),
       gz = Math.floor(z / cell),
       rings = Math.ceil(reach / cell);
+    // Far from every tile in memory there is nothing to go through cell by cell.
+    if (!this.#anyTile(gx - rings, gz - rings, gx + rings, gz + rings)) return false;
     let best = reach * reach,
       bestTile: Tile | undefined,
       bestSpan = -1,
@@ -513,18 +528,18 @@ export class NavTileStore3D {
       if (this.#wall % 2 === 0) pz = this.outZ;
       else px = this.outX;
     }
-    // Rounding must not leave the place in the next cell, which may be closed.
+    this.#keepIn(this.outX, this.outZ, EDGE);
+    this.outY = this.#heightIn(this.outTile!, this.outPoly, this.outX, this.outZ);
+    return true;
+  }
+  /** Put `out` at a place just inside its rectangle: rounding must not leave it in the next cell, which may be closed. */
+  #keepIn(x: number, z: number, inset: number): void {
     const tile = this.outTile!,
       { cell } = this.config,
       { rects } = tile.data,
       p = this.outPoly * 4;
-    this.outX = Math.min(Math.max(this.outX, tile.x + rects[p]! * cell + EDGE), tile.x + rects[p + 2]! * cell - EDGE);
-    this.outZ = Math.min(
-      Math.max(this.outZ, tile.z + rects[p + 1]! * cell + EDGE),
-      tile.z + rects[p + 3]! * cell - EDGE
-    );
-    this.outY = this.#heightIn(tile, this.outPoly, this.outX, this.outZ);
-    return true;
+    this.outX = Math.min(Math.max(x, tile.x + rects[p]! * cell + inset), tile.x + rects[p + 2]! * cell - inset);
+    this.outZ = Math.min(Math.max(z, tile.z + rects[p + 1]! * cell + inset), tile.z + rects[p + 3]! * cell - inset);
   }
 
   // ---- search --------------------------------------------------------------------
@@ -549,6 +564,8 @@ export class NavTileStore3D {
   // Connections cheaper than the ground they skip, and the least left to pay after taking each.
   readonly #cheap: { x: number; z: number; ex: number; ez: number; cost: number; rest: number }[] = [];
   #cheapCount = 0;
+  /** The least part of the straight distance that has to be paid; 1 unless there are very many cheap connections. */
+  #least = 1;
   #goalX = 0;
   #goalZ = 0;
 
@@ -654,7 +671,7 @@ export class NavTileStore3D {
   }
   /** Never more than what is left to pay, teleports included, so the first time the goal is taken is the cheapest. */
   #left(x: number, z: number): number {
-    let left = Math.hypot(x - this.#goalX, z - this.#goalZ);
+    let left = Math.hypot(x - this.#goalX, z - this.#goalZ) * this.#least;
     for (let i = 0; i < this.#cheapCount; i++) {
       const c = this.#cheap[i]!,
         way = Math.hypot(x - c.x, z - c.z) + c.rest;
@@ -672,8 +689,14 @@ export class NavTileStore3D {
   }
   #findCheap(abilities: readonly string[] | undefined): void {
     this.#cheapCount = 0;
+    this.#least = 1;
+    let count = 0,
+      least = 1;
     const add = (a: End, b: End, cost: number): void => {
-      if (cost >= Math.hypot(a.x - b.x, a.z - b.z)) return;
+      const length = Math.hypot(a.x - b.x, a.z - b.z);
+      if (cost >= length) return;
+      least = Math.min(least, cost / length);
+      if (++count > CHEAP) return;
       const c = (this.#cheap[this.#cheapCount++] ??= { x: 0, z: 0, ex: 0, ez: 0, cost: 0, rest: 0 });
       c.x = a.x;
       c.z = a.z;
@@ -686,6 +709,13 @@ export class NavTileStore3D {
       if (!this.#usable(link, abilities)) continue;
       add(link.from, link.to, link.record.cost);
       if (link.record.twoWay) add(link.to, link.from, link.record.cost);
+    }
+    // Weighing each against each would take longer than the search. No way costs less than its length times the best
+    // price per length among them, which is a poorer guide and still never too much.
+    if (count > CHEAP) {
+      this.#cheapCount = 0;
+      this.#least = least;
+      return;
     }
     // One cheap connection may lead to another; repeat until nothing gets shorter.
     for (let changed = this.#cheapCount > 1; changed; ) {
@@ -759,6 +789,21 @@ export class NavTileStore3D {
     }
     return false;
   }
+  /** True when a connection could be taken from this end but for its far end lying over a tile not in memory. */
+  #leadsOn(link: Link, place: End, abilities: readonly string[] | undefined): boolean {
+    const { record } = link,
+      out = place === link.from,
+      far = out ? link.to : link.from,
+      [x, , z] = out ? record.to : record.from,
+      { cell, cells } = this.config;
+    return (
+      far.tile === undefined &&
+      record.enabled &&
+      (out || record.twoWay) &&
+      (abilities === undefined || abilities.includes(record.ability)) &&
+      !this.#tileAt(Math.floor(Math.floor(x / cell) / cells), Math.floor(Math.floor(z / cell) / cells))
+    );
+  }
   /** Find a path, pausing often. Tiles and connections must stay as they are until it is done. */
   *search(ask: NavSearch3D): Generator<void, NavFoundPath3D | undefined> {
     const { start, end: goal, abilities } = ask;
@@ -791,6 +836,7 @@ export class NavTileStore3D {
     let nearest = first,
       nearestDistance = Infinity,
       complete = false,
+      leadsOn = false,
       steps = 0;
     while (this.#heap > 0) {
       const node = this.#pop();
@@ -806,6 +852,7 @@ export class NavTileStore3D {
       }
       if (beyond && this.#atFrontier(tile, poly)) {
         nearest = node;
+        leadsOn = true;
         break;
       }
       const { rects, linkStart, links } = tile.data,
@@ -828,7 +875,9 @@ export class NavTileStore3D {
       }
       for (let i = 0; i < tile.ends.length; i++) {
         const { link, end: place } = tile.ends[i]!;
-        if (place.poly !== poly || !this.#usable(link, abilities)) continue;
+        if (place.poly !== poly) continue;
+        if (beyond && !leadsOn) leadsOn = this.#leadsOn(link, place, abilities);
+        if (!this.#usable(link, abilities)) continue;
         if (place === link.from) this.#offer(node, link.to.tile!, link.to.poly, 0, 0, 0, link);
         else if (link.record.twoWay) this.#offer(node, link.from.tile!, link.from.poly, 1, 0, 0, link);
       }
@@ -921,7 +970,7 @@ export class NavTileStore3D {
         this.trace(this.outTile!, this.outPoly, points[i]!, points[i + 2]!, points[i + 3]!, points[i + 5]!);
     }
     this.#visited = undefined;
-    return { points, complete, beyond, cost, links: used, tiles: [...visited] };
+    return { points, complete, beyond: leadsOn, cost, links: used, tiles: [...visited] };
   }
   /** Pull a string through the openings of a section and append its corners. */
   #pull(
@@ -1024,14 +1073,24 @@ export class NavTileStore3D {
         dx = source[i + 3]! - ax,
         dz = source[i + 5]! - az,
         steps = Math.max(Math.ceil(Math.hypot(dx, dz) / cell), 1),
-        heights: number[] = [source[i + 1]!];
+        heights: number[] = [source[i + 1]!],
+        xs: number[] = [ax],
+        zs: number[] = [az];
+      // Walk from step to step and stay in the rectangles walked over: a line along the very edge of the ground lies as
+      // much over the closed cells beside it.
+      let open = this.locate(ax, source[i + 1]!, az, this.config.height);
       for (let k = 1; k < steps; k++) {
-        const y = heights[k - 1]!;
-        heights.push(
-          this.locate(ax + (dx * k) / steps, y, az + (dz * k) / steps, this.config.climb * 2) ? this.outY : y
-        );
+        const x = ax + (dx * k) / steps,
+          z = az + (dz * k) / steps;
+        open &&= this.trace(this.outTile!, this.outPoly, xs[k - 1]!, zs[k - 1]!, x, z) >= 1;
+        if (open) this.#keepIn(x, z, HAIR);
+        xs.push(open ? this.outX : x);
+        zs.push(open ? this.outZ : z);
+        heights.push(open ? this.#heightIn(this.outTile!, this.outPoly, this.outX, this.outZ) : heights[k - 1]!);
       }
       heights.push(source[i + 4]!);
+      xs.push(source[i + 3]!);
+      zs.push(source[i + 5]!);
       for (let from = 0; from < steps; ) {
         // Reach as far as the straight line stays within a few centimeters of the ground.
         let to = from + 1;
@@ -1043,7 +1102,7 @@ export class NavTileStore3D {
           if (!fits) break;
           to++;
         }
-        points.push(ax + (dx * to) / steps, heights[to]!, az + (dz * to) / steps);
+        points.push(xs[to]!, heights[to]!, zs[to]!);
         from = to;
       }
     }

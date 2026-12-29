@@ -45,7 +45,7 @@ export type NavSourceMessage3D =
   | Exclude<NavSource3D, NavMeshSource3D>
   | (Omit<NavMeshSource3D, 'triangles' | 'bins'> & { readonly geometry: number });
 export type NavRequest3D =
-  | { readonly t: 'open'; readonly options: NavCoreOptions3D }
+  | { readonly t: 'open'; readonly id: number; readonly options: NavCoreOptions3D }
   | { readonly t: 'geometry'; readonly id: number; readonly triangles: NavTriangles3D }
   | { readonly t: 'forget'; readonly id: number }
   | { readonly t: 'source'; readonly seq: number; readonly source: NavSourceMessage3D }
@@ -57,7 +57,8 @@ export type NavRequest3D =
   | { readonly t: 'cancel'; readonly id: number }
   | { readonly t: 'close' };
 export type NavReply3D =
-  | { readonly t: 'ready' }
+  /** Answers an `open` by its number: whatever a worker sent before belongs to the mesh it served last. */
+  | { readonly t: 'ready'; readonly id: number }
   | { readonly t: 'tile'; readonly data: NavTileData3D }
   | { readonly t: 'drop'; readonly key: number }
   | { readonly t: 'path'; readonly id: number; readonly path: NavFoundPath3D | undefined }
@@ -84,6 +85,9 @@ interface Ask {
 /** Sources over more tiles than this are looked up by their bounds instead of tile by tile. */
 const WIDE = 1024;
 const MIDDLE: readonly number[] = [0, 0];
+/** Changed tiles built, or paths found in their place, before one tile of new ground has its turn. */
+const TURN = 4,
+  PATHS = 8;
 
 export class NavTileCore3D {
   readonly #options: NavCoreOptions3D;
@@ -110,10 +114,18 @@ export class NavTileCore3D {
   #cursor = 0;
   #skipped = 0;
   #seq = 0;
-  #told = '';
+  // The latest progress sent.
+  #toldSeq = -1;
+  #toldMissing = 0;
+  #toldChanged = 0;
+  #toldSkipped = 0;
   #job: Job | undefined;
-  /** Jobs of the favored kinds taken in a row while others waited. */
+  /** Paths found in a row while changed tiles waited. */
+  #paths = 0;
+  /** Work done in a row while new ground waited, a path counting an eighth of a tile. */
   #streak = 0;
+  /** Connections that changed while a path was searched for; put in place when it is done. */
+  readonly #later: Extract<NavRequest3D, { t: 'link' | 'unlink' }>[] = [];
 
   constructor(options: NavCoreOptions3D, post: (message: NavReply3D) => void) {
     this.#options = options;
@@ -154,17 +166,17 @@ export class NavTileCore3D {
         break;
       }
       case 'link':
-        this.#store.setLink(m.link);
-        this.#restart();
-        break;
       case 'unlink':
-        this.#store.deleteLink(m.id);
-        this.#restart();
+        // Beginning the search again instead would keep it from ending while a connection changes every frame.
+        if (this.#job?.kind === 'path') this.#later.push(m);
+        else this.#join(m);
         break;
       case 'focus':
         this.#seq = m.seq;
         this.#focus = m.points;
-        this.#wantedStale = true;
+        // With everything held and built there is nothing left for a place to decide.
+        if (this.#options.radius !== Infinity || this.#skipped > 0 || this.#built.size < this.#wanted.length)
+          this.#wantedStale = true;
         break;
       case 'path':
         this.#asks.push({ id: m.id, seq: m.seq, search: m.ask });
@@ -179,9 +191,9 @@ export class NavTileCore3D {
         throw new World3DError('WORLD3D_INPUT_INVALID', 'unknown navigation message ' + String(m.t));
     }
   }
-  /** A search under way starts again when connections change. */
-  #restart(): void {
-    if (this.#job?.kind === 'path') this.#job.steps = this.#store.search(this.#job.ask.search);
+  #join(m: Extract<NavRequest3D, { t: 'link' | 'unlink' }>): void {
+    if (m.t === 'link') this.#store.setLink(m.link);
+    else this.#store.deleteLink(m.id);
   }
 
   // ---- sources -------------------------------------------------------------------
@@ -211,7 +223,7 @@ export class NavTileCore3D {
           }
           list.add(source);
         }
-    if (needsNavBins3D(source)) this.#unsorted.add(source);
+    if (needsNavBins3D(source, (x1 - x0 + 1) * (z1 - z0 + 1))) this.#unsorted.add(source);
     this.#touch(x0, z0, x1, z1, seq);
   }
   #take(source: NavSource3D, seq: number): void {
@@ -279,8 +291,10 @@ export class NavTileCore3D {
   /** Work out the tiles to hold, nearest first, and let go of those left behind. */
   #choose(): void {
     this.#wantedStale = false;
-    const { radius, maxTiles } = this.#options,
+    const { maxTiles } = this.#options,
       size = this.#size,
+      // The page names a place again only when it has moved an eighth of a tile.
+      radius = this.#options.radius + size / 8,
       found = new Map<number, number>();
     const offer = (tx: number, tz: number, reach: number): void => {
       const distance = this.#distance(tx, tz);
@@ -289,13 +303,20 @@ export class NavTileCore3D {
     if (radius === Infinity) {
       for (const key of this.#byTile.keys()) offer(navTileX3D(key), navTileZ3D(key), Infinity);
       for (const source of this.#wide) {
-        const [x0, z0, x1, z1] = this.#range(source);
-        // A source may span far more tiles than can be held; only squares near its middle, or the focus, are tried.
-        const cx = Math.min(Math.max(Math.floor((this.#focus[0] ?? ((x0 + x1 + 1) / 2) * size) / size), x0), x1),
-          cz = Math.min(Math.max(Math.floor((this.#focus[1] ?? ((z0 + z1 + 1) / 2) * size) / size), z0), z1),
-          half = Math.ceil(Math.sqrt(maxTiles)) + 1;
-        for (let tz = Math.max(z0, cz - half); tz <= Math.min(z1, cz + half); tz++)
-          for (let tx = Math.max(x0, cx - half); tx <= Math.min(x1, cx + half); tx++) offer(tx, tz, Infinity);
+        const [x0, z0, x1, z1] = this.#range(source),
+          wide = x1 - x0 + 1,
+          deep = z1 - z0 + 1;
+        // A source may span far more tiles than can be held; only squares near its middle, or near each place, are
+        // tried. They are wide enough to fill the limit from a long and narrow source too.
+        let half = Math.ceil(Math.sqrt(maxTiles)) + 1;
+        while (Math.min(wide, half * 2 + 1) * Math.min(deep, half * 2 + 1) < Math.min(wide * deep, maxTiles * 4))
+          half *= 2;
+        for (let i = 0; i < Math.max(this.#focus.length, 2); i += 2) {
+          const cx = Math.min(Math.max(Math.floor((this.#focus[i] ?? ((x0 + x1 + 1) / 2) * size) / size), x0), x1),
+            cz = Math.min(Math.max(Math.floor((this.#focus[i + 1] ?? ((z0 + z1 + 1) / 2) * size) / size), z0), z1);
+          for (let tz = Math.max(z0, cz - half); tz <= Math.min(z1, cz + half); tz++)
+            for (let tx = Math.max(x0, cx - half); tx <= Math.min(x1, cx + half); tx++) offer(tx, tz, Infinity);
+        }
       }
     } else {
       // Tiles already built stay a tile's width longer, so walking along a border does not build them over and over.
@@ -338,41 +359,49 @@ export class NavTileCore3D {
 
   // ---- jobs ----------------------------------------------------------------------
   #pick(): Job | undefined {
-    for (const source of this.#unsorted)
-      if (needsNavBins3D(source))
-        return { kind: 'sort', source, steps: binNavSource3D(source, this.#size, this.#margin) };
+    if (this.#later.length > 0) for (const m of this.#later.splice(0)) this.#join(m);
+    if (this.#unsorted.size > 0)
+      for (const source of this.#unsorted)
+        if (source.kind === 'mesh')
+          return { kind: 'sort', source, steps: binNavSource3D(source, this.#size, this.#margin) };
     if (this.#wantedStale) this.#choose();
     const missing = this.#missing(),
       ask = this.#asks[0];
     let changed: number | undefined;
-    for (const key of this.#dirty.keys()) {
-      changed = key;
-      break;
-    }
+    if (this.#dirty.size > 0)
+      for (const key of this.#dirty.keys()) {
+        changed = key;
+        break;
+      }
+    // Paths come first, then changed tiles, then new ground; but no kind of work that never ends, such as a cart that
+    // moves every frame, may keep the kinds after it, or before it, waiting for ever.
+    if (missing !== undefined && this.#streak >= TURN * PATHS) return this.#build(missing, true);
     if (ask) {
       // A path answers for every change made before it was asked for, and for the ground at both its ends.
       const waits = changed !== undefined && this.#dirty.get(changed)! <= ask.seq;
-      if (!waits && !(changed !== undefined && this.#streak >= 4)) {
-        for (const point of [ask.search.start, ask.search.end]) {
-          const key = this.#tileOf(point);
-          if (this.#wantedKeys.has(key) && !this.#built.has(key)) return this.#build(key);
-        }
+      if (!waits && (changed === undefined || this.#paths < TURN)) {
+        const from = this.#unbuilt(ask.search.start) ?? this.#unbuilt(ask.search.end);
+        if (from !== undefined) return this.#build(from, true);
         this.#asks.shift();
-        this.#streak++;
+        this.#paths = changed === undefined ? 0 : this.#paths + 1;
+        this.#streak = missing === undefined ? 0 : this.#streak + 1;
         return { kind: 'path', ask, steps: this.#store.search(ask.search) };
       }
-      // While it waits, only the changed tiles matter.
-      if (waits) return this.#build(changed!);
     }
-    // Something that moves without pause must not keep new ground from being built.
-    if (changed !== undefined && (missing === undefined || this.#streak < 4)) {
-      this.#streak++;
-      return this.#build(changed);
+    if (changed !== undefined) {
+      this.#paths = 0;
+      this.#streak = missing === undefined ? 0 : this.#streak + PATHS;
+      return this.#build(changed, false);
     }
-    this.#streak = 0;
-    return missing === undefined ? undefined : this.#build(missing);
+    return missing === undefined ? undefined : this.#build(missing, true);
   }
-  #build(key: number): Job {
+  /** The tile under a point, when it is to be held and was not built yet. */
+  #unbuilt(point: readonly number[]): number | undefined {
+    const key = this.#tileOf(point);
+    return this.#wantedKeys.has(key) && !this.#built.has(key) ? key : undefined;
+  }
+  #build(key: number, fresh: boolean): Job {
+    if (fresh) this.#streak = 0;
     // Changes that arrive while the tile is being built mark it again.
     this.#dirty.delete(key);
     this.#built.add(key);
@@ -412,20 +441,30 @@ export class NavTileCore3D {
     return true;
   }
   #tell(): void {
-    const changed = this.#dirty.size;
+    const changed = this.#dirty.size,
+      skipped = this.#skipped;
     // Tiles wait in the order they were touched, so the first has the oldest change.
     let first = Infinity;
-    for (const seq of this.#dirty.values()) {
-      first = seq;
-      break;
-    }
+    if (changed > 0)
+      for (const seq of this.#dirty.values()) {
+        first = seq;
+        break;
+      }
     // Tiles left behind are dropped as soon as the wanted ones are chosen, so every built tile is a wanted one.
     const missing = this.#wantedStale ? 1 : this.#wanted.length - this.#built.size,
-      seq = this.#unsorted.size > 0 ? 0 : first === Infinity ? this.#seq : first - 1,
-      told = seq + ',' + missing + ',' + changed + ',' + this.#skipped;
-    if (told === this.#told) return;
-    this.#told = told;
-    this.#post({ t: 'progress', seq, missing, changed, skipped: this.#skipped });
+      seq = this.#unsorted.size > 0 ? 0 : first === Infinity ? this.#seq : first - 1;
+    if (
+      seq === this.#toldSeq &&
+      missing === this.#toldMissing &&
+      changed === this.#toldChanged &&
+      skipped === this.#toldSkipped
+    )
+      return;
+    this.#toldSeq = seq;
+    this.#toldMissing = missing;
+    this.#toldChanged = changed;
+    this.#toldSkipped = skipped;
+    this.#post({ t: 'progress', seq, missing, changed, skipped });
   }
 }
 export function navError3D(about: string, error: unknown): NavReply3D {
@@ -451,7 +490,7 @@ interface Scheduler {
 export const navClock3D = (): number => (globalThis as Scheduler).performance?.now() ?? Date.now();
 
 /**
- * Build tiles and find paths on this end of a port for the `TiledNavMesh3D` on the other. In a worker this is the
+ * Build tiles and find paths on this end of a port for the one `TiledNavMesh3D` on the other. In a worker this is the
  * whole script:
  *     import {serveNavigation3D} from '@egret/engine/world3d';
  *     serveNavigation3D(self);
@@ -483,7 +522,7 @@ export function serveNavigation3D(port: NavPort3D): void {
     try {
       if (message?.t === 'open') {
         core = new NavTileCore3D(message.options, reply => port.postMessage(reply));
-        port.postMessage({ t: 'ready' } satisfies NavReply3D);
+        port.postMessage({ t: 'ready', id: message.id } satisfies NavReply3D);
       } else if (message?.t === 'close') core = undefined;
       else core?.handle(message);
     } catch (error) {

@@ -20,9 +20,9 @@ navMesh.addObject(village);
 navMesh.update(player.position); // each frame
 ```
 
-- The worker module only calls `serveNavigation3D(self)`. `stats.mode` is 'main' when it never answered.
+- The worker module only calls `serveNavigation3D(self)` and serves one mesh at a time. `stats.mode` is 'main' when it never answered. Without a worker an obstacle takes some tenths of a second.
 - `addGeometry` and `addObject` give a `NavSourceHandle3D`, `addObstacle` a `NavObstacle3D` with `move`; both have `remove`. Only touched tiles are rebuilt. Add instances one by one with their matrix.
-- `requestPath` sees every change made before it; `findPath` answers at once from the tiles as they are. `complete` false: unreachable. `beyond` true: the end is not loaded yet.
+- `requestPath` sees every change made before it; `findPath` answers at once from the tiles as they are. `complete` false: unreachable. `beyond` true: the way leads on into ground that is not loaded yet.
 - `addLink({ from, to, type: 'jump', cost, bidirectional })` gives a `NavLink3D`; `path.links` says which points it joins. `abilities` filters.
 - `createTiledNavCrowd3D(navMesh)` is a `TiledNavCrowd3D`; `addAgent` gives a `NavTileAgent3D`. Return true from `onLinkStart` to play the action yourself, then call `agent.finishLink()`.
 

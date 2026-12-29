@@ -35,7 +35,7 @@ export interface NavMeshSource3D extends NavSourceBase3D {
   readonly kind: 'mesh';
   readonly triangles: NavTriangles3D;
   readonly matrix: ArrayLike<number> | undefined;
-  /** Triangles sorted by square, for sources with many; made once by `binNavSource3D`. */
+  /** Triangles sorted by square, for sources with many over several tiles; made once by `binNavSource3D`. */
   bins?: NavBins3D;
 }
 export interface NavFieldSource3D extends NavSourceBase3D {
@@ -64,7 +64,6 @@ export interface NavBlockSource3D extends NavSourceBase3D {
 }
 export type NavSource3D = NavMeshSource3D | NavFieldSource3D | NavBlockSource3D;
 interface NavBins3D {
-  readonly positions: Float32Array;
   readonly size: number;
   readonly x: number;
   readonly z: number;
@@ -101,8 +100,9 @@ export interface NavTileData3D {
 /** The sides of a rectangle, and the steps between cells: +x, +z, -x and -z. */
 export const NAV_SIDE_X = [1, 0, -1, 0] as const;
 export const NAV_SIDE_Z = [0, 1, 0, -1] as const;
-/** Sources with more triangles than this are sorted into squares before the first tile reads them. */
-const BINNED = 256;
+/** Sources with more triangles than this, over more tiles than this, are sorted before the first tile reads them. */
+const BINNED = 256,
+  SPREAD = 4;
 /**
  * The most cells along a side of a rectangle. A search knows only one place in each rectangle, so very wide ones hide
  * which way around is shorter; at this size paths came out as short as over ground four times as finely divided.
@@ -118,9 +118,17 @@ const TINY = 1e-6;
 export function navTileBorder3D(config: NavTileConfig3D): number {
   return Math.ceil(config.radius / config.cell) + 3;
 }
-/** True when a source must be sorted by `binNavSource3D` before tiles are built from it. */
-export function needsNavBins3D(source: NavSource3D): source is NavMeshSource3D {
-  return source.kind === 'mesh' && source.bins === undefined && source.triangles.indices.length > BINNED * 3;
+/**
+ * True when a source that touches this many tiles must be sorted by `binNavSource3D` before they are built. A rock or
+ * a house gains nothing from it, and thousands of them would each hold a table of their own.
+ */
+export function needsNavBins3D(source: NavSource3D, tiles: number): source is NavMeshSource3D {
+  return (
+    source.kind === 'mesh' &&
+    source.bins === undefined &&
+    tiles > SPREAD &&
+    source.triangles.indices.length > BINNED * 3
+  );
 }
 
 /** Sort a large source's triangles by the square of ground they touch, a slice at a time. */
@@ -185,7 +193,7 @@ export function* binNavSource3D(source: NavMeshSource3D, size: number, margin: n
     }
     yield;
   }
-  source.bins = { positions, size: square, x: x0, z: z0, columns, rows, start, items };
+  source.bins = { size: square, x: x0, z: z0, columns, rows, start, items };
 }
 
 /** Height of a field's surface at a place inside it: the same two triangles a cell as the terrain draws. */
@@ -357,19 +365,17 @@ export class NavTileBuilder3D {
   // ---- sampling ------------------------------------------------------------------
   *#mesh(source: NavMeshSource3D): Generator<void, void> {
     const bins = source.bins,
-      m = bins ? undefined : source.matrix,
-      positions = bins ? bins.positions : source.triangles.positions,
-      indices = source.triangles.indices,
+      m = source.matrix,
+      { positions, indices } = source.triangles,
       { cell } = this.#config,
       t = this.#t;
     // A mirrored placement turns faces inside out; exchanging two corners turns them back.
-    const placed = source.matrix,
-      mirrored =
-        placed !== undefined &&
-        placed[0]! * (placed[5]! * placed[10]! - placed[6]! * placed[9]!) -
-          placed[4]! * (placed[1]! * placed[10]! - placed[2]! * placed[9]!) +
-          placed[8]! * (placed[1]! * placed[6]! - placed[2]! * placed[5]!) <
-          0;
+    const mirrored =
+      m !== undefined &&
+      m[0]! * (m[5]! * m[10]! - m[6]! * m[9]!) -
+        m[4]! * (m[1]! * m[10]! - m[2]! * m[9]!) +
+        m[8]! * (m[1]! * m[6]! - m[2]! * m[5]!) <
+        0;
     const x0 = this.#ox * cell,
       z0 = this.#oz * cell,
       x1 = x0 + this.#side * cell,
@@ -774,7 +780,8 @@ export class NavTileBuilder3D {
       }
     }
   }
-  // Distance to the nearest place without ground, in half cells: 2 straight, 3 across a corner.
+  // Distance to the nearest place without ground, in half cells: 2 straight, 3 across a corner. It runs from edge to
+  // edge, so a cell that touches such a place has none, were it only by a corner.
   #edgesRow(r: number): void {
     const side = this.#side,
       walk = this.#walk,
@@ -784,6 +791,13 @@ export class NavTileBuilder3D {
       for (let d = 0; d < 4 && !edge; d++) {
         const j = reach[i * 4 + d]!;
         if (j < 0 || !walk[j]) edge = true;
+      }
+      for (let d = 0; d < 4 && !edge; d++) {
+        // The cell across the corner between two sides, reached by either.
+        const e = (d + 1) % 4,
+          one = reach[reach[i * 4 + d]! * 4 + e]!,
+          two = reach[reach[i * 4 + e]! * 4 + d]!;
+        if ((one < 0 || !walk[one]) && (two < 0 || !walk[two])) edge = true;
       }
       this.#distance[i] = edge ? 0 : 1 << 20;
     }

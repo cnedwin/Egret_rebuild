@@ -62,6 +62,9 @@ export class NavTileAgent3D {
   /** @internal and how near that was. */ near = Infinity;
   /** @internal Seconds left in which it walks through others. */ ghost = 0;
   /** @internal */ closest = Infinity;
+  /** @internal Where, and at which state of the mesh, no ground was found for it. */ lostX = NaN;
+  /** @internal */ lostZ = NaN;
+  /** @internal */ lostAt = -1;
   /** @internal */ cellX = 0;
   /** @internal */ cellZ = 0;
   /** @internal */ readonly answer: (path: NavTrackedPath3D | undefined) => void;
@@ -81,6 +84,11 @@ export class NavTileAgent3D {
     this.answer = path => {
       this.request = 0;
       if (!this.target) return;
+      // It left the ground meanwhile: a path from where it was then would lead back. It asks again where it lands.
+      if (this.use) {
+        this.stale = true;
+        return;
+      }
       this.reachable = path?.complete === true || path?.beyond === true;
       this.path = path;
       this.next = 1;
@@ -337,9 +345,10 @@ export class TiledNavCrowd3D {
           distance = Math.hypot(dx, dz),
           last = agent.next === path.points.length - 1,
           leaves = path.links[agent.nextLink]?.at === agent.next;
-        // A corner may be cut only where the way on from here is open; otherwise it must be rounded.
+        // A corner may be cut only where the way on from here is open; otherwise it must be rounded. A connection is
+        // walked up to, though the ground be open all the way to its far end.
         const near = last || leaves ? Math.max(agent.radius * 0.25, 0.05) : 2e-3,
-          after = path.points[agent.next + 1];
+          after = leaves ? undefined : path.points[agent.next + 1];
         if (distance < near || (distance < agent.radius * 4 && after && mesh.raycast(p, after[0], after[2]) >= 1)) {
           if (leaves) {
             this.#startLink(agent);
@@ -463,9 +472,14 @@ export class TiledNavCrowd3D {
   /** Walk straight back to the nearest ground, as after an obstacle was put down on the agent; wait if there is none. */
   #recover(agent: NavTileAgent3D, dt: number): void {
     const p = agent.position,
-      place = this.navMesh.findNearest(p, Math.min(8, this.navMesh.tileSize));
+      { revision } = this.navMesh;
+    if (agent.lostAt === revision && agent.lostX === p[0] && agent.lostZ === p[2]) return;
+    const place = this.navMesh.findNearest(p, Math.min(8, this.navMesh.tileSize));
     agent.grounded = place !== undefined;
     if (!place) {
+      agent.lostAt = revision;
+      agent.lostX = p[0];
+      agent.lostZ = p[2];
       for (let i = 0; i < 3; i++) agent.velocity[i] = 0;
       return;
     }
