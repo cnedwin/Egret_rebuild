@@ -33,7 +33,7 @@ A renderer requesting its own device requests `timestamp-query` when the adapter
 | `equal`, `inverted` | Same tick or reversed order. Neither has a duration. A reversed sequence also invalidates the span. |
 | `disabled`, `unsupported` | GPU measurement was off or the current device lacks the feature. |
 | `pending` | Poll on a later turn. |
-| `busy`, `overflow` | All four slots are occupied, or the frame exceeded 32 timed passes. Drawing continues. A partial set of pairs never yields a complete span. |
+| `busy`, `overflow` | All four slots are occupied, or the frame exceeded 64 timed passes. Drawing continues. A partial set of pairs never yields a complete span. |
 | `unavailable`, `context-lost` | Empty capture, missing timestamp, allocation or readback failure, or disposal before publication. Device loss reports `context-lost` for outstanding samples. |
 
 Loss and disposal retire the query sets and buffers. A late map cannot publish results for a replacement device. After `restoreDevice()` the next measurement checks the new feature set.
