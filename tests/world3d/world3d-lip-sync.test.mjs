@@ -12,7 +12,7 @@ import { FACE_SHAPES_3D, parseCutscene3D } from '@egret/engine/world3d';
 import { MOUTH_SHAPES, analyzeSpeech, readWav, trackFromTiming, trackFromWav } from '../../tools/lip-sync.mjs';
 import { posesOfSound, posesOfText } from '../../tools/lip-sync/timing.mjs';
 import { writeWav } from '../../tools/lip-sync/wav.mjs';
-import { HILLENBRAND, PETERSON_BARNEY, hum, randomFrom, synthesize } from './speech-synth.mjs';
+import { HILLENBRAND, PETERSON_BARNEY, hum, randomFrom, synthesize } from '../../examples/open-world/film/speech.mjs';
 
 const TOOL = fileURLToPath(new URL('../../tools/lip-sync.mjs', import.meta.url));
 const KIND = { i: 'wide', ɪ: 'wide', ɛ: 'wide', ɑ: 'open', ɔ: 'round', o: 'round', ʊ: 'round', u: 'round' };

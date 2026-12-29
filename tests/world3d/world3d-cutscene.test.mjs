@@ -662,3 +662,32 @@ test('W3CUT13 a clip read by a cutscene is the pose a mixer gives', async () => 
   near([...a.arm.quaternion], [...b.arm.quaternion], 1e-6);
   near([...a.hero.position], [...b.hero.position], 1e-6);
 });
+
+test('W3CUT14 each spoken line may have its own mouth track: tracks of one layer add up', () => {
+  const scene = stage(),
+    face = scene.options.faces.hero ?? Object.values(scene.options.faces)[0],
+    name = Object.keys(scene.options.faces)[0],
+    line = (at, jaw, more = {}) => ({
+      type: 'face',
+      face: name,
+      layer: 'mouth',
+      curves: { times: [at, at + 1, at + 2], shapes: { jawOpen: [0, jaw, 0] } },
+      ...more
+    });
+  const player = createCutscenePlayer3D(
+    film([
+      line(1, 0.8),
+      line(5, 0.6, { weight: 0.5 }),
+      // Not closed at its ends, so it holds them.
+      { type: 'face', face: name, layer: 'mouth', curves: { times: [8, 9], shapes: { mouthSmileLeft: [0.4, 0.2] } } }
+    ]),
+    scene.options
+  );
+  const jaw = time => player.seek(time) && face.value('jawOpen');
+  near([jaw(0.5), jaw(2), jaw(4), jaw(6), jaw(9.5)], [0, 0.8, 0, 0.3, 0]);
+  near([face.value('mouthSmileLeft')], [0.2]);
+  player.seek(3);
+  near([face.value('mouthSmileLeft')], [0.4]);
+  const idle = { type: 'face', face: name, layer: 'idle', weight: 1 };
+  refused(film([idle, idle]), 'tracks[1]', 'the layer "idle"', 'already does');
+});

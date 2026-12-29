@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Speech made in code for the lip-sync tests and example: a buzz at the pitch of the voice through a chain of
+// Speech made in code for the film example and the lip-sync tests: a buzz at the pitch of the voice through a chain of
 // resonators, after D. Klatt, "Software for a cascade/parallel formant synthesizer", JASA 67(3), 1980.
 
 /** Average first three formants of American vowels: G. Peterson and H. Barney, JASA 24(2), 1952. */
@@ -37,8 +37,26 @@ export const PETERSON_BARNEY = {
 };
 /** First two formants of the same vowels measured forty years later: J. Hillenbrand et al., JASA 97(5), 1995. */
 export const HILLENBRAND = {
-  man: { pitch: 131, i: [342, 2322], ɪ: [427, 2034], ɛ: [580, 1799], ɑ: [768, 1333], o: [497, 910], ʊ: [469, 1122], u: [378, 997] },
-  woman: { pitch: 220, i: [437, 2761], ɪ: [483, 2365], ɛ: [731, 2058], ɑ: [936, 1551], o: [555, 1035], ʊ: [519, 1225], u: [459, 1105] }
+  man: {
+    pitch: 131,
+    i: [342, 2322],
+    ɪ: [427, 2034],
+    ɛ: [580, 1799],
+    ɑ: [768, 1333],
+    o: [497, 910],
+    ʊ: [469, 1122],
+    u: [378, 997]
+  },
+  woman: {
+    pitch: 220,
+    i: [437, 2761],
+    ɪ: [483, 2365],
+    ɛ: [731, 2058],
+    ɑ: [936, 1551],
+    o: [555, 1035],
+    ʊ: [519, 1225],
+    u: [459, 1105]
+  }
 };
 
 /** A repeatable stand-in for Math.random. */

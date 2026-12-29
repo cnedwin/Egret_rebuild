@@ -85,7 +85,7 @@ export type CutsceneState3D = 'ready' | 'playing' | 'paused' | 'ended';
 export interface CutscenePlayerOptions3D {
   /** The camera a camera track drives. */
   readonly camera?: Camera3D;
-  /** The renderer's `post` settings, for shots with a `focus`. Post-processing must be on to see it. */
+  /** The renderer's `postProcess` settings, for shots with a `focus`. Post-processing must be on to see it. */
   readonly lens?: CutsceneLens3D;
   /** Height of the picture in pixels, which the size of the blur follows; default 1080. */
   readonly screenHeight?: number;
@@ -146,11 +146,18 @@ function slotStorage(slot: PoseSlot): Float32Array {
 }
 const turnA = new Float64Array(4),
   turnB = new Float64Array(4);
+/** The time in the clip being read. Handed on here because a fraction passed to a call is an object made for it. */
+const clipTime = new Float64Array(1);
 /** `sampleAnimationTrack3D` makes two views for every turn it reads; this one reads linear turns without. */
-function sampleTrack(bound: PoseTrack, time: number, out: Float32Array): void {
+function sampleTrack(bound: PoseTrack, out: Float32Array): void {
   const { track, hint } = bound,
     { times, values } = track,
-    last = times.length - 1;
+    last = times.length - 1,
+    time = clipTime[0]!;
+  if (last === 0) {
+    for (let i = 0; i < track.size; i++) out[i] = values[i + (track.interpolation === 'cubic' ? track.size : 0)]!;
+    return;
+  }
   if (track.path !== 'quaternion' || track.interpolation !== 'linear' || time <= times[0]! || time >= times[last]!)
     return sampleAnimationTrack3D(track, time, out, hint);
   const key = (hint.index = keyAt3D(times, time, hint.index));
@@ -230,11 +237,12 @@ class ActorPose {
       if (weight <= 0) continue;
       let at = clip.offset + (time - clip.start) * clip.speed;
       if (at > length) at = clip.loop && length > 0 ? at % length : length;
+      clipTime[0] = at;
       for (let i = 0; i < tracks.length; i++) {
         const bound = tracks[i]!,
           o = bound.slot.at,
           size = bound.track.size;
-        sampleTrack(bound, at, scratch);
+        sampleTrack(bound, scratch);
         if (weight === 1) for (let k = 0; k < size; k++) pose[o + k] = scratch[k]!;
         else if (bound.slot.path === 'quaternion') {
           let dot = 0;
@@ -312,27 +320,38 @@ class ObjectTrack {
 
 // ---- faces -----------------------------------------------------------------
 class FaceTracks {
+  readonly #layers: FaceLayer3D[] = [];
   readonly #tracks: { content: CompiledFace3D; layer: FaceLayer3D }[] = [];
   constructor(readonly face: FacePlayer3D) {}
   add(content: CompiledFace3D): void {
-    this.#tracks.push({ content, layer: this.face.layer(content.layer) });
+    const layer = this.face.layer(content.layer);
+    if (content.layer !== 'idle' && !this.#layers.includes(layer)) this.#layers.push(layer);
+    this.#tracks.push({ content, layer });
   }
   show(time: number): void {
+    for (let i = 0; i < this.#layers.length; i++) {
+      this.#layers[i]!.weight = 1;
+      this.#layers[i]!.values.fill(0);
+    }
     for (let i = 0; i < this.#tracks.length; i++) {
       const { content, layer } = this.#tracks[i]!,
-        values = layer.values;
-      layer.weight = one(content.weight, time);
-      if (content.layer === 'idle') continue;
-      values.fill(0);
+        values = layer.values,
+        share = Math.min(1, Math.max(0, one(content.weight, time)));
+      if (content.layer === 'idle') {
+        layer.weight = share;
+        continue;
+      }
       for (let c = 0; c < content.cues.length; c++) {
         const cue = content.cues[c]!,
-          weight = spanWeight3D(cue, time) * cue.weight;
+          weight = spanWeight3D(cue, time) * cue.weight * share;
         if (weight > 0) for (let k = 0; k < cue.shapes.length; k++) values[cue.shapes[k]!]! += cue.values[k]! * weight;
       }
-      if (content.curves) {
-        sampleCurve3D(content.curves.curve, time, sample);
-        const shapes = content.curves.shapes;
-        for (let k = 0; k < shapes.length; k++) values[shapes[k]!]! += sample[k]!;
+      if (content.curves && share > 0) {
+        const { shapes, curve, quiet } = content.curves;
+        // A face with many lines has many of these, and all but one are silent.
+        if (quiet && (time <= curve.times[0]! || time >= curve.times[curve.times.length - 1]!)) continue;
+        sampleCurve3D(curve, time, sample);
+        for (let k = 0; k < shapes.length; k++) values[shapes[k]!]! += sample[k]! * share;
       }
     }
     this.face.time = time;

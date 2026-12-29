@@ -116,7 +116,10 @@ export interface CutscenePose3D {
   readonly fadeOut?: number;
   readonly weight?: number;
 }
-/** One layer of a face. `idle` is the layer that blinks by itself and takes only a `weight`. */
+/**
+ * One layer of a face. Tracks of one layer add up, so every spoken line can have a mouth track of its own. `idle` is
+ * the layer that blinks by itself and takes only a `weight`, in one track.
+ */
 export interface CutsceneFaceTrack3D extends Track {
   readonly type: 'face';
   readonly face: string;
@@ -260,7 +263,14 @@ export interface CompiledFace3D {
     readonly shapes: Uint8Array;
     readonly values: Float32Array;
   })[];
-  readonly curves: { readonly shapes: Uint8Array; readonly curve: CompiledCurve3D } | undefined;
+  readonly curves:
+    | {
+        readonly shapes: Uint8Array;
+        readonly curve: CompiledCurve3D;
+        /** Nothing is shown before the first key and after the last. */
+        readonly quiet: boolean;
+      }
+    | undefined;
 }
 export interface CompiledObject3D {
   readonly object: string;
@@ -618,7 +628,8 @@ class Reader {
       });
       curves = {
         shapes: Uint8Array.from(names, name => faceShapeIndex3D(name)!),
-        curve: { size: names.length, turn: false, times, values, eases: new Uint8Array(times.length), hint: 0 }
+        curve: { size: names.length, turn: false, times, values, eases: new Uint8Array(times.length), hint: 0 },
+        quiet: names.every((_, part) => values[part] === 0 && values[values.length - names.length + part] === 0)
       };
     }
     return {
@@ -727,7 +738,7 @@ export function parseCutscene3D(source: string | CutsceneDocument3D): Cutscene3D
     } else if (type === 'animation') animations.push(reader.animation(track, where));
     else if (type === 'face') {
       const face = reader.face(track, where, poses);
-      own('the layer "' + face.layer + '" of the face "' + face.face + '"', where);
+      if (face.layer === 'idle') own('the layer "idle" of the face "' + face.face + '"', where);
       faces.push(face);
     } else if (type === 'object') {
       const object = reader.object(track, where);
