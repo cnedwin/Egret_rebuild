@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/TerrainLayers3D.ts",
+      "originRole": "First-party data format, weight maps and picture packing of layered World3D ground; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/terrainLayersShader3D.ts",
+      "originRole": "First-party WGSL of layered World3D ground with height blending, side projection, wetness and snow; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/ground-land.mjs",
+      "originRole": "First-party height formula and layer rules of the open world ground example; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/ground-layers.mjs",
+      "originRole": "First-party painters of twelve ground materials for the open world ground example; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-terrain-layers.test.mjs",
+      "originRole": "First-party tests of terrain weight maps, layer packing and the painted ground materials; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

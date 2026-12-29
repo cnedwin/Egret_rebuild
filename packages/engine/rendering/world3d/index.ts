@@ -381,3 +381,13 @@ export {
   type ShadowCascadePlan3D,
   type ShadowPointPlan3D
 } from './ShadowPlan3D.js';
+
+export { TERRAIN_LAYERS3D_LIMITS, createTerrainWeights3D, packTerrainLayer3D } from './TerrainLayers3D.js';
+export type {
+  TerrainLayer3D,
+  TerrainLayerMaps3D,
+  TerrainLayerRule3D,
+  TerrainLayersSettings3D,
+  TerrainWeights3D,
+  TerrainWeightsOptions3D
+} from './TerrainLayers3D.js';
