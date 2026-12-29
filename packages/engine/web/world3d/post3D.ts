@@ -11,6 +11,7 @@ import { World3DError } from '../../rendering/world3d/core3D.js';
 import { mat4Invert } from '../../rendering/world3d/math3D.js';
 import type { ToneMapping3D } from './frame3D.js';
 import type { PostPass3D } from './postPass3D.js';
+import type { TemporalAA3D } from './temporal3D.js';
 
 /**
  * A full-screen hook that runs after ambient occlusion and bloom and before
@@ -115,6 +116,13 @@ export interface PostProcessSettings3D {
    */
   renderScale: number;
   /**
+   * Temporal anti-aliasing from `createTemporalAA3D`: every frame samples other places within its pixels, and the
+   * frames are gathered into one steady picture of the output's size, in place of the smooth scaling of `renderScale`.
+   * It takes the place of `msaa` and `fxaa`. WebGPU only; WebGL2 draws as without it, and `renderer.info.features`
+   * then says `temporal: 'unavailable'`. Undefined by default.
+   */
+  temporal?: TemporalAA3D | undefined;
+  /**
    * Layer bits of the objects to outline; 0 turns outlines off. Give the
    * objects one of these bits in `layers` and they are traced on screen, even
    * where something stands in front of them.
@@ -195,6 +203,7 @@ export function createPostProcessSettings3D(): PostProcessSettings3D {
     custom: undefined,
     passes: [],
     renderScale: 1,
+    temporal: undefined,
     outlineLayers: 0,
     outlineColor: [1, 0.6, 0.1],
     outlineThickness: 2

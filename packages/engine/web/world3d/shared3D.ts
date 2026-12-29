@@ -101,3 +101,5 @@ export type { TextureStreamingInfo3D, TextureStreamingSettings3D } from './textu
 export { POST_PASS_LIMITS_3D, createPostPass3D, postPassFromCustom3D } from './postPass3D.js';
 export type { PostPass3D, PostPassInput3D, PostPassOptions3D, PostPassStage3D } from './postPass3D.js';
 export type { FeatureStatus3D } from './featureReport3D.js';
+export { createTemporalAA3D } from './temporal3D.js';
+export type { TemporalAA3D, TemporalAAOptions3D } from './temporal3D.js';

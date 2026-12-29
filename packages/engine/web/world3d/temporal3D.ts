@@ -8,7 +8,9 @@
 // Techniques" (2020); and the public overview of contrast-adaptive sharpening by AMD.
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import { mat4Invert, mat4Multiply } from '../../rendering/world3d/math3D.js';
-import type { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
+import type { PostContext3D, PostEffect3D, PostFrame3D, PostWarmup3D } from './postEffects3D.js';
+import type { PostProcessSettings3D } from './post3D.js';
+import { POST_NEEDS_3D } from './postPass3D.js';
 
 /** What `createTemporalAA3D` takes. */
 export interface TemporalAAOptions3D {
@@ -85,26 +87,6 @@ export function temporalJitter3D(out: Float32Array, phase: number, phases: numbe
   out[1] = radicalInverse(index, 3) - meanY / phases;
   return out;
 }
-/** A view-projection matrix (OpenGL clip space) whose picture lies `x` pixels right and `y` down of the one given. */
-export function shiftProjection3D(
-  out: Float32Array,
-  matrix: ArrayLike<number>,
-  x: number,
-  y: number,
-  width: number,
-  height: number
-): Float32Array {
-  const right = (2 * x) / width,
-    up = (-2 * y) / height;
-  for (let column = 0; column < 16; column += 4) {
-    const w = matrix[column + 3]!;
-    out[column] = matrix[column]! + right * w;
-    out[column + 1] = matrix[column + 1]! + up * w;
-    out[column + 2] = matrix[column + 2]!;
-    out[column + 3] = w;
-  }
-  return out;
-}
 /**
  * The level-of-detail bias for textures drawn at `width` and shown at `outputWidth`: the picture then keeps the detail
  * of the output's size, and half a level more, which the shifted frames average.
@@ -115,23 +97,8 @@ export function temporalMipBias3D(width: number, outputWidth: number): number {
 
 // ---- shaders ------------------------------------------------------------------------
 
-/** Marks a pixel whose motion nobody wrote. What the scene writes stays below 2 screens; anything from there on is a mark. */
-export const UNWRITTEN_VELOCITY_3D = 8;
-
-/**
- * Noise from 0 to 1 for effects that leave out pixels, such as hair and fading foliage: even over neighbours in one
- * frame and even over the frames of one pixel, so that the gathered picture is smooth. `pixel` is `position.xy` of the
- * fragment; `frameNumber` is 0 when nothing gathers the frames, and the pattern then stands still. After J. Jimenez,
- * "Next Generation Post Processing in Call of Duty: Advanced Warfare" (SIGGRAPH 2014).
- */
-export const TEMPORAL_NOISE_WGSL_3D = /* wgsl */ `
-fn temporalNoise(pixel: vec2f, frameNumber: f32) -> f32 {
-    let at = floor(pixel) + 5.588238 * (frameNumber % 64.0);
-    return fract(52.9829189 * fract(dot(at, vec2f(0.06711056, 0.00583715))));
-}`;
-
 /** Floats of the uniform block both passes read. */
-export const TEMPORAL_PARAMS_FLOATS_3D = 44;
+const PARAMS_FLOATS = 44;
 const PARAMS = /* wgsl */ `
 struct Temporal {
     reproject: mat4x4f, // clip space of this frame to clip space of the frame before, both without the shift
@@ -145,12 +112,6 @@ struct Temporal {
     // the cubic that reads the history; w: how much nearer a neighbour must be to lend its motion
 }
 @group(0) @binding(0) var<uniform> temporal: Temporal;`;
-const TRIANGLE = /* wgsl */ `
-@vertex
-fn vertexMain(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
-    return vec4f(f32((index << 1u) & 2u) * 2.0 - 1.0, f32(index & 2u) * 2.0 - 1.0, 0.0, 1.0);
-}`;
-
 /**
  * Gathers the frames. The history holds colors squeezed into 0..1, which keeps one bright sample from ruling a pixel,
  * and in alpha the weight gathered so far. The memory beside it holds, packed, the nearest distance, the motion, and how
@@ -166,7 +127,6 @@ ${PARAMS}
 @group(0) @binding(5) var historyMemory: texture_2d<u32>;
 @group(0) @binding(6) var historySampler: sampler;
 @group(0) @binding(7) var depthSampler: sampler;
-${TRIANGLE}
 fn squeeze(color: vec3f) -> vec3f {
     let c = clamp(color, vec3f(0.0), vec3f(1000.0));
     return c / (1.0 + max(c.r, max(c.g, c.b)));
@@ -235,8 +195,9 @@ struct Gathered {
     @location(1) memory: vec2u,
 }
 @fragment
-fn fragmentMain(@builtin(position) position: vec4f) -> Gathered {
-    let uv = position.xy * temporal.shown.zw;
+fn fragmentMain(input: VertexOutput) -> Gathered {
+    let position = input.position.xy;
+    let uv = position * temporal.shown.zw;
     let last = vec2i(temporal.drawn.xy) - vec2i(1);
     // The centre of drawn pixel i shows what lies at i + 0.5 - shift.
     let shifted = uv * temporal.drawn.xy + temporal.shift.xy;
@@ -328,10 +289,10 @@ ${['vec2f(0.0)', 'vec2f(-1.0, 0.0)', 'vec2f(1.0, 0.0)', 'vec2f(0.0, -1.0)', 'vec
     if (temporal.shift.z > 0.5 && onScreen) {
         // At rest every pixel of the history is its own; the filter would give the same.
         if (speed > 0.004) { history = sampleHistory(previousUv); }
-        else { history = textureLoad(historyColor, vec2i(position.xy), 0); }
+        else { history = textureLoad(historyColor, vec2i(position), 0); }
         // Read the memory at a dithered place: rounding would leave it behind when the picture creeps.
         let dither = fract(vec2f(0.754877669, 0.569840296) * temporal.shift.w
-            + fract(52.9829189 * fract(dot(position.xy, vec2f(0.06711056, 0.00583715)))));
+            + fract(52.9829189 * fract(dot(position, vec2f(0.06711056, 0.00583715)))));
         let moving = step(0.01, speed);
         let place = previousUv * temporal.shown.xy + (dither - 0.5) * moving;
         let memory = textureLoad(historyMemory, clamp(vec2i(place), vec2i(0), vec2i(temporal.shown.xy) - 1), 0).xy;
@@ -399,10 +360,9 @@ ${['vec2f(0.0)', 'vec2f(-1.0, 0.0)', 'vec2f(1.0, 0.0)', 'vec2f(0.0, -1.0)', 'vec
 export const TEMPORAL_SHARPEN_WGSL_3D = /* wgsl */ `
 ${PARAMS}
 @group(0) @binding(1) var gathered: texture_2d<f32>;
-${TRIANGLE}
 @fragment
-fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
-    let pixel = vec2i(position.xy);
+fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
+    let pixel = vec2i(input.position.xy);
     let last = vec2i(temporal.shown.xy) - vec2i(1);
     let here = textureLoad(gathered, pixel, 0);
     var color = here.rgb;
@@ -423,226 +383,88 @@ fn fragmentMain(@builtin(position) position: vec4f) -> @location(0) vec4f {
     return vec4f(color / (1.0 - top), 1.0);
 }`;
 
-// ---- the passes ---------------------------------------------------------------------
+// ---- the effect -----------------------------------------------------------------
 
-/** What one view gives for a frame: its matrices without any shift, and the two sizes. */
-export interface TemporalView3D {
-  /** Projection times view, column-major, in OpenGL clip space. */
-  readonly viewProjection: ArrayLike<number>;
-  readonly projection: ArrayLike<number>;
-  readonly width: number;
-  readonly height: number;
-  readonly outputWidth: number;
-  readonly outputHeight: number;
-}
-interface Kept {
-  color: GPUTexture;
-  colorView: GPUTextureView;
-  memory: GPUTexture;
-  memoryView: GPUTextureView;
-}
-/** Begins a full-screen pass; the renderer passes one that times it. */
-export type TemporalPass3D = (
-  encoder: GPUCommandEncoder,
-  request: GPURenderPassDescriptor,
-  stage: 'temporal' | 'temporal-sharpen',
-  width: number,
-  height: number
-) => GPURenderPassEncoder;
-
-const UNIFORM = 0x40,
-  COPY_DST = 0x08,
-  RENDER_ATTACHMENT = 0x10,
-  TEXTURE_BINDING = 0x04,
-  TEXTURE_COPY_DST = 0x02,
-  FRAGMENT = 0x2;
+const FRAGMENT = 0x2;
 const HISTORY: GPUTextureFormat = 'rgba16float',
-  MEMORY: GPUTextureFormat = 'rg32uint';
-
-/** Layouts and pipelines, shared by the views of a device. */
-class TemporalPipelines3D {
-  readonly resolveLayout: GPUBindGroupLayout;
-  readonly sharpenLayout: GPUBindGroupLayout;
-  readonly resolve: GPURenderPipeline;
-  readonly sharpen = new Map<GPUTextureFormat, GPURenderPipeline>();
-  readonly sampler: GPUSampler;
-  readonly depthSampler: GPUSampler;
-  readonly none: GPUTexture;
-  readonly noneView: GPUTextureView;
-  readonly #sharpenModule: GPUShaderModule;
-
-  constructor(
-    readonly device: GPUDevice,
-    readonly memory: WebGPUMemoryTracker3D
-  ) {
-    this.resolveLayout = device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: FRAGMENT, buffer: {} },
-        { binding: 1, visibility: FRAGMENT, texture: {} },
-        { binding: 2, visibility: FRAGMENT, texture: { sampleType: 'depth' } },
-        { binding: 3, visibility: FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
-        { binding: 4, visibility: FRAGMENT, texture: {} },
-        { binding: 5, visibility: FRAGMENT, texture: { sampleType: 'uint' } },
-        { binding: 6, visibility: FRAGMENT, sampler: {} },
-        { binding: 7, visibility: FRAGMENT, sampler: { type: 'non-filtering' } }
-      ]
-    });
-    this.sharpenLayout = device.createBindGroupLayout({
-      entries: [
-        { binding: 0, visibility: FRAGMENT, buffer: {} },
-        { binding: 1, visibility: FRAGMENT, texture: { sampleType: 'unfilterable-float' } }
-      ]
-    });
-    const module = device.createShaderModule({ label: 'temporal/resolve', code: TEMPORAL_RESOLVE_WGSL_3D });
-    this.resolve = device.createRenderPipeline({
-      label: 'temporal/resolve',
-      layout: device.createPipelineLayout({ bindGroupLayouts: [this.resolveLayout] }),
-      vertex: { module, entryPoint: 'vertexMain' },
-      fragment: { module, entryPoint: 'fragmentMain', targets: [{ format: HISTORY }, { format: MEMORY }] },
-      primitive: { topology: 'triangle-list' }
-    });
-    this.#sharpenModule = device.createShaderModule({ label: 'temporal/sharpen', code: TEMPORAL_SHARPEN_WGSL_3D });
-    this.sampler = device.createSampler({
-      magFilter: 'linear',
-      minFilter: 'linear',
-      addressModeU: 'clamp-to-edge',
-      addressModeV: 'clamp-to-edge'
-    });
-    this.depthSampler = device.createSampler({ addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
-    // Stands in for a velocity target that the scene did not draw: every pixel then moves with the camera alone.
-    this.none = memory.texture(device, 'post', {
-      size: [1, 1],
-      format: 'rg16float',
-      usage: TEXTURE_BINDING | TEXTURE_COPY_DST
-    });
-    // 8 as two half floats.
-    device.queue.writeTexture({ texture: this.none }, new Uint16Array([0x4800, 0x4800]), {}, [1, 1]);
-    this.noneView = this.none.createView();
-  }
-  sharpenPipeline(format: GPUTextureFormat): GPURenderPipeline {
-    let pipeline = this.sharpen.get(format);
-    if (!pipeline) {
-      const module = this.#sharpenModule;
-      pipeline = this.device.createRenderPipeline({
-        label: 'temporal/sharpen',
-        layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.sharpenLayout] }),
-        vertex: { module, entryPoint: 'vertexMain' },
-        fragment: { module, entryPoint: 'fragmentMain', targets: [{ format }] },
-        primitive: { topology: 'triangle-list' }
-      });
-      this.sharpen.set(format, pipeline);
-    }
-    return pipeline;
-  }
-  dispose(): void {
-    this.memory.destroy(this.none);
-  }
-}
-export function createTemporalPipelines3D(device: GPUDevice, memory: WebGPUMemoryTracker3D): TemporalPipelines3D {
-  return new TemporalPipelines3D(device, memory);
-}
-export type { TemporalPipelines3D };
+  MEMORY: GPUTextureFormat = 'rg32uint',
+  TARGETS = [HISTORY, MEMORY] as const;
 
 const sameMatrix = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
   for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false;
   return true;
 };
+/** What one view carries from frame to frame, beside the two textures of its history. */
+class ViewState {
+  phase = 0;
+  resets = 0;
+  parallel = false;
+  recorded = false;
+  readonly shift = new Float32Array(2);
+  // Of the frame at hand and of the last one recorded, without the shift.
+  readonly now = new Float64Array(16);
+  readonly before = new Float64Array(16);
+}
 
 /**
- * The gathered frames of one view. For every frame: `begin` before the scene is drawn, which gives the shift to draw it
- * with, and `record` once color, depth and velocity are there. A frame that is begun and not recorded changes nothing.
+ * The effect of `postProcess.temporal`. Before the scene is drawn it moves the samples within their pixels; after it,
+ * the frame joins the view's history and the sharpened history becomes the picture.
  */
-export class TemporalHistory3D {
-  /** The shift of this frame in drawn pixels, x right and y down. */
-  readonly shift = new Float32Array(2);
-  /** The shift of this frame and of the one before, in clip space: x, y, x before, y before. */
-  readonly clipShift = new Float32Array(4);
-  /** Whether the frame just begun has earlier frames to build on. */
-  continues = false;
-  readonly #pipelines: TemporalPipelines3D;
-  readonly #kept: (Kept | undefined)[] = [undefined, undefined];
-  #current = 0;
-  #width = 0;
-  #height = 0;
-  #outputWidth = 0;
-  #outputHeight = 0;
-  #recorded = false;
-  #resets = -1;
-  #phase = 0;
-  readonly #viewProjection = new Float64Array(16);
+class TemporalEffect3D implements PostEffect3D {
+  readonly key = 'temporal';
+  readonly stage = 'temporal';
+  readonly order = 0;
+  #views = new WeakMap<object, ViewState>();
+  readonly #params = new Float32Array(PARAMS_FLOATS);
   readonly #inverse = new Float64Array(16);
   readonly #reproject = new Float64Array(16);
-  readonly #before = new Float64Array(16);
-  #parallel = false;
-  readonly #params = new Float32Array(TEMPORAL_PARAMS_FLOATS_3D);
-  readonly #buffer: GPUBuffer;
-  readonly #resolveGroups: (GPUBindGroup | undefined)[] = [undefined, undefined];
-  readonly #sharpenGroups: (GPUBindGroup | undefined)[] = [undefined, undefined];
-  #color: GPUTextureView | undefined;
-  #depth: GPUTextureView | undefined;
-  #velocity: GPUTextureView | undefined;
-  // One request of each kind, filled in for every frame.
-  readonly #targets = [
+  #layouts: { device: GPUDevice; resolve: GPUBindGroupLayout; sharpen: GPUBindGroupLayout } | undefined;
+  readonly #resolveTargets = [
     { view: undefined as unknown as GPUTextureView, loadOp: 'clear' as const, storeOp: 'store' as const },
     { view: undefined as unknown as GPUTextureView, loadOp: 'clear' as const, storeOp: 'store' as const }
   ];
-  readonly #resolveRequest = { label: 'temporal/resolve', colorAttachments: this.#targets };
-  readonly #output = {
-    view: undefined as unknown as GPUTextureView,
-    loadOp: 'clear' as const,
-    storeOp: 'store' as const
-  };
-  readonly #sharpenRequest = { label: 'temporal/sharpen', colorAttachments: [this.#output] };
+  readonly #resolvePass: GPURenderPassDescriptor = { colorAttachments: this.#resolveTargets };
 
-  constructor(pipelines: TemporalPipelines3D) {
-    this.#pipelines = pipelines;
-    this.#buffer = pipelines.memory.buffer(pipelines.device, 'post', {
-      size: TEMPORAL_PARAMS_FLOATS_3D * 4,
-      usage: UNIFORM | COPY_DST
-    });
+  active({ temporal }: PostProcessSettings3D): boolean {
+    if (temporal !== undefined && !(temporal instanceof TemporalAA3D))
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'postProcess.temporal must come from createTemporalAA3D');
+    return temporal !== undefined && temporal.enabled;
   }
-  /** Forget the frames gathered so far. */
-  reset(): void {
-    this.#recorded = false;
+  needs(): number {
+    return POST_NEEDS_3D.depth | POST_NEEDS_3D.velocity;
   }
-  /** Start a frame: choose its shift, and find whether what was gathered still fits. */
-  begin(view: TemporalView3D, settings: TemporalAA3D): void {
-    const { width, height, outputWidth, outputHeight, projection } = view;
-    if (this.#resets !== settings.resets) this.#recorded = false;
-    this.#resets = settings.resets;
-    // A new drawn size keeps the history, whose size is the output's, so that adaptive quality does not start over.
-    if (outputWidth !== this.#outputWidth || outputHeight !== this.#outputHeight) this.release();
-    this.#outputWidth = outputWidth;
-    this.#outputHeight = outputHeight;
-    this.#width = width;
-    this.#height = height;
-    // The last row tells a parallel projection; changing between the two starts over.
-    const parallel = projection[11] === 0;
-    if (parallel !== this.#parallel) this.#recorded = false;
-    this.#parallel = parallel;
-    for (let i = 0; i < 16; i++) this.#viewProjection[i] = view.viewProjection[i]!;
-    const p = this.#params;
-    if (this.#recorded && !sameMatrix(this.#before, this.#viewProjection)) {
-      if (mat4Invert(this.#inverse, this.#viewProjection)) mat4Multiply(this.#reproject, this.#before, this.#inverse);
-      else this.#recorded = false;
+  prepare(frame: PostFrame3D): void {
+    const { camera, innerWidth: width, innerHeight: height, jitter } = frame;
+    let view = this.#views.get(frame.view);
+    if (!view) this.#views.set(frame.view, (view = new ViewState()));
+    // The last row tells a parallel projection. Between the two kinds, as after `reset`, a new picture starts.
+    const { resets } = frame.settings.temporal!,
+      parallel = camera.projectionMatrix[11] === 0;
+    if (view.resets !== resets || view.parallel !== parallel) view.recorded = false;
+    view.resets = resets;
+    view.parallel = parallel;
+    view.now.set(camera.viewProjectionMatrix);
+    view.phase++;
+    temporalJitter3D(view.shift, view.phase, temporalPhases3D(width, frame.outputWidth));
+    jitter[0] = (2 * view.shift[0]!) / width;
+    jitter[1] = (-2 * view.shift[1]!) / height;
+  }
+  /** Fill the uniform block; `known` when the last frame of the view is there to build on. */
+  #fill(view: ViewState, context: PostContext3D, known: boolean): void {
+    const p = this.#params,
+      { innerWidth: width, innerHeight: height, outputWidth, outputHeight } = context,
+      projection = context.camera.projectionMatrix;
+    if (known && !sameMatrix(view.before, view.now)) {
+      if (mat4Invert(this.#inverse, view.now)) mat4Multiply(this.#reproject, view.before, this.#inverse);
+      else known = false;
       for (let i = 0; i < 16; i++) p[i] = this.#reproject[i]!;
     } else for (let i = 0; i < 16; i++) p[i] = i % 5 === 0 ? 1 : 0;
-    this.continues = this.#recorded;
-    const phases = temporalPhases3D(width, outputWidth);
-    this.#phase++;
-    temporalJitter3D(this.shift, this.#phase, phases);
-    const clip = this.clipShift;
-    clip[2] = clip[0]!;
-    clip[3] = clip[1]!;
-    clip[0] = (2 * this.shift[0]!) / width;
-    clip[1] = (-2 * this.shift[1]!) / height;
-
     // Clip depth is 2 * depth - 1. In perspective it is -A + B / distance; in parallel it falls evenly with distance.
     const a = projection[10]!,
       b = projection[14]!;
-    p[16] = parallel ? -1 : 2 / b;
-    p[17] = parallel ? 1.000001 : (a - 1) / b;
-    p[18] = parallel ? 1 : 0;
+    p[16] = view.parallel ? -1 : 2 / b;
+    p[17] = view.parallel ? 1.000001 : (a - 1) / b;
+    p[18] = view.parallel ? 1 : 0;
     p[19] = 0;
     p[20] = width;
     p[21] = height;
@@ -652,10 +474,10 @@ export class TemporalHistory3D {
     p[25] = outputHeight;
     p[26] = 1 / outputWidth;
     p[27] = 1 / outputHeight;
-    p[28] = this.shift[0]!;
-    p[29] = this.shift[1]!;
-    p[30] = this.continues ? 1 : 0;
-    p[31] = this.#phase % 1024;
+    p[28] = view.shift[0]!;
+    p[29] = view.shift[1]!;
+    p[30] = known ? 1 : 0;
+    p[31] = view.phase % 1024;
     // The weight a frame adds to a pixel on average: the area under the kernel, over the output pixels a sample serves.
     const falloff = 3.2,
       ratio = outputWidth / width,
@@ -663,7 +485,7 @@ export class TemporalHistory3D {
     p[32] = 20;
     p[33] = 3;
     p[34] = 8;
-    p[35] = settings.sharpness;
+    p[35] = context.settings.temporal!.sharpness;
     p[36] = falloff;
     p[37] = 1.6;
     p[38] = each;
@@ -673,95 +495,86 @@ export class TemporalHistory3D {
     p[42] = -0.75;
     p[43] = 1.08;
   }
-  /** Record both passes: the frame joins the history, and `output`, of the output's size, gets the finished picture. */
-  record(
-    encoder: GPUCommandEncoder,
-    color: GPUTextureView,
-    depth: GPUTextureView,
-    velocity: GPUTextureView | undefined,
-    output: GPUTextureView,
-    outputFormat: GPUTextureFormat,
-    pass: TemporalPass3D
-  ): void {
-    const { device, resolveLayout, sharpenLayout, sampler, depthSampler, noneView } = this.#pipelines;
-    const moving = velocity ?? noneView,
-      width = this.#outputWidth,
-      height = this.#outputHeight;
-    const before = this.kept(this.#current),
-      next = this.#current ^ 1,
-      after = this.kept(next);
-    if (this.#color !== color || this.#depth !== depth || this.#velocity !== moving) {
-      this.#resolveGroups.fill(undefined);
-      this.#color = color;
-      this.#depth = depth;
-      this.#velocity = moving;
-    }
-    this.#resolveGroups[next] ??= device.createBindGroup({
-      layout: resolveLayout,
-      entries: [
-        { binding: 0, resource: { buffer: this.#buffer } },
-        { binding: 1, resource: color },
-        { binding: 2, resource: depth },
-        { binding: 3, resource: moving },
-        { binding: 4, resource: before.colorView },
-        { binding: 5, resource: before.memoryView },
-        { binding: 6, resource: sampler },
-        { binding: 7, resource: depthSampler }
-      ]
-    });
-    this.#sharpenGroups[next] ??= device.createBindGroup({
-      layout: sharpenLayout,
-      entries: [
-        { binding: 0, resource: { buffer: this.#buffer } },
-        { binding: 1, resource: after.colorView }
-      ]
-    });
-    device.queue.writeBuffer(this.#buffer, 0, this.#params);
-    this.#targets[0]!.view = after.colorView;
-    this.#targets[1]!.view = after.memoryView;
-    const resolve = pass(encoder, this.#resolveRequest, 'temporal', width, height);
-    resolve.setPipeline(this.#pipelines.resolve);
-    resolve.setBindGroup(0, this.#resolveGroups[next]!);
-    resolve.draw(3);
-    resolve.end();
-    this.#output.view = output;
-    const sharpen = pass(encoder, this.#sharpenRequest, 'temporal-sharpen', width, height);
-    sharpen.setPipeline(this.#pipelines.sharpenPipeline(outputFormat));
-    sharpen.setBindGroup(0, this.#sharpenGroups[next]!);
-    sharpen.draw(3);
-    sharpen.end();
-    this.#current = next;
-    this.#before.set(this.#viewProjection);
-    this.#recorded = true;
+  #layoutsOf(device: GPUDevice): { resolve: GPUBindGroupLayout; sharpen: GPUBindGroupLayout } {
+    if (this.#layouts?.device !== device)
+      this.#layouts = {
+        device,
+        resolve: device.createBindGroupLayout({
+          entries: [
+            { binding: 0, visibility: FRAGMENT, buffer: {} },
+            { binding: 1, visibility: FRAGMENT, texture: {} },
+            { binding: 2, visibility: FRAGMENT, texture: { sampleType: 'depth' } },
+            { binding: 3, visibility: FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+            { binding: 4, visibility: FRAGMENT, texture: {} },
+            { binding: 5, visibility: FRAGMENT, texture: { sampleType: 'uint' } },
+            { binding: 6, visibility: FRAGMENT, sampler: {} },
+            { binding: 7, visibility: FRAGMENT, sampler: { type: 'non-filtering' } }
+          ]
+        }),
+        sharpen: device.createBindGroupLayout({
+          entries: [
+            { binding: 0, visibility: FRAGMENT, buffer: {} },
+            { binding: 1, visibility: FRAGMENT, texture: { sampleType: 'unfilterable-float' } }
+          ]
+        })
+      };
+    return this.#layouts!;
   }
-  private kept(index: number): Kept {
-    let kept = this.#kept[index];
-    if (!kept) {
-      const { device, memory } = this.#pipelines,
-        size = [this.#outputWidth, this.#outputHeight],
-        usage = RENDER_ATTACHMENT | TEXTURE_BINDING;
-      kept = memory.prepare(() => {
-        const color = memory.texture(device, 'post', { label: 'temporal/history', size, format: HISTORY, usage }),
-          past = memory.texture(device, 'post', { label: 'temporal/memory', size, format: MEMORY, usage });
-        return { color, colorView: color.createView(), memory: past, memoryView: past.createView() };
-      });
-      this.#kept[index] = kept;
-    }
-    return kept;
+  warm({ device, format, pipeline }: PostWarmup3D): void {
+    const { resolve, sharpen } = this.#layoutsOf(device);
+    pipeline('resolve', TEMPORAL_RESOLVE_WGSL_3D, resolve, TARGETS);
+    pipeline('sharpen', TEMPORAL_SHARPEN_WGSL_3D, sharpen, format);
   }
-  private release(): void {
-    this.#recorded = false;
-    for (let i = 0; i < 2; i++) {
-      const kept = this.#kept[i];
-      if (kept) {
-        this.#pipelines.memory.destroy(kept.color);
-        this.#pipelines.memory.destroy(kept.memory);
-      }
-      this.#kept[i] = this.#resolveGroups[i] = this.#sharpenGroups[i] = undefined;
-    }
+  record(context: PostContext3D): void {
+    const view = this.#views.get(context.view);
+    if (!view) return;
+    const { outputWidth: width, outputHeight: height } = context,
+      { resolve, sharpen } = this.#layoutsOf(context.device),
+      color = context.history('color', width, height, HISTORY),
+      memory = context.history('memory', width, height, MEMORY);
+    this.#fill(view, context, view.recorded && color.valid && memory.valid);
+    const params = context.uniform('params', this.#params);
+    this.#resolveTargets[0]!.view = color.write;
+    this.#resolveTargets[1]!.view = memory.write;
+    // The recorder may have asked this descriptor for timestamps in an earlier frame.
+    delete this.#resolvePass.timestampWrites;
+    const pass = context.beginPass('temporal/resolve', this.#resolvePass, width, height);
+    pass.setPipeline(context.pipeline('resolve', TEMPORAL_RESOLVE_WGSL_3D, resolve, TARGETS));
+    pass.setBindGroup(
+      0,
+      context.group('resolve', resolve, [
+        params,
+        context.color,
+        context.depth,
+        context.velocity,
+        color.read,
+        memory.read,
+        context.linear,
+        context.nearest
+      ])
+    );
+    pass.draw(3);
+    context.endPass(pass);
+    context.fullscreen(
+      'temporal/sharpen',
+      context.pipeline('sharpen', TEMPORAL_SHARPEN_WGSL_3D, sharpen, context.format),
+      context.group('sharpen', sharpen, [params, color.write]),
+      context.write(),
+      width,
+      height
+    );
+    view.before.set(view.now);
+    view.recorded = true;
+  }
+  forgetView(view: object): void {
+    this.#views.delete(view);
+  }
+  forgetDevice(): void {
+    this.#layouts = undefined;
   }
   dispose(): void {
-    this.release();
-    this.#pipelines.memory.destroy(this.#buffer);
+    this.#layouts = undefined;
+    this.#views = new WeakMap();
   }
 }
+export const createTemporalEffect3D = (): PostEffect3D => new TemporalEffect3D();

@@ -6,6 +6,7 @@ import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import type { PostProcessSettings3D } from './post3D.js';
 import type { PostPassStage3D } from './postPass3D.js';
 import { FRAME_OFFSETS_3D } from './frame3D.js';
+import { createTemporalEffect3D } from './temporal3D.js';
 import type { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 
 /**
@@ -228,4 +229,4 @@ export interface PostContext3D {
 }
 
 /** One line for each effect; a renderer makes its own of each. */
-export const POST_EFFECTS_3D: (() => PostEffect3D)[] = [];
+export const POST_EFFECTS_3D: (() => PostEffect3D)[] = [createTemporalEffect3D];
