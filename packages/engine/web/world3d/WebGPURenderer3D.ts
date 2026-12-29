@@ -3984,7 +3984,7 @@ export class WebGPURenderer3D implements Renderer3D {
         entry.texture.height !== outputHeight ||
         entry.texture.format !== format
       ) {
-        this.#memory.destroy(entry?.texture);
+        this.#memory.park(entry?.texture);
         const texture = this.#memory.texture(device, 'targets', {
           size: [outputWidth, outputHeight],
           format,

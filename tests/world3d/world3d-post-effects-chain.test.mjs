@@ -4,7 +4,12 @@
 // let go is said here; pixels need a real browser.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { RenderTarget3D, createOrthographicCamera3D, createPerspectiveCamera3D } from '@egret/engine/world3d';
+import {
+  RenderTarget3D,
+  createOrthographicCamera3D,
+  createPerspectiveCamera3D,
+  createWater3D
+} from '@egret/engine/world3d';
 import { createWebGL2Renderer3D } from '@egret/engine/webgl2/world3d';
 import {
   POST_PASS_LIMITS_3D,
@@ -434,6 +439,8 @@ test('PC18 a parallel view takes no reflections, says so and writes no normals f
 test('PC19 three parts of different sizes take turns with the textures of the effects, levels and all', async t => {
   const { renderer, post, scene, counts, passes } = await webgpu(t, { width: 128, height: 64 });
   Object.assign(post, every(), { bloom: true });
+  // Water shows what lies behind it, from a copy of the picture so far.
+  scene.addChild(createWater3D({ width: 6, height: 4 }));
   const parts = [
     [0, 0, 0.5, 1],
     [0.5, 0, 0.5, 0.5],
