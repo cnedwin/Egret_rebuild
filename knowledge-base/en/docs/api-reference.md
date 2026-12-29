@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2126 exports; 83 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2149 exports; 83 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -502,6 +502,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createTetrahedronGeometry3D` | function | Makes a tetrahedron. |
 | `createTextGeometry3D` | function | Text as a mesh geometry in the XY plane, facing +Z, with the first baseline on y = 0. |
 | `createTextShapes3D` | function | Outlines of a text as flat shapes; see Font3D.generateShapes. |
+| `createTextureArray3D` | function | Makes a texture whose layers are pictures of one size: plain RGBA pixels, one compressed format, or decoded images. |
 | `createTiledNavCrowd3D` | function | Makes a crowd on a tiled navigation mesh. |
 | `createTiledNavMesh3D` | function | Makes a navigation mesh in tiles, for worlds too large to build, or to rebuild, at once. |
 | `createToonMaterial3D` | function | Cel shading: diffuse light quantized into `steps` flat bands. |
@@ -515,6 +516,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createVolumetricFog3D` | function | Makes fog that light shines through. |
 | `createWater3D` | function | Makes a water surface with waves, reflections and foam. |
 | `createWaterMaterial3D` | function | The material Water3D uses, for a water surface on your own geometry: a standard material that refracts, with the wave hooks attached. |
+| `createWeather3D` | function | Makes the weather of a scene; dry and still unless told otherwise. |
 | `createWireframeGeometry3D` | function | Line segments for every triangle edge, each drawn once. |
 | `CubeTexture3D` | class | Six square faces in +X, -X, +Y, -Y, +Z, -Z order. |
 | `CubicBezierCurve3D` | class | A cubic Bézier curve through four control points. |
@@ -896,6 +898,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `TextLayoutOptions3D` | interface | How 3D text is laid out: its size, curve detail, spacing, line height and alignment. |
 | `Texture3D` | class | A texture for 3D materials; set its source to change its picture. |
 | `TEXTURE3D_LIMITS` | value | The largest texture edge and size. |
+| `TEXTURE_ARRAY3D_LIMITS` | value | The most layers and bytes a texture array takes. |
+| `TextureArray3D` | class | Layers of one size and format. |
+| `TextureArrayOptions3D` | type | A texture array to make: its name, wrapping, filters, mipmaps, color space, flipping and anisotropy. |
 | `TextureColorSpace3D` | type | Whether a texture's values are sRGB colors or linear data. |
 | `TextureFilter3D` | type | How a texture is sampled: the nearest texel, or blended. |
 | `TextureOptions3D` | interface | A texture to make: its name, wrapping and filters, its mipmaps and color space, whether it is flipped, and its anisotropy. |
@@ -944,6 +949,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `VolumetricFogOptions3D` | interface | Volumetric fog to make: its color and density, its height and falloff, its distance, and how much the sun and lights shine through it. |
 | `Water3D` | class | A horizontal water surface. |
 | `WaterOptions3D` | interface | Water to make: its size and detail, its waves and ripples, its colors and clarity, its reflections, foam and caustics. |
+| `Weather3D` | class | The weather of a scene; set `scene.weather` to it and change its fields at any time. |
+| `WeatherOptions3D` | interface | The weather to start with. |
 | `Wheel3D` | interface | A wheel of a vehicle: its suspension and grip, and whether it touches the ground. |
 | `WheelOptions3D` | interface | A wheel to add: where, its radius and suspension, whether it steers or drives, its grip and the node it turns. |
 | `WORLD3D_LIMITS` | value | How deep a scene nests, how many children a node has, and how long a name is, at most. |
@@ -972,6 +979,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createOrbitControls3D` | function | Makes orbit controls for a camera on an element. |
 | `createOverlayScreenMarkers3D` | function | The original overlay entry uses exactly the same native host and placement implementation. |
 | `createPositionalAudio3D` | function | Makes a sound that plays from a place in the scene. |
+| `createPostPass3D` | function | Makes a full-screen pass of your own shader, to be put into `renderer.postProcess.passes`. |
 | `createPostProcessSettings3D` | function | Post-processing settings with every effect off. |
 | `createRegionStream3D` | function | Prioritize occupied regions, then prefetch along velocity. |
 | `createScreenMarkers3D` | function | A layer of page elements that follow scene points. |
@@ -987,6 +995,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `CustomPost3D` | interface | A full-screen hook that runs after ambient occlusion and bloom and before tone mapping. |
 | `DynamicResolution3D` | interface | A drawing resolution that follows the frame rate: down quickly when frames are slow, up slowly when they are not. |
 | `DynamicResolutionOptions3D` | interface | How dynamic resolution moves: its least and greatest scale, its step, and the frame rates and times that move it. |
+| `FeatureStatus3D` | type | What became of something the last frame asked for: `active` when it was drawn, `unavailable` when this backend, this device or another setting rules it out and the frame was drawn without it, `failed` when its shader did not compile. |
 | `FlyControls3D` | class | Moves a camera with the keyboard and mouse, walking or flying. |
 | `FlyControlsKeys3D` | interface | The keys of fly controls: forward, back, left, right, up, down and sprint. |
 | `FlyControlsOptions3D` | interface | Fly controls to make: how fast they move and look, whether they fly, use pointer lock or damp, and their keys. |
@@ -1044,6 +1053,12 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PositionalAudio3D` | class | A sound placed in the scene. |
 | `PositionalAudioOptions3D` | interface | A positional sound to make: its buffer and volume, how it fades with distance, its cone, rate, and whether it is spatial. |
 | `POST3D_LIMITS` | value | The most bloom levels. |
+| `POST_PASS_LIMITS_3D` | value | The most a post pass takes: numbers in `uniforms`, and textures. |
+| `PostPass3D` | interface | A full-screen pass for `renderer.postProcess.passes`. |
+| `postPassFromCustom3D` | function | Makes a pass of the list out of a `createCustomPost3D` hook, the one an `createAtmosphere3D` carries as `post` among them, so that it can stand in order with others and leaves `postProcess.custom` free. |
+| `PostPassInput3D` | type | What a pass reads besides the picture. |
+| `PostPassOptions3D` | interface | A post pass to make: its shader in the languages it is to run in, and where in the chain it stands. |
+| `PostPassStage3D` | type | Where in the chain a pass runs. |
 | `PostProcessSettings3D` | interface | What is done to a frame after it is drawn: bloom, antialiasing, color, vignette, ambient occlusion, depth of field and outlines. |
 | `RegionLoad3D` | interface |  |
 | `RegionStage3D` | type |  |
@@ -1122,6 +1137,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createOrbitControls3D` | function | Makes orbit controls for a camera on an element. |
 | `createOverlayScreenMarkers3D` | function | The original overlay entry uses exactly the same native host and placement implementation. |
 | `createPositionalAudio3D` | function | Makes a sound that plays from a place in the scene. |
+| `createPostPass3D` | function | Makes a full-screen pass of your own shader, to be put into `renderer.postProcess.passes`. |
 | `createPostProcessSettings3D` | function | Post-processing settings with every effect off. |
 | `createRegionStream3D` | function | Prioritize occupied regions, then prefetch along velocity. |
 | `createScreenMarkers3D` | function | A layer of page elements that follow scene points. |
@@ -1137,6 +1153,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `CustomPost3D` | interface | A full-screen hook that runs after ambient occlusion and bloom and before tone mapping. |
 | `DynamicResolution3D` | interface | A drawing resolution that follows the frame rate: down quickly when frames are slow, up slowly when they are not. |
 | `DynamicResolutionOptions3D` | interface | How dynamic resolution moves: its least and greatest scale, its step, and the frame rates and times that move it. |
+| `FeatureStatus3D` | type | What became of something the last frame asked for: `active` when it was drawn, `unavailable` when this backend, this device or another setting rules it out and the frame was drawn without it, `failed` when its shader did not compile. |
 | `FlyControls3D` | class | Moves a camera with the keyboard and mouse, walking or flying. |
 | `FlyControlsKeys3D` | interface | The keys of fly controls: forward, back, left, right, up, down and sprint. |
 | `FlyControlsOptions3D` | interface | Fly controls to make: how fast they move and look, whether they fly, use pointer lock or damp, and their keys. |
@@ -1179,6 +1196,12 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PositionalAudio3D` | class | A sound placed in the scene. |
 | `PositionalAudioOptions3D` | interface | A positional sound to make: its buffer and volume, how it fades with distance, its cone, rate, and whether it is spatial. |
 | `POST3D_LIMITS` | value | The most bloom levels. |
+| `POST_PASS_LIMITS_3D` | value | The most a post pass takes: numbers in `uniforms`, and textures. |
+| `PostPass3D` | interface | A full-screen pass for `renderer.postProcess.passes`. |
+| `postPassFromCustom3D` | function | Makes a pass of the list out of a `createCustomPost3D` hook, the one an `createAtmosphere3D` carries as `post` among them, so that it can stand in order with others and leaves `postProcess.custom` free. |
+| `PostPassInput3D` | type | What a pass reads besides the picture. |
+| `PostPassOptions3D` | interface | A post pass to make: its shader in the languages it is to run in, and where in the chain it stands. |
+| `PostPassStage3D` | type | Where in the chain a pass runs. |
 | `PostProcessSettings3D` | interface | What is done to a frame after it is drawn: bloom, antialiasing, color, vignette, ambient occlusion, depth of field and outlines. |
 | `RegionLoad3D` | interface |  |
 | `RegionStage3D` | type |  |

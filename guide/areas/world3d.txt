@@ -24,3 +24,5 @@
 - [world3d-navigation-tiles](../cards/world3d/world3d-navigation-tiles.txt) · world3d · Walkable ground in tiles for large worlds, with obstacles, jumps, a worker and crowds.
 - [world3d-desktop-textures](../cards/world3d/world3d-desktop-textures.txt) · world3d · BC5 normal maps, BC6H light and 4K textures that load by level within a memory budget.
 - [world3d-pc-webgpu](../cards/world3d/world3d-pc-webgpu.txt) · world3d · The browser's World3D renderer in the desktop host, a prototype checked on Metal.
+- [shader-textures](../cards/world3d/shader-textures.txt) · world3d · Textures and texture arrays in your own 3D shader, and the weather of a scene.
+- [post-passes](../cards/world3d/post-passes.txt) · world3d · Full-screen passes in order, reading colour, depth, normals and movement, and a smaller inner size.

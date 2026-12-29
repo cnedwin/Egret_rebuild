@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2126 个导出，其中 83 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2149 个导出，其中 83 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -502,6 +502,7 @@
 | `createTetrahedronGeometry3D` | 函数 | Makes a tetrahedron. |
 | `createTextGeometry3D` | 函数 | Text as a mesh geometry in the XY plane, facing +Z, with the first baseline on y = 0. |
 | `createTextShapes3D` | 函数 | Outlines of a text as flat shapes; see Font3D.generateShapes. |
+| `createTextureArray3D` | 函数 | Makes a texture whose layers are pictures of one size: plain RGBA pixels, one compressed format, or decoded images. |
 | `createTiledNavCrowd3D` | 函数 | Makes a crowd on a tiled navigation mesh. |
 | `createTiledNavMesh3D` | 函数 | Makes a navigation mesh in tiles, for worlds too large to build, or to rebuild, at once. |
 | `createToonMaterial3D` | 函数 | Cel shading: diffuse light quantized into `steps` flat bands. |
@@ -515,6 +516,7 @@
 | `createVolumetricFog3D` | 函数 | Makes fog that light shines through. |
 | `createWater3D` | 函数 | Makes a water surface with waves, reflections and foam. |
 | `createWaterMaterial3D` | 函数 | The material Water3D uses, for a water surface on your own geometry: a standard material that refracts, with the wave hooks attached. |
+| `createWeather3D` | 函数 | Makes the weather of a scene; dry and still unless told otherwise. |
 | `createWireframeGeometry3D` | 函数 | Line segments for every triangle edge, each drawn once. |
 | `CubeTexture3D` | 类 | Six square faces in +X, -X, +Y, -Y, +Z, -Z order. |
 | `CubicBezierCurve3D` | 类 | A cubic Bézier curve through four control points. |
@@ -896,6 +898,9 @@
 | `TextLayoutOptions3D` | 接口 | How 3D text is laid out: its size, curve detail, spacing, line height and alignment. |
 | `Texture3D` | 类 | A texture for 3D materials; set its source to change its picture. |
 | `TEXTURE3D_LIMITS` | 值 | The largest texture edge and size. |
+| `TEXTURE_ARRAY3D_LIMITS` | 值 | The most layers and bytes a texture array takes. |
+| `TextureArray3D` | 类 | Layers of one size and format. |
+| `TextureArrayOptions3D` | 类型 | A texture array to make: its name, wrapping, filters, mipmaps, color space, flipping and anisotropy. |
 | `TextureColorSpace3D` | 类型 | Whether a texture's values are sRGB colors or linear data. |
 | `TextureFilter3D` | 类型 | How a texture is sampled: the nearest texel, or blended. |
 | `TextureOptions3D` | 接口 | A texture to make: its name, wrapping and filters, its mipmaps and color space, whether it is flipped, and its anisotropy. |
@@ -944,6 +949,8 @@
 | `VolumetricFogOptions3D` | 接口 | Volumetric fog to make: its color and density, its height and falloff, its distance, and how much the sun and lights shine through it. |
 | `Water3D` | 类 | A horizontal water surface. |
 | `WaterOptions3D` | 接口 | Water to make: its size and detail, its waves and ripples, its colors and clarity, its reflections, foam and caustics. |
+| `Weather3D` | 类 | The weather of a scene; set `scene.weather` to it and change its fields at any time. |
+| `WeatherOptions3D` | 接口 | The weather to start with. |
 | `Wheel3D` | 接口 | A wheel of a vehicle: its suspension and grip, and whether it touches the ground. |
 | `WheelOptions3D` | 接口 | A wheel to add: where, its radius and suspension, whether it steers or drives, its grip and the node it turns. |
 | `WORLD3D_LIMITS` | 值 | How deep a scene nests, how many children a node has, and how long a name is, at most. |
@@ -972,6 +979,7 @@
 | `createOrbitControls3D` | 函数 | Makes orbit controls for a camera on an element. |
 | `createOverlayScreenMarkers3D` | 函数 | The original overlay entry uses exactly the same native host and placement implementation. |
 | `createPositionalAudio3D` | 函数 | Makes a sound that plays from a place in the scene. |
+| `createPostPass3D` | 函数 | Makes a full-screen pass of your own shader, to be put into `renderer.postProcess.passes`. |
 | `createPostProcessSettings3D` | 函数 | Post-processing settings with every effect off. |
 | `createRegionStream3D` | 函数 | Prioritize occupied regions, then prefetch along velocity. |
 | `createScreenMarkers3D` | 函数 | A layer of page elements that follow scene points. |
@@ -987,6 +995,7 @@
 | `CustomPost3D` | 接口 | A full-screen hook that runs after ambient occlusion and bloom and before tone mapping. |
 | `DynamicResolution3D` | 接口 | A drawing resolution that follows the frame rate: down quickly when frames are slow, up slowly when they are not. |
 | `DynamicResolutionOptions3D` | 接口 | How dynamic resolution moves: its least and greatest scale, its step, and the frame rates and times that move it. |
+| `FeatureStatus3D` | 类型 | What became of something the last frame asked for: `active` when it was drawn, `unavailable` when this backend, this device or another setting rules it out and the frame was drawn without it, `failed` when its shader did not compile. |
 | `FlyControls3D` | 类 | Moves a camera with the keyboard and mouse, walking or flying. |
 | `FlyControlsKeys3D` | 接口 | The keys of fly controls: forward, back, left, right, up, down and sprint. |
 | `FlyControlsOptions3D` | 接口 | Fly controls to make: how fast they move and look, whether they fly, use pointer lock or damp, and their keys. |
@@ -1044,6 +1053,12 @@
 | `PositionalAudio3D` | 类 | A sound placed in the scene. |
 | `PositionalAudioOptions3D` | 接口 | A positional sound to make: its buffer and volume, how it fades with distance, its cone, rate, and whether it is spatial. |
 | `POST3D_LIMITS` | 值 | The most bloom levels. |
+| `POST_PASS_LIMITS_3D` | 值 | The most a post pass takes: numbers in `uniforms`, and textures. |
+| `PostPass3D` | 接口 | A full-screen pass for `renderer.postProcess.passes`. |
+| `postPassFromCustom3D` | 函数 | Makes a pass of the list out of a `createCustomPost3D` hook, the one an `createAtmosphere3D` carries as `post` among them, so that it can stand in order with others and leaves `postProcess.custom` free. |
+| `PostPassInput3D` | 类型 | What a pass reads besides the picture. |
+| `PostPassOptions3D` | 接口 | A post pass to make: its shader in the languages it is to run in, and where in the chain it stands. |
+| `PostPassStage3D` | 类型 | Where in the chain a pass runs. |
 | `PostProcessSettings3D` | 接口 | What is done to a frame after it is drawn: bloom, antialiasing, color, vignette, ambient occlusion, depth of field and outlines. |
 | `RegionLoad3D` | 接口 |  |
 | `RegionStage3D` | 类型 |  |
@@ -1122,6 +1137,7 @@
 | `createOrbitControls3D` | 函数 | Makes orbit controls for a camera on an element. |
 | `createOverlayScreenMarkers3D` | 函数 | The original overlay entry uses exactly the same native host and placement implementation. |
 | `createPositionalAudio3D` | 函数 | Makes a sound that plays from a place in the scene. |
+| `createPostPass3D` | 函数 | Makes a full-screen pass of your own shader, to be put into `renderer.postProcess.passes`. |
 | `createPostProcessSettings3D` | 函数 | Post-processing settings with every effect off. |
 | `createRegionStream3D` | 函数 | Prioritize occupied regions, then prefetch along velocity. |
 | `createScreenMarkers3D` | 函数 | A layer of page elements that follow scene points. |
@@ -1137,6 +1153,7 @@
 | `CustomPost3D` | 接口 | A full-screen hook that runs after ambient occlusion and bloom and before tone mapping. |
 | `DynamicResolution3D` | 接口 | A drawing resolution that follows the frame rate: down quickly when frames are slow, up slowly when they are not. |
 | `DynamicResolutionOptions3D` | 接口 | How dynamic resolution moves: its least and greatest scale, its step, and the frame rates and times that move it. |
+| `FeatureStatus3D` | 类型 | What became of something the last frame asked for: `active` when it was drawn, `unavailable` when this backend, this device or another setting rules it out and the frame was drawn without it, `failed` when its shader did not compile. |
 | `FlyControls3D` | 类 | Moves a camera with the keyboard and mouse, walking or flying. |
 | `FlyControlsKeys3D` | 接口 | The keys of fly controls: forward, back, left, right, up, down and sprint. |
 | `FlyControlsOptions3D` | 接口 | Fly controls to make: how fast they move and look, whether they fly, use pointer lock or damp, and their keys. |
@@ -1179,6 +1196,12 @@
 | `PositionalAudio3D` | 类 | A sound placed in the scene. |
 | `PositionalAudioOptions3D` | 接口 | A positional sound to make: its buffer and volume, how it fades with distance, its cone, rate, and whether it is spatial. |
 | `POST3D_LIMITS` | 值 | The most bloom levels. |
+| `POST_PASS_LIMITS_3D` | 值 | The most a post pass takes: numbers in `uniforms`, and textures. |
+| `PostPass3D` | 接口 | A full-screen pass for `renderer.postProcess.passes`. |
+| `postPassFromCustom3D` | 函数 | Makes a pass of the list out of a `createCustomPost3D` hook, the one an `createAtmosphere3D` carries as `post` among them, so that it can stand in order with others and leaves `postProcess.custom` free. |
+| `PostPassInput3D` | 类型 | What a pass reads besides the picture. |
+| `PostPassOptions3D` | 接口 | A post pass to make: its shader in the languages it is to run in, and where in the chain it stands. |
+| `PostPassStage3D` | 类型 | Where in the chain a pass runs. |
 | `PostProcessSettings3D` | 接口 | What is done to a frame after it is drawn: bloom, antialiasing, color, vignette, ambient occlusion, depth of field and outlines. |
 | `RegionLoad3D` | 接口 |  |
 | `RegionStage3D` | 类型 |  |
