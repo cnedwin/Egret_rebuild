@@ -17,7 +17,7 @@ const WAY = [
   [-2, 0.2],
   [2.4, 0]
 ];
-/** Layer of what is left out of the rooms' pictures: each ball would hide half of its own room. */
+/** Layer of what the bake and the rooms' pictures leave out: each ball would hide half of its own room. */
 const BALLS = 2;
 
 function walkTo(along) {
@@ -74,7 +74,9 @@ export default {
     const suns = [0, 0.25, 0.5, 0.75, 1].map(part => noon.map((value, a) => value + (low[a] - value) * part));
     // A game does this in the background, or loads what an earlier bake saved.
     const start = performance.now();
-    for (const volume of light.volumes) startLightProbeBake3D(volume, scene, { suns }).finish();
+    // Small things stay out of it: a probe inside a ball would see one side of it only, and draw an edge across.
+    const bake = { suns, rays: 512, layerMask: ~BALLS >>> 0 };
+    for (const volume of light.volumes) startLightProbeBake3D(volume, scene, bake).finish();
     lab.note('probes', light.probeCount);
     lab.note('bake, ms', Math.round(performance.now() - start));
     const probes = shelter.rooms.map(

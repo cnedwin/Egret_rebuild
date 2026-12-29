@@ -73,7 +73,7 @@ fn probesAround(position: vec3f, normal: vec3f) -> ProbeLight {
             let open = 1.0 - smoothstep(vec3f(0.0), vec3f(1.0), (1.0 - shares - sides / ${number(REACH_STEPS)} + ${number(REACH_BELOW)}) / turn.w);
             let clear = open.x * open.y * open.z;
             let back = index / scale.xyz - place;
-            let toward = dot(back, facing) / max(length(back), 0.0001) * 0.5 + 0.5;
+            let toward = dot(back, facing) / max(length(back), turn.z) * 0.5 + 0.5;
             let trust = select(max(clear * clear * clear * (toward * toward + 0.05), 0.0001), ${number(BORROWED_TRUST_3D)}, reach < 0.0);
             let weight = shares.x * shares.y * shares.z * trust;
             total += weight;
@@ -175,8 +175,10 @@ export const INDIRECT_LIGHT_WGSL_3D = Object.freeze({
         if (probeHere.inside > 0.0) {
             irradiance = mix(irradiance, probeIrradiance(probeHere, s.normal) * mix(1.0, material.params.y, frameExt.probeGrid[0].w), probeHere.inside);
         }`,
-  prefiltered: /* wgsl */ `reflectedLight = probeReflection(probeHere, reflected, reflectedLight / max(material.params.y, 0.0001));
-        reflectedLight = probePictures(input.worldPosition, s.normal, reflected, s.roughness, reflectedLight) * material.params.y;`
+  prefiltered: /* wgsl */ `if (probeHere.inside > 0.0 || frameExt.probeGrid[0].y > 0.0) {
+            reflectedLight = probeReflection(probeHere, reflected, reflectedLight / max(material.params.y, 0.0001));
+            reflectedLight = probePictures(input.worldPosition, s.normal, reflected, s.roughness, reflectedLight) * material.params.y;
+        }`
 } as const);
 export const INDIRECT_LIGHT_EXTENSION_3D: ShaderExtension3D = defineShaderExtension3D({
   key: 'egret.indirect',

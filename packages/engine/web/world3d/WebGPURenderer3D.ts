@@ -2146,7 +2146,8 @@ export class WebGPURenderer3D implements Renderer3D {
     }
     for (const extension of extensions) {
       extension.prepare?.(this.#view!);
-      if (this.#view!.main) this.#extensionReport.set(extension.key, 'active');
+      if (this.#view!.main && extension.adds?.(this.#view!.scene) !== false)
+        this.#extensionReport.set(extension.key, 'active');
     }
     this.extended().gather(extensions);
   }
@@ -2576,6 +2577,12 @@ export class WebGPURenderer3D implements Renderer3D {
       throw new World3DError('WORLD3D_SHADER_FAILED', 'post chain', cause);
     }
     check();
+    // Views that an extension draws of its own have a half-float target, and none of the settings.
+    for (const extension of this.sceneExtensions) {
+      const own = extension.ownView?.(scene);
+      if (own && (post || output !== 'hdr' || own.camera !== camera))
+        await this.preparePipelines(scene, own.camera, own.target, { ...settings, enabled: false });
+    }
     return true;
   }
 

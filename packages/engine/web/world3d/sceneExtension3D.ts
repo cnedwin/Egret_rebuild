@@ -45,6 +45,8 @@ export interface SceneExtension3D {
   readonly extension?: ShaderExtension3D;
   /** Whether a view is drawn with it. Asked for every view, before anything of the view is drawn: keep it cheap. */
   active(scene: Scene3D, camera: Camera3D): boolean;
+  /** False while it takes part only to keep the shaders as they are, and so has nothing to report. */
+  adds?(scene: Scene3D): boolean;
   /** Which draws of such a view get the extension. Without it, all of them; asked once for each kind of pipeline. */
   applies?(features: ShaderFeatures3D): boolean;
   /**
@@ -57,6 +59,8 @@ export interface SceneExtension3D {
    * its own. Mirror images and those views themselves do not ask. Keep it cheap for a scene that has no use for it.
    */
   before?(scene: Scene3D, draw: DrawOwnView3D): void;
+  /** A camera and a target like those `before` draws with, if it will, to compile pipelines for ahead of time. */
+  ownView?(scene: Scene3D): { readonly camera: Camera3D; readonly target: RenderTarget3D } | undefined;
   /** `probeData` in WGSL: read-only storage of vec4f, for fragments. One active extension may give it. */
   storage?(): GPUBuffer | undefined;
   /** `reflectionProbes` in WGSL: a view of dimension cube-array. One active extension may give it. */

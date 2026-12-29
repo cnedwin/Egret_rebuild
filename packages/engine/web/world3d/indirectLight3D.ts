@@ -77,6 +77,8 @@ export class IndirectLightPass3D implements SceneExtension3D {
   readonly extension = INDIRECT_LIGHT_EXTENSION_3D;
   readonly #lights = new Map<IndirectLight3D, LightOnDevice3D>();
   readonly #camera = new Camera3D('perspective');
+  /** What sides are drawn into, for its format alone: nothing is ever drawn into this one. */
+  readonly #sample = new RenderTarget3D(1, 1, { format: 'rgba16f' });
   #current: LightOnDevice3D | undefined;
   #views = 0;
   /** True while a side of a picture is drawn: it shows no pictures itself, which would add up from one to the next. */
@@ -91,6 +93,10 @@ export class IndirectLightPass3D implements SceneExtension3D {
   active(scene: Scene3D): boolean {
     this.#views++;
     if (this.#lights.size > 0) this.release();
+    return scene.indirectLight !== undefined;
+  }
+  /** Switched off or empty, it draws with the same shaders, so that switching compiles nothing. */
+  adds(scene: Scene3D): boolean {
     return usesIndirectLight3D(scene);
   }
   /** Let go of what has not been drawn with for long: a light that was taken out of its scene has no other end. */
@@ -109,6 +115,12 @@ export class IndirectLightPass3D implements SceneExtension3D {
   prepare({ device, memory, scene, camera, lights, frameExt }: SceneView3D): void {
     const light = scene.indirectLight!;
     let own = this.#lights.get(light);
+    if (own) own.usedAt = this.#views;
+    if (!usesIndirectLight3D(scene)) {
+      // The block says 0 volumes and 0 pictures by itself, and surfaces are then lit as without any.
+      this.#current = own;
+      return;
+    }
     if (!own) this.#lights.set(light, (own = new LightOnDevice3D(device, memory)));
     this.#current = own;
     own.usedAt = this.#views;
@@ -148,6 +160,12 @@ export class IndirectLightPass3D implements SceneExtension3D {
     own.buffer.upload(light, own.captures.table);
   }
 
+  ownView(scene: Scene3D): { camera: Camera3D; target: RenderTarget3D } | undefined {
+    const probes = usesIndirectLight3D(scene) ? scene.indirectLight!.reflectionProbes : [];
+    if (probes.length === 0) return undefined;
+    this.#camera.layerMask = probes.reduce((mask, probe) => mask | probe.layerMask, 0) >>> 0;
+    return { camera: this.#camera, target: this.#sample };
+  }
   /** Takes the next sides of reflection pictures, by what the last frame found missing. */
   before(scene: Scene3D, draw: DrawOwnView3D): void {
     const light = scene.indirectLight;

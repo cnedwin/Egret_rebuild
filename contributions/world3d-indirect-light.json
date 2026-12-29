@@ -82,6 +82,11 @@
       "criticalComment": true
     },
     {
+      "path": "tests/world3d/world3d-indirect-light-unit.test.mjs",
+      "originRole": "First-party unit tests of how the WebGPU renderer keeps light probes and reflection pictures up to date",
+      "criticalComment": true
+    },
+    {
       "path": "tests/world3d/world3d-light-probes.test.mjs",
       "originRole": "First-party World3D light probe test; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true

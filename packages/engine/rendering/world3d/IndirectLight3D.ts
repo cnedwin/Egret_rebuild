@@ -102,7 +102,10 @@ export class IndirectLight3D {
   /** Volumes in the order they are used: where two overlap, the first covers the second. Put fine ones first. */
   readonly volumes: LightProbeVolume3D[] = [];
   readonly reflectionProbes: ReflectionProbe3D[] = [];
-  /** Set it false to draw with the scene's plain ambient light for a while. What was baked and taken is kept. */
+  /**
+   * Set it false to draw with the scene's plain ambient light, and true again when you like: what was baked and taken
+   * is kept, and no shader is compiled. Take the light out of the scene to give back its memory as well.
+   */
   enabled = true;
   /** Set this to light the probes with something other than the scene's own sky. */
   skyLight: SkyLight3D | undefined;
@@ -114,7 +117,7 @@ export class IndirectLight3D {
    */
   facesPerFrame = 1;
   /**
-   * Edge of a side of a reflection picture in texels: 32, 64, 128, 256 or 512. A picture of 128 takes a megabyte on the
+   * Edge of a side of a reflection picture in texels: 16, 32, 64, 128, 256 or 512. A picture of 128 takes a megabyte on the
    * graphics card and every doubling four times as much. Changing it has all pictures taken again.
    */
   pictureSize = 128;

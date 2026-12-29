@@ -42,7 +42,8 @@ export interface SceneDocument3D {
   readonly skeletons: readonly Json[];
   /**
    * Names of nodes that were written as plain objects because their type cannot be saved, and, as "material" and the
-   * name, materials written without the shading their factory gave them, such as layered ground.
+   * name, materials written without the shading their factory gave them, such as layered ground. Also
+   * "indirectLight" for a scene that has one: save its volumes with `toBytes()` and set it again after loading.
    */
   readonly skipped: readonly string[];
 }
@@ -329,6 +330,7 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
       entry['environmentIntensity'] = object.environmentIntensity;
       if (object.fog) entry['fog'] = { ...object.fog, color: [...object.fog.color] };
       if (object.weather) entry['weather'] = weatherOptions3D(object.weather);
+      if (object.indirectLight) skipped.push('indirectLight');
     } else if (object instanceof Camera3D) {
       entry['type'] = 'camera';
       Object.assign(entry, {

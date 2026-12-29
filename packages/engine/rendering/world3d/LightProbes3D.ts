@@ -436,7 +436,8 @@ export class LightProbeVolume3D extends Resource3D {
         toward += back * turned[a]!;
         length += back * back;
       }
-      const facing = (toward / Math.max(Math.sqrt(length), 1e-4)) * 0.5 + 0.5;
+      // Right at a probe every way leads past it: there it counts as one that lies to the side.
+      const facing = (toward / Math.max(Math.sqrt(length), step)) * 0.5 + 0.5;
       weight *= reach < 0 ? BORROWED_TRUST_3D : Math.max(open * open * open * (facing * facing + 0.05), 1e-4);
       total += weight;
       for (let i = 0; i < 16; i++) mixed[i]! += records[o + i]! * weight;
