@@ -63,6 +63,7 @@ export class PostPlan3D {
   innerHeight = 1;
   /** The output's. */
   fullWidth = 1;
+  #scale = 1;
   readonly scene: PostStep3D[] = [];
   readonly hdr: PostStep3D[] = [];
   readonly display: PostStep3D[] = [];
@@ -85,8 +86,8 @@ export class PostPlan3D {
   update(settings: PostProcessSettings3D, width: number, height: number, report: FeatureReport3D): void {
     const passes = settings.passes ?? [];
     if (!Array.isArray(passes)) throw new World3DError('WORLD3D_INPUT_INVALID', 'postProcess.passes must be an array');
-    const asked = renderScale3D(settings),
-      scale = Math.max(asked * (dynamicScale.get(settings) ?? 1), LEAST_SCALE);
+    const asked = renderScale3D(settings);
+    this.#scale = Math.max(asked * (dynamicScale.get(settings) ?? 1), LEAST_SCALE);
     this.scene.length = this.hdr.length = this.display.length = this.composite.length = this.#running.length = 0;
     this.prepares = false;
     this.temporal = undefined;
@@ -143,11 +144,15 @@ export class PostPlan3D {
       this.needs |= pass.needs;
       insert(this[pass.stage], pass);
     }
-    this.fullWidth = width;
-    this.innerWidth = Math.max(Math.round(width * scale), 1);
-    this.innerHeight = Math.max(Math.round(height * scale), 1);
-    const resized = this.innerWidth !== width || this.innerHeight !== height;
     if (asked !== 1) report.set('renderScale', 'active');
+    this.fit(width, height);
+  }
+  /** Run what the last update chose for an output of another size: the part of it that one view fills. */
+  fit(width: number, height: number): void {
+    this.fullWidth = width;
+    this.innerWidth = Math.max(Math.round(width * this.#scale), 1);
+    this.innerHeight = Math.max(Math.round(height * this.#scale), 1);
+    const resized = this.innerWidth !== width || this.innerHeight !== height;
     this.settlesCustom = resized || this.temporal !== undefined || (this.needs & POST_NEEDS_3D.settled) !== 0;
     this.settlesOcclusion = this.settlesCustom || this.scene.length > 0 || this.hdr.length > 0;
     this.extended = this.settlesOcclusion || this.display.length > 0 || this.composite.length > 0;
