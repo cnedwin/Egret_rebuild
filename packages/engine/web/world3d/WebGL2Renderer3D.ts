@@ -13,6 +13,10 @@ import { linearToSrgb, mat4Invert } from '../../rendering/world3d/math3D.js';
 import type { InstancedMesh3D, Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import { SkinnedInstancedMesh3D, drawnInstances3D } from '../../rendering/world3d/AnimationTexture3D.js';
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
+import { MASS_RANGE_STRIDE_3D } from '../../rendering/world3d/massCull3D.js';
+import type { MassView3D } from '../../rendering/world3d/massCull3D.js';
+import { MassInstances3D, eachMassDraw3D, massSource3D } from '../../rendering/world3d/MassInstances3D.js';
+import { IMPOSTOR_SHADER_3D } from '../../rendering/world3d/massShader3D.js';
 import type { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
 import { NO_TURN3D, tangentsTurn3D } from '../../rendering/world3d/tangentSide3D.js';
 import type { TangentTurn3D } from '../../rendering/world3d/tangentSide3D.js';
@@ -82,6 +86,7 @@ import {
   MATERIAL_VARIANT_WEBGL2_3D as V
 } from './materialWebGL23D.js';
 import { TextureStreamingSettings3D, streamTextures3D } from './textureStreaming3D.js';
+import { MassRowsWebGL23D, applyImpostorWebGL23D, massSources3D } from './massWebGL23D.js';
 import { samplesFormat3D } from './deviceSource3D.js';
 import { MAX_MORPH_INFLUENCES_3D, SKYBOX_SHADER_3D, TEXTURE_UNITS_3D, buildMaterialShader3D } from './shaders3D.js';
 
@@ -150,6 +155,18 @@ function includesReflectionMesh(mesh: Mesh3D, reflection: PlanarReflectionPass3D
   return true;
 }
 
+/** A request for a mass of instances asks for each of its levels, with the materials they have. */
+function massRequests3D<T extends WebGL2ProgramVariant3D | WebGL2PlainProgramVariant3D>(
+  request: T
+): (T & { readonly level?: Geometry3D })[] {
+  const { mesh, material, pass } = request;
+  if (!(mesh instanceof MassInstances3D)) return [request];
+  const levels = massSource3D(mesh).parts.filter(part => !(pass === 'shadow' && part.impostor)),
+    asked = levels.flatMap(({ geometry: level, material: own }) =>
+      (Array.isArray(own) ? own : [own]).map(material => ({ ...request, material, level }))
+    );
+  return asked.some(own => own.material === material) ? asked : [request, ...asked];
+}
 const IDENTITY4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
 function colorProgramFlags(fog: boolean, toneMapping: ToneMapping3D, environment: boolean, linear: boolean): number {
@@ -322,6 +339,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     { version: number; variants: Map<number, Program3D>; unsubscribe: () => void }
   >();
   #resources: GpuResources3D;
+  readonly #massRows: MassRowsWebGL23D;
   #frameBuffer: WebGLBuffer | null = null;
   #emptyVao: WebGLVertexArrayObject | null = null;
   #shadowAtlas: ShadowAtlas3D | undefined;
@@ -389,6 +407,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       this.#maxDisplayEdge = Math.min(TEXTURE3D_LIMITS.maxEdge, texture, renderbuffer ?? texture);
     };
     refreshLimits();
+    this.#massRows = new MassRowsWebGL23D(gl);
     this.#resources = new GpuResources3D(gl, this, this.textureStreaming);
     this.info.textureResidency = this.#resources.residency.info;
     this.info.textureStreaming = this.#resources.residency.streaming.info;
@@ -397,6 +416,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       event.preventDefault();
       this.#lost = true;
       this.#resources.reset();
+      this.#massRows.forgetContext();
       this.#frameMetrics.reset(true);
       this.#validReflections = new WeakSet();
       options.onContextLost?.();
@@ -431,7 +451,8 @@ export class WebGL2Renderer3D implements Renderer3D {
     return this.#lost || this.#gl.isContextLost();
   }
   /**
-   * Link the requested draws without rendering. With includeAutoInstancing, also warm the
+   * Link the requested draws without rendering. A request for a mass of instances links all of its levels, fading ones
+   * included. With includeAutoInstancing, also warm the
    * matrix-only batch program that eligible plain meshes may use once enough are visible.
    */
   async preparePrograms(
@@ -441,7 +462,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     if (this.#disposed) throw new World3DError('WORLD3D_DISPOSED', 'renderer');
     if (this.isContextLost) throw new World3DError('WORLD3D_CONTEXT_LOST', 'program preparation');
     const programs: ProgramRequest3D[] = [];
-    for (const request of requests) {
+    for (const request of requests.flatMap(massRequests3D)) {
       const { mesh, material, reflection } = request;
       const target = reflection?.target ?? request.target;
       if (reflection && request.target && reflection.target !== request.target)
@@ -461,7 +482,7 @@ export class WebGL2Renderer3D implements Renderer3D {
         receiveShadow = request.receiveShadow ?? true;
       } else {
         if ('geometry' in request) throw new World3DError('WORLD3D_INPUT_INVALID', 'mixed program preparation input');
-        geometry = mesh.geometry;
+        geometry = request.level ?? mesh.geometry;
       }
       if (geometry.isDisposed || material.isDisposed || target?.isDisposed)
         throw new World3DError('WORLD3D_DISPOSED', 'program preparation input');
@@ -504,7 +525,16 @@ export class WebGL2Renderer3D implements Renderer3D {
           : V.depthOnly;
       const morphs = geometry.morphTargets;
       const morphAttributes = !morphs.length ? 0 : morphs.some(morph => morph.normal) ? 2 : 1;
-      let variant = this.meshProgramVariant(mesh, geometry, material, flags, morphAttributes, receiveShadow);
+      const mass = mesh instanceof MassInstances3D;
+      let variant = this.meshProgramVariant(
+        mesh,
+        geometry,
+        material,
+        flags,
+        morphAttributes,
+        receiveShadow,
+        mass ? 0 : -1
+      );
       const skinned = (variant & V.skin) !== 0;
       if (
         mesh &&
@@ -515,6 +545,10 @@ export class WebGL2Renderer3D implements Renderer3D {
       )
         variant |= material.side === 'back' ? V.discardNear : V.discardFar;
       programs.push(this.programRequest(material, variant));
+      if (mass) {
+        programs.push(this.programRequest(material, variant | V.massFading));
+        continue;
+      }
       if (mesh && options.includeAutoInstancing && this.autoInstancing) {
         // Match the render list's winding test even before the scene's first frame.
         mesh.updateWorldMatrix();
@@ -1077,6 +1111,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       this.#frameMetrics.end(pass);
     }
     this.#resources.prune(list.frame);
+    if (list.frame % 600 === 0) this.#massRows.retire(list.frame - 599);
     const counts = this.#resources.counts;
     info.programs = counts.programs;
     info.geometries = counts.geometries;
@@ -1594,7 +1629,7 @@ export class WebGL2Renderer3D implements Renderer3D {
         gl.viewport(plan.x, plan.y, plan.tile, plan.tile);
         gl.scissor(plan.x, plan.y, plan.tile, plan.tile);
         this.#lightMatrix = plan.matrix;
-        for (const mesh of plan.casters) this.drawDepth(mesh);
+        for (const mesh of plan.casters) this.drawDepth(mesh, plan.slot);
       }
       gl.colorMask(true, true, true, true);
       gl.disable(gl.SCISSOR_TEST);
@@ -1696,10 +1731,19 @@ export class WebGL2Renderer3D implements Renderer3D {
     count: 0,
     depth: 0
   };
-  private drawDepth(mesh: Mesh3D): void {
+  private drawDepth(mesh: Mesh3D, slot: number): void {
     const geometry = mesh.geometry,
       item = this.depthItem,
       groups = geometry.groups;
+    if (mesh instanceof MassInstances3D) {
+      const mass = massSource3D(mesh).view(slot + 1),
+        of = { mesh, geometry, material: item.material, start: 0, count: 0, depth: 0, mass, massPart: 0 };
+      eachMassDraw3D(mesh, mass, (geometry, material, start, count, massPart) => {
+        if (geometry.topology === 'triangles' && material.visible && !material.isDisposed && !material.billboard)
+          this.draw(Object.assign(of, { geometry, material, start, count, massPart }), 0, 'shadow');
+      });
+      return;
+    }
     if (geometry.topology !== 'triangles') return;
     item.mesh = mesh;
     item.geometry = geometry;
@@ -1776,6 +1820,15 @@ export class WebGL2Renderer3D implements Renderer3D {
     const pictures = (custom ?? customVertex ?? customNormal) ? customTextures3D(material.shader) : 0,
       declared = customTexturesGlsl3D(pictures);
     if (pictures > 0) defines.push('CUSTOM_TEXTURES ' + pictures);
+    if ((variant & V.mass) !== 0) {
+      const { key, sources } = this.programRequest(material, variant & ~(V.mass | V.massFading), depthHook),
+        fading = (variant & V.massFading) !== 0,
+        impostor = material.extension?.program === IMPOSTOR_SHADER_3D;
+      return {
+        key: 'MASS' + (fading ? '_FADING ' : ' ') + (impostor ? 'IMPOSTOR ' : '') + key,
+        sources: () => massSources3D(sources(), fading, impostor)
+      };
+    }
     return {
       key:
         defines.join(' ') +
@@ -1795,7 +1848,10 @@ export class WebGL2Renderer3D implements Renderer3D {
   }
   private applyMaterial(program: Program3D, material: Material3D, depthOnly: boolean, turn: TangentTurn3D): void {
     this.#resources.adaptiveMaps = detailMaterial3D(material, this.#list);
-    if (material.extension) this.#featureReport.set(material.extension.program.key, 'unavailable');
+    if (program.uniforms['uImpostor']) {
+      applyImpostorWebGL23D(this.#gl, program, this.#resources, material);
+      if (!depthOnly) this.#featureReport.set('impostor', 'active');
+    } else if (material.extension) this.#featureReport.set(material.extension.program.key, 'unavailable');
     applyMaterialWebGL23D(this.#gl, program.uniforms, this.#resources, this.#scratch9, material, depthOnly, turn);
   }
   private applyState(material: Material3D, shadow: boolean, mirrored: boolean, coverage = false, mixed = false): void {
@@ -1861,7 +1917,8 @@ export class WebGL2Renderer3D implements Renderer3D {
     material: Material3D,
     variant: number,
     morphAttributes: number,
-    receiveShadow = mesh?.receiveShadow ?? true
+    receiveShadow = mesh?.receiveShadow ?? true,
+    massPart = -1
   ): number {
     const depthOnly = (variant & V.depthOnly) !== 0;
     const instanced = mesh?.isInstanced === true,
@@ -1890,6 +1947,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     if (material.vertexColors && geometry.getAttribute('color') && !baked) variant |= V.color;
     if (skinned) variant |= V.skin;
     if (morphAttributes > 0) variant |= V.morph | (morphAttributes === 2 ? V.morphNormals : 0);
+    if (massPart >= 0) variant |= V.instancing | V.instanceColor | V.mass | ((massPart & 1) !== 0 ? V.massFading : 0);
     if (instanced) variant |= V.instancing | ((mesh as InstancedMesh3D).instanceColors ? V.instanceColor : 0);
     if (
       !skinned &&
@@ -1928,7 +1986,15 @@ export class WebGL2Renderer3D implements Renderer3D {
         (this.#sceneDepthReady ? V.softDepth : 0) |
         (this.#shadowCount > 0 ? V.receiveShadow : 0) |
         (this.#grabbed ? V.transmission : 0);
-    let variant = this.meshProgramVariant(mesh, geometry, material, flags, gpu.morph?.attributes ?? 0);
+    let variant = this.meshProgramVariant(
+      mesh,
+      geometry,
+      material,
+      flags,
+      gpu.morph?.attributes ?? 0,
+      mesh.receiveShadow,
+      item.mass ? item.massPart : -1
+    );
     if (memberWorld) variant &= ~V.instancing;
     else if (
       resources.hasPendingPrograms &&
@@ -1970,7 +2036,12 @@ export class WebGL2Renderer3D implements Renderer3D {
     // In a shadow pass an opaque material without a vertex hook contributes nothing but its
     // program, so casters that share the program need no per-material work.
     const applied =
-      depthOnly && material.alphaMode === 'opaque' && material.shader === undefined ? this.#plainDepth : material;
+      depthOnly &&
+      material.alphaMode === 'opaque' &&
+      material.shader === undefined &&
+      material.extension?.program !== IMPOSTOR_SHADER_3D
+        ? this.#plainDepth
+        : material;
     // Baked instances are drawn without the tangents of their geometry, which may turn the relief of the normal map.
     const turn =
       !depthOnly && material.normalMap !== undefined && (variant & V.tangent) === 0
@@ -2022,6 +2093,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       );
     const wire =
       material.wireframe && !shadow && geometry.topology === 'triangles' ? resources.wireframe(geometry) : undefined;
+    if (item.mass) return this.drawMass(item, item.mass, gpu, wire, !depthOnly);
     gl.bindVertexArray(instanced ? resources.instances(mesh as InstancedMesh3D, frame) : wire ? wire.vao : gpu.vao);
     const topology = geometry.topology;
     const mode = wire
@@ -2055,6 +2127,49 @@ export class WebGL2Renderer3D implements Renderer3D {
       this.info.drawCalls++;
       if (mode === gl.TRIANGLES) this.info.triangles += (item.count / 3) * instances;
     }
+  }
+  /** One draw for each run of rows of a mass: first those among all the rows, then the ones picked for the view. */
+  private drawMass(
+    { mesh, geometry, start, count, massPart }: RenderItem3D,
+    { ranges, starts }: MassView3D,
+    gpu: GeometryGpu3D,
+    wire: { readonly buffer: WebGLBuffer; readonly count: number; readonly type: number } | undefined,
+    shown: boolean
+  ): void {
+    const gl = this.#gl,
+      resources = this.#resources,
+      triangles = !wire && geometry.topology === 'triangles' ? count / 3 : 0,
+      topology = wire ? 'lines' : geometry.topology,
+      mode =
+        topology === 'triangles'
+          ? gl.TRIANGLES
+          : topology === 'lines'
+            ? gl.LINES
+            : topology === 'line-strip'
+              ? gl.LINE_STRIP
+              : gl.POINTS,
+      type = wire ? wire.type : gpu.indexed ? gpu.indexType : 0,
+      offset = wire ? 0 : start * (type === gl.UNSIGNED_INT ? 4 : type === gl.UNSIGNED_SHORT ? 2 : 1);
+    if (shown) this.#featureReport.set('mass', 'active');
+    gl.bindVertexArray(resources.massVertices(geometry));
+    if (wire) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wire.buffer);
+    let bound = -1;
+    for (let i = starts[massPart!]!; i < starts[massPart! + 1]!; i++) {
+      const at = i * MASS_RANGE_STRIDE_3D,
+        picked = ranges[at + 2]!,
+        rows = ranges[at + 4]!;
+      if (picked !== bound) this.#massRows.bind(mesh as MassInstances3D, this.#list.frame, picked === 1);
+      bound = picked;
+      this.#massRows.point(ranges[at + 3]!);
+      if (type !== 0) gl.drawElementsInstanced(mode, wire ? wire.count : count, type, offset, rows);
+      else gl.drawArraysInstanced(mode, start, count, rows);
+      if (this.#viewIndex >= 0) this.#frameMetrics.record(1, Math.floor(triangles) * rows);
+      if (shown) {
+        this.info.drawCalls++;
+        this.info.triangles += triangles * rows;
+      }
+    }
+    if (wire) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, resources.indexBuffer(geometry));
   }
   /** Upload the strongest morph influences; the shader blends at most a fixed number. */
   private applyMorph(program: Program3D, mesh: Mesh3D, gpu: GeometryGpu3D): void {
@@ -2206,6 +2321,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     this.#post?.dispose();
     this.#post = undefined;
     this.#resources.dispose();
+    this.#massRows.retire(Infinity);
     if (this.#frameBuffer) gl.deleteBuffer(this.#frameBuffer);
     if (this.#tiledTexture) gl.deleteTexture(this.#tiledTexture);
     this.#tiledTexture = null;

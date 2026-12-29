@@ -36,7 +36,9 @@ export const MATERIAL_VARIANT_WEBGL2_3D = Object.freeze({
   alphaToCoverage: 33554432,
   discardFar: 67108864,
   discardNear: 134217728,
-  normalTwoChannel: 268435456
+  normalTwoChannel: 268435456,
+  mass: 536870912,
+  massFading: 1073741824
 } as const);
 const CUSTOM_TEXTURE_NAMES = ['customTexture0', 'customTexture1', 'customTexture2', 'customTexture3'] as const;
 /** The declarations of a custom shader's own textures, which go before its hooks in either stage. */

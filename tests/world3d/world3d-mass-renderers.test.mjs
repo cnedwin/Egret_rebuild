@@ -6,7 +6,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as w from '@egret/engine/world3d';
 import * as webgpu from '@egret/engine/webgpu/world3d';
-import { recordingDevice } from '../fixtures/world3d-device-recording.mjs';
+import * as webgl2 from '@egret/engine/webgl2/world3d';
+import { recordCalls, recordingDevice } from '../fixtures/world3d-device-recording.mjs';
+import { recordingGL } from '../fixtures/world3d-recording.mjs';
 
 const ROW = 32;
 /** The first and the second model have 36 and 48 indices, so that a draw tells its level. */
@@ -212,4 +214,128 @@ test('MR06 WebGPU a mass draws again on another device, from rows that are uploa
   const all = given.writes.filter(({ data }) => data?.byteLength === mass.capacity * ROW);
   assert.equal(all.length, 1);
   assert.ok(given.draws.some(isMass));
+});
+
+/** A WebGL2 renderer whose draws of a mass are told with the rows the first instance stream points at. */
+function onWebGL2(t, options) {
+  const recording = recordingGL(options),
+    seen = recordCalls(recording),
+    { gl } = recording,
+    renderer = webgl2.createWebGL2Renderer3D({ canvas: recording.canvas }),
+    stores = new Map(),
+    sources = new Map(),
+    shaders = new Map();
+  t.after(() => renderer.dispose());
+  let bound, stream, program;
+  /** The draws of masses since the last call, and the bytes that went into buffers that hold rows. */
+  const take = () => {
+    const draws = [],
+      writes = [];
+    for (const [name, ...given] of seen.take())
+      if (name === 'bindBuffer' && given[0] === gl.ARRAY_BUFFER) bound = given[1];
+      else if (name === 'bufferData' && given[0] === gl.ARRAY_BUFFER && given[1] instanceof Uint32Array) {
+        const [, data, , first = 0, length = data.length] = given;
+        stores.set(bound, new Uint32Array(length));
+        stores.get(bound).set(data.subarray(first, first + length));
+        writes.push([bound, length * 4]);
+      } else if (name === 'bufferSubData' && given[0] === gl.ARRAY_BUFFER && given[2] instanceof Uint32Array) {
+        const [, at, data, first = 0, length = data.length] = given;
+        stores.get(bound).set(data.subarray(first, first + length), at / 4);
+        writes.push([bound, length * 4]);
+      } else if (name === 'shaderSource') sources.set(given[0], given[1]);
+      else if (name === 'attachShader') shaders.set(given[0], (shaders.get(given[0]) ?? '') + sources.get(given[1]));
+      else if (name === 'useProgram') program = given[0];
+      else if (name === 'vertexAttribPointer' && given[0] === 8) stream = [bound, given[5]];
+      else if (name === 'drawElementsInstanced' && shaders.get(program)?.includes('in vec4 aMassPlace;')) {
+        const [buffer, offset] = stream,
+          rows = new Float32Array(stores.get(buffer).buffer);
+        draws.push({
+          buffer,
+          count: given[1],
+          shadow: shaders.get(program).includes('#define DEPTH_ONLY'),
+          code: shaders.get(program),
+          places: Array.from({ length: given[4] }, (_, i) => {
+            const at = (offset + i * ROW) / 4;
+            assert.ok(at + 8 <= rows.length, 'a run ends inside its buffer');
+            return [rows[at], rows[at + 2], rows[at + 3]];
+          })
+        });
+      }
+    return { draws, writes, picture: draws.filter(draw => !draw.shadow), shadow: draws.filter(draw => draw.shadow) };
+  };
+  return { recording, renderer, take, programs: () => shaders.size };
+}
+
+test('MR07 WebGL2 draws the same rows at the same levels as WebGPU, in the picture and in shadow maps', async t => {
+  const gpu = await onWebGPU(t),
+    gl = onWebGL2(t);
+  const told = draws => draws.flatMap(([count, places]) => places.map(([x, z]) => `${count} ${x} ${z}`)).sort();
+  for (const { renderer } of [gpu, gl]) {
+    const { scene, camera } = wood();
+    renderer.render(scene, camera);
+    assert.equal(renderer.info.features.mass, 'active');
+    assert.equal(renderer.info.features.impostor, 'active');
+  }
+  const other = passesOf(gpu.recording),
+    own = gl.take();
+  for (const pass of ['picture', 'shadow'])
+    assert.deepEqual(
+      told(own[pass].map(({ count, places }) => [count, places])),
+      told(other[pass].map(draw => [draw.count, places(gpu.recording, draw)]))
+    );
+  assert.ok(own.picture.some(({ count }) => count === 6) && own.shadow.every(({ count }) => count !== 6));
+  assert.equal(gl.renderer.info.triangles, gpu.renderer.info.triangles);
+});
+
+test('MR08 WebGL2 a still view uploads no row, a moved instance one, and programs are made beforehand', async t => {
+  const { recording, renderer, take, programs } = onWebGL2(t),
+    { scene, camera, mass } = wood({ capacity: 300 });
+  await renderer.preparePrograms([
+    { mesh: mass, material: mass.levels[0].material, receiveShadows: true },
+    { mesh: mass, material: mass.levels[0].material, pass: 'shadow' }
+  ]);
+  take();
+  const made = programs();
+  renderer.render(scene, camera);
+  take();
+  assert.equal(programs(), made, 'a mass needed a program that was not prepared');
+  renderer.render(scene, camera);
+  const still = take(),
+    rowBuffers = new Set(still.draws.map(({ buffer }) => buffer));
+  assert.equal(rowBuffers.size, 2);
+  assert.equal(still.writes.filter(([buffer]) => rowBuffers.has(buffer)).length, 0);
+  mass.setInstance(3, [1, 0, -9]);
+  renderer.render(scene, camera);
+  const sizes = take()
+    .writes.filter(([buffer]) => rowBuffers.has(buffer))
+    .map(([, bytes]) => bytes);
+  assert.ok(sizes.includes(ROW) && sizes.length <= 2, `${sizes}`);
+  mass.shadowDistances = [0];
+  renderer.render(scene, camera);
+  assert.ok(take().shadow.every(({ count }) => count === far().drawCount));
+  assert.deepEqual(recording.refusals ?? [], []);
+});
+
+test('MR09 WebGL2 draws a mass on, off, in a target and after a lost context, and releases its buffers', async t => {
+  const { recording, renderer, take } = onWebGL2(t),
+    { scene, camera, mass } = wood(),
+    target = new w.RenderTarget3D(32, 32);
+  renderer.render(scene, camera);
+  assert.ok(take().picture.length > 0);
+  mass.visible = false;
+  renderer.render(scene, camera);
+  assert.equal(take().draws.length, 0);
+  assert.equal(renderer.info.features.mass, undefined);
+  mass.visible = true;
+  renderer.render(scene, camera, target);
+  assert.ok(take().picture.length > 0);
+  recording.canvas.dispatchEvent(Object.assign(new Event('webglcontextlost'), {}));
+  recording.canvas.dispatchEvent(new Event('webglcontextrestored'));
+  renderer.render(scene, camera);
+  const again = take();
+  assert.ok(again.picture.length > 0);
+  assert.ok(
+    again.writes.some(([, bytes]) => bytes === mass.capacity * ROW),
+    'the rows were uploaded anew'
+  );
 });
