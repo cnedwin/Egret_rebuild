@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Trees made in code at three levels of detail: a trunk and boughs as tapering tubes, and a crown of cards cut to the
 // outline of the twig that is painted on them. All levels grow from one skeleton, so a tree keeps its shape when the
-// level changes: a coarser one leaves out thin boughs and most cards, and makes the cards that stay larger.
+// level changes: a coarser one leaves out thin boughs and most cards, and makes the cards that stay larger. A fourth
+// model, solid lumps where the leaves are, is for shadow maps alone.
 
 const UP = [0, 1, 0];
 const add = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s];
@@ -244,7 +245,7 @@ function grow(kind, random) {
 
 /**
  * One tree. `levels` holds three times a geometry with two groups and its materials, bark and leaves, finest first:
- * about 10,000, 3,000 and 500 triangles.
+ * about 10,000, 3,000 and 500 triangles. `shadow` is a solid of about 100 triangles that throws nearly the same shadow.
  */
 export function createTree(W, { kind = 'oak', seed = 1, seeded, height } = {}) {
   const plan = TREE_KINDS[kind];
@@ -377,7 +378,101 @@ export function createTree(W, { kind = 'oak', seed = 1, seeded, height } = {}) {
     geometry.addGroup(wood, indices.length - wood, 1);
     return { geometry, material: [bark, leaves[index]] };
   });
-  return { kind, height: plan.height * grown, levels };
+  const shadow = { geometry: solid(W, plan, tubes[0].points, tips, grown), material: W.createStandardMaterial3D({}) };
+  return { kind, height: plan.height * grown, levels, shadow };
+}
+
+/** Closed lumps in place of the leaves and a stick for the trunk: cones of needles, or balls of leaves. */
+function solid(W, plan, trunk, tips, grown) {
+  const positions = [],
+    indices = [];
+  /** A closed body of revolution around `axis` lines: rings of [centre, radius], pointed where the radius is 0. */
+  const body = (rings, sides, spin = 0) => {
+    const first = positions.length / 3;
+    for (const [at, radius] of rings)
+      for (let k = 0; k < sides; k++) {
+        const angle = ((k + spin) / sides) * Math.PI * 2;
+        positions.push(at[0] + Math.cos(angle) * radius, at[1], at[2] + Math.sin(angle) * radius);
+      }
+    for (let r = 0; r + 1 < rings.length; r++)
+      for (let k = 0; k < sides; k++) {
+        const a = first + r * sides + k,
+          b = first + r * sides + ((k + 1) % sides);
+        if (rings[r][1] > 0) indices.push(a, a + sides, b);
+        if (rings[r + 1][1] > 0) indices.push(b, a + sides, b + sides);
+      }
+  };
+  const top = trunk.length - 1;
+  body(
+    [0, Math.floor(top / 2), top].map((i, at) => [trunk[i][0], at === 2 ? 0 : trunk[i][1]]),
+    4
+  );
+  if (plan.whorls) {
+    const reach = tips.filter(tip => tip.way !== UP),
+      low = plan.whorls.from * plan.height,
+      tiers = 5;
+    for (let i = 0; i < tiers; i++) {
+      const from = low + ((plan.height - low) * i) / tiers,
+        to = low + ((plan.height - low) * (i + 1.5)) / tiers,
+        own = reach.filter(({ at }) => at[1] >= from && at[1] < to);
+      if (own.length === 0) continue;
+      const wide =
+          (0.82 * own.reduce((sum, tip) => sum + tip.length * Math.hypot(tip.way[0], tip.way[2]), 0)) / own.length,
+        sink = own.reduce((sum, tip) => sum + tip.length * tip.way[1], 0) / own.length;
+      body(
+        [
+          [[0, from + sink, 0], 0],
+          [[0, from + sink, 0], wide],
+          [[0, Math.min(to, plan.height), 0], 0]
+        ],
+        6,
+        i / 2
+      );
+    }
+  } else {
+    // The tips gather around the nearest of a few of them; what gathers makes one ball.
+    const many = 9;
+    let hearts = Array.from({ length: many }, (_, i) => tips[Math.floor(((i + 0.5) / many) * tips.length)].at),
+      groups;
+    for (let pass = 0; pass < 6; pass++) {
+      groups = hearts.map(() => []);
+      for (const { at } of tips) {
+        let nearest = 0,
+          best = Infinity;
+        hearts.forEach((heart, index) => {
+          const far = Math.hypot(...add(at, heart, -1));
+          if (far < best) [best, nearest] = [far, index];
+        });
+        groups[nearest].push(at);
+      }
+      hearts = hearts.map((heart, index) => {
+        const own = groups[index];
+        return own.length === 0 ? heart : own.reduce((sum, at) => add(sum, at, 1 / own.length), [0, 0, 0]);
+      });
+    }
+    hearts.forEach((heart, index) => {
+      const own = groups[index];
+      if (own.length === 0) return;
+      const wide =
+          Math.sqrt(own.reduce((sum, at) => sum + (at[0] - heart[0]) ** 2 + (at[2] - heart[2]) ** 2, 0) / own.length) +
+          plan.cards.size * plan.height * 0.7,
+        tall =
+          Math.sqrt(own.reduce((sum, at) => sum + (at[1] - heart[1]) ** 2, 0) / own.length) * 1.4 +
+          plan.cards.size * plan.height * 0.6;
+      body(
+        [
+          [add(heart, UP, -tall), 0],
+          [heart, wide],
+          [add(heart, UP, tall), 0]
+        ],
+        6,
+        index / 3
+      );
+    });
+  }
+  const geometry = W.createGeometry3D({ positions: positions.map(value => value * grown), indices });
+  geometry.computeNormals();
+  return geometry;
 }
 
 /** Texels without paint take the mean of the painted ones, or smaller copies of the picture get dark rims. */

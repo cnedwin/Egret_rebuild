@@ -50,18 +50,21 @@ export default {
     const hill = (x, z) => {
       const u = ((x / EDGE + 0.5) * 16 + 16) % 16,
         v = ((z / EDGE + 0.5) * 16 + 16) % 16,
-        // Hills rise away from the way, so that it leads through a valley.
-        apart = smooth(20, 420, Math.abs(x - way(z)));
-      return noise(u, v) * 16 * (0.25 + apart * 1.6) + noise((u * 3) % 16, (v * 3) % 16) * 4 + apart * 34;
+        // The way leads down into a valley, with hills on either hand and a ridge across its end.
+        apart = smooth(40, 420, Math.abs(x - way(z))),
+        fall = smooth(-300, 30, z) * 44 + smooth(420, 950, -z) * 90;
+      return noise(u, v) * 16 * (0.25 + apart * 1.6) + noise((u * 3) % 16, (v * 3) % 16) * 4 + apart * 34 + fall;
     };
     addHills(lab, W, hill, way);
 
     // Woods with clearings: whether a tree stands at a place, by noise, and never on the way or in the hamlet.
-    const hamlet = [-52, -70, 34];
+    const hamlet = [-30, -150, 34];
     const stands = (x, z, random) => {
       const from = Math.abs(x - way(z));
       if (from < 5 + 5 * random) return false;
-      if (Math.hypot(x - hamlet[0], z - hamlet[1]) < hamlet[2] || Math.hypot(x - 14, z - 4) < 17) return false;
+      // A meadow on the slope leaves the valley in sight.
+      if (Math.hypot((x - way(z)) / 46, (z + 70) / 120) < 0.8 + random * 0.3) return false;
+      if (Math.hypot(x - hamlet[0], z - hamlet[1]) < hamlet[2]) return false;
       const thick = wood(((x / EDGE + 0.5) * 32 + 32) % 32, ((z / EDGE + 0.5) * 32 + 32) % 32);
       return smooth(0.32, 0.5, thick) > random * 0.92;
     };
@@ -83,11 +86,13 @@ export default {
       return impostor;
     };
     for (const [kind, share, seed] of kinds) {
-      const { levels } = createTree(W, { kind, seed, seeded }),
+      const { levels, shadow } = createTree(W, { kind, seed, seeded }),
         capacity = Math.round(total * share);
       const mass = W.createMassInstances3D({
         levels: [
           ...levels.map((level, index) => ({ ...level, distance: TREE_REACH[index] })),
+          // It ends where the one before does: shadow maps alone show it.
+          { ...shadow, distance: TREE_REACH[2] },
           { impostor: await bake(levels, kind) }
         ],
         capacity,
@@ -144,7 +149,7 @@ export default {
       // There and back over 120 metres, looking along the way.
       const z = 60 - (60 - 60 * Math.cos(gone / 14)),
         x = way(z);
-      lab.look([x, hill(x, z) + 1.75, z], [way(z - 30) - 3, hill(way(z - 30), z - 30) + 4.5, z - 30]);
+      lab.look([x, hill(x, z) + 1.75, z], [way(z - 60) - 3, hill(way(z - 30), z - 30) + 3, z - 60]);
     };
     walk();
     lab.onFrame(dt => {
@@ -161,7 +166,8 @@ export default {
       if (key === 'trees') for (const mass of masses) mass.visible = on;
       if (key === 'fade') for (const mass of masses) mass.fade = on ? 0.12 : 0;
       if (key === 'shadows') sun.castShadow = on;
-      if (key === 'simple') for (const mass of masses) mass.shadowDistances = on ? [25, 25] : undefined;
+      if (key === 'simple')
+        for (const mass of masses) mass.shadowDistances = on ? mass.levels.slice(2).map(() => 25) : undefined;
       if (key === 'fog')
         scene.fog = on ? { kind: 'exponential', color: [0.5, 0.58, 0.68], density: 0.0011 } : undefined;
       if (key === 'walk') walking = on;

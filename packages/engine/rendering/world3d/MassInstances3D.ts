@@ -33,7 +33,10 @@ export interface MassLevel3D {
   readonly material?: Material3D | Material3D[];
   /** Pictures baked from the nearest level. Only the last level may have them. */
   readonly impostor?: Impostor3D;
-  /** How far from the camera this level reaches, in the units of the node. The last may leave it out: it then has no end. */
+  /**
+   * How far from the camera this level reaches, in the units of the node. The last may leave it out: it then has no end.
+   * A level that ends where the one before it does is never in the picture; shadow maps can still show it.
+   */
   readonly distance?: number;
 }
 
@@ -108,6 +111,8 @@ export interface MassPart3D {
   readonly geometry: Geometry3D;
   readonly material: Material3D | Material3D[];
   readonly impostor: boolean;
+  /** False for a level that ends where the one before it does: shadow maps alone show it. */
+  readonly pictured: boolean;
 }
 /** Name every draw of a view: each level with instances in it, once whole and once fading, for each of its materials. */
 export function eachMassDraw3D(
@@ -214,8 +219,8 @@ export class MassInstances3D extends Mesh3D {
         if (level.geometry!.morphTargets.length > 0) throw invalid(`${what}.geometry: morph targets`);
       }
       const end = level.distance ?? (index === levels.length - 1 ? Infinity : Number.NaN);
-      if (typeof end !== 'number' || !(end > before))
-        throw invalid(`${what}.distance: each level must reach farther than the one before`);
+      if (typeof end !== 'number' || !(index > 0 ? end >= before : end > 0))
+        throw invalid(`${what}.distance: above 0, and no level may end before the one before it`);
       before = end;
     });
     this.levels = Object.freeze(levels.map(level => Object.freeze({ ...level })));
@@ -253,11 +258,12 @@ export class MassInstances3D extends Mesh3D {
     };
     const self = this;
     this.#source = {
-      parts: this.levels.map(({ geometry, material, impostor }) =>
-        impostor
-          ? { geometry: impostor.geometry, material: impostor.material, impostor: true }
-          : { geometry: geometry!, material: material!, impostor: false }
-      ),
+      parts: this.levels.map(({ geometry, material, impostor, distance }, index) => ({
+        geometry: impostor?.geometry ?? geometry!,
+        material: impostor?.material ?? material!,
+        impostor: impostor !== undefined,
+        pictured: index === 0 || distance !== this.levels[index - 1]!.distance
+      })),
       picked: this.#picked,
       get rows() {
         return self.#data.rows;
@@ -487,15 +493,18 @@ export class MassInstances3D extends Mesh3D {
       shadow = this.#shadowBands,
       scale = this.#distanceScale / detail,
       last = levels.length - 1,
-      coarsest = this.#solid - 1,
-      // Where the last level ends the mass itself does, whatever the tier.
-      end = (levels[last]!.distance ?? Infinity) * this.#distanceScale,
+      coarsest = this.#solid - 1;
+    // The coarsest model the picture has a ring for.
+    let pictured = coarsest;
+    while (pictured > 0 && !this.#source.parts[pictured]!.pictured) pictured--;
+    // Where the last level ends the mass itself does, whatever the tier.
+    const end = (levels[last]!.distance ?? Infinity) * this.#distanceScale,
       own = this.#shadowDistances;
     picture.count = shadow.count = 0;
     // An impostor costs a few triangles, less than finding out which of them the edge of the view leaves out.
     picture.loose = coarsest < last && !solid ? last : MASS_MAX_LEVELS_3D;
     for (let i = 0; i <= last; i++) {
-      const level = solid ? Math.min(i, coarsest) : i;
+      const level = solid ? Math.min(i, pictured) : i;
       if (level >= 0) addMassBand3D(picture, level, i === last ? end : levels[i]!.distance! * scale, this.#fade);
     }
     for (let i = 0; i <= (own ? coarsest : last); i++) {
