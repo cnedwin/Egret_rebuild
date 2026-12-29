@@ -128,20 +128,34 @@ function noteFrames(count) {
 }
 
 /**
- * Executed in the page: stops the loop of a game that draws fewer than `count` frames a second, once it shows something
- * newer than when this was asked, or stands still, and the stage's start screen is gone, `patience` milliseconds at
- * most. Resolves with whether it did. A page whose frames nobody notes (`noteFrames`), and a faster one, are left alone.
+ * Executed in the page: stops a game that draws fewer than `count` frames a second, once it shows something newer than
+ * when this was asked, or stands still, and the stage's start screen is gone, `patience` milliseconds at most. Resolves
+ * with whether it did. A page whose frames nobody notes (`noteFrames`), and a faster one, are left alone.
+ *
+ * The world of a 3D game has a loop of its own and is held as well: drawing on, it kept the browser from the picture as
+ * before, while the game itself stood still and lost the time it had to play.
  */
 export async function holdSlowGame({ count, patience }) {
-  const loop = window.__wingController?.runtime?.rawGame?.browser?.loop;
+  const { app, browser } = window.__wingController?.runtime?.rawGame ?? {};
+  const loop = browser?.loop;
   const drawn = window.__wingDrawn;
   if (!drawn || loop?.state !== 'running') return false;
   const now = performance.now();
   if (drawn.length >= count && now - drawn[0] <= 1000) return false;
-  const before = loop.snapshot();
+  const world = app?.view && !app.view.paused ? app.renderer.info : null;
+  let before = loop.snapshot();
+  let seen = world?.frame;
   const shown = () => {
-    const { frames, steps, skipped } = loop.snapshot();
-    return frames > before.frames || (steps > before.steps + 1 && skipped === before.skipped);
+    const at = loop.snapshot();
+    // The first step after a stop takes no time. What it draws is what the picture before this one showed: four moments
+    // of a fight were one picture four times.
+    if (at.seconds === before.seconds) {
+      before = at;
+      seen = world?.frame;
+    }
+    // A world sits out each frame that comes late, so it is not waited for without end.
+    if (world && world.frame === seen && at.steps < before.steps + 8) return false;
+    return at.frames > before.frames || (at.steps > before.steps + 1 && at.skipped === before.skipped);
   };
   while (
     loop.state === 'running' &&
@@ -151,12 +165,19 @@ export async function holdSlowGame({ count, patience }) {
     await new Promise(resolve => requestAnimationFrame(resolve));
   if (loop.state !== 'running') return false;
   loop.stop();
+  const view = app?.view;
+  if (view && !view.paused) {
+    view.paused = true;
+    window.__wingHeldView = view;
+  }
   return true;
 }
 
 /** Executed in the page: lets a game that `holdSlowGame` stopped go on. Its frames are counted anew. */
 export function releaseGame() {
   const loop = window.__wingController?.runtime?.rawGame?.browser?.loop;
+  if (window.__wingHeldView) window.__wingHeldView.paused = false;
+  delete window.__wingHeldView;
   if (window.__wingDrawn) window.__wingDrawn.length = 0;
   if (loop?.state === 'idle') loop.start();
 }
@@ -169,11 +190,21 @@ export function releaseGame() {
  */
 export async function takePicture(page, options) {
   const held = await page.evaluate(holdSlowGame, { count: SLOW_FRAMES, patience: 10000 }).catch(() => false);
+  const from = Date.now();
   try {
     return await page.screenshot(options);
   } finally {
-    if (held) await page.evaluate(releaseGame).catch(() => {});
+    if (held) {
+      await page.evaluate(releaseGame).catch(() => {});
+      stoodStill.set(page, stoodStillFor(page) + Date.now() - from);
+    }
   }
+}
+
+const stoodStill = new WeakMap();
+/** How many milliseconds the game of `page` has stood still for its pictures so far. */
+export function stoodStillFor(page) {
+  return stoodStill.get(page) ?? 0;
 }
 
 /**
@@ -1010,16 +1041,20 @@ async function selfPlay(
     if (!booted) return { seconds: 0, samples: 0, series: {}, ended: false, final: {}, errors, bootError: '没有启动' };
     const samples = [];
     const started = Date.now();
+    // How long it has played. Where the processor draws, the first picture of a world may wait many seconds for it, and
+    // the game stands still meanwhile: a shooter never fired in the time that was left of its 25 seconds.
+    const played = () => Date.now() - started - stoodStillFor(page);
     let ended = false;
     // Once the self-play reports an end, it is watched for a few seconds more, and as long as it shows its results:
     // a roguelite bought its lasting upgrades on its results screen, and a self-play that stopped at the outcome never
     // saw them change. Its end is pictured as it first shows, and the last report of an end is its outcome.
     let endedAt = 0;
+    let endedAfter = 0;
     let finalState = null;
     let endPicture = null;
     let endMoments = null;
     const watching = () => {
-      if (!ended) return Date.now() - started < seconds * 1000;
+      if (!ended) return played() < seconds * 1000;
       const since = Date.now() - endedAt;
       return since < AFTER_END_MS || (since < RESULTS_MS && resultsPhase(samples.at(-1)));
     };
@@ -1044,7 +1079,7 @@ async function selfPlay(
     // its end screen, and four pictures of a still screen read as a game in which nothing moves.
     let moments = null;
     const tracking = [];
-    const motionAt = started + Math.min(MOTION_AFTER_MS, seconds * 1000 * 0.4);
+    const motionAfter = Math.min(MOTION_AFTER_MS, seconds * 1000 * 0.4);
     while (watching()) {
       await page.waitForTimeout(500);
       const now = await page.evaluate(() => {
@@ -1114,6 +1149,7 @@ async function selfPlay(
       if (at > settledAt && fps > 0) lowestFps = lowestFps ? Math.min(lowestFps, fps) : fps;
       if (endedState(state)) {
         ended = true;
+        endedAfter = played();
         finalState = state;
         // An end screen may flash or fade in as it opens: a mahjong game's last picture was taken under its flash,
         // dimmed all over, as the end is read the moment it is reported.
@@ -1124,7 +1160,7 @@ async function selfPlay(
         endedAt = Date.now();
         continue;
       }
-      if (!moments && at >= motionAt) {
+      if (!moments && played() >= motionAfter) {
         moments = await fourMoments(page, followActors ? tracking : null, figures);
         settledAt = Date.now() + 1000;
       }
@@ -1161,7 +1197,7 @@ async function selfPlay(
       await takePicture(page, { path: file });
       await readWords(page, { overlaps, promised, art }, '4-autoplay.png');
     }
-    const pictured = Math.round(((endPicture ? endedAt : Date.now()) - started) / 1000);
+    const pictured = Math.round((endPicture ? endedAfter : played()) / 1000);
     const names = await usedNames(page);
     // The models the game builds in code, checked and drawn from four sides, and the game as it played beside its
     // style picture (`server/model-check.mjs`).

@@ -11,6 +11,7 @@ import {
   describePlaytest,
   linkVisualRetest,
   motionSheet,
+  stoodStillFor,
   takePicture
 } from '../server/playtest.mjs';
 import { actionStudy } from '../server/action-study.mjs';
@@ -503,10 +504,11 @@ test('a slow game stands still for its picture once it shows something new, and 
     }
   });
   /** Takes one picture of a page whose loop makes `frames`, one of them at a time, and tells how it stood meanwhile. */
-  async function pictured({ drawn = [], frames = [{ frames: 1 }], splash = 0, state = 'running', fails = false }) {
+  async function pictured({ drawn = [], frames = [{ frames: 1 }], splash = 0, state = 'running', fails, view }) {
+    const world = { view, renderer: { info: { frame: 3 } } };
     const loop = {
       state,
-      at: { frames: 5, steps: 5, skipped: 0 },
+      at: { frames: 5, steps: 5, skipped: 0, seconds: 2 },
       snapshot: () => ({ ...loop.at }),
       stop: () => void (loop.state = 'idle'),
       start: () => void (loop.state = 'running')
@@ -514,12 +516,14 @@ test('a slow game stands still for its picture once it shows something new, and 
     let passed = 0;
     globalThis.window = {
       ...(drawn ? { __wingDrawn: drawn } : {}),
-      __wingController: { runtime: { rawGame: { browser: { loop } } } }
+      __wingController: { runtime: { rawGame: { browser: { loop }, ...(view ? { app: world } : {}) } } }
     };
     globalThis.document = { getElementById: () => (passed < splash ? {} : null) };
     globalThis.requestAnimationFrame = work =>
       setImmediate(() => {
-        for (const [key, more] of Object.entries(frames[passed % frames.length])) loop.at[key] += more;
+        const { world: deep = 0, ...flat } = frames[passed % frames.length];
+        for (const [key, more] of Object.entries({ seconds: 0.05, ...flat })) loop.at[key] += more;
+        world.renderer.info.frame += deep;
         passed++;
         work();
       });
@@ -527,14 +531,16 @@ test('a slow game stands still for its picture once it shows something new, and 
     const page = {
       evaluate: async (work, given) => work(given),
       async screenshot(options) {
-        Object.assign(seen, { state: loop.state, passed, options });
+        Object.assign(seen, { state: loop.state, passed, options, still: view?.paused });
+        await new Promise(resolve => setTimeout(resolve, 20));
         if (fails) throw new Error('no picture');
         return normal;
       }
     };
     const picture = await takePicture(page, { type: 'png' }).catch(error => error);
     assert.deepEqual(seen.options, { type: 'png' });
-    return { ...seen, picture, after: loop.state, counted: globalThis.window.__wingDrawn?.length };
+    const counted = globalThis.window.__wingDrawn?.length;
+    return { ...seen, picture, after: loop.state, counted, stood: stoodStillFor(page) };
   }
   const now = performance.now();
   const quick = Array.from({ length: 20 }, (_, at) => now + at);
@@ -542,17 +548,32 @@ test('a slow game stands still for its picture once it shows something new, and 
   const slow = await pictured({ drawn: quick.slice(0, 3) });
   assert.deepEqual([slow.state, slow.passed, slow.after, slow.counted], ['idle', 1, 'running', 0]);
   assert.equal(slow.picture, normal);
+  // The time that it stands still is none of the time that it has to play.
+  assert.ok(slow.stood >= 15, String(slow.stood));
   // The twentieth last frame is more than a second old.
   assert.equal((await pictured({ drawn: quick.map(at => at - 5000) })).state, 'idle');
   // The stage's start screen goes first.
   assert.equal((await pictured({ splash: 4 })).passed, 4);
+  // The first frame after the picture before takes none of the game's time and shows the same again.
+  const again = { steps: 1, frames: 1, seconds: 0 };
+  assert.equal((await pictured({ frames: [again, { steps: 1, frames: 1 }] })).passed, 2);
   // One that stands still by itself draws nothing new. One whose frames are held back will.
   assert.equal((await pictured({ frames: [{ steps: 1 }] })).passed, 2);
   const held = [{ steps: 1, skipped: 1 }, { steps: 1, skipped: 1 }, { steps: 1, skipped: 1 }, { frames: 1 }];
   assert.equal((await pictured({ frames: held })).passed, 4);
   // A picture that fails leaves the game going.
-  const failed = await pictured({ fails: true });
+  const view = { paused: false };
+  const failed = await pictured({ fails: true, view, frames: [{ frames: 1, world: 1 }] });
   assert.deepEqual([failed.state, failed.after, failed.picture.message], ['idle', 'running', 'no picture']);
+  // The world of a 3D game draws by a loop of its own. It stands still as well once it has drawn, and goes on after.
+  assert.deepEqual([failed.still, view.paused, failed.passed], [true, false, 1]);
+  const step = { steps: 1, frames: 1 };
+  assert.equal((await pictured({ view, frames: [step, step, { ...step, world: 1 }] })).passed, 3);
+  // It sits out the frames that come late, and is not waited for without end. One that its game holds stays held.
+  assert.equal((await pictured({ view, frames: [step] })).passed, 8);
+  view.paused = true;
+  assert.equal((await pictured({ view })).passed, 1);
+  assert.equal(view.paused, true);
   // A quick game, one that rests already and a page nobody counts are pictured as they are.
   for (const [given, state] of [
     [{ drawn: quick }, 'running'],
@@ -560,7 +581,7 @@ test('a slow game stands still for its picture once it shows something new, and 
     [{ drawn: null }, 'running']
   ]) {
     const left = await pictured(given);
-    assert.deepEqual([left.state, left.after, left.passed], [state, state, 0]);
+    assert.deepEqual([left.state, left.after, left.passed, left.stood], [state, state, 0, 0]);
   }
 });
 
