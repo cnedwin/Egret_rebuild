@@ -67,6 +67,6 @@ The volume above has 3,105 probes, and its bake is 0.75 seconds of work on an Ap
 
 - Up to 8 volumes and 262,144 probes in a scene. A probe takes 96 bytes on the graphics card.
 - A wall thinner than about a tenth of the spacing lets light through. Thicken it in a stand-in mesh for the bake, or space the probes closer.
-- A probe holds light in broad strokes. Small patches of sunlight do not show at their exact place in what they send back; for contact shadows use ambient occlusion.
+- A probe holds light in broad strokes. Small patches of sunlight do not show at their exact place in what they send back, and a wall close to a brightly lit block can come out too bright over one spacing. Space the probes closer there; for contact shadows use ambient occlusion.
 - Surfaces with a light map or without shading keep their own light. `material.environmentIntensity` still scales the sky's part and all reflections.
 - `serializeScene3D` leaves it out and says so in `skipped`. Save the volumes with `toBytes()`.
