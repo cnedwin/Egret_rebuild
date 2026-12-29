@@ -8,8 +8,16 @@
 // Spring, damping and air drag are solved implicitly, which holds for any stiffness.
 import { World3DError, requireFinite3D } from './core3D.js';
 import { Object3D } from './Object3D.js';
+import { quatMultiply, vec3TransformQuat } from './math3D.js';
 import type { PoseStep3D } from './PoseStack3D.js';
-import { findJoint3D, invalidPose3D, requireShare3D, requireVector3D, worldTurn3D } from './poseMath3D.js';
+import {
+  findJoint3D,
+  invalidPose3D,
+  quatConjugate,
+  requireShare3D,
+  requireVector3D,
+  worldTurn3D
+} from './poseMath3D.js';
 
 /** The most chains, links in all, and colliders of one set of spring bones. */
 export const SPRING_BONES3D_LIMITS = Object.freeze({ maxChains: 1024, maxLinks: 8192, maxColliders: 64 } as const);
@@ -51,6 +59,12 @@ export interface SpringChain3D extends SpringTuning3D {
   readonly tip?: number;
   /** The colliders this chain stays out of, from those of the set. Defaults to all of them. */
   readonly colliders?: readonly SpringCollider3D[];
+  /**
+   * The root of the chain beside this one, when both are strips of one piece of cloth. Links of the same number then
+   * stay about as they lie to each other in the rest pose, so that strips neither part nor pass each other. Let the
+   * last strip name the first to close a skirt.
+   */
+  readonly beside?: Object3D | string;
 }
 /** The chains of a character, what they stay out of, and the forces on them. */
 export interface SpringBonesOptions3D {
@@ -75,6 +89,12 @@ export interface SpringBonesOptions3D {
 const TUNING = 7;
 // A share below one of the correction the paper applies in full keeps long loose chains from gaining speed.
 const PULL = 0.85;
+/** How far a link may stray from its place beside its neighbour, as a share of the distance between them. */
+const SLACK = 0.4;
+/** Steps from the rest pose to the pose a character starts in. */
+const SETTLING = 12;
+const REST_VECTOR = new Float64Array(3);
+const REST_TURN = new Float64Array(4);
 const WAVE = Float64Array.from({ length: 257 }, (_, i) => Math.sin((i / 256) * 2 * Math.PI));
 /** Sine from a table, for wind: exactness does not show. */
 function wave(phase: number): number {
@@ -164,6 +184,13 @@ export class SpringBones3D implements PoseStep3D {
   readonly #colliderShape: Float64Array;
   readonly #listed: Uint8Array;
   readonly #clearance: Float32Array;
+  /** The parent joints and the colliders in the axes of the character, as they were in the rest pose. */
+  readonly #framesRest: Float64Array;
+  readonly #endsRest: Float64Array;
+  readonly #rootTurn = new Float64Array(4);
+  /** Links side by side in one cloth: their indices, parent joint and chain, and how the second lies at rest. */
+  readonly #pairs: Int32Array;
+  readonly #beside: Float64Array;
 
   // ---- what drives it, now and at the last update
   readonly #frames: Float64Array;
@@ -259,7 +286,7 @@ export class SpringBones3D implements PoseStep3D {
       joints.forEach((joint, i) => {
         const s = joint.scale[0]!;
         if (!(s > 0) || s !== joint.scale[1] || s !== joint.scale[2])
-          invalidPose3D('spring bones require positive uniform scale');
+          invalidPose3D('a spring chain joint needs positive uniform scale');
         scale *= s;
         const next = joints[i + 1];
         if (next) {
@@ -331,11 +358,35 @@ export class SpringBones3D implements PoseStep3D {
     // Hair that grows from inside a head cannot leave it: from the root to where the chain first comes out, each link
     // may be as deep in that collider as it is at rest. Past that point it is held out like any other.
     this.#clearance = new Float32Array(links * k).fill(1);
-    worldTurn3D(new Float64Array(4), root, 'spring bones');
     this.#read();
     this.#pose();
     this.#between(1);
+    this.#framesRest = new Float64Array(this.#frames.length);
+    this.#endsRest = new Float64Array(this.#ends.length);
+    this.#turnRest(true);
     this.#anchor(this.#anchors);
+    const pairs: number[] = [],
+      beside: number[] = [];
+    options.chains.forEach((chain, c) => {
+      if (chain.beside === undefined) return;
+      const other = findJoint3D(root, chain.beside, 'spring chain beside'),
+        d = this.#first.subarray(0, chains).findIndex(at => bones[at] === other);
+      if (d < 0 || d === c) invalidPose3D('a spring chain lies beside the root of another chain of the set');
+      const from = this.#first[c]!,
+        by = this.#first[d]!,
+        count = Math.min(this.#first[c + 1]! - from, this.#first[d + 1]! - by),
+        shape = this.#shape,
+        p = bones[from]!.position,
+        q = bones[by]!.position;
+      if (this.#parentOf[c] !== this.#parentOf[d]) invalidPose3D('spring chains side by side hang from one joint');
+      for (let i = 0; i < count; i++) {
+        pairs.push(from + i, by + i, this.#parentOf[c]!, c);
+        for (let axis = 0; axis < 3; axis++)
+          beside.push(shape[(by + i) * 3 + axis]! + q[axis]! - shape[(from + i) * 3 + axis]! - p[axis]!);
+      }
+    });
+    this.#pairs = Int32Array.from(pairs);
+    this.#beside = Float64Array.from(beside);
     for (let c = 0; c < chains; c++) {
       const radius = this.#tuning[c * TUNING + 4]! * this.#frames[this.#parentOf[c]! * 8 + 7]!;
       for (let j = 0; j < k; j++) {
@@ -600,6 +651,18 @@ export class SpringBones3D implements PoseStep3D {
     this.#pose();
     this.#velocity.fill(0);
     this.#late = 0;
+    if (this.#colliderNodes.length > 0) {
+      // A leg that is raised in the first pose would start inside the skirt and part it. Come to the pose from the
+      // rest pose instead, with no other force, so that what the body lifts is lifted from the right side.
+      this.#turnRest(false);
+      this.#sort();
+      for (let i = 1; i <= SETTLING; i++) {
+        this.#carry(i / SETTLING);
+        this.#velocity.fill(0);
+        this.#step(1 / 60, i / SETTLING, 0);
+      }
+      this.#velocity.fill(0);
+    }
     this.#framesBefore.set(this.#frames);
     this.#endsBefore.set(this.#ends);
     this.#rootBefore.set(this.#rootPlace);
@@ -607,6 +670,35 @@ export class SpringBones3D implements PoseStep3D {
     this.#between(1);
     this.#anchor(this.#anchors);
     this.#fresh = false;
+  }
+  /** Keep the joints and colliders as they are for the rest pose, or lay the rest pose out where the character is. */
+  #turnRest(keep: boolean): void {
+    const turn = this.#rootTurn,
+      place = this.#rootPlace,
+      v = REST_VECTOR,
+      q = REST_TURN,
+      size = worldTurn3D(turn, this.root, 'spring bones'),
+      scale = keep ? 1 / size : size;
+    if (keep) quatConjugate(turn, turn);
+    const move = (from: Float64Array, to: Float64Array, o: number): void => {
+      for (let i = 0; i < 3; i++) v[i] = keep ? (from[o + i]! - place[i]!) * scale : from[o + i]! * scale;
+      vec3TransformQuat(v, v, turn);
+      for (let i = 0; i < 3; i++) to[o + i] = keep ? v[i]! : v[i]! + place[i]!;
+    };
+    let from = keep ? this.#frames : this.#framesRest,
+      to = keep ? this.#framesRest : this.#framesBefore;
+    for (let o = 0; o < from.length; o += 8) {
+      move(from, to, o);
+      for (let i = 0; i < 4; i++) q[i] = from[o + 3 + i]!;
+      quatMultiply(q, turn, q);
+      for (let i = 0; i < 4; i++) to[o + 3 + i] = q[i]!;
+    }
+    from = keep ? this.#ends : this.#endsRest;
+    to = keep ? this.#endsRest : this.#endsBefore;
+    for (let o = 0; o < from.length; o += 7) {
+      move(from, to, o);
+      move(from, to, o + 3);
+    }
   }
   /** Take the chains along, in the shape they have, to a time in this update; 1 is its end. */
   #carry(share: number): void {
@@ -777,11 +869,11 @@ export class SpringBones3D implements PoseStep3D {
     if (this.#colliderNodes.length > 0) this.#sort();
     for (let i = steps - 1; i >= 0; i--) {
       this.#time += step;
-      this.#step(step, 1 - (this.#late + i * step) / seconds);
+      this.#step(step, 1 - (this.#late + i * step) / seconds, 1);
     }
   }
 
-  #step(h: number, share: number): void {
+  #step(h: number, share: number, forces: number): void {
     this.#between(Math.min(1, Math.max(0, share)));
     const k = this.#colliderNodes.length,
       at = this.#framesAt,
@@ -821,9 +913,9 @@ export class SpringBones3D implements PoseStep3D {
       rootAt[1] = y;
       rootAt[2] = z;
     }
-    const windX = wind[0]!,
-      windY = wind[1]!,
-      windZ = wind[2]!,
+    const windX = wind[0]! * forces,
+      windY = wind[1]! * forces,
+      windZ = wind[2]! * forces,
       blows = windX !== 0 || windY !== 0 || windZ !== 0,
       gusts = blows ? this.turbulence : 0,
       // Across the wind and level, where a ribbon wavers to.
@@ -831,6 +923,7 @@ export class SpringBones3D implements PoseStep3D {
       acrossX = flat > 0 ? windZ : Math.abs(windY),
       acrossZ = flat > 0 ? -windX : 0;
     this.#shapeBefore.set(shape);
+    if (this.#pairs.length > 0) this.#tie(perSecond);
 
     for (let c = 0; c < this.chainCount; c++) {
       const f = this.#parentOf[c]! * 7,
@@ -839,7 +932,7 @@ export class SpringBones3D implements PoseStep3D {
         stiffness = tuning[t]!,
         damping = tuning[t + 1]!,
         drag = tuning[t + 2]!,
-        heavy = tuning[t + 3]!,
+        heavy = tuning[t + 3]! * forces,
         radius = tuning[t + 4]! * scale,
         slide = 1 - tuning[t + 5]!,
         most = tuning[t + 6]!,
@@ -1075,6 +1168,88 @@ export class SpringBones3D implements PoseStep3D {
     }
   }
 
+  /**
+   * Bring links side by side in one cloth towards the way they lie at rest, and the cloth between them out of the
+   * body, which would otherwise pass between two strips. Both are speeds for the step to come.
+   */
+  #tie(perSecond: number): void {
+    const pairs = this.#pairs,
+      beside = this.#beside,
+      at = this.#framesAt,
+      points = this.points,
+      velocity = this.#velocity,
+      capsules = this.#capsules,
+      k = this.#colliderNodes.length,
+      // A link has two neighbours, and both sides move: a quarter each closes half the way in a step.
+      share = 0.25 * perSecond;
+    for (let p = 0, o = 0; p < pairs.length; p += 4, o += 3) {
+      const i = pairs[p]!,
+        j = pairs[p + 1]!,
+        c = pairs[p + 3]!,
+        a = i * 3,
+        b = j * 3,
+        f = pairs[p + 2]! * 7,
+        scale = this.#frames[pairs[p + 2]! * 8 + 7]!,
+        x = beside[o]! * scale,
+        y = beside[o + 1]! * scale,
+        z = beside[o + 2]! * scale,
+        qx = at[f + 3]!,
+        qy = at[f + 4]!,
+        qz = at[f + 5]!,
+        qw = at[f + 6]!,
+        tx = 2 * (qy * z - qz * y),
+        ty = 2 * (qz * x - qx * z),
+        tz = 2 * (qx * y - qy * x),
+        ax = points[a]!,
+        ay = points[a + 1]!,
+        az = points[a + 2]!,
+        bx = points[b]!,
+        by = points[b + 1]!,
+        bz = points[b + 2]!,
+        dx = bx - ax - (x + qw * tx + qy * tz - qz * ty),
+        dy = by - ay - (y + qw * ty + qz * tx - qx * tz),
+        dz = bz - az - (z + qw * tz + qx * ty - qy * tx),
+        off = Math.sqrt(dx * dx + dy * dy + dz * dz),
+        // What cloth gives by folding and by its weave.
+        free = SLACK * Math.sqrt(x * x + y * y + z * z);
+      if (off > free) {
+        const pull = (1 - free / off) * share;
+        velocity[a]! += dx * pull;
+        velocity[a + 1]! += dy * pull;
+        velocity[a + 2]! += dz * pull;
+        velocity[b]! -= dx * pull;
+        velocity[b + 1]! -= dy * pull;
+        velocity[b + 2]! -= dz * pull;
+      }
+      const count = this.#nearCount[c]!,
+        radius = this.#tuning[c * TUNING + 4]! * scale;
+      for (let m = 0; m < count; m++) {
+        const n = this.#near[c * k + m]!,
+          e = n * 8,
+          cx = (ax + bx) / 2 - capsules[e]!,
+          cy = (ay + by) / 2 - capsules[e + 1]!,
+          cz = (az + bz) / 2 - capsules[e + 2]!,
+          ux = capsules[e + 3]!,
+          uy = capsules[e + 4]!,
+          uz = capsules[e + 5]!;
+        let along = (cx * ux + cy * uy + cz * uz) * capsules[e + 6]!;
+        along = along < 0 ? 0 : along > 1 ? 1 : along;
+        const nx = cx - ux * along,
+          ny = cy - uy * along,
+          nz = cz - uz * along,
+          distance = Math.sqrt(nx * nx + ny * ny + nz * nz),
+          gap = (capsules[e + 7]! + radius) * Math.min(this.#clearance[i * k + n]!, this.#clearance[j * k + n]!);
+        if (distance >= gap || distance < 1e-9) continue;
+        const push = ((gap - distance) / distance) * 0.7 * perSecond;
+        velocity[a]! += nx * push;
+        velocity[a + 1]! += ny * push;
+        velocity[a + 2]! += nz * push;
+        velocity[b]! += nx * push;
+        velocity[b + 1]! += ny * push;
+        velocity[b + 2]! += nz * push;
+      }
+    }
+  }
   /** Turn the joints along the shape between the last two steps, in the axes of the parent joint. */
   #write(weight: number): void {
     const share = this.#rate > 0 ? Math.min(1, this.#late * this.#rate) : 1,

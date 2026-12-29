@@ -4,16 +4,22 @@ import test from 'node:test';
 import {
   AnimationMixer3D,
   FootIK3D,
+  Mesh3D,
   Object3D,
+  RenderList3D,
+  Scene3D,
   World3DError,
   createAdditiveClip3D,
   createAdditiveLayer3D,
   createAnimationClip3D,
   createAnimationStateMachine3D,
+  createBoxGeometry3D,
   createLimbIK3D,
   createLookAt3D,
+  createPerspectiveCamera3D,
   createPoseStack3D,
   createRootMotion3D,
+  createUnlitMaterial3D,
   quatFromEuler,
   quatMultiply,
   vec3TransformQuat
@@ -188,6 +194,11 @@ test('root motion blends clips by weight and takes only the parts asked for', ()
   mixer.update(0.1);
   motion.update();
   near([motion.deltaPosition[2]], [0.05], 1e-5);
+  // Weights above one in all are shares of their sum.
+  slow.weight = fast.weight = 1;
+  mixer.update(0.1);
+  motion.update();
+  near([motion.deltaPosition[2]], [0.25], 1e-5);
 
   const jump = createAnimationClip3D({
     name: 'jump',
@@ -208,7 +219,7 @@ test('root motion blends clips by weight and takes only the parts asked for', ()
   near(hips.quaternion, euler(0, 0.5, 0), 1e-5);
 });
 
-test('root motion goes on for a character out of sight, and a masked layer leaves it alone', () => {
+test('a masked layer moves the character only when its mask holds the root bone', () => {
   const root = joint(undefined, 'root');
   joint(joint(root, 'hips', 0, 1, 0), 'arm', 0, 1, 0);
   const mixer = new AnimationMixer3D(root);
@@ -228,6 +239,28 @@ test('root motion goes on for a character out of sight, and a masked layer leave
   mixer.update(0.1);
   motion.update();
   near([motion.deltaPosition[2]], [5], 1e-3);
+});
+
+test('root motion goes on for a character out of sight, and its bone keeps the pose it had', () => {
+  const scene = new Scene3D(),
+    root = scene.addChild(joint(undefined, 'root')),
+    hips = joint(root, 'hips', 0, 1, 0),
+    list = new RenderList3D();
+  root.setPosition(0, 0, 10); // behind the camera
+  hips.addChild(new Mesh3D(createBoxGeometry3D(), createUnlitMaterial3D()));
+  const mixer = new AnimationMixer3D(root);
+  mixer.cullWhenNotDrawn = true;
+  mixer.clipAction(stride(1)).play();
+  const motion = createRootMotion3D(mixer, { bone: 'hips' });
+  mixer.update(0.125);
+  motion.update();
+  const pose = [...hips.position];
+  list.build(scene, createPerspectiveCamera3D());
+  mixer.update(2.2);
+  motion.update();
+  assert.ok(mixer.isCulled);
+  near([motion.deltaPosition[2]], [2.2], 1e-5);
+  near(hips.position, pose, 0);
 });
 
 test('worldDelta gives a physics character its step in world space', () => {
@@ -418,7 +451,7 @@ test('the elbow turns over instead of flipping when the pole crosses the limb, a
 });
 
 test('the elbow bends as a hinge: the upper arm does not roll to reach', () => {
-  const { upper, fore, hand } = arm();
+  const { root, upper, fore, hand } = arm();
   // The hinge of this arm is its own Y axis. Reaching anywhere must keep the forearm in the plane at right angles to it.
   const ik = createLimbIK3D(hand, {});
   for (const target of [
@@ -434,7 +467,16 @@ test('the elbow bends as a hinge: the upper arm does not roll to reach', () => {
     near([x, z], [0, 0], 1e-5, 'only the hinge moves ');
     ik.restore();
   }
-  // Animated straight, it bends about the hinge it was given.
+  // An animation that passes through straight keeps the hinge it was last seen to bend about.
+  root.setRotation(0.9, 0, 0);
+  fore.setRotation(0, 0, 0);
+  ik.target = root.localToWorld([0, 0, 0], [0.5, 1.2, 0.2]);
+  ik.update(1 / 60);
+  near([fore.quaternion[0], fore.quaternion[2]], [0, 0], 1e-5);
+  assert.ok(fore.quaternion[1] < -0.1, 'it bends to the same side');
+  ik.restore();
+  root.setRotation(0, 0, 0);
+  // Animated straight from the start, it bends about the hinge it was given.
   fore.setRotation(0, 0, 0);
   const straight = createLimbIK3D(hand, { target: [0.55, 1.4, 0], hinge: [0, 0, 1] });
   straight.update(1 / 60);

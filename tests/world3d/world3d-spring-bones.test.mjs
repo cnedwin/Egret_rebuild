@@ -86,6 +86,20 @@ test('frames of uneven length do not make the shown pose stutter', () => {
   // A character at a steady run: the strand trails steadily too, whether 0, 1 or 2 steps fall into a frame.
   assert.ok(show([1 / 60]) < 5e-3);
   assert.ok(show([0.011, 0.021, 0.0157, 0.024, 0.008]) < 5e-3);
+
+  // Frames faster than the steps show the way between two steps instead of waiting for the next one.
+  const { bones, springs } = strand({ chain: { stiffness: 0 }, direction: [1, 0, 0] }),
+    tip = () => bones.at(-1).localToWorld([0, 0, 0], [0.1, 0, 0]),
+    ways = [];
+  springs.update(0);
+  for (let i = 0, last = tip(); i < 72; i++) {
+    springs.restore();
+    springs.update(1 / 240);
+    const now = tip();
+    if (i > 36) ways.push(apart(now, last));
+    last = now;
+  }
+  assert.ok(Math.min(...ways) > 0.5 * Math.max(...ways), `${Math.min(...ways)} to ${Math.max(...ways)} a frame`);
 });
 
 test('a loose chain swings as a hanging chain does and comes to rest at its length', () => {
@@ -135,6 +149,15 @@ test('one long frame, a sprint through it and a hard turn leave the chains in on
     }
     if (stiffness === 0) assert.ok(trail > 0.2, 'running does not make it trail');
   }
+  // A long frame in a steady run: the strand goes on trailing as it did, not dragged out behind the head.
+  const { root, springs } = strand({ chain: { stiffness: 0 }, teleportDistance: 100 }),
+    offset = () => point(springs, 5).map((v, i) => v - root.position[i]);
+  run(springs, 4, 60, t => root.setPosition(0, 0, 5 * t));
+  const steady = offset();
+  root.setPosition(0, 0, 26);
+  springs.restore();
+  springs.update(1.2);
+  near(offset(), steady, 0.02);
 });
 
 test('chains stay out of capsules and spheres, moving or not, and a snug rest pose is not pushed off', () => {
@@ -153,7 +176,6 @@ test('chains stay out of capsules and spheres, moving or not, and a snug rest po
   }
   const springs = createSpringBones3D(root, { chains, colliders: [chest, skull] });
   springs.update(0);
-  const still = Float64Array.from(springs.points.slice(0, 3));
   let deepest = 1,
     touched = 0;
   for (let i = 1; i <= 600; i++) {
@@ -191,7 +213,7 @@ test('chains stay out of capsules and spheres, moving or not, and a snug rest po
   springs.restore();
   calm.update(0);
   run(calm, 1, 60);
-  near(calm.points.slice(0, 3), still, 2e-3, 'the scalp ');
+  near(calm.points.slice(0, 3), [0.115, 1.52, 0], 2e-3, 'the scalp ');
 });
 
 test('stiffness, limits, gravity, wind and travel do what they say', () => {
@@ -212,11 +234,12 @@ test('stiffness, limits, gravity, wind and travel do what they say', () => {
     run(springs, 5, 60);
     const from = point(springs, 5);
     run(springs, 0.4, 60);
-    return [from[0], apart(from, point(springs, 5))];
+    return [from[0], apart(from, point(springs, 5)), Math.abs(point(springs, 5)[2] + 0.12)];
   };
   assert.ok(blown([5, 0, 0], 0)[0] > 0.3);
   assert.ok(blown([5, 0, 0], 0)[1] < 1e-3, 'steady air holds it still');
   assert.ok(blown([5, 0, 0], 0.6)[1] > 0.02, 'gusts move it');
+  assert.ok(blown([5, 0, 0], 0.6)[2] > 0.005, 'and it wavers across the wind');
 
   const trail = travel => {
     const { root, springs } = strand({ chain: { stiffness: 0 }, travel });
@@ -239,11 +262,16 @@ test('a teleport, a moved origin and a reset do not whip the chains', () => {
   const calm = strand({ chain: { stiffness: 0 } }),
     jumped = strand({ chain: { stiffness: 0 } }),
     shifted = strand({ chain: { stiffness: 0 } });
+  // A child of half the size, and frames of two steps, so that nothing here may lean on 1 or on a whole frame.
+  for (const rig of [calm, jumped, shifted]) {
+    rig.root.setScale(0.5);
+    rig.springs.reset();
+  }
   const swing = (rig, from, to, x) => {
     for (let i = from; i < to; i++) {
       rig.root.setPosition(x + 0.3 * Math.sin(i * 0.1), 0, 0);
       rig.springs.restore();
-      rig.springs.update(1 / 60);
+      rig.springs.update(1 / 30);
     }
   };
   swing(calm, 0, 100, 0);
@@ -271,7 +299,7 @@ test('a teleport, a moved origin and a reset do not whip the chains', () => {
   calm.springs.update(0);
   near(
     point(calm.springs, 5).map((v, i) => v - calm.root.position[i]),
-    [0, 1.6 - 0.12 - 0.6, -0.12],
+    [0, (1.6 - 0.12 - 0.6) / 2, -0.06],
     1e-5
   );
 });
@@ -319,6 +347,89 @@ test('joints follow the points from the animated pose of the frame, scaled and t
   near([apart(bones[5].getWorldPosition([0, 0, 0]), shownTip(bones, 0.1))], [0.05], 1e-5);
 });
 
+/** Hips with a closed skirt of ten strips, five links each, and two legs to walk in it. */
+const skirt = tied => {
+  const root = joint(undefined, 'root'),
+    hips = joint(root, 'hips', 0, 1, 0),
+    legs = [0.1, -0.1].map((x, i) => joint(hips, 'leg' + i, x, -0.05, 0)),
+    strips = [];
+  for (let c = 0; c < 10; c++) {
+    const around = ((c + 0.5) / 10) * Math.PI * 2,
+      at = down => [Math.sin(around) * (0.2 + down * 0.1), -down, Math.cos(around) * (0.2 + down * 0.1)];
+    let parent = hips,
+      before = [0, 0, 0];
+    for (let i = 0; i < 5; i++) {
+      const place = at(i * 0.12);
+      parent = joint(parent, `s${c}_${i}`, ...place.map((v, k) => v - before[k]));
+      before = place;
+    }
+    strips.push({
+      root: `s${c}_0`,
+      stiffness: 15,
+      radius: 0.02,
+      ...(tied ? { beside: `s${(c + 1) % 10}_0` } : {})
+    });
+  }
+  const colliders = legs.map(leg => ({ joint: leg, radius: 0.08, start: [0, 0, 0], end: [0, -0.6, 0] })),
+    springs = createSpringBones3D(root, { chains: strips, colliders });
+  const step = (angle, seconds = 1 / 60) => {
+    legs[0].setRotation(-angle, 0, 0);
+    legs[1].setRotation(angle, 0, 0);
+    springs.restore();
+    springs.update(seconds);
+    root.updateWorldMatrices();
+  };
+  /** Pairs of neighbours that passed each other, and how deep the cloth between two strips lies in a leg. */
+  const look = () => {
+    let passed = 0,
+      deepest = 0;
+    for (let c = 0; c < 10; c++)
+      for (let i = 1; i < 5; i++) {
+        const a = point(springs, c * 5 + i),
+          b = point(springs, ((c + 1) % 10) * 5 + i);
+        if (a[2] * b[0] - a[0] * b[2] < 0) passed++;
+        for (const leg of legs) {
+          const p = leg.worldToLocal(
+            [0, 0, 0],
+            [0, 1, 2].map(k => (a[k] + b[k]) / 2)
+          );
+          deepest = Math.max(deepest, 0.08 - Math.hypot(p[0], p[1] - Math.min(0, Math.max(-0.6, p[1])), p[2]));
+        }
+      }
+    return { passed, deepest };
+  };
+  return { springs, step, look };
+};
+test('strips of one cloth keep their order around walking legs, and the legs do not come out between them', () => {
+  const walk = tied => {
+    const { step, look } = skirt(tied);
+    let passed = 0,
+      deepest = 0;
+    for (let i = 0; i < 240; i++) {
+      step(0.6 * Math.sin(i * 0.1));
+      const now = look();
+      passed += now.passed;
+      if (i > 60) deepest = Math.max(deepest, now.deepest);
+    }
+    return { passed, deepest };
+  };
+  const tied = walk(true),
+    loose = walk(false);
+  assert.equal(tied.passed, 0);
+  assert.ok(tied.deepest < 0.03, `the cloth lies ${tied.deepest} deep in a leg`);
+  assert.ok(loose.deepest > 0.06, `without the ties it lies ${loose.deepest} deep, so this test shows nothing`);
+});
+
+test('a character that starts in the middle of a stride has the leg behind its skirt, not through it', () => {
+  const { springs, step, look } = skirt(true);
+  step(0.8, 0);
+  // Strips 0 and 9 hang in front of the raised leg: their ends are carried forward with it.
+  const ends = [0, 9].map(c => point(springs, c * 5 + 4));
+  assert.ok(ends[0][2] > 0.35, `the strip before the leg hangs at ${ends[0]}`);
+  assert.equal(look().passed, 0);
+  assert.ok(look().deepest < 0.05, `${look().deepest} deep`);
+});
+
 test('spring bones refuse chains they cannot move, with advice', () => {
   const root = joint(undefined, 'root'),
     head = joint(root, 'head', 0, 1, 0),
@@ -344,6 +455,8 @@ test('spring bones refuse chains they cannot move, with advice', () => {
   );
   refuses(() => make({ root: 'b', tip: 0.1, colliders: [{ joint: 'head', radius: 1 }] }), /does not have/);
   refuses(() => make({ root: 'b', tip: 0.1, stiffness: -1 }), /stiffness/);
+  refuses(() => make({ root: 'b', tip: 0.1, beside: 'b' }), /beside the root of another chain/);
+  refuses(() => make({ root: 'b', tip: 0.1, beside: 'head' }), /beside the root of another chain/);
   refuses(() => make({ root: 'b', tip: 0.1 }, { colliders: [{ joint: 'head', radius: 0 }] }), /radius/);
   refuses(
     () =>

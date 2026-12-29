@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/poseMath3D.ts",
+      "originRole": "First-party shared arithmetic of the World3D pose steps: turns, lengths and eased approach without garbage; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/PoseStack3D.ts",
+      "originRole": "First-party order of the steps that adjust an animated pose, and their undoing before the next frame; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/RootMotion3D.ts",
+      "originRole": "First-party root motion of World3D clips: travel and turn taken off the root bone and given to the character; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/AdditiveLayer3D.ts",
+      "originRole": "First-party additive animation of World3D rigs: differences from a reference pose, by weight and mask; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/LimbIK3D.ts",
+      "originRole": "First-party two-link reach for World3D arms and legs with a pole and an aligned end; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/LookAt3D.ts",
+      "originRole": "First-party look of a World3D character shared by spine, head and eyes, with limits and damping; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/SpringBones3D.ts",
+      "originRole": "First-party spring bones for hair and cloth of World3D characters; the correction of link lengths follows M. Mueller, T.-Y. Kim and N. Chentanez, Fast Simulation of Inextensible Hair and Fur (VRIPHYS 2012); independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/motion.mjs",
+      "originRole": "First-party open world example of character motion with a switch for each part; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/motion/walker.mjs",
+      "originRole": "First-party walking person of the character motion example: clips, weapon, hair and cloth made in code; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-character-motion.test.mjs",
+      "originRole": "First-party public behavior tests of root motion, additive layers, limb IK, look-at and the pose stack; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-spring-bones.test.mjs",
+      "originRole": "First-party public behavior tests of spring bones; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-motion-example.test.mjs",
+      "originRole": "First-party test of one lap of the character motion example without a browser; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-character-motion.json",
+      "originRole": "First-party changelog entry for character motion; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/character-motion.txt",
+      "originRole": "First-party topic card on character motion for coding agents; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-character-motion.md",
+      "originRole": "First-party English guide to character motion; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-character-motion.md",
+      "originRole": "First-party Chinese guide to character motion; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-character-motion.md",
+      "zh": "knowledge-base/Cns/docs/world3d-character-motion.md"
+    }
+  ]
+}
