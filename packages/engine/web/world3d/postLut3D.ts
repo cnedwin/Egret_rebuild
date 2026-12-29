@@ -3,7 +3,9 @@
 // as a function. A table is looked up with the finished color, tone mapped and encoded for the screen, and two of
 // them can be faded into each other. The file format is Adobe's Cube LUT Specification 1.0 (2013).
 import { Resource3D, World3DError, requireFinite3D } from '../../rendering/world3d/core3D.js';
-import type { PostContext3D, PostEffect3D, PostResource3D } from './postEffects3D.js';
+import type { Program3D } from './gpuResources3D.js';
+import type { PostEffect3D, PostResource3D } from './postEffects3D.js';
+import type { PostPartContextWebGL23D, PostPartWebGL23D } from './postPartWebGL23D.js';
 import type { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 
 /** The least and most steps along an edge of a table; most grading programs write 17, 33 or 65. */
@@ -311,7 +313,7 @@ export function halfFloat3D(value: number): number {
   return sign | (((x & 0x7fffffff) - 0x38000000 + 0x0fff + ((x >>> 13) & 1)) >>> 13);
 }
 /** The texels of a table: rgba half floats. */
-export function lutTexels3D(lut: ColorLut3D): Uint16Array {
+export function lutTexels3D(lut: ColorLut3D): Uint16Array<ArrayBuffer> {
   const count = lut.size ** 3,
     out = new Uint16Array(count * 4);
   for (let i = 0; i < count; i++) {
@@ -333,68 +335,136 @@ function asked(value: unknown): ColorGrade3D | undefined {
     );
   return value.enabled ? value : undefined;
 }
+/** Tables that stay on the device beside those in use, for a game that goes back and forth between a few. */
+const KEPT_TABLES = 6;
+/** The tables a device holds: one texture for each, filled again when the table has changed. */
+class LutTextures3D<T> {
+  readonly #kept = new Map<ColorLut3D, { readonly texture: T; readonly unsubscribe: () => void; version: number }>();
+  constructor(
+    private readonly make: (size: number) => T,
+    private readonly fill: (texture: T, size: number, texels: Uint16Array<ArrayBuffer>) => void,
+    private readonly free: (texture: T) => void
+  ) {}
+  /** `other` is in use as well and stays. */
+  get(lut: ColorLut3D, other: ColorLut3D | undefined): T {
+    let entry = this.#kept.get(lut);
+    if (entry?.version === lut.version) return entry.texture;
+    if (!entry) {
+      if (this.#kept.size >= KEPT_TABLES)
+        for (const old of this.#kept.keys())
+          if (old !== other) {
+            this.drop(old);
+            break;
+          }
+      const texture = this.make(lut.size);
+      this.#kept.set(lut, (entry = { texture, unsubscribe: lut.onDispose(() => this.drop(lut)), version: 0 }));
+    }
+    this.fill(entry.texture, lut.size, lutTexels3D(lut));
+    entry.version = lut.version;
+    return entry.texture;
+  }
+  private drop(lut: ColorLut3D): void {
+    const entry = this.#kept.get(lut);
+    if (!entry) return;
+    entry.unsubscribe();
+    this.#kept.delete(lut);
+    this.free(entry.texture);
+  }
+  /** The device is gone and the textures with it. */
+  forget(): void {
+    for (const { unsubscribe } of this.#kept.values()) unsubscribe();
+    this.#kept.clear();
+  }
+  dispose(): void {
+    for (const lut of [...this.#kept.keys()]) this.drop(lut);
+  }
+}
+/** What WebGL2 does for it. */
+class LutWebGL23D implements PostPartWebGL23D {
+  readonly glsl = LUT_GLSL_3D;
+  readonly floats = false;
+  readonly #params = new Float32Array(LUT_PARAMS_FLOATS_3D);
+  #gl!: WebGL2RenderingContext;
+  #table: WebGLTexture | null = null;
+  #next: WebGLTexture | null = null;
+  readonly #tables = new LutTextures3D<WebGLTexture>(
+    size => {
+      const gl = this.#gl,
+        texture = gl.createTexture();
+      if (!texture) throw new World3DError('WORLD3D_CONTEXT_LOST', 'color table');
+      gl.activeTexture(gl.TEXTURE8);
+      gl.bindTexture(gl.TEXTURE_3D, texture);
+      gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA16F, size, size, size);
+      for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R])
+        gl.texParameteri(gl.TEXTURE_3D, side, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      return texture;
+    },
+    (texture, size, texels) => {
+      const gl = this.#gl;
+      gl.activeTexture(gl.TEXTURE8);
+      gl.bindTexture(gl.TEXTURE_3D, texture);
+      // Neither is allowed for a 3D texture, and the last upload may have left them on.
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, size, size, size, gl.RGBA, gl.HALF_FLOAT, texels);
+    },
+    texture => this.#gl.deleteTexture(texture)
+  );
+  record(c: PostPartContextWebGL23D): boolean {
+    const grade = asked(c.settings.lut);
+    if (!grade || grade.lut.isDisposed) return false;
+    this.#gl = c.gl;
+    const next = grade.next && !grade.next.isDisposed ? grade.next : undefined;
+    writeLutParams3D(this.#params, grade, next);
+    this.#table = this.#tables.get(grade.lut, next);
+    this.#next = next ? this.#tables.get(next, grade.lut) : this.#table;
+    return true;
+  }
+  bind(gl: WebGL2RenderingContext, { uniforms }: Program3D): void {
+    gl.activeTexture(gl.TEXTURE8);
+    gl.bindTexture(gl.TEXTURE_3D, this.#table);
+    gl.activeTexture(gl.TEXTURE9);
+    gl.bindTexture(gl.TEXTURE_3D, this.#next);
+    if (uniforms['lutTexture']) gl.uniform1i(uniforms['lutTexture'], 8);
+    if (uniforms['lutNextTexture']) gl.uniform1i(uniforms['lutNextTexture'], 9);
+    if (uniforms['lutParams']) gl.uniform4fv(uniforms['lutParams'], this.#params);
+  }
+  forget(): void {
+    this.#tables.forget();
+    this.#table = this.#next = null;
+  }
+  dispose(): void {
+    this.#tables.dispose();
+    this.#table = this.#next = null;
+  }
+}
 interface Stored {
   readonly texture: GPUTexture;
   readonly view: GPUTextureView;
-  readonly unsubscribe: () => void;
-  version: number;
 }
 const TEXTURE_BINDING_COPY_DST = 0x06;
-/** Tables that stay on the device beside those in use, for a game that goes back and forth between a few. */
-const KEPT_TABLES = 6;
-function fill(device: GPUDevice, texture: GPUTexture, lut: ColorLut3D): void {
-  const n = lut.size;
-  device.queue.writeTexture(
-    { texture },
-    lutTexels3D(lut) as Uint16Array<ArrayBuffer>,
-    { bytesPerRow: n * 8, rowsPerImage: n },
-    [n, n, n]
-  );
-}
 /** Color tables as a part of the pass that ends the chain. */
 export function makeColorGrade3D(): PostEffect3D {
-  const tables = new Map<ColorLut3D, Stored>(),
-    params = new Float32Array(LUT_PARAMS_FLOATS_3D),
-    composed: PostResource3D[] = [];
-  let memory: WebGPUMemoryTracker3D | undefined;
-  const drop = (lut: ColorLut3D): void => {
-    const stored = tables.get(lut);
-    if (!stored) return;
-    stored.unsubscribe();
-    tables.delete(lut);
-    memory!.destroy(stored.texture);
-  };
-  const viewOf = (c: PostContext3D, lut: ColorLut3D, other: ColorLut3D | undefined): GPUTextureView => {
-    const known = tables.get(lut);
-    if (known?.version === lut.version) return known.view;
-    if (known) {
-      fill(c.device, known.texture, lut);
-      known.version = lut.version;
-      return known.view;
-    }
-    if (tables.size >= KEPT_TABLES)
-      for (const old of tables.keys())
-        if (old !== other) {
-          drop(old);
-          break;
-        }
-    const n = lut.size,
-      texture = c.memory.texture(c.device, 'post', {
-        size: [n, n, n],
+  const params = new Float32Array(LUT_PARAMS_FLOATS_3D),
+    composed: PostResource3D[] = [],
+    webgl2 = new LutWebGL23D();
+  let device: GPUDevice, memory: WebGPUMemoryTracker3D;
+  const tables = new LutTextures3D<Stored>(
+    size => {
+      const texture = memory.texture(device, 'post', {
+        size: [size, size, size],
         dimension: '3d',
         format: 'rgba16float',
         usage: TEXTURE_BINDING_COPY_DST
       });
-    fill(c.device, texture, lut);
-    const stored = {
-      texture,
-      view: texture.createView(),
-      unsubscribe: lut.onDispose(() => drop(lut)),
-      version: lut.version
-    };
-    tables.set(lut, stored);
-    return stored.view;
-  };
+      return { texture, view: texture.createView() };
+    },
+    ({ texture }, size, texels) =>
+      device.queue.writeTexture({ texture }, texels, { bytesPerRow: size * 8, rowsPerImage: size }, [size, size, size]),
+    ({ texture }) => memory.destroy(texture)
+  );
   return {
     key: 'lut',
     stage: 'composite',
@@ -410,28 +480,30 @@ export function makeColorGrade3D(): PostEffect3D {
         { texture: { viewDimension: '3d' } },
         { sampler: {} }
       ],
-      wgsl: lutWgsl3D
+      wgsl: lutWgsl3D,
+      webgl2
     },
     record(c) {
       const grade = asked(c.settings.lut);
-      // Without its table the picture goes ungraded; a game that loads the next place may dispose one mid-frame.
+      // Without its table the picture goes ungraded: a game may dispose one while it loads the next place.
       if (!grade || grade.lut.isDisposed) return;
-      memory = c.memory;
+      ({ device, memory } = c);
       const next = grade.next && !grade.next.isDisposed ? grade.next : undefined;
       writeLutParams3D(params, grade, next);
       composed[0] = c.uniform('params', params);
-      composed[1] = viewOf(c, grade.lut, next);
-      composed[2] = next ? viewOf(c, next, grade.lut) : composed[1];
+      composed[1] = tables.get(grade.lut, next).view;
+      composed[2] = next ? tables.get(next, grade.lut).view : composed[1];
       composed[3] = c.linear;
       c.compose(composed);
     },
     forgetDevice() {
-      for (const stored of tables.values()) stored.unsubscribe();
-      tables.clear();
+      tables.forget();
+      webgl2.forget();
       composed.length = 0;
     },
     dispose() {
-      for (const lut of [...tables.keys()]) drop(lut);
+      tables.dispose();
+      webgl2.dispose();
       composed.length = 0;
     }
   };

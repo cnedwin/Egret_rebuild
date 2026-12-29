@@ -3,6 +3,7 @@
 // of them. An effect lives in a file of its own and has one line in POST_EFFECTS_3D. Not exported to applications.
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
+import type { PostPartWebGL23D } from './postPartWebGL23D.js';
 import type { PostProcessSettings3D } from './post3D.js';
 import type { PostPassStage3D } from './postPass3D.js';
 import { FRAME_OFFSETS_3D } from './frame3D.js';
@@ -34,6 +35,8 @@ export interface PostCompositePart3D {
   readonly bindings: readonly Omit<GPUBindGroupLayoutEntry, 'binding' | 'visibility'>[];
   /** Declares those bindings in group 0 from `first` on, and defines the function. */
   wgsl(first: number): string;
+  /** The same for WebGL2. Without it that backend leaves the effect out. */
+  readonly webgl2?: PostPartWebGL23D;
 }
 
 /** A frame before its scene is drawn. */

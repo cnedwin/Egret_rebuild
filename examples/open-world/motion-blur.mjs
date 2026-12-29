@@ -41,7 +41,7 @@ export default {
       // From one side to the other at 8, 14 and 20 metres a second.
       runners.forEach((mesh, i) => {
         const speed = 8 + i * 6;
-        mesh.setPosition(((time * speed) % 14) - 7, 0.45 + i * 0.95, -0.5 - i * 1.6);
+        mesh.setPosition(((time * speed) % 14) - 7, 0.45 + i * 0.95, -0.2 - i * 0.55);
       });
       wheel.setPosition(2.4, 1.3, 1);
       wheel.setRotation(0, 0, time * 14);

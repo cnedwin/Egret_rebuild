@@ -5,7 +5,10 @@
 // back, so a frame never waits.
 import { World3DError, requireFinite3D } from '../../rendering/world3d/core3D.js';
 import { FX_FRAME_3D, FxPass3D } from './fullscreenFx3D.js';
+import type { Program3D } from './gpuResources3D.js';
 import type { PostEffect3D, PostResource3D } from './postEffects3D.js';
+import type { PostViewState3D } from './postFrame3D.js';
+import type { PostPartContextWebGL23D, PostPartWebGL23D } from './postPartWebGL23D.js';
 import { POST_NEEDS_3D } from './postPass3D.js';
 
 /** Automatic exposure to make. */
@@ -178,6 +181,60 @@ fn exposure() -> f32 { return textureLoad(exposureTexture, vec2i(0), 0).r; }
 `;
 }
 
+// The same three programs and the same function for WebGL2.
+const HEAD_GLSL = /* glsl */ `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform vec4 uParams[2];
+uniform highp sampler2D uSource;
+`;
+const FOOT_GLSL =
+  HEAD_GLSL +
+  /* glsl */ `vec2 foot(vec2 pixel, int i) { return vUv + (vec2(float(i & 3), float(i >> 2)) - 1.5) * 0.25 * pixel; }
+`;
+export const EXPOSURE_METER_GLSL_3D =
+  FOOT_GLSL +
+  /* glsl */ `
+void main() {
+    vec2 pixel = vec2(dFdx(vUv.x), dFdy(vUv.y));
+    float light = 0.0;
+    for (int i = 0; i < 16; i++) {
+        vec3 c = textureLod(uSource, foot(pixel, i), 0.0).rgb;
+        light += log2(clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0001, 10000.0));
+    }
+    vec2 aside = vUv * 2.0 - 1.0;
+    float weight = mix(1.0, exp(-2.0 * dot(aside, aside)), uParams[1].z);
+    outColor = vec4(light / 16.0 * weight, weight, 0.0, 1.0);
+}`;
+export const EXPOSURE_REDUCE_GLSL_3D =
+  FOOT_GLSL +
+  /* glsl */ `
+void main() {
+    vec2 pixel = vec2(dFdx(vUv.x), dFdy(vUv.y));
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < 16; i++) sum += textureLod(uSource, foot(pixel, i), 0.0);
+    outColor = sum / 16.0;
+}`;
+export const EXPOSURE_ADAPT_GLSL_3D =
+  HEAD_GLSL +
+  /* glsl */ `
+uniform highp sampler2D uBefore;
+void main() {
+    float stop = uParams[0].w;
+    if (uParams[1].w < 1.5) {
+        vec4 m = texelFetch(uSource, ivec2(0), 0);
+        float aim = clamp(uParams[0].z - m.r / max(m.g, 1e-6), uParams[0].x, uParams[0].y);
+        float last = texelFetch(uBefore, ivec2(0), 0).g;
+        stop = uParams[1].w > 0.5 ? aim : last + (aim - last) * (aim < last ? uParams[1].x : uParams[1].y);
+    }
+    outColor = vec4(exp2(stop), stop, 0.0, 1.0);
+}`;
+export const EXPOSURE_GLSL_3D = /* glsl */ `
+uniform highp sampler2D uExposure;
+float exposure() { return texelFetch(uExposure, ivec2(0), 0).r; }
+`;
+
 /** The logarithm of middle gray, 0.18. */
 const MIDDLE = Math.log2(0.18);
 /** The share of a change made in `dt` seconds by one that makes 63 percent of it in `time`. */
@@ -208,6 +265,138 @@ function asked(value: AutoExposure3D | undefined): AutoExposure3D | undefined {
     );
   return value.enabled ? value : undefined;
 }
+interface Surface {
+  readonly texture: WebGLTexture;
+  readonly framebuffer: WebGLFramebuffer;
+}
+interface Adapted {
+  readonly surfaces: readonly [Surface, Surface];
+  turn: number;
+  /** The view's own count of frames, and `cuts`, when it was last measured. */
+  last: number;
+  cuts: number;
+}
+/** More sizes than two views need by turns. */
+const KEPT_LEVELS = 12;
+/** What WebGL2 draws for it. */
+class ExposureWebGL23D implements PostPartWebGL23D {
+  readonly glsl = EXPOSURE_GLSL_3D;
+  readonly floats = true;
+  readonly #levels = new Map<number, Surface>();
+  readonly #views = new Map<object, Adapted>();
+  readonly #params = new Float32Array(8);
+  #gl: WebGL2RenderingContext | undefined;
+  #shown: WebGLTexture | null = null;
+
+  private surface(gl: WebGL2RenderingContext, width: number, height: number, format: number, filter: number): Surface {
+    const texture = gl.createTexture(),
+      framebuffer = gl.createFramebuffer();
+    if (!texture || !framebuffer) throw new World3DError('WORLD3D_CONTEXT_LOST', 'exposure surface');
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, format, width, height);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    return { texture, framebuffer };
+  }
+  private free(surface: Surface): void {
+    this.#gl!.deleteTexture(surface.texture);
+    this.#gl!.deleteFramebuffer(surface.framebuffer);
+  }
+  private use(gl: WebGL2RenderingContext, { program, uniforms }: Program3D, source: WebGLTexture): void {
+    gl.useProgram(program);
+    if (uniforms['uParams']) gl.uniform4fv(uniforms['uParams'], this.#params);
+    if (uniforms['uSource']) gl.uniform1i(uniforms['uSource'], 0);
+    if (uniforms['uBefore']) gl.uniform1i(uniforms['uBefore'], 7);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, source);
+  }
+  private measure(c: PostPartContextWebGL23D): WebGLTexture {
+    const { gl } = c;
+    let { width, height, color: source } = c;
+    // The sizes of a view that was resized are of no more use.
+    if (this.#levels.size > KEPT_LEVELS) {
+      for (const level of this.#levels.values()) this.free(level);
+      this.#levels.clear();
+    }
+    for (let i = 0; i === 0 || width > 1 || height > 1; i++) {
+      width = Math.ceil(width / STEP);
+      height = Math.ceil(height / STEP);
+      const size = width * 65536 + height;
+      let level = this.#levels.get(size);
+      if (!level) this.#levels.set(size, (level = this.surface(gl, width, height, gl.RG16F, gl.LINEAR)));
+      this.use(
+        gl,
+        i === 0
+          ? c.program('exposure-meter', EXPOSURE_METER_GLSL_3D)
+          : c.program('exposure-reduce', EXPOSURE_REDUCE_GLSL_3D),
+        source
+      );
+      c.draw(level.framebuffer, width, height);
+      source = level.texture;
+    }
+    return source;
+  }
+  record(c: PostPartContextWebGL23D): boolean {
+    const { gl, view } = c,
+      settings = asked(c.settings.autoExposure);
+    if (!settings) return false;
+    this.#gl = gl;
+    let adapted = this.#views.get(view);
+    if (!adapted) {
+      const make = (): Surface => this.surface(gl, 1, 1, gl.RG32F, gl.NEAREST);
+      this.#views.set(view, (adapted = { surfaces: [make(), make()], turn: 0, last: -1, cuts: 0 }));
+    }
+    writeExposureParams3D(
+      this.#params,
+      settings,
+      c.frame[FX_FRAME_3D.deltaSeconds]!,
+      adapted.last !== view.count - 1 || adapted.cuts !== settings.cuts
+    );
+    adapted.last = view.count;
+    adapted.cuts = settings.cuts;
+    const before = adapted.surfaces[adapted.turn]!.texture;
+    adapted.turn = 1 - adapted.turn;
+    const next = adapted.surfaces[adapted.turn]!,
+      measured = settings.fixed === undefined ? this.measure(c) : before;
+    this.use(gl, c.program('exposure-adapt', EXPOSURE_ADAPT_GLSL_3D), measured);
+    gl.activeTexture(gl.TEXTURE7);
+    gl.bindTexture(gl.TEXTURE_2D, before);
+    c.draw(next.framebuffer, 1, 1);
+    gl.activeTexture(gl.TEXTURE7);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    this.#shown = next.texture;
+    return true;
+  }
+  bind(gl: WebGL2RenderingContext, { uniforms }: Program3D): void {
+    gl.activeTexture(gl.TEXTURE7);
+    gl.bindTexture(gl.TEXTURE_2D, this.#shown);
+    if (uniforms['uExposure']) gl.uniform1i(uniforms['uExposure'], 7);
+  }
+  forgetView(view: PostViewState3D): void {
+    const adapted = this.#views.get(view);
+    if (!adapted) return;
+    for (const surface of adapted.surfaces) this.free(surface);
+    this.#views.delete(view);
+  }
+  forget(): void {
+    this.#levels.clear();
+    this.#views.clear();
+    this.#shown = null;
+    this.#gl = undefined;
+  }
+  dispose(): void {
+    if (this.#gl) {
+      for (const level of this.#levels.values()) this.free(level);
+      for (const { surfaces } of this.#views.values()) for (const surface of surfaces) this.free(surface);
+    }
+    this.forget();
+  }
+}
 /** Automatic exposure as a part of the pass that ends the chain. Every view adapts by itself. */
 export function makeAutoExposure3D(): PostEffect3D {
   const meter = new FxPass3D(
@@ -225,6 +414,7 @@ export function makeAutoExposure3D(): PostEffect3D {
     params = new Float32Array(8),
     list: PostResource3D[] = [],
     composed: PostResource3D[] = [];
+  const webgl2 = new ExposureWebGL23D();
   let cuts = new WeakMap<object, number>();
   return {
     key: 'autoExposure',
@@ -237,7 +427,8 @@ export function makeAutoExposure3D(): PostEffect3D {
       key: 'auto',
       place: 'exposure',
       bindings: [{ texture: { sampleType: 'unfilterable-float' } }],
-      wgsl: exposureWgsl3D
+      wgsl: exposureWgsl3D,
+      webgl2
     },
     warm(maker) {
       for (const pass of passes) pass.warm(maker);
@@ -286,12 +477,16 @@ export function makeAutoExposure3D(): PostEffect3D {
       c.compose(composed);
       list.length = 0;
     },
-    forgetView: view => void cuts.delete(view),
+    forgetView(view) {
+      cuts.delete(view);
+      webgl2.forgetView(view as PostViewState3D);
+    },
     forgetDevice() {
+      webgl2.forget();
       for (const pass of passes) pass.forget();
       composed.length = 0;
       cuts = new WeakMap();
     },
-    dispose() {}
+    dispose: () => webgl2.dispose()
   };
 }

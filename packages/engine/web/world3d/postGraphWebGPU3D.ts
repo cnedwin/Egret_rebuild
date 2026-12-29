@@ -5,6 +5,7 @@ import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import type { Texture3D } from '../../rendering/world3d/Texture3D.js';
 import {
+  POST_DATA_VECTORS_3D,
   POST_PASS_FLOATS_3D,
   POST_PASS_OFFSETS_3D,
   POST_UNWRITTEN_3D,
@@ -23,6 +24,7 @@ import type {
 } from './postEffects3D.js';
 import { FRAME_EXT_FLOATS_3D, FRAME_EXT_OFFSETS_3D } from './frameExt3D.js';
 import type { PostViewState3D } from './postFrame3D.js';
+import { readsPostData3D } from './postPass3D.js';
 import type { PostPassNode3D } from './postPass3D.js';
 import type { PostPlan3D, PostStep3D } from './postPlan3D.js';
 import { isPostPass3D } from './postPlan3D.js';
@@ -90,6 +92,13 @@ interface Store {
 interface Slot {
   readonly binding: GPUBufferBinding;
   readonly groups: Groups;
+  /** What a pass that reads its data binds besides. */
+  data: { readonly binding: GPUBufferBinding; readonly groups: Groups } | undefined;
+}
+/** How a list pass is bound. */
+interface PassLayout {
+  readonly group: GPUBindGroupLayout;
+  readonly pipeline: GPUPipelineLayout;
 }
 
 export const newGroups = (): Groups => ({ resources: [], groups: [], next: 0 });
@@ -136,11 +145,13 @@ export class PostGraphWebGPU3D implements PostContext3D {
   readonly #slots: Slot[] = [];
   #slot = 0;
   readonly #params = new Float32Array(POST_PASS_FLOATS_3D);
-  readonly #passLayout: GPUBindGroupLayout;
-  readonly #passPipelineLayout: GPUPipelineLayout;
+  readonly #passLayout: PassLayout;
+  // Made with the first pass that reads its data.
+  #dataLayout: PassLayout | undefined;
+  #data: Float32Array<ArrayBuffer> | undefined;
   readonly #passPipelines = new Map<
     string,
-    { source: string; module: GPUShaderModule; made: Map<GPUTextureFormat, GPURenderPipeline> }
+    { source: string; layout: PassLayout; module: GPUShaderModule; made: Map<GPUTextureFormat, GPURenderPipeline> }
   >();
   readonly #resources: PostResource3D[] = [];
   #open = false;
@@ -166,8 +177,12 @@ export class PostGraphWebGPU3D implements PostContext3D {
     const clamp = { addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' } as const;
     this.linear = device.createSampler({ magFilter: 'linear', minFilter: 'linear', ...clamp });
     this.nearest = device.createSampler({ magFilter: 'nearest', minFilter: 'nearest', ...clamp });
-    const texture = { visibility: FRAGMENT, texture: {} };
-    this.#passLayout = device.createBindGroupLayout({
+    this.#passLayout = this.passLayout([]);
+  }
+  private passLayout(more: readonly GPUBindGroupLayoutEntry[]): PassLayout {
+    const { device } = this,
+      texture = { visibility: FRAGMENT, texture: {} };
+    const group = device.createBindGroupLayout({
       entries: [
         { binding: 0, visibility: FRAGMENT, buffer: {} },
         { binding: 1, ...texture },
@@ -177,10 +192,11 @@ export class PostGraphWebGPU3D implements PostContext3D {
         { binding: 5, ...texture },
         { binding: 6, ...texture },
         { binding: 7, ...texture },
-        { binding: 8, visibility: FRAGMENT, sampler: {} }
+        { binding: 8, visibility: FRAGMENT, sampler: {} },
+        ...more
       ]
     });
-    this.#passPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [this.#passLayout] });
+    return { group, pipeline: device.createPipelineLayout({ bindGroupLayouts: [group] }) };
   }
   /** What every frame binds, made with the first one and given back by rest(). */
   private open(): void {
@@ -366,7 +382,8 @@ export class PostGraphWebGPU3D implements PostContext3D {
             usage: UNIFORM | COPY_DST
           })
         },
-        groups: newGroups()
+        groups: newGroups(),
+        data: undefined
       };
     this.#slot++;
     const p = this.#params,
@@ -391,38 +408,69 @@ export class PostGraphWebGPU3D implements PostContext3D {
     resources[6] = a?.view ?? this.#blankView;
     resources[7] = b?.view ?? this.#blankView;
     resources[8] = a?.sampler ?? b?.sampler ?? this.linear;
+    resources.length = 9;
+    let { groups } = slot;
+    const { layout } = this.program(pass);
+    if (pass.data && layout === this.#dataLayout) {
+      const size = POST_DATA_VECTORS_3D * 16,
+        data = (this.#data ??= new Float32Array(POST_DATA_VECTORS_3D * 4));
+      slot.data ??= {
+        binding: { buffer: this.memory.buffer(this.device, 'post', { size, usage: UNIFORM | COPY_DST }) },
+        groups: newGroups()
+      };
+      data.set(pass.data);
+      data.fill(0, pass.data.length);
+      this.device.queue.writeBuffer(slot.data.binding.buffer, 0, data);
+      resources[9] = slot.data.binding;
+      groups = slot.data.groups;
+    }
     this.fullscreen(
       pass.key,
       this.passPipeline(pass, format),
-      this.bind(slot.groups, this.#passLayout, resources),
+      this.bind(groups, layout.group, resources),
       output,
       this.width,
       this.height
     );
   }
   private passPipeline(pass: PostPassNode3D, format: GPUTextureFormat): GPURenderPipeline {
-    const { module, made } = this.program(pass);
-    let pipeline = made.get(format);
+    const program = this.program(pass);
+    let pipeline = program.made.get(format);
     if (!pipeline)
-      made.set(format, (pipeline = this.device.createRenderPipeline(this.describePass(pass.key, module, format))));
+      program.made.set(
+        format,
+        (pipeline = this.device.createRenderPipeline(this.describePass(pass.key, program, format)))
+      );
     return pipeline;
   }
-  private describePass(key: string, module: GPUShaderModule, format: GPUTextureFormat): GPURenderPipelineDescriptor {
+  private describePass(
+    key: string,
+    { module, layout }: { readonly module: GPUShaderModule; readonly layout: PassLayout },
+    format: GPUTextureFormat
+  ): GPURenderPipelineDescriptor {
     return {
       label: 'post/pass/' + key + '/' + format,
-      layout: this.#passPipelineLayout,
+      layout: layout.pipeline,
       vertex: { module, entryPoint: 'vertexMain' },
       fragment: { module, entryPoint: 'fragmentMain', targets: [{ format }] },
       primitive: { topology: 'triangle-list' }
     };
   }
-  private program(pass: PostPassNode3D): { module: GPUShaderModule; made: Map<GPUTextureFormat, GPURenderPipeline> } {
+  private program(pass: PostPassNode3D): {
+    readonly module: GPUShaderModule;
+    readonly layout: PassLayout;
+    readonly made: Map<GPUTextureFormat, GPURenderPipeline>;
+  } {
     const { key } = pass,
       source = pass.wgsl!;
     let program = this.#passPipelines.get(key);
     if (!program || program.source !== source) {
-      const module = this.device.createShaderModule({ code: postPassWgsl3D(source), label: 'post/pass/' + key });
-      this.#passPipelines.set(key, (program = { source, module, made: new Map() }));
+      const data = readsPostData3D(source),
+        module = this.device.createShaderModule({ code: postPassWgsl3D(source, data), label: 'post/pass/' + key }),
+        layout = data
+          ? (this.#dataLayout ??= this.passLayout([{ binding: 9, visibility: FRAGMENT, buffer: {} }]))
+          : this.#passLayout;
+      this.#passPipelines.set(key, (program = { source, layout, module, made: new Map() }));
       // A frame drawn with a broken program is lost whole. Leave the pass out as soon as the compiler has answered;
       // the browser reports its message.
       const { refused } = this.#plan;
@@ -606,11 +654,12 @@ export class PostGraphWebGPU3D implements PostContext3D {
     if (isPostPass3D(step)) {
       this.#plan = plan;
       for (const format of formats) {
-        const { made, module } = this.program(step);
+        const program = this.program(step),
+          { made } = program;
         if (!made.has(format))
           jobs.push(
             this.device
-              .createRenderPipelineAsync(this.describePass(step.key, module, format))
+              .createRenderPipelineAsync(this.describePass(step.key, program, format))
               // A pass whose shader is refused is reported by name and left out; it does not hold up the others.
               .then(
                 pipeline => void (made.has(format) || made.set(format, pipeline)),
@@ -724,7 +773,10 @@ export class PostGraphWebGPU3D implements PostContext3D {
     }
     for (const surface of this.#pictures) this.memory.destroy(surface.texture);
     this.#pictures.length = 0;
-    for (const slot of this.#slots) this.memory.destroy(slot.binding.buffer);
+    for (const slot of this.#slots) {
+      this.memory.destroy(slot.binding.buffer);
+      this.memory.destroy(slot.data?.binding.buffer);
+    }
     this.#slots.length = 0;
     this.#resources.length = 0;
     this.color = this.depth = this.normal = this.velocity = undefined!;

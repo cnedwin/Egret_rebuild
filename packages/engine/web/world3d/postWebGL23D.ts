@@ -10,8 +10,9 @@ import type { ToneMapping3D } from './frame3D.js';
 import type { GpuResources3D, Program3D } from './gpuResources3D.js';
 import {
   POST_COPY_GLSL_3D,
+  POST_DATA_VECTORS_3D,
   POST_DOF_GLSL_3D,
-  POST_DOWN_GLSL_3D,
+  postDownGlsl3D,
   POST_FXAA_GLSL_3D,
   POST_SSAO_GLSL_3D,
   POST_UPSCALE_GLSL_3D,
@@ -26,7 +27,11 @@ import {
 import type { CustomPost3D, PostProcessSettings3D, PostView3D } from './post3D.js';
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { FRAME_EXT_OFFSETS_3D } from './frameExt3D.js';
+import { readsPostData3D } from './postPass3D.js';
 import type { PostPassNode3D } from './postPass3D.js';
+import type { PostViewState3D } from './postFrame3D.js';
+import type { PostCompositePart3D } from './postEffects3D.js';
+import type { PostPartContextWebGL23D } from './postPartWebGL23D.js';
 import { isPostPass3D } from './postPlan3D.js';
 import type { PostPlan3D, PostStep3D } from './postPlan3D.js';
 
@@ -47,6 +52,7 @@ const KEPT_FRAMES = 60;
 export interface PostExtrasWebGL23D {
   readonly plan: PostPlan3D;
   camera: Camera3D;
+  view: PostViewState3D;
   /** The frame's numbers, laid out as FRAME_EXT_OFFSETS_3D says. */
   readonly frame: Float32Array;
 }
@@ -69,6 +75,9 @@ export class PostChainWebGL23D {
   #ao: Surface | undefined;
   #dof: Surface | undefined;
   #black: WebGLTexture | null = null;
+  #dataTexture: WebGLTexture | null = null;
+  #data: Float32Array | undefined;
+  #partContext: { -readonly [K in keyof PostPartContextWebGL23D]: PostPartContextWebGL23D[K] } | undefined;
   readonly #params = new Float32Array(8);
   #view: PostView3D | undefined;
   #aoOn = false;
@@ -109,6 +118,40 @@ export class PostChainWebGL23D {
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
     return { texture, framebuffer, width, height, format };
+  }
+  /** Draw what this place of the composite needs. Undefined leaves the place empty. */
+  private part(
+    place: PostCompositePart3D['place'],
+    extras: PostExtrasWebGL23D,
+    settings: PostProcessSettings3D
+  ): PostCompositePart3D | undefined {
+    const part = extras.plan.partAt(place)?.composite;
+    if (!part?.webgl2) return undefined;
+    const c = (this.#partContext ??= {
+      gl: this.#gl,
+      settings,
+      view: extras.view,
+      frame: extras.frame,
+      color: this.#picture!,
+      width: 1,
+      height: 1,
+      program: (name, fragment) =>
+        this.#resources.program('post/' + name, () => ({ vertex: POST_VERTEX_GLSL_3D, fragment })),
+      draw: (target, width, height) => {
+        const gl = this.#gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+        gl.viewport(0, 0, width, height);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        this.#draws++;
+      }
+    });
+    c.settings = settings;
+    c.view = extras.view;
+    c.frame = extras.frame;
+    c.color = this.#picture!;
+    c.width = this.#width;
+    c.height = this.#height;
+    return part.webgl2.record(c) ? part : undefined;
   }
   private pass(
     program: Program3D,
@@ -194,6 +237,17 @@ export class PostChainWebGL23D {
     if (texture && !texture.isDisposed) this.#resources.bindTexture(unit, texture);
     else this.bindAt(unit, this.#black);
   }
+  /** The numbers behind postData(), on unit 7. One texture serves every pass, written ahead of each. */
+  private bindData(data: Float32Array): void {
+    const gl = this.#gl,
+      values = (this.#data ??= new Float32Array(POST_DATA_VECTORS_3D * 4));
+    values.set(data);
+    values.fill(0, data.length);
+    this.bindAt(7, (this.#dataTexture ??= gl.createTexture()));
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, POST_DATA_VECTORS_3D, 1, 0, gl.RGBA, gl.FLOAT, values);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  }
   /** Draw the picture into a surface of the given size with one of the chain's own programs. */
   private through(key: string, fragment: () => string, width: number, height: number): void {
     const next = this.spare(width, height),
@@ -228,7 +282,7 @@ export class PostChainWebGL23D {
       if (!program) {
         program = resources.program(this.nameOf(pass.key, source), () => ({
           vertex: POST_VERTEX_GLSL_3D,
-          fragment: postPassGlsl3D(source)
+          fragment: postPassGlsl3D(source, readsPostData3D(source))
         }));
         this.#programs.set(pass, program);
       }
@@ -248,9 +302,11 @@ export class PostChainWebGL23D {
     // Before the pass binds its framebuffer: a texture of a render target may make that target first.
     if (u['customTexture0']) this.bindOwn(5, pass.textures[0]);
     if (u['customTexture1']) this.bindOwn(6, pass.textures[1]);
+    if (u['uPostData']) this.bindData(pass.data!);
     gl.useProgram(program.program);
     if (u['customTexture0']) gl.uniform1i(u['customTexture0'], 5);
     if (u['customTexture1']) gl.uniform1i(u['customTexture1'], 6);
+    if (u['uPostData']) gl.uniform1i(u['uPostData'], 7);
     if (u['uPostCustom']) gl.uniform4fv(u['uPostCustom'], pass.uniforms);
     if (u['uPreviousViewProjection'])
       gl.uniformMatrix4fv(u['uPreviousViewProjection'], false, frame, F.previousViewProjection, 16);
@@ -423,9 +479,26 @@ export class PostChainWebGL23D {
       this.steps(extras.plan.hdr, extras);
       sceneTexture = this.#picture!;
     }
+    let exposure: PostCompositePart3D | undefined, grade: PostCompositePart3D | undefined;
+    if (extras && extras.plan.composite.length > 0) {
+      this.picture(sceneTexture, width, height);
+      exposure = this.part('exposure', extras, settings);
+      grade = this.part('grade', extras, settings);
+    }
     const levels = bloomLevelCount3D(settings, width, height);
     if (levels > 0) {
-      const down = resources.program('post/down', () => ({ vertex: POST_VERTEX_GLSL_3D, fragment: POST_DOWN_GLSL_3D }));
+      const down = resources.program('post/down', () => ({ vertex: POST_VERTEX_GLSL_3D, fragment: postDownGlsl3D() }));
+      // Only the first level picks what is bright, and it does so by the light the picture will show.
+      const first = exposure
+        ? resources.program('post/down+' + exposure.key, () => ({
+            vertex: POST_VERTEX_GLSL_3D,
+            fragment: postDownGlsl3D(exposure.webgl2!.glsl)
+          }))
+        : down;
+      if (exposure) {
+        gl.useProgram(first.program);
+        exposure.webgl2!.bind(gl, first);
+      }
       const up = resources.program('post/up', () => ({ vertex: POST_VERTEX_GLSL_3D, fragment: POST_UP_GLSL_3D }));
       let w = width,
         h = height,
@@ -437,7 +510,7 @@ export class PostChainWebGL23D {
         h = Math.max(h >> 1, 1);
         const level = (this.#levels[i] = this.surface(this.#levels[i], w, h, hdrFormat));
         this.pass(
-          down,
+          i === 0 ? first : down,
           source,
           level.framebuffer,
           w,
@@ -480,10 +553,21 @@ export class PostChainWebGL23D {
     this.#aoOn = ao !== undefined && !extras?.plan.settlesOcclusion;
     gl.bindTexture(gl.TEXTURE_2D, this.#aoOn ? ao!.texture : this.#black);
     this.#custom = custom?.uniforms;
-    const composite = resources.program('post/composite' + (custom ? '|' + custom.key : ''), () => ({
-      vertex: POST_VERTEX_GLSL_3D,
-      fragment: postCompositeGlsl3D(custom?.glsl)
-    }));
+    const composite = resources.program(
+      'post/composite' +
+        (exposure ? '+' + exposure.key : '') +
+        (grade ? '+' + grade.key : '') +
+        (custom ? '|' + custom.key : ''),
+      () => ({
+        vertex: POST_VERTEX_GLSL_3D,
+        fragment: postCompositeGlsl3D(custom?.glsl, exposure?.webgl2!.glsl, grade?.webgl2!.glsl)
+      })
+    );
+    if (exposure || grade) {
+      gl.useProgram(composite.program);
+      exposure?.webgl2!.bind(gl, composite);
+      grade?.webgl2!.bind(gl, composite);
+    }
     const p = this.#params;
     if (encoded) {
       writeCompositeParams3D(p, settings, levels, toneMapping, true);
@@ -545,6 +629,13 @@ export class PostChainWebGL23D {
       draws++;
     }
     if (extras) {
+      if (grade) {
+        for (const unit of [gl.TEXTURE9, gl.TEXTURE8]) {
+          gl.activeTexture(unit);
+          gl.bindTexture(gl.TEXTURE_3D, null);
+        }
+      }
+      if (this.#dataTexture || exposure) this.bindAt(7, null);
       this.bindAt(6, null);
       this.bindAt(5, null);
       this.#picture = null;
@@ -588,6 +679,7 @@ export class PostChainWebGL23D {
         gl.deleteFramebuffer(surface.framebuffer);
       }
       if (this.#black) gl.deleteTexture(this.#black);
+      if (this.#dataTexture) gl.deleteTexture(this.#dataTexture);
     }
     this.#levels.length = 0;
     this.#pictures.length = 0;
@@ -595,6 +687,7 @@ export class PostChainWebGL23D {
     this.#ao = undefined;
     this.#dof = undefined;
     this.#black = null;
+    this.#dataTexture = null;
     this.scene.dispose();
     this.mask.dispose();
     this.maskMaterial.dispose();

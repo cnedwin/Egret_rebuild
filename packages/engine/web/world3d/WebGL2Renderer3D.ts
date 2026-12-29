@@ -299,7 +299,7 @@ export class WebGL2Renderer3D implements Renderer3D {
   readonly #featureReport = new FeatureReport3D(this.info.features!);
   readonly #plan = new PostPlan3D('glsl');
   readonly #planReport = new FeatureReport3D(this.info.features!);
-  readonly #views = new PostViews3D();
+  readonly #views = new PostViews3D(view => this.#plan.forgetView(view));
   readonly #frameExt = new FrameExtWriter3D();
   readonly #viewSize = [1, 1, 1, 1];
   #postExtras: PostExtrasWebGL23D | undefined;
@@ -1093,6 +1093,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     const post = (this.#post ??= new PostChainWebGL23D(gl, this.#resources));
     const plan = this.#plan,
       report = this.#planReport;
+    plan.floatTargets = this.#resources.floatTargets;
     plan.update(this.postProcess, Math.max(width, 1), Math.max(height, 1), report);
     const { innerWidth, innerHeight } = plan;
     this.info.internalWidth = innerWidth;
@@ -1183,8 +1184,9 @@ export class WebGL2Renderer3D implements Renderer3D {
       size[2] = width;
       size[3] = height;
       this.#frameExt.write(scene, camera, (view.history ??= new ViewHistory3D()), size, NO_JITTER);
-      extras = this.#postExtras ??= { plan, camera, frame: this.#frameExt.data };
+      extras = this.#postExtras ??= { plan, camera, view, frame: this.#frameExt.data };
       extras.camera = camera;
+      extras.view = view;
     } else this.#views.clear();
     const postPass = this.#frameMetrics.begin(this.#viewKind, this.#viewIndex, 'postprocess', width, height);
     try {
@@ -2197,12 +2199,14 @@ export class WebGL2Renderer3D implements Renderer3D {
     this.#presentationTarget = undefined;
     this.clearMaterialPrograms();
     if (this.isContextLost) {
+      this.#plan.forgetDevice();
       this.#post?.dispose(true);
       this.#post = undefined;
       this.#multisample = undefined;
       this.#resources.reset();
       return;
     }
+    this.#plan.dispose();
     this.#post?.dispose();
     this.#post = undefined;
     this.#resources.dispose();
