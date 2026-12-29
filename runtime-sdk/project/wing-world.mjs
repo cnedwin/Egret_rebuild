@@ -791,6 +791,11 @@ function adaptMaterial(m,set,report,{known,plain,thin,afterWater}) {
     report('custom-shader-base-material');
     set(m,'shader',undefined);
   }
+  if (m.extension) {
+    // Skin, ground and the like: what the engine adds in WebGPU, over a standard material that stands for it elsewhere.
+    report('engine-shader-base-material');
+    set(m,'extension',undefined);
+  }
   if (!lit && !m.vertexColors && !m.shader) {
     const glow = m.emissive.map(value=>value*m.emissiveIntensity), glows = glow.some(value=>value>0);
     if (glows || (m.alphaMode!=='blend' && m.color.some(channel=>channel>1))) {

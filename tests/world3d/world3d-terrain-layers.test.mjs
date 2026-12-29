@@ -131,6 +131,22 @@ test('maps of neighbouring tiles agree on their shared border', () => {
   assert.ok(used.toString(2).replaceAll('0', '').length >= 4, 'the border has several layers');
 });
 
+test('the same place fades the same in two fields of one land, whatever else each holds', () => {
+  // One field reaches from 0 to 40 and the other from 0 to 400; both stand at 30 where they are compared.
+  const at = top => {
+    const field = createHeightField3D({
+      columns: 5,
+      rows: 5,
+      width: 4,
+      depth: 4,
+      sample: (x, z) => (z < 0 ? top : 30)
+    });
+    return weight(createTerrainWeights3D(field, [{}, { height: [31, 300] }]), 1, 2, 4);
+  };
+  assert.equal(at(40), at(400));
+  assert.ok(at(40) > 20 && at(40) < 235, 'inside the fade');
+});
+
 test('unusable rules are refused by name', () => {
   const field = flat(),
     refuses = (rules, options) =>

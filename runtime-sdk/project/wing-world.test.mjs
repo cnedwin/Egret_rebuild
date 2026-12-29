@@ -10,7 +10,7 @@ import {
   Skeleton3D, SkinnedInstancedMesh3D, Texture3D, createAmbientLight3D, createBatchedMesh3D, createBoxGeometry3D, createCustomShader3D, createDirectionalLight3D, createFatLine3D,
   createGlassMaterial3D, createGradientCubeTexture3D, createGridHelper3D, createLambertMaterial3D, createMatcapMaterial3D,
   createPerspectiveCamera3D, createPlaneGeometry3D, createPointLight3D, createScreenLayer3D, createSphereGeometry3D,
-  createSprite3D, createStandardMaterial3D, createTerrain3D, createToonMaterial3D, createTrail3D, createUnlitMaterial3D, createWater3D
+  createSprite3D, createStandardMaterial3D, createTerrain3D, createTerrainLayersMaterial3D, createTextureArray3D, createToonMaterial3D, createTrail3D, createUnlitMaterial3D, createWater3D
 } from '@egret/engine/world3d';
 
 const routes = new Map([
@@ -152,6 +152,19 @@ test('an ordinary scene reaches the packet as it is authored, without a report',
   assert.ok(draw.map>0);
   assert.equal(frame()[0].shape,draw.shape);
   assert.deepEqual(reports,[]);
+});
+
+test('ground of many layers is drawn with the picture that stands in for them, and says so',async()=>{
+  const layer = (r,g,b) => ({width:1,height:1,data:Uint8Array.of(r,g,b,128)}), pages = [new Uint8Array(4*4*4)];
+  for (let i=0; i<16; i++) pages[0][i*4+(i%4<2 ? 0 : 1)]=255;
+  const material = createTerrainLayersMaterial3D({
+    colors:createTextureArray3D([layer(200,0,0),layer(0,0,200)]), weights:{width:4,height:4,pages}, layers:[{size:2},{size:2}]
+  });
+  const {draw,reports,frame} = await one(material);
+  assert.ok(draw.map>0);
+  assert.equal(frame().length,1);
+  assert.deepEqual(reports,['engine-shader-base-material']);
+  assert.ok(material.extension,'the game keeps its material as it made it');
 });
 
 test('a clear coat sharpens the highlight of its base in proportion to its strength',async()=>{

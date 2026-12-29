@@ -48,8 +48,19 @@ export const TEXTURE_SETS = Object.freeze({ flat: FLAT, mixed: MIXED });
  * The engine's materials that carry an extension, made by their public factories. One line for each kind, and one for
  * each choice of its options that changes the shader.
  */
-export function extensionMaterials(_world3d) {
-  return [];
+export function extensionMaterials(world3d) {
+  const pixel = { width: 1, height: 1, data: new Uint8Array(4) },
+    colors = world3d.createTextureArray3D([pixel]);
+  return [
+    {
+      id: 'terrain-layers',
+      material: world3d.createTerrainLayersMaterial3D({
+        colors,
+        weights: { width: 1, height: 1, pages: [pixel.data] },
+        layers: [{ size: 1 }]
+      })
+    }
+  ];
 }
 
 /**
