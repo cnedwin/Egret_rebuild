@@ -29,6 +29,8 @@ export interface ShaderFeatures3D {
   readonly emissiveFromTarget?: boolean;
   readonly lightFromTarget?: boolean;
   readonly normalMap: boolean;
+  /** The normal map stores its two slopes only: the third direction follows from their length. */
+  readonly normalTwoChannel?: boolean;
   readonly metallicRoughnessMap: boolean;
   readonly occlusionMap: boolean;
   readonly emissiveMap: boolean;
@@ -792,7 +794,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     ${
       f.normalMap
         ? /* wgsl */ `
-    var mapped = normalSample * 2.0 - 1.0;
+    var mapped = normalSample * 2.0 - 1.0;${f.normalTwoChannel ? '\n    mapped.z = sqrt(max(1.0 - dot(mapped.xy, mapped.xy), 0.0));' : ''}
     // The sign of the scale along v says which way the map's green points.
     mapped = vec3f(mapped.xy * vec2f(material.surface.z, material.uvRow0.w), mapped.z);
     ${

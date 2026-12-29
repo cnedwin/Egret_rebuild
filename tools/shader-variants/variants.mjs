@@ -113,6 +113,7 @@ const WGSL_FLAGS = [
   'mapFromTarget',
   'normalMap',
   'normalFromTarget',
+  'normalTwoChannel',
   'metallicRoughnessMap',
   'metallicRoughnessFromTarget',
   'occlusionMap',
@@ -173,6 +174,8 @@ export const WGSL_CLAUSES = [
   // A target counts where the draw reads its slot. Ground layers borrow the slots, and matcap reads the emissive one.
   ...needs('mapFromTarget', 'map', 'splat'),
   ...needs('normalFromTarget', 'normalMap'),
+  // A target holds colours, never the BC5 blocks of a two-channel map.
+  ...needsAll('normalTwoChannel', 'normalMap', '!normalFromTarget'),
   ...needs('metallicRoughnessFromTarget', 'metallicRoughnessMap', 'splat'),
   ...needs('occlusionFromTarget', 'occlusionMap', 'splat'),
   ...needs('emissiveFromTarget', 'emissiveMap', 'splat', 'shading=matcap'),
@@ -242,6 +245,7 @@ const passFormat = pass =>
 /** Flags the renderer names only where they are set. */
 const OPTIONAL_FLAGS = [
   'normalFromTarget',
+  'normalTwoChannel',
   'metallicRoughnessFromTarget',
   'occlusionFromTarget',
   'emissiveFromTarget',
@@ -470,7 +474,8 @@ const GLSL_BITS = [
   'softDepth',
   'alphaToCoverage',
   'discardFar',
-  'discardNear'
+  'discardNear',
+  'normalTwoChannel'
 ];
 export const GLSL_FACTORS = [
   { name: 'shading', values: SHADINGS },
@@ -507,6 +512,7 @@ export const GLSL_CLAUSES = [
   ...needsAll('emissiveSecond', 'uv1', 'emissiveMap'),
   ...needsAll('lightSecond', 'uv1', 'lightMap'),
   ...needsAll('mapFromTarget', 'uv', 'map'),
+  ...needsAll('normalTwoChannel', 'normalMap', '!depthOnly'),
   ...mixedWinding('discardFar', 'discardNear', 'skin'),
   ...mixedWinding('discardNear', 'discardFar', 'skin'),
   ...needsAll('skinInstancing', 'instancing', '!skin'),

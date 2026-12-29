@@ -34,7 +34,8 @@ export const MATERIAL_VARIANT_WEBGL2_3D = Object.freeze({
   softDepth: 16777216,
   alphaToCoverage: 33554432,
   discardFar: 67108864,
-  discardNear: 134217728
+  discardNear: 134217728,
+  normalTwoChannel: 268435456
 } as const);
 const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
@@ -92,6 +93,7 @@ export function buildMaterialDefinesWebGL23D(material: Material3D, variant: numb
     if (has(MATERIAL_VARIANT_WEBGL2_3D.instanceColor)) defines.push('USE_INSTANCE_COLOR');
     if (lit && uv && material.normalMap) {
       defines.push('USE_NORMAL_MAP');
+      if (has(MATERIAL_VARIANT_WEBGL2_3D.normalTwoChannel)) defines.push('NORMAL_TWO_CHANNEL');
       if (has(MATERIAL_VARIANT_WEBGL2_3D.tangent)) defines.push('USE_TANGENT');
     }
     if (lit && uv && material.metallicRoughnessMap && material.shading === 'standard') defines.push('USE_MR_MAP');

@@ -473,3 +473,8 @@ export {
   type NavLinkUse3D,
   type NavTileAgentOptions3D
 } from './NavigationCrowd3D.js';
+export { isHalfFloatPixels3D } from './Texture3D.js';
+export type { HalfFloatPixels3D } from './Texture3D.js';
+export { decodeBlockTexture3D } from './BlockDecode3D.js';
+export { StreamedTexture3D, createStreamedTexture3D } from './StreamedTexture3D.js';
+export type { StreamedTextureOptions3D, TextureRangeReader3D, TextureReadSignal3D } from './StreamedTexture3D.js';

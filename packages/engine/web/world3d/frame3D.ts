@@ -13,6 +13,7 @@ export { cascadeSplits3D } from '../../rendering/world3d/ShadowPlan3D.js';
 import type { Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import type { RenderList3D } from '../../rendering/world3d/RenderList3D.js';
+import type { TextureStreamingInfo3D, TextureStreamingSettings3D } from './textureStreaming3D.js';
 import type { PostProcessSettings3D } from './post3D.js';
 import type { CompressedFormat3D, RenderTarget3D, TextureColorSpace3D } from '../../rendering/world3d/Texture3D.js';
 
@@ -85,6 +86,8 @@ export interface Renderer3DInfo {
     failures: number;
     evictions: number;
   }>;
+  /** What the textures made by `loadStreamedTexture3D` hold and have uploaded. Absent on a backend without streaming. */
+  textureStreaming?: TextureStreamingInfo3D;
 }
 /** What both world3d backends provide; views and tools depend on this only. */
 export interface Renderer3D extends Disposable {
@@ -95,6 +98,8 @@ export interface Renderer3D extends Disposable {
   toneMapping: ToneMapping3D;
   exposure: number;
   shadowsEnabled: boolean;
+  /** Budget and pace of the textures made by `loadStreamedTexture3D`. Absent on a backend without streaming. */
+  readonly textureStreaming?: TextureStreamingSettings3D;
   /** Bloom, color grading and FXAA; set `enabled` to turn the chain on. */
   readonly postProcess: PostProcessSettings3D;
   /**

@@ -14,6 +14,7 @@ import { Material3D } from './Material3D.js';
 import { Bone3D, InstancedMesh3D, Mesh3D, Skeleton3D, activeInstances3D } from './Mesh3D.js';
 import { Object3D, Scene3D } from './Object3D.js';
 import { ParticleEmitter3D } from './Particles3D.js';
+import { StreamedTexture3D } from './StreamedTexture3D.js';
 import { RenderTarget3D, Texture3D, isCompressedPixels3D, isTexturePixels3D } from './Texture3D.js';
 
 /** The format name of a saved scene document. */
@@ -230,6 +231,7 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
       entry['pixels'] = { width: source.width, height: source.height, data: encodeBase64(source.data) };
     } else if (
       isCompressedPixels3D(source) &&
+      !(value instanceof StreamedTexture3D) &&
       source.levels.reduce((sum, level) => sum + level.byteLength, 0) <= SERIALIZE3D_LIMITS.maxEmbeddedTextureBytes
     ) {
       entry['compressed'] = {
@@ -238,7 +240,7 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
         format: source.format,
         levels: source.levels.map(encodeBase64)
       };
-    } else return undefined; // Host images, render targets and large textures need a key.
+    } else return undefined; // Host images, render targets, streamed and large textures need a key.
     textureIds.set(value, textures.length);
     textures.push(entry);
     return textures.length - 1;

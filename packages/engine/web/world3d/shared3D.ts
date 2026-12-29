@@ -96,3 +96,6 @@ export type {
   FrameReport3D,
   FrameTrace3D
 } from './frameTrace3D.js';
+
+export { loadStreamedTexture3D } from './loaders3D.js';
+export type { TextureStreamingInfo3D, TextureStreamingSettings3D } from './textureStreaming3D.js';
