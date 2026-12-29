@@ -8,6 +8,72 @@ import type { ViewHistory3D } from './frameExt3D.js';
 /** Views not drawn for this many frames of the chain are let go. */
 const KEPT_FRAMES = 240;
 
+/** The part of an output that a view fills, in the output's pixels. */
+export interface PostPart3D {
+  readonly x: number;
+  /** From the top, and from the bottom. */
+  readonly y: number;
+  readonly bottom: number;
+  readonly width: number;
+  readonly height: number;
+  /** Whether what the output holds outside of it goes. */
+  readonly clear: boolean;
+}
+
+/**
+ * Where a chain of passes and effects leaves its picture. With a viewport each view goes through the chain alone, at
+ * the size of its part, so depth, positions and what an effect gathered are its own from edge to edge.
+ */
+export class PostParts3D {
+  readonly #part = { x: 0, y: 0, bottom: 0, width: 0, height: 0, clear: true };
+  #target: RenderTarget3D | undefined;
+  /** The scene the chain holds is this very part's, so a view drawn without clearing goes over it. */
+  same = false;
+
+  /** Undefined where the view fills the output. */
+  of(
+    viewport: readonly [number, number, number, number] | undefined,
+    width: number,
+    height: number,
+    target: RenderTarget3D | undefined,
+    clear: boolean
+  ): PostPart3D | undefined {
+    const part = this.#part;
+    if (viewport) {
+      const w = Math.max(Math.round(viewport[2] * width), 1),
+        h = Math.max(Math.round(viewport[3] * height), 1),
+        low = Math.round(viewport[1] * height),
+        x = Math.min(Math.max(Math.round(viewport[0] * width), 0), width - 1),
+        y = Math.min(Math.max(height - low - h, 0), height - 1),
+        partWidth = Math.min(w, width - x),
+        partHeight = Math.min(h, height - y);
+      if (partWidth < width || partHeight < height) {
+        this.same =
+          part.x === x &&
+          part.y === y &&
+          part.width === partWidth &&
+          part.height === partHeight &&
+          this.#target === target;
+        part.x = x;
+        part.y = y;
+        part.bottom = height - y - partHeight;
+        part.width = partWidth;
+        part.height = partHeight;
+        part.clear = clear;
+        this.#target = target;
+        return part;
+      }
+    }
+    this.forget();
+    return undefined;
+  }
+  /** What the chain holds is no part's any more. */
+  forget(): void {
+    this.#part.width = 0;
+    this.#target = undefined;
+  }
+}
+
 export class PostViewState3D {
   /** Frames this view was drawn. */
   count = 0;

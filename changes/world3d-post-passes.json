@@ -2,11 +2,11 @@
   "date": "2026-12-30",
   "en": {
     "title": "World3D runs several post passes in order and can draw the scene smaller",
-    "body": "`createPostPass3D` makes a full-screen pass that reads depth, world position, normals and movement, and `postProcess.passes` runs as many as a game likes in the scene, hdr or display stage. `postPassFromCustom3D` puts an older hook into that list. `postProcess.renderScale` draws the scene at 0.5 to 1 of the output and enlarges it, with signs and markers left sharp; `createWorld3DApp` then varies that size instead of the canvas. `renderer.info` tells the size drawn and what became of each optional part. GPU timings cover up to 64 passes. See [post passes](docs/world3d-post-passes.md)."
+    "body": "`createPostPass3D` makes a full-screen pass that reads depth, world position, normals and movement, and `postProcess.passes` runs as many as a game likes in the scene, hdr or display stage. `postPassFromCustom3D` puts an older hook into that list. `postProcess.renderScale` draws the scene at 0.5 to 1 of the output and enlarges it, with signs and markers left sharp; `createWorld3DApp` then varies that size instead of the canvas. `renderer.info` tells the size drawn and what became of each optional part. `renderer.preparePipelines` takes settings to prepare for, so a pass can be turned on without a pause, and views that share a canvas each run their passes over their own part. GPU timings cover up to 64 passes. See [post passes](docs/world3d-post-passes.md)."
   },
   "zh": {
     "title": "World3D 可以按顺序跑多遍后期，也可以把场景画小",
-    "body": "`createPostPass3D` 做一遍全屏处理，能读深度、世界位置、法线和移动；`postProcess.passes` 按顺序运行任意多遍，分 scene、hdr、display 三个阶段。`postPassFromCustom3D` 把旧的钩子放进这个列表。`postProcess.renderScale` 让场景按输出的 0.5 到 1 绘制再放大，牌子和标记仍然清楚；这时 `createWorld3DApp` 调整的是这个尺寸，不是画布。`renderer.info` 给出实际绘制的尺寸，以及每个可选项有没有生效。显卡计时最多支持 64 遍。详见[后期列表](docs/world3d-post-passes.md)。"
+    "body": "`createPostPass3D` 做一遍全屏处理，能读深度、世界位置、法线和移动；`postProcess.passes` 按顺序运行任意多遍，分 scene、hdr、display 三个阶段。`postPassFromCustom3D` 把旧的钩子放进这个列表。`postProcess.renderScale` 让场景按输出的 0.5 到 1 绘制再放大，牌子和标记仍然清楚；这时 `createWorld3DApp` 调整的是这个尺寸，不是画布。`renderer.info` 给出实际绘制的尺寸，以及每个可选项有没有生效。`renderer.preparePipelines` 可以指定要预备的设置，之后打开一遍处理不会卡顿；同一画布上的几个视图各自在自己那一块里处理。显卡计时最多支持 64 遍。详见[后期列表](docs/world3d-post-passes.md)。"
   },
   "guide": ["post-passes"]
 }

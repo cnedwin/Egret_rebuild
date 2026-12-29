@@ -103,6 +103,28 @@ renderer.toneMapping = 'aces'
 
 平行光和聚光灯可以投射阴影。最多四个阴影灯光共用一张深度图集，各占四分之一，并用 3x3 比较核过滤。图集边长由渲染器的画质决定。`shadow.mapSize` 是灯光在其四分之一区域一角绘制所用图块的边长（以纹素计）：默认值 0 占满这四分之一，正值向下取整为整纹素并以四分之一为上限，因此较小的图块绘制量更少、阴影更柔。点光源的四个面、分级灯光的每一级都使用它。过滤半径仍以纹素计，每个采样点都至少保持在图块内半个纹素处，因此灯光不会读到相邻图块的深度。`light.shadow` 设置体积、偏移、法线偏移和过滤半径。网格通过 `castShadow` 和 `receiveShadow` 选择参与。平行光把 `shadow.cascades` 设为 2 到 4 时，阴影按到相机的距离分级。每一级占用图集的一格，覆盖视野中的一段，最远到 `shadow.cascadeDistance`；`shadow.cascadeLambda` 让分割距离在均匀（0）与对数（1）之间变化。各级的体积是对齐到整纹素的包围球，相机移动或转动时阴影边缘保持稳定，相邻两级在接缝处混合。每个场景只有一个灯光分级，它的各级计入图集的四格。
 
+### 用较简单的模型投影
+
+投影物体落在阴影的哪几级里，阴影贴图就把它的全部三角形各画一遍。因此精细的人物往往先把阴影拖慢，画面本身反而还不慢。可以让一个较简单的网格替它投影：网格的 `layers` 不在相机的 `layerMask` 里时，不会被画出来，但仍会投影。把精细网格的 `castShadow` 关掉，再把简单网格绑到同一副骨架上：
+
+```ts
+const SHADOW_ONLY = 1 << 30
+body.castShadow = false
+figure.addChild(simpleBody)
+simpleBody.bind(body.skeleton!, body.bindMatrix)
+simpleBody.layers = SHADOW_ONLY
+simpleBody.castShadow = true
+simpleBody.pickable = false
+camera.layerMask &= ~SHADOW_ONLY
+```
+
+- 每个相机都有自己的 `layerMask`。镜子、小地图等其他相机也要去掉这一位，调用 `captureCubeTexture3D` 时传入 `layerMask`。`Water3D` 会跟随正在绘制它的相机。
+- 超出 `cullDistance` 的网格既不画也不投影。简单网格的这个距离，按影子可以消失的远近来设。
+- 射线会碰到每一层的网格，所以示例里设了 `pickable = false`。
+- 简单网格的表面要略微收在精细网格里面。凸出来的地方，会在精细网格上留下暗斑。
+
+在 Apple M4 Pro 上以 2560 × 1440 绘制十二个人物，每人 12 万个三角形，换成 2.4 万个三角形的网格投影后，一帧的三角形从 899 万降到 437 万。打开环境光遮蔽时，WebGPU 一帧从 6.6 毫秒降到 5.6 毫秒，WebGL2 从 9.5 毫秒降到 9.4 毫秒；关闭时分别从 5.5 毫秒降到 5.2 毫秒、从 7.4 毫秒降到 6.7 毫秒。两张画面平均相差 0.1 级（满级 255）。
+
 ### 地面接触软阴影
 
 手机上绘制一群角色时，将 `new ContactShadows3D(capacity, color)` 加入场景一次。所有可见接触点共用一次透明实例绘制，关闭阴影贴图后依然可用。每个软边椭圆贴合一个平面。调用方以批次局部坐标传入角色脚下的地面位置和朝上的法线。若脚下悬空没有承影面，就跳过该点。批次本身不查询光源或地形。
@@ -311,7 +333,7 @@ renderer.pollFrameTimings();
 console.table(frame.passes);
 ```
 
-总数汇总颜色、阴影、深度预通道、轮廓遮罩和后处理（`postprocess`）阶段。提交的三角形包含实例倍数和全屏绘制。阶段尺寸对应渲染附件，后处理记录最终输出尺寸。阴影阶段提供图集尺寸，以及每张阴影图或级联实际使用的边长。`renderer.info` 保留原有单次渲染的统计口径。
+总数汇总颜色、阴影、深度预通道、轮廓遮罩和后处理（`postprocess`）阶段。提交的三角形包含实例倍数和全屏绘制。阶段尺寸对应渲染附件，后处理记录最终输出尺寸。阴影阶段提供图集尺寸，以及每张阴影图或级联实际使用的边长。`renderer.info` 保留原有单次渲染的统计口径。`renderer.info.features` 按名字列出上一帧要求的可选部分，并说明每一项是已生效（`active`）、本设备不支持（`unavailable`）还是失败（`failed`）；后两种情况下，这一帧照常绘制，只是缺少该部分。
 
 CPU 提交耗时包含渲染列表处理和驱动等待。分阶段 CPU 耗时只统计各阶段内部操作。GPU 计时需显式启用，查询异步完成。轮询后重新读取 `pass.gpuTime` 可获得结果或状态。缺少计时计数器时返回不支持。计时失效和上下文丢失的样本会被丢弃。采样有数量上限，且不会等待 GPU 完成。 [WebGL2 计时查询规范](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/)
 
@@ -440,7 +462,7 @@ BC5 法线贴图、BC6H 光照图，以及按显存预算逐级加载的 4K 贴�
 
 `postProcess.dof` 模糊比 `dofFocus` 加减 `dofRange`（世界单位）更近或更远的部分，最大模糊半径为 `dofRadius` 像素。清晰的像素不向周围采样，因此对焦的物体在模糊背景前保持清晰的边缘。
 
-`postProcess.custom = createCustomPost3D({key, glsl, wgsl, uniforms})` 在遮蔽和泛光之后、色调映射之前加入一个应用自定义的处理。它的函数 `customPost(color, uv)` 可以调用 `sceneColor(uv)` 和 `sceneDepth(uv)`（到相机平面的距离，世界单位），足以实现深度雾、接触阴影和边缘效果。十六个浮点数在 GLSL 中为 `uPostCustom[0..3]`，在 WGSL 中为 `params.custom[0..3]`。后处理结合采样点的屏幕坐标和逆投影矩阵重建深度，当相机覆盖完整的后处理目标时，适用于偏心和斜切投影。需要自定义投影时，将完整的可逆矩阵赋给 `camera.customProjection`。UV 的行在 GLSL 中自下而上、在 WGSL 中自上而下，因此 V 方向的偏移在两个后端上指向相反。
+`postProcess.custom = createCustomPost3D({key, glsl, wgsl, uniforms})` 在遮蔽和泛光之后、色调映射之前加入一个应用自定义的处理。它的函数 `customPost(color, uv)` 可以调用 `sceneColor(uv)` 和 `sceneDepth(uv)`（到相机平面的距离，世界单位），足以实现深度雾、接触阴影和边缘效果。十六个浮点数在 GLSL 中为 `uPostCustom[0..3]`，在 WGSL 中为 `params.custom[0..3]`。后处理结合采样点的屏幕坐标和逆投影矩阵重建深度，当相机覆盖完整的后处理目标时，适用于偏心和斜切投影。需要自定义投影时，将完整的可逆矩阵赋给 `camera.customProjection`。UV 的行在 GLSL 中自下而上、在 WGSL 中自上而下，因此 V 方向的偏移在两个后端上指向相反。需要多个处理，或者要放在链条的其他位置时，请使用[后期列表](world3d-post-passes.md)。
 
 开启后处理时，画布多重采样不生效。`postProcess.msaa` 改为对场景本身做多重采样，再把它的颜色和深度解析到后处理链的目标中；它平滑几何边缘，而 FXAA 会让整幅画面略微变糊。两者可以同时开启，`msaa` 默认关闭。渲染器在设备为场景颜色格式和深度提供的采样数中取不超过 4 的最大值。WebGL2 通过 `getInternalformatParameter` 查询半浮点（或 8 位 sRGB）颜色和 24 位深度，并用一次 blit 解析。WebGPU 对半浮点颜色总是提供 4 个采样，在通道结束时解析颜色，并用一个额外的小通道复制第一个深度采样。设备没有提供采样数，或 WebGL2 的多重采样存储不完整时，场景按单采样绘制，并改用 FXAA；`renderer.info.postSamples` 给出上一帧的采样数。4 采样的半浮点场景约占单采样目标四倍的显存。场景背景色会和场景一起做色调映射。`new RenderTarget3D(width, height, {format: 'rgba16f'})` 让应用为自己的处理使用同样的半浮点存储；这类目标跳过色调映射，也不能按字节回读。不支持浮点颜色缓冲的 WebGL2 设备退回 8 位存储；列出了浮点颜色缓冲、却使半浮点帧缓冲不完整的设备也是如此：该目标以及此后这个渲染器上的所有半浮点目标（包括后处理链自身的目标）都改用 8 位存储，而不是创建失败。
 
@@ -537,6 +559,8 @@ worker.onmessage = ({ data }) => world.createBody({ type: 'static', shape: { typ
 同一个对象还可以带顶点钩子 `glslVertex` 和 `wgslVertex`：名为 `customVertex` 的函数接收世界坐标、局部坐标、法线、UV 和顶点颜色，返回位移后的世界坐标。它在可见画面和每一张阴影图中都会执行，因此随风摆动的树叶和草，投下的阴影也会一起摆动。顶点钩子只能使用它的参数和自定义参数，因为绘制阴影时没有绑定相机数据。
 
 以上位置都在世界坐标里。7.3.2 之后的引擎里，用 `objectSpace: true` 创建的钩子还能读取几何体自己坐标中的表面，也就是摆姿势、实例化和变换之前的位置，这样图案会固定在移动的模型上。它的片元钩子和法线钩子可以使用 `objectPosition`、`objectNormal`（该处几何体的法线；没有法线时取三角面朝向相机一侧的法线）和 `objectSlopeToWorld(slope, normal)`。后者把高度在 `objectPosition` 上的坡度变成世界中沿表面的向量。这些名称在 GLSL 和 WGSL 中相同。只有这类钩子会让顶点阶段多传两个值，其他程序的生成方式不变。[表面材质](world3d-character-shapes.md#固定在模型上的表面space-object)的 `space: 'object'` 就用到它。
+
+着色器的钩子还可以读取最多四张自带的贴图，其中一张可以是贴图数组，一个名字下放多张图。见[自定义着色的自带贴图](world3d-shader-textures.md)。
 
 ## 点光源阴影、环境与视口
 
