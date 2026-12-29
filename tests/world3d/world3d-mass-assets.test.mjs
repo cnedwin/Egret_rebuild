@@ -63,6 +63,19 @@ test('MA03 texels of a leaf without paint take the colour of the paint, not blac
   assert.ok(painted > data.length / 4 / 8);
 });
 
+test('MA05 the solid that casts for a tree is far lighter than its coarsest model and stays within its crown', () => {
+  for (const kind of Object.keys(TREE_KINDS)) {
+    const { levels, shadow } = createTree(W, { kind, seed: 4, seeded });
+    sound(shadow, kind);
+    assert.ok(triangles(shadow) * 3 < triangles(levels[2]), `${kind}: ${triangles(shadow)}`);
+    assert.equal(shadow.material.alphaMode, 'opaque');
+    const [x0, y0, z0, x1, y1, z1] = levels[0].geometry.boundingBox,
+      own = shadow.geometry.boundingBox;
+    assert.ok(own[0] > x0 - 0.3 && own[2] > z0 - 0.3 && own[3] < x1 + 0.3 && own[5] < z1 + 0.3, kind);
+    assert.ok(own[1] < y0 + 0.5 && own[4] > y1 * 0.75 && own[4] < y1 + 0.3, `${kind}: ${own}, ${y0} to ${y1}`);
+  }
+});
+
 test('MA04 the gatehouse keeps its walls and roof over three levels', () => {
   const { levels } = createGatehouse(W, { seeded }),
     [near, middle, far] = levels.map(triangles);

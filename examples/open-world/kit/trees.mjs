@@ -423,7 +423,7 @@ function solid(W, plan, trunk, tips, grown) {
         [
           [[0, from + sink, 0], 0],
           [[0, from + sink, 0], wide],
-          [[0, Math.min(to, plan.height), 0], 0]
+          [[0, Math.min(to, trunk[top][0][1]), 0], 0]
         ],
         6,
         i / 2

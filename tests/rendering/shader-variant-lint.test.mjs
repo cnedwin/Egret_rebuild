@@ -220,3 +220,29 @@ test('UNIT SV08 the sampled 2D programs of the WebGL2 Host read the four taps of
     );
   }
 });
+
+test('UNIT SV09 the shaders of masses read their own rows on both backends, and hide a share of the pixels where they fade', () => {
+  const wgsl = variants.webgpu.filter(({ id }) => id.startsWith('material/extension-mass')),
+    glsl = variants.webgl2.filter(({ id }) => id.startsWith('material/mass-'));
+  assert.ok(wgsl.length >= 100, String(wgsl.length));
+  assert.ok(glsl.length >= 50, String(glsl.length));
+  for (const { id, code, pipelines } of wgsl) {
+    assert.match(code, /@group\(3\) @binding\(2\) var<storage, read> massRows: array<vec4u>;/, id);
+    // No stream of matrices: the rows are read by the number of the instance.
+    assert.ok(
+      pipelines.every(({ vertex }) => vertex.buffers.every(buffer => buffer.stepMode !== 'instance')),
+      id
+    );
+    assert.equal(code.includes('egretMassHidden(input.clip.xy'), id.includes('-fading'), id);
+  }
+  for (const { id, vertex, fragment } of glsl) {
+    assert.ok(vertex.includes('layout(location = 8) in vec4 aMassPlace;') && !vertex.includes('in mat4 '), id);
+    assert.equal(fragment.includes('if (egretMassHidden()) discard;'), id.includes('-fading'), id);
+    assert.equal(fragment.includes('egretImpostorRead();'), id.includes('impostor'), id);
+  }
+  // Text that no longer fits says so, instead of drawing something else.
+  const { vertex, fragment } = glsl[0];
+  assert.throws(() => generators.massesWebGL2.massSources3D({ vertex, fragment }, false, false), {
+    code: 'WORLD3D_SHADER_FAILED'
+  });
+});

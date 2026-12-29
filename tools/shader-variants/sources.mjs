@@ -9,6 +9,8 @@ export const GENERATOR_MODULES = Object.freeze({
   post3D: 'packages/engine/dist/web/world3d/post3D.js',
   shaders3D: 'packages/engine/dist/web/world3d/shaders3D.js',
   materialWebGL2: 'packages/engine/dist/web/world3d/materialWebGL23D.js',
+  masses: 'packages/engine/dist/rendering/world3d/massShader3D.js',
+  massesWebGL2: 'packages/engine/dist/web/world3d/massWebGL23D.js',
   sharedPass: 'packages/engine/dist/web/webgpu/webgpuSharedPass.js',
   sharedResolve: 'packages/engine/dist/web/webgpu/webgpuSharedResolvePass.js',
   sharedEffects: 'packages/engine/dist/web/shared/sharedEffectShaders.js',
