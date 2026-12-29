@@ -712,7 +712,7 @@ test('a shape that is refused half way is built anew once it is mended',async()=
 
   // A mesh may ask its browser renderer to blend many targets; here every one that has a weight moves the shape.
   const face = box(), length = 3*face.vertexCount;
-  face.setMorphTargets(Array.from({length:20},(_,i)=>({name:'t'+i,position:new Float32Array(length).fill(i/16)})));
+  face.setMorphTargets(Array.from({length:20},(_,i)=>({name:'t'+i,position:new Float32Array(length).fill(i/1024)})));
   const speaking = await open(scene=>{
     const mesh = scene.addChild(new Mesh3D(face,standard()));
     mesh.maxMorphInfluences=32;
@@ -720,7 +720,7 @@ test('a shape that is refused half way is built anew once it is mended',async()=
     return {mesh};
   });
   const [spoken] = speaking.frame(), places = face.getAttribute('position').data;
-  near(speaking.shape(spoken).position(0),[...places.subarray(0,3)].map(at=>at+.5*190/16));
+  near(speaking.shape(spoken).position(0),[...places.subarray(0,3)].map(at=>at+.5*190/1024));
 
   // The normals of a crowd are damaged before its first frame, where others stand in for them.
   const {geometry:walker} = limb(3), rest = Float32Array.from({length:3*16*4},(_,i)=>i%16%5===0 ? 1 : 0);
