@@ -91,10 +91,19 @@ globalThis.cancelAnimationFrame = id => { waiting = waiting.filter(([other]) => 
 const ask = GPUAdapter.prototype.requestDevice;
 GPUAdapter.prototype.requestDevice = async function (...given) { return device = await ask.apply(this, given); };
 const callbacks = () => { const due = waiting; waiting = []; const now = performance.now(); for (const [, callback] of due) callback(now); };
+// A scene may wait for frames of its own before it is ready, as in the host.
+let loading = true;
+(function load() {
+  if (loading && waiting.length) {
+    clock += 1000 / 60;
+    callbacks();
+  }
+  if (loading) real.frame(load);
+})();
 globalThis.EgretPage = {running: null};
 globalThis.harness = {failure: null, begun: real.now(),
   ready: new Promise((resolve, reject) => {
-    globalThis.EgretDesktop = {ready: () => resolve(real.now() - harness.begun), fail: text => { harness.failure ??= text; reject(Error(text)); }};
+    globalThis.EgretDesktop = {ready: () => { loading = false; resolve(real.now() - harness.begun); }, fail: text => { loading = false; harness.failure ??= text; reject(Error(text)); }};
   }),
   /** Draws frames of one fixed step each and gives the last as a picture. */
   async draw(count, step) {
@@ -161,7 +170,8 @@ async function openPage(options, scene, origin) {
     const page = await browser.newPage({viewport: {width: scene.width, height: scene.height}, deviceScaleFactor: 1});
     page.on('console', message => { if (message.type() === 'error') options.notes.push(message.text().slice(0, 2000)); });
     await page.goto(`${origin}/${options.search ?? scene.search ?? ''}`);
-    const ready = await page.evaluate(() => harness.ready);
+    const ready = await page.evaluate(() => Promise.race([harness.ready,
+      new Promise((resolve, reject) => setTimeout(() => reject(Error('The scene did not become ready within 120 seconds')), 120000))]));
     return {page, ready, version: browser.version(), process, resident: () => residentBytes(process.process().pid), adapter: await page.evaluate(() => harness.adapter)};
   } catch (error) {
     await process.close();
