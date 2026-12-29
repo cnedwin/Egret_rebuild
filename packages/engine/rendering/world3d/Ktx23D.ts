@@ -10,7 +10,13 @@ import type { Ktx2Container } from '../ktx2Container.js';
 import { decompressZstd3D, inflate3D } from './Compression3D.js';
 import { World3DError } from './core3D.js';
 import { COMPRESSED_BLOCK_BYTES_3D } from './Texture3D.js';
-import type { CompressedFormat3D, CompressedPixels3D, TextureColorSpace3D, TexturePixels3D } from './Texture3D.js';
+import type {
+  CompressedFormat3D,
+  CompressedPixels3D,
+  HalfFloatPixels3D,
+  TextureColorSpace3D,
+  TexturePixels3D
+} from './Texture3D.js';
 
 /** What a KTX2 file holds: its format, size, levels and supercompression. */
 export interface Ktx2Info3D {
@@ -35,7 +41,7 @@ export interface Ktx2Info3D {
 }
 /** A transcoded KTX2 texture: its pixels and color space. */
 export interface Ktx2Result3D {
-  readonly source: TexturePixels3D | CompressedPixels3D;
+  readonly source: TexturePixels3D | HalfFloatPixels3D | CompressedPixels3D;
   readonly colorSpace: TextureColorSpace3D;
 }
 /** How a KTX2 file is transcoded for the GPU in use. */
@@ -52,28 +58,38 @@ export interface Ktx2Options3D {
 }
 /** A KTX2 cube map: its six faces in +X, -X, +Y, -Y, +Z, -Z order, as `CubeTexture3D` takes them, and their color space. */
 export interface Ktx2CubeResult3D {
-  /** RGBA8 faces hold their largest level; block-compressed faces hold every stored level. */
-  readonly faces: readonly (TexturePixels3D | CompressedPixels3D)[];
+  /** RGBA8 faces hold their largest level; half-float and block-compressed faces hold every stored level. */
+  readonly faces: readonly (TexturePixels3D | HalfFloatPixels3D | CompressedPixels3D)[];
   readonly colorSpace: TextureColorSpace3D;
 }
 
-const FORMATS: Readonly<Record<number, { format: CompressedFormat3D | 'rgba8'; colorSpace: TextureColorSpace3D }>> =
-  Object.freeze({
-    37: { format: 'rgba8', colorSpace: 'linear' },
-    43: { format: 'rgba8', colorSpace: 'srgb' },
-    133: { format: 'bc1', colorSpace: 'linear' },
-    134: { format: 'bc1', colorSpace: 'srgb' },
-    137: { format: 'bc3', colorSpace: 'linear' },
-    138: { format: 'bc3', colorSpace: 'srgb' },
-    145: { format: 'bc7', colorSpace: 'linear' },
-    146: { format: 'bc7', colorSpace: 'srgb' },
-    147: { format: 'etc2-rgb8', colorSpace: 'linear' },
-    148: { format: 'etc2-rgb8', colorSpace: 'srgb' },
-    151: { format: 'etc2-rgba8', colorSpace: 'linear' },
-    152: { format: 'etc2-rgba8', colorSpace: 'srgb' },
-    157: { format: 'astc-4x4', colorSpace: 'linear' },
-    158: { format: 'astc-4x4', colorSpace: 'srgb' }
-  });
+/** What a stored level holds: blocks, or whole texels. */
+export type StoredFormat3D = CompressedFormat3D | 'rgba8' | 'rgba16f';
+const FORMATS: Readonly<Record<number, { format: StoredFormat3D; colorSpace: TextureColorSpace3D }>> = Object.freeze({
+  97: { format: 'rgba16f', colorSpace: 'linear' },
+  141: { format: 'bc5', colorSpace: 'linear' },
+  143: { format: 'bc6h', colorSpace: 'linear' },
+  37: { format: 'rgba8', colorSpace: 'linear' },
+  43: { format: 'rgba8', colorSpace: 'srgb' },
+  133: { format: 'bc1', colorSpace: 'linear' },
+  134: { format: 'bc1', colorSpace: 'srgb' },
+  137: { format: 'bc3', colorSpace: 'linear' },
+  138: { format: 'bc3', colorSpace: 'srgb' },
+  145: { format: 'bc7', colorSpace: 'linear' },
+  146: { format: 'bc7', colorSpace: 'srgb' },
+  147: { format: 'etc2-rgb8', colorSpace: 'linear' },
+  148: { format: 'etc2-rgb8', colorSpace: 'srgb' },
+  151: { format: 'etc2-rgba8', colorSpace: 'linear' },
+  152: { format: 'etc2-rgba8', colorSpace: 'srgb' },
+  157: { format: 'astc-4x4', colorSpace: 'linear' },
+  158: { format: 'astc-4x4', colorSpace: 'srgb' }
+});
+/** The format and colour space of a VkFormat this reader knows, or undefined. */
+export function storedKtx2Format3D(
+  vkFormat: number
+): { readonly format: StoredFormat3D; readonly colorSpace: TextureColorSpace3D } | undefined {
+  return FORMATS[vkFormat];
+}
 const KTX2_LIMITS = Object.freeze({ maxEdge: 8192, maxLevels: 14 } as const);
 
 /** True when `bytes` starts with the KTX 2.0 file identifier. */
@@ -106,17 +122,21 @@ function readContainer(bytes: Uint8Array, faces: 1 | 6): Ktx2Container {
   }
 }
 /** Bytes of one face image of `level` in a known format. */
-function faceBytes(format: CompressedFormat3D | 'rgba8', width: number, height: number, level: number): number {
+export function storedLevelBytes3D(format: StoredFormat3D, width: number, height: number, level: number): number {
   const w = Math.max(1, width >> level),
     h = Math.max(1, height >> level);
-  return format === 'rgba8' ? w * h * 4 : Math.ceil(w / 4) * Math.ceil(h / 4) * COMPRESSED_BLOCK_BYTES_3D[format];
+  return format === 'rgba8'
+    ? w * h * 4
+    : format === 'rgba16f'
+      ? w * h * 8
+      : Math.ceil(w / 4) * Math.ceil(h / 4) * COMPRESSED_BLOCK_BYTES_3D[format];
 }
 /** Unpack Zstandard or zlib levels in place, after checking each stated size against the format. */
-function unpackLevels(container: Ktx2Container, format: CompressedFormat3D | 'rgba8', first: number): void {
+function unpackLevels(container: Ktx2Container, format: StoredFormat3D, first: number): void {
   const { width, height, faces, levelCount, supercompression, levels, unpackedSizes } = container;
   // Validate the whole chain before a decoder can allocate from a declared size.
   for (let level = 0; level < levelCount; level++)
-    if (unpackedSizes[level] !== faces * faceBytes(format, width, height, level)) fail('level size');
+    if (unpackedSizes[level] !== faces * storedLevelBytes3D(format, width, height, level)) fail('level size');
   const decompress = supercompression === 2 ? decompressZstd3D : inflate3D;
   const end = format === 'rgba8' ? first + 1 : levelCount;
   for (let level = first; level < end; level++) {
@@ -127,14 +147,26 @@ function unpackLevels(container: Ktx2Container, format: CompressedFormat3D | 'rg
   }
 }
 
-function validateStored(container: Ktx2Container, format: CompressedFormat3D | 'rgba8'): void {
+function validateStored(container: Ktx2Container, format: StoredFormat3D): void {
   const { width, height, levels, faces } = container;
   for (let i = 0; i < levels.length; i++)
     if (
-      levels[i]!.byteLength !== faces * faceBytes(format, width, height, i) ||
+      levels[i]!.byteLength !== faces * storedLevelBytes3D(format, width, height, i) ||
       container.unpackedSizes[i] !== levels[i]!.byteLength
     )
-      fail(format === 'rgba8' ? 'rgba8 level size' : 'compressed level size');
+      fail(format === 'rgba8' || format === 'rgba16f' ? format + ' level size' : 'compressed level size');
+}
+/** Why a payload cannot be read from the header alone, for a format this reader does not know. */
+function unreadable(vkFormat: number, otherwise: string): string {
+  return vkFormat === 142 || vkFormat === 144
+    ? 'ktx2: signed BC5 and BC6H are not read; encode the file as unsigned (vkFormat 141 or 143)'
+    : otherwise;
+}
+/** Half-float levels from their stored little-endian bytes, copied so that they start on an even address. */
+function halfFloats(width: number, height: number, levels: readonly Uint8Array[]): HalfFloatPixels3D {
+  const read = levels.map(level => new Uint16Array(new Uint8Array(level).buffer)),
+    [data, ...mips] = read;
+  return { width, height, data: data!, ...(mips.length > 0 ? { mips } : {}) };
 }
 
 function selectLevel(container: Ktx2Container, maxEdge: number | undefined): number {
@@ -186,7 +218,10 @@ function readStored(container: Ktx2Container, firstLevel: number): Ktx2Result3D 
   if (!known || (supercompression !== 0 && supercompression !== 2 && supercompression !== 3))
     throw new World3DError(
       'WORLD3D_GLTF_UNSUPPORTED',
-      'ktx2: this payload needs a transcoder (vkFormat ' + vkFormat + ', supercompression ' + supercompression + ')'
+      unreadable(
+        vkFormat,
+        'ktx2: this payload needs a transcoder (vkFormat ' + vkFormat + ', supercompression ' + supercompression + ')'
+      )
     );
   if (supercompression !== 0) unpackLevels(container, known.format, firstLevel);
   // Validate skipped levels too. Only requested levels are copied out of the file.
@@ -198,6 +233,8 @@ function readStored(container: Ktx2Container, firstLevel: number): Ktx2Result3D 
       colorSpace: known.colorSpace
     };
   }
+  if (known.format === 'rgba16f')
+    return { source: halfFloats(width, height, levels.slice(firstLevel)), colorSpace: known.colorSpace };
   return {
     source: {
       width,
@@ -220,7 +257,7 @@ export function readStoredKtx23D(bytes: Uint8Array, firstLevel = 0): Ktx2Result3
 }
 
 /**
- * Read a KTX 2.0 file holding one cube map: an RGBA8 or block-compressed payload, stored as it is or in Zstandard or
+ * Read a KTX 2.0 file holding one cube map: an RGBA8, half-float or block-compressed payload, stored as it is or in Zstandard or
  * zlib supercompression. Basis Universal cube maps are refused, as no transcoder is given faces to transcode. Each
  * level holds the six faces in turn; RGBA8 faces keep their largest level, and `CubeTexture3D` makes their mipmaps.
  */
@@ -236,30 +273,32 @@ export async function parseKtx2Cube3D(
   if (!known || (supercompression !== 0 && supercompression !== 2 && supercompression !== 3))
     throw new World3DError(
       'WORLD3D_GLTF_UNSUPPORTED',
-      'ktx2: cube maps are read in RGBA8 or block-compressed formats only (vkFormat ' +
-        vkFormat +
-        ', supercompression ' +
-        supercompression +
-        ')'
+      unreadable(
+        vkFormat,
+        'ktx2: cube maps are read in RGBA8, half-float or block-compressed formats only (vkFormat ' +
+          vkFormat +
+          ', supercompression ' +
+          supercompression +
+          ')'
+      )
     );
   if (supercompression !== 0) unpackLevels(container, known.format, first);
   else validateStored(container, known.format);
   const format = known.format;
   // Stored levels hold the faces one after another, with nothing between them.
   const face = (level: number, index: number): Uint8Array => {
-    const size = faceBytes(format, container.width, container.width, level),
+    const size = storedLevelBytes3D(format, container.width, container.width, level),
       stored = levels[level]!;
     return new Uint8Array(stored.subarray(index * size, index * size + size));
   };
+  const chain = (index: number): Uint8Array[] =>
+    Array.from({ length: levelCount - first }, (_unused, level) => face(first + level, index));
   const faces = Array.from({ length: 6 }, (_, index) =>
     format === 'rgba8'
       ? { width, height: width, data: face(first, index) }
-      : {
-          width,
-          height: width,
-          format,
-          levels: Array.from({ length: levelCount - first }, (_unused, level) => face(first + level, index))
-        }
+      : format === 'rgba16f'
+        ? halfFloats(width, width, chain(index))
+        : { width, height: width, format, levels: chain(index) }
   );
   return { faces, colorSpace: known.colorSpace };
 }

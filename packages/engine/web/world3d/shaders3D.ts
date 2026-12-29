@@ -37,7 +37,12 @@ export const TEXTURE_UNITS_3D = Object.freeze({
   sceneColor: 10,
   reflectionMap: 11,
   sceneDepth: 12,
-  tiledLights: 13
+  tiledLights: 13,
+  /**
+   * The first of the four units of a custom shader's own textures. A fragment stage reads at most sixteen samplers:
+   * twelve of those above and these four, as the bones and the morph targets are the vertex stage's.
+   */
+  customTexture: 14
 } as const);
 
 export const MAX_MORPH_INFLUENCES_3D = 8;
@@ -959,6 +964,10 @@ function after(text: string, anchor: string, more: string): string {
   return text.slice(0, at) + more + text.slice(at);
 }
 
+const MAPPED_NORMAL = 'vec3 mapped = texture(uNormalMap, vUv).xyz * 2.0 - 1.0;';
+/** A map of two channels stores the slopes; the third direction follows from their length, before they are scaled. */
+const THIRD_DIRECTION = '\n    mapped.z = sqrt(max(1.0 - dot(mapped.xy, mapped.xy), 0.0));';
+
 /** Specialize the material shader pair with a list of preprocessor symbols. */
 export function buildMaterialShader3D(
   defines: readonly string[],
@@ -969,14 +978,14 @@ export function buildMaterialShader3D(
   const header =
     '#version 300 es\nprecision highp float;\nprecision highp int;\n' +
     defines.map(name => '#define ' + name + '\n').join('');
+  const twoChannel = defines.includes('NORMAL_TWO_CHANNEL');
   const sources = {
     vertex: header + VERTEX_SOURCE.replace('/*CUSTOM_VERTEX*/', () => customVertex),
     fragment:
       header +
-      FRAGMENT_SOURCE.replace('/*CUSTOM_FRAGMENT*/', () => customFragment).replace(
-        '/*CUSTOM_NORMAL*/',
-        () => customNormal
-      )
+      (twoChannel ? FRAGMENT_SOURCE.replace(MAPPED_NORMAL, line => line + THIRD_DIRECTION) : FRAGMENT_SOURCE)
+        .replace('/*CUSTOM_FRAGMENT*/', () => customFragment)
+        .replace('/*CUSTOM_NORMAL*/', () => customNormal)
   };
   if (!defines.includes('OBJECT_SPACE')) return sources;
   const vertex = OBJECT_SPACE_VERTEX,
