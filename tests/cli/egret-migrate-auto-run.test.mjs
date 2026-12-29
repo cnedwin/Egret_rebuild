@@ -247,7 +247,7 @@ test('a build that was made from other sources is no measure, unless it was name
     assert.equal(events.filter(one => one === code).length, 1, code);
 });
 
-test('a game with models in 3D leaves nothing behind, until somebody can do without them', async t => {
+test('nothing is begun with a game that has models in 3D, until somebody can do without them', async t => {
   const { at, put, calls, run } = await begin(t),
     ground = node('ground', { parts: [part('cc.MeshRenderer', {})] }),
     files = { ...made('3.8.8'), ...build('dist', {}), ...fileOf('assets/home.scene', 'scene', sceneText([ground])) },
@@ -256,15 +256,15 @@ test('a game with models in 3D leaves nothing behind, until somebody can do with
   put({ 'world.json': { ...WORLD, build: 'dist' } });
   await assert.rejects(run(given), ({ code, message, chinese }) => {
     assert.equal(code, 'AUTO_ORIGINAL');
-    assert.match(message, /models in 3D, in assets\/home\.scene\..*--without-3d/);
-    assert.match(chinese, /用到了 3D 模型，在 assets\/home\.scene 里。.*--without-3d/);
+    assert.match(message, /models in 3D \(assets\/home\.scene\)\..*--anyway\.$/);
+    assert.match(chinese, /3D 模型（在 assets\/home\.scene 里）。.*--anyway/);
     return true;
   });
   assert.deepEqual(
     [calls('study'), ...['game', 'game-migration'].map(one => fs.existsSync(at(one)))],
     [[], false, false]
   );
-  assert.equal((await run({ ...given, 'without-3d': true })).status, 'planned');
+  assert.equal((await run({ ...given, anyway: true })).status, 'planned');
 });
 
 // Break caught: a list of servers stayed out of the new project, and lay before the agent that looked for ways all the same.

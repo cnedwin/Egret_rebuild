@@ -169,25 +169,37 @@ function bundlesOf(root, metas) {
 export const bundleOf = (bundles, file) => bundles.find(({ folder }) => file.startsWith(`${folder}/`));
 
 /**
- * What shows a model, also by the names that it had before 3.0. Nothing else tells a game in 3D from a flat one: a new scene
- * may bring a light and a camera that sees depth by itself, and flat games have particles in 3D as well.
+ * What shows a model in 3D, also by the names that it had before 3.0. Nothing else tells a game in 3D from a flat one: a
+ * new scene may bring a light and a camera that sees depth by itself, and flat games have particles in 3D as well.
  */
-const MODELS =
-  /"__type__"\s*:\s*"cc\.(?:(?:Skinned)?MeshRenderer|SkinnedMeshBatchRenderer|Terrain|ModelComponent|(?:Batched)?SkinningModelComponent)"/;
+const MODEL =
+    /"__type__"\s*:\s*"cc\.(?:(?:Skinned)?MeshRenderer|SkinnedMeshBatchRenderer|Terrain|ModelComponent|(?:Batched)?SkinningModelComponent)"/,
+  SPINE = /"__type__"\s*:\s*"sp\.Skeleton"/;
 
-/** The scenes, and then the prefabs, that show models in 3D. Such a model may stand there as the file that it came in. */
-export function solidIn(root) {
+/**
+ * The scenes, and then the prefabs, that show what cannot be brought over: `models` in 3D, which may also stand there as
+ * the file that they came in, and `spines`, the animations of Spine.
+ */
+export function leftBehind(root) {
   const files = rootsOf(root, []).flatMap(({ folder }) =>
       keysUnder(path.join(root, folder)).map(key => `${folder}/${key}`)
     ),
-    models = new Set(
+    imported = new Set(
       files.filter(file => /\.(?:fbx|gltf|glb)\.meta$/i.test(file)).map(file => objectIn(root, file, []).uuid)
     ),
-    isSolid = text =>
-      MODELS.test(text) || [...text.matchAll(/"__uuid__"\s*:\s*"([^"@]+)@/g)].some(([, id]) => models.has(id));
-  return ['.scene', '.prefab'].flatMap(end =>
-    files.filter(file => file.endsWith(end) && isSolid(textIn(path.join(root, file)))).sort()
-  );
+    views = ['.scene', '.prefab'].flatMap(end =>
+      files
+        .filter(file => file.endsWith(end))
+        .sort()
+        .map(file => ({ file, text: textIn(path.join(root, file)) }))
+    ),
+    holding = isIt => views.filter(({ text }) => isIt(text)).map(({ file }) => file);
+  return {
+    models: holding(
+      text => MODEL.test(text) || [...text.matchAll(/"__uuid__"\s*:\s*"([^"@]+)@/g)].some(([, id]) => imported.has(id))
+    ),
+    spines: holding(text => SPINE.test(text))
+  };
 }
 
 /**

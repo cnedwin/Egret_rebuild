@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-29",
+  "en": {
+    "title": "Egret Migrate says before it begins what of a Cocos Creator game cannot be brought over",
+    "body": "`auto` now looks for models in 3D and animations of Spine before it begins with a game of Cocos Creator 3.8. If a scene or prefab shows one, it names the first of them and stops: nothing is written, and no agent is asked for anything. Before, only `design.md` of the new project told of it, when the agents were already at work. A game that can do without them goes on with `--anyway`, and their places stay empty. Lights, cameras and particles in 3D, which flat games have too, are no reason to stop.\n\nA project of an early release of 3.x is now known as well. It was taken for no project at all, and is now told to be opened in Cocos Creator 3.8 first, which upgrades it."
+  },
+  "zh": {
+    "title": "Egret Migrate 开始之前就说明 Cocos Creator 游戏里哪些东西带不过来",
+    "body": "重写 Cocos Creator 3.8 的游戏之前，`auto` 现在会先找一遍 3D 模型和 Spine 动画。只要有场景或预制体用到，就说出是哪几个，然后停下：不会写任何文件，也不会用到 Agent。以前只有新工程的 `design.md` 里提到这件事，那时 Agent 已经在写了。没有它们也行的游戏，加上 `--anyway` 就能往下做，它们的位置会空着。灯光、摄像机和 3D 粒子在 2D 游戏里也常见，不会因为它们停下。\n\n用 3.x 早期版本做的工程现在也认得出来了。以前会说那里没有旧工程，现在会提示先用 Cocos Creator 3.8 打开，让它升级。"
+  }
+}

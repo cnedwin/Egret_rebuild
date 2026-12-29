@@ -13,7 +13,7 @@ description: 使用本地 Egret Migrate CLI 把经典白鹭 5 网页游戏和 Co
 
 - **`auto`** 自己完成整个重写，由 Claude Code、Codex 或 WorkBuddy 来写，用户在网页上看着。用户想要的是把游戏做完，而不是和你一起一步步做时，提出这个办法。它会消耗 Agent 的额度，要跑好几个小时，所以由用户决定，并请用户在自己的终端里启动：`npx --yes @egret/migrate@1.7.0 auto --source ./old-game --out ./new-game`。说明在包里的 `AUTO.zh-CN.md`。它以 `needs you` 结束时，从迁移目录里的 `report.md` 出发，按下面的步骤接着手工做完。
 
-**Cocos Creator 3.8** 的 2D 游戏用 `rewrite` 或 `auto`，命令一样；`port` 和 `convert` 只用于白鹭 5。它要有一份用现在的源码构建的「Web 手机端」网页版，放在工程的 `build` 文件夹里，或者每条命令都用 `--old` 指出来。构建要用编辑器，所以请用户来做。3D 模型带不过来：游戏里用到时 `auto` 会停下，加上 `--without-3d` 才会丢下它们往下做，这要由用户决定。这份技能里说到 EXML、RES 或龙骨的地方，在 Cocos 游戏里对应什么，看包里的 `COCOS.zh-CN.md`；新工程的 `design/how.md` 是 `skill/rewrite-cocos.zh-CN.md`。
+**Cocos Creator 3.8** 的 2D 游戏用 `rewrite` 或 `auto`，命令一样；`port` 和 `convert` 只用于白鹭 5。它要有一份用现在的源码构建的「Web 手机端」网页版，放在工程的 `build` 文件夹里，或者每条命令都用 `--old` 指出来。构建要用编辑器，所以请用户来做。3D 模型和 Spine 动画带不过来：游戏里用到时 `auto` 会停下，加上 `--anyway` 才会丢下它们往下做，这要由用户决定。这份技能里说到 EXML、RES 或龙骨的地方，在 Cocos 游戏里对应什么，看包里的 `COCOS.zh-CN.md`；新工程的 `design/how.md` 是 `skill/rewrite-cocos.zh-CN.md`。
 
 动手之前，先告诉用户这条路线会得到什么、要花多少功夫。重写是编程工作：`study` 会数出有多少文件、做了多少事。如果用户只想看到旧游戏跑起来，就提出 `port`，由用户选择。
 

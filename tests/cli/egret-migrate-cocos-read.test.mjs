@@ -470,8 +470,8 @@ test('without a build for the web all is read, and somebody hears how to make on
   assert.equal(ORIGINS.cocos3.trouble({ source: project() }), undefined);
 });
 
-// Break caught: that models in 3D do not come over stood only in the papers of the new project, with the agents at work already.
-test('a game that shows models in 3D is told so before anything else, and may go on without them', () => {
+// Break caught: what cannot be brought over stood only in the papers of the new project, with the agents at work already.
+test('models in 3D and animations of Spine are told before anything else, and somebody may go on without them', () => {
   const showing = (name, ...parts) => node(name, { parts: parts.map(type => part(type, {})) }),
     scene = (...nodes) => fileOf('assets/home.scene', 'scene', sceneText(nodes)),
     prefab = (name, ...parts) => fileOf(`assets/${name}.prefab`, 'prefab', prefabText(showing(name, ...parts))),
@@ -491,18 +491,34 @@ test('a game that shows models in 3D is told so before anything else, and may go
     const [english, chinese] = told(prefab('hero', `cc.${type}`));
     assert.match(
       english,
-      /^The game shows models in 3D, in assets\/hero\.prefab\. So far only 2D .* with --without-3d\.$/
+      /^Not all of this game .* it has models in 3D \(assets\/hero\.prefab\)\. .* no AI was asked\. .* with --anyway\.$/
     );
-    assert.match(chinese, /^这款游戏用到了 3D 模型，在 assets\/hero\.prefab 里。.*没有用到 AI。.*加上 --without-3d/);
+    assert.match(chinese, /^这款游戏里有带不过来的东西：3D 模型（在 assets\/hero\.prefab 里）。.*加上 --anyway/);
+    assert.doesNotMatch(english + chinese, /Spine/);
   }
+  const [english, chinese] = told(prefab('hero', 'sp.Skeleton'));
+  assert.match(
+    english,
+    /it has animations of Spine \(assets\/hero\.prefab\)\. .* once Spine 4\.3 has exported it again\./
+  );
+  assert.match(chinese, /：Spine 动画（在 assets\/hero\.prefab 里）。.*用 Spine 4\.3 重新导出以后，可以自己放进去。/);
   // Scenes stand before prefabs, and of many only the first are named.
   const many = {
     ...scene(showing('ground', 'cc.MeshRenderer')),
-    ...Object.assign({}, ...['a', 'b', 'c', 'd'].map(name => prefab(name, 'cc.MeshRenderer')))
+    ...Object.assign({}, ...['a', 'b', 'c', 'd'].map(name => prefab(name, 'cc.MeshRenderer'))),
+    ...prefab('pet', 'sp.Skeleton')
   };
-  assert.match(told(many)[0], /in assets\/home\.scene, assets\/a\.prefab, assets\/b\.prefab and 2 more\./);
-  assert.match(told(many)[1], /在 assets\/home\.scene、assets\/a\.prefab、assets\/b\.prefab 等 5 个场景和预制体里。/);
-  assert.equal(told(many, { 'without-3d': true }), undefined);
+  assert.ok(
+    told(many)[0].includes(
+      'it has models in 3D (assets/home.scene, assets/a.prefab, assets/b.prefab and 2 more) and animations of Spine (assets/pet.prefab).'
+    )
+  );
+  assert.ok(
+    told(many)[1].includes(
+      '3D 模型（在 assets/home.scene、assets/a.prefab、assets/b.prefab 等 5 个场景和预制体里），Spine 动画（在 assets/pet.prefab 里）。'
+    )
+  );
+  assert.equal(told(many, { anyway: true }), undefined);
   // One that was laid into a scene stands there as the file that it came in. A file that nobody shows is no reason to stop.
   const model = metaOf('assets/hero.fbx', 'fbx'),
     laid = scene({
@@ -510,11 +526,11 @@ test('a game that shows models in 3D is told so before anything else, and may go
       _prefab: { __type__: 'cc.PrefabInfo', asset: ref(`${idOf('assets/hero.fbx')}@1a2b3`, 'cc.Prefab') }
     });
   assert.equal(told({ ...model, 'assets/hero.fbx': '' }), undefined);
-  assert.match(told({ ...model, 'assets/hero.fbx': '', ...laid })[0], /in assets\/home\.scene\./);
+  assert.match(told({ ...model, 'assets/hero.fbx': '', ...laid })[0], /models in 3D \(assets\/home\.scene\)/);
   // Nobody makes a build in vain: this is told before that there is none.
   const bare = folder({ ...made('3.8.0'), ...many });
   assert.match(ORIGINS.cocos3.trouble({ source: bare })[0], /models in 3D/);
-  assert.match(ORIGINS.cocos3.trouble({ source: bare, 'without-3d': true })[0], /has no build for the web/);
+  assert.match(ORIGINS.cocos3.trouble({ source: bare, anyway: true })[0], /has no build for the web/);
 });
 
 test('where a project has several builds, it is told which one is read and how to have another', compiles, async () => {

@@ -116,7 +116,7 @@ The exit code is 0 for `finished` and `planned`, and 1 for the others. When it c
 | `--explore 1800` | So many seconds the tool plays the original by itself. The default is 900 |
 | `--steps ways/boss.mjs` | A way through the game that you wrote, compared like the others. It may also be added after the migration began |
 | `--until plan` | Stops once the project is begun and the pieces are laid out, before an agent writes anything |
-| `--without-3d` | Goes on with a game of Cocos Creator that shows models in 3D, and leaves these out. Without it such a game is not begun |
+| `--anyway` | Goes on with a game of Cocos Creator that has models in 3D or animations of Spine, which cannot be brought over. Without it such a game is not begun |
 | `--no-judge`, `--no-scout` | Leaves out the second agent, or the agent that looks for the rest. `--judge` and `--scout` bring them back in a later run. Once the new project is begun it is too late for `--scout`: add a way of your own with `--steps` |
 | `--no-open`, `--port 4900` | Does not open the page, or gives it this port. A port that is taken is replaced by another |
 | `--stay` | Leaves the page open when the run has ended. In a terminal that is the default |
