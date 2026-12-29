@@ -7,6 +7,7 @@ import { World3DError } from '../../rendering/world3d/core3D.js';
 import { mat4Invert } from '../../rendering/world3d/math3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import { MotionHistory3D } from './sceneOutputs3D.js';
+import type { PreviousFrame3D } from './velocity3D.js';
 
 /** Floats in the block. */
 export const FRAME_EXT_FLOATS_3D = 160;
@@ -77,6 +78,8 @@ export class ViewHistory3D {
   last = moment();
   frames = 0;
   readonly motion = new MotionHistory3D();
+  /** The bones, instances and the like that the last frame was drawn with, while the view writes its movement. */
+  previous: PreviousFrame3D | undefined;
 }
 const moment = (): ViewMoment3D => ({
   viewProjection: new Float32Array(16),

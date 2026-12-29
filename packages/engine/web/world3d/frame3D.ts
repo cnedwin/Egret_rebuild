@@ -147,6 +147,7 @@ export const FRAME_OFFSETS_3D = Object.freeze({
   view: 16,
   cameraPosition: 32,
   fogColor: 36,
+  /** The fourth float is no part of the fog: the levels off at which a picture gathered from frames reads its maps. */
   fogParams: 40,
   ambient: 44,
   hemisphereSky: 48,

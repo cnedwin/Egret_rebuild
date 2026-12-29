@@ -7,8 +7,13 @@
       "criticalComment": true
     },
     {
+      "path": "packages/engine/web/world3d/temporalShaders3D.ts",
+      "originRole": "First-party WGSL of World3D temporal anti-aliasing; written from the published descriptions named at its head; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "packages/engine/web/world3d/velocity3D.ts",
-      "originRole": "First-party World3D last-frame data of skinned and instanced meshes; independently authored with AI assistance; Apache-2.0.",
+      "originRole": "First-party World3D last-frame data of skinned, morphed and instanced meshes; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {

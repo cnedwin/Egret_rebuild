@@ -45,8 +45,6 @@ export interface SceneExtension3D {
   storage?(): GPUBuffer | undefined;
   /** `reflectionProbes` in WGSL: a view of dimension cube-array. One active extension may give it. */
   cubeArray?(): GPUTextureView | undefined;
-  /** `previousData` in WGSL: read-only storage of vec4f, for vertices. One active extension may give it. */
-  previous?(): GPUBuffer | undefined;
   /** Storage of single draws, by the names under `drawData` in the extensions of materials. Read while inactive too. */
   readonly drawData?: Readonly<Record<string, DrawDataSource3D>>;
   /** The device is gone, and every object made on it: forget them without destroying them. */

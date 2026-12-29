@@ -12,6 +12,8 @@ import { mat4Invert } from '../../rendering/world3d/math3D.js';
 import type { ToneMapping3D } from './frame3D.js';
 import type { PostPass3D } from './postPass3D.js';
 import type { TemporalAA3D } from './temporal3D.js';
+// Read here, with the chain's other steps, by the census of shader variants.
+export { TEMPORAL_RESOLVE_WGSL_3D, TEMPORAL_SHARPEN_WGSL_3D } from './temporalShaders3D.js';
 
 /**
  * A full-screen hook that runs after ambient occlusion and bloom and before

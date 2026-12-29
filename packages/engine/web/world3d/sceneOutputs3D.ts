@@ -6,6 +6,7 @@ import type { Material3D } from '../../rendering/world3d/Material3D.js';
 import type { Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import type { RenderTarget3D } from '../../rendering/world3d/Texture3D.js';
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
+import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import { placeOf3D } from '../../rendering/world3d/winding3D.js';
 
 /**
@@ -41,22 +42,17 @@ export const VELOCITY_EXTENSION_3D: ShaderExtension3D = defineShaderExtension3D(
 });
 
 /**
- * The outputs of a draw in a pass that wants some. `placed` says that an extension of the draw gives `previousWorld`,
- * so that instances and skins, whose last place the renderer does not know, can write their velocity too.
+ * The outputs of a draw in a pass that wants some. `placed` says that an extension of the draw gives `previousWorld`.
+ * What turns to the camera or follows a path in its shader has no last place the renderer knows: its pixels say that
+ * nothing was written, and are taken to move with the camera alone.
  */
-export function drawOutputs3D(
-  wanted: number,
-  mesh: Mesh3D,
-  material: Material3D,
-  skinned: boolean,
-  placed: boolean
-): number {
+export function drawOutputs3D(wanted: number, mesh: Mesh3D, material: Material3D, placed: boolean): number {
   // What is seen through is not a surface, and what lies behind it keeps its own.
   if (wanted === 0 || material.isTransparent || material.transmission > 0 || material.screenSpace) return 0;
   if (!material.depthWrite || !material.depthTest) return 0;
   const O = SCENE_OUTPUTS_3D,
     lit = material.shading !== 'unlit' && material.shading !== 'matcap',
-    known = placed || !(mesh.isInstanced || skinned || material.billboard);
+    known = placed || !(material.billboard || mesh instanceof GpuParticles3D);
   return (
     ((wanted & O.normal) === 0 ? 0 : lit ? O.normal : O.noNormal) |
     ((wanted & O.velocity) === 0 ? 0 : known ? O.velocity : O.noVelocity)

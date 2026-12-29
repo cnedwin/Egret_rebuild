@@ -54,7 +54,7 @@ export function extensionMaterials(_world3d) {
 
 /**
  * Each row: `id`; `flags`, what is known of the ordinary draw; `maximal`, whether every other flag it admits is set;
- * and `adds`: extensions, customTextures, outputs and, where the pass has attachments the draw leaves alone,
+ * and `adds`: extensions, customTextures, outputs, mipBias and, where the pass has attachments the draw leaves alone,
  * passOutputs.
  */
 export function extensionRows({ wgsl3D, world3d }) {
@@ -128,13 +128,46 @@ export function extensionRows({ wgsl3D, world3d }) {
   for (const shading of ['unlit', 'matcap'])
     for (const outputs of [2, 4, 6, 12])
       add('outputs-' + shading + '-' + outputs, { shading, pass: 'hdr' }, { outputs }, true);
+  // Every way the last frame may have placed a vertex, with and without a vertex hook, which is then run twice.
+  const placed = {
+    node: {},
+    morph: { morph: true, morphNormals: true },
+    skin: { skinning: true },
+    'skin-morph': { skinning: true, morph: true },
+    instances: { instancing: true },
+    'instances-morph': { instancing: true, morph: true },
+    crowd: { instancing: true, skinInstancing: true },
+    'crowd-morph': { instancing: true, skinInstancing: true, morph: true },
+    billboard: { billboard: true }
+  };
+  for (const [name, flags] of Object.entries(placed))
+    for (const vertexHook of [false, true])
+      add(
+        'moved-' + name + (vertexHook ? '-hook' : ''),
+        { shading: 'standard', pass: 'hdr', normal: true, uv: true, vertexHook, ...flags },
+        { outputs: 2 }
+      );
+  // The maps of a scene that is gathered from several frames are read a little sharper, seen through or not.
+  for (const shading of [...LIT, 'unlit', 'matcap'])
+    add('gathered-' + shading, { shading, pass: 'hdr' }, { outputs: 2, mipBias: true }, true);
+  add('gathered-layers', { shading: 'standard', pass: 'hdr', splat: true }, { outputs: 2, mipBias: true }, true);
+  add(
+    'gathered-seen-through',
+    { shading: 'standard', pass: 'hdr', alphaBlend: true, map: true, uv: true },
+    { outputs: 0, passOutputs: 2, mipBias: true }
+  );
   // A surface seen through leaves both attachments as they are.
   add('outputs-seen-through', { shading: 'standard', pass: 'hdr', alphaBlend: true }, { outputs: 0, passOutputs: 3 });
   return rows;
 }
 
 /** The features of an ordinary draw with what a row adds, completed as WebGPURenderer3D.features() completes them. */
-export function withAdditions(wgsl3D, features, { extensions = [], customTextures = 0, outputs = 0 }, geometry) {
+export function withAdditions(
+  wgsl3D,
+  features,
+  { extensions = [], customTextures = 0, outputs = 0, mipBias = false },
+  geometry
+) {
   const parts = features.depthOnly ? extensions.filter(wgsl3D.reachesDepth3D) : [...extensions];
   if ((outputs & 2) !== 0) parts.push(wgsl3D.VELOCITY_EXTENSION_3D);
   const composed = wgsl3D.composeExtensions3D(parts, customTextures),
@@ -144,6 +177,7 @@ export function withAdditions(wgsl3D, features, { extensions = [], customTexture
     ...(composed ? { extensions: composed } : {}),
     ...(customTextures > 0 ? { customTextures } : {}),
     ...(outputs !== 0 ? { outputs } : {}),
+    ...(mipBias ? { mipBias } : {}),
     ...(geometry && asks('normal') ? { normal: true } : {}),
     ...(geometry && asks('uv') ? { uv: true } : {}),
     ...(geometry && asks('tangent') ? { tangent: true } : {})

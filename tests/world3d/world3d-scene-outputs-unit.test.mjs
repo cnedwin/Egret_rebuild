@@ -114,21 +114,22 @@ test('UNIT OX03 a surface seen through leaves what lies behind it, and one witho
   const [flat, flatCode] = written(() => add(w.createUnlitMaterial3D({})));
   assert.deepEqual(flat, ['rgb10a2unorm', 'rg16float']);
   assert.match(flatCode, /written\.surface = vec4f\(0\.0\);/);
-  // Nobody knows where instances were.
-  const crowd = () => {
-    const many = new w.InstancedMesh3D(w.createBoxGeometry3D(), w.createStandardMaterial3D({}), 2);
-    many.count = 2;
-    many.instanceMatrices.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-    many.instanceMatrices.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1], 16);
-    return many;
-  };
-  const scene = add(w.createUnlitMaterial3D({})).parent;
-  scene.removeChild(scene.children.at(-1));
-  const many = crowd();
-  scene.addChild(many);
-  const { pass } = frame();
-  assert.match(pass.draws[0].pipeline.code, /written\.velocity = vec2f\(4\.0\);\n\s+return written;/);
-  assert.match(pass.draws[0].pipeline.code, /written\.surface = vec4f\(folded/);
+  // What turns to the camera in its shader has no last place the renderer knows.
+  const turning = w.createStandardMaterial3D({});
+  turning.billboard = true;
+  const [, unknown] = written(() => add(turning));
+  assert.match(unknown, /written\.velocity = vec2f\(4\.0\);\n\s+return written;/);
+  assert.match(unknown, /written\.surface = vec4f\(folded/);
+  // Instances were where their last matrices put them.
+  const many = new w.InstancedMesh3D(w.createBoxGeometry3D(), w.createStandardMaterial3D({}), 2);
+  many.count = 2;
+  const [, placed] = written(() => {
+    const scene = add(w.createUnlitMaterial3D({})).parent;
+    scene.removeChild(scene.children.at(-1));
+    return (scene.addChild(many), many);
+  });
+  assert.match(placed, /previousData\[/);
+  assert.match(placed, /written\.velocity = clamp/);
 });
 
 test('UNIT OX04 a mesh is drawn with the matrix that placed it in the last frame', async t => {

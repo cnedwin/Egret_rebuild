@@ -199,24 +199,21 @@ export class ExtensionBindings3D {
     }
     return layout;
   }
-  /** Take what the extensions active in a view give it. */
-  gather(extensions: readonly SceneExtension3D[]): void {
-    let storage: GPUBuffer | undefined, previous: GPUBuffer | undefined, cubes: GPUTextureView | undefined;
+  /** Take what the extensions active in a view give it, and the last frame's data where the view reads that. */
+  gather(extensions: readonly SceneExtension3D[], previous: GPUBuffer = this.#zeros): void {
+    let storage: GPUBuffer | undefined, cubes: GPUTextureView | undefined;
     for (const extension of extensions) {
       const own = extension.storage?.(),
-        ownCubes = extension.cubeArray?.(),
-        ownPrevious = extension.previous?.();
-      if ((own && storage) || (ownCubes && cubes) || (ownPrevious && previous))
+        ownCubes = extension.cubeArray?.();
+      if ((own && storage) || (ownCubes && cubes))
         throw new World3DError(
           'WORLD3D_INPUT_INVALID',
           'scene extension "' + extension.key + '" gives a binding another active one gives already'
         );
       storage ??= own;
       cubes ??= ownCubes;
-      previous ??= ownPrevious;
     }
     storage ??= this.#zeros;
-    previous ??= this.#zeros;
     cubes ??= this.#noProbes;
     if (storage === this.#storage && previous === this.#previous && cubes === this.#cubes) return;
     this.#storage = storage;

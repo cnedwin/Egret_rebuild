@@ -710,6 +710,25 @@ export const WEBGPU_LAYOUTS = Object.freeze({
       { binding: 8, visibility: FRAGMENT, sampler: {} }
     ]
   ],
+  // temporal3D.ts: gathering the frames, and sharpening what they gave.
+  'world3d-post-temporal': [
+    [
+      { binding: 0, visibility: FRAGMENT, buffer: {} },
+      { binding: 1, visibility: FRAGMENT, texture: {} },
+      { binding: 2, visibility: FRAGMENT, texture: { sampleType: 'depth' } },
+      { binding: 3, visibility: FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+      { binding: 4, visibility: FRAGMENT, texture: {} },
+      { binding: 5, visibility: FRAGMENT, texture: { sampleType: 'uint' } },
+      { binding: 6, visibility: FRAGMENT, sampler: {} },
+      { binding: 7, visibility: FRAGMENT, sampler: { type: 'non-filtering' } }
+    ]
+  ],
+  'world3d-post-sharpen': [
+    [
+      { binding: 0, visibility: FRAGMENT, buffer: {} },
+      { binding: 1, visibility: FRAGMENT, texture: { sampleType: 'unfilterable-float' } }
+    ]
+  ],
   'world3d-post-depth': [[{ binding: 0, visibility: FRAGMENT, texture: { sampleType: 'depth' } }]],
   'world3d-sky': [
     [
@@ -978,6 +997,8 @@ export function enumerateShaderVariants(generators) {
     primitive: { topology: 'triangle-list' }
   });
   const outputs = ['canvas', 'rgba8unorm-srgb', 'rgba8unorm', 'rgba16float'];
+  // The chain puts the vertex stage in front of what an effect draws with.
+  const ownStage = fragment => post.POST_VERTEX_WGSL_3D + fragment;
   // The steps of a chain with passes, effects or renderScale. A list pass draws a surface of the chain or the output.
   addModule('world3d-post', 'post/upscale', 'whole', { pass: 'upscale' }, post.POST_UPSCALE_WGSL_3D, [
     postPipeline('rgba16float')
@@ -1006,6 +1027,28 @@ export function enumerateShaderVariants(generators) {
     { pass: 'list' },
     post.postPassWgsl3D(TEST_HOOKS.wgsl.postPass),
     outputs.map(format => ({ ...postPipeline(format), layout: 'world3d-post-pass' }))
+  );
+  addModule(
+    'world3d-post',
+    'post/temporal-resolve',
+    'whole',
+    { pass: 'temporal' },
+    ownStage(post.TEMPORAL_RESOLVE_WGSL_3D),
+    [
+      {
+        ...postPipeline('rgba16float'),
+        layout: 'world3d-post-temporal',
+        fragment: { entryPoint: 'fragmentMain', targets: [{ format: 'rgba16float' }, { format: 'rg32uint' }] }
+      }
+    ]
+  );
+  addModule(
+    'world3d-post',
+    'post/temporal-sharpen',
+    'whole',
+    { pass: 'temporal' },
+    ownStage(post.TEMPORAL_SHARPEN_WGSL_3D),
+    [{ ...postPipeline('rgba16float'), layout: 'world3d-post-sharpen' }]
   );
   addModule('world3d-post', 'post/ssao', 'whole', { pass: 'ssao' }, post.POST_SSAO_WGSL_3D, [
     postPipeline('rgba8unorm')
