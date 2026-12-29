@@ -176,6 +176,8 @@ export class CharacterMaterial3D<K extends CharacterKind3D = CharacterKind3D> ex
   /**
    * Whether the shading of its kind is drawn. false draws the standard material beneath, as WebGL2 does; what was set
    * is kept. Both can be made ready by `preparePipelines`, called once with each.
+   * `renderer.info.features` tells what was drawn: characterSkin, characterHair, characterEye or characterSilk is
+   * `active` or, on WebGL2, `unavailable`.
    */
   get enabled(): boolean {
     return this.extension !== undefined;

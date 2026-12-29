@@ -51,11 +51,14 @@ test('parameters out of range or of another kind are refused by name', () => {
 
 test('a map that comes or goes changes the shader, one that is swapped does not', () => {
   const hair = createHairMaterial3D({ strandMap: picture() }),
-    version = hair.version;
+    version = hair.version,
+    { program } = hair.extension;
   hair.setMap('strandMap', picture());
   assert.equal(hair.version, version);
+  assert.equal(hair.extension.program, program);
   hair.setMap('strandMap', undefined);
   assert.equal(hair.version, version + 1);
+  assert.notEqual(hair.extension.program, program);
 });
 
 test('a clone keeps everything and shares no numbers', () => {
@@ -90,6 +93,10 @@ test('a head hands its place on to its materials', () => {
   object.setPosition(5, 2, 3);
   assert.equal(head.update(), head);
   near(hair.extension.uniforms[35], 5);
+  // A face that looks a little upward: the way it looks is taken level with the head.
+  object.setRotation(0, 0, 0);
+  createCharacterHead3D(object, { materials: [hair], forward: [0, 0.5, 1] });
+  [0, 0, 1].forEach((value, i) => near(hair.extension.uniforms[40 + i], value));
 });
 
 test('a head does not take a middle that is no place', () => {
@@ -102,10 +109,12 @@ test('switched off, a material keeps what it is told and what it holds', () => {
   const map = picture(),
     skin = createSkinMaterial3D({ thicknessMap: map }),
     head = createCharacterHead3D(new Object3D(), { materials: [skin] });
-  const own = skin.extension;
+  const own = skin.extension,
+    on = skin.version;
   skin.enabled = false;
   assert.equal(skin.extension, undefined);
   const off = skin.version;
+  assert.ok(off > on, 'the renderers are told');
   skin.enabled = false;
   assert.equal(skin.version, off, 'the same again changes nothing');
   skin.set('thickness', 0.5).setMap('faceShadowMap', picture());
