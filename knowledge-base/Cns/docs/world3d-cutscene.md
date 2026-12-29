@@ -4,7 +4,7 @@
 
 一段过场就是一份 JSON：镜头、角色动作、表情、物体、特效、声音、字幕和事件，全部按时间排好。`parseCutscene3D` 负责检查，`createCutscenePlayer3D` 负责在场景里播放。脸由 `createFacePlayer3D` 驱动，`tools/lip-sync.mjs` 可以提前算好每句台词的口型。这些都能在没有浏览器的环境里运行；不用它的游戏没有任何变化。
 
-[开放世界示例](../../../examples/open-world/README.zh-CN.md)里的 `film` 场景用十五秒把这些都演了一遍，带进度条。
+[开放世界示例](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/open-world/README.zh-CN.md)里的 `film` 场景用十五秒把这些都演了一遍，带进度条。
 
 ## 播放一段
 

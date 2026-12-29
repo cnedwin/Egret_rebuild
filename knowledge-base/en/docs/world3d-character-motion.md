@@ -4,7 +4,7 @@ English | [简体中文](../../Cns/docs/world3d-character-motion.md)
 
 A mixer plays and blends clips. Five optional steps adjust its result: the travel in a clip moves the character, differences such as a breath or a blow are added, the head follows a target, a hand stays on a weapon, and hair and cloth swing. Each is made on its own. A character without them costs nothing.
 
-The example `examples/open-world/motion.mjs` shows all of them on one person, with a switch for each. Open `/examples/open-world/lab.html?name=motion` as the [examples guide](../../../examples/open-world/README.md) says.
+The example `examples/open-world/motion.mjs` shows all of them on one person, with a switch for each. Open `/examples/open-world/lab.html?name=motion` as the [examples guide](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/open-world/README.md) says.
 
 ## The order of a frame
 

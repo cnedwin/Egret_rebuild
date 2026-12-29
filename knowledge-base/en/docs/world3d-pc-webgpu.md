@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/world3d-pc-webgpu.md)
 
-The [desktop host](../../../runtime-sdk/desktop/README.md) has a World3D renderer of its own. It draws the frames that Play sends it, with at most 56 bones in a model. A scene for large, realistic open worlds can bring the engine's `WebGPURenderer3D` instead: the host then gives its script WebGPU and the parts of a page that the renderer needs. What the browser renderer can draw, the host draws too, and a material, a post pass or a light added to it needs no second version.
+The [desktop host](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/desktop/README.md) has a World3D renderer of its own. It draws the frames that Play sends it, with at most 56 bones in a model. A scene for large, realistic open worlds can bring the engine's `WebGPURenderer3D` instead: the host then gives its script WebGPU and the parts of a page that the renderer needs. What the browser renderer can draw, the host draws too, and a material, a post pass or a light added to it needs no second version.
 
 This is a prototype and it is off by default. A scene that does not ask for it runs as before.
 

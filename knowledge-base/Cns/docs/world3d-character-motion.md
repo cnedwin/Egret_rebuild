@@ -4,7 +4,7 @@
 
 混合器负责播放和混合动画片段。另有五个可选步骤，用来调整它的结果：片段里的位移带动角色；叠加呼吸、受击这类差值；头部跟随目标；手扶住兵器；头发和衣物摆动。每一步单独创建，不用的角色没有任何开销。
 
-示例 `examples/open-world/motion.mjs` 在一个人物身上展示全部步骤，每一步都有开关。按[示例说明](../../../examples/open-world/README.zh-CN.md)打开 `/examples/open-world/lab.html?name=motion`。
+示例 `examples/open-world/motion.mjs` 在一个人物身上展示全部步骤，每一步都有开关。按[示例说明](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/open-world/README.zh-CN.md)打开 `/examples/open-world/lab.html?name=motion`。
 
 ## 一帧的顺序
 

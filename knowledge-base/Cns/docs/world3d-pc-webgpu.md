@@ -2,7 +2,7 @@
 
 [English](../../en/docs/world3d-pc-webgpu.md) | 简体中文
 
-[桌面宿主](../../../runtime-sdk/desktop/README.zh-CN.md)自带一套 World3D 渲染器，画的是 Play 交给它的帧，每个模型最多 56 根骨头。写实的大型开放世界可以改用引擎的 `WebGPURenderer3D`：宿主给脚本提供 WebGPU，以及渲染器需要的那部分网页环境。浏览器版能画的，宿主就能画；以后给它加材质、后期或灯光，不必再写第二份。
+[桌面宿主](https://github.com/cnedwin/Egret_rebuild/blob/main/runtime-sdk/desktop/README.zh-CN.md)自带一套 World3D 渲染器，画的是 Play 交给它的帧，每个模型最多 56 根骨头。写实的大型开放世界可以改用引擎的 `WebGPURenderer3D`：宿主给脚本提供 WebGPU，以及渲染器需要的那部分网页环境。浏览器版能画的，宿主就能画；以后给它加材质、后期或灯光，不必再写第二份。
 
 这是原型，默认关闭。没有要求它的场景照旧运行。
 

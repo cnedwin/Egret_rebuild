@@ -4,7 +4,7 @@ English | [简体中文](../../Cns/docs/world3d-cutscene.md)
 
 A cutscene is one JSON document: shots of the camera, what actors do, their faces, objects, effects, sounds, subtitles and events over time. `parseCutscene3D` checks it and `createCutscenePlayer3D` plays it on a scene. A face is moved by `createFacePlayer3D`, and `tools/lip-sync.mjs` makes the mouth of a spoken line ahead of time. All of it runs without a browser, and a game that uses none of it is unchanged.
 
-The scene `film` of the [open world examples](../../../examples/open-world/README.md) is fifteen seconds of all of it, with a slider.
+The scene `film` of the [open world examples](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/open-world/README.md) is fifteen seconds of all of it, with a slider.
 
 ## Play one
 
