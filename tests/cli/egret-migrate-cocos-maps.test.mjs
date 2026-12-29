@@ -22,6 +22,7 @@ import {
   node,
   part,
   picture,
+  prefabText,
   quat,
   ref,
   sceneText,
@@ -303,6 +304,31 @@ test('what a script does with a map is told, so that nobody forgets it', compile
     ]
   );
 });
+
+test(
+  'a prefab that is a map and cuts off what lies outside of it asks the map for its layers',
+  knowsTheEngine,
+  async () => {
+    // Break caught: what cuts fills the box of the prefab, and the box was asked for the layers instead of the map in it.
+    const PIT = 'assets/art/pit.tmx',
+      pit = node('pit', {
+        parts: [box(96, 64), tiled(PIT), part('cc.Mask', { _type: 0, _inverted: false }), part('cc.Graphics')],
+        children: [node('ground', { _lpos: vec3(5, 5), parts: [box(96, 64), layerPart([255, 128, 0, 255])] })]
+      }),
+      { out, read, report } = await beginGame({
+        ...made('3.8.8', 'pit'),
+        ...fileOf('assets/main.scene', 'scene', sceneText([sceneOf([])])),
+        ...fileOf('assets/resources/pit.prefab', 'prefab', prefabText(pit)),
+        ...fileOf(PIT, 'tiled-map', mapText(TILES + layerText('ground'))),
+        ...white('assets/art/tiles.png', [128, 32])
+      });
+    assert.deepEqual(report.problems, []);
+    const text = read('src/skins/pit.ts');
+    assert.match(text, /\n {2}const (\w+) = tilemap\(ui, [^]*\n {2}\1\.layer\('ground'\)\.\w+/);
+    assert.doesNotMatch(text, /\broot\.layer\(/);
+    assert.equal(complaintsOf(out, { strict: true, noUncheckedIndexedAccess: true }), '');
+  }
+);
 
 test('a strict compiler has nothing to say about a game with maps', knowsTheEngine, async () => {
   const { out } = await yard();

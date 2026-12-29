@@ -26,11 +26,21 @@ const contentOf = ske =>
 
 const folderOf = file => path.posix.dirname(file);
 /** The atlases of the resource list with what each holds. `hero_tex_0.json` is one of `hero`, like `hero_tex.json`. */
-const readAtlases = (resources, owner) =>
+const readAtlases = (resources, owner, problems, say) =>
   [...resources.items.values()]
     .filter(one => one.holds === 'bones-atlas' && !one.missing)
-    .map(({ file }) => {
-      const tex = readJson(path.join(owner, file));
+    .flatMap(({ file }) => {
+      let tex;
+      // An old file that nobody uses any more must not keep a whole game from coming over.
+      try {
+        tex = readJson(path.join(owner, file));
+        if (!Array.isArray(tex?.SubTexture)) throw new Error(say('it has no `SubTexture`.', '里面没有 `SubTexture`。'));
+      } catch (error) {
+        problems.push(
+          say(`${file} is no atlas that can be read: ${error.message}`, `${file} 不是读得了的图集：${error.message}`)
+        );
+        return [];
+      }
       return {
         ...{ file, tex, parts: new Set(tex.SubTexture.map(part => part.name)) },
         stem: path.posix.basename(file).replace(/(?:_tex(?:[_-]?\d+)?)?\.json$/i, ''),
@@ -114,7 +124,8 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
     taken = new Set(),
     known = new Set(),
     redrawn = [],
-    atlases = readAtlases(resources, owner),
+    left = [],
+    atlases = readAtlases(resources, owner, problems, say),
     stems = new Set(assets.armatures.map(one => `${folderOf(one.file)}/${stemOf(one.file)}`));
   // JSON goes first: the binary form of the same skeleton says sizes with two digits after the point.
   const isJson = one => /\.json$/i.test(one.file);
@@ -148,7 +159,11 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
       return there;
     });
     if (!sheets.length) continue;
-    const home = assets.homeOf(one.file),
+    const elsewhere = assets.armatures
+        .filter(other => other !== one && other.file === one.file)
+        .flatMap(other => other.shown ?? [])
+        .filter(name => !one.shown?.includes(name)),
+      home = assets.homeOf(one.file),
       folder = assets.names.folder(home),
       name = path.posix.basename(assets.names(home, stemOf(one.file), '.png')).replace(/\.png$/, ''),
       pictures = sheets.map(({ picture }) => fs.readFileSync(path.join(owner, picture))),
@@ -157,7 +172,7 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
           ske,
           sheets.map(({ tex }) => tex),
           pictures,
-          { name, project: projectId, prefix, folder, say, runtime56, ofCocos, shown: one.shown }
+          { name, project: projectId, prefix, folder, say, runtime56, ofCocos, shown: one.shown, elsewhere }
         );
     let made;
     try {
@@ -182,6 +197,7 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
       };
     }
     for (const file of [one.file, ...sheets.flatMap(({ file, picture }) => [file, picture])]) assets.carried.add(file);
+    left.push(...made.left.map(({ name, why }) => ({ file: one.file, name, why })));
     for (const [at, text] of made.remarks) problems.push(`${sheets[at].picture}: ${text}`);
     redrawn.push(...made.redrawn.map(({ at, ...bytes }) => ({ ...bytes, picture: sheets[at].picture })));
     for (const actor of made.actors) {
@@ -211,6 +227,12 @@ export function takeSkeletons({ owner, resources, assets, projectId, say, proble
       });
     }
   }
+  // It may have come over with the atlas of another node.
+  const lost = left.filter(({ file, name }) => !actors.some(one => one.from === file && one.armature === name));
+  for (const [key, [{ why }]] of Map.groupBy(lost, ({ file, name }) => `${file}#${name}`))
+    problems.push(
+      say(`${key} did not come over, and no scene shows it: ${why}`, `没有带来 ${key}，场景里也没有用到它：${why}`)
+    );
   const firstOf = names => names.slice(0, 5).join(', ') + (names.length > 5 ? ' …' : '');
   // A game may have hundreds of them, and there is nothing to do about any.
   if (redrawn.length) {

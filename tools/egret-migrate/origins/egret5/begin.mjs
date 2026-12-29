@@ -744,7 +744,17 @@ export async function beginEgret5({ options, out, study, ledger }) {
   // Sources: what never touched the engine goes on as it is, and the rest is there to be read.
   const { libraries, byDeclaration } = takeLibraries({ ts, program, project, write, say, problems });
   sortDeclarations(ts, program, owner, byDeclaration);
-  const files = new Map([...sources].map(([file, name]) => [file, inSource(name)]));
+  // `assets` may have become the name of a folder that was there already, and on many disks `Lamp.ts` is `lamp.ts`.
+  const inUse = new Set(),
+    files = new Map(
+      [...sources].map(([file, name]) => {
+        const own = inSource(name);
+        let made = own;
+        for (let i = 2; inUse.has(made.toLowerCase()); i++) made = own + i;
+        inUse.add(made.toLowerCase());
+        return [file, made];
+      })
+    );
   /** The sources as modules, and those of them that need nothing but one another. */
   const readSources = () => {
     const modules = toModules({ ts, program, files, libraries: byDeclaration }),
@@ -771,12 +781,20 @@ export async function beginEgret5({ options, out, study, ledger }) {
         `原作把 ${hung.map(one => `\`${one}\``).join('、')} 挂在 \`window\` 上，用的时候直接写名字。小游戏里这样写找不到，要写 \`window.${hung[0]}\`；\`design/original\` 里的源码已经改成这样。`
       )
     );
-  const already = modules.filter(one => one.already).map(one => `\`${one.file}.ts\``);
+  const already = modules.filter(one => one.already).map(one => `\`${one.file}.ts\``),
+    folders = new Set([...sources.values()].flatMap(name => name.split('/').slice(0, -1))),
+    marked = [...folders]
+      .sort()
+      .filter(one => inWing(`${one}/`) !== `${one}/`)
+      .map(one => [one, `${one}_`]),
+    /** What the imports of those have to say from now on. */
+    calledNow = isChinese =>
+      marked.map(([old, now]) => (isChinese ? `\`${old}\` 改成 \`${now}\`` : `\`${old}\` is \`${now}\``));
   if (already.length)
     problems.push(
       say(
-        `${already.length} sources are modules with imports of their own. They stand in \`design/original\` as they were, and those that never touch the engine can go to \`src\` from there: ${firstOf(already)}`,
-        `有 ${already.length} 份源码本来就是自己写 import 的模块，都原样放在 \`design/original\`，其中与引擎无关的可以直接搬进 \`src\`：${firstOf(already)}`
+        `${already.length} sources are modules with imports of their own. They stand in \`design/original\` as they were, and those that never touch the engine can go to \`src\` from there: ${firstOf(already)}${marked.length ? `. Folders have other names there, so change that in the imports: ${calledNow(false).join(', ')}` : ''}`,
+        `有 ${already.length} 份源码本来就是自己写 import 的模块，都原样放在 \`design/original\`，其中与引擎无关的可以直接搬进 \`src\`：${firstOf(already)}${marked.length ? `。有的文件夹在那里改了名，import 里要跟着改：${calledNow(true).join('、')}` : ''}`
       )
     );
   // A namespace is modules now, and what used it as an object has none.

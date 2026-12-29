@@ -1374,6 +1374,62 @@ test('whoever waits for what another one mends makes room, and still waits when 
   assert.deepEqual([afresh(first).signs, afresh(second).behind], [undefined, undefined]);
 });
 
+test('a way does not wait for the window that waits for it, and a run that stood still so goes on', async t => {
+  // Break caught: a run stopped while a window was mended. The way that had been set aside began anew with the next run,
+  // found the same boat and made room for the window, which begins only when every way is over. Neither of them ever began
+  // again, and the run said that all was done, over and over.
+  const boat = {
+      screens: {
+        ...{ ...same.screens, different: 1 },
+        list: [
+          {
+            ...{ name: 'home', file: 'home', status: 'different', share: 0.2 },
+            regions: [{ status: 'different', kind: 'looks', old: ['#boat boat_png'], new: [] }]
+          }
+        ]
+      }
+    },
+    /** A run that was stopped while the window mended the boat. `more` is what the run remembers of the way. */
+    begin = async more => {
+      const game = await begunGame(t, { steps: ['01', '02'] }),
+        { run } = game.state,
+        of = id => run.jobs.find(one => one.id === id);
+      for (const job of run.jobs) if (job.id !== 'way-01') Object.assign(job, { status: 'done', joined: true });
+      run.jobs.push({
+        ...{ id: 'window-long', kind: 'walk', names: ['720x1560'], needs: ['way-01', 'way-02'], steps: ['02.mjs'] },
+        ...{ units: [], places: [], files: [], skins: [], free: true, view: '720x1560', turns: 1 },
+        ...{ status: 'waiting', again: true, signs: ['#boat boat_png'] }
+      });
+      Object.assign(of('way-01'), more);
+      const isMended = () => read(game.project, 'src/a/A.ts').includes('2'),
+        mended = [];
+      put(game.project, { 'src/a/A.ts': 'export const done = 1;\n' });
+      await workThrough(
+        game.state,
+        kitOf(
+          game,
+          ({ folder: work }) => {
+            mended.push(path.basename(work));
+            put(work, { 'src/a/A.ts': 'export const done = 2;\n' });
+            return { text: 'MENDED: The boat is there.', session: 's' };
+          },
+          {
+            async play(job) {
+              const out = path.join(game.dir, 'run/reviews', `${job.id}-${job.plays ?? 0}`);
+              put(out, { 'review.txt': 'Result.\n' });
+              return { ...same, ...rest, out, ...(!isMended() && boat) };
+            }
+          }
+        )
+      );
+      return [mended, ...['way-01', 'window-long'].map(id => [of(id).status, of(id).behind, of(id).signs])];
+    },
+    done = ['done', undefined, undefined];
+  assert.deepEqual(await begin({ status: 'waiting' }), [['way-01'], done, done]);
+  // An earlier version of the tool left them so.
+  assert.deepEqual(await begin({ status: 'waiting', behind: 'window-long' }), [['way-01'], done, done]);
+});
+
 test('two comparisons are known to have found the same, wherever in a game that was', () => {
   const region = (old, more) => ({
       at: [376, 1000, 96, 40],

@@ -316,12 +316,14 @@ export async function workThrough(state, kit) {
   const cures = new Map();
   /**
    * Whether an agent mends most of what a comparison found already, because another way through the game had it as well.
-   * Two of them at one thing only get into each other's way, so this one makes room and is played again after that.
+   * Two of them at one thing only get into each other's way, so this one makes room and is played again after that. It
+   * does not for one that has to wait itself: a window waits until every way is over, and this one may be such a way.
    */
   function standsBack(job, signs) {
     const isMost = ({ id, signs: theirs = [] }) =>
         id !== job.id && signs.filter(one => theirs.includes(one)).length * 2 >= signs.length,
-      ahead = !job.asked && signs.length > 0 && run.jobs.find(isMost);
+      goesOn = one => active.has(one.id) || canBegin(one),
+      ahead = !job.asked && signs.length > 0 && run.jobs.find(one => isMost(one) && goesOn(one));
     if (!ahead) return false;
     set(job, { status: 'waiting', behind: ahead.id, tried: undefined });
     state.note('stands-back', { job: job.id, by: [false, true].map(zh => nameOfJob(ahead, zh, 2)) });
@@ -1097,7 +1099,12 @@ export async function workThrough(state, kit) {
       if (!active.size) {
         if (run.paused) await kit.rest(0.02);
         // Something may have been called back, or asked for, since the list was gone through.
-        else if (!run.jobs.some(one => one.status === 'waiting' && canBegin(one)) && !(await looksAgain())) break;
+        else if (!run.jobs.some(one => one.status === 'waiting' && canBegin(one))) {
+          // Whoever made room for one that cannot go on either would wait for ever.
+          const held = run.jobs.filter(one => one.status === 'waiting' && one.behind);
+          for (const one of held) set(one, { behind: undefined });
+          if (!held.length && !(await looksAgain())) break;
+        }
         continue;
       }
       // A piece that is done may let others begin. Someone may also have paused or gone on in the meantime.

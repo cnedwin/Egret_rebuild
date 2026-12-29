@@ -145,7 +145,7 @@ const use = name => TAKEN + name,
       ([, name, kind, keys]) => ({ name, isList: kind === MANY, keys: keys.split('\t') })
     );
 
-const isWord = key => /^[\p{L}_$][\p{L}\p{N}_$]*$/u.test(key),
+const isWord = key => /^[\p{L}_$][\p{L}\p{Nd}_$]*$/u.test(key),
   isNear = (a, b) => Math.abs(a - b) < 0.002,
   upper = word => word[0].toUpperCase() + word.slice(1),
   quote = text => valueText(String(text)),
@@ -2236,7 +2236,8 @@ export function createCocosViews(options) {
         // It needs its point only to grow around it.
         { anchor } = pressed.has(top.path) ? item.options : {},
         renamed = text => text.replaceAll(at(top.path), at(key));
-      for (const name of PLACE) delete item.options[name];
+      // The box around it stands where the node stood, and has the name of the node.
+      for (const name of [...PLACE, 'name']) delete item.options[name];
       if (item.make === 'ui.box(' && !Object.keys(item.options).length) items.push(...item.parts);
       else {
         layers.add(key);
@@ -2247,8 +2248,11 @@ export function createCocosViews(options) {
             name: control ? engineTypeOf(control).slice(3) : 'inside',
             options: { ...(anchor && { anchor, left: '0', top: '0' }), ...FULL, ...item.options }
           },
-          ...{ first: item.first.map(renamed), after: item.after.map(renamed) }
+          ...{ first: item.first.map(renamed), after: item.after.map(renamed) },
+          parts: item.parts.map(one => (one.under ? { ...one, under: renamed(one.under) } : one))
         });
+        // The layers of a map are asked of what fills the box, and not of the box.
+        for (const [path, text] of special) special.set(path, renamed(text));
       }
     } else {
       const own = { key: top.path, options: {}, after: [] },

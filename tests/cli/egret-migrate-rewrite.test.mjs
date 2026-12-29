@@ -819,6 +819,29 @@ test('what lies in a folder where Wing looks for no code gets a place where it i
   );
 });
 
+test('two folders that come to have one name lose no source, and imports are told of it', compiles, async () => {
+  // Break caught: `assets` becomes `assets_`, and what lay in an `assets_` of the game was written over without a word.
+  const half = name => `class ${name} { static half(drops: number): number { return drops / 2; } }\n`,
+    { read, report } = await begin(
+      {
+        ...small('5.4.1'),
+        'src/assets/Tools.ts': half('Tools'),
+        'src/assets_/Tools.ts': half('OtherTools'),
+        'src/Rules.ts':
+          "import { late } from './private/hours';\nexport class Rules { ends(hour: number) { return late(hour); } }\n",
+        'src/private/hours.ts': 'export const late = (hour: number): boolean => hour > 22;\n'
+      },
+      alone
+    ),
+    tools = report.modules.kept.filter(one => /Tools/.test(one)).sort();
+  assert.deepEqual(tools, ['src/assets_/Tools.ts', 'src/assets_/Tools2.ts']);
+  assert.deepEqual(tools.map(one => /export class (\w+)/.exec(read(one))[1]).sort(), ['OtherTools', 'Tools']);
+  assert.match(
+    report.problems.find(one => /imports of their own/.test(one)),
+    /Folders have other names there, so change that in the imports: `assets` is `assets_`, `private` is `private_`$/
+  );
+});
+
 test('a namespace that the game used as an object is told, for there is none any more', compiles, async () => {
   const { report } = await begin(
     {

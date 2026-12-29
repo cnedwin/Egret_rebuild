@@ -337,7 +337,7 @@ ${missing}
 ${section(
   'What the tool saw and did not press',
   left.length
-    ? `The screen comes first. What nothing names is found by its class, \`{ class, nth }\`.\n\n${list(left)}`
+    ? `The screen comes first. What says nothing is found by ${origin.outline ? 'the name of its node, `{ name, nth }`' : 'its class, `{ class, nth }`'}.\n\n${list(left)}`
     : ''
 )}${section('What went wrong with the last steps', failures.length ? list(failures) : '')}
 ## What to write

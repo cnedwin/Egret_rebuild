@@ -420,7 +420,7 @@ test('a reward can be taken as soon as enough was counted, and once', () => {
 });
 ```
 
-在 `src/scenes/loading.ts` 把 `NEXT` 改成第一个场景的名字，并更新 `src/data/pictures.ts` 的 `FIRST_PICTURES`。用下面的代码替换原来的异步加载段，沿用文件已有的 `part`。等图片和着色器就绪后再预热纹理。
+在 `src/scenes/loading.ts` 把 `NEXT` 改成第一个场景的名字，并更新 `src/data/pictures.ts` 的 `FIRST_PICTURES`。用下面的代码替换原来的异步加载段，沿用文件已有的 `part`。等图片和着色器就绪后再预热纹理。用到遮罩的游戏，原来的列表里还有 `src/kit/mask.ts` 的 `prepareMasks(game)`，要留着，不然圆形的图刚出现时会是方的。
 
 ```ts
 part = 0;
@@ -567,7 +567,7 @@ Cocos Creator 的位置从父节点的中心算起，`y` 向上，角度逆时�
 | 自己写的材质、`.effect`、`setProperty('time', t)` | 着色器：`createShaderMaterial2D` 做的材质随图片画出来，`createShaderFilter2D` 做的滤镜作用在一组东西上。引擎指南的卡片 `custom-shaders` 里有十三个现成的。片元函数一行一行搬过来，不要拿序列帧代替 |
 | 模糊、光晕、整组变灰 | `src/kit/effects.ts` 的 `setEffect(box, { blur: 4 })`、`setEffect(box, { halo: { color: 0xff9a3c, blur: 18 } })`、`setEffect(box, { matrix: GRAY })`；`setEffect(box)` 去掉它 |
 | 在地图上移动的 `Camera`、第二个 `Camera` | 一个反方向移动的盒子。场景的皮肤里，每个画布是一个和舞台一样大的盒子，按各自摄像机的 `priority` 叠放。一开始没有摄像机看得见的先藏着：原作打开那台摄像机的地方，由代码让它显示 |
-| `RenderTexture`、小地图、刮刮卡 | `const map = await game.browser.createWritableTexture(256, 256)`，当图片显示，变了的地方用 `map.value.write({ x, y, width: 16, height: 16 }, pixels)` 改 |
+| `RenderTexture`、小地图、刮刮卡 | `const map = await game.browser.createWritableTexture(256, 256)`，显示时把 `map as unknown as Art` 当图片用（`Art` 是 `src/kit/picture.ts` 里的类型），变了的地方用 `map.value.write({ x, y, width: 16, height: 16 }, pixels)` 改 |
 | `Collider2D`、`BEGIN_CONTACT`，只关心有没有碰到 | 在 `lateUpdate` 里比圆或矩形，`order` 写得比别的都大：原作在所有 `lateUpdate` 之后才比。`BEGIN_CONTACT` 只在刚碰上时来一次，所以要记住哪些已经碰着。两组东西要互相在对方的 `mask` 里有自己的 `layer` 才算碰到：`src/data/physics.ts` 的 `GROUPS_2D`。用 Box2D 的工程里，两个都是 `Static` 或两个都是 `Animated` 的碰不到，自己的刚体没勾 `enabledContactListener` 的听不到，看皮肤上面的常量。一帧里碰到好几个时，原作没有固定的先后：先后要紧的就自己定一个，写进台账 |
 | 会下落、会弹、会被推开的 `RigidBody2D` | `createPhysicsWorld({ gravity: GRAVITY })` 和 `world.addBody({ ...GROUPS_2D.enemy, … })`，两样都在 `src/data/physics.ts` 里：圆、矩形、没有凹角的多边形、感应区，距离和绳子两种关节。脚本给的速度以米计时，Cocos 的 32 个单位是一米。这里的刚体不会自己转：要翻倒的箱子做不到，在台账里写明 |
 | `WebView` | 白鹭 7 没有。只在浏览器里玩的游戏，在画布上叠一个 `iframe`；别的地方去掉它，在台账里写明 |

@@ -420,7 +420,7 @@ test('a reward can be taken as soon as enough was counted, and once', () => {
 });
 ```
 
-Set `NEXT` in `src/scenes/loading.ts` to the first scene, and update `FIRST_PICTURES` in `src/data/pictures.ts` for it. Replace the asynchronous loading block with the following code. Keep the existing `part`. Wait for pictures and shaders before preparing textures.
+Set `NEXT` in `src/scenes/loading.ts` to the first scene, and update `FIRST_PICTURES` in `src/data/pictures.ts` for it. Replace the asynchronous loading block with the following code. Keep the existing `part`. Wait for pictures and shaders before preparing textures. In a game with masks the list there also has `prepareMasks(game)` of `src/kit/mask.ts`: keep it, or a round picture is a square one at first.
 
 ```ts
 part = 0;
@@ -567,7 +567,7 @@ The scenes and prefabs are converted. This is for the code that works with their
 | A material of your own, `.effect`, `setProperty('time', t)` | A shader: the material of `createShaderMaterial2D` is drawn with the picture, the filter of `createShaderFilter2D` works on a group. The card `custom-shaders` of the engine's guide has thirteen that are ready. Bring the fragment function over line by line. No clip in its place |
 | Blur, a halo, grey for a whole group | `setEffect(box, { blur: 4 })`, `setEffect(box, { halo: { color: 0xff9a3c, blur: 18 } })`, `setEffect(box, { matrix: GRAY })` of `src/kit/effects.ts`; `setEffect(box)` ends it |
 | `Camera` that moves over a map, a second `Camera` | a box that moves the other way. In the skin of a scene each canvas is a box as large as the stage, and they lie on each other by the `priority` of their cameras. What no camera saw at first is hidden: show it where the original turns its camera on |
-| `RenderTexture`, a small map, a scratch card | `const map = await game.browser.createWritableTexture(256, 256)`, shown as a picture, and `map.value.write({ x, y, width: 16, height: 16 }, pixels)` for what changed |
+| `RenderTexture`, a small map, a scratch card | `const map = await game.browser.createWritableTexture(256, 256)`, shown as the picture `map as unknown as Art` (`Art` is a type of `src/kit/picture.ts`), and `map.value.write({ x, y, width: 16, height: 16 }, pixels)` for what changed |
 | `Collider2D`, `BEGIN_CONTACT`, where only touching counts | compare circles or rectangles in `lateUpdate`, with an `order` above all others: the original does so after every `lateUpdate`. `BEGIN_CONTACT` comes once, as two begin to touch, so remember which do already. Two groups meet if each has the `layer` of the other in its `mask`: `GROUPS_2D` of `src/data/physics.ts`. In a project with Box2D two `Static` bodies never meet, nor do two that are `Animated`, and a collider hears nothing unless its own body has `enabledContactListener`: see the constants above the skin. Several that are met in one frame come in no fixed order there: where that matters choose one, and say so in the ledger |
 | `RigidBody2D` that falls, bounces and is pushed | `createPhysicsWorld({ gravity: GRAVITY })` and `world.addBody({ ...GROUPS_2D.enemy, … })`, both of `src/data/physics.ts`: circles, boxes, polygons without a dent, sensors, and distance and rope joints. 32 units of Cocos are one metre, for a speed that a script gives. Bodies do not turn by themselves there. Where a box has to topple, say so in the ledger |
 | `WebView` | Nothing in Egret 7. In a game that only runs in browsers, lay an `iframe` over the canvas. Elsewhere leave it out, and say so in the ledger |

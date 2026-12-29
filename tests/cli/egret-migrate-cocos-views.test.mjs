@@ -3033,6 +3033,47 @@ test('what the top of a prefab is besides a box fills that box', async t => {
   }
 });
 
+test('steps find a prefab that is a button once, and the box around it stands for the node', async t => {
+  // Break caught: both the box and the button in it had the name, so `{ name: 'Key', nth: 1 }` meant the first key again.
+  const files = {
+      'assets/Key.prefab': prefab(node('Key', { parts: [...shown('panel'), button(3)] })),
+      'assets/Hole.prefab': prefab(
+        node('Hole', {
+          parts: [rect(100, 100), part('cc.Mask', { _type: 0, _inverted: false }), part('cc.Graphics')],
+          children: [node('star', { parts: shown('star') })]
+        })
+      ),
+      'assets/Keys.prefab': prefab(
+        node('Keys', {
+          parts: [rect(720, 1280)],
+          children: ['one', 'two', 'three'].map((id, i) => ({ ...nested('Key', id, {}), _lpos: vec3(i * 100, 0, 0) }))
+        })
+      )
+    },
+    made = write(files, { sought: ['Key', 'Hole'] });
+  assert.deepEqual([made.told, made.strangers], [[], []]);
+  has(made.code('Key'), "root.name ||= 'Key';", "ui.button({ in: root, width: '100%', height: '100%', skin:");
+  has(made.code('Hole'), "ui.box({ in: root, width: '100%', height: '100%', clip: true })");
+  const { view } = await show(t, made.skin('Keys')),
+    keysIn = one =>
+      Array.from({ length: one.numChildren }, (_, i) => keysIn(one.getChildAt(i))).reduce(
+        (sum, count) => sum + count,
+        one.name === 'Key' ? 1 : 0
+      );
+  assert.equal(keysIn(view.root), 3);
+});
+
+test('a sign that is no letter and no digit does not get into the name of a variable', async t => {
+  // The compiler has a look at these below. `①` and `²` are numbers to Unicode, and nothing to a language.
+  const signs = ['①', 'x²', '第①关', '½'].map((name, i) => node(name, { ...at(i * 50, 0), parts: shown('star') })),
+    page = node('Signs', { parts: [rect(720, 1280), script('Signs', {})], children: signs });
+  Object.assign(page._components.at(-1), Object.fromEntries(signs.map((one, i) => [`sign${i}`, one])));
+  const made = write({ 'assets/Signs.prefab': prefab(page) });
+  assert.deepEqual(made.told, []);
+  assert.doesNotMatch(made.code('Signs').replace(/'[^']*'/g, ''), /[①²½]/);
+  await show(t, made.skin('Signs'));
+});
+
 test('a strict compiler has nothing to say about any of these skins', {
   skip: !fs.existsSync(path.join(root, 'packages/engine/dist/web/skin.d.ts')) && 'the engine is not built'
 }, () => {

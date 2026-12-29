@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isInside, readClassicProject } from '../../classic-project.mjs';
 import { refuse } from '../../inspect.mjs';
-import { compilerFor, portProject } from '../../port.mjs';
+import { compilerFor, findCompiler, portProject } from '../../port.mjs';
 import { checkRuns, readMappings } from '../../rewrite/coverage.mjs';
 import { namesToAsk } from '../../rewrite/drawn.mjs';
 import { keysUnder, readResources } from '../../rewrite/resources.mjs';
@@ -116,7 +116,11 @@ export async function readEgret5(options, out) {
     { owner, properties } = project;
   if (!project.kind) refuse('STUDY_SOURCE', project.problems[0].message, { problems: project.problems });
   if (isInside(owner, out)) refuse('STUDY_OUTPUT', 'Write the output outside the project.');
-  const compiler = compilerFor(options.typescript, owner, 'STUDY_TYPESCRIPT');
+  // A game that was only published has no sources to read, and can be studied on a computer without a compiler.
+  const compiler =
+    project.kind === 'project'
+      ? compilerFor(options.typescript, owner, 'STUDY_TYPESCRIPT')
+      : findCompiler(options.typescript, owner).compiler;
   const built = await buildOriginal(options, path.join(out, 'original'));
   fs.mkdirSync(out, { recursive: true });
 
@@ -143,7 +147,7 @@ export async function readEgret5(options, out) {
   const compiled = built.scripts.map(({ source, text, map }) => ({
       ...{ file: source, text, mappingsOf: () => map && readMappings(map) }
     })),
-    checksOf = counted => checkRuns({ ts: compiler.ts, owner, scripts: compiled }, counted);
+    checksOf = counted => checkRuns({ ts: compiler?.ts, owner, scripts: compiled }, counted);
 
   return {
     ...{ owner, page, checksOf, web: options.old ?? path.join(out, 'original', 'web') },

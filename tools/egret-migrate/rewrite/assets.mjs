@@ -25,15 +25,16 @@ function secondsOf(file) {
   return bytes.length / 16000;
 }
 
-/** Names that Wing takes for a slot, each once. */
-function createIds() {
-  const taken = new Set();
+/** Names that Wing takes for a slot, each once. Characters with bones put `slots` of their own among them. */
+function createIds(slots) {
+  const taken = new Set(),
+    isTaken = id => taken.has(id) || slots.some(one => one.id === id);
   return name => {
     let base = name.replace(/[<>:"/\\|?*\x00-\x1f]+/g, '_').replace(/^\.+|[. ]+$/g, '') || 'file';
     // Wing plays the first slot of such a name by itself, and no other.
     if (/-bgm$/i.test(base)) base += '-music';
     let made = base;
-    for (let i = 2; taken.has(made); i++) made = `${base}-${i}`;
+    for (let i = 2; isTaken(made); i++) made = `${base}-${i}`;
     taken.add(made);
     return made;
   };
@@ -100,8 +101,8 @@ export async function takeAssets({
 }) {
   const folder = path.join(out, 'assets'),
     names = createNames(),
-    idOf = createIds(),
     slots = [],
+    idOf = createIds(slots),
     origins = {},
     problems = [],
     ids = new Map(),

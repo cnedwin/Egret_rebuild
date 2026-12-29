@@ -251,6 +251,81 @@ test('characters come over with their skeletons and stand where the nodes stood'
   ]);
 });
 
+test('what is wrong with one skeleton or atlas keeps no other character back', compiles, async () => {
+  const PAIR = 'assets/art/pair',
+    { ske, tex } = skeletons.colours,
+    [first] = ske.armature,
+    /** The same character under another `name`, whose pictures begin with `mark`. */
+    like = (name, mark) => ({
+      ...{ ...first, name },
+      skin: first.skin.map(skin => ({
+        ...skin,
+        slot: skin.slot.map(slot => ({
+          ...slot,
+          display: slot.display.map(({ path: own, ...one }) => ({ ...one, path: mark + (own ?? one.name) }))
+        }))
+      }))
+    }),
+    // Both characters of one file have an atlas of their own, which the nodes name. Nobody has the pictures of the third.
+    two = {
+      ...tex,
+      ...{ imagePath: 'pair_tex_1.png', SubTexture: tex.SubTexture.map(one => ({ ...one, name: `b-${one.name}` })) }
+    },
+    canvas = node('Canvas', {
+      _lpos: vec3(360, 640),
+      children: [
+        node('Camera', { parts: [part('cc.Camera', { _projection: 0, _clearFlags: 7, _color: colour(0, 0, 0) })] }),
+        node('hero', { parts: [box(80, 80), figure(PAIR, 'colours', 'go')] }),
+        node('boss', {
+          parts: [
+            box(80, 80),
+            figure(PAIR, 'boss', 'go', {
+              _dragonAtlasAsset: ref(idOf(`${PAIR}_tex_1.json`), 'dragonBones.DragonBonesAtlasAsset')
+            })
+          ]
+        }),
+        // This picture is called as the first character is in the new project.
+        node('badge', {
+          parts: [
+            box(20, 20),
+            part('cc.Sprite', {
+              ...{ _srcBlendFactor: 2, _dstBlendFactor: 4, _color: colour(255, 255, 255), _type: 0, _sizeMode: 1 },
+              _spriteFrame: ref(`${idOf('assets/art/actor-colours.png')}@f9941`, 'cc.SpriteFrame')
+            })
+          ]
+        })
+      ],
+      parts: [box(720, 1280), part('cc.Canvas', { _alignCanvasWithScreen: true })]
+    }),
+    { report, read, json } = await beginGame({
+      ...made('3.8.8', 'pair'),
+      ...fileOf('assets/main.scene', 'scene', sceneText([canvas])),
+      ...skeleton(PAIR, { ske: { ...ske, armature: [first, like('boss', 'b-'), like('old', 'gone-')] }, tex }),
+      ...fileOf(`${PAIR}_tex_1.json`, 'dragonbones-atlas', JSON.stringify(two)),
+      ...white(`${PAIR}_tex_1.png`, tex.width, tex.height),
+      ...white('assets/art/actor-colours.png', 20, 20),
+      // Nobody uses these two any more.
+      ...fileOf('assets/old/torn_tex.json', 'dragonbones-atlas', '{ "name": "torn", <<<<<<< HEAD'),
+      ...fileOf('assets/old/bare_tex.json', 'dragonbones-atlas', '{ "name": "bare" }')
+    });
+  assert.deepEqual(
+    report.actors.map(one => one.id),
+    ['actor-colours', 'actor-boss']
+  );
+  const [bare, torn, old, ...more] = report.problems;
+  assert.deepEqual(more, []);
+  assert.equal(bare, 'assets/old/bare_tex.json is no atlas that can be read: it has no `SubTexture`.');
+  assert.match(torn, /^assets\/old\/torn_tex\.json is no atlas that can be read: /);
+  assert.match(old, /^assets\/art\/pair_ske\.json#old did not come over, and no scene shows it: The atlas /);
+  // Characters are named first. A picture that is called like one of them gets a name of its own.
+  const ids = json('wing.game.json').slots.map(one => one.id);
+  assert.equal(new Set(ids).size, ids.length);
+  has(
+    read('src/skins/Main.ts'),
+    ...["rig: rigOf('actor-colours')", "rig: rigOf('actor-boss')", "picture: 'actor-colours-2'"]
+  );
+});
+
 test('what a script does with bones and slots is told, so that nobody forgets it', compiles, async () => {
   const { json } = await yard(),
     { does } = json('design/ledger.json').units['assets/Yard.ts'];

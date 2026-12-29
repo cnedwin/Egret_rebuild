@@ -8,11 +8,11 @@ import { KEYWORDS } from './views.mjs';
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const upper = word => word[0].toUpperCase() + word.slice(1);
-/** `lang_zh_json` is called `langZh` in code. */
+/** `lang_zh_json` is called `langZh` in code. A name there has letters and digits: ① and ² are neither. */
 export const wordOf = name => {
   const made = name
     .replace(/_(?:json|txt|xml|fnt)$/i, '')
-    .replace(/[^\p{L}\p{N}]+(\p{L}|\p{N})?/gu, (_, next) => (next ?? '').toUpperCase());
+    .replace(/[^\p{L}\p{Nd}]+(\p{L}|\p{Nd})?/gu, (_, next) => (next ?? '').toUpperCase());
   return (/^[\p{L}_$]/u.test(made) ? made : `data${made}`).replace(/^./u, one => one.toLowerCase());
 };
 const singular = word =>

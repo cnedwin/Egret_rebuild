@@ -47,9 +47,8 @@ The new project goes beside the old one, as `boats-egret7`. Neither the old proj
 | Characters with bones, made with DragonBones | The same characters and clips, on bones that you can edit in Wing. Armatures within one another, colours, blends, the events of a clip and what hangs on a bone are all kept |
 | Maps of Tiled | The same maps, in the JSON form of Tiled, so that you can go on with them there. Cells that are squares, diamonds or hexagons, tiles that are turned over or that move, objects with what was written on them, and pictures are all kept. Maps without an end, staggered ones and those packed with zstd are not read: Cocos Creator does not read them either |
 | Scripts that never touch the engine | The same scripts, in the same folders. One in which Wing looks for no code, such as `assets`, has a `_` at the end of its name |
-| Sounds that the code makes with an `AudioContext` | The same calls, drawn once into a sound that is then played like any other |
 
-Everything else is code, and the agents write it anew. `src/kit` has what they need for it to go as in Cocos Creator: the order of a frame, timers, tweens, buttons, lists that glide, words in their boxes, masks and 2D particles. All of that was held against the engine of Cocos Creator 3.8.8 number by number, the characters against that of 3.8.0 picture by picture, and the maps against both tile by tile.
+Everything else is code, and the agents write it anew. `src/kit` has what they need for it to go as in Cocos Creator: the order of a frame, timers, tweens, buttons, lists that glide, words in their boxes, masks and 2D particles. All of that was held against the engine of Cocos Creator 3.8.8 number by number, the characters against that of 3.8.0 picture by picture, and the maps against both tile by tile. Sounds that the code makes with an `AudioContext` are part of it: an agent draws each of them once into a sound that is then played like any other, and `design.md` names the scripts.
 
 ## What it does not take
 

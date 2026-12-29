@@ -793,6 +793,25 @@ test(
     assert.notEqual(changed, screen);
     assert.match(changed, /preparePictures\(game\)/);
     fs.writeFileSync(path.join(out, 'src/scenes/loading.ts'), changed);
+    // What the loading screen of a game may get ready besides, in the words around that block.
+    assert.match(guide, /`prepareMasks\(game\)` of `src\/kit\/mask\.ts`: keep it/);
+    // And how a picture is shown that code writes to.
+    const [, make, show] =
+      /`(const map = await game\.browser\.createWritableTexture\(256, 256\))`, shown as the picture `([^`]+)`/.exec(
+        guide
+      );
+    fs.writeFileSync(
+      path.join(out, 'src/small-map.ts'),
+      `import type { PlayGame, SkinBox, SkinUi } from '@egret/2d';
+import { picture, type Art } from './kit/picture.ts';
+
+export async function showMap(game: PlayGame, ui: SkinUi, box: SkinBox) {
+  ${make};
+  picture(ui, { in: box, picture: ${show} });
+  map.value.write({ x: 0, y: 0, width: 1, height: 1 }, new Uint8Array(4));
+}
+`
+    );
     assert.equal(complaintsOf(out, { strict: true, noUncheckedIndexedAccess: true }), '');
     const { status, stdout } = spawnSync(process.execPath, ['--test', 'tests/quests.test.ts', 'tests/data.test.ts'], {
       cwd: out,

@@ -25,7 +25,7 @@ import {
   takeOver
 } from '../../tools/egret-migrate/auto/git.mjs';
 import { planWork } from '../../tools/egret-migrate/auto/plan.mjs';
-import { pieceText } from '../../tools/egret-migrate/auto/prompts.mjs';
+import { pieceText, scoutText } from '../../tools/egret-migrate/auto/prompts.mjs';
 import { openState, readRun } from '../../tools/egret-migrate/auto/state.mjs';
 import { rm } from '../../tools/egret-migrate/files.mjs';
 import { ORIGINS } from '../../tools/egret-migrate/origins/index.mjs';
@@ -182,6 +182,14 @@ test('only the first part of the common layer begins the game, and the others go
   assert.match(later, /written before yours[^:]*: `src\/Save\.ts`/);
   assert.match(screen, /`src\/parts\/home\.ts` is yours/);
   assert.doesNotMatch(screen, /gallery|chapter/);
+});
+
+test('who writes steps hears of one way to find what says nothing, which is there in the new game too', () => {
+  const told = origin => scoutText({ missing: 'All of it.', left: ['home: Button'], language: 'English', origin });
+  assert.match(told(ORIGINS.egret5), /What says nothing is found by its class, `\{ class, nth \}`\./);
+  // The new game has no class of Cocos Creator.
+  assert.match(told(ORIGINS.cocos3), /What says nothing is found by the name of its node, `\{ name, nth \}`\./);
+  assert.doesNotMatch(told(ORIGINS.cocos3), /\{ class/);
 });
 
 test('a game in which no class starts has a first part all the same, which is told how to begin', () => {

@@ -1903,13 +1903,14 @@ const printOf = ({ bones, slots, skins, animations, expressions }) =>
     .slice(0, 16);
 
 /**
- * Reads the three old files and gives the new ones: `{ files: Map(name → text or bytes), actors, slots, nested, remarks, redrawn }`.
+ * Reads the three old files and gives the new ones: `{ files: Map(name → text or bytes), actors, slots, nested, remarks, redrawn, left }`.
  * A skeleton may have several sheets: `tex` and `png` are lists then. `remarks` are pairs of the sheet, counted from 0,
  * and what there is to say of its picture. `redrawn` are the sheets whose files Egret 7 does not read as they are, with
  * their bytes before and after. Keys lie within `tolerance` pixels of what was, and further away where a file
  * would have more than `largest` bytes otherwise. An armature that stands in another one of the file is only a part of that,
- * unless the game shows it by itself as well, as those in `shown`. `ofCocos` says that the game was made with Cocos Creator,
- * whose runtime draws slots in ways of its own.
+ * unless the game shows it by itself as well, as those in `shown`. Where something is `shown`, an armature that is not and
+ * cannot be converted keeps none of the others back: `left` has its name and why. Those shown `elsewhere`, with other sheets,
+ * are left out. `ofCocos` says that the game was made with Cocos Creator, whose runtime draws slots in ways of its own.
  */
 export function convertFiles(
   ske,
@@ -1925,6 +1926,7 @@ export function convertFiles(
     flash = true,
     ofCocos = false,
     shown = [],
+    elsewhere = [],
     folder = '',
     runtime56 = false,
     say: speak
@@ -1947,9 +1949,19 @@ export function convertFiles(
       )
     )
   );
-  const isWhole = a => (!nested.has(a.name) || shown.includes(a.name)) && a.slots.length > 0,
+  const isWhole = a =>
+      (!nested.has(a.name) || shown.includes(a.name)) && a.slots.length > 0 && !elsewhere.includes(a.name),
     wanted = data.armatures.filter(a => (only ? only.includes(a.name) : isWhole(a)));
-  const made = wanted.map(a => ({ armature: a, ...convertArmature(data, a, regions, { tolerance, flash, ofCocos }) }));
+  const left = [],
+    made = wanted.flatMap(a => {
+      try {
+        return [{ armature: a, ...convertArmature(data, a, regions, { tolerance, flash, ofCocos }) }];
+      } catch (error) {
+        if (!shown.length || shown.includes(a.name)) throw error;
+        left.push({ name: a.name, why: error.message });
+        return [];
+      }
+    });
   const glowing = new Set(made.flatMap(m => [...m.glowing]));
   // All skeletons of the file share one sheet: it holds the light of those that were not asked for too.
   for (const a of only ? data.armatures.filter(a => !wanted.includes(a) && isWhole(a)) : [])
@@ -2062,7 +2074,7 @@ export function convertFiles(
       height: m.document.skeleton.height / 1.15
     });
   }
-  return { files, actors, slots, nested: [...nested], remarks, redrawn };
+  return { files, actors, slots, nested: [...nested], remarks, redrawn, left };
 }
 const countKeys = o =>
   Array.isArray(o) ? o.length : o && typeof o === 'object' ? Object.values(o).reduce((n, v) => n + countKeys(v), 0) : 0;

@@ -1302,6 +1302,9 @@ test('a study that is told to end does so by itself, so that its browser ends wi
 });
 
 test('a game that was only published says that its sources are not there', async t => {
+  // Nothing of it is read with TypeScript, so a computer without a compiler will do.
+  delete process.env.EGRET_MIGRATE_TYPESCRIPT;
+  t.after(() => compiler && (process.env.EGRET_MIGRATE_TYPESCRIPT = compiler));
   const { 'index.html': page, 'resource/default.res.json': list } = project,
     source = folder(t, {
       ...{ 'index.html': `${page}<script>load("manifest.json")</script>`, 'manifest.json': { initial: [], game: [] } },
