@@ -482,3 +482,4 @@ export { Weather3D, createWeather3D } from './Weather3D.js';
 export type { WeatherOptions3D } from './Weather3D.js';
 export { TEXTURE_ARRAY3D_LIMITS, TextureArray3D, createTextureArray3D } from './TextureArray3D.js';
 export type { TextureArrayOptions3D } from './TextureArray3D.js';
+export * from './CharacterMaterial3D.js';
