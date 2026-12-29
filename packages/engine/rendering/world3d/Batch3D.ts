@@ -122,7 +122,6 @@ export class BatchedMesh3D extends Mesh3D {
   /** Rebuild the combined buffers now instead of at the next frame. */
   flush(): void {
     if (!this.#dirty) return;
-    this.#dirty = false;
     let vertexTotal = 0,
       indexTotal = 0,
       anyUv = false,
@@ -202,6 +201,8 @@ export class BatchedMesh3D extends Mesh3D {
     else geometry.removeAttribute('color');
     geometry.setIndex(indices.length > 0 ? indices : createIndexArray3D(3, 3));
     geometry.invalidateBounds();
+    // Buffers with a damaged value are refused on the way here. The batch stays due, so half of it is never drawn.
+    this.#dirty = false;
   }
   override beforeRender(): void {
     this.flush();

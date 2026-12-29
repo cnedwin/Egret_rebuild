@@ -267,20 +267,26 @@ function geometryAdapter(report) {
   // The authored geometry itself when the packet can read it, otherwise a private view of it. Undefined when its
   // positions or indices cannot be drawn anywhere.
   function plan(source,gain) {
-    let held = plans.get(source);
+    const held = plans.get(source);
     if (unchanged(held,source,gain)) return held.geometry;
+    const next = {gain,layout:source.layoutVersion,index:source.index,revision:source.index?.version,copy:held?.copy,
+      streams:[...source.attributes.values()].map(attr=>[attr,attr.version])};
+    plans.set(source,next);
+    // A view that was left half done would keep its old index or normals, so the next one starts anew.
+    try { return next.geometry=view(source,gain,held,next); }
+    finally { if (!next.geometry) next.copy=undefined; }
+  }
+
+  function view(source,gain,held,next) {
     const count = source.vertexCount, position = numbers(source,'position',3);
     const wanted = {position:position?.broken ? undefined : position?.result};
     const index = source.index?.data;
     const reindexed = !sameIndex(held,source.index);
-    const next = {gain,layout:source.layoutVersion,index:source.index,revision:source.index?.version,copy:held?.copy,
-      streams:[...source.attributes.values()].map(attr=>[attr,attr.version])};
     let highest = reindexed ? -1 : held.highest;
     if (index && highest<0) for (const value of index) if (value>highest) highest=value;
     next.highest = highest;
-    plans.set(source,next);
     const length = index ? index.length : count, whole = length-length%3;
-    if (!wanted.position || highest>=count || count<3 || !whole) return next.geometry=undefined;
+    if (!wanted.position || highest>=count || count<3 || !whole) return;
     wanted.normal = numbers(source,'normal',3)?.result;
     wanted.uv = numbers(source,'uv',2)?.result;
     wanted.color = colorAttribute(source,gain);
@@ -288,7 +294,7 @@ function geometryAdapter(report) {
     if (rig) {wanted.joints=rig.joints;wanted.weights=rig.weights;}
     // Tangents never cross the wire: the native shader takes the direction of the texture coordinates instead.
     if (index && whole===length && wanted.normal && !source.getAttribute('tangent') &&
-        streams.every(([name])=>source.getAttribute(name) === wanted[name])) return next.geometry=source;
+        streams.every(([name])=>source.getAttribute(name) === wanted[name])) return source;
     const copy = next.copy ??= new Geometry3D();
     const moved = copy.getAttribute('position') !== wanted.position || held?.moved !== wanted.position.version;
     next.moved = wanted.position.version;
@@ -301,7 +307,7 @@ function geometryAdapter(report) {
     if (moved) copy.invalidateBounds();
     if (wanted.normal) {sync(copy,'normal',wanted.normal);derived.delete(copy);}
     else if (moved || reindexed || !derived.has(copy)) {copy.computeNormals();derived.add(copy);}
-    return next.geometry=copy;
+    return copy;
   }
 
   // Each mesh of a morphing geometry has its own weights, so its shape belongs to the mesh.
@@ -316,7 +322,8 @@ function geometryAdapter(report) {
     if (versions.every((value,i)=>value===held.versions[i]) && weights.every((value,i)=>value===held.weights[i]))
       return geometry;
     const fresh = held.versions[2] !== versions[2] || held.versions[3] !== versions[3];
-    held.versions=versions;held.weights=weights;
+    // A shape that the engine refuses on the way is not done, and is tried again in the next frame.
+    held.versions=[];
     for (const [name,rest] of [['position',position],['normal',normal]]) {
       const attr = held[name] ??= new Attribute3D(new Float32Array(rest.data.length),3);
       sync(geometry,name,attr);
@@ -333,6 +340,7 @@ function geometryAdapter(report) {
       geometry.computeNormals();
       derived.add(geometry);
     } else derived.delete(geometry);
+    held.versions=versions;held.weights=weights;
     return geometry;
   }
 
@@ -451,7 +459,8 @@ function geometryAdapter(report) {
         piece.corners.push(index[at],index[at+1],index[at+2]);
       }
     }
-    if (pieces.length===1 && pieces[0].corners.length===index.length) return [{slot:pieces[0].slot,whole:true}];
+    // A crowded rig is never whole: vertices that no triangle has can name the joints that are too many.
+    if (!rig && pieces.length===1 && pieces[0].corners.length===index.length) return [{slot:pieces[0].slot,whole:true}];
     const rows = new Uint32Array(geometry.vertexCount);
     for (const piece of pieces) {
       const vertices = [];
@@ -473,7 +482,7 @@ function geometryAdapter(report) {
     if (!poses.has(animations)) poses.set(animations,new WeakMap());
     const held = poses.get(animations).get(source);
     const position = base.getAttribute('position'), normal = base.getAttribute('normal');
-    const seen = [base.layoutVersion,position.version,normal.version,base.index.version,rig,...source.groups];
+    const seen = [base,base.layoutVersion,position,position.version,normal,normal.version,base.index.version,rig,...source.groups];
     if (held?.seen.length === seen.length && held.seen.every((value,i)=>value===seen[i])) return held.geometry;
     // Frame zero holds the turning points of the bones. Poses start at frame one, and every texture has that frame.
     const {data,stride,boneCount,clips} = animations, frame = 16*stride*(clips[0]?.start ?? 1);
@@ -1066,20 +1075,30 @@ function objectAdapter(report) {
 
   function object(node,camera,state,set,cleanup) {
     const grouped = node instanceof InstancedMesh3D, crowd = node instanceof SkinnedInstancedMesh3D;
-    if (grouped && !activeRows(node)) return standIn(node,set);
-    if (!placed(node) || (node.beforeRender && !grouped && flattened(node))) {
+    // The hooks of crowds and emitters are the engine's own, and the encoder runs them.
+    const hooked = Boolean(node.beforeRender) && !crowd && !(node instanceof GpuParticles3D);
+    if (grouped && !hooked && !activeRows(node)) return standIn(node,set);
+    if (!placed(node) || (hooked && !grouped && flattened(node))) {
       report('broken-object-left-out');
       return leaveOut(node,set);
     }
-    // Ground chooses the detail of each chunk while the frame is built. Every level is a plain shape already.
-    if (node.parent instanceof Terrain3D) return finish(node,node.geometry,node.material,state,set);
+    // Ground chooses the detail of each chunk while the frame is built. Every level is a plain shape already. A decal
+    // or a house that stands on the ground is an object like any other.
+    if (node.parent instanceof Terrain3D && node.name === 'terrain-chunk')
+      return finish(node,node.geometry,node.material,state,set);
     let gain = 1, built = false;
-    if (node.beforeRender && !grouped && !node.geometry.isDisposed) {
+    if (hooked && !node.geometry.isDisposed) {
       // Ribbons, fat lines and batches build their vertices lazily. Build once before taking normals and colors,
-      // including on the first active frame.
-      node.beforeRender(camera);
+      // including on the first active frame. What they compute can be refused as well.
+      try { node.beforeRender(camera); }
+      catch (error) {
+        if (error?.code !== 'WORLD3D_INPUT_INVALID') throw error;
+        report('broken-geometry-left-out');
+        return leaveOut(node,set);
+      }
       built=true;
       set(node,'beforeRender',undefined);
+      if (grouped && !activeRows(node)) return standIn(node,set);
       if (node instanceof Trail3D) {
         gain=Math.max(1,...node.color,...node.endColor);
         if (gain>1) {

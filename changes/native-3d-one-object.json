@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "One 3D object no longer costs a packaged game its whole picture",
+    "body": "In a game packaged for Android, iOS, HarmonyOS or PC, two healthy kinds of object ended the picture and are now drawn: one placed on a `Terrain3D`, such as a decal of `terrain.createDecal()` or a mesh with several materials, and a part of a character with more than 56 bones that draws only some of the vertices it shares with other parts. An object that computes its shape for each frame, such as a trail, a wide line, a batch or one with a `beforeRender` of its own, now leaves the picture alone when a value is not a number, and comes back once the values are good again. A `BatchedMesh3D` with a damaged color no longer turns into other triangles in the second frame, in a browser as well."
+  },
+  "zh": {
+    "title": "一个 3D 物体不再让打包好的游戏整个画面出不来",
+    "body": "打包成安卓、苹果、鸿蒙或电脑版的游戏里，有两种本来没有问题的物体会让整个画面出不来，现在都能画出来：放在 `Terrain3D` 上面的物体，例如 `terrain.createDecal()` 做的贴花，或者有几种材质的模型；骨头多于 56 根的角色里，和别的部件共用顶点、自己只画其中一部分的部件。每帧现算形状的物体，例如拖尾、粗线、合批物体，或者自带 `beforeRender` 的物体，算出“不是数字”的值时，现在只有它自己不显示，数值恢复后重新画出来。颜色坏掉的 `BatchedMesh3D` 不再从第二帧起变成错乱的三角形，在浏览器里也一样。"
+  },
+  "guide": {
+    "files": [
+      "packages/engine/rendering/world3d/Batch3D.ts"
+    ],
+    "internal": "No name or option changes. A batch whose data the engine refuses stays due, so half of it is never drawn."
+  }
+}

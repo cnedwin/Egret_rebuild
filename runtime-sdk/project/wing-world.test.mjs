@@ -6,11 +6,11 @@ import {readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 import test from 'node:test';
 import {
-  AnimationTexture3D, Attribute3D, Geometry3D, InstancedMesh3D, Lod3D, Mesh3D, Object3D, RenderTarget3D, Scene3D,
-  Skeleton3D, SkinnedInstancedMesh3D, Texture3D, createAmbientLight3D, createBoxGeometry3D, createCustomShader3D, createDirectionalLight3D, createFatLine3D,
+  AnimationTexture3D, Attribute3D, Geometry3D, HeightField3D, InstancedMesh3D, Lod3D, Mesh3D, Object3D, RenderTarget3D, Scene3D,
+  Skeleton3D, SkinnedInstancedMesh3D, Texture3D, createAmbientLight3D, createBatchedMesh3D, createBoxGeometry3D, createCustomShader3D, createDirectionalLight3D, createFatLine3D,
   createGlassMaterial3D, createGradientCubeTexture3D, createGridHelper3D, createLambertMaterial3D, createMatcapMaterial3D,
   createPerspectiveCamera3D, createPlaneGeometry3D, createPointLight3D, createScreenLayer3D, createSphereGeometry3D,
-  createSprite3D, createStandardMaterial3D, createToonMaterial3D, createTrail3D, createUnlitMaterial3D, createWater3D
+  createSprite3D, createStandardMaterial3D, createTerrain3D, createToonMaterial3D, createTrail3D, createUnlitMaterial3D, createWater3D
 } from '@egret/engine/world3d';
 
 const routes = new Map([
@@ -588,6 +588,163 @@ test('an object that mends itself is drawn again',async()=>{
   assert.equal(game.frame().length,1);
 });
 
+test('an object that computes its shape for each frame leaves only itself when the engine refuses it',async()=>{
+  const game = await open(scene=>{
+    scene.addChild(new Mesh3D(box(),standard())).setPosition(-1,0,0);
+    const trail = scene.addChild(createTrail3D({points:8}));
+    trail.push(0,0,0);
+    trail.update(.05);
+    trail.push(1,0,0);
+    const line = scene.addChild(createFatLine3D([[0,0,0],[1,1,0]],{width:.1}));
+    const group = scene.addChild(new InstancedMesh3D(box(),standard(),2)), wave = {height:1};
+    const position = group.geometry.getAttribute('position'), rest = position.data.slice();
+    group.beforeRender=()=>{
+      for (let i=1; i<rest.length; i+=3) position.data[i]=rest[i]*wave.height;
+      position.touch();
+    };
+    const batch = scene.addChild(createBatchedMesh3D(standard({vertexColors:true}))), item = batch.addGeometry(box());
+    return {trail,line,group,wave,batch,item};
+  });
+  const {trail,line,group,wave,batch,item} = game.extra, whole = game.frame().length;
+  assert.equal(whole,5);
+  for (const set of [value=>{trail.width=value;},value=>{line.width=value;},value=>{wave.height=value;},
+    value=>{batch.setColorAt(item,value,1,1);}]) {
+    set(NaN);
+    for (let i=0; i<3; i++) assert.equal(game.frame().length,whole-1);
+    set(.5);
+    for (let i=0; i<2; i++) assert.equal(game.frame().length,whole);
+  }
+  assert.deepEqual(game.reports,['broken-geometry-left-out']);
+
+  // Such a group can also fill itself, so it is asked while it has no rows. It sees its own shape there, not the empty
+  // one that stands in for a damaged shape, and nothing is missing without rows.
+  const seen = new Set(), own = box(), position = own.getAttribute('position');
+  const idle = await open(scene=>{
+    scene.addChild(new Mesh3D(box(),standard()));
+    const group = scene.addChild(new InstancedMesh3D(own,standard(),2));
+    group.count=0;
+    group.beforeRender=()=>seen.add(group.geometry);
+    return {group};
+  });
+  position.data[0]=NaN;
+  assert.throws(()=>position.touch(),{code:'WORLD3D_INPUT_INVALID'});
+  for (let i=0; i<2; i++) assert.equal(idle.frame().length,1);
+  assert.deepEqual([...seen],[own]);
+  assert.equal(idle.extra.group.geometry,own);
+  assert.deepEqual(idle.reports,[]);
+});
+
+test('a shape that is refused half way is built anew once it is mended',async()=>{
+  const refuse = attr => {
+    const kept = attr.data[0];
+    attr.data[0]=attr.data instanceof Float32Array ? NaN : 60000;
+    assert.throws(()=>attr.touch(),{code:'WORLD3D_INPUT_INVALID'});
+    return () => {
+      attr.data[0]=kept;
+      attr.touch();
+    };
+  };
+  // What the phone draws of a shape, corner by corner.
+  const drawn = (game,draw) => {
+    const shape = game.shape(draw);
+    return shape.index.map(row=>[...shape.position(row),...shape.normal(row)].map(value=>value.toFixed(3)).join());
+  };
+  const morphing = geometry => {
+    const mesh = new Mesh3D(geometry,standard());
+    mesh.syncMorphWeights();
+    mesh.morphWeights[0]=.5;
+    return mesh;
+  };
+  const opening = (geometry,by=.1) =>
+    geometry.setMorphTargets([{name:'open',position:new Float32Array(3*geometry.vertexCount).fill(by)}]);
+  const bare = geometry => geometry.removeAttribute('normal');
+  // The game goes on editing a shape while one of its streams is damaged. The private view that the packet reads has to
+  // follow all of it: another index, and vertices that lean over and turn the normals with them.
+  const kinds = [[opening,morphing],[bare,geometry=>new Mesh3D(geometry,standard())]];
+  for (const [prepare,wear] of kinds) for (const damaged of ['position','another position','uv']) {
+    const geometry = box();
+    prepare(geometry);
+    const game = await open(scene=>{scene.addChild(wear(geometry));});
+    assert.equal(game.shape(game.frame()[0]).index.length,36);
+    let mend;
+    if (damaged === 'uv') mend=refuse(geometry.getAttribute('uv'));
+    const leaning = geometry.getAttribute('position').data.slice();
+    for (let i=0; i<leaning.length; i+=3) leaning[i]+=leaning[i+1]/2;
+    if (damaged === 'another position') geometry.setAttribute('position',new Attribute3D(leaning,3));
+    else {
+      geometry.getAttribute('position').data.set(leaning);
+      geometry.getAttribute('position').touch();
+    }
+    geometry.setIndex(geometry.index.data.slice(0,6));
+    mend ??= refuse(geometry.getAttribute('position'));
+    for (let i=0; i<2; i++) assert.equal(game.frame().length,0);
+    mend();
+    const [draw] = game.frame(), fresh = box();
+    fresh.setAttribute('position',new Attribute3D(leaning.slice(),3));
+    prepare(fresh);
+    fresh.setIndex(geometry.index.data.slice());
+    const never = await open(scene=>{scene.addChild(wear(fresh));});
+    assert.deepEqual(drawn(game,draw),drawn(never,never.frame()[0]),damaged);
+  }
+
+  // One object more begins to wear a morphing shape with a damaged index.
+  const shared = box();
+  opening(shared);
+  const game = await open(scene=>{
+    scene.addChild(new Mesh3D(box(),standard())).setPosition(2,0,0);
+    scene.addChild(morphing(shared));
+  });
+  assert.equal(game.frame().length,2);
+  const mend = refuse(shared.index);
+  game.scene.addChild(morphing(shared)).setPosition(-2,0,0);
+  for (let i=0; i<3; i++) assert.equal(game.frame().length,1);
+  mend();
+  assert.equal(game.frame().length,3);
+
+  // A weight that is too large for one frame takes the object away for that frame alone.
+  const wide = box();
+  opening(wide,100);
+  const swelling = await open(scene=>({mesh:scene.addChild(morphing(wide))}));
+  for (const [weight,count] of [[.001,1],[3e38,0],[.001,1]]) {
+    swelling.extra.mesh.morphWeights[0]=weight;
+    assert.equal(swelling.frame().length,count,String(weight));
+  }
+
+  // The normals of a crowd are damaged before its first frame, where others stand in for them.
+  const {geometry:walker} = limb(3), rest = Float32Array.from({length:3*16*4},(_,i)=>i%16%5===0 ? 1 : 0);
+  const clips = new AnimationTexture3D(3,30,rest,[{name:'walk',start:1,frames:2,duration:1/30}]);
+  const heal = refuse(walker.getAttribute('normal'));
+  const crowd = await open(scene=>{scene.addChild(new SkinnedInstancedMesh3D(walker,standard(),clips,4));});
+  crowd.frame();
+  heal();
+  const [draw] = crowd.frame(), normal = walker.getAttribute('normal').data;
+  near(crowd.shape(draw).normal(0),[...normal.subarray(0,3)]);
+});
+
+test('what stands on the ground is drawn as it is anywhere else',async()=>{
+  const land = async add => {
+    const game = await open((scene,camera)=>{
+      camera.setPosition(0,6,10);
+      camera.lookAt(0,0,0);
+      const field = new HeightField3D({columns:17,rows:17,width:16,depth:16,sample:x=>Math.sin(x)*.2});
+      const ground = scene.addChild(createTerrain3D(field,standard(),{chunkCells:8,levels:2}));
+      add?.(ground);
+      return {ground};
+    });
+    return {game,count:game.frame().length};
+  };
+  const {count:bare} = await land();
+  const mark = await land(ground=>ground.createDecal(standard(),{position:[0,0,0],normal:[0,1,0],width:2,height:2}));
+  assert.equal(mark.count,bare+1);
+  const house = await land(ground=>ground.addChild(new Mesh3D(halves(),[standard({roughness:.2}),standard()])).setPosition(0,1,0));
+  assert.equal(house.count,bare+2);
+  const position = house.game.extra.ground.children.at(-1).geometry.getAttribute('position');
+  position.data[0]=NaN;
+  assert.throws(()=>position.touch(),{code:'WORLD3D_INPUT_INVALID'});
+  for (let i=0; i<2; i++) assert.equal(house.game.frame().length,bare);
+  assert.deepEqual(house.game.reports,['broken-geometry-left-out']);
+});
+
 test('several materials, many joints and many vertices are dealt into draws the packet can hold',async()=>{
   const paint = color => {
     const material = standard();
@@ -620,6 +777,12 @@ test('several materials, many joints and many vertices are dealt into draws the 
   assert.deepEqual(game.reports,['geometry-in-pieces']);
   assert.ok(mesh.lastDrawnBuild>0,'the animation of the strip keeps running');
   assert.equal(mesh.children.length,60);
+  // Parts of one character often share their vertices. This part draws half of them, with half of the joints.
+  const part = limb(60);
+  part.geometry.setIndex(part.geometry.index.data.slice(0,part.geometry.index.count/2));
+  const half = await open(scene=>{scene.addChild(part);}), [only,...rest] = half.frame();
+  assert.deepEqual([rest.length,only.skinned,half.shape(only).index.length],[0,true,part.geometry.index.count]);
+  assert.deepEqual(half.reports,[]);
 
   const globe = createSphereGeometry3D({widthSegments:500,heightSegments:500});
   assert.ok(68*globe.vertexCount>16*1024*1024);
