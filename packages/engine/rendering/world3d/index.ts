@@ -381,3 +381,17 @@ export {
   type ShadowCascadePlan3D,
   type ShadowPointPlan3D
 } from './ShadowPlan3D.js';
+
+// Motion on top of clips: root motion, additive layers, look-at, limb IK, spring bones, and the order they run in.
+export { RootMotion3D, createRootMotion3D } from './RootMotion3D.js';
+export type { RootMotionOptions3D, RootMotionParts3D } from './RootMotion3D.js';
+export { AdditiveLayer3D, createAdditiveClip3D, createAdditiveLayer3D } from './AdditiveLayer3D.js';
+export type { AdditiveClipOptions3D } from './AdditiveLayer3D.js';
+export { LookAt3D, createLookAt3D } from './LookAt3D.js';
+export type { LookAtJoint3D, LookAtOptions3D } from './LookAt3D.js';
+export { LimbIK3D, createLimbIK3D } from './LimbIK3D.js';
+export type { LimbIKOptions3D } from './LimbIK3D.js';
+export { SPRING_BONES3D_LIMITS, SpringBones3D, createSpringBones3D } from './SpringBones3D.js';
+export type { SpringBonesOptions3D, SpringChain3D, SpringCollider3D, SpringTuning3D } from './SpringBones3D.js';
+export { PoseStack3D, createPoseStack3D } from './PoseStack3D.js';
+export type { PoseStep3D } from './PoseStack3D.js';

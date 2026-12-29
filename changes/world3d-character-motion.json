@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "World3D characters: root motion, additive layers, look-at, limb IK and spring bones",
+    "body": "`createRootMotion3D` takes the travel and the turn of a clip off its root bone and moves the character by them, blended by weight and unbroken at the seam of a loop. `createAdditiveClip3D` and `createAdditiveLayer3D` lay a breath, a blow or an aim offset over any pose. `createLookAt3D` shares a look between chest, neck, head and eyes. `createLimbIK3D` keeps a hand on a weapon or a hold. `createSpringBones3D` swings hair, sleeves, skirts and ribbons in fixed steps, out of capsules and spheres on the body. `createPoseStack3D` runs them after a mixer or a state machine and undoes them before the next frame. The animation mixer and foot IK also make far less garbage. See [character motion](docs/world3d-character-motion.md)."
+  },
+  "zh": {
+    "title": "World3D 角色：根运动、叠加层、注视、肢体 IK 和弹簧骨骼",
+    "body": "`createRootMotion3D` 从片段的根骨上取走位移和转向，用来移动角色；多个片段按权重合成，循环接缝处连续。`createAdditiveClip3D` 和 `createAdditiveLayer3D` 把呼吸、受击或瞄准偏移叠到任意姿势上。`createLookAt3D` 让胸、颈、头和眼睛分担注视。`createLimbIK3D` 让手一直扶在兵器或抓点上。`createSpringBones3D` 以固定步长摆动头发、衣袖、裙摆和飘带，并避开身体上的胶囊和球。`createPoseStack3D` 在混合器或状态机之后按顺序执行这些步骤，并在下一帧之前撤销。动画混合器和脚部 IK 产生的垃圾也大幅减少。详见[角色动作](docs/world3d-character-motion.md)。"
+  },
+  "guide": [
+    "character-motion"
+  ]
+}
