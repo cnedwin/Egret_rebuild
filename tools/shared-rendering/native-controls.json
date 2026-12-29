@@ -152,12 +152,12 @@
     "to": "    @location(4) @interpolate(flat, first) color: vec4f,\n    @location(5) uv1: vec2f,\n}",
     "implementation": "Declare the vertex color varying of the World3D WebGPU shader flat, so every fragment of a triangle takes its first vertex color instead of the barycentric blend.",
     "original": {
-      "bytes": 58796,
-      "sha256": "57b0317a177b080479047e738de4432e4816d7f505e0e9aec7c7214f37ee8bd0"
+      "bytes": 58985,
+      "sha256": "516fb4555710eaddbd774899c5af70bc4470a36f87f4f5c8d3b8c3eae64c9a48"
     },
     "changed": {
-      "bytes": 58822,
-      "sha256": "499fed17183ebbaf28bed360b24d6b34cee1bab1bd5b60d1164e9811e73fa30c"
+      "bytes": 59011,
+      "sha256": "d7c2cc785f542b8c25bea4dc2ac947ec0b4941abd2e31b26cceb1a28b72e1dd1"
     },
     "status": "SOURCE_BOUND_CONTROL_NATIVE_OPEN"
   },
