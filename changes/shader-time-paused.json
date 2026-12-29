@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-29",
+  "en": {
+    "title": "A paused game drawn on demand rests while a shader reads the time",
+    "body": "With `renderMode: 'on-demand'`, a game with a shader on its stage that reads `time` was drawn in every frame of the display, also while it was paused and each of those frames was the same picture. It is now drawn as its clock moves on, and rests in a pause, in a hit stop and at a `timeScale` of 0 until something changes. Without a graphics card those frames kept the processor busy: a stopped Lantern Bay Market in Wing's Retro editor took more than eight cores of a Mac, and now takes none. A capture that the game takes in between, as for a screenshot, no longer keeps a changed uniform of a `CustomFilter` off the screen. A game has this with an engine later than 7.6.0, and Wing's Retro editor once Wing ships one. The main editor of Wing stops a game without stopping its clock, so there such a picture is still drawn."
+  },
+  "zh": {
+    "title": "用到时间的着色器不再让暂停的按需渲染游戏一直重画",
+    "body": "设了 `renderMode: 'on-demand'` 的游戏，如果舞台上有读取 `time` 的着色器，以前屏幕每刷新一次就重画一次，连暂停时也一样，而暂停时每一帧都是同一幅画面。现在只在游戏时钟往前走时才画；暂停、顿帧或 `timeScale` 为 0 时就停下，直到有东西改变。没有显卡的电脑上，这些多余的帧会一直占着处理器：在 Wing 的复古编辑器里停住的《灯湾夜市》，以前要占一台 Mac 八个多核，现在一个也不占。游戏在中途自己抓一帧（例如截图）时，`CustomFilter` 刚改的参数也不会再漏画。游戏换用 7.6.0 之后的引擎就有这些改进；Wing 的复古编辑器要等 Wing 带上新引擎。Wing 主编辑器停住游戏时不停它的时钟，所以那里仍会重画这样的画面。"
+  },
+  "guide": {
+    "files": [
+      "packages/engine/src/core/Engine.ts",
+      "packages/runtime/src/displayVisualState.ts",
+      "packages/runtime/src/ownership.ts",
+      "packages/runtime/src/sharedFrameCapture.ts",
+      "packages/runtime/src/sharedShaderCapture.ts"
+    ],
+    "internal": "No name, option or picture changes. A paused game drawn on demand leaves out frames that would show the same picture again."
+  }
+}

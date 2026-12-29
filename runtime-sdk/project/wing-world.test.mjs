@@ -533,13 +533,29 @@ test('an object that cannot be shown leaves the frame and not the game',async()=
   const beyond = box();
   beyond.index.data[0]=99;
   const closed = box();
+  // The engine refuses such an edit, and then the shape whenever its corners are counted.
+  const refused = () => {
+    const geometry = box(), position = geometry.getAttribute('position');
+    position.data[0]=NaN;
+    assert.throws(()=>position.touch(),{code:'WORLD3D_INPUT_INVALID'});
+    assert.throws(()=>geometry.drawCount,{code:'WORLD3D_INPUT_INVALID'});
+    return geometry;
+  };
+  const unseen = standard(), odd = new Geometry3D();
+  unseen.visible=false;
+  odd.topology='lines';
+  odd.setAttribute('position',new Attribute3D(new Float32Array(9),3));
   const cases = [
     ['lines-and-points-left-out',scene=>scene.addChild(createGridHelper3D())],
     ['screen-layer-left-out',scene=>scene.addChild(createScreenLayer3D({width:4,height:4,data:new Uint8Array(64)}))],
     ['broken-geometry-left-out',scene=>scene.addChild(new Mesh3D(broken([NaN,0,0]),standard()))],
     ['broken-geometry-left-out',scene=>scene.addChild(new Mesh3D(beyond,standard()))],
     ['broken-object-left-out',scene=>scene.addChild(new Mesh3D(box(),standard())).setPosition(NaN,0,0)],
-    [undefined,scene=>{scene.addChild(new Mesh3D(closed,standard()));closed.dispose();}]
+    [undefined,scene=>{scene.addChild(new Mesh3D(closed,standard()));closed.dispose();}],
+    ['broken-geometry-left-out',scene=>scene.addChild(new Mesh3D(refused(),standard()))],
+    ['lines-and-points-left-out',scene=>scene.addChild(new Mesh3D(odd,standard()))],
+    [undefined,scene=>scene.addChild(new Mesh3D(refused(),unseen))],
+    [undefined,scene=>{scene.addChild(new InstancedMesh3D(refused(),standard(),2)).count=0;}]
   ];
   for (const [name,add] of cases) {
     const game = await open(scene=>{
@@ -563,8 +579,10 @@ test('an object that mends itself is drawn again',async()=>{
   mesh.setPosition(0,0,0);
   assert.equal(game.frame().length,1);
   position.data[0]=NaN;
-  position.touch();
-  assert.equal(game.frame().length,0);
+  // The engine refuses the edit at once, and the shape in every frame until it is mended.
+  assert.throws(()=>position.touch(),{code:'WORLD3D_INPUT_INVALID'});
+  for (let i=0; i<2; i++) assert.equal(game.frame().length,0);
+  assert.deepEqual(game.reports,['broken-object-left-out','broken-geometry-left-out']);
   position.data[0]=0;
   position.touch();
   assert.equal(game.frame().length,1);

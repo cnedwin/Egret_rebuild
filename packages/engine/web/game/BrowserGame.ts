@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // A game in a page from one call: a Host chosen for the browser, an Engine, a scope, pointer and keyboard input and
 // a frame loop, each made the way its own entry makes it, and all of them ended by one dispose.
-import { EgretError } from '@egret/runtime';
+import { EgretError, requestDisplayFrame } from '@egret/runtime';
 import { createEngineForProfile, SHARED_FRAME_PROFILE_2D } from '@egret/engine';
 import type {
   AssetLease,
@@ -799,7 +799,9 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
             return module.createSharedWebGL2Host({
               onDiagnostic: ({ code, phase, cause }) => {
                 if (code === 'FRAME_SHADER_BUDGET') copiesShort?.(cause);
-                if (code === 'WEBGL2_OUT_OF_MEMORY' && phase === 'frame') memoryShort?.(cause);
+                if (code !== 'WEBGL2_OUT_OF_MEMORY' || phase !== 'frame') return;
+                redrawAfterMemory?.();
+                memoryShort?.(cause);
               },
               canvas,
               pixelRatio,
@@ -900,12 +902,9 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       lastScreen: ScreenPlan | undefined,
       lastRevision = -1,
       lastLayerRevision = -1,
-      lastGeneration = -1,
-      redraw = 0,
-      shownRedraw = -1;
-    const invalidate = (): void => {
-      if (revision !== undefined) redraw++;
-    };
+      lastGeneration = -1;
+    // Play draws the game below it with a loop of its own, which looks at the same stage.
+    const invalidate = (): void => requestDisplayFrame(engine.stage);
     redrawAfterMemory = invalidate;
     const frameNow = (): SharedFrameOptions2D => frame;
     const stageSize = (): { readonly width: number; readonly height: number } => frame;
@@ -1039,8 +1038,7 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
         noteLoss();
         return undefined;
       }
-      const pending = redraw,
-        nextRevision = revision?.revision,
+      const nextRevision = revision?.revision,
         nextLayer = staticCache?.api.revision ?? 0,
         nextScreen = screen,
         nextGeneration = revision === undefined ? -1 : host.getSessionStatus().generation;
@@ -1071,7 +1069,6 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
           lastRevision = nextRevision;
           lastLayerRevision = nextLayer;
           lastGeneration = nextGeneration;
-          shownRedraw = pending;
         }
         frameUsage.measure(frame, readPreparation?.());
         if (restored) tellRestored();
@@ -1123,7 +1120,6 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
                 lastRevision !== revision.revision ||
                 lastLayerRevision !== (staticCache?.api.revision ?? 0) ||
                 lastGeneration !== host.getSessionStatus().generation ||
-                shownRedraw !== redraw ||
                 lastFrame !== frame ||
                 lastScreen !== screen
               );

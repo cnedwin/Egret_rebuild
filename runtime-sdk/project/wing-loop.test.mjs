@@ -82,9 +82,13 @@ test('a game hears of the time that its frames take, and one that draws on deman
   assert.notEqual(moved,rest);
   assert.equal(told.at(-1).outcome,'submitted');
   assert.equal(frame(),moved);
-  game.invalidate();
-  frame();
-  assert.equal(told.at(-1).outcome,'submitted');
+  for (const asked of [game,game.browser]) {
+    asked.invalidate();
+    frame();
+    assert.equal(told.at(-1).outcome,'submitted');
+    frame();
+    assert.equal(told.at(-1).outcome,'retained');
+  }
 });
 
 test('a frame is not kept when a picture of it has gone',async()=>{

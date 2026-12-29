@@ -30,7 +30,9 @@ import type { RenderViewState } from './renderViewState.js';
 /** Internal instance port; runtime never imports the Engine implementation. */
 export interface EngineContext {
   /** @internal Optional stage-owned visual observation for a host that skips clean frames. */
-  readonly registerDisplayRevision?: (watch: () => { readonly revision: number; dispose(): void }) => void;
+  readonly registerDisplayRevision?: (
+    watch: (seconds: () => number) => { readonly revision: number; dispose(): void }
+  ) => void;
   /** @internal Registered once by the genuine Stage; never a caller scene callback. */
   readonly registerPreparedDisplayOperations?: (
     operations: Readonly<{
@@ -159,7 +161,7 @@ export function bind(value: object, engine: EngineContext): void {
 
 /** Enrol every Stage's engine in visual observation only when that engine asks for a watch. */
 export function registerStageDisplayRevision(engine: EngineContext): void {
-  engine.registerDisplayRevision?.(() => watchDisplayRevision(engine));
+  engine.registerDisplayRevision?.(seconds => watchDisplayRevision(engine, seconds));
 }
 
 // The new finite coordinator owns captured affinity reads/writes, separate from legacy bind.

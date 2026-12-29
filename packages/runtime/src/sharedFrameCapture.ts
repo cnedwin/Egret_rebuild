@@ -29,14 +29,21 @@ import type { Stage } from './Stage.js';
 import type { DisplayObject } from './DisplayObject.js';
 import type { DisplayObjectContainer } from './DisplayObjectContainer.js';
 import type { EngineContext } from './ownership.js';
-import type { Primitive, VisualState } from './displayVisualState.js';
+import type { MovingFrame, Primitive, VisualState } from './displayVisualState.js';
 import type { BitmapCaptureState, BitmapCaptureView } from './bitmapDisplayState.js';
 import type { MeshCaptureState } from './meshDisplayState.js';
 import type { TextureImage2D } from './Texture.js';
 import type { TextFieldDisplayState } from './textDisplayState.js';
 import { assertLive, childAtOf, childCountOf, isDisplayNode, isStageRoot, parentOf } from './displayTreeState.js';
 import { engineOf } from './ownership.js';
-import { bitmapCacheOwners, finite, recordMovingFrame, shaderProgramRevision, visualOf } from './displayVisualState.js';
+import {
+  bitmapCacheOwners,
+  expectMovingFrame,
+  finite,
+  recordMovingFrame,
+  shaderProgramRevision,
+  visualOf
+} from './displayVisualState.js';
 import { shaderPortOf } from './displayShader.js';
 import { ShaderCapture } from './sharedShaderCapture.js';
 import type { Shade } from './sharedShaderCapture.js';
@@ -819,7 +826,7 @@ export function collectStageContent(stage: Stage, render: boolean): CapturedShar
 }
 
 // What the last capture found out about whether its frame moves by itself, for its caller alone.
-let moving: (() => boolean) | undefined;
+let moving: MovingFrame | undefined;
 
 /** Runtime-private Stage-owned detached capture; never forwarded from the runtime root. */
 export function collectLocalSharedFrameContent(
@@ -878,6 +885,7 @@ function captureSharedContent(
   if (!isStageRoot(stage)) throw new EgretError('FRAME_STAGE_INVALID');
   const engine = engineOf(stage)!;
   engine.assertOpen();
+  expectMovingFrame(engine);
   render = render && !!bitmapCacheOwners?.get(engine);
   // A detached display capture is isolated from the Stage and its inherited state. Every admitted node still
   // uses the genuine bound tree and the same capture quotas, including hidden descendants.

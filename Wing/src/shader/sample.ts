@@ -190,6 +190,7 @@ export async function openSample(
 ) {
   const kit: any = await import(/* @vite-ignore */ ENGINE);
   if (typeof kit.createShader2D !== 'function') throw Error('No custom shaders in this engine');
+  const failed = (error: unknown) => onError(String((error as Error)?.message ?? error));
   const game = await kit.createBrowserGame({
     canvas,
     width: SIZE,
@@ -198,23 +199,31 @@ export async function openSample(
     blendSpace: 'srgb',
     effects: true,
     pixelRatio: Math.min(2, window.devicePixelRatio || 1),
-    // Time goes on at every refresh of the screen; what is drawn is up to the pace.
-    renderMode: 'on-demand',
     autoStart: false,
-    update: () => {
-      if (seen && pace.due()) game.invalidate();
-    },
-    onFrameTiming: ({ callbackStartMs, outcome }: { callbackStartMs: number; outcome: string }) => {
-      if (outcome === 'submitted') pace.drew(callbackStartMs);
-    },
     onWarning: () => {},
-    onError: (error: unknown) => onError(String((error as Error)?.message ?? error))
+    onError: failed
   });
   const pace = framePace();
   // Nobody sees a sample that its panel has scrolled away.
   let seen = true;
   const view = new IntersectionObserver(entries => {
     seen = entries.at(-1)!.isIntersecting;
+  });
+  // Time goes on at every refresh of the screen; what is drawn is up to the pace. The loop of the game leaves no such
+  // choice: it draws a picture that reads the time at every refresh, also on demand.
+  const loop = kit.createBrowserFrameLoop({
+    engine: {
+      clock: game.engine.clock,
+      advanceTime: (seconds: number) => game.engine.advanceTime(seconds),
+      renderSharedFrame: (frame: unknown) => game.drawFrame(frame)
+    },
+    host: game.host,
+    frame: () => game.frame,
+    shouldRender: () => seen && pace.due(),
+    onFrameTiming: ({ callbackStartMs, outcome }: { callbackStartMs: number; outcome: string }) => {
+      if (outcome === 'rendered') pace.drew(callbackStartMs);
+    },
+    onError: failed
   });
   const { scope } = game;
   const holder = scope.use(new kit.Sprite());
@@ -230,7 +239,7 @@ export async function openSample(
   game.stage.addChild(ground);
   game.stage.addChild(holder);
   view.observe(canvas);
-  game.loop.start();
+  loop.start();
   const lifetime = new AbortController();
   const loadPicture = async (url: string) => {
     const { width, height, pixels } = await requestPicture(stageHost, url, lifetime.signal);
@@ -326,18 +335,18 @@ export async function openSample(
     rest(on: boolean) {
       window.clearTimeout(measuring);
       if (!on) {
-        if (rested && !closed) game.loop.start();
+        if (rested && !closed) loop.start();
         rested = false;
         canvas.removeAttribute('data-rests');
         return;
       }
       if (closed || rested) return;
       const started = performance.now();
-      const { frames } = game.loop.snapshot();
+      const { frames } = loop.snapshot();
       measuring = window.setTimeout(() => {
-        const drawn = game.loop.snapshot().frames - frames;
-        if (closed || game.loop.state !== 'running' || drawn * 1000 >= (performance.now() - started) * 45) return;
-        game.loop.stop();
+        const drawn = loop.snapshot().frames - frames;
+        if (closed || loop.state !== 'running' || drawn * 1000 >= (performance.now() - started) * 45) return;
+        loop.stop();
         rested = true;
         canvas.setAttribute('data-rests', '');
       }, 600);
@@ -347,6 +356,7 @@ export async function openSample(
       lifetime.abort();
       window.clearTimeout(measuring);
       view.disconnect();
+      loop.stop();
       pace.close();
       game.dispose();
     }

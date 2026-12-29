@@ -10,6 +10,7 @@ import type {
 } from '@egret/contracts';
 import type { EngineContext } from './ownership.js';
 import type { TextureImage2D } from './Texture.js';
+import type { MovingFrame } from './displayVisualState.js';
 import type { ObjectFilter2D, NodeShading, ShaderPort2D, ShaderValue2D } from './displayShader.js';
 import { shaderPortOf } from './displayShader.js';
 import { EgretError } from './EgretError.js';
@@ -187,10 +188,11 @@ export class ShaderCapture {
   public rows(): Float32Array<ArrayBuffer> {
     return this.#rows.slice(0, this.#used);
   }
-  /** Whether the frame looks different later though nothing is written to its nodes, or undefined for a still one. */
-  public moving(): (() => boolean) | undefined {
-    if (this.shaders.some(shader => shader.usesTime)) return () => true;
-    const polled = this.#polled;
-    return polled.length === 0 ? undefined : () => polled.some(port => port.changed!());
+  /** What makes the frame look different later though nothing is written to its nodes, or undefined for a still one. */
+  public moving(): MovingFrame | undefined {
+    const timed = this.shaders.some(shader => shader.usesTime),
+      polled = this.#polled;
+    if (!timed && polled.length === 0) return undefined;
+    return { timed, changed: () => polled.some(port => port.changed!()) };
   }
 }

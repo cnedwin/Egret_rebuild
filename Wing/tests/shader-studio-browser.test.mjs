@@ -594,18 +594,17 @@ test('a sample whose frames are slow leaves the page half of its time, and is dr
     route =>
       route.fulfill({
         contentType: 'text/javascript',
-        body: `import { createBrowserGame as open } from '/vendor/egret/egret2d.mjs?engine';
+        body: `import { createBrowserFrameLoop as open } from '/vendor/egret/egret2d.mjs?engine';
 export * from '/vendor/egret/egret2d.mjs?engine';
-export async function createBrowserGame(options) {
+export function createBrowserFrameLoop(options) {
   const beforeRender = () => { for (const end = performance.now() + ${FRAME_MS}; performance.now() < end; ); };
-  const game = await open({ ...options, beforeRender });
-  window.sampleLoop = game.loop;
-  return game;
+  return (window.sampleLoop = open({ ...options, beforeRender }));
 }
 `
       })
   );
-  await withEffect(all, 'dissolve');
+  // Water reads the time, so its picture is another one at every refresh of the screen.
+  await withEffect(all, 'water');
   await page.locator('[data-testid=shader-sample][data-state=drawing]').waitFor();
   const canvas = id('shader-sample').locator('canvas');
   /** Scrolls the panel until the sample is in sight, or out of it. */
@@ -733,6 +732,8 @@ test('the portal sample loads project textures on the isolated stage origin', {
   async function checkPicture(whileLoading) {
     await id('shader-texture-beyond').selectOption('sample');
     await whileLoading?.();
+    // The panel of the Retro page is narrower, and leaves the sample below its edge, where nothing is drawn.
+    await id('shader-sample').locator('canvas').scrollIntoViewIfNeeded();
     await page
       .waitForFunction(
         expected => {

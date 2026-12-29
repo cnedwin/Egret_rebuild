@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { monitorEventLoopDelay } from 'node:perf_hooks';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
@@ -20,6 +21,17 @@ test('Retro keeps nested widgets, multi-selection edits and optional display set
   const id = 'lantern-bay-market';
   const dir = path.join(gamesRoot, id);
   fs.cpSync(path.join(ROOT_DIR, 'games', id), dir, { recursive: true });
+  // The lanterns of this market shine by the time. Engine 7.6.0 goes on drawing such a picture while the game rests.
+  // Without a graphics card the processor draws it, on Windows with a higher priority than this process and the page
+  // have, and a save waited seconds for its turn. A later engine rests, and the lanterns shine in this test again.
+  const { version } = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'vendor', 'studio-engine.json'), 'utf8'));
+  if (version === '7.6.0') {
+    const main = path.join(dir, 'src', 'main.ts');
+    const lit = fs.readFileSync(main, 'utf8');
+    const plain = lit.replace('void prepareMarketShaders(game);', '');
+    assert.notEqual(plain, lit);
+    fs.writeFileSync(main, plain);
+  }
   const app = await createWingServer({ port: 0, gamesRoot, protectTemplates: false, engineSources: null });
   t.after(() => app.close());
   const browser = await chromium.launch({ executablePath, headless: true });
@@ -44,6 +56,69 @@ test('Retro keeps nested widgets, multi-selection edits and optional display set
     await by(key).press('Tab');
   };
   const layer = key => by('layer-' + key);
+  const pulse = monitorEventLoopDelay({ resolution: 20 });
+  pulse.enable();
+  t.after(() => pulse.disable());
+  await page.addInitScript(() => {
+    if (window !== window.top) return;
+    window.addEventListener('message', e => {
+      if (e.data?.type === 'retro-frame' && e.data.boxes) window.__answered = e.data.boxes;
+    });
+    let longest = {};
+    let beat = performance.now();
+    let asked;
+    const note = (what, since) => {
+      if (since) longest[what] = Math.max(longest[what] ?? 0, Math.round(performance.now() - since));
+    };
+    setInterval(() => {
+      note('page', beat);
+      beat = performance.now();
+    }, 50);
+    const ask = () => {
+      asked = performance.now();
+      requestAnimationFrame(() => {
+        note('frame', asked);
+        asked = 0;
+        setTimeout(ask, 250);
+      });
+    };
+    ask();
+    window.__stops = () => {
+      note('page', beat);
+      note('frame', asked);
+      const stops = longest;
+      longest = {};
+      return stops;
+    };
+  });
+  // A step can run out of time because this process, the page or its frames stood still, or because the editor stayed
+  // locked. The log tells them apart: the longest stop of each in milliseconds since it was asked last, one that still
+  // goes on included, and what the editor shows.
+  const standing = async () => {
+    const stop = Math.round(pulse.max / 1e6);
+    pulse.reset();
+    const shown = await Promise.race([
+      page.evaluate(() => ({
+        ...window.__stops(),
+        unsaved: !!document.querySelector('[aria-label="尚未保存"]'),
+        save: document.querySelector('[data-testid=retro-save]')?.textContent
+      })),
+      delay(3000, { page: 'no answer' }, { ref: false })
+    ]).catch(error => ({ page: error.message }));
+    return { process: stop, ...shown };
+  };
+  // The workbench takes an edit at once; the stage answers when it gets to it, which is later on a slow computer.
+  // Until then the box around a control stands where the control was.
+  const placed = (keys, y) =>
+    page.waitForFunction(
+      ([keys, y]) =>
+        keys.every(key => {
+          const answer = window.__answered?.find(b => b.id === key);
+          const box = document.querySelector(`[data-testid="retro-box-${key}"]`);
+          return answer?.uiSpec.y === y && Math.abs(Number.parseFloat(box?.style.top) - answer.top) < 0.01;
+        }),
+      [keys, y]
+    );
   const add = async kind => {
     await by('add-' + kind).click();
     const selected = page.locator('.rw-layer[aria-pressed=true]');
@@ -100,6 +175,7 @@ test('Retro keeps nested widgets, multi-selection edits and optional display set
     await by('box-' + labels[0]).waitFor({ state: 'detached' });
     await by('batch-hidden').click();
     await by('box-' + labels[0]).waitFor({ state: 'visible' });
+    await placed(labels, -129);
     await shot('selection');
     const bounds = await by('box-' + labels[1]).boundingBox();
     const cx = bounds.x + bounds.width / 2;
@@ -169,6 +245,8 @@ test('Retro keeps nested widgets, multi-selection edits and optional display set
       assert.equal(await by('hidden-' + key).getAttribute('aria-pressed'), 'true');
       await by('hidden-' + key).click();
     }
+    // Hosted Windows computers ran out of time in several steps from here to the save. The stops are counted anew.
+    await standing();
     await by('play').click();
     await page.locator('.rw-overlay').waitFor({ state: 'detached' });
     await by('play').click();
@@ -248,7 +326,8 @@ test('Retro keeps nested widgets, multi-selection edits and optional display set
       page.off('request', sent);
       page.off('requestfailed', failed);
       if (click && !observed) observed = await readClick(1000);
-      t.diagnostic('Layout save ' + JSON.stringify({ clickMs: observed?.at && observed.at - started, events, errors }));
+      const clickMs = observed?.at && observed.at - started;
+      t.diagnostic('Layout save ' + JSON.stringify({ clickMs, events, errors, standing: await standing() }));
     }
     assert.equal(saved.find(w => w.id === list).parentId, scroll);
     assert.equal(saved.find(w => w.id === scroll).parentId, skin);
@@ -307,6 +386,7 @@ test('Retro keeps nested widgets, multi-selection edits and optional display set
     assert.equal(await by('action').inputValue(), 'open-popup');
     assert.deepEqual(errors, []);
   } catch (error) {
+    t.diagnostic('Stopped at ' + JSON.stringify(await standing()));
     await shot('failure');
     throw error;
   }

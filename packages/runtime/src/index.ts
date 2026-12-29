@@ -63,7 +63,7 @@ export type { AtlasFrameLayout } from "./atlasFrameLayout.js";
 
 export type { RenderEffect2D, RenderGlow2D, RenderOutline2D } from "./renderEffect.js";
 export { readShaderPicture2D, registerShaderPort2D } from "./displayShader.js";
-export { recordShaderChange } from "./displayVisualState.js";
+export { recordShaderChange, requestDisplayFrame } from "./displayVisualState.js";
 export type { ObjectFilter2D, ObjectMaterial2D, ShaderPort2D, ShaderValue2D } from "./displayShader.js";
 export { attachBitmapCache } from "./bitmapCache.js";
 export { observeDisplay, getDisplayLifecycleStats } from "./displayLifecycle.js";

@@ -83,6 +83,16 @@ function borrowed(callback) {
 // children are drawn.
 const nothing = createUnlitMaterial3D({name:'native-left-out'});
 nothing.visible = false;
+// The renderer counts the corners of every shape in the scene, drawn or not. One with damaged data throws there until
+// it is mended, so an empty shape stands in for it while the frame is encoded.
+const hollow = new Geometry3D();
+function standIn(node,set) {
+  try { void node.geometry.drawCount; }
+  catch (error) {
+    if (error?.code !== 'WORLD3D_INPUT_INVALID') throw error;
+    set(node,'geometry',hollow);
+  }
+}
 function leaveOut(node,set) {
   set(node,'material',nothing);
   set(node,'castShadow',false);
@@ -90,6 +100,7 @@ function leaveOut(node,set) {
   if (node.beforeRender) set(node,'beforeRender',undefined);
   // The encoder checks the rows of every instance group in the scene, drawn or not.
   if (node instanceof InstancedMesh3D) set(node,'count',0);
+  standIn(node,set);
 }
 
 // Ribbons and particles turn to the camera in their own space. Without depth, or with a broken place, there is none.
@@ -1055,7 +1066,7 @@ function objectAdapter(report) {
 
   function object(node,camera,state,set,cleanup) {
     const grouped = node instanceof InstancedMesh3D, crowd = node instanceof SkinnedInstancedMesh3D;
-    if (grouped && !activeRows(node)) return;
+    if (grouped && !activeRows(node)) return standIn(node,set);
     if (!placed(node) || (node.beforeRender && !grouped && flattened(node))) {
       report('broken-object-left-out');
       return leaveOut(node,set);
@@ -1101,16 +1112,23 @@ function objectAdapter(report) {
       report('screen-layer-left-out');
       return leaveOut(node,set);
     }
-    let shape;
-    if (crowd) shape=geometry.pose(node);
-    else if (built || source.morphTargets.length) shape=geometry.of(node,gain);
-    else {
-      // Many objects wear one shape, and it is checked once a frame.
-      if (!state.shapes.has(source)) state.shapes.set(source,geometry.of(node));
-      shape=state.shapes.get(source);
+    let shape, corners;
+    try {
+      if (crowd) shape=geometry.pose(node);
+      else if (built || source.morphTargets.length) shape=geometry.of(node,gain);
+      else {
+        // Many objects wear one shape, and it is checked once a frame.
+        if (!state.shapes.has(source)) state.shapes.set(source,geometry.of(node));
+        shape=state.shapes.get(source);
+      }
+      // After an edit that the engine refused, the count throws until the shape is mended.
+      corners=(shape ?? source).drawCount;
+    } catch (error) {
+      if (error?.code !== 'WORLD3D_INPUT_INVALID') throw error;
+      shape=undefined;
     }
     if (!shape) {
-      if (source.drawCount) report('broken-geometry-left-out');
+      if (corners !== 0) report('broken-geometry-left-out');
       return leaveOut(node,set);
     }
     if (crowd) report('crowd-as-posed-instances');

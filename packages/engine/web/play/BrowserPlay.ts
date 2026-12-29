@@ -4,7 +4,7 @@
 // sound effects made in code, overlap tests, timers, text that can be centred, tweens, bursts of particles, a
 // shake, a flash and a hit stop. Everything is built from the public entries, which stay there for a game that
 // outgrows this one.
-import { EgretError, watchDisplayBounds } from '@egret/runtime';
+import { EgretError, requestDisplayFrame, watchDisplayBounds } from '@egret/runtime';
 import { Bitmap, Sprite, animate, createSharedMaterial2D } from '@egret/engine';
 import type { DisplayObject, Engine, Graphics, Motion, Scope } from '@egret/engine';
 import { createRandom } from '@egret/engine/kit';
@@ -1155,18 +1155,14 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   let lastFrame: BrowserGame['frame'] | undefined,
     lastRevision = -1,
     lastLayerRevision = -1,
-    lastGeneration = -1,
-    redraw = 0,
-    shownRedraw = 0;
+    lastGeneration = -1;
   // The generation of the game's Host changes when it makes a lost context or device again: the frame shown before is
   // gone then, and an on-demand game draws one, as the game's own loop does. A WebGPU canvas has no restored event.
   const hostGeneration = (): number => {
     const host = baseBrowser.host as { readonly getSessionStatus?: () => { readonly generation: number } };
     return typeof host.getSessionStatus === 'function' ? host.getSessionStatus().generation : 0;
   };
-  const invalidate = (): void => {
-    if (revision !== undefined) redraw++;
-  };
+  const invalidate = (): void => requestDisplayFrame(stage);
   let sourceSeconds = 0,
     clockSeconds = 0,
     realStep = 0,
@@ -1211,8 +1207,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       },
       renderSharedFrame(frame) {
         // A refusal or a late mutation must leave the request pending.
-        const pending = redraw,
-          next = revision?.revision,
+        const next = revision?.revision,
           nextLayer = baseBrowser.staticLayers?.revision ?? 0,
           nextGeneration = next === undefined ? -1 : hostGeneration();
         // Drawn as the game draws: a frame of too many images is left undrawn with a warning, not the game stopped.
@@ -1227,7 +1222,6 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
           lastRevision = next;
           lastLayerRevision = nextLayer;
           lastGeneration = nextGeneration;
-          shownRedraw = pending;
         }
         return submitted;
       }
@@ -1244,7 +1238,6 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
             lastRevision !== revision.revision ||
             lastLayerRevision !== (baseBrowser.staticLayers?.revision ?? 0) ||
             lastGeneration !== hostGeneration() ||
-            shownRedraw !== redraw ||
             lastFrame !== baseBrowser.frame
         }),
     // Play owns the active loop. The BrowserGame below it is deliberately not auto-started.
@@ -1272,6 +1265,8 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   if (frameRate !== undefined) playLoop.frameRate = frameRate;
   const browser: BrowserGame = Object.freeze({
     ...baseBrowser,
+    // The game that a host gives may do nothing when it is asked.
+    invalidate,
     // These change with the window, so they are read of the game's own each time they are asked for.
     get frame() {
       return baseBrowser.frame;

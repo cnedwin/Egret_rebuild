@@ -142,6 +142,8 @@ const completeRuntimeValues = [
   'collectSharedFrameContent',
   // What play asks whether the bounds of a node may have changed, without measuring them.
   'watchDisplayBounds',
+  // What `invalidate()` of a game and of play counts, where the loops of both look.
+  'requestDisplayFrame',
   // What @egret/engine/shader2d needs of the nodes; the engine's own root has none of them.
   'readShaderPicture2D',
   'recordShaderChange',

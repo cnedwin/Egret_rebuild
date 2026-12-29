@@ -638,6 +638,8 @@ async function professionalEditor(t, template) {
   const modal = id('modular-code-modal');
   const field = id('module-editor-textarea');
   await field.waitFor();
+  // The files of the game come later and push the settings below them down. A click would miss while they move.
+  await modal.locator('[data-testid=code-tree] nav[aria-busy=false]').waitFor();
   const close = modal.locator('.modal-header button');
   const read = file => fs.readFileSync(path.join(path.dirname(tuning(template ?? a)), file), 'utf8');
   return { page, project, id, modal, field, close, read };
