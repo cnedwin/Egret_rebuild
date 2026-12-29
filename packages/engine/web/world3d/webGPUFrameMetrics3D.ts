@@ -408,10 +408,10 @@ export class WebGPUFrameRecorder3D {
     return writes;
   }
 
-  record(triangles: number): void {
+  record(triangles: number, draws = 1): void {
     const pass = this.#capture?.active.at(-1)?.pass;
     if (pass) {
-      pass.drawCalls++;
+      pass.drawCalls += draws;
       pass.triangles += triangles;
     }
   }

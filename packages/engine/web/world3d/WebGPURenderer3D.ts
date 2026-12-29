@@ -3238,10 +3238,13 @@ export class WebGPURenderer3D implements Renderer3D {
       this.resetPassState();
       pass.setBindGroup(0, this.#frameGroup);
     }
+    // A pass that would only load and store the picture is not worth its bandwidth.
+    let open = true;
     if (split) {
       this.#metrics.end(pass);
       runFeatures!('opaque');
-      if (!grab) {
+      open = !grab && list.transparent.some(item => !after || !drawsAfterPost3D(item.material));
+      if (open) {
         pass = this.#metrics.begin(
           encoder,
           {
@@ -3260,6 +3263,7 @@ export class WebGPURenderer3D implements Renderer3D {
     }
     if (grab) {
       if (!split) this.#metrics.end(pass);
+      open = true;
       const format = this.colorFormat(kind);
       let entry = this.#grabs.get(kind);
       if (
@@ -3316,8 +3320,12 @@ export class WebGPURenderer3D implements Renderer3D {
     }
     for (const item of list.transparent) if (drawn(item)) this.draw(pass, item, kind, flags);
     this.#grabbed = false;
-    this.#metrics.end(pass);
+    if (open) this.#metrics.end(pass);
     if (over) runFeatures!('transparent');
+    if (features) {
+      info.drawCalls += features.drawCalls;
+      info.triangles += features.triangles;
+    }
     if (this.#objectCount > 0)
       device.queue.writeBuffer(
         this.#objectBuffer,

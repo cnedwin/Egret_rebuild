@@ -61,7 +61,8 @@ export interface RenderFeatureContext3D {
   beginScenePass(label: string, readDepth: boolean): GPURenderPassEncoder;
   /** A pass over targets of the feature's own. */
   beginPass(label: string, descriptor: GPURenderPassDescriptor, width: number, height: number): GPURenderPassEncoder;
-  endPass(pass: GPURenderPassEncoder): void;
+  /** Say how much the pass drew, for `renderer.info` and the frame's timings. */
+  endPass(pass: GPURenderPassEncoder, draws?: number, triangles?: number): void;
   beginCompute(label: string): GPUComputePassEncoder;
   endCompute(pass: GPUComputePassEncoder): void;
 }
@@ -92,6 +93,9 @@ export class RenderFeatureRunner3D implements RenderFeatureContext3D {
   samples = 1;
   color: GPUTextureView | undefined;
   depth: GPUTextureView | undefined;
+  /** What the features of this view drew so far. */
+  drawCalls = 0;
+  triangles = 0;
   #attachment: GPURenderPassColorAttachment | undefined;
   #depthAttachment: GPUTextureView | undefined;
   #place: ((pass: GPURenderPassEncoder) => void) | undefined;
@@ -128,6 +132,7 @@ export class RenderFeatureRunner3D implements RenderFeatureContext3D {
     this.height = height;
     this.colorFormat = colorFormat;
     this.samples = samples;
+    this.drawCalls = this.triangles = 0;
     this.detach();
     for (const stage of STAGES) this.#running[stage].length = 0;
     if (view === 'main') report.begin();
@@ -182,7 +187,10 @@ export class RenderFeatureRunner3D implements RenderFeatureContext3D {
   beginPass(label: string, descriptor: GPURenderPassDescriptor, width: number, height: number): GPURenderPassEncoder {
     return this.metrics.begin(this.encoder, descriptor, 'feature', width, height, 'feature', undefined, label);
   }
-  endPass(pass: GPURenderPassEncoder): void {
+  endPass(pass: GPURenderPassEncoder, draws = 1, triangles = 0): void {
+    this.metrics.record(triangles, draws);
+    this.drawCalls += draws;
+    this.triangles += triangles;
     this.metrics.end(pass);
   }
   beginCompute(label: string): GPUComputePassEncoder {

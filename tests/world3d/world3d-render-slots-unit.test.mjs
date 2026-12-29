@@ -46,15 +46,14 @@ function fakeEffect(key, stage, { order = 0, needs = 0, draw } = {}) {
   };
   return effect;
 }
-async function open(t, options = {}) {
+async function open(t, content) {
   const recorder = gpuRecorder(t);
   const renderer = await createWebGPURenderer3D({
     canvas: recorder.canvas,
     device: recorder.device,
-    antialias: false,
-    ...options
+    antialias: false
   });
-  const { scene, camera } = boxScene();
+  const { scene, camera } = boxScene(content);
   const { postProcess: post } = renderer;
   Object.assign(post, { enabled: true, bloom: false, fxaa: false });
   const frame = target => {
@@ -246,18 +245,8 @@ test('UNIT features run around the passes of a view, and only an active one spli
   const all = [before, depth, opaque, sooner, transparent];
   register(t, RENDER_FEATURES_3D, ...all);
   const { frame, passes, renderer } = await open(t);
-  const kinds = () =>
-    frame().map((label, i) => (label.startsWith('standard') ? 'scene' : label === 'none' ? 'rest' : label));
-  assert.deepEqual(kinds(), [
-    'compute',
-    'compute',
-    'scene',
-    'sooner',
-    'opaque',
-    'rest',
-    'transparent',
-    'post/composite'
-  ]);
+  const kinds = () => frame().map(label => (label.startsWith('standard') ? 'scene' : label));
+  assert.deepEqual(kinds(), ['compute', 'compute', 'scene', 'sooner', 'opaque', 'transparent', 'post/composite']);
   assert.deepEqual(renderer.info.features, {
     before: 'active',
     depth: 'active',
@@ -267,7 +256,7 @@ test('UNIT features run around the passes of a view, and only an active one spli
   });
   // Every part goes on with what the one before it left, and the depth is kept for the chain.
   const scene = passes[2];
-  for (const pass of passes.slice(3, 7)) {
+  for (const pass of passes.slice(3, 6)) {
     assert.equal(pass.color, scene.color);
     assert.equal(pass.depth, scene.depth);
     assert.equal(pass.descriptor.colorAttachments[0].loadOp, 'load');
@@ -294,7 +283,7 @@ test('UNIT a feature is told which view it is in and what of it can be read', as
   const over = fakeFeature('over', 'transparent');
   over.on = false;
   register(t, RENDER_FEATURES_3D, opaque, over);
-  const { frame, passes, post, renderer } = await open(t);
+  const { frame, passes, post, renderer } = await open(t, { sign: true });
   // Multisampled: the pass draws all samples, what is read is the resolved scene.
   post.msaa = true;
   frame();
@@ -311,7 +300,8 @@ test('UNIT a feature is told which view it is in and what of it can be read', as
   frame();
   const bare = opaque.seen.at(-1);
   assert.deepEqual([bare.view, bare.color, bare.depth], ['main', undefined, undefined]);
-  // The bare canvas throws its depth away after its last pass, not before a feature that still tests against it.
+  assert.equal(renderer.info.drawCalls, 3, 'the box, the feature and the sign');
+  // The see-through sign goes on in a pass of its own. The bare canvas throws its depth away after its last pass, not before a feature that still tests against it.
   const stores = () => passes.map(pass => pass.descriptor.depthStencilAttachment.depthStoreOp);
   assert.deepEqual(stores(), ['store', undefined, 'discard']);
   opaque.on = false;
