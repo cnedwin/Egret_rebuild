@@ -5,8 +5,8 @@ applies: [world3d]
 triggers: [createSkinMaterial3D, createHairMaterial3D, createEyeMaterial3D, createSilkMaterial3D, createCharacterHead3D, stylization, "subsurface scattering", "skin looks like plastic", "hair cards", "anisotropic hair highlight", "face shadow map", "anime face shadow", "eye refraction", "silk cloth", "light through ears", "皮肤材质", "头发高光", "发片", "脸部阴影图", "国风角色", "二次元渲染", "丝绸", "皮肤像塑料"]
 local: [skin, strands, iris, pattern, face, eyes, robe, head, bones, sun, material]
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-characters.md, line: 1, commit: d41efaabde51499c951e569416502e0c8d5a7ce2, pin: d41efaabde51499c951e569416502e0c8d5a7ce2 }
-engine: d41efaabde51499c951e569416502e0c8d5a7ce2
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-characters.md, line: 1, commit: 0e22d8888ee7258f11e5e79f5adb96133f615173, pin: 0e22d8888ee7258f11e5e79f5adb96133f615173 }
+engine: 0e22d8888ee7258f11e5e79f5adb96133f615173
 ---
 
 # Materials for people near the camera - skin, hair cards, eyes and silk, from lifelike to painted
