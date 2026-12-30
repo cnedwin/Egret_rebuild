@@ -184,6 +184,8 @@ export default {
       clarity: 0.7
     });
     water.setPosition(0, WATER_LEVEL, 0);
+    // The mirrored view would fill shadow maps of its own, all four cascades of the whole forest, for a rippled image.
+    water.reflection.shadows = false;
     scene.addChild(water);
 
     const lamp = W.createSpotLight3D({
