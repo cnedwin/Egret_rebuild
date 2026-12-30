@@ -18,3 +18,4 @@ export { WORLD3D_QUALITY_PRESETS, createDynamicResolution3D } from '../../packag
 export { createFrameTrace3D } from '../../packages/engine/dist/web/world3d/frameTrace3D.js';
 export { POST3D_LIMITS, createCustomPost3D, createPostProcessSettings3D } from '../../packages/engine/dist/web/world3d/post3D.js';
 export { createRegionStream3D } from '../../packages/engine/dist/web/world3d/regionStream3D.js';
+export { createRegionHandoff3D } from '../../packages/engine/dist/web/world3d/regionHandoff3D.js';
