@@ -753,6 +753,7 @@ impl Page {
             global.set(scope, key.into(), native.into());
         });
         runtime.run_script("page.js", PAGE)?;
+        runtime.run_script("canvas2d.js", include_str!("canvas2d.js"))?;
         runtime.run_script("webgpu.js", WEBGPU)?;
         let page = Self { state, window_presents: None };
         page.resize(runtime, size, density)?;

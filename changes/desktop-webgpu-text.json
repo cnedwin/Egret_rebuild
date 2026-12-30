@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "Draw Chinese labels and handle text input in desktop WebGPU scenes",
+    "body": "Use a small detached 2D canvas for single-line labels with installed fonts. The main canvas stays on WebGPU. Call `canvas.setTextInput(caret)` with a caret rectangle for composition events and commit text once on `input`. Windows D3D12 and Vulkan passed label readback and scripted input replay. The system candidate window needs an interactive check. See [desktop WebGPU](docs/world3d-pc-webgpu.md)."
+  },
+  "zh": {
+    "title": "桌面 WebGPU 场景支持绘制中文标签和接收输入法事件",
+    "body": "小型离屏 2D 画布可用已安装字体绘制单行标签，主画布继续使用 WebGPU。调用 `canvas.setTextInput(caret)` 登记光标矩形，使用预编辑事件显示组字过程，只在 `input` 时插入文字。Windows 的 D3D12 和 Vulkan 均通过文字像素读回和脚本输入回放。系统候选窗还需实测。详见[桌面 WebGPU 指南](docs/world3d-pc-webgpu.md)。"
+  },
+  "guide": [
+    "world3d-pc-webgpu"
+  ]
+}

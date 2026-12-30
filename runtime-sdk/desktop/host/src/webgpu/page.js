@@ -158,6 +158,8 @@
   PointerEvent.prototype.getCoalescedEvents = function getCoalescedEvents() { return []; };
   const WheelEvent = eventClass('WheelEvent', MouseEvent, {deltaX: 0, deltaY: 0, deltaZ: 0, deltaMode: 0});
   const KeyboardEvent = eventClass('KeyboardEvent', UIEvent, {...modifiers, code: '', key: '', location: 0, repeat: false, isComposing: false});
+  const CompositionEvent = eventClass('CompositionEvent', UIEvent, {data: '', selectionStart: 0, selectionEnd: 0});
+  const InputEvent = eventClass('InputEvent', UIEvent, {data: null, inputType: '', isComposing: false});
   const MediaQueryListEvent = eventClass('MediaQueryListEvent', Event, {matches: false, media: ''});
 
   /** An error that no one caught ends the run, unless the page takes it. */
@@ -265,16 +267,38 @@
     #height = 150;
     #context = null;
     get width() { return this.#width; }
-    set width(value) { this.#width = side(value, 300); this.#context?.expire(); }
+    set width(value) {
+      const width = side(value, 300);
+      if (this !== canvas) native.canvas2d?.resize(this, width, this.#height);
+      this.#width = width;
+      this.#context?.expire();
+    }
     get height() { return this.#height; }
-    set height(value) { this.#height = side(value, 150); this.#context?.expire(); }
-    /** 'webgpu' only: for the other kinds a page gets null too, where it lacks them. */
-    getContext(kind) {
-      if (kind !== 'webgpu') return null;
+    set height(value) {
+      const height = side(value, 150);
+      if (this !== canvas) native.canvas2d?.resize(this, this.#width, height);
+      this.#height = height;
+      this.#context?.expire();
+    }
+    /** Keep the main canvas on WebGPU. A detached surface can hold a text label. */
+    getContext(kind, options) {
+      if (kind === '2d' && this !== canvas) return native.canvas2d?.context(this, options) ?? null;
+      if (kind !== 'webgpu' || (this !== canvas && native.canvas2d?.pixels(this))) return null;
       if (this !== canvas) missing('WebGPU on a canvas other than that of the page');
       return this.#context ??= native.contextFor(this);
     }
     requestFullscreen() { return changeFullscreen(this, true); }
+    /** Place the caret in CSS pixels, or pass null to end this field. */
+    setTextInput(caret) {
+      if (this !== canvas || typeof desktop.textInput !== 'function') missing('Text input away from the main canvas');
+      if (caret === null) return endInput();
+      if (active !== canvas || !focused || hidden) throw new DOMException('Text input needs focus', 'InvalidStateError');
+      const {x, y, width, height} = caret;
+      if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0)
+        throw TypeError('Text input needs a finite caret with positive width and height');
+      if (!field) field = nextField = nextField === 0x7fffffff ? 1 : nextField + 1;
+      desktop.textInput(field, x, y, width, height);
+    }
     async requestPointerLock() {
       if (this === canvas && locked) return;
       const allowed = this === canvas && focused && !hidden && !escaped;
@@ -292,11 +316,54 @@
     const number = Math.trunc(Number(value));
     return number >= 0 && number <= 0x7fffffff ? number : fallback;
   };
+  // A game draws its own fields. Moving the same caret keeps the same
+  // session, whereas a late commit after closing one must never reach another.
+  let field = 0, nextField = 0, composing = false;
+  const typingEvent = {bubbles: true, composed: true};
+  function composition(type, data, selectionStart = 0, selectionEnd = 0) {
+    return send(canvas, new CompositionEvent(type, {...typingEvent, data, selectionStart, selectionEnd, view: window}));
+  }
+  function endInput() {
+    if (!field) return;
+    field = 0;
+    desktop.textInput(0, 0, 0, 0, 0);
+    if (composing) {
+      composing = false;
+      composition('compositionend', '');
+    }
+  }
+  function compose(id, kind, text, start, end) {
+    if (!field || id !== field || active !== canvas || !focused || hidden) return false;
+    let heard = 0;
+    if (kind === 'held' && text) {
+      if (!composing) {
+        composing = true;
+        heard += composition('compositionstart', '');
+      }
+      if (field === id) heard += composition('compositionupdate', text, start, end);
+    } else if (kind === 'typed' || kind === 'held') {
+      if (composing) {
+        composing = false;
+        heard += composition('compositionend', text);
+      }
+      // Preedit, including cancellation, never inserts text. A listener
+      // may also have ended the field during compositionend or beforeinput.
+      if (kind === 'typed' && text && id === field) {
+        const init = {...typingEvent, data: text, inputType: 'insertText', view: window};
+        const before = new InputEvent('beforeinput', {...init, cancelable: true});
+        heard += send(canvas, before);
+        if (!before.defaultPrevented && id === field) heard += send(canvas, new InputEvent('input', init));
+      }
+    }
+    return heard > 0;
+  }
+
   let active;
   function focus(element) {
     const before = active;
     if (before === element) return;
     active = element;
+    if (before === canvas) endInput();
     if (before && before !== document.body) {
       send(before, new FocusEvent('blur', {relatedTarget: element}));
       send(before, new FocusEvent('focusout', {relatedTarget: element, bubbles: true}));
@@ -774,14 +841,21 @@
     close() { this.#pixels = null; }
   }
   const closed = () => { throw new DOMException('The ImageBitmap was closed', 'InvalidStateError'); };
-  native.pixelsOf = pixelsOf;
+  native.pixelsOf = source => pixelsOf(source) ?? native.canvas2d?.pixels(source);
+  native.canvasBitmap = (width, height, data) => new ImageBitmap(native, width, height, data);
   /** Decodes a PNG or JPEG picture. Its colours stay as they are in the file, and are not multiplied by the alpha. */
   async function createImageBitmap(source, ...rest) {
     const options = typeof rest[0] === 'object' && rest[0] !== null ? rest[0] : {};
     if (rest.length > 1 || options.resizeWidth !== undefined || options.resizeHeight !== undefined) missing('createImageBitmap with a part or another size');
-    if (!(source instanceof Blob)) missing(`createImageBitmap from ${source?.constructor?.name ?? String(source)}`);
     const {imageOrientation = 'from-image', premultiplyAlpha = 'default'} = options;
     if (premultiplyAlpha === 'premultiply') missing("createImageBitmap with premultiplyAlpha 'premultiply'");
+    const data = native.canvas2d?.pixels(source);
+    if (data) {
+      if (!data.length) throw new DOMException('Empty canvas', 'InvalidStateError');
+      if (imageOrientation === 'flipY') missing('ImageBitmap flipY on a text canvas');
+      return native.canvasBitmap(source.width, source.height, data.slice());
+    }
+    if (!(source instanceof Blob)) missing(`createImageBitmap from ${source?.constructor?.name ?? String(source)}`);
     const [width, height, pixels] = await native.wait(ticket => native.decodePicture(source.bytes(), ticket, imageOrientation === 'flipY'),
       {refuse: message => new DOMException(message, 'InvalidStateError')});
     return new ImageBitmap(native, width, height, new Uint8Array(pixels));
@@ -813,6 +887,7 @@
   const mouse = (type, init) => send(canvas, new MouseEvent(type, {bubbles: true, cancelable: true, composed: true, view: window, ...init}));
 
   const scene = {
+    compose,
     /** The mouse. A button beside one that is down already is a move with that button, as in a page. */
     pointer(kind, x, y, width, height, button, buttons, bits, relative) {
       if (locked && !relative && (kind === 'move' || kind === 'leave')) return false;
@@ -871,7 +946,7 @@
         escaped = true;
         document.exitPointerLock();
       }
-      const event = new KeyboardEvent(`key${phase}`, {...sample, location: /^(Shift|Control|Alt|Meta)(Left|Right)$/.exec(sample.code)?.[2] === 'Right' ? 2 : /^(Shift|Control|Alt|Meta)Left$/.test(sample.code) ? 1 : /^Numpad/.test(sample.code) ? 3 : 0,
+      const event = new KeyboardEvent(`key${phase}`, {...sample, isComposing: composing, location: /^(Shift|Control|Alt|Meta)(Left|Right)$/.exec(sample.code)?.[2] === 'Right' ? 2 : /^(Shift|Control|Alt|Meta)Left$/.test(sample.code) ? 1 : /^Numpad/.test(sample.code) ? 3 : 0,
         bubbles: true, cancelable: true, composed: true, view: window});
       send(active, event);
       return event.defaultPrevented;
@@ -890,6 +965,7 @@
   };
   // A minimized window with no size cannot report the position of the final cancellation.
   function releaseInput() {
+    endInput();
     document.exitPointerLock();
     scene.cancelTouches();
     mouseButtons = 0;
@@ -945,7 +1021,7 @@
   const navigator = {userAgent: `Egret Desktop (${native.platform})`, platform: native.platform, language: languages[0], languages, hardwareConcurrency: native.processors,
     maxTouchPoints: 0, onLine: false};
   for (const [name, value] of Object.entries({Event, EventTarget, CustomEvent, ErrorEvent, UIEvent, FocusEvent, MouseEvent, PointerEvent, WheelEvent,
-    KeyboardEvent, MediaQueryListEvent, MediaQueryList, ResizeObserver, Window, Node, Element, HTMLElement, HTMLCanvasElement, Document,
+    KeyboardEvent, CompositionEvent, InputEvent, MediaQueryListEvent, MediaQueryList, ResizeObserver, Window, Node, Element, HTMLElement, HTMLCanvasElement, Document,
     CSSStyleDeclaration, URL, URLSearchParams, Blob, Headers, Response, TextDecoder, TextEncoder, ImageBitmap, Worker, MessageEvent,
     fetch, createImageBitmap, requestAnimationFrame, cancelAnimationFrame, setInterval, clearInterval: clearTimer, clearTimeout: clearTimer, reportError: report,
     matchMedia: query => new MediaQueryList(query), getComputedStyle: element => element.style,

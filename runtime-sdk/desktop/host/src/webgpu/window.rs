@@ -3,7 +3,7 @@
 //! the display sets the pace of the frames, as it does for a page.
 use super::canvas::Presenter;
 use super::run::{tell_key, Session};
-use crate::{gpu, icon, js, pads, pointer, Measure, Options, SceneFile};
+use crate::{gpu, icon, js, pads, pointer, typing, Measure, Options, SceneFile};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -139,6 +139,18 @@ impl Presents {
     }
 }
 
+/// The page gives cursor coordinates in CSS pixels. One of those occupies
+/// exactly scale_factor physical pixels, even on a fractional-DPI display.
+fn caret_area(field: typing::Field, density: f64) -> ((i32, i32), (u32, u32)) {
+    field.seen(pointer::Place { x: 0.0, y: 0.0, width: density, height: density }, (1, 1))
+}
+
+/// An ordinary key already carries its text. Some Mac input methods give
+/// different text for that same keystroke, or a whole string instead.
+fn direct_text(typed: Option<String>, key: &str) -> Option<String> {
+    typed.filter(|text| *text != key || text.chars().nth(1).is_some())
+}
+
 struct App {
     options: Options,
     scene: SceneFile,
@@ -160,6 +172,8 @@ struct App {
     notch: (f64, f64),
     keys_down: Vec<String>,
     modifiers: ModifiersState,
+    method: typing::Method,
+    caret: Option<((i32, i32), (u32, u32))>,
     pads: pads::Pads,
     focused: bool,
     occluded: bool,
@@ -190,6 +204,7 @@ pub fn run_window(options: Options, scene: SceneFile, process_start: Instant) ->
     let mut app = App {
         options, scene, process_start, interval: paced, next_frame: Instant::now(), window: None, gpu: None, surface: None, config: None,
         presenter: None, session: None, ready: false, mouse: pointer::Mouse::default(), lock: Rc::default(), notch: pointer::notch(), keys_down: Vec::new(),
+        method: typing::Method::default(), caret: None,
         modifiers: ModifiersState::empty(), pads, focused: true, occluded: false, minimized: false, paused: false, closing: None, reveal: None,
         proxy: event_loop.create_proxy(), measure, failure: None, ended: false,
     };
@@ -284,7 +299,50 @@ impl App {
         self.measure.wheel_taken += u32::from(taken);
     }
 
+    /// No field is active until a scene asks for input on the main canvas.
+    fn guide_typing(&mut self) {
+        let (Some(session), Some(window)) = (self.session.as_ref(), self.window.as_ref()) else { return };
+        let field = session.runtime.state.borrow().field.filter(|_| {
+            self.ready && self.focused && !self.paused && self.closing.is_none()
+        });
+        let was_active = self.method.types();
+        if field.is_none() && !was_active {
+            return;
+        }
+        if self.method.follow(field.map(|field| field.id)) {
+            if was_active {
+                window.set_ime_allowed(false);
+                typing::forget();
+                let _ = typing::direct::take();
+            }
+            if field.is_some() {
+                typing::direct::listen("WinitView");
+                window.set_ime_allowed(true);
+            }
+            self.caret = None;
+        }
+        let caret = field.map(|field| caret_area(field, window.scale_factor()));
+        if self.caret != caret {
+            self.caret = caret;
+            if let Some((corner, size)) = caret {
+                window.set_ime_cursor_area(winit::dpi::PhysicalPosition::<i32>::from(corner), winit::dpi::PhysicalSize::<u32>::from(size));
+            }
+        }
+    }
+
+    fn tell_typing(&mut self, told: Option<typing::Told>) {
+        if let Some(session) = self.session.as_mut().filter(|_| self.focused && !self.paused && self.closing.is_none()) {
+            let _ = crate::tell_typing(&mut session.runtime, &self.method, told, &mut self.measure);
+        }
+    }
+
+    fn settle_typing(&mut self) {
+        let told = self.method.settle();
+        self.tell_typing(told);
+    }
+
     fn key(&mut self, code: String, key: &str, down: bool, repeat: bool, synthetic: bool) {
+        let typed = if down && self.method.types() { direct_text(typing::direct::take(), key) } else { None };
         let held = self.keys_down.iter().position(|held| *held == code);
         // On focus winit presses the keys already held, which the game never
         // saw go down. Only a key the scene holds is released.
@@ -295,6 +353,9 @@ impl App {
             self.unlock();
         }
         self.flush_mouse();
+        if self.method.types() {
+            self.settle_typing();
+        }
         match (down, held) {
             (true, None) => self.keys_down.push(code.clone()),
             (false, Some(at)) => {
@@ -302,7 +363,10 @@ impl App {
             }
             _ => {}
         }
-        self.send_key(&code, key, down, repeat);
+        self.send_key(&code, if typed.is_some() { "Process" } else { key }, down, repeat);
+        if let Some(text) = typed {
+            self.tell_typing(Some(typing::Told::Typed(text)));
+        }
     }
 
     fn send_key(&mut self, code: &str, key: &str, down: bool, repeat: bool) {
@@ -514,6 +578,13 @@ impl App {
             self.pads.changed = true;
             self.measure.ready_ms = Some(crate::ms(self.process_start.elapsed()));
         }
+        if self.method.types() {
+            self.settle_typing();
+        }
+        // A Mac may insert text without a key. Drain it even after the field closes.
+        if let Some(text) = typing::direct::take() {
+            self.tell_typing(Some(typing::Told::Typed(text)));
+        }
         if self.reveal.is_some_and(|due| Instant::now() >= due) {
             self.show_window();
         }
@@ -524,6 +595,7 @@ impl App {
             self.next_frame = now + least.unwrap_or(Duration::ZERO);
             self.draw(event_loop)?;
         }
+        self.guide_typing();
         event_loop.set_control_flow(if self.paused {
             let timer = self.session.as_ref().and_then(|session| {
                 let state = session.runtime.state.borrow();
@@ -618,6 +690,10 @@ impl ApplicationHandler for App {
                     let _ = session.runtime.call_void("EgretPage", "focused", &[js::Arg::Bool(focused)]);
                 }
             }
+            WindowEvent::Ime(event) if self.method.types() => {
+                let told = self.method.hear(event);
+                self.tell_typing(told);
+            }
             WindowEvent::KeyboardInput { event, is_synthetic, .. } => {
                 if let PhysicalKey::Code(code) = event.physical_key {
                     self.key(crate::dom_code(code), &crate::dom_key(&event.logical_key), event.state == ElementState::Pressed, event.repeat, is_synthetic);
@@ -643,7 +719,16 @@ impl ApplicationHandler for App {
 
 #[cfg(test)]
 mod tests {
-    use super::{change_fullscreen, Fullscreen, MouseLock, Presents};
+    use super::{caret_area, change_fullscreen, direct_text, Fullscreen, MouseLock, Presents};
+
+    #[test]
+    fn a_canvas_uses_css_caret_units_and_never_types_an_ordinary_key_twice() {
+        let field = crate::typing::Field { id: 1, x: 20.0, y: 11.0, width: 1.0, height: 16.0 };
+        assert_eq!(caret_area(field, 1.5), ((30, 17), (2, 24)));
+        assert_eq!(direct_text(Some("n".into()), "n"), None);
+        assert_eq!(direct_text(Some("，".into()), ","), Some("，".into()));
+        assert_eq!(direct_text(Some("你好".into()), "Process"), Some("你好".into()));
+    }
 
     #[test]
     fn present_counts_exclude_skips_and_keep_the_source_across_a_missed_surface() {

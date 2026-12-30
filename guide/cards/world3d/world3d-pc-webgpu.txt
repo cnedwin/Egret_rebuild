@@ -2,8 +2,8 @@
 id: world3d-pc-webgpu
 title: Run a World3D scene with the browser's renderer in the desktop host
 applies: [world3d]
-triggers: ["desktop host webgpu", "World3D on PC", "WebGPURenderer3D without a browser", "more than 56 bones", "egret-desktop --renderer webgpu", "webgpu/prepare.mjs", "native PC World3D", "桌面宿主 WebGPU", "电脑版 3D", "超过 56 根骨头", "不用浏览器跑 3D", "desktop Range 206", "desktop Blob worker", "desktop pointer lock", "桌面分段读取", "桌面导航线程", "桌面指针锁定", "desktop fullscreen", "桌面全屏", "desktop --audio-out", "桌面录音"]
-local: []
+triggers: ["desktop host webgpu", "World3D on PC", "WebGPURenderer3D without a browser", "more than 56 bones", "egret-desktop --renderer webgpu", "webgpu/prepare.mjs", "native PC World3D", "桌面宿主 WebGPU", "电脑版 3D", "超过 56 根骨头", "不用浏览器跑 3D", "desktop Range 206", "desktop Blob worker", "desktop pointer lock", "桌面分段读取", "桌面导航线程", "桌面指针锁定", "desktop fullscreen", "桌面全屏", "desktop --audio-out", "桌面录音", "desktop text canvas", "desktop IME", "桌面中文输入", "离屏画布文字"]
+local: [canvas]
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-pc-webgpu.md, line: 1, commit: dc1f7b8671732f2478c2b3914cb29e4a338678a9, pin: dc1f7b8671732f2478c2b3914cb29e4a338678a9 }
 engine: dc1f7b8671732f2478c2b3914cb29e4a338678a9
@@ -30,24 +30,21 @@ node runtime-sdk/desktop/webgpu/prepare.mjs --esbuild <esbuild> --entry game.mjs
 egret-desktop --scene packed --headless --frames 60 --fixed-step --screenshot frame.png --report frame.json
 ```
 
-- **Files.** Use `fetch('tiles.bin', { headers: { Range: 'bytes=0-79' } })` for a slice under `--assets`. Check 206 and `Content-Range`. Invalid or multiple ranges return 416. No network.
-- **Navigation.** Bundle `serveNavigation3D(self)` with its dependencies as one classic script. Pass its Blob URL to `new Worker(url)`, revoke the URL, then use `createTiledNavMesh3D({ port: worker })`. Keep updating each frame while `mesh.whenLoaded()` resolves. On exit call `mesh.dispose()` and `worker.terminate()`. No module workers, `fetch` or `importScripts` in the worker.
-- **Mouse.** Handle rejection of `canvas.requestPointerLock()`. While locked read `movementX` and `movementY`. Blur or `document.exitPointerLock()` releases the pointer.
-- **Full screen.** In a focused window, `await canvas.requestFullscreen()` on the main canvas. Check `document.fullscreenElement` on `fullscreenchange`. Escape exits and releases the pointer.
-- **Audio.** Add `--audio-out mix.wav` in headless mode for the native mix (48 kHz stereo PCM). Check `audibleFrames` in the report.
-- **Window.** `windowPresents` counts calls to present. It cannot measure scanout.
+- **Files.** A single `Range: 'bytes=0-79'` under `--assets` gives 206 and `Content-Range`. Invalid or multiple ranges give 416. No network.
+- **Navigation.** Bundle `serveNavigation3D(self)` as a classic script. Give its Blob URL to `new Worker(url)`, revoke the URL and use `createTiledNavMesh3D({ port: worker })`. Update each frame while waiting for tiles. End with `mesh.dispose()` and `worker.terminate()`. No modules or worker fetch.
+- **Labels.** Keep WebGPU on the main canvas. Use `new OffscreenCanvas(256, 64)` with a 2D context for `measureText` and `fillText`. Use installed px fonts and solid fills. Limit each side to 4096 and the area to 1,048,576 pixels. Blend straight RGBA edges or fill the background first.
+- **Input.** Focus the main canvas, then call `canvas.setTextInput({x,y,width,height})` in CSS pixels. Preview composition, insert `event.data` once on `input` and stop with `canvas.setTextInput(null)`. Reopen after blur.
+- **Mouse.** Handle rejection of `canvas.requestPointerLock()`. Read `movementX` and `movementY` while locked.
+- **Full screen.** In a focused window use `await canvas.requestFullscreen()`. Escape exits and releases the pointer. `windowPresents` counts calls to present.
+- **Audio.** Add `--audio-out mix.wav` headless for 48 kHz stereo PCM.
 - **Startup.** Read `--search` via `location.search`. Prepare pipelines while loading.
 - **Recovery.** Test `renderer.restoreDevice()` with `--lose-device 20`.
 
 ## Limits
 
-- Set `backend: 'webgpu'` to avoid `WORLD3D_CONTEXT_UNAVAILABLE: webgl2`.
-- `await` outside a function does not pack. Move it into `start`.
-- Draw the interface in World3D. This page lacks HTML controls, a 2D context, Web Audio and text input.
-- Pictures are PNG or JPEG up to 4096 on a side. KTX2 files that need a transcoder do not load.
+- Set `backend: 'webgpu'` to avoid `WORLD3D_CONTEXT_UNAVAILABLE: webgl2`. Keep `await` inside functions.
+- No HTML forms, full Canvas 2D, Web Audio or Basis transcoding. PNG/JPEG up to 4096 per side.
 
-**Compare.** `runtime-sdk/desktop/webgpu/compare.mjs` compares the same packed scene in the host and a headless browser. Use fixed frame steps and seeded randomness.
+Compare the host and browser with `runtime-sdk/desktop/webgpu/compare.mjs` and fixed inputs. Windows D3D12 and Vulkan passed 80 losses headless (RTX 5090 Laptop). Check physical input and playback separately.
 
-**Coverage.** Metal timings only. Windows D3D12 and Vulkan passed 80 losses headless (RTX 5090 Laptop). Check input, display and speakers separately.
-
-场景导出 `start(canvas)` 并返回应用。单段读取应返回 206。导航用经典 Blob Worker，退出时调用 `terminate()`。无头录音用 `--audio-out mix.wav`。Windows 两个后端均通过连续丢失 80 次设备的无头检查，指针锁定和全屏仍需在真实窗口实测。
+离屏画布绘制中文。主画布用 `canvas.setTextInput(caret)` 登记光标，只在 `input` 时插入。输入法已回放，系统候选窗仍需实测。

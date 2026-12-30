@@ -2,6 +2,7 @@
 // The script half of the desktop host's browser renderer, without the host: page.js and webgpu.js run in a realm of
 // their own over a stand-in that notes each native call. verify.mjs checks the same against a real GPU.
 import assert from 'node:assert/strict';
+import './canvas2d.test.mjs';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,7 +25,7 @@ function tables() {
 }
 
 /** A page with a stand-in host. `calls` holds what crossed, as [name, ...arguments]; `events` is what the host tells next. */
-function open({assets = {}, range, bootstrap, pointerLock, fullscreen, density = 1, registry} = {}) {
+function open({assets = {}, range, bootstrap, pointerLock, fullscreen, textInput, density = 1, registry} = {}) {
   const calls = [], events = [], said = [], failures = [];
   let number = 0;
   const words = new ArrayBuffer(4096), note = (name, answer) => (...given) => {
@@ -55,6 +56,7 @@ function open({assets = {}, range, bootstrap, pointerLock, fullscreen, density =
   const context = vm.createContext({EgretWebGPUHost: native, DOMException, performance: {now: () => performance.now()}, queueMicrotask, setTimeout, clearTimeout,
     AbortController, AbortSignal, console: {info() {}, warn: text => said.push(text), error: text => said.push(text)},
     EgretDesktop: {languages: () => 'zh-CN,en', setCursor() {}, fail: text => failures.push(text)}});
+  if (textInput) context.EgretDesktop.textInput = textInput;
   if (pointerLock) native.pointerLock = pointerLock;
   if (fullscreen) native.fullscreen = fullscreen;
   if (registry) context.FinalizationRegistry = registry;
@@ -182,6 +184,79 @@ test('WG03 a press goes from the canvas to the window, is captured, and a key sa
   assert.equal(scene.keyEvent('down', key), false);
   page.addEventListener('keydown', event => event.preventDefault());
   assert.equal(scene.keyEvent('down', key), true);
+});
+
+test('WG03-ime one main-canvas field previews words and inserts only the committed text', () => {
+  const fields = [], changes = [], keys = [], events = [];
+  const {page} = open({textInput: (...args) => fields.push(args), density: 2});
+  const {document, EgretDesktopScene: scene} = page, canvas = document.querySelector('canvas');
+  const caret = {x: 18, y: 23, width: 1, height: 16};
+  page.addEventListener('keydown', event => keys.push(event.isComposing));
+  for (const type of ['compositionstart', 'compositionupdate', 'compositionend'])
+    canvas.addEventListener(type, e => changes.push([e.type, e.data, e.selectionStart, e.selectionEnd]));
+  for (const type of ['beforeinput', 'input']) document.addEventListener(type, e => {
+    events.push([e.type, e.data, e.inputType, e.isComposing]);
+    if (e.data === '，') e.preventDefault();
+  });
+  assert.equal(scene.compose(1, 'held', 'ni', 1, 2), false);
+  assert.throws(() => document.createElement('canvas').setTextInput(caret), {name: 'NotSupportedError'});
+  assert.throws(() => canvas.setTextInput({...caret, width: NaN}), {name: 'TypeError'});
+  assert.deepEqual(fields, []);
+  canvas.setTextInput(caret);
+  const [id] = fields[0];
+  assert.equal(scene.compose(id, 'held', 'ni', 1, 2), true);
+  scene.keyEvent('down', {code: 'KeyN', key: 'n'});
+  canvas.setTextInput({...caret, x: 26});
+  assert.deepEqual(fields, [[id, 18, 23, 1, 16], [id, 26, 23, 1, 16]]);
+  scene.compose(id, 'held', '你😀好', 1, 4);
+  assert.deepEqual(events, []);
+  assert.equal(scene.compose(id, 'typed', '你好', 0, 0), true);
+  scene.keyEvent('down', {code: 'KeyA', key: 'a'});
+  scene.compose(id, 'typed', '，', 0, 0);
+  assert.deepEqual(keys, [true, false]);
+  assert.deepEqual(changes, [['compositionstart', '', 0, 0], ['compositionupdate', 'ni', 1, 2],
+    ['compositionupdate', '你😀好', 1, 4], ['compositionend', '你好', 0, 0]]);
+  assert.deepEqual(events, [['beforeinput', '你好', 'insertText', false], ['input', '你好', 'insertText', false],
+    ['beforeinput', '，', 'insertText', false]]);
+  // The game may switch fields synchronously as composition ends.
+  canvas.addEventListener('compositionend', () => {
+    canvas.setTextInput(null);
+    canvas.setTextInput(caret);
+  }, {once: true});
+  scene.compose(id, 'held', 'ming', 4, 4);
+  scene.compose(id, 'typed', '明', 0, 0);
+  assert.notEqual(fields.at(-1)[0], id);
+  assert.equal(events.length, 3, 'the next field does not receive the previous commit');
+});
+
+test('WG03-ime cancellation rejects late words even when another field has opened', async () => {
+  const fields = [], ends = [], inserts = [];
+  const {page} = open({textInput: id => fields.push(id)});
+  const {document, EgretDesktopScene: scene, EgretPage: host} = page, canvas = document.querySelector('canvas');
+  const start = () => canvas.setTextInput({x: 0, y: 0, width: 1, height: 20});
+  canvas.addEventListener('compositionend', e => ends.push(e.data));
+  canvas.addEventListener('input', e => inserts.push(e.data));
+  const stops = [() => canvas.setTextInput(null), () => canvas.blur(), () => host.focused(false), () => scene.pause(), () => scene.close()];
+  for (const [index, stop] of stops.entries()) {
+    start();
+    const old = fields.at(-1);
+    scene.compose(old, 'held', 'ming', 4, 4);
+    await stop();
+    assert.equal(fields.at(-1), 0);
+    assert.equal(scene.compose(old, 'typed', '明', 0, 0), false);
+    if (document.hidden || !document.hasFocus() || document.activeElement !== canvas)
+      assert.throws(start, {name: 'InvalidStateError'});
+    assert.equal(ends.length, index + 1);
+    if (index === stops.length - 1) break;
+    scene.resume();
+    host.focused(true);
+    canvas.focus();
+    start();
+    assert.notEqual(fields.at(-1), old);
+    assert.equal(scene.compose(old, 'typed', '明', 0, 0), false);
+  }
+  assert.deepEqual(ends, ['', '', '', '', '']);
+  assert.deepEqual(inserts, []);
 });
 
 test('WG03-fullscreen the main canvas follows window state while F and L remain game keys', async () => {

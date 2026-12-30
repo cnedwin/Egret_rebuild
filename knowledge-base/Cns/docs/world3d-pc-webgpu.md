@@ -53,7 +53,7 @@ node runtime-sdk/desktop/package.mjs --scene packed --host egret-desktop --notic
 ## 脚本能用什么
 
 - **WebGPU**：引擎渲染器用到的调用。包括缓冲、纹理（含 BC、ETC2 和 ASTC 4x4）、采样器、立即或异步创建的渲染管线、渲染通道、复制、时间戳查询、用于读取的 `mapAsync`、错误作用域、`uncapturederror` 和 `device.lost`。
-- **一块画布**：与窗口一样大，支持 `getContext('webgpu')`。无头运行时画到离屏图片。
+- **一块主画布**支持 `getContext('webgpu')`。画布像素尺寸和窗口尺寸分开设置，无头运行时截取画布。
 - **网页环境**：`requestAnimationFrame`、定时器、`performance`、读取 `--assets` 文件的 `fetch`、支持 PNG 和 JPEG 的 `createImageBitmap`、`URL`、`Blob`、指针、鼠标、滚轮和按键事件、`navigator.getGamepads()`、`matchMedia`，以及存在游戏存档目录里的 `localStorage`。
 
 没有实现的调用会抛出 `NotSupportedError` 并写明名字，不会悄悄跳过。设备丢失时，还没完成的 Promise 都会有结果，`WebGPURenderer3D.restoreDevice()` 可以换新设备继续画。
@@ -119,10 +119,42 @@ egret-desktop --scene packed --headless --fixed-step --frames 60 --audio-out mix
 
 宿主每帧录制一个帧间隔的游戏原生混音，最多 20 分钟，格式为 48 kHz、双声道、16 位 PCM。场景每秒 60 帧时，上述命令录制 1 秒。在报告中确认 `audio.output` 为 `capture`，再检查 `audio.capture` 的 `frames`、`audibleFrames` 和 `truncated`。
 
+## 绘制文字标签
+
+主画布继续使用 WebGPU。在场景脚本里，用 `new OffscreenCanvas(width, height)` 或独立的 `document.createElement('canvas')` 创建小型 2D 文字层。
+
+```js
+function makeLabel() {
+  const label = new OffscreenCanvas(256, 64);
+  const ctx = label.getContext('2d');
+  ctx.font = 'bold 34px "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f0a830';
+  ctx.fillText('白鹭 Egret', 128, 32);
+  return label;
+}
+```
+
+将 `makeLabel()` 返回的画布记作 `label`，用 `device.queue.copyExternalImageToTexture({ source: label }, { texture }, [256, 64])` 上传到 256 × 64 的 RGBA8 纹理。文字使用直通 RGBA，字形边缘有半透明像素。直接复制到不透明画布而不做混合，边缘可能出现锯齿。请使用开启透明混合的材质，或先在文字层填上不透明底色。
+
+- 单边不超过 4096，面积不超过 1,048,576 像素。给宽或高赋值会重置像素和绘制状态。将一边设为零可以释放像素缓冲。
+- 使用已安装的字体，字号为 1 到 512 px，可设置字重和斜体。每行最多 4096 个 UTF-16 码元。`measureText` 和 `fillText` 复用宿主的字体回退。基线支持 top、middle、alphabetic 和 bottom。
+- 支持纯色填充（十六进制、数值形式的 `rgb()` 或 `rgba()`）、`globalAlpha`、`save`、`restore`，以及使用整数像素矩形的 `fillRect`、`clearRect` 和 `getImageData`。此子集不支持路径、变换、描边和 `drawImage`。
+- `await createImageBitmap(label)` 复制像素。`label.transferToImageBitmap()` 从 OffscreenCanvas 转移像素，留下空白图层。位图用完后调用 `close()`。
+
+## 处理中文输入
+
+在主画布上自绘输入框时，让可见窗口和画布获得焦点，再调用 `canvas.setTextInput({ x, y, width, height })`。光标矩形以画布左上角为原点，单位为 CSS 像素，宽高须为正。再次调用可以移动候选窗锚点。
+
+监听 `compositionstart`、`compositionupdate` 和 `compositionend` 显示预编辑文字。更新事件的 `selectionStart` 和 `selectionEnd` 按 UTF-16 码元计。仅在 `input` 事件中插入确认后的 `event.data`，避免重复插入。在 `beforeinput` 中调用 `preventDefault()` 可拒绝插入。按键事件的 `isComposing` 表示正在组字。普通按键仍由游戏处理。
+
+切换输入框前调用 `canvas.setTextInput(null)`。失焦、隐藏和关闭窗口也会取消预编辑，回到输入框时重新开启。
+
 ## 限制
 
 - 没有计算着色器、存储纹理、间接绘制、渲染包、遮挡查询和模板操作，引擎目前不用它们。`mapAsync` 只能读，不能写。
-- 没有 2D 画布上下文、HTML 元素、浏览器 Web Audio、文字输入和输入法。文字和菜单需要用 World3D 画。
+- 没有 HTML 表单和浏览器 Web Audio，控件由场景绘制。
 - 图片支持 PNG 和 JPEG，边长不超过 4096。KTX2 的 Basis 转码器需要在 Worker 里调用 `importScripts` 和 `fetch`，这类文件仍需在打包前转换。
 - 只支持 D3D12、Vulkan 和 Metal，GL 层会拒绝这样的场景。
 - `play3d` 用 WebGL2 绘制，所以 Play 游戏仍用宿主自带的渲染器。
@@ -170,6 +202,10 @@ node runtime-sdk/desktop/webgpu/compare.mjs --host <egret-desktop> --scene packe
 
 两后端均通过。各后端两次截图逐字节一致，存活资源计数一致，没有仍在等待队列完成的设备。这一项不衡量内存峰值。运行 Windows 全套检查时给 `verify.mjs` 加上 `--backends dx12,vulkan`。
 
+后续用相同显卡和最终调试构建运行完整脚本，D3D12 和 Vulkan 各通过 7 项。该轮连续 80 次和单次设备丢失的进程私有内存差值分别为 −11.63 MiB 和 +39.16 MiB，均低于 128 MiB。两后端在 60 帧和 1200 帧结束时记录的存活对象数均为 407 和 405。短期强制丢失测试不能代替游戏长时驻留观察。
+
 另一次 12 帧无头测试中，两后端都从自制文件读取了 64 MiB 的单段数据，收到 206 并逐字节核对一致。越界请求返回 416。Worker 发回 16 个瓦片和一条完整路径。这次测试未解码或绘制 4K 纹理。
 
-每秒 60 帧时，两后端各录制了 60 帧单频信号和 60 帧静音，生成的两组 1 秒 WAV 文件分别逐字节一致。指针锁定和全屏使用模拟窗口验证。实物输入设备、显示器和扬声器播放仍需在交互窗口里另测。
+每秒 60 帧时，两后端各录制了 60 帧单频信号和 60 帧静音，生成的两组 1 秒 WAV 文件分别逐字节一致。指针锁定和全屏使用模拟窗口验证。
+
+在同一块 Windows 显卡上，两后端直接上传 256 × 64 中文标签和上传快照后，各自读回的 65,536 字节都与原图一致。两张 300 × 150 的主画布截图也相同。另在 640 × 360 主画布使用深色实底合成，两个后端的截图一致。1,179 个半透明边缘像素产生 222 种中间色，逐通道数值符合预期。另一次无头输入回放中，两后端都收到 6 条预编辑和提交命令。输入框分别收到一次“你好”和“，”，取消的“ming”未插入。实体键盘、系统候选窗、鼠标、手柄、显示器和扬声器播放仍需在交互窗口里另测。

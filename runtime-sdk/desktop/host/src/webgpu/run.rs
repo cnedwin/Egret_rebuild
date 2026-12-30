@@ -2,7 +2,7 @@
 //! A scene with the browser renderer, from its start through its frames, and
 //! the loop of a run without a window.
 use super::{Page, Work};
-use crate::{gpu, js, pads, pointer, Measure, Options, SceneFile};
+use crate::{gpu, js, pads, pointer, typing, Measure, Options, SceneFile};
 use std::time::{Duration, Instant};
 use winit::keyboard::ModifiersState;
 
@@ -165,6 +165,7 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
     measure.virtual_ready_ms = session.runtime.state.borrow().virtual_ms;
     let (mut size, mut density) = ((size.0 as f64, size.1 as f64), options.scale);
     let (mut mouse, mut modifiers, mut pad) = (pointer::Mouse::default(), ModifiersState::empty(), None);
+    let mut method = typing::Method::default();
     if !options.pad_steps.is_empty() {
         measure.pad_reader = Some("script");
     }
@@ -196,7 +197,7 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
             session.page.resize(&mut session.runtime, size, density)?;
             eprintln!("egret: window at frame {index} {size:?} by {density}");
         }
-        input(options, session, measure, index, (size, density), (&mut mouse, &mut modifiers, &mut pad))?;
+        input(options, session, measure, index, (size, density), (&mut mouse, &mut modifiers, &mut pad, &mut method))?;
         if options.lose_device == Some(index) {
             eprintln!("egret: frame {index} takes the GPU device away");
             session.page.lose_devices();
@@ -229,7 +230,7 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
 
 /// What the command line has the player do in this frame.
 fn input(options: &Options, session: &mut Session, measure: &mut Measure, index: u32, (size, density): ((f64, f64), f64),
-    (mouse, modifiers, pad): (&mut pointer::Mouse, &mut ModifiersState, &mut Option<pads::Pad>)) -> Result<(), String> {
+    (mouse, modifiers, pad, method): (&mut pointer::Mouse, &mut ModifiersState, &mut Option<pads::Pad>, &mut typing::Method)) -> Result<(), String> {
     let runtime = &mut session.runtime;
     let place = pointer::Place { x: 0.0, y: 0.0, width: size.0 * density, height: size.1 * density };
     for &(at, x, y) in &options.taps {
@@ -250,6 +251,15 @@ fn input(options: &Options, session: &mut Session, measure: &mut Measure, index:
         eprintln!("egret: key {} {code} at frame {index} taken={taken}", if *down { "down" } else { "up" });
         measure.keys_sent += 1;
         measure.keys_taken += u32::from(taken);
+    }
+    for (_, events) in options.typing_steps.iter().filter(|(at, _)| *at == index) {
+        method.follow(runtime.state.borrow().field.map(|field| field.id));
+        for event in events {
+            let told = method.hear(event.clone());
+            crate::tell_typing(runtime, method, told, measure)?;
+        }
+        let told = method.settle();
+        crate::tell_typing(runtime, method, told, measure)?;
     }
     if pads::script(pad, &options.pad_steps, index) {
         runtime.call_void("EgretDesktopScene", "gamepads", &[js::Arg::Json(pads::to_json(pad.as_slice(), false))])?;

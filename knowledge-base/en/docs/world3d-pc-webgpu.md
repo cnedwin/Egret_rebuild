@@ -53,7 +53,7 @@ node runtime-sdk/desktop/package.mjs --scene packed --host egret-desktop --notic
 ## What the script has
 
 - **WebGPU**: the calls of the engine's renderer. Buffers, textures (also BC, ETC2 and ASTC 4x4), samplers, render pipelines made at once or asynchronously, render passes, copies, timestamp queries, `mapAsync` for reading, error scopes, `uncapturederror`, `device.lost`.
-- **One canvas** the size of the window, with `getContext('webgpu')`. In a headless run it is an offscreen picture.
+- **One main canvas** with `getContext('webgpu')`. Set its pixel dimensions separately from the window size. A headless run captures the canvas.
 - **A page**: `requestAnimationFrame`, timers, `performance`, `fetch` for the files of `--assets`, `createImageBitmap` for PNG and JPEG, `URL`, `Blob`, pointer, mouse, wheel and key events, `navigator.getGamepads()`, `matchMedia`, `localStorage` in the save folder of the game.
 
 A call that is missing throws `NotSupportedError` and names itself. Nothing is skipped silently. A lost device settles its open promises, and `WebGPURenderer3D.restoreDevice()` draws on with a new one.
@@ -119,10 +119,42 @@ egret-desktop --scene packed --headless --fixed-step --frames 60 --audio-out mix
 
 The host records one frame interval of the game's native mix per frame, up to 20 minutes, as 48 kHz stereo 16-bit PCM. At 60 frames per second the command records one second. In the report check `audio.output` for `capture`, then `audio.capture.frames`, `audibleFrames` and `truncated`.
 
+## Draw a text label
+
+Keep WebGPU on the main canvas. In the scene script use `new OffscreenCanvas(width, height)` or a detached `document.createElement('canvas')` for a small 2D text layer.
+
+```js
+function makeLabel() {
+  const label = new OffscreenCanvas(256, 64);
+  const ctx = label.getContext('2d');
+  ctx.font = 'bold 34px "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#f0a830';
+  ctx.fillText('白鹭 Egret', 128, 32);
+  return label;
+}
+```
+
+Upload the layer to a 256 × 64 RGBA8 texture with `device.queue.copyExternalImageToTexture({ source: label }, { texture }, [256, 64])`, where `label` is the result of `makeLabel()`. Glyph edges contain partially transparent pixels in straight RGBA. A direct copy to an opaque surface without blending can make edges look jagged. Use a material with alpha blending or paint an opaque background on the layer first.
+
+- Limit each side to 4096 and the area to 1,048,576 pixels. Assigning either dimension resets the pixels and drawing state. A zero dimension releases the backing pixels.
+- Use installed fonts, sizes from 1 to 512 px, an optional weight and italic. Each line holds at most 4096 UTF-16 code units. `measureText` and `fillText` use the host's font fallback. Available baselines are top, middle, alphabetic and bottom.
+- Use solid fills (hexadecimal, numeric `rgb()` or `rgba()`), `globalAlpha`, `save`, `restore`, `fillRect`, `clearRect` and `getImageData` with integer pixel rectangles. This subset has no paths, transforms, strokes or `drawImage`.
+- `await createImageBitmap(label)` copies the pixels. `label.transferToImageBitmap()` moves them from an OffscreenCanvas and leaves a blank layer. Close the bitmap after use.
+
+## Handle Chinese input
+
+For a field drawn on the main canvas, focus the visible window and canvas, then call `canvas.setTextInput({ x, y, width, height })`. Give the caret rectangle in CSS pixels from the top left of the canvas with positive width and height. Call again to move the candidate window.
+
+Use `compositionstart`, `compositionupdate` and `compositionend` to preview text. Updates give `selectionStart` and `selectionEnd` in UTF-16 code units. Insert the committed `event.data` only once, on `input`. Calling `preventDefault()` on `beforeinput` cancels insertion. Check `isComposing` on key events. The game still handles ordinary keys.
+
+Call `canvas.setTextInput(null)` before switching fields. Losing focus, hiding or closing the window cancels composition. Enable input again on return.
+
 ## Limits
 
 - No compute, storage textures, indirect draws, render bundles, occlusion queries or stencil operations: the engine does not use them yet. `mapAsync` reads and does not write.
-- No 2D canvas context, HTML elements, browser Web Audio, text input or IME. Text and menus have to be drawn with World3D.
+- No HTML forms or browser Web Audio. Draw the controls in the scene.
 - Pictures are PNG or JPEG with sides up to 4096. The KTX2 Basis transcoder needs `importScripts` and `fetch` in its worker, so these files still require conversion before packing.
 - Only the D3D12, Vulkan and Metal tiers. The GL tier refuses such a scene.
 - `play3d` draws with WebGL2, so Play games keep the built-in renderer.
@@ -170,6 +202,10 @@ After the host began retiring views and textures on device loss, a debug build r
 
 Both passed. On each backend the two screenshots matched byte for byte, live resource counts matched and no device was still draining. This check does not measure peak memory. Run `verify.mjs` with `--backends dx12,vulkan` for the full Windows suite.
 
+A later complete run of the script on the same GPU with the final debug build passed all seven checks per backend. The difference in process private memory between 80 losses and one was −11.63 MiB on D3D12 and +39.16 MiB on Vulkan, below 128 MiB in both cases. Each backend reported 407 live objects after 60 frames and 405 after 1,200 frames. Forced losses in a short run cannot establish long-term memory stability in a game.
+
 In a separate 12-frame headless test, both backends returned 206 for a 64 MiB slice of a generated file. Every byte matched. An out-of-range request returned 416. The worker sent 16 tiles and a complete path. This test did not decode or draw a 4K texture.
 
-At 60 frames per second, each backend recorded 60 frames of a single tone and 60 frames of silence. The one-second WAV files for each case matched byte for byte across backends. Pointer lock and full screen were checked with a stand-in window. Test physical input, display and speaker playback separately in an interactive window.
+At 60 frames per second, each backend recorded 60 frames of a single tone and 60 frames of silence. The one-second WAV files for each case matched byte for byte across backends. Pointer lock and full screen were checked with a stand-in window.
+
+On the same Windows GPU both backends read back all 65,536 bytes of the 256 × 64 Chinese label correctly, both directly and from a snapshot. The 300 × 150 main canvas screenshots matched. Compositing on a dark opaque background at 640 × 360 also gave identical screenshots. The 1,179 partially covered edge pixels yielded 222 intermediate shades with the expected channel values. A separate headless input replay on each backend delivered six composition and commit commands. The field received “你好” and “，” once each and skipped the cancelled “ming”. Check physical keys, the system candidate window, mouse, gamepad, display and speaker playback separately in an interactive window.
