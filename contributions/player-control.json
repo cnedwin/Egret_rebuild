@@ -2,6 +2,10 @@
   "schemaVersion": 1,
   "files": [
     {
+      "path": "guide/cards/workflow/desktop-player-control.txt",
+      "originRole": "First-party offline instructions about controlling the desktop development host, written with AI assistance under Apache-2.0."
+    },
+    {
       "path": "Wing/server/player-session.mjs",
       "originRole": "First-party local workbench bridge to a trusted development host and session lifetime management, independently authored with AI assistance under Apache-2.0.",
       "criticalComment": true

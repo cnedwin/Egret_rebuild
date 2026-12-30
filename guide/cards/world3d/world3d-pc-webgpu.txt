@@ -2,7 +2,7 @@
 id: world3d-pc-webgpu
 title: Run a World3D scene with the browser's renderer in the desktop host
 applies: [world3d]
-triggers: ["desktop host webgpu", "World3D on PC", "WebGPURenderer3D without a browser", "more than 56 bones", "egret-desktop --renderer webgpu", "webgpu/prepare.mjs", "native PC World3D", "桌面宿主 WebGPU", "电脑版 3D", "超过 56 根骨头", "不用浏览器跑 3D", "desktop Range 206", "desktop Blob worker", "desktop pointer lock", "桌面分段读取", "桌面导航线程", "桌面指针锁定", "desktop fullscreen", "桌面全屏", "desktop --audio-out", "桌面录音", "desktop text canvas", "desktop IME", "桌面中文输入", "离屏画布文字", "desktop SkinUi", "桌面透明 Play", "desktop player control", "player CLI", "desktop recording", "桌面播放器调试", "命令行录屏", "后台输入回放"]
+triggers: ["desktop host webgpu", "World3D on PC", "WebGPURenderer3D without a browser", "more than 56 bones", "egret-desktop --renderer webgpu", "webgpu/prepare.mjs", "native PC World3D", "桌面宿主 WebGPU", "电脑版 3D", "超过 56 根骨头", "不用浏览器跑 3D", "desktop Range 206", "desktop Blob worker", "desktop pointer lock", "桌面分段读取", "桌面导航线程", "桌面指针锁定", "desktop fullscreen", "桌面全屏", "desktop --audio-out", "桌面录音", "desktop text canvas", "desktop IME", "桌面中文输入", "离屏画布文字", "desktop SkinUi", "桌面透明 Play"]
 local: [canvas]
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-pc-webgpu.md, line: 1, commit: dc1f7b8671732f2478c2b3914cb29e4a338678a9, pin: dc1f7b8671732f2478c2b3914cb29e4a338678a9 }
@@ -40,19 +40,7 @@ egret-desktop --scene packed --headless --frames 60 --fixed-step --screenshot fr
 - **Startup.** Read `--search` via `location.search`. Prepare pipelines while loading.
 - **Recovery.** Test `renderer.restoreDevice()` with `--lose-device 20`.
 
-## Control a development player
-
-Use the matching development host in a trusted checkout. For Codex, Claude and Wing, use the player CLI for game input, screenshots, recording, audio checks and performance. Keep desktop automation out of the loop.
-
-```sh
-node runtime-sdk/desktop/control.mjs --host <player> --scene <prepared-dir> --out <new-dir> --fixed-step --audio
-```
-
-- Expect `egret.player/1` paused at frame 1. Write one JSON object per line. Try `{"op":"input","action":"pad","value":"a=1"}`, `{"op":"advance","frames":3}`, then `{"op":"screenshot"}`. Send `release` and advance one frame to clear held inputs.
-- Use `record` before advancing and `endRecord` after. Read the AVI, PNGs and separate WAV. Use `inspect` for process counters and `check` while paused for exact frame, audio and memory assertions. Finish with `stop`. Check every reply and the exit code.
-- For a visible window replace `--fixed-step --audio` with `--mode window`. Prefer headless for unattended work. Paused and captured frames affect measured speed. Check for missing counters. Present calls alone cannot establish display timing.
-
-桌面播放器调试优先使用命令行。可模拟鼠标、键盘、触点、手柄与中文输入，记录画面与混音，核对每秒完成帧数和进程占用。后台长测使用无头模式。
+- See `desktop-player-control` for CLI automation.
 
 ## Limits
 

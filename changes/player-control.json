@@ -9,6 +9,7 @@
     "body": "配套开发版宿主可通过[播放器命令行](docs/world3d-pc-webgpu.md)接收输入、逐帧推进、录像和采样。可保存 PNG、短片 AVI 和独立的无头混音 WAV，检查画面和进程指标，也能在可见窗口回放操作。Wing 源码工作区为可信本机工程提供无头调试面板。实际送显时间和扬声器输出仍需另测。"
   },
   "guide": [
+    "desktop-player-control",
     "world3d-pc-webgpu"
   ]
 }
