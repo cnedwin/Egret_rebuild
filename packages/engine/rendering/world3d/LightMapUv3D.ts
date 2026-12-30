@@ -2,7 +2,15 @@
 // Static light-map charts. The second UV set is independent of texture seams and leaves the source mesh intact.
 import { requireCount3D, World3DError } from './core3D.js';
 import { Attribute3D, type AttributeArray3D, Geometry3D } from './Geometry3D.js';
-import { mat4Determinant, vec3Cross, vec3Dot, vec3Length, vec3Normalize, vec3Sub, type NumericArray3D } from './math3D.js';
+import {
+  mat4Determinant,
+  vec3Cross,
+  vec3Dot,
+  vec3Length,
+  vec3Normalize,
+  vec3Sub,
+  type NumericArray3D
+} from './math3D.js';
 
 /** Unwrap a static triangle mesh for one square light map. */
 export interface LightMapUvOptions3D {
@@ -40,7 +48,8 @@ const turn = (a: Pair, b: Pair, p: Pair) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1
 // A shared vertex or an entire shared edge is legal, a positive area of intersection is not.
 function separates(a: Triangle, b: Triangle): boolean {
   for (let i = 0; i < 3; i++) {
-    const p = a[i]!, q = a[(i + 1) % 3]!;
+    const p = a[i]!,
+      q = a[(i + 1) % 3]!;
     if (turn(p, q, b[0]) <= 0 && turn(p, q, b[1]) <= 0 && turn(p, q, b[2]) <= 0) return true;
   }
   return false;
@@ -53,30 +62,40 @@ function charts(source: Geometry3D, corners: number[], matrix: ArrayLike<number>
   const ids = new Map<number, number>();
   for (const index of corners) {
     if (vertices.has(index)) continue;
-    const x = data[3 * index]!, y = data[3 * index + 1]!, z = data[3 * index + 2]!;
+    const x = data[3 * index]!,
+      y = data[3 * index + 1]!,
+      z = data[3 * index + 2]!;
     // Join split edges by position for adjacency only. Normal, colour and UV seams keep independent vertices.
     const key = [x, y, z].join(',');
     if (!welded.has(key)) welded.set(key, welded.size);
     ids.set(index, welded.get(key)!);
     // Omit translation, which cannot affect chart density and can erase small edges far from the origin.
-    vertices.set(index, matrix ? [
-      matrix[0]! * x + matrix[4]! * y + matrix[8]! * z,
-      matrix[1]! * x + matrix[5]! * y + matrix[9]! * z,
-      matrix[2]! * x + matrix[6]! * y + matrix[10]! * z
-    ] : [x, y, z]);
+    vertices.set(
+      index,
+      matrix
+        ? [
+            matrix[0]! * x + matrix[4]! * y + matrix[8]! * z,
+            matrix[1]! * x + matrix[5]! * y + matrix[9]! * z,
+            matrix[2]! * x + matrix[6]! * y + matrix[10]! * z
+          ]
+        : [x, y, z]
+    );
   }
   const point = (i: number) => vertices.get(corners[i]!)!;
   const edges = new Map<number, Face[]>();
   const faces: Face[] = [];
   for (let first = 0; first < corners.length; first += 3) {
-    const a = point(first), b = point(first + 1), c = point(first + 2);
+    const a = point(first),
+      b = point(first + 1),
+      c = point(first + 2);
     const normal = vec3Cross([], vec3Sub([], b, a), vec3Sub([], c, a));
     const area = vec3Length(normal);
     if (!(area > 0 && Number.isFinite(area))) throw invalid('degenerate triangle ' + first / 3);
     const face: Face = { first, normal: vec3Normalize(normal, normal), area, neighbours: [], placed: false };
     faces.push(face);
     for (let k = 0; k < 3; k++) {
-      const i = ids.get(corners[first + k]!)!, j = ids.get(corners[first + (k + 1) % 3]!)!;
+      const i = ids.get(corners[first + k]!)!,
+        j = ids.get(corners[first + ((k + 1) % 3)]!)!;
       const key = Math.min(i, j) * welded.size + Math.max(i, j);
       const list = edges.get(key);
       if (list) list.push(face);
@@ -84,17 +103,20 @@ function charts(source: Geometry3D, corners: number[], matrix: ArrayLike<number>
     }
   }
   // A non-manifold edge has no unique continuation, so keep a seam there.
-  for (const list of edges.values()) if (list.length === 2) {
-    list[0]!.neighbours.push(list[1]!);
-    list[1]!.neighbours.push(list[0]!);
-  }
+  for (const list of edges.values())
+    if (list.length === 2) {
+      list[0]!.neighbours.push(list[1]!);
+      list[1]!.neighbours.push(list[0]!);
+    }
 
   const result: Chart[] = [];
   let comparisons = 0;
   for (const seed of faces.sort((a, b) => b.area - a.area || a.first - b.first)) {
     if (seed.placed) continue;
     if (result.length >= 2048) throw budget('more than 2048 charts');
-    const a = point(seed.first), b = point(seed.first + 1), c = point(seed.first + 2);
+    const a = point(seed.first),
+      b = point(seed.first + 1),
+      c = point(seed.first + 2);
     // The middle edge is a side rather than the diagonal on a triangulated rectangle.
     const sides = [vec3Sub([], b, a), vec3Sub([], c, b), vec3Sub([], a, c)];
     sides.sort((p, q) => vec3Length(q) - vec3Length(p));
@@ -106,7 +128,10 @@ function charts(source: Geometry3D, corners: number[], matrix: ArrayLike<number>
     }
     const members: Chart['faces'] = [];
     const pending = new Set([seed]);
-    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    let x0 = Infinity,
+      y0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity;
     // Grow from a fixed plane. Testing against the seed bounds distortion even on a long chain of gentle bends.
     visit: for (const face of pending) {
       if (face.placed || vec3Dot(seed.normal, face.normal) < 0.6) continue;
@@ -120,14 +145,17 @@ function charts(source: Geometry3D, corners: number[], matrix: ArrayLike<number>
       face.placed = true;
       members.push({ first: i, points });
       for (const [x, y] of points) {
-        x0 = Math.min(x0, x); y0 = Math.min(y0, y);
-        x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+        x0 = Math.min(x0, x);
+        y0 = Math.min(y0, y);
+        x1 = Math.max(x1, x);
+        y1 = Math.max(y1, y);
       }
       for (const other of face.neighbours) pending.add(other);
     }
     if (!members.length) throw invalid('unstable chart');
     const [p, q, r] = members[0]!.points;
-    const cx = (p[0] + q[0] + r[0]) / 3, cy = (p[1] + q[1] + r[1]) / 3;
+    const cx = (p[0] + q[0] + r[0]) / 3,
+      cy = (p[1] + q[1] + r[1]) / 3;
     result.push({ faces: members, u: cx, v: cy, left: cx - x0, right: x1 - cx, bottom: cy - y0, top: y1 - cy });
   }
   return result;
@@ -146,7 +174,8 @@ interface Placement {
 function pack(list: Chart[], size: number, padding: number, scale: number): Placement[] | undefined {
   const span = (length: number) => Math.ceil(length * scale - 0.5) + padding;
   const placed = list.map(chart => {
-    const x = span(chart.left) + 0.5, y = span(chart.bottom) + 0.5;
+    const x = span(chart.left) + 0.5,
+      y = span(chart.bottom) + 0.5;
     return { chart, x, y, width: x + 0.5 + span(chart.right), height: y + 0.5 + span(chart.top) };
   });
   placed.sort((a, b) => b.height - a.height || b.width - a.width);
@@ -170,7 +199,8 @@ function pack(list: Chart[], size: number, padding: number, scale: number): Plac
 
 function layout(list: Chart[], size: number, padding: number) {
   if (!pack(list, size, padding, 0)) throw budget('increase the map size or reduce the padding');
-  let low = 0, high = Infinity;
+  let low = 0,
+    high = Infinity;
   for (const c of list) high = Math.min(high, size / Math.max(c.left + c.right, c.bottom + c.top));
   let placed: Placement[] | undefined;
   for (let step = 0; step < 24; step++) {
@@ -188,7 +218,8 @@ function layout(list: Chart[], size: number, padding: number) {
 function remap(source: Geometry3D, corners: number[], list: Chart[], size: number, padding: number): Geometry3D {
   const { placed, scale } = layout(list, size, padding);
   // Preserve original vertex numbers. Only a second chart using a vertex needs a new copy.
-  const indices = new Array<number>(corners.length), assigned = new Uint8Array(source.vertexCount);
+  const indices = new Array<number>(corners.length),
+    assigned = new Uint8Array(source.vertexCount);
   const from = Array.from({ length: source.vertexCount }, (_, i) => i);
   const uv = new Array<number>(2 * source.vertexCount).fill(0.5);
   for (const { chart, x, y } of placed) {
@@ -197,7 +228,8 @@ function remap(source: Geometry3D, corners: number[], list: Chart[], size: numbe
     for (const face of chart.faces) {
       const points = face.points;
       for (let k = 0; k < 3; k++) {
-        const corner = face.first + k, original = corners[corner]!;
+        const corner = face.first + k,
+          original = corners[corner]!;
         let index = copies.get(original);
         const p = points[k]!;
         p[0] = Math.fround((x + (p[0] - chart.u) * scale) / size);
@@ -253,21 +285,43 @@ export function createLightMapGeometry3D(source: Geometry3D, options: LightMapUv
   if (!requireCount3D(size, 'light map size', 2048)) throw invalid('size');
   requireCount3D(padding, 'light map padding', 32);
   if (matrix !== undefined) {
-    if (!matrix || matrix.length !== 16 || !Array.from(matrix).every(Number.isFinite) ||
-        matrix[3] !== 0 || matrix[7] !== 0 || matrix[11] !== 0 || matrix[15] !== 1 ||
-        !Number.isFinite(mat4Determinant(matrix)) || mat4Determinant(matrix) === 0)
+    if (
+      !matrix ||
+      matrix.length !== 16 ||
+      !Array.from(matrix).every(Number.isFinite) ||
+      matrix[3] !== 0 ||
+      matrix[7] !== 0 ||
+      matrix[11] !== 0 ||
+      matrix[15] !== 1 ||
+      !Number.isFinite(mat4Determinant(matrix)) ||
+      mat4Determinant(matrix) === 0
+    )
       throw invalid('invertible affine matrix');
   }
-  if (source.topology !== 'triangles' || source.morphTargets.length || source.getAttribute('joints') ||
-      source.getAttribute('weights')) throw invalid('static triangles required');
+  if (
+    source.topology !== 'triangles' ||
+    source.morphTargets.length ||
+    source.getAttribute('joints') ||
+    source.getAttribute('weights')
+  )
+    throw invalid('static triangles required');
   const position = source.getAttribute('position');
   if (!position || position.itemSize !== 3 || position.normalized || !(position.data instanceof Float32Array))
     throw invalid('expected float positions');
   const count = requireCount3D(source.drawCount, 'light map triangle count', 65536 * 3);
   if (!count) throw invalid('empty geometry');
   for (const { start, count: length, materialIndex } of source.groups) {
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(length) || !Number.isSafeInteger(materialIndex) ||
-        start < 0 || length < 0 || materialIndex < 0 || start % 3 || length % 3 || start + length > count)
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(length) ||
+      !Number.isSafeInteger(materialIndex) ||
+      start < 0 ||
+      length < 0 ||
+      materialIndex < 0 ||
+      start % 3 ||
+      length % 3 ||
+      start + length > count
+    )
       throw invalid('material group');
   }
   requireCount3D(source.vertexCount, 'light map vertex count', 196608);

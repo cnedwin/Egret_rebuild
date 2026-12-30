@@ -2,7 +2,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  createPerspectiveCamera3D, createRockGeometry3D, createRockMaterial3D, InstancedMesh3D, Scene3D
+  createPerspectiveCamera3D,
+  createRockGeometry3D,
+  createRockMaterial3D,
+  InstancedMesh3D,
+  Scene3D
 } from '@egret/engine/world3d';
 import { createWebGL2Renderer3D } from '@egret/engine/webgl2/world3d';
 import { createWebGPURenderer3D } from '@egret/engine/webgpu/world3d';
@@ -32,8 +36,14 @@ test('rock profiles share both programs without sharing parameters or allocating
 
 test('dry, sea level and a negative water line remain distinct without shifting mineral detail', () => {
   const options = {
-    seed: 93, color: [0.5, 0.25, 0.125], roughness: 0.65, scale: 2,
-    strength: 0, bump: 0.25, moss: 0.5, wetBand: 0.125
+    seed: 93,
+    color: [0.5, 0.25, 0.125],
+    roughness: 0.65,
+    scale: 2,
+    strength: 0,
+    bump: 0.25,
+    moss: 0.5,
+    wetBand: 0.125
   };
   const dry = createRockMaterial3D(options);
   const sea = createRockMaterial3D({ ...options, waterLevel: 0 });
@@ -44,7 +54,10 @@ test('dry, sea level and a negative water line remain distinct without shifting 
   assert.deepEqual([...sea.shader.uniforms.slice(4, 7)], [0, 1, 0.125]);
   assert.deepEqual([...lake.shader.uniforms.slice(4, 7)], [Math.fround(-1.65), 1, 0.125]);
   assert.deepEqual(dry.shader.uniforms.slice(8), lake.shader.uniforms.slice(8));
-  assert.notDeepEqual(dry.shader.uniforms.slice(8, 11), createRockMaterial3D({ seed: 94 }).shader.uniforms.slice(8, 11));
+  assert.notDeepEqual(
+    dry.shader.uniforms.slice(8, 11),
+    createRockMaterial3D({ seed: 94 }).shader.uniforms.slice(8, 11)
+  );
 });
 
 test('both rock hooks keep the incoming tint, transform object gradients and scale wet PBR roughness', () => {
@@ -67,10 +80,26 @@ test('both rock hooks keep the incoming tint, transform object gradients and sca
 
 test('rock input rejects inherited profile names and invalid numeric controls before packing', () => {
   for (const options of [
-    null, [], { kind: 'toString' }, { kind: '__proto__' }, { kind: ['granite'] }, { seed: 2.5 }, { seed: -1 },
-    { seed: 0x100000000 }, { scale: 0 }, { scale: 1001 }, { strength: -1 }, { bump: 2 }, { moss: NaN },
-    { wetBand: 0 }, { wetBand: 1e-82 }, { waterLevel: Infinity }, { waterLevel: 1e100 }, { waterLevel: null },
-    { roughness: -1 }, { metallic: 1.1 }
+    null,
+    [],
+    { kind: 'toString' },
+    { kind: '__proto__' },
+    { kind: ['granite'] },
+    { seed: 2.5 },
+    { seed: -1 },
+    { seed: 0x100000000 },
+    { scale: 0 },
+    { scale: 1001 },
+    { strength: -1 },
+    { bump: 2 },
+    { moss: NaN },
+    { wetBand: 0 },
+    { wetBand: 1e-82 },
+    { waterLevel: Infinity },
+    { waterLevel: 1e100 },
+    { waterLevel: null },
+    { roughness: -1 },
+    { metallic: 1.1 }
   ]) {
     assert.throws(() => createRockMaterial3D(options), { code: 'WORLD3D_INPUT_INVALID' });
   }
@@ -105,7 +134,10 @@ test('WebGL2 reuses the rock program across profiles and rebuilds it when the co
     renderer.render(scene, camera);
     const seen = rec.take();
     assert.deepEqual(seen.refusals, []);
-    assert.deepEqual(seen.draws.map(draw => draw.instances), [2]);
+    assert.deepEqual(
+      seen.draws.map(draw => draw.instances),
+      [2]
+    );
   }
   draw();
   assert.equal(sources.length, 1);
@@ -132,7 +164,10 @@ test('WebGPU replaces the lost pipeline while keeping vertex colours and instanc
     renderer.render(scene, camera);
     const seen = device.take();
     const rocks = seen.draws.filter(each => each.pipeline.code.includes('rockTint'));
-    assert.deepEqual(rocks.map(each => each.instances), [2]);
+    assert.deepEqual(
+      rocks.map(each => each.instances),
+      [2]
+    );
     return rocks[0].pipeline;
   }
   const pipeline = draw(rec);

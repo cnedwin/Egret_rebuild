@@ -2815,7 +2815,8 @@ export class WebGPURenderer3D implements Renderer3D {
     // A fragment hook that discards cuts the same holes into shadow and depth images, so it runs there too.
     const depthHook = depthOnly && hookDiscards3D(material.shader?.wgsl);
     const targets = targetSlots3D(material);
-    const live = !prepared && lit ? liveBinding3D(material, this.#rayCamera, this.#list.directionalLights[0]) : undefined;
+    const live =
+      !prepared && lit ? liveBinding3D(material, this.#rayCamera, this.#list.directionalLights[0]) : undefined;
     const reflectionMap = lit && material.shading === 'standard' && material.reflectionMap !== undefined,
       softDepth = !depthOnly && material.softness > 0 && (prepared?.soft ?? this.#softDepth),
       transmission =
@@ -2897,7 +2898,9 @@ export class WebGPURenderer3D implements Renderer3D {
       reflectionMap,
       ...(live?.kind === 'shadow' && mesh.receiveShadow ? { rayShadow: true } : {}),
       ...(live?.kind === 'water' ? { rayWater: true } : {}),
-      ...(reflectionMap && material.reflectionMask && material.shader?.wgsl !== undefined ? { reflectionMask: true } : {}),
+      ...(reflectionMap && material.reflectionMask && material.shader?.wgsl !== undefined
+        ? { reflectionMask: true }
+        : {}),
       ...(reflectionMap && material.reflectionBlur ? { reflectionBlur: true } : {}),
       toneMapped: !depthOnly && tone !== 'none' && material.toneMapped,
       linearOutput: kind === 'target' || kind === 'hdr' || kind === 'hdr-msaa',
@@ -3363,8 +3366,11 @@ export class WebGPURenderer3D implements Renderer3D {
     // The 53-bit variant key is full. A secondary view must never reuse a main-view ray program.
     if (variant && !variant.features.depthOnly) {
       const binding = liveBinding3D(material, this.#rayCamera, this.#list.directionalLights[0]);
-      if (!!variant.features.rayWater !== (binding?.kind === 'water') ||
-          !!variant.features.rayShadow !== (binding?.kind === 'shadow' && mesh.receiveShadow)) variant = undefined;
+      if (
+        !!variant.features.rayWater !== (binding?.kind === 'water') ||
+        !!variant.features.rayShadow !== (binding?.kind === 'shadow' && mesh.receiveShadow)
+      )
+        variant = undefined;
     }
     // The selected primitive and strip index format can change independently of attribute layout.
     const strip = stripIndexFormat(geometry, gpu);

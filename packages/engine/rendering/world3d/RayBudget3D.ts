@@ -52,13 +52,29 @@ export function createRayBudget3D(options: RayBudgetOptions3D): RayBudget3D {
   const hardware = dedicatedMiB >= 12288 ? 0 : dedicatedMiB >= 8192 ? 1 : 2;
   const raster = tiers.length - 1;
   let level = available ? Math.max(hardware, ceiling) : raster;
-  let reason = !available ? 'unavailable' : ceiling > hardware ? 'max-tier' : dedicatedMiB ? 'memory' : 'unknown-memory';
-  let count = 0, over = 0, slowWindows = 0;
+  let reason = !available
+    ? 'unavailable'
+    : ceiling > hardware
+      ? 'max-tier'
+      : dedicatedMiB
+        ? 'memory'
+        : 'unknown-memory';
+  let count = 0,
+    over = 0,
+    slowWindows = 0;
   const budget: RayBudget3D = {
-    get tier() { return tiers[level]!; },
-    get samples() { return samples[level]!; },
-    get width() { return widths[level]!; },
-    get reason() { return reason; },
+    get tier() {
+      return tiers[level]!;
+    },
+    get samples() {
+      return samples[level]!;
+    },
+    get width() {
+      return widths[level]!;
+    },
+    get reason() {
+      return reason;
+    },
     record(costMs) {
       if (requireFinite3D(costMs, 'ray cost in milliseconds') < 0) throw invalid('negative cost');
       if (level === raster) return false;

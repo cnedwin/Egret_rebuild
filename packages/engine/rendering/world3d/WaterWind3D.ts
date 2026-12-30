@@ -11,29 +11,77 @@ export function waterPreset3D(kind: WaterPreset3D): WaterOptions3D {
   switch (kind) {
     case 'creek':
       return {
-        width: 5, depth: 36, segmentsX: 16, segmentsZ: 96, amplitude: 0.022, wavelength: 1.8,
-        color: 0x4c9383, depthFade: 1.1, foamWidth: 0.18, reflectionSize: 0, roughness: 0.28
+        width: 5,
+        depth: 36,
+        segmentsX: 16,
+        segmentsZ: 96,
+        amplitude: 0.022,
+        wavelength: 1.8,
+        color: 0x4c9383,
+        depthFade: 1.1,
+        foamWidth: 0.18,
+        reflectionSize: 0,
+        roughness: 0.28
       };
     case 'river':
       return {
-        width: 40, depth: 512, segmentsX: 80, segmentsZ: 512, amplitude: 0.055, wavelength: 2.8,
-        color: 0x378381, depthFade: 2.5, foamWidth: 0.3, reflectionSize: 256, reflectionMask: true
+        width: 40,
+        depth: 512,
+        segmentsX: 80,
+        segmentsZ: 512,
+        amplitude: 0.055,
+        wavelength: 2.8,
+        color: 0x378381,
+        depthFade: 2.5,
+        foamWidth: 0.3,
+        reflectionSize: 256,
+        reflectionMask: true
       };
     case 'lake':
       return {
-        width: 140, depth: 140, segmentsX: 96, segmentsZ: 96, amplitude: 0.055, wavelength: 10,
-        color: 0x2b717b, rippleStrength: 0.045, roughness: 0.13, reflectionSize: 512
+        width: 140,
+        depth: 140,
+        segmentsX: 96,
+        segmentsZ: 96,
+        amplitude: 0.055,
+        wavelength: 10,
+        color: 0x2b717b,
+        rippleStrength: 0.045,
+        roughness: 0.13,
+        reflectionSize: 512
       };
     case 'coast':
       return {
-        width: 100, depth: 160, segmentsX: 128, segmentsZ: 160, amplitude: 0.22, wavelength: 11,
-        color: 0x157583, windDirection: [1, 0], reflectionMask: true, reflectionBlur: true, reflectionSize: 256
+        width: 100,
+        depth: 160,
+        segmentsX: 128,
+        segmentsZ: 160,
+        amplitude: 0.22,
+        wavelength: 11,
+        color: 0x157583,
+        windDirection: [1, 0],
+        reflectionMask: true,
+        reflectionBlur: true,
+        reflectionSize: 256
       };
     case 'ocean':
       return {
-        width: 360, depth: 360, segmentsX: 192, segmentsZ: 192, amplitude: 0.48, wavelength: 32,
-        color: 0x164966, deepColor: 0x082642, windDirection: [1, 0], rippleLength: 1.25, rippleStrength: 0.21,
-        clarity: 0, foamWidth: 0, caustics: 0, roughness: 0.19, reflectionSize: 0
+        width: 360,
+        depth: 360,
+        segmentsX: 192,
+        segmentsZ: 192,
+        amplitude: 0.48,
+        wavelength: 32,
+        color: 0x164966,
+        deepColor: 0x082642,
+        windDirection: [1, 0],
+        rippleLength: 1.25,
+        rippleStrength: 0.21,
+        clarity: 0,
+        foamWidth: 0,
+        caustics: 0,
+        roughness: 0.19,
+        reflectionSize: 0
       };
     default:
       throw new World3DError('WORLD3D_INPUT_INVALID', 'water preset');
@@ -41,7 +89,8 @@ export function waterPreset3D(kind: WaterPreset3D): WaterOptions3D {
 }
 
 export function windAngle(direction: readonly [number, number]): number {
-  const x = requireFinite3D(direction[0], 'wind x'), z = requireFinite3D(direction[1], 'wind z');
+  const x = requireFinite3D(direction[0], 'wind x'),
+    z = requireFinite3D(direction[1], 'wind z');
   if (Math.hypot(x, z) < 1e-6) throw new World3DError('WORLD3D_INPUT_INVALID', 'wind direction');
   return Math.atan2(z, x);
 }

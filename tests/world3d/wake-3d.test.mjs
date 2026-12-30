@@ -98,7 +98,7 @@ test('a single transparent draw follows surface heights, independent of the came
   }
   water.setPosition(0, 0, 0).updateWorldMatrix();
   wake.update(0.1);
-  close(bow(wake).y - first[(wake.geometry.vertexCount / wake.capacity - 1) / 2 * 3 + 1], 1.65);
+  close(bow(wake).y - first[((wake.geometry.vertexCount / wake.capacity - 1) / 2) * 3 + 1], 1.65);
   wake.clear();
   list.build(scene, camera);
   assert.equal(list.transparent.length, 0);
@@ -132,7 +132,7 @@ test('spacing is measured in water space, independent of update frequency', () =
   function advance(steps) {
     const wake = createWake3D({ width: 2 });
     wake.update(0.01, contact(0, 4), 1);
-    for (let i = 1; i <= steps; i++) wake.update(1 / steps, contact(4 * i / steps, 4), 1);
+    for (let i = 1; i <= steps; i++) wake.update(1 / steps, contact((4 * i) / steps, 4), 1);
     return Array.from({ length: wake.count }, (_, i) => bow(wake, i));
   }
   const single = advance(1);
@@ -149,7 +149,7 @@ test('an exact whole number of spacings emits the same last front at 24, 60 and 
   for (const steps of [1, 24, 60, 120]) {
     const wake = createWake3D({ width: 1 });
     wake.update(0.01, contact(0, 3.5));
-    for (let i = 1; i <= steps; i++) wake.update(1 / steps, contact(3.5 * i / steps, 3.5));
+    for (let i = 1; i <= steps; i++) wake.update(1 / steps, contact((3.5 * i) / steps, 3.5));
     assert.equal(wake.count, 11);
     close(bow(wake, 10).x, 3.5);
   }
@@ -157,7 +157,7 @@ test('an exact whole number of spacings emits the same last front at 24, 60 and 
 
 test('a refused surface sample cannot expose incomplete geometry', () => {
   let wet = true;
-  const wake = createWake3D({ heightAt: () => wet ? 0 : NaN });
+  const wake = createWake3D({ heightAt: () => (wet ? 0 : NaN) });
   wake.ripple(0, 0);
   wet = false;
   assert.throws(() => wake.update(0.1), invalid);

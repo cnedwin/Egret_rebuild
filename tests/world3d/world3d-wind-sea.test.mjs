@@ -22,7 +22,8 @@ test('water presets create separate options and never change legacy water', () =
 test('wind takes the short arc from 359 to zero without turning the swell or jumping when interrupted', () => {
   const angle = -Math.PI / 180;
   const options = { ...waterPreset3D('ocean'), windDirection: [Math.cos(angle), Math.sin(angle)] };
-  const moving = createWater3D(options), control = createWater3D(options);
+  const moving = createWater3D(options),
+    control = createWater3D(options);
   const u = moving.material.shader.uniforms;
   const heading = () => Math.atan2(u[13], u[9]);
   const exact = a => assert.ok(Math.abs(heading() - a) < 2e-7);
@@ -44,7 +45,11 @@ test('wind takes the short arc from 359 to zero without turning the swell or jum
   }
   assert.ok(Math.abs(Math.abs(heading()) - Math.PI) < 1e-6);
   for (let i = 1; i < 16; i++) if (i !== 9 && i !== 13) assert.equal(u[i], before[i]);
-  for (const d of [[0, 0], [Infinity, 1], [0, NaN]]) {
+  for (const d of [
+    [0, 0],
+    [Infinity, 1],
+    [0, NaN]
+  ]) {
     assert.throws(() => moving.turnWind(d, 1), { code: 'WORLD3D_INPUT_INVALID' });
   }
   assert.throws(() => moving.turnWind([1, 1], -1), { code: 'WORLD3D_INPUT_INVALID' });

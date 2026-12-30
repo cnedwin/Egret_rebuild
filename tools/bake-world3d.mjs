@@ -17,12 +17,25 @@ function persist(directory, file, bytes) {
 /** Save maps in little-endian UV order. Only a newly created directory can receive an export. */
 export function exportLighting(set, directory, helper) {
   const { root, options, receivers, mirror } = set;
-  if (!(root instanceof W.Object3D) || !Array.isArray(receivers) || !receivers.length ||
-      !Number.isInteger(options?.size) || options.channel === 0) throw Error('expected a scene, receivers and size for UV1');
-  const names = new Set(), seen = new Set();
+  if (
+    !(root instanceof W.Object3D) ||
+    !Array.isArray(receivers) ||
+    !receivers.length ||
+    !Number.isInteger(options?.size) ||
+    options.channel === 0
+  )
+    throw Error('expected a scene, receivers and size for UV1');
+  const names = new Set(),
+    seen = new Set();
   for (const { id, mesh } of receivers) {
-    if (typeof id !== 'string' || !/^[a-z][a-z0-9_-]{0,62}$/.test(id) || names.has(id) ||
-        !(mesh instanceof W.Mesh3D) || seen.has(mesh)) throw Error('receiver identity');
+    if (
+      typeof id !== 'string' ||
+      !/^[a-z][a-z0-9_-]{0,62}$/.test(id) ||
+      names.has(id) ||
+      !(mesh instanceof W.Mesh3D) ||
+      seen.has(mesh)
+    )
+      throw Error('receiver identity');
     names.add(id);
     seen.add(mesh);
     let node = mesh;
@@ -38,7 +51,9 @@ export function exportLighting(set, directory, helper) {
     const original = mesh.geometry;
     let receipt;
     const geometry = W.createLightMapGeometry3D(original, {
-      size: options.size, padding: options.padding ?? 2, matrixWorld: mesh.matrixWorld
+      size: options.size,
+      padding: options.padding ?? 2,
+      matrixWorld: mesh.matrixWorld
     });
     try {
       mesh.geometry = geometry;
@@ -48,8 +63,15 @@ export function exportLighting(set, directory, helper) {
       const bytes = Buffer.alloc(data.length * 2);
       for (let i = 0; i < data.length; i++) bytes.writeUInt16LE(data[i], 2 * i);
       const map = persist(directory, 'light-' + id + '.rgba16f', bytes);
-      manifest.maps.push({ id, ...map, coveredTexels, paddedTexels, triangleCount, rayCount,
-        durationMs: performance.now() - start });
+      manifest.maps.push({
+        id,
+        ...map,
+        coveredTexels,
+        paddedTexels,
+        triangleCount,
+        rayCount,
+        durationMs: performance.now() - start
+      });
     } finally {
       mesh.geometry = original;
       receipt?.texture.dispose();
@@ -66,8 +88,12 @@ export function exportLighting(set, directory, helper) {
     });
     const reference = mirrorPixels(scene, rays, cpu, mirror.camera[2]);
     const result = {
-      status: 'not-requested', rays: count, columns: mirror.columns, rows: mirror.rows,
-      hits: reference.count, behindCamera: reference.behind,
+      status: 'not-requested',
+      rays: count,
+      columns: mirror.columns,
+      rows: mirror.rows,
+      hits: reference.count,
+      behindCamera: reference.behind,
       cpu: persist(directory, 'mirror-cpu.rgba8', reference.pixels)
     };
     if (helper) {
@@ -79,7 +105,9 @@ export function exportLighting(set, directory, helper) {
         result.native = persist(directory, 'mirror-dxr.rgba8', actual.pixels);
         result.hardwareHits = actual.count;
         result.hardwareBehindCamera = actual.behind;
-        let hitMismatch = 0, differentPrimitive = 0, maxDistanceError = 0;
+        let hitMismatch = 0,
+          differentPrimitive = 0,
+          maxDistanceError = 0;
         for (let i = 0; i < count; i++) {
           if (!!cpu[i] !== !!hits[i]) hitMismatch++;
           else if (hits[i]) {
@@ -112,4 +140,7 @@ async function main(args) {
   console.log(JSON.stringify({ sceneSha256: digest(readFileSync(scene)), ...result }));
 }
 if (process.argv[1] && samePhysicalPath(resolve(process.argv[1]), fileURLToPath(import.meta.url)))
-  main(process.argv.slice(2)).catch(e => { console.error(e.stack); process.exitCode = 1; });
+  main(process.argv.slice(2)).catch(e => {
+    console.error(e.stack);
+    process.exitCode = 1;
+  });

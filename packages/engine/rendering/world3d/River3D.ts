@@ -97,9 +97,11 @@ export interface River3D {
 }
 
 function reach(flow: ReturnType<typeof riverFlow3D>, first: number, last: number): Geometry3D {
-  const columns = flow.columns, count = (last - first + 1) * columns;
+  const columns = flow.columns,
+    count = (last - first + 1) * columns;
   const positions = flow.positions.subarray(first * columns * 3, (last + 1) * columns * 3);
-  const normals = new Float32Array(count * 3), uv = new Float32Array(count * 2);
+  const normals = new Float32Array(count * 3),
+    uv = new Float32Array(count * 2);
   const indices = createIndexArray3D(count, (last - first) * (columns - 1) * 6);
   for (let row = first, at = 0, index = 0; row <= last; row++) {
     for (let column = 0; column < columns; column++, at++) {
@@ -135,7 +137,9 @@ export function createRiver3D(options: RiverOptions3D): River3D {
     { name: 'river-flow', mipmaps: false, colorSpace: 'linear', wrapS: 'clamp', wrapT: 'clamp' }
   );
   const material = riverMaterial3D(options.water, field, flow.scale);
-  const root = new Object3D(), chunks: Mesh3D[] = [], owned: Geometry3D[] = [];
+  const root = new Object3D(),
+    chunks: Mesh3D[] = [],
+    owned: Geometry3D[] = [];
   root.name = 'river';
   for (let i = 0; i < flow.rows - 1; i += chunkRows) {
     const geometry = reach(flow, i, Math.min(i + chunkRows, flow.rows - 1));
@@ -147,9 +151,11 @@ export function createRiver3D(options: RiverOptions3D): River3D {
   }
   const mirror = size ? new PlanarReflection3D({ width: size, height: size }) : undefined;
   if (mirror) material.reflectionMap = mirror.texture;
-  const plane = [0, 1, 0, -flow.height], hidden = [root];
+  const plane = [0, 1, 0, -flow.height],
+    hidden = [root];
   const uniforms = material.shader!.uniforms;
-  let time = 0, disposed = false;
+  let time = 0,
+    disposed = false;
   function live(): void {
     if (disposed) throw new World3DError('WORLD3D_DISPOSED', 'river');
   }

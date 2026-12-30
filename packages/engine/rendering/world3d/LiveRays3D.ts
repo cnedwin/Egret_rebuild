@@ -79,9 +79,15 @@ export interface LiveRays3D {
 
 const owners = new WeakSet<LiveRayHost3D>();
 export class LiveRayTexture3D extends Texture3D {
-  constructor(readonly widthPx: number, readonly heightPx: number, readonly pixels: Uint8Array) {
-    super({ width: widthPx, height: heightPx, data: pixels },
-      { colorSpace: 'linear', flipY: false, mipmaps: false, wrapS: 'clamp', wrapT: 'clamp' });
+  constructor(
+    readonly widthPx: number,
+    readonly heightPx: number,
+    readonly pixels: Uint8Array
+  ) {
+    super(
+      { width: widthPx, height: heightPx, data: pixels },
+      { colorSpace: 'linear', flipY: false, mipmaps: false, wrapS: 'clamp', wrapT: 'clamp' }
+    );
   }
 }
 interface Binding {
@@ -105,28 +111,55 @@ const invalid = (message: string) => new World3DError('WORLD3D_INPUT_INVALID', '
 export function createLiveRays3D(root: Object3D, options: LiveRayOptions3D): LiveRays3D {
   const { host, sun, water, sunRadius = 0.012, distance = 100, now, maxTriangles = 524288 } = options;
   const receivers = [...new Set(options.receivers ?? [])];
-  if (sun?.lightType !== 'directional' || typeof now !== 'function' ||
-      !Number.isFinite(sunRadius) || sunRadius < 0 || sunRadius > 0.25 ||
-      !Number.isFinite(distance) || distance <= 0 || distance > 1000000 ||
-      !Number.isInteger(maxTriangles) || maxTriangles < 1 || maxTriangles > 1048576)
+  if (
+    sun?.lightType !== 'directional' ||
+    typeof now !== 'function' ||
+    !Number.isFinite(sunRadius) ||
+    sunRadius < 0 ||
+    sunRadius > 0.25 ||
+    !Number.isFinite(distance) ||
+    distance <= 0 ||
+    distance > 1000000 ||
+    !Number.isInteger(maxTriangles) ||
+    maxTriangles < 1 ||
+    maxTriangles > 1048576
+  )
     throw invalid('sun, clock or tracing range');
   if (water && (water.shading !== 'standard' || receivers.includes(water))) throw invalid('water material');
   let capability;
   try {
     if (host && options.maxTier !== 'raster' && (water || receivers.length > 0)) capability = host.probe();
-  } catch { /* An optional native capability must not prevent first paint. */ }
+  } catch {
+    /* An optional native capability must not prevent first paint. */
+  }
   const policy = createRayBudget3D({
-    available: capability?.available === true, dedicatedMiB: capability?.dedicatedMiB ?? 0,
+    available: capability?.available === true,
+    dedicatedMiB: capability?.dedicatedMiB ?? 0,
     ...(options.maxTier === undefined ? {} : { maxTier: options.maxTier }),
     ...(options.budgetMs === undefined ? {} : { budgetMs: options.budgetMs })
   });
   const stats: LiveRayStats3D = {
-    tier: policy.tier, reason: capability?.reason || policy.reason, width: 0, height: 0, samples: 0,
-    triangles: 0, opens: 0, frames: 0, gpuMs: null, bridgeMs: 0, active: false, reflections: false, shadows: false
+    tier: policy.tier,
+    reason: capability?.reason || policy.reason,
+    width: 0,
+    height: 0,
+    samples: 0,
+    triangles: 0,
+    opens: 0,
+    frames: 0,
+    gpuMs: null,
+    bridgeMs: 0,
+    active: false,
+    reflections: false,
+    shadows: false
   };
   let buffer: Uint8Array | undefined, image: LiveRayTexture3D | undefined;
-  let capacityWidth = 0, capacityHeight = 0;
-  let disposed = false, owned = false, warming = false, previous: Camera3D | undefined;
+  let capacityWidth = 0,
+    capacityHeight = 0;
+  let disposed = false,
+    owned = false,
+    warming = false,
+    previous: Camera3D | undefined;
   const params = new Float32Array(24);
   const attached: Material3D[] = [];
   function detach() {
@@ -144,7 +177,11 @@ export function createLiveRays3D(root: Object3D, options: LiveRayOptions3D): Liv
     if (owned && host) {
       owners.delete(host);
       owned = false;
-      try { host.close(); } catch { /* Device loss can also close the session. */ }
+      try {
+        host.close();
+      } catch {
+        /* Device loss can also close the session. */
+      }
     }
     image?.dispose();
     image = undefined;
@@ -166,15 +203,25 @@ export function createLiveRays3D(root: Object3D, options: LiveRayOptions3D): Liv
     return false;
   }
   function vector(index: number, matrix: Float32Array, offset: number, sign: number, w: number) {
-    const x = matrix[offset]!, y = matrix[offset + 1]!, z = matrix[offset + 2]!;
+    const x = matrix[offset]!,
+      y = matrix[offset + 1]!,
+      z = matrix[offset + 2]!;
     const mul = sign / Math.hypot(x, y, z);
-    params[index] = x * mul; params[index + 1] = y * mul; params[index + 2] = z * mul; params[index + 3] = w;
+    params[index] = x * mul;
+    params[index + 1] = y * mul;
+    params[index + 2] = z * mul;
+    params[index + 3] = w;
   }
   function prepare(camera: Camera3D) {
     if (disposed) throw new World3DError('WORLD3D_DISPOSED', 'live rays');
     if (!host || policy.tier === 'raster') return false;
-    if (camera.projectionKind !== 'perspective' || camera.customProjection ||
-        !Number.isFinite(camera.aspect) || camera.aspect < 0.25 || camera.aspect > 5) {
+    if (
+      camera.projectionKind !== 'perspective' ||
+      camera.customProjection ||
+      !Number.isFinite(camera.aspect) ||
+      camera.aspect < 0.25 ||
+      camera.aspect > 5
+    ) {
       detach();
       stats.reason = 'unsupported-view';
       return false;
@@ -236,9 +283,15 @@ export function createLiveRays3D(root: Object3D, options: LiveRayOptions3D): Liv
       }
       const level = view.level ?? 0;
       if (!Number.isFinite(level)) throw invalid('water level');
-      if (camera.projectionKind !== 'perspective' || camera.customProjection ||
-          !Number.isFinite(camera.aspect) || camera.aspect < 0.25 || camera.aspect > 5 ||
-          !sun.visible || sun.intensity <= 0) {
+      if (
+        camera.projectionKind !== 'perspective' ||
+        camera.customProjection ||
+        !Number.isFinite(camera.aspect) ||
+        camera.aspect < 0.25 ||
+        camera.aspect > 5 ||
+        !sun.visible ||
+        sun.intensity <= 0
+      ) {
         detach();
         stats.reason = 'unsupported-view';
         return false;
@@ -247,12 +300,19 @@ export function createLiveRays3D(root: Object3D, options: LiveRayOptions3D): Liv
       const m = camera.matrixWorld;
       const reflect = !!water && !water.reflectionMap && view.reflections !== false && m[13]! > level;
       const shadow = receivers.length > 0 && view.shadows !== false;
-      if (!reflect && !shadow) { detach(); stats.reason = 'inactive'; return false; }
+      if (!reflect && !shadow) {
+        detach();
+        stats.reason = 'inactive';
+        return false;
+      }
       if (!prepare(camera) || !image || !buffer) return false;
       try {
         sun.updateWorldMatrix();
-        params[0] = m[12]!; params[1] = m[13]!; params[2] = m[14]!; params[3] = level;
-        vector(4, m, 8, -1, Math.tan(camera.fov * Math.PI / 360) / camera.zoom);
+        params[0] = m[12]!;
+        params[1] = m[13]!;
+        params[2] = m[14]!;
+        params[3] = level;
+        vector(4, m, 8, -1, Math.tan((camera.fov * Math.PI) / 360) / camera.zoom);
         vector(8, m, 0, 1, camera.aspect);
         vector(12, m, 4, 1, distance);
         vector(16, sun.matrixWorld, 8, 1, sunRadius);
@@ -288,7 +348,15 @@ export function createLiveRays3D(root: Object3D, options: LiveRayOptions3D): Liv
         return stop(error instanceof Error ? error.message : 'host-failed');
       }
     },
-    invalidate() { release(); stats.triangles = 0; },
-    dispose() { if (!disposed) { release(); disposed = true; } }
+    invalidate() {
+      release();
+      stats.triangles = 0;
+    },
+    dispose() {
+      if (!disposed) {
+        release();
+        disposed = true;
+      }
+    }
   };
 }

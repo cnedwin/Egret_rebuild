@@ -43,19 +43,22 @@ test('water forwards optical choices without advertising them to the fixed nativ
 });
 
 test('a submerged marker can be nearer than the original surface pixel while a pier really is in front', () => {
-  const scene = new w.Scene3D(), camera = w.createPerspectiveCamera3D({ aspect: 1.6 });
+  const scene = new w.Scene3D(),
+    camera = w.createPerspectiveCamera3D({ aspect: 1.6 });
   const configure = setupOptics(w, scene, camera);
   camera.updateViewMatrices();
   // Intersect the actual fixture camera ray with a horizontal plane and project the position to device depth.
   function hit(x, y, height = 0) {
-    const eye = [], direction = [];
+    const eye = [],
+      direction = [];
     camera.screenPointToRay(x / 320 - 1, 1 - y / 200, eye, direction);
     const t = (height - eye[1]) / direction[1];
     const point = eye.map((value, i) => value + t * direction[i]);
     return { point, z: camera.worldToScreenPoint([], point)[2] * 0.5 + 0.5 };
   }
   try {
-    const marker = hit(323.5, 146.5, -0.85), pier = hit(465.5, 160.5, 0.75);
+    const marker = hit(323.5, 146.5, -0.85),
+      pier = hit(465.5, 160.5, 0.75);
     assert.ok(Math.abs(marker.point[2] + 4.8) < 0.085 && marker.point[0] > 0 && marker.point[0] < 3.2);
     assert.ok(Math.abs(pier.point[2] - 1.1) < 0.3 && Math.abs(pier.point[0] - 1.12) < 0.32);
     // Both framebuffer conventions must use their own Y derivative and the same direction for the offset.
@@ -127,9 +130,7 @@ for (const backend of ['webgl2', 'webgpu']) {
       ? ['REFLECTION_MASK', 'REFLECTION_BLUR', 'REFRACTION_DEPTH_TEST'].map(key =>
           source.includes('#define ' + key + '\n')
         )
-      : ['mirrorClear *= clamp(customized.a', 'let mirrorStep =', 'let tapDepths ='].map(code =>
-          source.includes(code)
-        );
+      : ['mirrorClear *= clamp(customized.a', 'let mirrorStep =', 'let tapDepths ='].map(code => source.includes(code));
 
   test(backend + ' keeps all eight combinations distinct and restores the original variant', async t => {
     const { material, draw } = await setup(t, backend);
@@ -202,7 +203,8 @@ for (const backend of ['webgl2', 'webgpu']) {
     const renderer = gl
       ? createWebGL2Renderer3D(options)
       : await createWebGPURenderer3D({ ...options, device: recording.device });
-    const scene = new w.Scene3D(), camera = w.createPerspectiveCamera3D({ aspect: 1.6 });
+    const scene = new w.Scene3D(),
+      camera = w.createPerspectiveCamera3D({ aspect: 1.6 });
     const configure = setupOptics(w, scene, camera);
     try {
       const original = scene.children.map(mesh => mesh.geometry);

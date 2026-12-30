@@ -18,10 +18,15 @@ function fixture() {
   const mesh = new W.Mesh3D(W.createBoxGeometry3D(), receiver);
   scene.addChild(mesh);
   const water = W.createStandardMaterial3D();
-  let open = 0, close = 0, tick = 0, fail = false;
+  let open = 0,
+    close = 0,
+    tick = 0,
+    fail = false;
   const calls = [];
   const host = {
-    probe() { return { available: true, dedicatedMiB: 16000 }; },
+    probe() {
+      return { available: true, dedicatedMiB: 16000 };
+    },
     open(positions, albedo, width, height) {
       assert.equal(positions.length, 108);
       assert.equal(albedo.length, 36);
@@ -34,10 +39,22 @@ function fixture() {
       calls.push({ view: params.slice(), out });
       return { gpuMs: 0.2 };
     },
-    close() { close++; }
+    close() {
+      close++;
+    }
   };
   const options = { host, water, receivers: [receiver], sun, now: () => ++tick };
-  return { scene, camera, sun, options, calls, count: () => [open, close], lose: () => { fail = true; } };
+  return {
+    scene,
+    camera,
+    sun,
+    options,
+    calls,
+    count: () => [open, close],
+    lose: () => {
+      fail = true;
+    }
+  };
 }
 test('static positions are built once, while camera, sun and effects remain live', () => {
   const f = fixture();
@@ -115,7 +132,13 @@ test('loading warms the raster fallback first and never charges warmup to the me
   assert.equal(rays.stats.active, false);
   assert.equal(rays.update(f.camera), true);
   assert.deepEqual(f.count(), [1, 0]);
-  assert.throws(() => rays.warmup(f.camera, () => { throw Error('draw'); }), /draw/);
+  assert.throws(
+    () =>
+      rays.warmup(f.camera, () => {
+        throw Error('draw');
+      }),
+    /draw/
+  );
   assert.equal(rays.stats.active, false);
   rays.dispose();
 });

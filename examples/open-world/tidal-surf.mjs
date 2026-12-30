@@ -6,36 +6,60 @@ import { addShore } from './kit/tidal-shore.mjs';
 // One small periodic field, prepared once. Red and green distort the pattern.
 // Blue is the distance between the nearest two bubble walls, alpha the radial distance.
 function cells(W, random) {
-  const edge = 256, n = 16, data = new Uint8Array(edge * edge * 4);
+  const edge = 256,
+    n = 16,
+    data = new Uint8Array(edge * edge * 4);
   const points = Array.from({ length: n * n }, () => [random(), random(), random()]);
-  for (let j = 0; j < edge; j++) for (let i = 0; i < edge; i++) {
-    const x = i * n / edge, y = j * n / edge, a = Math.floor(x), b = Math.floor(y);
-    let d0 = 10, d1 = 10, shade = 0;
-    for (let v = b - 1; v <= b + 1; v++) for (let u = a - 1; u <= a + 1; u++) {
-      const p = points[((v + n) % n) * n + (u + n) % n];
-      const d = (x - u - p[0]) ** 2 + (y - v - p[1]) ** 2;
-      if (d < d0) { d1 = d0; d0 = d; shade = p[2]; }
-      else if (d < d1) d1 = d;
+  for (let j = 0; j < edge; j++)
+    for (let i = 0; i < edge; i++) {
+      const x = (i * n) / edge,
+        y = (j * n) / edge,
+        a = Math.floor(x),
+        b = Math.floor(y);
+      let d0 = 10,
+        d1 = 10,
+        shade = 0;
+      for (let v = b - 1; v <= b + 1; v++)
+        for (let u = a - 1; u <= a + 1; u++) {
+          const p = points[((v + n) % n) * n + ((u + n) % n)];
+          const d = (x - u - p[0]) ** 2 + (y - v - p[1]) ** 2;
+          if (d < d0) {
+            d1 = d0;
+            d0 = d;
+            shade = p[2];
+          } else if (d < d1) d1 = d;
+        }
+      const t = (2 * Math.PI) / n;
+      const w =
+        0.5 +
+        0.22 * Math.sin(t * (x * 3 + y) + Math.sin(y * t * 4)) +
+        0.18 * Math.sin(t * (y * 5 - x * 2)) +
+        0.1 * Math.sin(t * (7 * x + y * 3));
+      const at = (j * edge + i) * 4;
+      data[at] = Math.round(w * 255);
+      data[at + 1] = Math.round(shade * 255);
+      data[at + 2] = Math.min(255, Math.round(410 * (Math.sqrt(d1) - Math.sqrt(d0))));
+      data[at + 3] = Math.min(255, Math.round(Math.sqrt(d0) * 255));
     }
-    const t = 2 * Math.PI / n;
-    const w = 0.5 + 0.22 * Math.sin(t * (x * 3 + y) + Math.sin(y * t * 4)) +
-      0.18 * Math.sin(t * (y * 5 - x * 2)) + 0.1 * Math.sin(t * (7 * x + y * 3));
-    const at = (j * edge + i) * 4;
-    data[at] = Math.round(w * 255);
-    data[at + 1] = Math.round(shade * 255);
-    data[at + 2] = Math.min(255, Math.round(410 * (Math.sqrt(d1) - Math.sqrt(d0))));
-    data[at + 3] = Math.min(255, Math.round(Math.sqrt(d0) * 255));
-  }
-  return new W.Texture3D({ width: edge, height: edge, data }, { colorSpace: 'linear', wrapS: 'repeat', wrapT: 'repeat' });
+  return new W.Texture3D(
+    { width: edge, height: edge, data },
+    { colorSpace: 'linear', wrapS: 'repeat', wrapT: 'repeat' }
+  );
 }
 
 // Same wave and foam equations for both shader languages.
 function surface(wgsl) {
-  const f = wgsl ? 'let' : 'float', v = wgsl ? 'let' : 'vec2', rgb = wgsl ? 'let' : 'vec3';
-  const v4 = wgsl ? 'let' : 'vec4', p = wgsl ? 'vec2f' : 'vec2', q = wgsl ? 'vec3f' : 'vec3';
+  const f = wgsl ? 'let' : 'float',
+    v = wgsl ? 'let' : 'vec2',
+    rgb = wgsl ? 'let' : 'vec3';
+  const v4 = wgsl ? 'let' : 'vec4',
+    p = wgsl ? 'vec2f' : 'vec2',
+    q = wgsl ? 'vec3f' : 'vec3';
   const values = wgsl ? 'material.custom' : 'uCustom';
-  const read = uv => wgsl ? `textureSampleLevel(customTexture0, customTextureSampler, ${uv}, 0.0)`
-    : `textureLod(customTexture0, ${uv}, 0.0)`;
+  const read = uv =>
+    wgsl
+      ? `textureSampleLevel(customTexture0, customTextureSampler, ${uv}, 0.0)`
+      : `textureLod(customTexture0, ${uv}, 0.0)`;
   const head = wgsl
     ? 'fn customFragment(color: vec4f, worldPosition: vec3f, normal: vec3f, uv: vec2f) -> vec4f'
     : 'vec4 customFragment(vec4 color, vec3 worldPosition, vec3 normal, vec2 uv)';
@@ -57,7 +81,7 @@ ${head} {
     ${v4} chop = ${read('backwash * 0.105')};
     ${v} bend = ${p}(chop.r - 0.5, sin(here.x * 1.3 + here.y * 0.7 - time) * 0.14);
     ${v4} torn = ${read('backwash * 0.53 + bend * 0.25')};
-    ${v4} lace = ${read('backwash * 0.245 + bend * 0.18 + (torn.ra - '+p+'(0.5)) * 0.021')};
+    ${v4} lace = ${read('backwash * 0.245 + bend * 0.18 + (torn.ra - ' + p + '(0.5)) * 0.021')};
     ${f} slip = 0.16 * sin(here.x * 0.89 + here.y * 0.41 - time) + 0.21 * (chop.r - 0.5);
     ${f} phase = (here.y - run + slip) / wave.z;
     ${f} age = fract(0.25 - phase + 0.13) - 0.13;
@@ -97,22 +121,46 @@ export default {
     lab.scene.fog = { kind: 'exponential', color: [0.54, 0.73, 0.81], density: 0.012 };
     const shore = addShore(lab);
     const sea = W.createWater3D({
-      width: 100, depth: 104, segmentsX: 320, segmentsZ: 448, filterWaves: true,
-      direction: [0, 1], steepness: 0.74, wavelength: 4.3, amplitude: 0.165, speed: 0.63,
-      rippleLength: 0.43, rippleStrength: 0.047, roughness: 0.14, thickness: 0.36, clarity: 0.97,
-      deepColor: 0x197b83, color: 0xb2f4ed, depthFade: 1.65, refractionDepthTest: true, reflectionSize: 0
+      width: 100,
+      depth: 104,
+      segmentsX: 320,
+      segmentsZ: 448,
+      filterWaves: true,
+      direction: [0, 1],
+      steepness: 0.74,
+      wavelength: 4.3,
+      amplitude: 0.165,
+      speed: 0.63,
+      rippleLength: 0.43,
+      rippleStrength: 0.047,
+      roughness: 0.14,
+      thickness: 0.36,
+      clarity: 0.97,
+      deepColor: 0x197b83,
+      color: 0xb2f4ed,
+      depthFade: 1.65,
+      refractionDepthTest: true,
+      reflectionSize: 0
     });
     sea.setPosition(0, 0, -39).updateWorldMatrix();
     const wave = sea.material.shader;
     const program = W.createCustomShader3D({
-      key: 'example-tidal-surf', glslVertex: wave.glslVertex, wgslVertex: wave.wgslVertex,
-      glslNormal: wave.glslNormal, wgslNormal: wave.wgslNormal,
-      glsl: surface(false), wgsl: surface(true), uniforms: wave.uniforms, textures: [cells(W, lab.seeded(421))]
+      key: 'example-tidal-surf',
+      glslVertex: wave.glslVertex,
+      wgslVertex: wave.wgslVertex,
+      glslNormal: wave.glslNormal,
+      wgslNormal: wave.wgslNormal,
+      glsl: surface(false),
+      wgsl: surface(true),
+      uniforms: wave.uniforms,
+      textures: [cells(W, lab.seeded(421))]
     });
     sea.material.shader = program;
     lab.scene.addChild(sea);
     const u = program.uniforms;
-    u[12] = 1; u[13] = 1; u[15] = sea.position[1];
+    u[12] = 1;
+    u[13] = 1;
+    u[15] = sea.position[1];
     const view = () => {
       if (lab.isOn('high')) lab.look([1, 15, 5], [0, 0, -4]);
       else if (lab.isOn('near')) lab.look([1, 2.55, 4.1], [0, -0.4, 1.25]);

@@ -57,7 +57,11 @@ test('a sustained overrun lowers one tier at a time, resets history and never os
   const options = { ...high, budgetMs: 0.5 };
   const budget = createRayBudget3D(options);
   options.budgetMs = 100;
-  for (const expected of [['medium', 8, 384], ['low', 4, 256], ['raster', 0, 0]]) {
+  for (const expected of [
+    ['medium', 8, 384],
+    ['low', 4, 256],
+    ['raster', 0, 0]
+  ]) {
     unchanged(budget, 119, 0.6);
     assert.equal(budget.record(0.6), true);
     assert.deepEqual(profile(budget), [...expected, 'budget']);
@@ -86,13 +90,24 @@ test('a tracing failure takes effect immediately and stays local to one policy',
 
 test('invalid options and costs are rejected without advancing a partial window', () => {
   for (const options of [
-    undefined, null, {}, { available: 1 }, { ...high, maxTier: 'ultra' }, { ...high, maxTier: null },
-    { ...high, dedicatedMiB: -1 }, { ...high, dedicatedMiB: Infinity }, { ...high, dedicatedMiB: '8192' },
-    { ...high, budgetMs: NaN }, { ...high, budgetMs: 0 }, { ...high, budgetMs: -1 }
-  ]) assert.throws(() => createRayBudget3D(options), invalid);
+    undefined,
+    null,
+    {},
+    { available: 1 },
+    { ...high, maxTier: 'ultra' },
+    { ...high, maxTier: null },
+    { ...high, dedicatedMiB: -1 },
+    { ...high, dedicatedMiB: Infinity },
+    { ...high, dedicatedMiB: '8192' },
+    { ...high, budgetMs: NaN },
+    { ...high, budgetMs: 0 },
+    { ...high, budgetMs: -1 }
+  ])
+    assert.throws(() => createRayBudget3D(options), invalid);
   const budget = createRayBudget3D(high);
   unchanged(budget, 119, 9);
-  for (const cost of [undefined, null, '1', -1, NaN, Infinity, -Infinity]) assert.throws(() => budget.record(cost), invalid);
+  for (const cost of [undefined, null, '1', -1, NaN, Infinity, -Infinity])
+    assert.throws(() => budget.record(cost), invalid);
   assert.equal(budget.record(9), true);
   assert.equal(budget.tier, 'medium');
 });

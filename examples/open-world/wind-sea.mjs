@@ -7,23 +7,35 @@ export default {
   setup(lab) {
     const { scene, kit } = lab;
     const W = lab.need(
-      'Mesh3D', 'Object3D', 'createStandardMaterial3D', 'createGeometry3D', 'createCylinderGeometry3D',
-      'createWater3D', 'waterPreset3D'
+      'Mesh3D',
+      'Object3D',
+      'createStandardMaterial3D',
+      'createGeometry3D',
+      'createCylinderGeometry3D',
+      'createWater3D',
+      'waterPreset3D'
     );
     const sun = [0.085, 0.2, -0.976];
     kit.addSky({ sun, intensity: 0.84, size: 128, hdr: true });
     kit.addSun({ direction: sun, intensity: 2.3, color: 0xffe3b7, shadow: false });
     scene.fog = { kind: 'exponential', color: [0.56, 0.68, 0.83], density: 0.009 };
-    const water = scene.addChild(W.createWater3D({
-      ...W.waterPreset3D('ocean'), windDirection: [1, -0.017455], reflectionSize: 0
-    }));
+    const water = scene.addChild(
+      W.createWater3D({
+        ...W.waterPreset3D('ocean'),
+        windDirection: [1, -0.017455],
+        reflectionSize: 0
+      })
+    );
     water.updateWorldMatrix();
 
     // Build all the rock faces as one mesh. The outer rings reach below the
     // troughs, leaving no gap as the waves travel past the waterline.
-    const random = lab.seeded(413), positions = [], colors = [];
+    const random = lab.seeded(413),
+      positions = [],
+      colors = [];
     function rock(x, z, width, depth, height) {
-      const n = 14, phase = random() * Math.PI;
+      const n = 14,
+        phase = random() * Math.PI;
       let last;
       function face(a, b, c, shade) {
         const light = 0.75 + random() * 0.4;
@@ -31,12 +43,15 @@ export default {
         for (let j = 0; j < 3; j++) colors.push(shade[0] * light, shade[1] * light, shade[2] * light);
       }
       for (const [radius, y, shade] of [
-        [1.12, -2, null], [0.91, height * 0.26, [0.07, 0.1, 0.115]],
-        [0.67, height * 0.76, [0.19, 0.17, 0.14]], [0.28, height, [0.14, 0.2, 0.095]]
+        [1.12, -2, null],
+        [0.91, height * 0.26, [0.07, 0.1, 0.115]],
+        [0.67, height * 0.76, [0.19, 0.17, 0.14]],
+        [0.28, height, [0.14, 0.2, 0.095]]
       ]) {
         const ring = [];
         for (let i = 0; i < n; i++) {
-          const t = phase + (i * 2 * Math.PI) / n, r = radius * (0.88 + 0.23 * random());
+          const t = phase + (i * 2 * Math.PI) / n,
+            r = radius * (0.88 + 0.23 * random());
           ring.push([x + Math.cos(t) * width * r, y * (0.9 + random() * 0.2), z + Math.sin(t) * depth * r]);
         }
         if (last) {
@@ -60,18 +75,26 @@ export default {
     rock(-19, -53, 4, 3, 1.85);
     rock(27, -49, 12, 9, 4.4);
     rock(18, -44, 4.4, 4, 1.9);
-    const cliffs = scene.addChild(new W.Mesh3D(
-      W.createGeometry3D({ positions, colors }),
-      W.createStandardMaterial3D({ vertexColors: true, roughness: 0.93 })
-    ));
+    const cliffs = scene.addChild(
+      new W.Mesh3D(
+        W.createGeometry3D({ positions, colors }),
+        W.createStandardMaterial3D({ vertexColors: true, roughness: 0.93 })
+      )
+    );
     cliffs.castShadow = false;
 
     const paint = color => W.createStandardMaterial3D({ color, roughness: 0.48 });
-    const red = paint(0xf33512), cream = paint(0xfff0cf), navy = paint(0x193343), gold = paint(0xffa51d);
+    const red = paint(0xf33512),
+      cream = paint(0xfff0cf),
+      navy = paint(0x193343),
+      gold = paint(0xffa51d);
     const lens = W.createStandardMaterial3D({ color: 0xffdc87, emissive: [1.6, 0.72, 0.15] });
     function drum(parent, paint, y, height, bottom, top = bottom) {
       const geometry = W.createCylinderGeometry3D({
-        radiusBottom: bottom, radiusTop: top, height, radialSegments: 16
+        radiusBottom: bottom,
+        radiusTop: top,
+        height,
+        radialSegments: 16
       });
       const mesh = parent.addChild(new W.Mesh3D(geometry, paint));
       mesh.castShadow = false;
@@ -114,8 +137,12 @@ export default {
     // Split a step at each command, including when a capture jumps straight
     // to a sample time. Only the wind changes. The swell still travels along
     // the ocean preset's original direction.
-    const turns = [[3.5, [1, 0]], [7.5, [0, 1]]];
-    let next = 0, clock = 0;
+    const turns = [
+      [3.5, [1, 0]],
+      [7.5, [0, 1]]
+    ];
+    let next = 0,
+      clock = 0;
     lab.onFrame((dt, time) => {
       const end = time ?? clock + dt;
       while (next < turns.length && end >= turns[next][0]) {
@@ -127,8 +154,10 @@ export default {
       water.update(end - clock);
       clock = end;
       floatBuoys();
-      lab.note('Wind / 转风', end < 3.5 ? '359°' : end < 5.5 ? '359° → 0°' :
-        end < 7.5 ? '0°' : end < 9.5 ? '0° → 90°' : '90°');
+      lab.note(
+        'Wind / 转风',
+        end < 3.5 ? '359°' : end < 5.5 ? '359° → 0°' : end < 7.5 ? '0°' : end < 9.5 ? '0° → 90°' : '90°'
+      );
     });
     lab.onToggle((key, on) => {
       if (key !== 'high') return;

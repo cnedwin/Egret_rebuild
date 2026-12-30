@@ -125,8 +125,11 @@ export function createCustomShader3D(input: {
     input.wgslNormal === undefined
   )
     throw new World3DError('WORLD3D_INPUT_INVALID', 'shader source');
-  if (input.normalRoughness !== undefined && (typeof input.normalRoughness !== 'boolean' ||
-      (input.normalRoughness && input.glslNormal === undefined && input.wgslNormal === undefined)))
+  if (
+    input.normalRoughness !== undefined &&
+    (typeof input.normalRoughness !== 'boolean' ||
+      (input.normalRoughness && input.glslNormal === undefined && input.wgslNormal === undefined))
+  )
     throw new World3DError('WORLD3D_INPUT_INVALID', 'shader normalRoughness');
   if (input.objectSpace !== undefined && typeof input.objectSpace !== 'boolean')
     throw new World3DError('WORLD3D_INPUT_INVALID', 'shader objectSpace');

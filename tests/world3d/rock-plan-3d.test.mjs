@@ -32,8 +32,14 @@ test('limiting tilt on uneven terrain still seats the downhill side', () => {
     const { position, rotation } = W.fitRock3D({ ...fit, heightAt, maxTilt });
     close(W.vec3TransformQuat([], [0, 1, 0], rotation)[1], Math.cos(maxTilt));
     let least = Infinity;
-    for (const [i, j] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const seat = [i * fit.size[0] / 4, (fit.burial - 0.5) * fit.size[1], j * fit.size[2] / 4];
+    for (const [i, j] of [
+      [0, 0],
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1]
+    ]) {
+      const seat = [(i * fit.size[0]) / 4, (fit.burial - 0.5) * fit.size[1], (j * fit.size[2]) / 4];
       const [x, y, z] = W.vec3TransformQuat([], seat, rotation);
       const depth = heightAt(position[0] + x, position[2] + z) - (position[1] + y);
       assert.ok(depth >= -1e-10);
@@ -51,7 +57,12 @@ test('100 seeds give identical records across non-aligned tiles in either order'
     { ...rock, kind: 'sandstone', size: [2.4, 0.75, 1], spacingCm: 250 }
   ];
   const sample = (x, z) => ({ heightCm: Math.round((x + z) / 10), density: 850, ledge: +(x > z) });
-  const tiles = [[-1, -1], [0, -1], [-1, 0], [0, 0]];
+  const tiles = [
+    [-1, -1],
+    [0, -1],
+    [-1, 0],
+    [0, 0]
+  ];
   const kinds = new Set();
   let count = 0;
   for (let seed = 0; seed < 100; seed++) {
@@ -66,7 +77,10 @@ test('100 seeds give identical records across non-aligned tiles in either order'
     }
     assert.equal(new Set(all.map(p => p.id)).size, all.length);
     assert.deepEqual(plan.at(all[0].id), all[0]);
-    assert.deepEqual(plan.query(0, 0, 12), all.filter(({ position: [x, , z] }) => x * x + z * z <= 144));
+    assert.deepEqual(
+      plan.query(0, 0, 12),
+      all.filter(({ position: [x, , z] }) => x * x + z * z <= 144)
+    );
     for (const p of all) {
       kinds.add(p.kind);
       if (p.kind === 'basalt') assert.ok(p.position[0] > p.position[2]);
@@ -78,8 +92,12 @@ test('100 seeds give identical records across non-aligned tiles in either order'
 
 test('a previously published grove seed keeps its channels and the rock has its own stable ID', () => {
   // Match the existing three-candidate grove fixture. Zero density keeps support heights available.
-  const three = new Map([[-231, -200], [328, 196], [650, 192]]);
-  const sample = (x, z) => three.get(x) === z ? soil : { ...soil, density: 0 };
+  const three = new Map([
+    [-231, -200],
+    [328, 196],
+    [650, 192]
+  ]);
+  const sample = (x, z) => (three.get(x) === z ? soil : { ...soil, density: 0 });
   const rules = { ...options, sample, rocks: [{ ...rock, spacingCm: 700 }] };
   const plan = W.createRockPlan3D(rules);
   const points = plan.region(-4, -4, 12, 8);
@@ -89,7 +107,7 @@ test('a previously published grove seed keeps its channels and the rock has its 
   assert.equal(p.variant, 690140575);
   assert.equal(p.scale, 0.964);
   assert.deepEqual(p.tint, [0.977, 0.977, 0.977]);
-  close(p.rotation[1], Math.sin(2429 * Math.PI / 3600));
+  close(p.rotation[1], Math.sin((2429 * Math.PI) / 3600));
   close(p.position[1], -1.5 + 0.4 * p.scale);
   assert.deepEqual(plan.query(6.5, 1.92, 0), points);
   assert.deepEqual(plan.at(p.id), p);
@@ -97,12 +115,28 @@ test('a previously published grove seed keeps its channels and the rock has its 
   assert.equal(plan.at(p.id + '0'), undefined);
   assert.equal(W.createRockPlan3D({ ...rules, version: 'v2' }).at(p.id), undefined);
   const grove = W.createGrovePlan3D({
-    ...options, sample, species: [{ kind: 'elm', spacingCm: 700, weight: 1, ages: [{ age: 25, weight: 1 }] }]
+    ...options,
+    sample,
+    species: [{ kind: 'elm', spacingCm: 700, weight: 1, ages: [{ age: 25, weight: 1 }] }]
   });
-  assert.deepEqual(grove.region(-4, -4, 12, 8), [{
-    id: '0:v1:oak:2:0:0', i: 2, j: 0, x: 650, y: -150, z: 192, rank: 3868384384,
-    spacing: 700, kind: 'elm', age: 25, heading: 2429, scale: 964, tint: 977, variant: 690140575
-  }]);
+  assert.deepEqual(grove.region(-4, -4, 12, 8), [
+    {
+      id: '0:v1:oak:2:0:0',
+      i: 2,
+      j: 0,
+      x: 650,
+      y: -150,
+      z: 192,
+      rank: 3868384384,
+      spacing: 700,
+      kind: 'elm',
+      age: 25,
+      heading: 2429,
+      scale: 964,
+      tint: 977,
+      variant: 690140575
+    }
+  ]);
 });
 
 test('unknown neighbours and missing supports defer publication, bare ground excludes placement', () => {
@@ -111,20 +145,29 @@ test('unknown neighbours and missing supports defer publication, bare ground exc
   const [x, , z] = anchor.position;
   const missing = e => e instanceof W.RockTerrainUnavailable3D && e.code === 'WORLD3D_RESOURCE_FAILED';
   assert.throws(() => W.fitRock3D({ ...fit, heightAt: () => undefined }), missing);
-  const halo = W.createRockPlan3D({ ...options, sample: x => x < 0 ? undefined : soil });
+  const halo = W.createRockPlan3D({ ...options, sample: x => (x < 0 ? undefined : soil) });
   assert.throws(() => halo.tile(0, 0, 16), missing);
   assert.deepEqual(W.createRockPlan3D({ ...options, sample: () => null }).tile(0, 0, 16), []);
 
   // Pick a support away from the anchor and every neighbouring grid candidate.
   const samples = [];
-  const survey = W.createRockPlan3D({ ...options, sample: (a, b) => { samples.push([a, b]); return soil; } });
+  const survey = W.createRockPlan3D({
+    ...options,
+    sample: (a, b) => {
+      samples.push([a, b]);
+      return soil;
+    }
+  });
   assert.deepEqual(survey.at(anchor.id), anchor);
   const [u, v] = samples.at(-1);
   assert.ok(u !== Math.round(x * 100) || v !== Math.round(z * 100));
   assert.equal(samples.filter(([a, b]) => a === u && b === v).length, 1);
   let patch;
-  const plan = W.createRockPlan3D({ ...options, sample: (a, b) => a === u && b === v ? patch : soil });
-  assert.throws(() => plan.tile(0, 0, 16), e => missing(e) && e.x === u / 100 && e.z === v / 100);
+  const plan = W.createRockPlan3D({ ...options, sample: (a, b) => (a === u && b === v ? patch : soil) });
+  assert.throws(
+    () => plan.tile(0, 0, 16),
+    e => missing(e) && e.x === u / 100 && e.z === v / 100
+  );
   patch = null;
   assert.equal(plan.at(anchor.id), undefined);
   patch = soil;
@@ -163,9 +206,10 @@ test('all four rock families straddle a sloping seabed at every detail level', (
         try {
           const vertices = model.getAttribute('position').data;
           const offset = [0, 0, 0];
-          let below = false, above = false;
+          let below = false,
+            above = false;
           for (let i = 0; i < vertices.length; i += 3) {
-            for (let j = 0; j < 3; j++) offset[j] = vertices[i + j] * size[j] / 2;
+            for (let j = 0; j < 3; j++) offset[j] = (vertices[i + j] * size[j]) / 2;
             W.vec3TransformQuat(offset, offset, rotation);
             const base = heightAt(position[0] + offset[0], position[2] + offset[2]);
             const clearance = position[1] + offset[1] - base;
@@ -190,7 +234,10 @@ test('the plan snapshots dimensions and selection rules, and bounds work before 
     return soil;
   };
   const plan = W.createRockPlan3D({ ...options, sample, rocks: [rule] });
-  assert.throws(() => plan.region(0, 0, 10000, 10000), e => e.code === 'WORLD3D_BUDGET');
+  assert.throws(
+    () => plan.region(0, 0, 10000, 10000),
+    e => e.code === 'WORLD3D_BUDGET'
+  );
   assert.equal(calls, 0);
   const before = plan.region(-13, -15, 37, 37);
   size[1] = 71;
@@ -207,7 +254,13 @@ test('the plan snapshots dimensions and selection rules, and bounds work before 
 });
 
 test('invalid dimensions, angles, heights and habitat rules are rejected before use', () => {
-  for (const change of [{ size: [1, 0, 1] }, { maxTilt: -1 }, { yaw: NaN }, { burial: 1.1 }, { heightAt: () => Infinity }])
+  for (const change of [
+    { size: [1, 0, 1] },
+    { maxTilt: -1 },
+    { yaw: NaN },
+    { burial: 1.1 },
+    { heightAt: () => Infinity }
+  ])
     assert.throws(() => W.fitRock3D({ ...fit, heightAt: () => 0, ...change }), invalid);
   for (const rocks of [[rock, rock], [{ ...rock, kind: 'clay' }], [{ ...rock, spacingCm: 9999 }], []])
     assert.throws(() => W.createRockPlan3D({ ...options, rocks }), invalid);

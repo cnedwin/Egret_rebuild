@@ -28,20 +28,27 @@ function unit(x: number, y: number, z: number): Vector {
 // Work in direction space. Every edge has one midpoint, including the closing edge of each
 // ring. Projecting each ray to a positive radius keeps the shell closed even at sharp joints.
 function subdivide(rays: Vector[], faces: number[]): number[] {
-  const edges = new Map<number, number>(), stride = rays.length;
+  const edges = new Map<number, number>(),
+    stride = rays.length;
   function midpoint(a: number, b: number): number {
     const key = Math.min(a, b) * stride + Math.max(a, b);
     const known = edges.get(key);
     if (known !== undefined) return known;
-    const p = rays[a]!, q = rays[b]!, index = rays.length;
+    const p = rays[a]!,
+      q = rays[b]!,
+      index = rays.length;
     rays.push(unit(p[0] + q[0], p[1] + q[1], p[2] + q[2]));
     edges.set(key, index);
     return index;
   }
   const next: number[] = [];
   for (let i = 0; i < faces.length; i += 3) {
-    const a = faces[i]!, b = faces[i + 1]!, c = faces[i + 2]!;
-    const ab = midpoint(a, b), bc = midpoint(b, c), ca = midpoint(c, a);
+    const a = faces[i]!,
+      b = faces[i + 1]!,
+      c = faces[i + 2]!;
+    const ab = midpoint(a, b),
+      bc = midpoint(b, c),
+      ca = midpoint(c, a);
     next.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
   }
   return next;
@@ -54,24 +61,34 @@ function envelope(planes: Vector[], x: number, y: number, z: number, rounding: n
   for (const plane of planes) {
     const cut = plane[0] * x + plane[1] * y + plane[2] * z;
     const blend = Math.max(0, rounding - Math.abs(limit - cut));
-    limit = Math.max(limit, cut) + blend * blend / (4 * rounding);
+    limit = Math.max(limit, cut) + (blend * blend) / (4 * rounding);
   }
   return 1 / limit;
 }
 
 function centerAndScale(positions: number[]): void {
-  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  let x0 = Infinity,
+    x1 = -Infinity,
+    y0 = Infinity,
+    y1 = -Infinity,
+    z0 = Infinity,
+    z1 = -Infinity;
   for (let i = 0; i < positions.length; i += 3) {
-    const x = positions[i]!, y = positions[i + 1]!, z = positions[i + 2]!;
-    x0 = Math.min(x0, x); x1 = Math.max(x1, x);
-    y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-    z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+    const x = positions[i]!,
+      y = positions[i + 1]!,
+      z = positions[i + 2]!;
+    x0 = Math.min(x0, x);
+    x1 = Math.max(x1, x);
+    y0 = Math.min(y0, y);
+    y1 = Math.max(y1, y);
+    z0 = Math.min(z0, z);
+    z1 = Math.max(z1, z);
   }
   let radius = 0;
   for (let i = 0; i < positions.length; i += 3) {
-    const x = positions[i] = positions[i]! - (x0 + x1) * 0.5;
-    const y = positions[i + 1] = positions[i + 1]! - (y0 + y1) * 0.5;
-    const z = positions[i + 2] = positions[i + 2]! - (z0 + z1) * 0.5;
+    const x = (positions[i] = positions[i]! - (x0 + x1) * 0.5);
+    const y = (positions[i + 1] = positions[i + 1]! - (y0 + y1) * 0.5);
+    const z = (positions[i + 2] = positions[i + 2]! - (z0 + z1) * 0.5);
     radius = Math.max(radius, Math.hypot(x, y, z));
   }
   for (let i = 0; i < positions.length; i++) positions[i] = positions[i]! / radius;
@@ -93,11 +110,17 @@ export function createRockGeometry3D(options: RockGeometryOptions3D = {}): Geome
   if (!Number.isInteger(detail) || detail < 0 || detail > 3)
     throw new World3DError('WORLD3D_INPUT_INVALID', 'rock detail');
 
-  const column = kind === 'basalt', bed = kind === 'sandstone', pebble = kind === 'cobble';
+  const column = kind === 'basalt',
+    bed = kind === 'sandstone',
+    pebble = kind === 'cobble';
   const sides = column ? 6 : 8;
-  const angle = 2 * Math.PI / sides, turn = hash3D(0, seed, 0) * 2 * Math.PI;
+  const angle = (2 * Math.PI) / sides,
+    turn = hash3D(0, seed, 0) * 2 * Math.PI;
   const vary = (i: number, channel: number): number => hash3D(i, seed, channel) * 2 - 1;
-  const rays: Vector[] = [[0, -1, 0], [0, 1, 0]];
+  const rays: Vector[] = [
+    [0, -1, 0],
+    [0, 1, 0]
+  ];
   let faces: number[] = [];
   const planes: Vector[] = [
     [vary(0, 1) * 0.26, 1.12 + vary(0, 2) * 0.1, vary(0, 3) * 0.28],
@@ -107,12 +130,15 @@ export function createRockGeometry3D(options: RockGeometryOptions3D = {}): Geome
   // Shoulder rings place even the coarsest samples near the rim of each tilted end cap.
   for (let i = 0; i < sides; i++) {
     const theta = turn + i * angle;
-    const x = Math.cos(theta), z = Math.sin(theta);
+    const x = Math.cos(theta),
+      z = Math.sin(theta);
     rays.push(unit(x, -0.79, z), [x, 0, z], unit(x, 0.79, z));
-    const a = 2 + i * 3, b = 2 + ((i + 1) % sides) * 3;
+    const a = 2 + i * 3,
+      b = 2 + ((i + 1) % sides) * 3;
     faces.push(0, a, b, 1, b + 2, a + 2);
     for (let j = 0; j < 2; j++) {
-      const p = a + j, q = b + j;
+      const p = a + j,
+        q = b + j;
       faces.push(p, p + 1, q, q, p + 1, q + 1);
     }
 
@@ -128,14 +154,18 @@ export function createRockGeometry3D(options: RockGeometryOptions3D = {}): Geome
   }
   for (let level = 0; level < detail; level++) faces = subdivide(rays, faces);
 
-  const positions: number[] = [], colors: number[] = [];
-  const dip = vary(0, 9) * 0.24, strike = vary(1, 9) * 0.18;
+  const positions: number[] = [],
+    colors: number[] = [];
+  const dip = vary(0, 9) * 0.24,
+    strike = vary(1, 9) * 0.18;
   const rounding = pebble ? 0.32 : column ? 0.028 : bed ? 0.105 : 0.065;
   const roughness = pebble ? 0.18 : column ? 0.62 : bed ? 0.78 : 1;
   for (const [u, v, w] of rays) {
     const shell = envelope(planes, u, v, w, rounding);
     const distance = pebble ? 0.72 + 0.28 * shell : shell;
-    const x = u * distance, y = v * distance, z = w * distance;
+    const x = u * distance,
+      y = v * distance,
+      z = w * distance;
     // Sample the undeformed solid so beds cross many faces continuously. Wear removes more
     // of the weak layers on walls than on the bed tops. Granite has a separate mineral seam.
     const warp = wander3D(x + 0.4 * z, 1.8, seed, 10) + wander3D(z - 0.3 * y, 2, seed, 11);

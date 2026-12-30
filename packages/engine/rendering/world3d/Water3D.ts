@@ -886,7 +886,9 @@ function filtersGrid(options: WaterOptions3D): boolean {
 // samples per period to zero at two. The fragment normal keeps the continuous slope.
 function gridVertex(u: Float32Array, x: number, z: number, out: Float64Array, at: number): void {
   const heading = Math.atan2(u[5]!, u[4]!);
-  let px = x, pz = z, height = 0;
+  let px = x,
+    pz = z,
+    height = 0;
   for (let i = 0; i < 4; i++) {
     const angle = heading + WAVE_TURN[i]!,
       dx = Math.cos(angle),
@@ -896,7 +898,7 @@ function gridVertex(u: Float32Array, x: number, z: number, out: Float64Array, at
       t = Math.min(1, Math.max(0, (4 * step) / length - 1));
     if (t === 1) continue;
     const amplitude = u[1]! * WAVE_HEIGHT[i]! * (1 - t * t * (3 - 2 * t)),
-      k = 2 * Math.PI / length,
+      k = (2 * Math.PI) / length,
       phase = k * (dx * x + dz * z) - Math.sqrt(9.81 * k) * u[3]! * u[0]!,
       pull = u[6]! * amplitude * Math.cos(phase);
     px -= dx * pull;
@@ -915,7 +917,8 @@ class WaterGridSampler {
   // Walk the projected triangles near the requested point instead of reading
   // the mesh back from the GPU. Bounded even when extreme steepness folds a cell.
   height(u: Float32Array, centerX: number, centerZ: number, x: number, z: number): number {
-    const { width, depth, rows, columns } = this.grid, v = this.vertices;
+    const { width, depth, rows, columns } = this.grid,
+      v = this.vertices;
     // Sum of relative band heights bounds the maximum sideways displacement.
     const maySkipCells = Math.abs(u[1]! * u[6]!) * 2.01 > 4 * Math.min(u[10]!, u[11]!);
     const gx = ((x - centerX) / width + 0.5) * columns,
@@ -932,18 +935,20 @@ class WaterGridSampler {
       gridVertex(u, ax, az, v, 0);
       gridVertex(u, centerX + Math.fround(((ox + sign) / columns - 0.5) * width), az, v, 3);
       gridVertex(u, ax, centerZ + Math.fround(((oz + sign) / rows - 0.5) * depth), v, 6);
-      const bx = v[3]! - v[0]!, bz = v[5]! - v[2]!,
-        cx = v[6]! - v[0]!, cz = v[8]! - v[2]!,
+      const bx = v[3]! - v[0]!,
+        bz = v[5]! - v[2]!,
+        cx = v[6]! - v[0]!,
+        cz = v[8]! - v[2]!,
         det = bx * cz - bz * cx;
       if (Math.abs(det) < 1e-15) break;
       const b = ((x - v[0]!) * cz - (z - v[2]!) * cx) / det,
         c = ((z - v[2]!) * bx - (x - v[0]!) * bz) / det;
-      if (b >= -1e-7 && c >= -1e-7 && b + c <= 1.0000001)
-        return v[1]! * (1 - b - c) + v[4]! * b + v[7]! * c;
+      if (b >= -1e-7 && c >= -1e-7 && b + c <= 1.0000001) return v[1]! * (1 - b - c) + v[4]! * b + v[7]! * c;
       // A resolved swell can move across many narrow cells. Take a bounded
       // number of longer steps, then walk adjacent faces to avoid oscillation.
       if (maySkipCells && pass < 4 && Math.max(Math.abs(b), Math.abs(c)) > 1.5) {
-        const nextX = ox + sign * b, nextZ = oz + sign * c;
+        const nextX = ox + sign * b,
+          nextZ = oz + sign * c;
         ix = Math.max(0, Math.min(columns - 1, Math.floor(nextX)));
         iz = Math.max(0, Math.min(rows - 1, Math.floor(nextZ)));
         far = nextX - ix + (nextZ - iz) > 1;
@@ -1031,8 +1036,7 @@ export class Water3D extends Mesh3D {
     this.name = 'water';
     this.castShadow = false;
     this.#uniforms = material.shader!.uniforms;
-    if (options.windDirection)
-      this.#wind = { from: windAngle(options.windDirection), delta: 0, start: 0, duration: 0 };
+    if (options.windDirection) this.#wind = { from: windAngle(options.windDirection), delta: 0, start: 0, duration: 0 };
     this.#sampler = filtersGrid(options) ? new WaterGridSampler(grid) : undefined;
     const size = requireCount3D(options.reflectionSize ?? 512, 'reflectionSize', TEXTURE3D_LIMITS.maxEdge);
     if (size > 0) {

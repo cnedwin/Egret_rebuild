@@ -146,7 +146,16 @@ function checked(value: number, name: string, low = 0, high = 1): number {
 export function createRockMaterial3D(options: RockMaterialOptions3D = {}): Material3D {
   if (options === null || typeof options !== 'object' || Array.isArray(options))
     throw new World3DError('WORLD3D_INPUT_INVALID', 'rock material');
-  const { kind = 'granite', seed = 0, scale = 1, strength = 0.8, bump = 0.55, moss = 0, waterLevel, wetBand = 0.22 } = options;
+  const {
+    kind = 'granite',
+    seed = 0,
+    scale = 1,
+    strength = 0.8,
+    bump = 0.55,
+    moss = 0,
+    waterLevel,
+    wetBand = 0.22
+  } = options;
   if (typeof kind !== 'string' || !Object.prototype.hasOwnProperty.call(ROCKS, kind))
     throw new World3DError('WORLD3D_INPUT_INVALID', 'rock kind');
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff)
@@ -176,10 +185,22 @@ export function createRockMaterial3D(options: RockMaterialOptions3D = {}): Mater
     glslNormal,
     wgslNormal,
     uniforms: [
-      scale, strength, bump, moss,
-      waterLevel ?? 0, waterLevel === undefined ? 0 : 1, wetBand, 0,
-      phase(), phase(), phase(), 0,
-      beds, cracks, grains, warmth
+      scale,
+      strength,
+      bump,
+      moss,
+      waterLevel ?? 0,
+      waterLevel === undefined ? 0 : 1,
+      wetBand,
+      0,
+      phase(),
+      phase(),
+      phase(),
+      0,
+      beds,
+      cracks,
+      grains,
+      warmth
     ]
   });
   return material;

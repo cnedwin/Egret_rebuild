@@ -930,9 +930,17 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     }`
         : ''
     }
-    ${f.normalRoughness
-      ? 'let normalResult = customNormal(n, input.worldPosition, ' + (f.uv ? hookRows(f, 'customNormal') : 'vec2f(0.0)') + ');\n    n = normalize(normalResult.xyz);'
-      : f.customNormalWgsl !== undefined ? 'n = normalize(customNormal(n, input.worldPosition, ' + (f.uv ? hookRows(f, 'customNormal') : 'vec2f(0.0)') + '));' : ''}
+    ${
+      f.normalRoughness
+        ? 'let normalResult = customNormal(n, input.worldPosition, ' +
+          (f.uv ? hookRows(f, 'customNormal') : 'vec2f(0.0)') +
+          ');\n    n = normalize(normalResult.xyz);'
+        : f.customNormalWgsl !== undefined
+          ? 'n = normalize(customNormal(n, input.worldPosition, ' +
+            (f.uv ? hookRows(f, 'customNormal') : 'vec2f(0.0)') +
+            '));'
+          : ''
+    }
     ${slot3D(f, 'normal')}s.normal = n;
     s.view = normalize(frame.cameraPosition.xyz - input.worldPosition);
     s.albedo = base.rgb;
@@ -962,8 +970,9 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
             let turn = f32(i) * 2.399963;
             let reach = sqrt((f32(i) + 0.5) / 12.0) * spread;
             // The stored image is top row first, so an upward step is a downward one in it.
-            ${f.refractionDepthTest && f.softDepth
-              ? /* wgsl */ `// Check all four texels of the bilinear footprint against this surface, in device depth.
+            ${
+              f.refractionDepthTest && f.softDepth
+                ? /* wgsl */ `// Check all four texels of the bilinear footprint against this surface, in device depth.
             let tap = clamp(at + vec2f(cos(turn), -sin(turn)) * reach, vec2f(0.0), vec2f(1.0));
             let size = vec2i(textureDimensions(sceneDepthMap));
             let corner = vec2i(floor(tap * vec2f(size) - vec2f(0.5)));
@@ -978,7 +987,8 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
             let blockedTap = any(tapDepths < waterDepths) || any(waterDepths < vec4f(0.0)) || any(waterDepths > vec4f(1.0));
             if (blockedTap) { passed += textureLoad(sceneColor, vec2i(input.clip.xy), 0).rgb; }
             else { passed += textureSampleLevel(sceneColor, sceneColorSampler, tap, 0.0).rgb; }`
-              : 'passed += textureSampleLevel(sceneColor, sceneColorSampler, clamp(at + vec2f(cos(turn), -sin(turn)) * reach, vec2f(0.0), vec2f(1.0)), 0.0).rgb;'}
+                : 'passed += textureSampleLevel(sceneColor, sceneColorSampler, clamp(at + vec2f(cos(turn), -sin(turn)) * reach, vec2f(0.0), vec2f(1.0)), 0.0).rgb;'
+            }
         }
         passed /= 12.0;
     }
@@ -989,7 +999,9 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     if (material.attenuation.w > 0.0) { tint *= pow(max(material.attenuation.rgb, vec3f(0.0001)), vec3f(travelled / material.attenuation.w)); }
     s.albedo *= 1.0 - through;
     var clear = 1.0;`
-        : f.rayWater ? 'var clear = 1.0;' : ''
+        : f.rayWater
+          ? 'var clear = 1.0;'
+          : ''
     }
     ${
       f.reflectionMap
@@ -999,8 +1011,9 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     let mirrorAt = frame.viewProjection * vec4f(input.worldPosition, 1.0);
     let mirrorNdc = mirrorAt.xy / max(mirrorAt.w, 0.0001);
     let mirrorUv = vec2f(0.5 - mirrorNdc.x * 0.5, 0.5 - mirrorNdc.y * 0.5) + vec2f(s.normal.x, -s.normal.z) * material.sprite.z;
-    ${f.reflectionBlur
-      ? /* wgsl */ `let mirrorStep = vec2f(2.0 * s.roughness) / vec2f(textureDimensions(reflectionTexture));
+    ${
+      f.reflectionBlur
+        ? /* wgsl */ `let mirrorStep = vec2f(2.0 * s.roughness) / vec2f(textureDimensions(reflectionTexture));
     let across = vec2f(mirrorStep.x, 0.0);
     let along = vec2f(0.0, mirrorStep.y);
     let mirrored = (textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv, vec2f(0.002), vec2f(0.998)), 0.0).rgb * 2.0
@@ -1008,7 +1021,8 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
         + textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv - across, vec2f(0.002), vec2f(0.998)), 0.0).rgb
         + textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv + along, vec2f(0.002), vec2f(0.998)), 0.0).rgb
         + textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv - along, vec2f(0.002), vec2f(0.998)), 0.0).rgb) / 6.0`
-      : 'let mirrored = textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv, vec2f(0.002), vec2f(0.998)), 0.0).rgb'}
+        : 'let mirrored = textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv, vec2f(0.002), vec2f(0.998)), 0.0).rgb'
+    }
         * (s.f0 + (1.0 - s.f0) * pow(1.0 - clamp(dot(s.normal, s.view), 0.0, 1.0), 5.0)) * material.sprite.w;`
         : ''
     }
@@ -1038,12 +1052,16 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     }`
         : ''
     }
-    ${f.rayShadow ? /* wgsl */ `
+    ${
+      f.rayShadow
+        ? /* wgsl */ `
     let rayClip = frame.viewProjection * vec4f(input.worldPosition, 1.0);
     let rayUv = vec2f(0.5) + rayClip.xy / max(rayClip.w, 0.0001) * vec2f(0.5, -0.5);
     // Alpha zero is a miss. Do not turn a miss into full sun at the edge of the ray budget.
     let sunTaps = textureGather(3, reflectionTexture, reflectionSampler, rayUv);
-    let sunMix = fract(rayUv * vec2f(textureDimensions(reflectionTexture)) - vec2f(0.5));` : ''}
+    let sunMix = fract(rayUv * vec2f(textureDimensions(reflectionTexture)) - vec2f(0.5));`
+        : ''
+    }
     let directionalCount = i32(frame.lightCounts.x);
     let pointCount = i32(frame.lightCounts.y);
     let spotCount = i32(frame.lightCounts.z);
@@ -1057,10 +1075,14 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
         }`
             : ''
         }
-        ${f.rayShadow ? `if (i == 0) {
+        ${
+          f.rayShadow
+            ? `if (i == 0) {
             let taps = select(vec4f(visible), clamp((sunTaps * 255.0 - 1.0) / 254.0, vec4f(0.0), vec4f(1.0)), sunTaps > vec4f(0.0));
             visible = mix(mix(taps.w, taps.z, sunMix.x), mix(taps.x, taps.y, sunMix.x), sunMix.y);
-        }` : ''}
+        }`
+            : ''
+        }
         ${see}color += shade(s, -frame.directionalDirection[i].xyz, frame.directionalColor[i].rgb)${timesVisible};
     }
     for (var i = 0; i < pointCount; i++) {
@@ -1129,7 +1151,9 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     }`
         : ''
     }
-    ${f.rayWater ? /* wgsl */ `
+    ${
+      f.rayWater
+        ? /* wgsl */ `
     // The reflected eye already uses the main camera's horizontal orientation. Zero RGB means a miss.
     let plane = frame.viewProjection * vec4f(input.worldPosition, 1.0);
     let uvRay = vec2f(0.5) + plane.xy / max(0.0001, plane.w) * vec2f(0.5, -0.5)
@@ -1148,7 +1172,9 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     let cover = hit * specularRay * (1.0 - s.roughness * s.roughness)
         * ${f.customWgsl !== undefined ? 'clamp(customized.a, 0.0, 1.0)' : '1.0'} * clear;
     color = mix(color, reflectedRay, cover);
-    ${f.transmission ? 'through *= 1.0 - cover;' : ''}` : ''}
+    ${f.transmission ? 'through *= 1.0 - cover;' : ''}`
+        : ''
+    }
     ${f.toneMapped ? 'color = toneMap(color);' : ''}
     ${
       f.transmission

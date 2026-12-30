@@ -18,7 +18,11 @@ function seeded(seed) {
 
 export async function start(canvas) {
   const renderer = await createWebGPURenderer3D({
-    canvas, antialias: false, shadowAtlasSize: 1024, toneMapping: 'aces', powerPreference: 'high-performance'
+    canvas,
+    antialias: false,
+    shadowAtlasSize: 1024,
+    toneMapping: 'aces',
+    powerPreference: 'high-performance'
   });
   renderer.setSize(1600, 1000, 1);
   const scene = new W.Scene3D();
@@ -26,10 +30,22 @@ export async function start(canvas) {
   const state = Object.fromEntries(cove.toggles.map(s => [s.key, s.on]));
   const frames = [];
   const lab = {
-    scene, camera, renderer, world3d: W, canvas, backend: 'webgpu', seeded, random: seeded(123),
-    isOn: key => state[key] === true, onFrame: callback => frames.push(callback),
-    onToggle(callback) { for (const [k, v] of Object.entries(state)) callback(k, v); },
-    look(p, target) { camera.setPosition(...p).lookAt(...target); }
+    scene,
+    camera,
+    renderer,
+    world3d: W,
+    canvas,
+    backend: 'webgpu',
+    seeded,
+    random: seeded(123),
+    isOn: key => state[key] === true,
+    onFrame: callback => frames.push(callback),
+    onToggle(callback) {
+      for (const [k, v] of Object.entries(state)) callback(k, v);
+    },
+    look(p, target) {
+      camera.setPosition(...p).lookAt(...target);
+    }
   };
   lab.kit = createKit(lab);
   const { sea } = cove.setup(lab);
@@ -44,8 +60,12 @@ export async function start(canvas) {
   const rays = W.createLiveRays3D(scene, {
     host: globalThis.EgretDesktop?.liveRays,
     sun: scene.children.find(o => o.lightType === 'directional'),
-    water: sea.material, receivers: [...materials], filter: m => m !== sea,
-    now: () => performance.now(), budgetMs: 3, sunRadius: 0.042
+    water: sea.material,
+    receivers: [...materials],
+    filter: m => m !== sea,
+    now: () => performance.now(),
+    budgetMs: 3,
+    sunRadius: 0.042
   });
   const render = () => renderer.render(scene, camera);
   const options = ['base', 'reflect', 'shadow', 'both'];
@@ -58,13 +78,17 @@ export async function start(canvas) {
   }
   function position(time) {
     const s = fixed ? 0 : time * 0.45;
-    lab.look([-2.65 + 0.44 * Math.sin(s), 0.86 + 0.08 * Math.sin(s * 2), 3.25 + 0.24 * (1 - Math.cos(s))],
-      [-9, 0.53, -1.75]);
+    lab.look(
+      [-2.65 + 0.44 * Math.sin(s), 0.86 + 0.08 * Math.sin(s * 2), 3.25 + 0.24 * (1 - Math.cos(s))],
+      [-9, 0.53, -1.75]
+    );
   }
   position(0);
   if (mode) rays.warmup(camera, render, { level: sea.position[1] });
   const views = options.map((_, i) => ({ reflections: !!(i & 1), shadows: !!(i & 2), level: sea.position[1] }));
-  let frame = 0, request, previous;
+  let frame = 0,
+    request,
+    previous;
   function draw() {
     const time = 2 + (fixed ? 0 : frame / 60);
     position(time - 2);

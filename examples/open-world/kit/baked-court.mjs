@@ -5,8 +5,13 @@ import { createBakeScene3D } from './stone-court.mjs';
 export function viewBakedCourt3D(W, manifest, bytes) {
   const { root, receivers, options, mirror } = createBakeScene3D(W);
   const { size, padding, maps } = manifest;
-  if (manifest.format !== 'egret-light-v1' || size !== options.size || padding !== options.padding ||
-      maps.length !== receivers.length) throw Error('unexpected court export');
+  if (
+    manifest.format !== 'egret-light-v1' ||
+    size !== options.size ||
+    padding !== options.padding ||
+    maps.length !== receivers.length
+  )
+    throw Error('unexpected court export');
   const camera = W.createPerspectiveCamera3D({ fov: 42, aspect: 1.6, near: 0.1, far: 50 });
   camera.setPosition(...mirror.camera).lookAt(...mirror.center);
   root.addChild(camera);
@@ -28,8 +33,10 @@ export function viewBakedCourt3D(W, manifest, bytes) {
       source = new Uint16Array(width * height * 4);
       for (let i = 0; i < source.length; i++) source[i] = view.getUint16(2 * i, true);
     }
-    return new W.Texture3D({ width, height, data: source },
-      { channel, flipY: false, colorSpace: 'linear', mipmaps: false, wrapS: 'clamp', wrapT: 'clamp' });
+    return new W.Texture3D(
+      { width, height, data: source },
+      { channel, flipY: false, colorSpace: 'linear', mipmaps: false, wrapS: 'clamp', wrapT: 'clamp' }
+    );
   }
   const lights = receivers.map(({ id, mesh }) => {
     const record = maps.find(m => m.id === id);

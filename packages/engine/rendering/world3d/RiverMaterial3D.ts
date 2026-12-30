@@ -64,7 +64,8 @@ fn customFragment(color: vec4f, worldPosition: vec3f, normal: vec3f, uv: vec2f) 
 
 export function riverMaterial3D(options: RiverOptions3D['water'], field: Texture3D, scale: number): Material3D {
   const water = createWaterMaterial3D(options);
-  const ripple = options?.rippleStrength ?? 0.12, k = 2 * Math.PI / (options?.rippleLength ?? 0.9);
+  const ripple = options?.rippleStrength ?? 0.12,
+    k = (2 * Math.PI) / (options?.rippleLength ?? 0.9);
   if (!Number.isFinite(Math.fround(k)) || !Number.isFinite(Math.fround(ripple)))
     throw new World3DError('WORLD3D_INPUT_INVALID', 'river ripples');
   if (!options?.refractionDepthTest) water.softness = 0;

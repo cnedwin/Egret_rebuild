@@ -43,7 +43,12 @@ export class RockTerrainUnavailable3D extends World3DError {
 }
 
 const invalid = (detail: string) => new World3DError('WORLD3D_INPUT_INVALID', 'rock ' + detail);
-const axes = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+const axes = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1]
+] as const;
 
 function dimensions(size: Triple): Triple {
   if (!Array.isArray(size) || size.length !== 3) throw invalid('size');
@@ -68,13 +73,19 @@ function seat(
   ground: (x: number, z: number) => number | null
 ): RockFit3D | undefined {
   // Measure along the yawed footprint. Using one radius for both axes biases long, narrow slabs.
-  const c = Math.cos(yaw), s = Math.sin(yaw);
-  const a = width / 3, b = depth / 3;
-  const east = ground(x + a * c, z - a * s), west = ground(x - a * c, z + a * s);
-  const north = ground(x + b * s, z + b * c), south = ground(x - b * s, z - b * c);
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw);
+  const a = width / 3,
+    b = depth / 3;
+  const east = ground(x + a * c, z - a * s),
+    west = ground(x - a * c, z + a * s);
+  const north = ground(x + b * s, z + b * c),
+    south = ground(x - b * s, z - b * c);
   if (east === null || west === null || north === null || south === null) return;
-  const u = (east - west) / (2 * a), v = (north - south) / (2 * b);
-  const dx = c * u + s * v, dz = c * v - s * u;
+  const u = (east - west) / (2 * a),
+    v = (north - south) / (2 * b);
+  const dx = c * u + s * v,
+    dz = c * v - s * u;
   const tilt = Math.min(Math.atan(Math.hypot(dx, dz)), maxTilt);
   const rotation: [number, number, number, number] = [0, 0, 0, 1];
   quatFromAxisAngle(rotation, [-dz, 0, dx], tilt);
@@ -85,9 +96,9 @@ function seat(
   const offset = [0, 0, 0];
   let y = Infinity;
   for (const [i, j] of supports) {
-    offset[0] = i * width / 4;
+    offset[0] = (i * width) / 4;
     offset[1] = (burial - 0.5) * height;
-    offset[2] = j * depth / 4;
+    offset[2] = (j * depth) / 4;
     vec3TransformQuat(offset, offset, rotation);
     const level = ground(x + offset[0]!, z + offset[2]!);
     if (level === null) return;
@@ -174,12 +185,14 @@ export function createRockPlan3D(options: RockPlanOptions3D): RockPlan3D {
     return value;
   }
   function ground(x: number, z: number) {
-    const u = Math.round(x * 100), v = Math.round(z * 100);
+    const u = Math.round(x * 100),
+      v = Math.round(z * 100);
     const edge = GROVE3D_LIMITS.maxCoordinateCm;
     if (Math.abs(u) > edge || Math.abs(v) > edge) return null;
     const value = field(u, v);
     if (value === null) return null;
-    if (!Number.isSafeInteger(value.heightCm) || Math.abs(value.heightCm) > edge) throw invalid('height in centimetres');
+    if (!Number.isSafeInteger(value.heightCm) || Math.abs(value.heightCm) > edge)
+      throw invalid('height in centimetres');
     return value.heightCm / 100;
   }
   const grid = createGrovePlan3D({ ...options, species, sample: field });
@@ -188,9 +201,10 @@ export function createRockPlan3D(options: RockPlanOptions3D): RockPlan3D {
   function place(p: GrovePoint3D): RockPoint3D | undefined {
     const kind = p.kind as RockKind3D;
     const [w, h, d] = sizes.get(kind)!;
-    const scale = p.scale / 1000, t = p.tint / 1000;
+    const scale = p.scale / 1000,
+      t = p.tint / 1000;
     const size: Triple = [w * scale, h * scale, d * scale];
-    const pose = seat(p.x / 100, p.z / 100, size, p.heading * Math.PI / 1800, fit, ground);
+    const pose = seat(p.x / 100, p.z / 100, size, (p.heading * Math.PI) / 1800, fit, ground);
     if (!pose) return;
     return {
       ...pose,

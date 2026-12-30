@@ -8,12 +8,15 @@ import { createBakeScene3D } from '../../examples/open-world/kit/stone-court.mjs
 
 test('ray snapshots retain the closest surface on both sides and own the CPU geometry', () => {
   const root = new W.Scene3D();
-  const surface = new W.Mesh3D(W.createPlaneGeometry3D({ width: 4, height: 3 }),
-    W.createStandardMaterial3D({ color: 0xff0000 }));
+  const surface = new W.Mesh3D(
+    W.createPlaneGeometry3D({ width: 4, height: 3 }),
+    W.createStandardMaterial3D({ color: 0xff0000 })
+  );
   surface.setPosition(0, 0, -2);
   root.addChild(surface);
   const snapshot = W.captureRayScene3D(root);
-  const front = [0.54, 0.1, 0], dir = [0, 0, -1];
+  const front = [0.54, 0.1, 0],
+    dir = [0, 0, -1];
   const hit = snapshot.intersect(front, dir, 10);
   assert.equal(hit.distance, 2);
   assert.equal(snapshot.albedo[3 * hit.triangle], Math.fround(0.95)); // Diffuse transport clamps albedo.
@@ -42,13 +45,19 @@ test('a fixed mirror sees the rear gate without screen-space inputs', () => {
 });
 
 test('bound native ray and hit packets, reject partial, mismatched and non-finite responses', () => {
-  const tri = [0, 0, -1, 1, 0, -1, 0, 1, -1], ray = [0, 0, 0, 0.001, 0, 0, -1, 10];
+  const tri = [0, 0, -1, 1, 0, -1, 0, 1, -1],
+    ray = [0, 0, 0, 0.001, 0, 0, -1, 10];
   const frame = encodeRayQueries(tri, ray);
   assert.equal(frame.length, 84);
   assert.equal(frame.toString('ascii', 0, 4), 'EGR1');
   assert.equal(frame.readFloatLE(24), -1);
   assert.throws(() => encodeRayQueries(tri, []));
-  assert.throws(() => encodeRayQueries(tri, ray.map(() => 0)));
+  assert.throws(() =>
+    encodeRayQueries(
+      tri,
+      ray.map(() => 0)
+    )
+  );
   assert.throws(() => encodeRayQueries(tri, ray.with(1, Infinity)));
   const bytes = Buffer.alloc(32);
   bytes.write('EGH1');

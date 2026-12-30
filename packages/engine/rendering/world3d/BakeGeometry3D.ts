@@ -250,7 +250,12 @@ export function* gatherBakeGeometry3D(
 
 /** Native ray tracing consumes plain positions. Stop before allocating another level or building a second CPU BVH. */
 export function captureLiveGeometry3D(root: Object3D, options: BakeSceneOptions3D, limit: number) {
-  const capture = gatherTriangles3D(root, [-Infinity, -Infinity, -Infinity, Infinity, Infinity, Infinity], options, limit);
+  const capture = gatherTriangles3D(
+    root,
+    [-Infinity, -Infinity, -Infinity, Infinity, Infinity, Infinity],
+    options,
+    limit
+  );
   let result = capture.next();
   while (!result.done) result = capture.next();
   const { corners, colors, count } = result.value;
@@ -261,12 +266,23 @@ export function captureLiveGeometry3D(root: Object3D, options: BakeSceneOptions3
 // Receivers and the occluders traced against them must agree even for a partially drawn mesh.
 export function bakeDraws3D(geometry: Geometry3D, materials: Mesh3D['material']) {
   const total = geometry.drawCount;
-  const groups = Array.isArray(materials) && geometry.groups.length
-    ? geometry.groups : [{ start: 0, count: total, materialIndex: 0 }];
+  const groups =
+    Array.isArray(materials) && geometry.groups.length
+      ? geometry.groups
+      : [{ start: 0, count: total, materialIndex: 0 }];
   const draws: { start: number; end: number; material: Material3D }[] = [];
   for (const { start, count, materialIndex } of groups) {
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(count) || !Number.isSafeInteger(materialIndex) ||
-        start < 0 || count < 0 || materialIndex < 0 || start % 3 || count % 3 || start + count > total)
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(count) ||
+      !Number.isSafeInteger(materialIndex) ||
+      start < 0 ||
+      count < 0 ||
+      materialIndex < 0 ||
+      start % 3 ||
+      count % 3 ||
+      start + count > total
+    )
       throw new World3DError('WORLD3D_INPUT_INVALID', 'bake material group');
     if (!count) continue;
     const material = Array.isArray(materials) ? (materials[materialIndex] ?? materials[0]) : materials;
@@ -341,8 +357,10 @@ function* gatherTriangles3D(root: Object3D, box: ArrayLike<number>, options: Bak
           !material.billboard &&
           !material.screenSpace,
         side: material.side,
-        vertex: material.vertexColors && colorsAtVertices?.data instanceof Float32Array && colorsAtVertices.itemSize >= 3
-          ? colorsAtVertices : undefined,
+        vertex:
+          material.vertexColors && colorsAtVertices?.data instanceof Float32Array && colorsAtVertices.itemSize >= 3
+            ? colorsAtVertices
+            : undefined,
         color: albedoOf(material, options)
       };
     });
@@ -407,9 +425,11 @@ function* gatherTriangles3D(root: Object3D, box: ArrayLike<number>, options: Bak
             if (tint) value *= tint[instance * tintSize + a]!;
             if (part.vertex) {
               const { data, itemSize } = part.vertex;
-              value *= (data[(index ? index[i]! : i) * itemSize + a]! +
-                data[(index ? index[i + 1]! : i + 1) * itemSize + a]! +
-                data[(index ? index[i + 2]! : i + 2) * itemSize + a]!) / 3;
+              value *=
+                (data[(index ? index[i]! : i) * itemSize + a]! +
+                  data[(index ? index[i + 1]! : i + 1) * itemSize + a]! +
+                  data[(index ? index[i + 2]! : i + 2) * itemSize + a]!) /
+                3;
             }
             colors[count * 3 + a] = value;
           }
@@ -640,10 +660,13 @@ export function captureRayScene3D(root: Object3D, options: BakeSceneOptions3D = 
     positions: scene.copyPositions(),
     albedo,
     intersect(origin, direction, reach) {
-      const x = origin?.[0]!, y = origin?.[1]!, z = origin?.[2]!;
-      const a = direction?.[0]!, b = direction?.[1]!, c = direction?.[2]!;
-      if (![x, y, z, a, b, c, reach].every(Number.isFinite) || reach <= 0 ||
-          Math.abs(Math.hypot(a, b, c) - 1) > 0.0001)
+      const x = origin?.[0]!,
+        y = origin?.[1]!,
+        z = origin?.[2]!;
+      const a = direction?.[0]!,
+        b = direction?.[1]!,
+        c = direction?.[2]!;
+      if (![x, y, z, a, b, c, reach].every(Number.isFinite) || reach <= 0 || Math.abs(Math.hypot(a, b, c) - 1) > 0.0001)
         throw new World3DError('WORLD3D_INPUT_INVALID', 'ray scene: origin, unit direction and positive distance');
       const hit = { distance: reach, triangle: -1, back: false };
       return scene.trace(hit, x, y, z, a, b, c, reach, false) ? hit : undefined;

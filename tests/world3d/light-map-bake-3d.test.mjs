@@ -2,18 +2,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  Attribute3D, InstancedMesh3D, Mesh3D, Object3D, World3DError, bakeLightMap3D,
-  createBoxGeometry3D, createGeometry3D, createLightMapGeometry3D, createPlaneGeometry3D,
-  createRockGeometry3D, createRockMaterial3D,
-  createStandardMaterial3D, isHalfFloatPixels3D
+  Attribute3D,
+  InstancedMesh3D,
+  Mesh3D,
+  Object3D,
+  World3DError,
+  bakeLightMap3D,
+  createBoxGeometry3D,
+  createGeometry3D,
+  createLightMapGeometry3D,
+  createPlaneGeometry3D,
+  createRockGeometry3D,
+  createRockMaterial3D,
+  createStandardMaterial3D,
+  isHalfFloatPixels3D
 } from '@egret/engine/world3d';
 
 const one = 0x3c00;
 const direct = { direction: [0, 0, 1], color: [1, 2, 3] };
 const settings = { channel: 0, size: 8, padding: 0, rays: 32 };
-const plane = (size = 1, color = 0xffffff) => new Mesh3D(
-  createPlaneGeometry3D({ width: size, height: size }), createStandardMaterial3D({ color })
-);
+const plane = (size = 1, color = 0xffffff) =>
+  new Mesh3D(createPlaneGeometry3D({ width: size, height: size }), createStandardMaterial3D({ color }));
 const pixels = result => result.texture.source.data;
 const row = (result, x, y) => {
   const i = 4 * (x + y * result.texture.source.width);
@@ -34,8 +43,7 @@ test('an open sky in linear half floats preserves highlights and leaves the dire
   assert.equal(bake.texture.channel, 0);
   assert.equal(bake.texture.mipmaps, false);
   assert.equal(bake.texture.flipY, false);
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++)
-    assert.deepEqual(row(bake, x, y), [0x4000, one, 0x3800, one]);
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) assert.deepEqual(row(bake, x, y), [0x4000, one, 0x3800, one]);
   mesh.material.lightMap = bake.texture;
   mesh.material.touch();
   mesh.material.lightMap = undefined;
@@ -48,8 +56,10 @@ test('an open sky in linear half floats preserves highlights and leaves the dire
 test('baked receivers and occluders follow the same indexed material groups as drawing', () => {
   const options = { ...settings, rays: 1 };
   const geometry = createPlaneGeometry3D();
-  const front = createStandardMaterial3D(), back = createStandardMaterial3D({ side: 'back' });
-  const grouped = new Mesh3D(geometry, [front, back]), single = new Mesh3D(geometry, front);
+  const front = createStandardMaterial3D(),
+    back = createStandardMaterial3D({ side: 'back' });
+  const grouped = new Mesh3D(geometry, [front, back]),
+    single = new Mesh3D(geometry, front);
   function check(mesh, texels, triangles) {
     const bake = bakeLightMap3D(mesh, mesh, options);
     assert.equal(bake.coveredTexels, texels);
@@ -72,7 +82,12 @@ test('baked receivers and occluders follow the same indexed material groups as d
   check(grouped, 36, 1);
   geometry.clearGroups();
   check(grouped, 64, 2);
-  for (const [start, count] of [[-3, 3], [0, 4], [3, 6], [1, 3]]) {
+  for (const [start, count] of [
+    [-3, 3],
+    [0, 4],
+    [3, 6],
+    [1, 3]
+  ]) {
     geometry.clearGroups().addGroup(start, count);
     assert.throws(() => bakeLightMap3D(grouped, grouped, options), /material group/);
   }
@@ -82,7 +97,8 @@ test('baked receivers and occluders follow the same indexed material groups as d
 });
 
 test('a hidden non-indexed triangle cannot invalidate the visible receiver UV layout', () => {
-  const tri = [0, 0, 0, 1, 0, 0, 0, 1, 0], uv = [0, 0, 1, 0, 0, 1];
+  const tri = [0, 0, 0, 1, 0, 0, 0, 1, 0],
+    uv = [0, 0, 1, 0, 0, 1];
   const geometry = createGeometry3D({ positions: [...tri, ...tri], uvs: [...uv, ...uv] });
   const material = createStandardMaterial3D();
   const mesh = new Mesh3D(geometry.addGroup(3, 3), [material]);
@@ -98,8 +114,10 @@ test('a hidden non-indexed triangle cannot invalidate the visible receiver UV la
 
 test('UV1 shares diagonal edges, accepts reversed islands and pads one ring without flipping rows', () => {
   const mesh = plane();
-  mesh.geometry.setAttribute('uv1', new Attribute3D(
-    Float32Array.from([0.75, 0.5, 0.25, 0.5, 0.75, 0.125, 0.25, 0.125]), 2));
+  mesh.geometry.setAttribute(
+    'uv1',
+    new Attribute3D(Float32Array.from([0.75, 0.5, 0.25, 0.5, 0.75, 0.125, 0.25, 0.125]), 2)
+  );
   const bake = bakeLightMap3D(mesh, mesh, { size: 8, padding: 1, rays: 1 });
   assert.equal(bake.texture.channel, 1);
   assert.equal(bake.texture.wrapS, 'clamp');
@@ -129,9 +147,11 @@ test('sky occlusion and one coloured bounce use the same static scene at a fixed
   const alternate = bakeLightMap3D(mesh, root, { ...options, seed: 772 });
   assert.notDeepEqual(pixels(alternate), pixels(bounce));
   alternate.texture.dispose();
-  assert.ok(pixels(bounce).every((v, i) => i % 4 === 0 ? v > 0 && v < one : v === (i % 4 === 3 ? one : 0)));
-  const blue = bakeLightMap3D(mesh, root, { ...options, albedo: material =>
-    material === wall.material ? [0, 0, 0.6] : undefined });
+  assert.ok(pixels(bounce).every((v, i) => (i % 4 === 0 ? v > 0 && v < one : v === (i % 4 === 3 ? one : 0))));
+  const blue = bakeLightMap3D(mesh, root, {
+    ...options,
+    albedo: material => (material === wall.material ? [0, 0, 0.6] : undefined)
+  });
   assert.equal(row(blue, 3, 3)[0], 0);
   assert.ok(row(blue, 3, 3)[2] > 0);
   const clear = bakeLightMap3D(mesh, root, { ...options, filter: node => node !== wall });
@@ -147,7 +167,9 @@ test('a sun contributes through a lit wall, never directly on the receiving plan
   assert.deepEqual(row(dark, 3, 4), [0, 0, 0, one]);
   root.addChild(plane(100, 0x00ff00).setPosition(0, 0, 2).setRotation(0, Math.PI, 0));
   const reflected = bakeLightMap3D(mesh, root, {
-    ...settings, sky: [0, 0, 0], sun: { direction: [0, 0, -2], color: [3, 3, 3] }
+    ...settings,
+    sky: [0, 0, 0],
+    sun: { direction: [0, 0, -2], color: [3, 3, 3] }
   });
   const [red, green, blue] = row(reflected, 3, 4);
   assert.equal(red + blue, 0);
@@ -192,9 +214,26 @@ test('static receiver, light inputs, allocation and ray budgets are checked', ()
   const mesh = plane();
   const error = e => e instanceof World3DError && ['WORLD3D_INPUT_INVALID', 'WORLD3D_BUDGET'].includes(e.code);
   assert.throws(() => bakeLightMap3D(new InstancedMesh3D(mesh.geometry, mesh.material, 2), mesh, settings), error);
-  for (const option of [{ size: 0 }, { size: 2049 }, { padding: 33 }, { rays: 1025 }, { rays: 0 }, { channel: 2 },
-    { reach: 0 }, { seed: -1 }, { filter: true }, { layerMask: 1.2 }, { albedo: [] }, { sun: false },
-    { sky: null }, { channel: null }, { rays: null }, { bounces: 2 }, { sky: [-1, 0, 0] }, { sun: { ...direct, direction: [0, 0, 0] } }]) {
+  for (const option of [
+    { size: 0 },
+    { size: 2049 },
+    { padding: 33 },
+    { rays: 1025 },
+    { rays: 0 },
+    { channel: 2 },
+    { reach: 0 },
+    { seed: -1 },
+    { filter: true },
+    { layerMask: 1.2 },
+    { albedo: [] },
+    { sun: false },
+    { sky: null },
+    { channel: null },
+    { rays: null },
+    { bounces: 2 },
+    { sky: [-1, 0, 0] },
+    { sun: { ...direct, direction: [0, 0, 0] } }
+  ]) {
     assert.throws(() => bakeLightMap3D(mesh, mesh, { ...settings, ...option }), error);
   }
 });
@@ -209,7 +248,9 @@ test('a cove prototype receives colour on the wall side and sees the open sky on
   assert.equal(bake.triangleCount, geometry.index.count / 3 + 2);
   assert.ok(bake.coveredTexels > 1000 && bake.paddedTexels > 0);
   const bytes = pixels(bake);
-  let red = 0, white = 0, occupied = 0;
+  let red = 0,
+    white = 0,
+    occupied = 0;
   for (let i = 0; i < bytes.length; i += 4) {
     if (!bytes[i + 3]) continue;
     occupied++;
@@ -229,7 +270,13 @@ test('a cove prototype receives colour on the wall side and sees the open sky on
 test('invalid lighting never visits scene callbacks and a disposed receiver cannot be baked', () => {
   const mesh = plane();
   let calls = 0;
-  const opts = { ...settings, filter() { calls++; return true; } };
+  const opts = {
+    ...settings,
+    filter() {
+      calls++;
+      return true;
+    }
+  };
   assert.throws(() => bakeLightMap3D(mesh, mesh, { ...opts, sky: [0, 1, NaN] }), /light components/);
   assert.equal(calls, 0);
   const wall = plane();
