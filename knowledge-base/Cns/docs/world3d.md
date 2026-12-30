@@ -127,6 +127,8 @@ camera.layerMask &= ~SHADOW_ONLY
 
 在 Apple M4 Pro 上以 2560 × 1440 绘制十二个人物，每人 12 万个三角形，换成 2.4 万个三角形的网格投影后，一帧的三角形从 899 万降到 437 万。打开环境光遮蔽时，WebGPU 一帧从 6.6 毫秒降到 5.6 毫秒，WebGL2 从 9.5 毫秒降到 9.4 毫秒；关闭时分别从 5.5 毫秒降到 5.2 毫秒、从 7.4 毫秒降到 6.7 毫秒。两张画面平均相差 0.1 级（满级 255）。
 
+树木、石头等大量不动的物件会自己挑用哪个模型投影，见[海量物件与替身图](world3d-mass-instances.md)。
+
 ### 地面接触软阴影
 
 手机上绘制一群角色时，将 `new ContactShadows3D(capacity, color)` 加入场景一次。所有可见接触点共用一次透明实例绘制，关闭阴影贴图后依然可用。每个软边椭圆贴合一个平面。调用方以批次局部坐标传入角色脚下的地面位置和朝上的法线。若脚下悬空没有承影面，就跳过该点。批次本身不查询光源或地形。
@@ -170,6 +172,8 @@ function showFeet(renderHeight: number) {
 
 成群的动画角色可以一次绘制。`bakeAnimationTexture3D(root, mesh, clips, {fps})` 把每个动画片段采样到骨架上，按帧保存蒙皮网格每根骨骼的矩阵以及前 16 个变形目标的权重；烘焙结束后骨架恢复原状。`createSkinnedInstancedMesh3D(geometry, material, baked, capacity)` 随后不用骨架就能绘制蒙皮几何体的多个副本。每个实例有自己的变换和颜色；`setClipAt(index, clip, {time, speed, loop, fade})` 设置片段，其中 `fade` 从正在播放的片段交叉淡入；`setBlendAt(index, clip, weight, {sync})` 可以再按权重混入第二个片段，比如从走到跑。`lookBone` 指定一根骨骼，`setBoneRotationAt(index, x, y, z, w)` 让它在每个实例上绕自己的关节转动，比如头部。每帧调用一次 `crowd.update(deltaSeconds)`。只有在能覆盖所有使用的蒙皮、变形目标和骨骼姿态时，才设置以实例原点为中心的正 `crowd.cullRadius`。`cullPadding` 扩大这个半径。有可靠半径且不投射阴影时，相机视锥可剔除实例。开启 `cullInstances` 可启用剔除。未提供姿态包围半径或投射阴影的人群保留全部实例。`count` 及其别名 `total` 都是活动实例数，`drawCount` 报告已准备绘制的数量。原始 `instanceMatrices` 和 `instanceColors` 保留实例编号顺序，`instanceAnimation` 保持原有四值布局。剔除时使用单独的绘制数组。顶点阶段在烘焙表中查找姿态，这张表在 WebGL2 上是浮点纹理，在 WebGPU 上是存储缓冲区；最多应用八个变形目标；阴影使用同样的姿态。一个实例最多混合两个片段，被转动的骨骼不会带动它下面的骨骼；烘焙实例不使用切线、顶点颜色和第二套纹理坐标；法线贴图的绿色通道仍保留切线规定的方向。两个后端都不使用它们，以便绘制出相同的人群；WebGPU 一次绘制的四个顶点缓冲区现在已经容得下它们（见“WebGPU 顶点缓冲区”）。两帧之间的姿态按矩阵逐个混合，在默认每秒 30 帧时足够准确，低帧率下的快速旋转会有偏差。克隆会保留正在进行的淡入。绘制列表按批次节点原点排序。
 
+
+想让一个网格同时混合最多 32 个变形目标（说话的脸就需要），见[同时混合更多变形目标](world3d-morph-influences.md)。
 
 ## 动画
 
@@ -464,7 +468,7 @@ BC5 法线贴图、BC6H 光照图，以及按显存预算逐级加载的 4K 贴�
 
 `postProcess.dof` 模糊比 `dofFocus` 加减 `dofRange`（世界单位）更近或更远的部分，最大模糊半径为 `dofRadius` 像素。清晰的像素不向周围采样，因此对焦的物体在模糊背景前保持清晰的边缘。
 
-`postProcess.custom = createCustomPost3D({key, glsl, wgsl, uniforms})` 在遮蔽和泛光之后、色调映射之前加入一个应用自定义的处理。它的函数 `customPost(color, uv)` 可以调用 `sceneColor(uv)` 和 `sceneDepth(uv)`（到相机平面的距离，世界单位），足以实现深度雾、接触阴影和边缘效果。十六个浮点数在 GLSL 中为 `uPostCustom[0..3]`，在 WGSL 中为 `params.custom[0..3]`。后处理结合采样点的屏幕坐标和逆投影矩阵重建深度，当相机覆盖完整的后处理目标时，适用于偏心和斜切投影。需要自定义投影时，将完整的可逆矩阵赋给 `camera.customProjection`。UV 的行在 GLSL 中自下而上、在 WGSL 中自上而下，因此 V 方向的偏移在两个后端上指向相反。需要多个处理，或者要放在链条的其他位置时，请使用[后期列表](world3d-post-passes.md)。
+`postProcess.custom = createCustomPost3D({key, glsl, wgsl, uniforms})` 在遮蔽和泛光之后、色调映射之前加入一个应用自定义的处理。它的函数 `customPost(color, uv)` 可以调用 `sceneColor(uv)` 和 `sceneDepth(uv)`（到相机平面的距离，世界单位），足以实现深度雾、接触阴影和边缘效果。十六个浮点数在 GLSL 中为 `uPostCustom[0..3]`，在 WGSL 中为 `params.custom[0..3]`。后处理结合采样点的屏幕坐标和逆投影矩阵重建深度，当相机覆盖完整的后处理目标时，适用于偏心和斜切投影。需要自定义投影时，将完整的可逆矩阵赋给 `camera.customProjection`。UV 的行在 GLSL 中自下而上、在 WGSL 中自上而下，因此 V 方向的偏移在两个后端上指向相反。需要多个处理，或者要放在链条的其他位置时，请使用[后期列表](world3d-post-passes.md)。屏幕空间反射、自动曝光、`.cube` 调色表和运动模糊见[写实世界的画面效果](world3d-post-effects.md)。
 
 开启后处理时，画布多重采样不生效。`postProcess.msaa` 改为对场景本身做多重采样，再把它的颜色和深度解析到后处理链的目标中；它平滑几何边缘，而 FXAA 会让整幅画面略微变糊。两者可以同时开启，`msaa` 默认关闭。渲染器在设备为场景颜色格式和深度提供的采样数中取不超过 4 的最大值。WebGL2 通过 `getInternalformatParameter` 查询半浮点（或 8 位 sRGB）颜色和 24 位深度，并用一次 blit 解析。WebGPU 对半浮点颜色总是提供 4 个采样，在通道结束时解析颜色，并用一个额外的小通道复制第一个深度采样。设备没有提供采样数，或 WebGL2 的多重采样存储不完整时，场景按单采样绘制，并改用 FXAA；`renderer.info.postSamples` 给出上一帧的采样数。4 采样的半浮点场景约占单采样目标四倍的显存。场景背景色会和场景一起做色调映射。`new RenderTarget3D(width, height, {format: 'rgba16f'})` 让应用为自己的处理使用同样的半浮点存储；这类目标跳过色调映射，也不能按字节回读。不支持浮点颜色缓冲的 WebGL2 设备退回 8 位存储；列出了浮点颜色缓冲、却使半浮点帧缓冲不完整的设备也是如此：该目标以及此后这个渲染器上的所有半浮点目标（包括后处理链自身的目标）都改用 8 位存储，而不是创建失败。
 
@@ -566,7 +570,7 @@ worker.onmessage = ({ data }) => world.createBody({ type: 'static', shape: { typ
 
 可以有一个点光源投射阴影（`createPointLight3D({castShadow: true})`）。它通过四面体的四个面绘制四张阴影图，用普通透视阴影图覆盖所有方向，过滤方式与其他灯光相同。它占用整张图集，在没有平行光或聚光灯投射阴影时生效。
 
-`parseRgbe3D(bytes)` 解码 Radiance `.hdr` 文件，`createCubeTextureFromEquirect3D(image, {size, exposure, maxValue})` 把全景图转换为立方体纹理，用于 `scene.background` 和 `scene.environment`。立方体各面在曝光和高光压缩后以 8 位保存。`captureCubeTexture3D(renderer, scene, position, options)` 把某一点周围的场景烘焙成立方体纹理，用于局部反射；它需要回读像素，适合在加载时使用。各面保存不经渲染器色调曲线的线性光，以 8 位存储并截断到 1；显示这个立方体的视图（用作环境或背景时）只应用一次色调曲线。
+`parseRgbe3D(bytes)` 解码 Radiance `.hdr` 文件，`createCubeTextureFromEquirect3D(image, {size, exposure, maxValue})` 把全景图转换为立方体纹理，用于 `scene.background` 和 `scene.environment`。立方体各面在曝光和高光压缩后以 8 位保存。`captureCubeTexture3D(renderer, scene, position, options)` 把某一点周围的场景烘焙成立方体纹理，用于局部反射；它需要回读像素，适合在加载时使用。各面保存不经渲染器色调曲线的线性光，以 8 位存储并截断到 1；显示这个立方体的视图（用作环境或背景时）只应用一次色调曲线。半浮点环境图、光照探针和反射探针见[间接光](world3d-indirect-light.md)。
 
 `renderer.viewport = [x, y, width, height]`（0 到 1，原点在左下角）把绘制限制在输出的一部分，`renderer.autoClear = false` 保留之前的视图已绘制的内容。两者配合，在一帧内多次调用 `render()` 即可实现分屏、小地图和画中画。要让两个后端画面一致，请让矩形保持在输出之内。矩形超出边缘时，WebGL2 会裁剪：可见部分保持整个矩形给出的比例和位置。WebGPU 只能在目标之内绘制，因此会把矩形移回目标内，并收窄到剩余的空间，画面因而移动和压缩；完全在输出之外的矩形会被压进最后一行或一列像素，而不是什么都不画。7.3 不让 WebGPU 像 WebGL2 一样裁剪，因为后期处理的合成和屏幕空间通道都要随之修改。
 
@@ -598,7 +602,7 @@ worker.onmessage = ({ data }) => world.createBody({ type: 'static', shape: { typ
 
 `createHeightField3D({columns, rows, width, depth, heights | sample})` 在以原点为中心的规则网格上保存高度；`createHeightFieldFromPixels3D(pixels, {width, depth, minHeight, maxHeight, encoding})` 从已解码的图像读取高度，可取红色通道的 8 位，或红、绿两个通道合成的 16 位。`heightAt(x, z)` 沿用绘制和碰撞所用的每格两个三角形，`normalAt` 给出平滑法线，`raycast(origin, direction, limit)` 以半格步长让射线走到地表。写入 `heights` 之后调用 `refresh()`。
 
-`createTerrain3D(field, material, {chunkCells, levels, lodDistance, skirtDepth, uvScale, colorAt})` 把高度场绘制成一组分块网格。每帧绘制前，各分块按到相机的距离选择细节层级：`lodDistance` 以内用完整细节，距离每翻一倍，每边采样数减半。不同层级的相邻分块靠边缘下垂的裙边遮住缝隙；法线始终取自完整细节的高度场，层级切换时光照不会跳变。`colorAt(height, slope, x, z, out)` 为每个采样写入顶点颜色，配合开启 `vertexColors` 的材质做出沙地、草地、岩石和积雪的分带；`lodBias` 整体偏移层级，`chunkLevels` 和 `triangleCount` 报告当前绘制的内容。修改高度场后，分块在下一帧重建。创建地形时会在分配分块几何体前检查两个上限，分别是 4,096 个分块，以及所有可缓存细节层级的顶点和索引缓冲合计 128 MiB。启用裙边或顶点颜色时，其缓冲计入预算。
+`createTerrain3D(field, material, {chunkCells, levels, lodDistance, skirtDepth, uvScale, colorAt})` 把高度场绘制成一组分块网格。每帧绘制前，各分块按到相机的距离选择细节层级：`lodDistance` 以内用完整细节，距离每翻一倍，每边采样数减半。不同层级的相邻分块靠边缘下垂的裙边遮住缝隙；法线始终取自完整细节的高度场，层级切换时光照不会跳变。`colorAt(height, slope, x, z, out)` 为每个采样写入顶点颜色，配合开启 `vertexColors` 的材质做出沙地、草地、岩石和积雪的分带；`lodBias` 整体偏移层级，`chunkLevels` 和 `triangleCount` 报告当前绘制的内容。修改高度场后，分块在下一帧重建。创建地形时会在分配分块几何体前检查两个上限，分别是 4,096 个分块，以及所有可缓存细节层级的顶点和索引缓冲合计 128 MiB。启用裙边或顶点颜色时，其缓冲计入预算。最多十六种地面沿着石头相接，并处理悬崖、雨和雪，见[多层地面](world3d-terrain-layers.md)。
 
 `field.createShape()` 把完整细节的三角形作为 `mesh` 碰撞形状返回，用于静态刚体，于是球、胶囊、盒子、凸包、角色控制器和物理射线面对的是同一片地面。盒子和凸包与网格的碰撞同时得到加强：一步之内角已经穿过表面，或者网格的棱脊从两个角之间顶入，现在都会产生接触。
 
@@ -634,7 +638,7 @@ WebGL2 上，将 `reflection.createPass(camera, hidden)` 作为 `preparePrograms
 
 `createGpuParticles3D({count, lifetime, speed, direction, spread, gravity, drag, startSize, endScale, rotation, spin, startColor, endColor, startOpacity, endOpacity, fadeIn, fadeOut, shape, loop, duration, map, blending, softness})` 在顶点阶段计算粒子运动。每个粒子的起点、出生时间、速度、寿命、大小和旋转只写入一次；每帧只有时间在变，由 `update(deltaSeconds)` 设置。循环发射器是一股在时间 0 就已稳定运行的粒子流；`loop: false` 是一次爆发，可用 `isFinished` 查询结束、用 `restart()` 重放。大约一百万个粒子以内都是一次绘制，CPU 每帧不做任何逐粒子工作。代价是运动必须符合公式：发射、重力和阻力。启用 `floor` 后使用无阻力的弹道运动，`bounce` 控制粒子与水平地面发生的一次反弹。粒子已接触地面且向下运动时可以立即反弹。局部空间的剔除包围体涵盖反弹前后的两段弹道。`space: 'world'` 让粒子在发射器移走后留在发射时的位置；如果粒子使用自己的几何体和材质，此时它按场景的坐标轴摆放，与发射器的旋转和镜像无关，`sorted: true` 让远处的粒子先画，适合透明混合的烟雾；这两项各需要 CPU 遍历一遍粒子，分别发生在每次更新时和每次绘制前。可在运行时切换 `sorted`。关闭排序会恢复实例编号顺序，`positionAt()` 和 `respawn()` 始终使用相同的粒子编号。需要与场景几何体碰撞，或受变化的力牵引的粒子仍应使用 `ParticleEmitter3D`。
 
-`material.softness` 让混合材质在接近其后方实体几何的那段距离内逐渐淡出，而不是留下一条生硬的交线：软粒子、薄雾、光锥都用得上。两种粒子发射器都接受这个参数。只要有可见的混合材质需要它，渲染器就把不透明三角形的深度绘制到与输出同样大小的纹理中。这次额外的深度绘制采用相机视图的面剔除规则和材质的多边形偏移。
+`material.softness` 让混合材质在接近其后方实体几何的那段距离内逐渐淡出，而不是留下一条生硬的交线：软粒子、薄雾、光锥都用得上。两种粒子发射器都接受这个参数。只要有可见的混合材质需要它，渲染器就把不透明三角形的深度绘制到与输出同样大小的纹理中。这次额外的深度绘制采用相机视图的面剔除规则和材质的多边形偏移。后处理链绘制场景时，若没有开多重采样、视口和裁剪面，而不透明三角形又很多（WebGPU 约 20 万，WebGL2 约 200 万），就直接取用场景自己画不透明物体时留下的深度，画面不变。
 
 `createVolumetricFog3D({color, density, height, falloff, distance, anisotropy, sunStrength, ambientStrength, lightStrength})` 是受光照的雾。把它加到场景根节点下：每次绘制前它会自己移到相机前方，每个像素的视线分 24 步走到其后方的实体场景。每一步的雾都会散射到达那里的光：平行光通过各自的阴影贴图（包括级联），因此无论太阳是否在画面内，空气中都会出现光柱和影柱；聚光灯带有光锥和阴影；另有点光源和环境光。它不需要后处理。它是取代而不是叠加 `scene.fog`，点光源不会在雾中投下阴影，密度没有噪声和局部体积，开销是每个像素 24 步、每步读取所有光源。
 

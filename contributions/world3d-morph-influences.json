@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/morphInfluences3D.ts",
+      "originRole": "First-party World3D default of how many morph targets a mesh blends at once; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/manyMorphs3D.ts",
+      "originRole": "First-party World3D rule for which meshes both renderers draw with many morph targets; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/wideObjects3D.ts",
+      "originRole": "First-party World3D WebGPU layouts and binding of draws that take two slots of the per-draw buffer; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/faces.mjs",
+      "originRole": "First-party open world example of a head that moves 32 of its 52 face shapes at once; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/face/shapes.mjs",
+      "originRole": "First-party shapes that complete the head of the film to the 52 face shapes; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-morph-influences.test.mjs",
+      "originRole": "First-party tests of meshes that blend more than eight morph targets on both backends; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-morph-influences.md",
+      "originRole": "First-party English guide to blending more morph targets at once; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-morph-influences.md",
+      "originRole": "First-party Chinese guide to blending more morph targets at once; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-morph-influences.json",
+      "originRole": "First-party changelog entry for blending more morph targets at once; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/morph-influences.txt",
+      "originRole": "First-party guide card on blending more morph targets at once; independently authored with AI assistance; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-morph-influences.md",
+      "zh": "knowledge-base/Cns/docs/world3d-morph-influences.md"
+    }
+  ]
+}

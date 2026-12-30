@@ -5,8 +5,13 @@
 import { INSTANCE_NORMAL_3D } from '../../rendering/world3d/shaderMath3D.js';
 import { TURN_WGSL_3D } from '../../rendering/world3d/turn3D.js';
 import type { ShaderExtension3D } from '../../rendering/world3d/MaterialExtension3D.js';
+import { MANY_MORPH_INFLUENCES_3D } from './manyMorphs3D.js';
+import { INDIRECT_LIGHT_EXTENSION_3D } from './probeShader3D.js';
 import { SCENE_OUTPUTS_3D } from './sceneOutputs3D.js';
 import { extensionDeclarations3D, extensionKey3D, hasSlot3D, needs3D, slot3D } from './shaderExtensions3D.js';
+
+/** The extensions that draw masses of instances. */
+export { MASS_SHADERS_3D } from '../../rendering/world3d/massShader3D.js';
 
 export interface ShaderFeatures3D {
   readonly shading: 'unlit' | 'lambert' | 'phong' | 'standard' | 'toon' | 'matcap';
@@ -18,6 +23,8 @@ export interface ShaderFeatures3D {
   readonly skinning: boolean;
   readonly morph: boolean;
   readonly morphNormals: boolean;
+  /** The Object block holds the influences of many morph targets and takes two slots of its buffer. */
+  readonly manyMorphs?: boolean;
   readonly instancing: boolean;
   readonly instanceColor: boolean;
   readonly billboard: boolean;
@@ -235,6 +242,13 @@ struct Object {
 @group(3) @binding(0) var<storage, read> bones: array<mat4x4f>;
 @group(3) @binding(1) var<storage, read> morphData: array<vec4f>;
 `;
+// The same where a mesh blends many morph targets: the influences follow the block, in the slot after its own.
+const SHARED_MANY_MORPHS = SHARED.replace(
+  'morphIndices: array<vec4i, 2>,\n    morphWeights: array<vec4f, 2>,',
+  `morphUnused: array<vec4f, 4>,
+    morphIndices: array<vec4i, ${MANY_MORPH_INFLUENCES_3D / 4}>,
+    morphWeights: array<vec4f, ${MANY_MORPH_INFLUENCES_3D / 4}>,`
+);
 
 /** Whether the parts of a draw have matrices of their own, any of which may mirror. */
 function turnsParts(f: ShaderFeatures3D): boolean {
@@ -1098,7 +1112,7 @@ export function buildMaterialWgsl3D(features: ShaderFeatures3D): string {
     (features.depthOnly
       ? DEPTH_FRAME + (features.customWgsl !== undefined || features.extensions !== undefined ? DEPTH_HOOK : '')
       : FRAME) +
-    SHARED +
+    (features.manyMorphs ? SHARED_MANY_MORPHS : SHARED) +
     extensionDeclarations3D(features) +
     outputsSource(features) +
     (features.objectSpace ? OBJECT_SPACE : '') +
@@ -1197,4 +1211,4 @@ fn fragmentMain(@builtin(position) at: vec4f) -> @builtin(frag_depth) f32 {
 export { composeExtensions3D, reachesDepth3D } from './shaderExtensions3D.js';
 export { VELOCITY_EXTENSION_3D } from './sceneOutputs3D.js';
 /** What the scene's capabilities add to the shaders: one line for each that SCENE_EXTENSIONS_3D holds. */
-export const SCENE_SHADER_EXTENSIONS_3D: readonly ShaderExtension3D[] = [];
+export const SCENE_SHADER_EXTENSIONS_3D: readonly ShaderExtension3D[] = [INDIRECT_LIGHT_EXTENSION_3D];

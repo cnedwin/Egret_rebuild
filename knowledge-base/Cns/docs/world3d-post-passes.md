@@ -61,6 +61,7 @@ mist.uniforms[0] = 2; // 下一帧就按新的数画
 | `params.time` | `uTime` | 秒、上一帧的秒、帧号、两帧相隔的秒数 |
 | `params.cameraPosition` | `uCameraPosition` | 相机的世界位置 |
 | `customTexture0`、`customTexture1`，配 `customTextureSampler` | `customTexture0`、`customTexture1` | `textures` 里的贴图 |
+| `postData(i)` | `postData(i)` | [`data`](world3d-post-effects.md) 里最多 1,024 个数中的四个 |
 
 `uv` 在 WGSL 里从上往下，在 GLSL 里从下往上。WGSL 的条件分支里不能用 `textureSample`，请用 `textureSampleLevel` 或 `textureLoad`。上限写在 `POST_PASS_LIMITS_3D` 里：64 个数，两张贴图。`reads` 可以列出 `depth`、`normal`、`velocity`；着色器里用到的会自动加上。
 

@@ -86,7 +86,7 @@ export function createKit({ world3d: W, scene, seeded }) {
     },
 
     /** A clear sky with haze at the horizon and a glow around the sun; it is the background and the ambient light. */
-    addSky({ sun = [0.5, 0.45, 0.35], intensity = 0.7, size = 256 } = {}) {
+    addSky({ sun = [0.5, 0.45, 0.35], intensity = 0.7, size = 256, hdr = false } = {}) {
       const width = size * 4,
         height = size * 2,
         data = new Float32Array(width * height * 3),
@@ -102,7 +102,8 @@ export function createKit({ world3d: W, scene, seeded }) {
             (Math.sin(around) * ring * sun[0] + up * sun[1] - Math.cos(around) * ring * sun[2]) / length
           );
           const haze = Math.exp(-Math.max(up, 0) * 5),
-            glow = towardSun ** 12 * 0.35 + towardSun ** 200 * 1.2;
+            // Only half floats hold a sun that is brighter than white.
+            glow = towardSun ** 12 * 0.35 + towardSun ** 200 * 1.2 + (hdr ? towardSun ** 4000 * 60 : 0);
           const at = (y * width + x) * 3;
           const ground = clamp01(-up * 12);
           const colors = [0.09 + haze * 0.5 + glow, 0.22 + haze * 0.45 + glow * 0.85, 0.55 + haze * 0.25 + glow * 0.62];
@@ -110,7 +111,8 @@ export function createKit({ world3d: W, scene, seeded }) {
           for (let c = 0; c < 3; c++) data[at + c] = colors[c] * (1 - ground) + earth[c] * ground;
         }
       }
-      const sky = W.createCubeTextureFromEquirect3D({ width, height, data }, { size });
+      const make = hdr ? W.createHdrCubeTexture3D : W.createCubeTextureFromEquirect3D,
+        sky = make({ width, height, data }, { size });
       scene.background = sky;
       scene.environment = sky;
       scene.environmentIntensity = intensity;

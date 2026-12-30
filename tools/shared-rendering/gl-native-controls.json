@@ -148,17 +148,17 @@
     "caseId": "G00-world3d-layers0",
     "pointId": "p0",
     "file": "packages/engine/dist/web/world3d/shaders3D.js",
-    "from": "        vertex: header + VERTEX_SOURCE.replace('/*CUSTOM_VERTEX*/', () => customVertex),\n        fragment: header +\n            FRAGMENT_SOURCE.replace('/*CUSTOM_FRAGMENT*/', () => customFragment)",
-    "to": "        vertex: header + VERTEX_SOURCE.replace('\\nout vec4 vColor;\\n', '\\nflat out vec4 vColor;\\n').replace('/*CUSTOM_VERTEX*/', () => customVertex),\n        fragment: header +\n            FRAGMENT_SOURCE.replace('\\nin vec4 vColor;\\n', '\\nflat in vec4 vColor;\\n').replace('/*CUSTOM_FRAGMENT*/', () => customFragment)",
+    "from": "        vertex: header + vertexSource.replace('/*CUSTOM_VERTEX*/', () => customVertex),\n        fragment: header +\n            (twoChannel ? FRAGMENT_SOURCE.replace(MAPPED_NORMAL, line => line + THIRD_DIRECTION) : FRAGMENT_SOURCE)\n",
+    "to": "        vertex: header + vertexSource.replace('\\nout vec4 vColor;\\n', '\\nflat out vec4 vColor;\\n').replace('/*CUSTOM_VERTEX*/', () => customVertex),\n        fragment: header +\n            (twoChannel ? FRAGMENT_SOURCE.replace(MAPPED_NORMAL, line => line + THIRD_DIRECTION) : FRAGMENT_SOURCE)\n                .replace('\\nin vec4 vColor;\\n', '\\nflat in vec4 vColor;\\n')\n",
     "implementation": "Declare the vertex color varying of the World3D WebGL2 material shader flat in both stages, where the one builder assembles them, so every fragment of a triangle takes the provoking vertex color instead of the barycentric blend. GLSL ES 3.00 requires the two declarations to match. A WebGL2 context takes the last vertex as provoking, not the first as the WebGPU control does; vertices 0 and 2 of the near triangle share red code 32, so the assigned red witness and its margin of 91 hold either way.",
     "status": "SOURCE_BOUND_GL_CONTROL",
     "original": {
-      "bytes": 46960,
-      "sha256": "5460055cb3ccb57ba12bc69fc67b4e34145199deb1d3cb64663eea0a0d755480"
+      "bytes": 47862,
+      "sha256": "5ee458a7ac69502635585ca798d2f33697a22efc326ddf51cb3813c44a781342"
     },
     "changed": {
-      "bytes": 47080,
-      "sha256": "3b10adaeeab8f051b47267bfa9daf2ba82217935f62c0985f7ee9faef37e2348"
+      "bytes": 47999,
+      "sha256": "185be46d05734f2bf5816e1f6df6742e21bdaee7b760f6824e274eb9e53a6a0b"
     }
   },
   {

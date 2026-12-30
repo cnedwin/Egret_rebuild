@@ -13,6 +13,10 @@ import { linearToSrgb, mat4Invert } from '../../rendering/world3d/math3D.js';
 import type { InstancedMesh3D, Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import { SkinnedInstancedMesh3D, drawnInstances3D } from '../../rendering/world3d/AnimationTexture3D.js';
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
+import { MASS_RANGE_STRIDE_3D } from '../../rendering/world3d/massCull3D.js';
+import type { MassView3D } from '../../rendering/world3d/massCull3D.js';
+import { MassInstances3D, eachMassDraw3D, massSource3D } from '../../rendering/world3d/MassInstances3D.js';
+import { IMPOSTOR_SHADER_3D } from '../../rendering/world3d/massShader3D.js';
 import type { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
 import { NO_TURN3D, tangentsTurn3D } from '../../rendering/world3d/tangentSide3D.js';
 import type { TangentTurn3D } from '../../rendering/world3d/tangentSide3D.js';
@@ -68,8 +72,10 @@ import type { PostExtrasWebGL23D } from './postWebGL23D.js';
 import { PostParts3D, PostViews3D } from './postFrame3D.js';
 import type { PostPart3D } from './postFrame3D.js';
 import { PostPlan3D } from './postPlan3D.js';
+import { coversAlike3D, LATE_3D, PATCH_3D, SceneDepthPlan3D } from './sceneDepthPlan3D.js';
 import type { Renderer3D, Renderer3DInfo, ToneMapping3D } from './frame3D.js';
 import { FeatureReport3D } from './featureReport3D.js';
+import { MANY_MORPH_INFLUENCES_3D, manyMorphs3D } from './manyMorphs3D.js';
 import { FrameExtWriter3D, ViewHistory3D } from './frameExt3D.js';
 import { WEBGPU_ONLY_3D } from './webgpuOnly3D.js';
 import { WebGL2FrameMetrics3D } from './webGL2FrameMetrics3D.js';
@@ -83,6 +89,7 @@ import {
   MATERIAL_VARIANT_WEBGL2_3D as V
 } from './materialWebGL23D.js';
 import { TextureStreamingSettings3D, streamTextures3D } from './textureStreaming3D.js';
+import { MassRowsWebGL23D, applyImpostorWebGL23D, massSources3D } from './massWebGL23D.js';
 import { samplesFormat3D } from './deviceSource3D.js';
 import { MAX_MORPH_INFLUENCES_3D, SKYBOX_SHADER_3D, TEXTURE_UNITS_3D, buildMaterialShader3D } from './shaders3D.js';
 
@@ -151,6 +158,18 @@ function includesReflectionMesh(mesh: Mesh3D, reflection: PlanarReflectionPass3D
   return true;
 }
 
+/** A request for a mass of instances asks for each of its levels, with the materials they have. */
+function massRequests3D<T extends WebGL2ProgramVariant3D | WebGL2PlainProgramVariant3D>(
+  request: T
+): (T & { readonly level?: Geometry3D })[] {
+  const { mesh, material, pass } = request;
+  if (!(mesh instanceof MassInstances3D)) return [request];
+  const levels = massSource3D(mesh).parts.filter(part => !(pass === 'shadow' && part.impostor)),
+    asked = levels.flatMap(({ geometry: level, material: own }) =>
+      (Array.isArray(own) ? own : [own]).map(material => ({ ...request, material, level }))
+    );
+  return asked.some(own => own.material === material) ? asked : [request, ...asked];
+}
 const IDENTITY4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
 function colorProgramFlags(fog: boolean, toneMapping: ToneMapping3D, environment: boolean, linear: boolean): number {
@@ -186,8 +205,7 @@ interface ShadowAtlas3D {
   readonly framebuffer: WebGLFramebuffer;
   readonly size: number;
 }
-// The dedicated prepass ignores lines, billboards and screen-space items.
-// Keep it when a shader can change coverage or uses pass-specific source.
+// A shader can change what a surface covers, or use source that only one of the passes has.
 // Compare all three sources, even when the caller reuses its shader object.
 const knownCoverage = new WeakMap<
   object,
@@ -198,20 +216,10 @@ const knownCoverage = new WeakMap<
     compatible: boolean;
   }
 >();
-function matchesSceneDepth({ geometry, material }: RenderItem3D): boolean {
-  if (material.softness > 0) return false;
-  if (!material.depthWrite) return true;
-  if (
-    geometry.topology !== 'triangles' ||
-    !material.depthTest ||
-    material.billboard ||
-    material.screenSpace ||
-    material.wireframe ||
-    material.alphaMode !== 'opaque' ||
-    drawsAfterPost3D(material)
-  )
-    return false;
-  const shader = material.shader;
+/** Whether the scene gives an item the depth the pass before it would: see SceneDepthPlan3D. */
+function drawsItsDepth(item: RenderItem3D): boolean {
+  if (!coversAlike3D(item)) return false;
+  const shader = item.material.shader;
   if (!shader) return true;
   const source = shader.glsl ?? '',
     normal = shader.glslNormal ?? '',
@@ -301,7 +309,7 @@ export class WebGL2Renderer3D implements Renderer3D {
   readonly #plan = new PostPlan3D('glsl');
   readonly #postParts = new PostParts3D();
   readonly #planReport = new FeatureReport3D(this.info.features!);
-  readonly #views = new PostViews3D();
+  readonly #views = new PostViews3D(view => this.#plan.forgetView(view));
   readonly #frameExt = new FrameExtWriter3D();
   readonly #viewSize = [1, 1, 1, 1];
   #postExtras: PostExtrasWebGL23D | undefined;
@@ -324,12 +332,15 @@ export class WebGL2Renderer3D implements Renderer3D {
     { version: number; variants: Map<number, Program3D>; unsubscribe: () => void }
   >();
   #resources: GpuResources3D;
+  readonly #massRows: MassRowsWebGL23D;
   #frameBuffer: WebGLBuffer | null = null;
   #emptyVao: WebGLVertexArrayObject | null = null;
   #shadowAtlas: ShadowAtlas3D | undefined;
   #shadowFallback: ShadowAtlas3D | undefined;
   #sceneDepth: { texture: WebGLTexture; framebuffer: WebGLFramebuffer; width: number; height: number } | undefined;
   #sceneDepthReady = false;
+  /** Where that image comes from. */
+  private readonly sceneDepthPlan = new SceneDepthPlan3D('webgl2');
   #shadowAtlasSize!: number;
   #maxDisplayEdge!: number;
   #shadowCount = 0;
@@ -349,6 +360,8 @@ export class WebGL2Renderer3D implements Renderer3D {
   #lightMatrix: Float32Array = new Float32Array(16);
   readonly #morphIndices = new Int32Array(MAX_MORPH_INFLUENCES_3D);
   readonly #morphWeights = new Float32Array(MAX_MORPH_INFLUENCES_3D);
+  readonly #manyMorphIndices = new Int32Array(MANY_MORPH_INFLUENCES_3D);
+  readonly #manyMorphWeights = new Float32Array(MANY_MORPH_INFLUENCES_3D);
   readonly #onLost: (event: Event) => void;
   readonly #onRestored: () => void;
 
@@ -391,6 +404,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       this.#maxDisplayEdge = Math.min(TEXTURE3D_LIMITS.maxEdge, texture, renderbuffer ?? texture);
     };
     refreshLimits();
+    this.#massRows = new MassRowsWebGL23D(gl);
     this.#resources = new GpuResources3D(gl, this, this.textureStreaming);
     this.info.textureResidency = this.#resources.residency.info;
     this.info.textureStreaming = this.#resources.residency.streaming.info;
@@ -399,6 +413,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       event.preventDefault();
       this.#lost = true;
       this.#resources.reset();
+      this.#massRows.forgetContext();
       this.#frameMetrics.reset(true);
       this.#validReflections = new WeakSet();
       options.onContextLost?.();
@@ -433,7 +448,8 @@ export class WebGL2Renderer3D implements Renderer3D {
     return this.#lost || this.#gl.isContextLost();
   }
   /**
-   * Link the requested draws without rendering. With includeAutoInstancing, also warm the
+   * Link the requested draws without rendering. A request for a mass of instances links all of its levels, fading ones
+   * included. With includeAutoInstancing, also warm the
    * matrix-only batch program that eligible plain meshes may use once enough are visible.
    */
   async preparePrograms(
@@ -443,7 +459,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     if (this.#disposed) throw new World3DError('WORLD3D_DISPOSED', 'renderer');
     if (this.isContextLost) throw new World3DError('WORLD3D_CONTEXT_LOST', 'program preparation');
     const programs: ProgramRequest3D[] = [];
-    for (const request of requests) {
+    for (const request of requests.flatMap(massRequests3D)) {
       const { mesh, material, reflection } = request;
       const target = reflection?.target ?? request.target;
       if (reflection && request.target && reflection.target !== request.target)
@@ -463,7 +479,7 @@ export class WebGL2Renderer3D implements Renderer3D {
         receiveShadow = request.receiveShadow ?? true;
       } else {
         if ('geometry' in request) throw new World3DError('WORLD3D_INPUT_INVALID', 'mixed program preparation input');
-        geometry = mesh.geometry;
+        geometry = request.level ?? mesh.geometry;
       }
       if (geometry.isDisposed || material.isDisposed || target?.isDisposed)
         throw new World3DError('WORLD3D_DISPOSED', 'program preparation input');
@@ -506,7 +522,16 @@ export class WebGL2Renderer3D implements Renderer3D {
           : V.depthOnly;
       const morphs = geometry.morphTargets;
       const morphAttributes = !morphs.length ? 0 : morphs.some(morph => morph.normal) ? 2 : 1;
-      let variant = this.meshProgramVariant(mesh, geometry, material, flags, morphAttributes, receiveShadow);
+      const mass = mesh instanceof MassInstances3D;
+      let variant = this.meshProgramVariant(
+        mesh,
+        geometry,
+        material,
+        flags,
+        morphAttributes,
+        receiveShadow,
+        mass ? 0 : -1
+      );
       const skinned = (variant & V.skin) !== 0;
       if (
         mesh &&
@@ -517,6 +542,10 @@ export class WebGL2Renderer3D implements Renderer3D {
       )
         variant |= material.side === 'back' ? V.discardNear : V.discardFar;
       programs.push(this.programRequest(material, variant));
+      if (mass) {
+        programs.push(this.programRequest(material, variant | V.massFading));
+        continue;
+      }
       if (mesh && options.includeAutoInstancing && this.autoInstancing) {
         // Match the render list's winding test even before the scene's first frame.
         mesh.updateWorldMatrix();
@@ -976,26 +1005,33 @@ export class WebGL2Renderer3D implements Renderer3D {
     this.bindFrameBlock();
     this.renderShadows(camera, drawShadows);
     const soft = list.transparent.some(item => item.material.softness > 0);
+    const depthPlan = this.sceneDepthPlan;
     const transmission = list.transparent.some(
       ({ material }) =>
         material.transmission > 0 && material.shading === 'standard' && !(after && drawsAfterPost3D(material))
     );
-    // A single-sampled post scene has the same 24-bit depth as the soft-surface
-    // prepass. Where coverage agrees, copy it with the already-required color grab.
-    const copyDepth =
+    // A single-sampled post scene has the same 24-bit depth as the image soft surfaces read.
+    const reuses =
       soft &&
-      transmission &&
       target !== undefined &&
       target === this.#post?.scene &&
       !reflection &&
       !this.#drawFramebuffer &&
       !this.viewport &&
-      scene.clippingPlanes.length === 0 &&
-      list.opaque.every(matchesSceneDepth) &&
+      scene.clippingPlanes.length === 0;
+    if (reuses) depthPlan.update(list, after !== undefined, transmission, drawsItsDepth);
+    const takesDepth =
+      reuses && depthPlan.source !== 'draw' && this.ensureSceneDepth(target.width, target.height) !== undefined;
+    // Where nothing is drawn between the two, the copy of the color brings the depth along.
+    const copyDepth =
+      takesDepth &&
+      transmission &&
+      !depthPlan.late &&
+      !depthPlan.patched &&
       this.ensureGrab(false) &&
-      this.ensureSceneDepth(target.width, target.height)?.texture;
-    if (copyDepth) gl.clearDepth(1);
-    this.#sceneDepthReady = soft && !copyDepth && this.renderSceneDepth(camera, target);
+      this.#sceneDepth!.texture;
+    if (takesDepth) gl.clearDepth(1);
+    this.#sceneDepthReady = soft && !takesDepth && this.renderSceneDepth(camera, target);
 
     const view = this.viewport,
       width = target?.width ?? gl.drawingBufferWidth,
@@ -1059,7 +1095,16 @@ export class WebGL2Renderer3D implements Renderer3D {
         return false;
       };
       if (after) this.#afterPostScene = { fog: Boolean(scene.fog), environment: scene.environment };
-      for (const item of list.opaque) if (drawn(item)) this.draw(item, flags);
+      const late = takesDepth && depthPlan.late,
+        { roles } = depthPlan;
+      for (let i = 0; i < list.opaque.length; i++) {
+        const item = list.opaque[i]!;
+        if (drawn(item) && !(late && roles[i]! & LATE_3D)) this.draw(item, flags);
+      }
+      if (takesDepth && !copyDepth) {
+        this.copySceneDepth(camera, target);
+        for (let i = 0; late && i < roles.length; i++) if (roles[i]! & LATE_3D) this.draw(list.opaque[i]!, flags);
+      }
       if (background instanceof CubeTexture3D) this.drawSkybox(background, scene.backgroundIntensity, camera);
       // See-through surfaces read a copy of everything drawn so far.
       this.#grabbed = false;
@@ -1079,6 +1124,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       this.#frameMetrics.end(pass);
     }
     this.#resources.prune(list.frame);
+    if (list.frame % 600 === 0) this.#massRows.retire(list.frame - 599);
     const counts = this.#resources.counts;
     info.programs = counts.programs;
     info.geometries = counts.geometries;
@@ -1116,7 +1162,8 @@ export class WebGL2Renderer3D implements Renderer3D {
     const post = (this.#post ??= new PostChainWebGL23D(gl, this.#resources));
     const plan = this.#plan,
       report = this.#planReport;
-    plan.update(this.postProcess, Math.max(width, 1), Math.max(height, 1), report);
+    plan.floatTargets = this.#resources.floatTargets;
+    plan.update(this.postProcess, Math.max(width, 1), Math.max(height, 1), report, camera);
     let part: PostPart3D | undefined;
     if (plan.extended) part = this.#postParts.of(this.viewport, width, height, target, this.autoClear);
     else this.#postParts.forget();
@@ -1213,9 +1260,10 @@ export class WebGL2Renderer3D implements Renderer3D {
       size[2] = width;
       size[3] = height;
       this.#frameExt.write(scene, camera, (view.history ??= new ViewHistory3D()), size, NO_JITTER);
-      extras = this.#postExtras ??= { plan, camera, frame: this.#frameExt.data, part };
+      extras = this.#postExtras ??= { plan, camera, view, frame: this.#frameExt.data, part };
       extras.part = part;
       extras.camera = camera;
+      extras.view = view;
     } else this.#views.clear();
     const postPass = this.#frameMetrics.begin(this.#viewKind, this.#viewIndex, 'postprocess', width, height);
     try {
@@ -1632,7 +1680,7 @@ export class WebGL2Renderer3D implements Renderer3D {
         gl.viewport(plan.x, plan.y, plan.tile, plan.tile);
         gl.scissor(plan.x, plan.y, plan.tile, plan.tile);
         this.#lightMatrix = plan.matrix;
-        for (const mesh of plan.casters) this.drawDepth(mesh);
+        for (const mesh of plan.casters) this.drawDepth(mesh, plan.slot);
       }
       gl.colorMask(true, true, true, true);
       gl.disable(gl.SCISSOR_TEST);
@@ -1726,6 +1774,31 @@ export class WebGL2Renderer3D implements Renderer3D {
       this.#frameMetrics.end(pass);
     }
   }
+  /**
+   * Take the depth of what the scene has drawn so far for its soft surfaces, and add what the scene leaves out or draws
+   * after it. The scene's framebuffer is bound again.
+   */
+  private copySceneDepth(camera: Camera3D, target: RenderTarget3D): void {
+    const gl = this.#gl,
+      { texture, framebuffer, width, height } = this.#sceneDepth!,
+      scene = this.#resources.target(target).framebuffer;
+    gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNITS_3D.sceneDepth);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, scene);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, framebuffer);
+    gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    if (this.sceneDepthPlan.patched) {
+      const { roles } = this.sceneDepthPlan,
+        { opaque } = this.#list;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+      this.#lightMatrix = camera.viewProjectionMatrix;
+      for (let i = 0; i < roles.length; i++) if (roles[i]! & PATCH_3D) this.draw(opaque[i]!, 0, 'scene');
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, scene);
+    gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNITS_3D.sceneDepth);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    this.#sceneDepthReady = true;
+  }
   private readonly depthItem: RenderItem3D = {
     mesh: undefined as unknown as Mesh3D,
     geometry: undefined as unknown as Geometry3D,
@@ -1734,10 +1807,20 @@ export class WebGL2Renderer3D implements Renderer3D {
     count: 0,
     depth: 0
   };
-  private drawDepth(mesh: Mesh3D): void {
+  /** Apart from `drawDepth`, whose every call would otherwise make room for what the callback here holds on to. */
+  private drawMassDepth(mesh: MassInstances3D, slot: number): void {
+    const mass = massSource3D(mesh).view(slot + 1),
+      of = { ...this.depthItem, mesh, mass, massPart: 0 };
+    eachMassDraw3D(mesh, mass, (geometry, material, start, count, massPart) => {
+      if (geometry.topology === 'triangles' && material.visible && !material.isDisposed && !material.billboard)
+        this.draw(Object.assign(of, { geometry, material, start, count, massPart }), 0, 'shadow');
+    });
+  }
+  private drawDepth(mesh: Mesh3D, slot: number): void {
     const geometry = mesh.geometry,
       item = this.depthItem,
       groups = geometry.groups;
+    if (mesh instanceof MassInstances3D) return this.drawMassDepth(mesh, slot);
     if (geometry.topology !== 'triangles') return;
     item.mesh = mesh;
     item.geometry = geometry;
@@ -1814,6 +1897,15 @@ export class WebGL2Renderer3D implements Renderer3D {
     const pictures = (custom ?? customVertex ?? customNormal) ? customTextures3D(material.shader) : 0,
       declared = customTexturesGlsl3D(pictures);
     if (pictures > 0) defines.push('CUSTOM_TEXTURES ' + pictures);
+    if ((variant & V.mass) !== 0) {
+      const { key, sources } = this.programRequest(material, variant & ~(V.mass | V.massFading), depthHook),
+        fading = (variant & V.massFading) !== 0,
+        impostor = material.extension?.program === IMPOSTOR_SHADER_3D;
+      return {
+        key: 'MASS' + (fading ? '_FADING ' : ' ') + (impostor ? 'IMPOSTOR ' : '') + key,
+        sources: () => massSources3D(sources(), fading, impostor)
+      };
+    }
     return {
       key:
         defines.join(' ') +
@@ -1833,8 +1925,13 @@ export class WebGL2Renderer3D implements Renderer3D {
   }
   private applyMaterial(program: Program3D, material: Material3D, depthOnly: boolean, turn: TangentTurn3D): void {
     this.#resources.adaptiveMaps = detailMaterial3D(material, this.#list);
-    const program3D = material.extension?.program;
-    if (program3D) this.#featureReport.set(program3D.feature ?? program3D.key, 'unavailable');
+    if (program.uniforms['uImpostor']) {
+      applyImpostorWebGL23D(this.#gl, program, this.#resources, material);
+      if (!depthOnly) this.#featureReport.set('impostor', 'active');
+    } else {
+      const program3D = material.extension?.program;
+      if (program3D) this.#featureReport.set(program3D.feature ?? program3D.key, 'unavailable');
+    }
     applyMaterialWebGL23D(this.#gl, program.uniforms, this.#resources, this.#scratch9, material, depthOnly, turn);
   }
   private applyState(material: Material3D, shadow: boolean, mirrored: boolean, coverage = false, mixed = false): void {
@@ -1900,7 +1997,8 @@ export class WebGL2Renderer3D implements Renderer3D {
     material: Material3D,
     variant: number,
     morphAttributes: number,
-    receiveShadow = mesh?.receiveShadow ?? true
+    receiveShadow = mesh?.receiveShadow ?? true,
+    massPart = -1
   ): number {
     const depthOnly = (variant & V.depthOnly) !== 0;
     const instanced = mesh?.isInstanced === true,
@@ -1929,6 +2027,8 @@ export class WebGL2Renderer3D implements Renderer3D {
     if (material.vertexColors && geometry.getAttribute('color') && !baked) variant |= V.color;
     if (skinned) variant |= V.skin;
     if (morphAttributes > 0) variant |= V.morph | (morphAttributes === 2 ? V.morphNormals : 0);
+    if (morphAttributes > 0 && mesh && manyMorphs3D(mesh, geometry)) variant |= V.manyMorphs;
+    if (massPart >= 0) variant |= V.instancing | V.instanceColor | V.mass | ((massPart & 1) !== 0 ? V.massFading : 0);
     if (instanced) variant |= V.instancing | ((mesh as InstancedMesh3D).instanceColors ? V.instanceColor : 0);
     if (
       !skinned &&
@@ -1967,7 +2067,15 @@ export class WebGL2Renderer3D implements Renderer3D {
         (this.#sceneDepthReady ? V.softDepth : 0) |
         (this.#shadowCount > 0 ? V.receiveShadow : 0) |
         (this.#grabbed ? V.transmission : 0);
-    let variant = this.meshProgramVariant(mesh, geometry, material, flags, gpu.morph?.attributes ?? 0);
+    let variant = this.meshProgramVariant(
+      mesh,
+      geometry,
+      material,
+      flags,
+      gpu.morph?.attributes ?? 0,
+      mesh.receiveShadow,
+      item.mass ? item.massPart : -1
+    );
     if (memberWorld) variant &= ~V.instancing;
     else if (
       resources.hasPendingPrograms &&
@@ -2009,7 +2117,12 @@ export class WebGL2Renderer3D implements Renderer3D {
     // In a shadow pass an opaque material without a vertex hook contributes nothing but its
     // program, so casters that share the program need no per-material work.
     const applied =
-      depthOnly && material.alphaMode === 'opaque' && material.shader === undefined ? this.#plainDepth : material;
+      depthOnly &&
+      material.alphaMode === 'opaque' &&
+      material.shader === undefined &&
+      material.extension?.program !== IMPOSTOR_SHADER_3D
+        ? this.#plainDepth
+        : material;
     // Baked instances are drawn without the tangents of their geometry, which may turn the relief of the normal map.
     const turn =
       !depthOnly && material.normalMap !== undefined && (variant & V.tangent) === 0
@@ -2057,10 +2170,11 @@ export class WebGL2Renderer3D implements Renderer3D {
     if (gpu.morph && crowd && u['uMorphCount'])
       gl.uniform1i(
         u['uMorphCount'],
-        Math.min(MAX_MORPH_INFLUENCES_3D, crowd.animations.morphCount, geometry.morphTargets.length)
+        Math.min(crowd.maxMorphInfluences, crowd.animations.morphCount, geometry.morphTargets.length)
       );
     const wire =
       material.wireframe && !shadow && geometry.topology === 'triangles' ? resources.wireframe(geometry) : undefined;
+    if (item.mass) return this.drawMass(item, item.mass, gpu, wire, !depthOnly);
     gl.bindVertexArray(instanced ? resources.instances(mesh as InstancedMesh3D, frame) : wire ? wire.vao : gpu.vao);
     const topology = geometry.topology;
     const mode = wire
@@ -2095,19 +2209,64 @@ export class WebGL2Renderer3D implements Renderer3D {
       if (mode === gl.TRIANGLES) this.info.triangles += (item.count / 3) * instances;
     }
   }
+  /** One draw for each run of rows of a mass: first those among all the rows, then the ones picked for the view. */
+  private drawMass(
+    { mesh, geometry, start, count, massPart }: RenderItem3D,
+    { ranges, starts }: MassView3D,
+    gpu: GeometryGpu3D,
+    wire: { readonly buffer: WebGLBuffer; readonly count: number; readonly type: number } | undefined,
+    shown: boolean
+  ): void {
+    const gl = this.#gl,
+      resources = this.#resources,
+      triangles = !wire && geometry.topology === 'triangles' ? count / 3 : 0,
+      topology = wire ? 'lines' : geometry.topology,
+      mode =
+        topology === 'triangles'
+          ? gl.TRIANGLES
+          : topology === 'lines'
+            ? gl.LINES
+            : topology === 'line-strip'
+              ? gl.LINE_STRIP
+              : gl.POINTS,
+      type = wire ? wire.type : gpu.indexed ? gpu.indexType : 0,
+      offset = wire ? 0 : start * (type === gl.UNSIGNED_INT ? 4 : type === gl.UNSIGNED_SHORT ? 2 : 1);
+    if (shown) this.#featureReport.set('mass', 'active');
+    gl.bindVertexArray(resources.massVertices(geometry));
+    if (wire) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wire.buffer);
+    let bound = -1;
+    for (let i = starts[massPart!]!; i < starts[massPart! + 1]!; i++) {
+      const at = i * MASS_RANGE_STRIDE_3D,
+        picked = ranges[at + 2]!,
+        rows = ranges[at + 4]!;
+      if (picked !== bound) this.#massRows.bind(mesh as MassInstances3D, this.#list.frame, picked === 1);
+      bound = picked;
+      this.#massRows.point(ranges[at + 3]!);
+      if (type !== 0) gl.drawElementsInstanced(mode, wire ? wire.count : count, type, offset, rows);
+      else gl.drawArraysInstanced(mode, start, count, rows);
+      if (this.#viewIndex >= 0) this.#frameMetrics.record(1, Math.floor(triangles) * rows);
+      if (shown) {
+        this.info.drawCalls++;
+        this.info.triangles += triangles * rows;
+      }
+    }
+    if (wire) gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, resources.indexBuffer(geometry));
+  }
   /** Upload the strongest morph influences; the shader blends at most a fixed number. */
   private applyMorph(program: Program3D, mesh: Mesh3D, gpu: GeometryGpu3D): void {
     const gl = this.#gl,
       u = program.uniforms,
       morph = gpu.morph!,
       weights = mesh.morphWeights;
-    const indices = this.#morphIndices,
-      values = this.#morphWeights;
+    const many = manyMorphs3D(mesh, mesh.geometry),
+      limit = many ? mesh.maxMorphInfluences : MAX_MORPH_INFLUENCES_3D,
+      indices = many ? this.#manyMorphIndices : this.#morphIndices,
+      values = many ? this.#manyMorphWeights : this.#morphWeights;
     let count = 0;
     for (let i = 0; i < weights.length; i++) {
       const weight = weights[i]!;
       if (weight === 0) continue;
-      if (count < MAX_MORPH_INFLUENCES_3D) {
+      if (count < limit) {
         indices[count] = i;
         values[count] = weight;
         count++;
@@ -2236,15 +2395,18 @@ export class WebGL2Renderer3D implements Renderer3D {
     this.#presentationTarget = undefined;
     this.clearMaterialPrograms();
     if (this.isContextLost) {
+      this.#plan.forgetDevice();
       this.#post?.dispose(true);
       this.#post = undefined;
       this.#multisample = undefined;
       this.#resources.reset();
       return;
     }
+    this.#plan.dispose();
     this.#post?.dispose();
     this.#post = undefined;
     this.#resources.dispose();
+    this.#massRows.retire(Infinity);
     if (this.#frameBuffer) gl.deleteBuffer(this.#frameBuffer);
     if (this.#tiledTexture) gl.deleteTexture(this.#tiledTexture);
     this.#tiledTexture = null;

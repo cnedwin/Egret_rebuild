@@ -382,6 +382,12 @@ export {
   type ShadowPointPlan3D
 } from './ShadowPlan3D.js';
 
+export { MassInstances3D, createMassInstances3D } from './MassInstances3D.js';
+export { createPlainMass3D } from './massPlain3D.js';
+export type { PlainMass3D } from './massPlain3D.js';
+export type { MassInstancesOptions3D, MassInstancesStats3D, MassLevel3D } from './MassInstances3D.js';
+export { IMPOSTOR3D_LIMITS, Impostor3D, createImpostor3D } from './Impostor3D.js';
+export type { ImpostorData3D } from './Impostor3D.js';
 // Motion on top of clips: root motion, additive layers, look-at, limb IK, spring bones, and the order they run in.
 export { RootMotion3D, createRootMotion3D } from './RootMotion3D.js';
 export type { RootMotionOptions3D, RootMotionParts3D } from './RootMotion3D.js';
@@ -500,3 +506,35 @@ export type {
   SkinMaterialOptions3D,
   StylizationOptions3D
 } from './CharacterMaterial3D.js';
+
+export {
+  TERRAIN_LAYERS3D_LIMITS,
+  createTerrainLayersMaterial3D,
+  createTerrainWeights3D,
+  packTerrainLayer3D,
+  setTerrainLayers3D
+} from './TerrainLayers3D.js';
+export type {
+  TerrainLayer3D,
+  TerrainLayerMaps3D,
+  TerrainLayerRule3D,
+  TerrainLayersMaterialOptions3D,
+  TerrainLayersSettings3D,
+  TerrainWeights3D,
+  TerrainWeightsOptions3D
+} from './TerrainLayers3D.js';
+
+// Indirect light: half-float environments, light probes and reflection probes.
+export { BakeTask3D, type BakeProgress3D } from './BakeTask3D.js';
+export { BAKE3D_LIMITS, type BakeSceneOptions3D } from './BakeGeometry3D.js';
+export { HdrCubeTexture3D, createHdrCubeTexture3D, startHdrCubeTexture3D } from './EnvironmentMap3D.js';
+export type { HdrCubeLevel3D, HdrCubeOptions3D } from './EnvironmentMap3D.js';
+export { SkyLight3D } from './SkyLight3D.js';
+export { LIGHT_PROBES3D_LIMITS, LightProbeVolume3D, startLightProbeBake3D } from './LightProbes3D.js';
+export type { LightProbeBakeOptions3D, LightProbeVolumeOptions3D, ProbeSun3D } from './LightProbes3D.js';
+export {
+  REFLECTION_PROBES3D_LIMITS,
+  ReflectionProbe3D,
+  type ReflectionProbeOptions3D
+} from './ReflectionProbe3D.js';
+export { IndirectLight3D } from './IndirectLight3D.js';

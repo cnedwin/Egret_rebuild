@@ -3,6 +3,7 @@
 import type { Attribute3D, Geometry3D, MorphTarget3D } from '../../rendering/world3d/Geometry3D.js';
 import type { Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import { SkinnedInstancedMesh3D } from '../../rendering/world3d/AnimationTexture3D.js';
+import { manyMorphs3D } from './manyMorphs3D.js';
 import { MAX_MORPH_INFLUENCES_WGSL_3D } from './wgsl3D.js';
 import type { ShaderFeatures3D } from './wgsl3D.js';
 
@@ -382,13 +383,16 @@ export function writeObjectMorph3D(
 ): void {
   // Keep the strongest influences; the shader blends at most a fixed number.
   const weights = mesh.morphWeights,
-    indices = o + 48,
-    values = o + 56;
+    // Many influences follow the block, in the slot after its own.
+    many = manyMorphs3D(mesh, mesh.geometry),
+    limit = many ? mesh.maxMorphInfluences : MAX_MORPH_INFLUENCES_WGSL_3D,
+    indices = many ? o + 64 : o + 48,
+    values = many ? o + 96 : o + 56;
   let count = 0;
   for (let i = 0; i < weights.length; i++) {
     const weight = weights[i]!;
     if (weight === 0) continue;
-    if (count < MAX_MORPH_INFLUENCES_WGSL_3D) {
+    if (count < limit) {
       ints[indices + count] = i;
       floats[values + count] = weight;
       count++;
@@ -404,7 +408,7 @@ export function writeObjectMorph3D(
   }
   // Baked instances take their morph weights from the table; the shader only needs to know how many targets to read.
   if (mesh instanceof SkinnedInstancedMesh3D && !mesh.skeleton)
-    count = Math.min(MAX_MORPH_INFLUENCES_WGSL_3D, mesh.animations.morphCount, mesh.geometry.morphTargets.length);
+    count = Math.min(mesh.maxMorphInfluences, mesh.animations.morphCount, mesh.geometry.morphTargets.length);
   ints[o + 44] = gpu.morph!.vertexCount;
   ints[o + 45] = gpu.morph!.channels;
   ints[o + 46] = count;
