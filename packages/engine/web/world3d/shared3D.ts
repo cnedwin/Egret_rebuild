@@ -77,6 +77,8 @@ export { createWorld3DStats } from './stats3D.js';
 export type { World3DStats, World3DStatsOptions } from './stats3D.js';
 export { createWorld3DOverlay } from './overlay3D.js';
 export type { World3DOverlay, World3DOverlayOptions, World3DOverlayStartupTiming } from './overlay3D.js';
+export { createRegionHandoff3D } from './regionHandoff3D.js';
+export type { RegionHandoff3D, RegionHandoffBudget3D, RegionHandoffOptions3D } from './regionHandoff3D.js';
 export { createRegionStream3D } from './regionStream3D.js';
 export type {
   StreamRegion3D,

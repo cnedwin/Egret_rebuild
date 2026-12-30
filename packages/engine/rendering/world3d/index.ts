@@ -382,6 +382,17 @@ export {
   type ShadowPointPlan3D
 } from './ShadowPlan3D.js';
 
+export { GROVE3D_LIMITS, GroveTerrainUnavailable3D, createGrovePlan3D } from './GrovePlan3D.js';
+export type {
+  GroveAge3D,
+  GrovePlan3D,
+  GrovePlanOptions3D,
+  GrovePoint3D,
+  GroveSample3D,
+  GroveSpecies3D
+} from './GrovePlan3D.js';
+export { createGroveInstances3D } from './GroveInstances3D.js';
+export type { GroveInstances3D, GroveInstancesOptions3D, GroveModel3D } from './GroveInstances3D.js';
 export { MassInstances3D, createMassInstances3D } from './MassInstances3D.js';
 export { createPlainMass3D } from './massPlain3D.js';
 export type { PlainMass3D } from './massPlain3D.js';

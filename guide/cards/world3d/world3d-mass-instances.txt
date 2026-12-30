@@ -33,11 +33,11 @@ scene.addChild(forest);
 
 - `setInstance(index, position, quaternion, scale, tint)` places or moves one, `setVisible(index, false)` hides one. `build()` sorts after placing many, on a loading screen.
 - `fade` (0.1) dithers one level into the next. Materials are opaque or `alphaMode: 'mask'`; blended ones are refused.
-- Shadows cost the most. `shadowDistances`, `shadowLevelBias` and `shadowDistance` change at any time. A level that ends where the one before it does is for shadow maps alone: put solid lumps there. Impostors never cast.
+- Shadows cost the most. `shadowDistances`, `shadowLevelBias` and `shadowDistance` change at any time. A level that ends where the one before it does is for shadows alone at every quality tier. Impostors never cast.
 - Bake once and save the bytes, since `BakedImpostor3D` holds plain pictures. A `tile` twice as tall as the model on the screen at the switch is enough. Normal maps and custom shaders are not baked.
 - `Raycaster3D` gives `instanceId`, the index you placed. `mass.stats` counts what was drawn.
 - Things that move or have bones stay `InstancedMesh3D` and `SkinnedInstancedMesh3D`.
-- In a native game ordinary instances are drawn, the nearest 4,096 of each level, and the coarsest model in place of pictures. `createPlainMass3D(mass)` does it for another host: `update(camera)`, then draw its `meshes`.
+- The desktop WebGPU renderer draws masses directly. The plain-instance fallback draws the nearest 4,096 of each level, and the coarsest model in place of pictures. `createPlainMass3D(mass)` does it for another host: `update(camera)`, then draw its `meshes`.
 - In TypeScript: `MassInstancesOptions3D`, `MassLevel3D` and `ImpostorBakeOptions3D` go in; `MassInstances3D`, a `Mesh3D`, its `MassInstancesStats3D`, `Impostor3D`, `ImpostorData3D` and `PlainMass3D` come out. `IMPOSTOR3D_LIMITS` bounds a bake.
 
 成片不动的东西用 `createMassInstances3D`，最远一级用 `bakeImpostor3D` 拍的替身图；影子慢就用更粗的模型投影。
