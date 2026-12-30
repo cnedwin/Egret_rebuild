@@ -645,18 +645,33 @@ export function createBrowserFrameLoop(options) {
   assert.deepEqual(errors, []);
 });
 
-async function putOn({ page, id, until, read }) {
+async function putOn({ page, id, read }) {
   await id('shader-pick').click();
-  const stage = await id('main-stage-iframe').boundingBox();
-  await until('an object', async () => {
-    await page.mouse.click(stage.x + stage.width / 2, stage.y + stage.height * 0.87);
-    await page.waitForTimeout(300);
-    return !(await id('shader-put-on').isDisabled());
-  });
-  await id('shader-put-on').click();
+  // Picking ends on the first hit. Another click while the panel catches up could reach the running game.
+  const layer = page.frameLocator('[data-testid="main-stage-iframe"]').locator('#inspect-layer.active');
+  const stage = await layer.boundingBox();
+  await layer.click({ position: { x: stage.width / 2, y: stage.height * 0.87 } });
+
+  // The panel offers to take the effect off before the stage has applied it. Check the actual save.
+  const [saved] = await Promise.all([
+    page.waitForResponse(
+      r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/projects/five-lanterns/layout'
+    ),
+    id('shader-put-on').click()
+  ]);
+  if (!saved.ok()) assert.fail(`Saving the shader layout: ${saved.status()} ${await saved.text()}`);
   await id('shader-take-off').waitFor();
-  const wearers = () => Object.values(JSON.parse(read('layout.json')).overrides).filter(one => one?.shader);
-  await until('the layout', () => wearers().length === 1);
+  const bindings = layout =>
+    Object.entries(layout.overrides)
+      .filter(([, entry]) => entry?.shader)
+      .map(([key, entry]) => [key, entry.shader]);
+  const sent = bindings(saved.request().postDataJSON().layout);
+  assert.deepEqual(
+    sent.map(([, shader]) => shader),
+    ['src/shaders/dissolve.ts']
+  );
+  assert.deepEqual(bindings((await saved.json()).layout), sent, 'the server saved the selected object and effect');
+  assert.deepEqual(bindings(JSON.parse(read('layout.json'))), sent, 'the same binding is on disk');
 }
 
 test('a saved change to a bound uniform restarts the stage once, whichever reply arrives first', {

@@ -137,6 +137,7 @@ const sameMatrix = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
 /** What one view carries from frame to frame, beside the two textures of its history. */
 class ViewState {
   phase = 0;
+  settings: TemporalAA3D | undefined;
   resets = 0;
   parallel = false;
   recorded = false;
@@ -179,10 +180,13 @@ class TemporalEffect3D implements PostEffect3D {
     let view = this.#views.get(frame.view);
     if (!view) this.#views.set(frame.view, (view = new ViewState()));
     // The last row tells a parallel projection. Between the two kinds, as after `reset`, a new picture starts.
-    const { resets } = frame.settings.temporal!,
+    const settings = frame.settings.temporal!,
       parallel = camera.projectionMatrix[11] === 0;
-    if (view.resets !== resets || view.parallel !== parallel) view.recorded = false;
-    view.resets = resets;
+    // Reset counts belong to one settings object. Replacing it starts a new history for each view.
+    if (view.settings !== settings || view.resets !== settings.resets || view.parallel !== parallel)
+      view.recorded = false;
+    view.settings = settings;
+    view.resets = settings.resets;
     view.parallel = parallel;
     // Over another view's picture the samples lie where that one's do, and what did not say how it moved, as the sky,
     // is that one's too.

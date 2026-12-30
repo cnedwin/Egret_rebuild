@@ -172,7 +172,7 @@ export class TiledNavCrowd3D {
   addAgent(options: NavTileAgentOptions3D): NavTileAgent3D {
     if (this.agents.length >= NAVIGATION3D_LIMITS.maxAgents) throw new World3DError('WORLD3D_BUDGET', 'agents');
     const agent = new NavTileAgent3D(options),
-      place = this.navMesh.findNearest(agent.position, 2);
+      place = this.navMesh.findNearest(agent.position);
     if (place) for (let i = 0; i < 3; i++) agent.position[i] = place[i]!;
     agent.grounded = place !== undefined;
     this.agents.push(agent);

@@ -66,6 +66,8 @@ const wall = createStandardMaterial3D({ map });
 
 `renderer.info.textureStreaming` 说明当前情况。`residentBytes` 和 `pendingBytes` 是已占用和正在加载的显存。预算不够当前画面用时 `budgetBias` 大于 0，所有贴图都粗这么多级。`unsupported` 是显卡读不了的 BC 贴图数量：它们的小级别会被解码，并一直停在这些级别。显卡没有 ETC2 或 ASTC 格式时，这两种文件会让渲染报错，和普通贴图一样。传入 `supports: renderer.supportsCompressedFormat.bind(renderer)`，两种情况都会在加载时直接拒绝。`failures` 和 `lastError` 说明失败的读取；失败后隔一段时间重试，间隔最长增加到 30 秒。每次都要从 `renderer.info` 读取这些数，因为 WebGL2 上下文恢复后会换成新的一份。
 
+`readLevels(first, end, signal)` 读取从 `first` 开始、到 `end` 之前的完整 mip 层级。读取完成前取消请求或释放贴图，即使读取器仍返回了数据，调用方收到的 Promise 也会被拒绝。
+
 ## 限制
 
 - 小级别永远不会收回。贴图进入画面时立刻带上小级别，所以同时进来很多张时，会有几帧超出预算。

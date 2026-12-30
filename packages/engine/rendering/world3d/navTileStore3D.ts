@@ -64,7 +64,8 @@ interface Tile {
   readonly ends: { link: Link; end: End }[];
 }
 
-const WORLD = 32768;
+export const NAV_TILE_HALF_RANGE = 32768;
+const WORLD = NAV_TILE_HALF_RANGE;
 /** The number a tile is known by; tiles run from -32768 to 32767 along both axes. */
 export const navTileKey3D = (tx: number, tz: number): number => (tx + WORLD) * 65536 + tz + WORLD;
 export const navTileX3D = (key: number): number => Math.floor(key / 65536) - WORLD;
@@ -278,6 +279,7 @@ export class NavTileStore3D {
   #tileAt(tx: number, tz: number): Tile | undefined {
     const last = this.#last;
     if (last && last.data.tx === tx && last.data.tz === tz) return last;
+    if (tx < -WORLD || tx >= WORLD || tz < -WORLD || tz >= WORLD) return undefined;
     const tile = this.tiles.get(navTileKey3D(tx, tz));
     if (tile) this.#last = tile;
     return tile;
@@ -285,10 +287,12 @@ export class NavTileStore3D {
   /** True when a tile in memory covers any of these world cells. */
   #anyTile(x0: number, z0: number, x1: number, z1: number): boolean {
     const { cells } = this.config,
-      lastX = Math.floor(x1 / cells),
-      lastZ = Math.floor(z1 / cells);
-    for (let tz = Math.floor(z0 / cells); tz <= lastZ; tz++)
-      for (let tx = Math.floor(x0 / cells); tx <= lastX; tx++) if (this.tiles.has(navTileKey3D(tx, tz))) return true;
+      firstX = Math.max(-WORLD, Math.floor(x0 / cells)),
+      firstZ = Math.max(-WORLD, Math.floor(z0 / cells)),
+      lastX = Math.min(WORLD - 1, Math.floor(x1 / cells)),
+      lastZ = Math.min(WORLD - 1, Math.floor(z1 / cells));
+    for (let tz = firstZ; tz <= lastZ; tz++)
+      for (let tx = firstX; tx <= lastX; tx++) if (this.tiles.has(navTileKey3D(tx, tz))) return true;
     return false;
   }
   /** The standing place over or under a point, no farther up or down than `reach`. */

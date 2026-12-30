@@ -40,6 +40,7 @@ const wall = createStandardMaterial3D({ map, normalMap });
 - **Settings**, `TextureStreamingSettings3D`, are `Renderer3D.textureStreaming`, `WebGPURenderer3D.textureStreaming` or `WebGL2Renderer3D.textureStreaming`.
 - **Watch** `Renderer3DInfo.textureStreaming`, a `TextureStreamingInfo3D`: `residentBytes`, `budgetBias` (above 0 means the budget is too small for the view), `unsupported`, `failures`, `lastError`.
 - **One texture sharper or softer:** `StreamedTexture3D.detailScale`. **All of them:** `TextureStreamingSettings3D.detailBias`.
+- `readLevels(first, end, signal)` excludes `end`. After cancellation or disposal, a late result is rejected.
 - Work moves on only in frames that are drawn.
 - Native players draw no compressed, half-float or streamed texture (the game reports `image-left-out`): load PNG or JPEG there.
 

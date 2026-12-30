@@ -503,14 +503,22 @@ test('W3CUT07 two running cutscenes cannot have the same thing', () => {
     second = createCutscenePlayer3D(full(), scene.options);
   assert.throws(() => second.play(), /"everything" has: stop that one/);
   assert.equal(second.state, 'ready');
+  // An object track can address an animated bone directly, without naming its actor.
+  const arm = createCutscenePlayer3D(film([{ type: 'object', object: 'arm', rotation: [0, 0, 0] }]), scene.options);
+  assert.throws(() => arm.play(), /"everything" has: stop that one/);
+  assert.equal(arm.state, 'ready');
   // The face's own update leaves the cutscene's face alone.
   first.seek(2.1);
   const jaw = scene.mesh.morphWeights[0];
   scene.face.update(1);
   assert.equal(scene.mesh.morphWeights[0], jaw);
   first.stop();
+  arm.play();
+  assert.throws(() => second.play(), /stop that one/);
+  arm.stop();
   second.play();
   assert.equal(second.state, 'playing');
+  second.stop();
 });
 
 test('W3CUT08 sounds restart from the right place after a pause, a jump and a change of rate', () => {
@@ -662,15 +670,27 @@ test('W3CUT13 a clip read by a cutscene is the pose a mixer gives', async () => 
   const { AnimationMixer3D } = await import('@egret/engine/world3d');
   const a = stage(),
     b = stage();
-  createCutscenePlayer3D(
-    film([{ type: 'animation', actor: 'hero', clips: [{ clip: 'wave', time: 0, duration: 10 }] }]),
-    a.options
-  ).seek(3.3);
+  const clip = { clip: 'wave', time: 0, duration: 10 };
+  const player = createCutscenePlayer3D(film([{ type: 'animation', actor: 'hero', clips: [clip] }]), a.options);
   const mixer = new AnimationMixer3D(b.hero);
   mixer.clipAction(b.clips[0]).play();
-  mixer.update(3.3);
-  near([...a.arm.quaternion], [...b.arm.quaternion], 1e-6);
-  near([...a.hero.position], [...b.hero.position], 1e-6);
+  // The one-second clip ends in a different position. The first wrap must agree with every later wrap.
+  for (const time of [1, 2, 3.3]) {
+    mixer.update(time - player.time);
+    player.seek(time);
+    near([...a.arm.quaternion], [...b.arm.quaternion], 1e-6);
+    near([...a.hero.position], [...b.hero.position], 1e-6);
+  }
+  player.stop();
+  const once = createCutscenePlayer3D(
+    film([{ type: 'animation', actor: 'hero', clips: [{ ...clip, loop: false }] }]),
+    a.options
+  );
+  for (const time of [1, 2]) {
+    once.seek(time);
+    near([...a.hero.position], [0, 0.5, 0]);
+  }
+  once.stop();
 });
 
 test('W3CUT14 each spoken line may have its own mouth track: tracks of one layer add up', () => {

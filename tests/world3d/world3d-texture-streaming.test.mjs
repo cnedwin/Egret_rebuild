@@ -144,7 +144,9 @@ test('ST02 a file that cannot be streamed is refused with its reason', async () 
     [changed(12, 0), /block-compressed/],
     [changed(12, 37), /block-compressed/],
     [changed(36, 6), /one 2D picture/],
+    [fileOf(256).subarray(0, 104), /level index/],
     [changed(88, 5), /level 0 has the wrong size/],
+    [changed(96, 5), /level 0 has the wrong size/],
     [fileOf(2044), /powers of two/]
   ])
     await assert.rejects(open(file), error => error.code === 'WORLD3D_INPUT_INVALID' && reason.test(error.message));
@@ -154,6 +156,60 @@ test('ST02 a file that cannot be streamed is refused with its reason', async () 
   const short = fileOf(1024),
     texture = await open(short.slice(0, short.length - 10));
   await assert.rejects(texture.readLevels(0, 1, new AbortController().signal), /bytes were asked for/);
+});
+
+test('ST02a streamed levels cannot share bytes with the index, metadata or another level', async () => {
+  for (const at of [80, 48, 56, 104]) {
+    const file = fileOf(256);
+    const view = new DataView(file.buffer);
+    // Point the largest level into the index, one of the metadata sections, or the next level.
+    view.setUint32(80, at === 80 ? at : view.getUint32(at, true), true);
+    const read = readerOf(file);
+    await assert.rejects(createStreamedTexture3D(read), { code: 'WORLD3D_INPUT_INVALID' });
+    assert.equal(read.calls.length, 1);
+  }
+});
+
+test('ST02b resident levels own their bytes even when the reader returns views', async () => {
+  const file = Buffer.from(fileOf(8));
+  const texture = await createStreamedTexture3D(readerOf(file));
+  file.fill(0);
+  assert.deepEqual(
+    texture.source.levels.map(level => level[0]),
+    [1, 2, 3, 4]
+  );
+});
+
+test('ST02c invalid, cancelled or disposed level reads do not start or publish work', async () => {
+  const read = readerOf(fileOf(256));
+  const abort = new AbortController();
+  abort.abort();
+  await assert.rejects(createStreamedTexture3D(read, { signal: abort.signal }), { code: 'WORLD3D_RESOURCE_FAILED' });
+  assert.equal(read.calls.length, 0);
+  const opening = new AbortController();
+  const pendingOpen = createStreamedTexture3D(readerOf(fileOf(256)), { signal: opening.signal });
+  opening.abort();
+  await assert.rejects(pendingOpen, { code: 'WORLD3D_RESOURCE_FAILED' });
+
+  const texture = await createStreamedTexture3D(read);
+  const active = new AbortController();
+  assert.equal(texture.chainBytes(texture.levelCount), 0, 'the empty suffix costs nothing');
+  for (const first of [-1, 0.5, NaN, texture.levelCount + 1])
+    assert.throws(() => texture.chainBytes(first), { code: 'WORLD3D_INPUT_INVALID' });
+  await assert.rejects(texture.readLevels(0.2, 0.7, active.signal), { code: 'WORLD3D_INPUT_INVALID' });
+  await assert.rejects(texture.readLevels(0, 1, abort.signal), { code: 'WORLD3D_RESOURCE_FAILED' });
+  assert.equal(read.calls.length, 1);
+
+  // The reader can complete even when it ignores a cancellation.
+  const pending = texture.readLevels(0, 1, active.signal);
+  active.abort();
+  await assert.rejects(pending, { code: 'WORLD3D_RESOURCE_FAILED' });
+  const signal = new AbortController().signal;
+  const last = texture.readLevels(0, 1, signal);
+  texture.dispose();
+  await assert.rejects(last, { code: 'WORLD3D_DISPOSED' });
+  await assert.rejects(texture.readLevels(0, 1, signal), { code: 'WORLD3D_DISPOSED' });
+  assert.equal(read.calls.length, 3);
 });
 
 test('ST03 a near wall sharpens two levels at a time, uploading only what is new', async t => {

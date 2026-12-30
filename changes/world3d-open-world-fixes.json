@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "World3D fixes tiled paths, cutscene loops and stale frame history",
+    "body": "Small navigation tiles now use a valid default search radius. Out-of-range coordinates cannot snap to distant tiles. Looping clips wrap on the exact boundary, and two cutscenes cannot control the same bone at once. Replacing temporal anti-aliasing settings starts fresh history in each view. Texture streaming rejects invalid KTX2 ranges and late data after cancellation or disposal. A terrain tile removed during an edge update no longer reports that it loaded."
+  },
+  "zh": {
+    "title": "修复 World3D 小瓦片寻路、过场循环和旧帧残留",
+    "body": "小瓦片寻路会使用有效的默认搜索半径，越界坐标不会吸附到远处的瓦片。循环动作在周期边界回到起点，两个过场无法同时控制同一根骨骼。更换时域抗锯齿配置后，每个视角都会重新积累历史帧。流式纹理拒绝无效的 KTX2 数据区间，并丢弃取消或释放后才返回的数据。地形瓦片在接缝更新期间被移除后，不再触发加载完成回调。"
+  },
+  "guide": [
+    "cutscene-file",
+    "world3d-navigation-tiles",
+    "world3d-desktop-textures",
+    "temporal-antialiasing"
+  ]
+}

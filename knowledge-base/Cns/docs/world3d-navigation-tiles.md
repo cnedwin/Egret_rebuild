@@ -30,6 +30,8 @@ app.show(scene, camera, {
 
 在加载画面后面，每帧调用 `navMesh.update(player.position, 16)`，直到 `navMesh.settled` 为 true；也可以一边继续更新，一边等待 `navMesh.whenLoaded()`。
 
+`findNearest` 默认在 `min(2, 2 * tileSize)` 个世界单位内寻找落脚点。`findPath` 和 `requestPath` 的 `snapDistance` 也使用这个默认值。显式指定的距离必须大于零，且不能超过两格的宽度。
+
 ## 后台线程
 
 用打包工具时，后台脚本一共两行：

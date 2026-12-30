@@ -54,6 +54,10 @@ function invalid(message: string): never {
   throw new World3DError('WORLD3D_INPUT_INVALID', 'streamed texture: ' + message);
 }
 
+function checkRead(signal: TextureReadSignal3D): void {
+  if (signal.aborted) throw new World3DError('WORLD3D_RESOURCE_FAILED', 'load cancelled', signal.reason);
+}
+
 /**
  * A texture that a renderer sharpens and blurs with its size on the screen, within `textureStreaming.budgetBytes`. Its
  * `source` holds the small levels only; the renderer reads the others through `readLevels`. Use it as any `Texture3D`;
@@ -88,14 +92,21 @@ export class StreamedTexture3D extends Texture3D {
   }
   /** Bytes that levels `first` and smaller take on the graphics card. */
   chainBytes(first: number): number {
+    if (!Number.isInteger(first) || first < 0 || first > this.levelCount) invalid('first level ' + first);
     let bytes = 0;
     for (let level = first; level < this.levelCount; level++) bytes += this.#levels[level]!.byteLength;
     return bytes;
   }
   /** Read levels `first` to `end - 1`, largest first. */
   async readLevels(first: number, end: number, signal: TextureReadSignal3D): Promise<readonly Uint8Array[]> {
-    if (!(first >= 0 && end > first && end <= this.levelCount)) invalid('levels ' + first + ' to ' + end);
-    return readStored(this.#read, this.#levels.slice(first, end), signal);
+    this.assertLive();
+    if (!Number.isInteger(first) || !Number.isInteger(end) || first < 0 || end <= first || end > this.levelCount)
+      invalid('levels ' + first + ' to ' + end);
+    checkRead(signal);
+    const levels = await readStored(this.#read, this.#levels.slice(first, end), signal);
+    this.assertLive();
+    checkRead(signal);
+    return levels;
   }
 }
 
@@ -155,7 +166,9 @@ export async function createStreamedTexture3D(
   if (!(detailScale > 0 && detailScale < Infinity)) invalid('detailScale is a number above 0');
   if (options.flipY) invalid('rows of a block-compressed file cannot be flipped; store them the other way');
   const signal: TextureReadSignal3D = options.signal ?? { aborted: false };
+  checkRead(signal);
   const head = await read(0, HEAD_BYTES, signal);
+  checkRead(signal);
   if (!(head instanceof Uint8Array) || head.byteLength < 104 || !isKtx23D(head)) invalid('not a KTX2 file');
   const view = new DataView(head.buffer, head.byteOffset, head.byteLength),
     word = (at: number): number => view.getUint32(at, true);
@@ -175,6 +188,10 @@ export async function createStreamedTexture3D(
   const longest = Math.max(width, height);
   if (width === 0 || height === 0 || longest > TEXTURE3D_LIMITS.maxEdge) invalid('size ' + width + ' x ' + height);
   if (levelCount < 1 || levelCount > 1 + Math.floor(Math.log2(longest))) invalid('level count ' + levelCount);
+  const indexEnd = 80 + levelCount * 24;
+  if (indexEnd > head.byteLength) invalid('incomplete level index');
+  // With no supercompression, image bytes follow the index, descriptor and key/value data.
+  const dataStart = Math.max(indexEnd, word(48) + word(52), word(56) + word(60));
   const colorSpace = options.colorSpace ?? known.colorSpace;
   if (options.supports && !options.supports(format, colorSpace))
     throw new World3DError('WORLD3D_RESOURCE_FAILED', 'streamed texture: this device cannot draw ' + format);
@@ -183,8 +200,17 @@ export async function createStreamedTexture3D(
     const base = 80 + level * 24,
       offset = Number(view.getBigUint64(base, true)),
       byteLength = Number(view.getBigUint64(base + 8, true));
-    if (byteLength !== storedLevelBytes3D(format, width, height, level) || !Number.isSafeInteger(offset + byteLength))
+    if (
+      byteLength !== storedLevelBytes3D(format, width, height, level) ||
+      Number(view.getBigUint64(base + 16, true)) !== byteLength ||
+      !Number.isSafeInteger(offset + byteLength)
+    )
       invalid('level ' + level + ' has the wrong size');
+    if (
+      offset < dataStart ||
+      levels.some(other => offset < other.offset + other.byteLength && other.offset < offset + byteLength)
+    )
+      invalid('level ' + level + ' overlaps metadata or another level');
     levels.push({ offset, byteLength });
   }
   // Every level that may come first must be whole blocks in size, or its coordinates would shift.
@@ -211,13 +237,13 @@ export async function createStreamedTexture3D(
     stored = inHead
       ? wanted.map(level => head.subarray(level.offset, level.offset + level.byteLength))
       : await readStored(read, wanted, signal);
-  if (signal.aborted) throw new World3DError('WORLD3D_RESOURCE_FAILED', 'load cancelled', signal.reason);
+  checkRead(signal);
   const tail: CompressedPixels3D = {
     width: width >> tailLevel,
     height: height >> tailLevel,
     format,
     // Copied, so that a small picture does not keep the bytes it was cut from.
-    levels: stored.map(level => level.slice())
+    levels: stored.map(level => new Uint8Array(level))
   };
   const { tailEdge: _tail, supports: _supports, signal: _signal, ...sampling } = options;
   return new StreamedTexture3D(

@@ -603,6 +603,7 @@ test('wrong options and wrong ground are refused with a reason', () => {
   const mesh = make();
   refuse(() => mesh.addGeometry({ positions: [0, 0, 0, 1, 0] }));
   refuse(() => mesh.addGeometry({ positions: [0, 0, 0, 1, 0, 0, 0, 0, 1], indices: [0, 1, 7] }));
+  refuse(() => mesh.addGeometry({ positions: [0, 0, 0, 1, 0, 0, 0, 0, 1], indices: [0, 1, 2.9] }));
   refuse(() => mesh.addGeometry({ positions: [0, 0, 0, 1, NaN, 0, 0, 0, 1] }));
   refuse(() => mesh.addGeometry(cube, { matrix: [1, 2] }));
   refuse(() => mesh.addObstacle({ shape: 'sphere', position: [0, 0, 0] }));
@@ -629,6 +630,53 @@ function play(mesh, crowd, frames, each = () => {}) {
   }
   return frames;
 }
+
+test('coordinates outside the tile grid cannot wrap onto loaded ground', () => {
+  const mesh = make({ tileSize: 8, loadRadius: 10 });
+  mesh.addGeometry(square(3));
+  const near = [1, 0, 1],
+    far = [mesh.tileSize * 32000 - 3, 0, -mesh.tileSize * 32000 + 3];
+  mesh.addGeometry(square(3, 0, far[0], far[2]));
+  finish(mesh, near);
+  assert.ok(mesh.isWalkable(near));
+  // A carry from the low 16 bits of the tile key would put these points on the same tile.
+  for (const direction of [-1, 1]) {
+    const outside = [1 - direction * mesh.tileSize, 0, 1 + direction * mesh.tileSize * 65536];
+    assert.equal(mesh.isWalkable(outside), false);
+    assert.equal(mesh.findNearest(outside), undefined);
+    finish(mesh, outside);
+    assert.equal(mesh.stats.tiles, 0);
+    finish(mesh, near);
+  }
+  finish(mesh, far);
+  assert.ok(mesh.isWalkable(far));
+  assert.ok(mesh.findNearest(far));
+  mesh.dispose();
+});
+
+test('small tiles keep default searches and crowd targets within the two-tile snap limit', async () => {
+  const mesh = make({ tileSize: 0.5, cellSize: 1 / 16, agentRadius: 0.06 });
+  mesh.addGeometry(square(1));
+  finish(mesh);
+  const start = [-0.3, 0, 0],
+    end = [0.3, 0, 0];
+  assert.ok(mesh.findNearest(start));
+  assert.equal(mesh.findPath(start, end)?.complete, true);
+  const pending = mesh.requestPath(start, end);
+  finish(mesh);
+  assert.deepEqual(await pending, mesh.findPath(start, end, { snapDistance: 1 }));
+  assert.throws(() => mesh.findNearest(start, 1.1), code('WORLD3D_INPUT_INVALID'));
+  assert.throws(() => mesh.findPath(start, end, { snapDistance: 1.1 }), code('WORLD3D_INPUT_INVALID'));
+
+  const crowd = createTiledNavCrowd3D(mesh),
+    agent = crowd.addAgent({ position: start, radius: mesh.agentRadius });
+  agent.setTarget(end);
+  play(mesh, crowd, 120);
+  assert.ok(agent.grounded && agent.arrived && agent.reachable);
+  assert.ok(agent.position[0] > 0.2);
+  crowd.dispose();
+  mesh.dispose();
+});
 
 test('agents walk around an obstacle put down in front of them and never through it', () => {
   const mesh = make();

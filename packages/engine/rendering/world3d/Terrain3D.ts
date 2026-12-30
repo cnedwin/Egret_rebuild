@@ -486,7 +486,7 @@ export class Terrain3D extends Object3D {
    * arrived: (1, 0) is the +X border, (0, -1) the -Z one. Only the vertices on that border are touched.
    */
   refreshEdge(x: -1 | 0 | 1, z: -1 | 0 | 1): void {
-    if (Math.abs(x) + Math.abs(z) !== 1)
+    if (!Number.isInteger(x) || !Number.isInteger(z) || Math.abs(x) + Math.abs(z) !== 1)
       throw new World3DError(
         'WORLD3D_INPUT_INVALID',
         'refreshEdge takes one border: (1, 0), (-1, 0), (0, 1) or (0, -1)'
@@ -1202,6 +1202,8 @@ export class TerrainStream3D extends Object3D {
           } catch (cause) {
             this.recordFailure(tile, 'prepare', cause);
           }
+          // Refreshing a neighbour can call user code that retires this tile or the entire stream.
+          if (this.#tiles.get(key) !== tile) return;
         }
         try {
           this.#options.onLoad?.(tile);

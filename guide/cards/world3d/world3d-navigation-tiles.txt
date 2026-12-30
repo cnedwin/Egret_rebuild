@@ -22,6 +22,7 @@ navMesh.update(player.position); // each frame
 
 - The worker module only calls `serveNavigation3D(self)` and serves one mesh at a time. No bundler: make it from a Blob that imports `import.meta.resolve('@egret/engine/world3d')`, never a file in `vendor/`. `stats.mode` is 'main' when it never answered. Without a worker an obstacle takes some tenths of a second.
 - `addGeometry` and `addObject` give a `NavSourceHandle3D`, `addObstacle` a `NavObstacle3D` with `move`; both have `remove`. Only touched tiles are rebuilt. Add instances one by one with their matrix.
+- `findNearest` and path endpoints default to a search distance of `min(2, 2 * tileSize)`. Explicit distances cannot exceed two tiles.
 - `requestPath` sees every change made before it; `findPath` answers at once from the tiles as they are. `complete` false: unreachable. `beyond` true: the way leads on into ground that is not loaded yet.
 - `replayable: true` makes every `requestPath` come out alike in every run: from what was asked before it only, with the ground near the focus built. For replays and fixed-step rules. Give the focus in the fixed step. Before a `crowd.update` or `findPath` that must repeat, wait until `settled` is true and `pendingPaths` is 0. Use a worker: without one paths may come seconds late. Not for steps of varying length, nor across different JavaScript engines.
 - `addLink({ from, to, type: 'jump', cost, bidirectional })` gives a `NavLink3D`; `path.links` says which points it joins. `abilities` filters.

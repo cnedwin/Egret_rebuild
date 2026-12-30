@@ -66,6 +66,8 @@ The file is plain KTX2 without supercompression, so the server needs only range 
 
 `renderer.info.textureStreaming` says what happens. `residentBytes` and `pendingBytes` are the memory held and on its way. `budgetBias` is above 0 while the budget is too small for the view, and every texture is then that many levels coarser. `unsupported` counts BC textures that the card cannot read: their small levels are decoded and they stay at those. An ETC2 or ASTC file on a card without its format stops the render with an error, as any texture in that format does. Give `supports: renderer.supportsCompressedFormat.bind(renderer)` to have either refused at loading. `failures` and `lastError` describe reads that failed; they are tried again after a pause that grows to 30 seconds. Read the counters from `renderer.info` each time, because a restored WebGL2 context brings new ones.
 
+`readLevels(first, end, signal)` reads whole mip levels from `first` up to but excluding `end`. Cancelling the request or disposing the texture before the read completes rejects the promise, even if the reader still returns bytes.
+
 ## Limits
 
 - The small levels are never given up. A texture that comes into sight brings them at once, so many at a time can pass the budget for some frames.

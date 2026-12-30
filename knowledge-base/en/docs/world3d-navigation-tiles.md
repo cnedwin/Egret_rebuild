@@ -30,6 +30,8 @@ app.show(scene, camera, {
 
 Behind a loading screen, call `navMesh.update(player.position, 16)` each frame until `navMesh.settled` is true, or await `navMesh.whenLoaded()` while the updates go on.
 
+`findNearest` uses a default search distance of `min(2, 2 * tileSize)` in world units. `findPath` and `requestPath` use the same default for `snapDistance`. An explicit distance must be positive and at most two tile widths.
+
 ## The worker
 
 With a bundler the worker's whole script is two lines:
