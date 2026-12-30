@@ -1,0 +1,22 @@
+---
+id: world3d-baking
+title: Bake indirect light on static meshes and verify offline rays
+applies: [world3d]
+triggers: [createLightMapGeometry3D, bakeLightMap3D, captureRayScene3D, lightMap, "ray query", "DXR ray tracing", "光照烘焙", "光追", "第二套 UV"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/world3d/LightMapBake3D.ts, line: 268, commit: 8d2323fb7d8e669e39f9d32b7f0c5596e2ce73ab, pin: 8d2323fb7d8e669e39f9d32b7f0c5596e2ce73ab }
+engine: 8d2323fb7d8e669e39f9d32b7f0c5596e2ce73ab
+---
+
+# Bake indirect light on static meshes and verify offline rays
+
+Generate a dedicated second UV set with createLightMapGeometry3D and LightMapUvOptions3D. Supply the updated world matrix for a non-uniform scale. Replacing uv1 also affects other maps that use it. Pass matching size and padding to bakeLightMap3D in LightMapBakeOptions3D. The CPU work is synchronous. Check LightMapBakeResult3D.coveredTexels and rayCount before assigning the linear texture to a dedicated standard material's lightMap and calling touch(). Keep direct light live and omit the baked sky from ambient lighting. Dispose of generated resources when finished.
+
+For offline visibility use captureRayScene3D(root) with BakeSceneOptions3D. RayScene3D.intersect takes an origin, unit direction and positive reach. A BakeHit3D refers to one snapshot. Check RayScene3D.positions and RayScene3D.albedo against the same snapshot when exporting.
+
+```text
+node tools/bake-world3d.mjs --scene examples/open-world/kit/stone-court.mjs --out ../court-cpu
+```
+
+Use trusted local modules and a fresh directory. The optional Windows DXR 1.1 helper tests offline intersections. Check hardware status before reporting a hardware result. Rendering the exported mirror does not require live ray tracing. See knowledge-base/en/docs/world3d-baking.md.

@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "Bake indirect light and compare static ray queries",
+    "body": "Generate secondary UVs, export surface light maps and compare CPU ray hits with an optional Windows DXR batch. See [offline lighting](docs/world3d-baking.md)."
+  },
+  "zh": {
+    "title": "烘焙间接光并核对静态射线命中",
+    "body": "生成第二套 UV、导出表面光照贴图，并可用 Windows DXR 批量核对 CPU 射线命中结果。详见 [离线光照](docs/world3d-baking.md)。"
+  },
+  "guide": [
+    "world3d-baking"
+  ]
+}
