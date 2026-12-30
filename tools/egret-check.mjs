@@ -6,6 +6,7 @@
 // The rules, from the guide's cards and the games' engine notes:
 //
 //   incomplete-check    warning  a missing source or declaration makes the scan incomplete
+//   native-module-url   warning  a direct browser request only matches a source with a suffix or an index
 //   unknown-entry       error    an unknown @egret/engine entry or Wing alias
 //   unknown-name        error    a name the entry does not export (with the entry that does, or the nearest name)
 //   entry-not-in-copy   error    an entry the engine copy was not made with (vendor/importmap.json)
@@ -33,6 +34,7 @@ const DECLARATION = /\.d\.[cm]?ts$/;
 const MAX_BYTES = 2 * 1024 * 1024;
 export const RULES = Object.freeze({
   'incomplete-check': { severity: 'warning', card: 'choose-entry' },
+  'native-module-url': { severity: 'warning', card: 'choose-entry' },
   'unknown-entry': { severity: 'error', card: 'choose-entry' },
   'unknown-name': { severity: 'error', card: 'choose-entry' },
   'entry-not-in-copy': { severity: 'error', card: 'vendor-engine' },
@@ -68,7 +70,7 @@ export function exportsFromReference(text) {
 }
 
 /** The game's own scripts and pages. Record an incomplete scan before dropping oversized files or links. */
-export function sourceFiles(folder, omitted = () => {}, wing = Boolean(wingMarker(folder))) {
+export function sourceFiles(folder, omitted = () => {}, wing = Boolean(wingMarker(folder)), extra) {
   const files = [];
   const walk = (dir, inSource = false) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
@@ -88,7 +90,8 @@ export function sourceFiles(folder, omitted = () => {}, wing = Boolean(wingMarke
         if (fs.statSync(file).size > MAX_BYTES)
           omitted(file, 'This source exceeds the 2 MiB check limit. Split the file.');
         else files.push(file);
-      }
+      } else if (extra && entry.isFile() && !path.extname(entry.name))
+        extra.set(ownerRelativePath(path.resolve(folder), path.resolve(file)), file);
     }
   };
   walk(folder);
@@ -251,21 +254,25 @@ function maskLiterals(text) {
 }
 
 // A quote in the page or another script must never hide an import. Preserve offsets for diagnostics.
-function pageCode(text) {
-  const scripts = /<!--[\s\S]*?-->|<script(?=[\s>])((?:"[^"]*"|'[^']*'|[^>"'])*)>([\s\S]*?)(?:<\/script\s*>|$)/dgi;
+function pageCode(text, onScript, onBase) {
+  const scripts =
+    /<!--[\s\S]*?-->|<script(?=[\s>])((?:"[^"]*"|'[^']*'|[^>"'])*)>([\s\S]*?)(?:<\/script\s*>|$)|<base(?=[\s>])((?:"[^"]*"|'[^']*'|[^>"'])*)>/dgi;
   const parts = [];
   let end = 0;
   for (const script of text.matchAll(scripts)) {
-    if (script[1] === undefined) continue;
+    const attrs = script[1] ?? script[3];
+    if (attrs === undefined) continue;
     // Consume complete attribute values, including quoted examples such as data-msg=" type='note'".
     const attributes = /\s+([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
-    let type,
-      external = false;
-    for (const [, name, double, single, bare] of script[1].matchAll(attributes)) {
-      if (name.toLowerCase() === 'src') external = true;
+    let type, src;
+    for (const [, name, double, single, bare] of attrs.matchAll(attributes)) {
+      if (script[3] !== undefined && name.toLowerCase() === 'href') onBase?.(double ?? single ?? bare ?? '');
+      if (name.toLowerCase() === 'src') src ??= double ?? single ?? bare ?? '';
       if (name.toLowerCase() === 'type') type ??= (double ?? single ?? bare ?? '').split(';', 1)[0].trim();
     }
-    if (external) continue;
+    if (script[3] !== undefined) continue;
+    onScript?.(type?.toLowerCase(), src, script[2], ...script.indices[2]);
+    if (src !== undefined) continue;
     if (type && !/^(?:module|(?:application|text)\/(?:java|ecma|type)script)$/i.test(type)) continue;
     const [start, stop] = script.indices[2];
     parts.push(blanks(text.slice(end, start)), maskLiterals(script[2]));
@@ -298,7 +305,7 @@ function moduleTypeQuery(before) {
   );
 }
 
-function readImports(text, typeScript, masked) {
+function readImports(text, typeScript, masked, inline) {
   const found = [];
   const argumentEnd = /\s*[,)]/y;
   const typeQuery = /\s*\)\s*\.\s*([$\p{ID_Continue}]+)/uy;
@@ -339,6 +346,7 @@ function readImports(text, typeScript, masked) {
       lines.push(lineOf(text, position));
     }
     found.push({
+      ...(inline ? { inlineModule: inline.some(([start, stop]) => match.index >= start && match.index < stop) } : {}),
       specifier,
       names,
       lines,
@@ -359,16 +367,145 @@ function scannedModule(sources, importer, specifier, wingRuntime) {
   } catch {
     return false;
   }
-  const base = path.posix.join(path.posix.dirname(importer), relative).replace(/\/$/, '');
+  return sourceMatch(sources, path.posix.join(path.posix.dirname(importer), relative), wingRuntime);
+}
+
+// Only a suffix or directory fallback returns a candidate name. A TypeScript .js -> .ts correspondence stays valid.
+function sourceMatch(sources, relative, wingRuntime) {
+  const base = relative.replace(/\/$/, '');
   const ext = path.posix.extname(relative);
   if (ext && !relative.endsWith('/')) {
     if (DECLARATION.test(relative) || !SOURCE.test(relative)) return true;
     // Standalone TypeScript builds can emit score.js from score.ts. Wing serves the requested source directly.
     return sources.has(base) || (!wingRuntime && ext === '.js' && sources.has(base.slice(0, -3) + '.ts'));
   }
+  if (!relative) return ['index.ts', 'index.mjs', 'index.js'].find(name => sources.has(name));
   const index = ['/index.ts', '/index.mjs', '/index.js'];
   const suffixes = relative.endsWith('/') ? index : ['.ts', '.mjs', '.js', ...index];
-  return suffixes.some(suffix => sources.has(base + suffix));
+  const suffix = suffixes.find(suffix => sources.has(base + suffix));
+  return suffix && base + suffix;
+}
+
+// A direct module page is evidence of browser URL resolution. A bundler input is not.
+function bundled(folder) {
+  if (fs.readdirSync(folder).some(name => /^(?:vite|webpack|rollup|rspack|esbuild)\.config\.[cm]?[jt]s$/.test(name)))
+    return true;
+  let scripts;
+  try {
+    scripts = JSON.parse(readRegular(folder, 'package.json') ?? '{}')?.scripts;
+  } catch {
+    return false;
+  }
+  return Object.entries(scripts ?? {}).some(
+    ([name, command]) =>
+      /^(?:start|serve|dev|build|bundle)(?:$|:)/.test(name) &&
+      typeof command === 'string' &&
+      /(?:^|[\s;&|])(?:vite|webpack|rollup|parcel|esbuild|rspack)(?:\s|$)/.test(command)
+  );
+}
+
+const PAGE = new URL('https://game.invalid/index.html');
+const URL_LIKE = /^(?:\.{0,2}\/|[a-z]+:)/i;
+function localPath(url) {
+  if (!url || url.origin !== PAGE.origin || /%2f|%5c/i.test(url.pathname)) return;
+  try {
+    return decodeURIComponent(url.pathname.slice(1));
+  } catch {
+    return;
+  }
+}
+
+// Map keys resolve against the page, not against the importing file. A more specific scope or prefix wins.
+function mappedURL(spec, importer, mappings) {
+  const direct = URL_LIKE.test(spec) ? URL.parse(spec, importer) : null;
+  const key = direct?.href ?? spec;
+  for (const { scope, from, to } of mappings) {
+    if (scope && importer !== scope && !(scope.endsWith('/') && importer.startsWith(scope))) continue;
+    if (from === key) return to;
+    if (from.endsWith('/') && key.startsWith(from) && to.href.endsWith('/'))
+      return URL.parse(key.slice(from.length), to);
+  }
+  return direct;
+}
+
+function nativePage(text, sources, extra, add, rewritten) {
+  let base;
+  const modules = new Set(['index.html']);
+  const inline = [],
+    mappings = [];
+  function register(entries, scope = '') {
+    for (const [key, value] of Object.entries(entries ?? {})) {
+      if (typeof value !== 'string' || !URL_LIKE.test(value)) continue;
+      const to = URL.parse(value, base ?? PAGE);
+      const from = URL_LIKE.test(key) ? URL.parse(key, base ?? PAGE)?.href : key;
+      if (from && to) mappings.push({ scope, from, to });
+    }
+  }
+  function visit(file) {
+    if (!file) return;
+    // Only admit exact extensionless modules found as regular files by the source walk.
+    if (extra.has(file) && !sources.has(file)) {
+      if (fs.statSync(extra.get(file)).size > MAX_BYTES) return;
+      sources.add(file);
+    }
+    if (sources.has(file) && (extra.has(file) || /\.(?:mjs|js)$/.test(file))) modules.add(file);
+  }
+  const code = pageCode(
+    text,
+    (type, src, body, start, stop) => {
+      if (type === 'module') {
+        if (src === undefined) inline.push([start, stop]);
+        else visit(localPath(URL.parse(src, base ?? PAGE)));
+      } else if (type === 'importmap' && src === undefined) {
+        let map;
+        try {
+          map = JSON.parse(body);
+        } catch {
+          return;
+        }
+        register(map?.imports);
+        for (const [scope, entries] of Object.entries(map?.scopes ?? {})) {
+          const url = URL.parse(scope, base ?? PAGE);
+          if (url) register(entries, url.href);
+        }
+      }
+    },
+    href => {
+      base ??= URL.parse(href, PAGE) ?? PAGE;
+    }
+  );
+  mappings.sort((a, b) => b.scope.length - a.scope.length || b.from.length - a.from.length);
+
+  function resolve(file, item) {
+    if (!modules.has(file) || item.typeOnly || (file === 'index.html' && !item.inlineModule)) return;
+    const importer =
+      file === 'index.html'
+        ? (base ?? PAGE).href
+        : new URL('/' + file.split('/').map(encodeURIComponent).join('/'), PAGE).href;
+    const url = mappedURL(item.specifier, importer, mappings);
+    if (!url) return;
+    const name = localPath(url);
+    if (name === undefined) return url.origin !== PAGE.origin;
+    visit(name);
+    if (sources.has(name)) return true;
+    if (extra.has(name)) return false;
+    const scanned = sourceMatch(sources, name, false);
+    if (!rewritten && typeof scanned === 'string')
+      add(
+        'native-module-url',
+        file,
+        item.line,
+        `A browser requests ${url.pathname + url.search} for ${item.specifier}. The scan found ${scanned}. Use its explicit path on a static server, or pass --rewritten-urls if the server rewrites these URLs.`
+      );
+    return Boolean(scanned);
+  }
+  return { modules, code, inline, resolve };
+}
+
+// A Set visits modules added by earlier imports. Scan all other sources once, without assuming they run on the page.
+function* scanOrder(sources, modules) {
+  if (modules) yield* modules;
+  for (const file of sources) if (!modules?.has(file)) yield file;
 }
 
 /** The edit distance of two names, for the nearest name an entry does export. */
@@ -414,7 +551,7 @@ export function updateBodies(text) {
 }
 
 /** Findings for one game folder. `root` is the folder this command runs from: the repository, or vendor/egret. */
-export function checkGame(folder, root, { resolvedGuide, inspectEngine } = {}) {
+export function checkGame(folder, root, { resolvedGuide, inspectEngine, rewrittenUrls = false } = {}) {
   const findings = [];
   const add = (rule, file, line, message) =>
     findings.push({ rule, severity: RULES[rule].severity, card: RULES[rule].card, file, line, message });
@@ -445,7 +582,13 @@ export function checkGame(folder, root, { resolvedGuide, inspectEngine } = {}) {
   const relativeOf = file => ownerRelativePath(path.resolve(folder), path.resolve(file));
   const incomplete = (file, line, message) => add('incomplete-check', file, line, message);
   const marker = wingMarker(folder);
-  const files = sourceFiles(folder, (file, message) => incomplete(relativeOf(file), 1, message), Boolean(marker));
+  const extra = new Map();
+  const files = sourceFiles(
+    folder,
+    (file, message) => incomplete(relativeOf(file), 1, message),
+    Boolean(marker),
+    marker ? undefined : extra
+  );
   const sources = new Set(files.map(relativeOf));
   if (sources.size === 0) incomplete('.', 1, 'No game sources were checked. Select the folder containing the game.');
   const entry = ['src/main.ts', 'game.mjs', 'src/main.mjs', 'src/main.js', 'index.html'].find(file =>
@@ -482,12 +625,14 @@ export function checkGame(folder, root, { resolvedGuide, inspectEngine } = {}) {
         );
       }
   }
+  const native =
+    pageText && !marker && !bundled(folder) ? nativePage(pageText, sources, extra, add, rewrittenUrls) : undefined;
   let used = 0;
-  for (const file of files) {
-    const text = fs.readFileSync(file, 'utf8');
-    const relative = relativeOf(file);
-    const code = relative.endsWith('.html') ? pageCode(text) : maskLiterals(text);
-    const imports = readImports(text, TYPESCRIPT.test(relative), code);
+  for (const relative of scanOrder(sources, native?.modules)) {
+    const pageSource = relative === 'index.html';
+    const text = pageSource ? pageText : fs.readFileSync(path.join(folder, relative), 'utf8');
+    const code = pageSource && native ? native.code : relative.endsWith('.html') ? pageCode(text) : maskLiterals(text);
+    const imports = readImports(text, TYPESCRIPT.test(relative), code, pageSource ? native?.inline : undefined);
     for (const item of imports) {
       const spec = item.specifier;
       if (/(^|\/)vendor\/[^'"]*\/dist\//.test(spec) || spec.startsWith('#egret-')) {
@@ -499,7 +644,8 @@ export function checkGame(folder, root, { resolvedGuide, inspectEngine } = {}) {
         );
         continue;
       }
-      if (/^\.\.?\//.test(spec) && !scannedModule(sources, relative, spec, wing && !item.typeOnly))
+      const matched = native?.resolve(relative, item);
+      if (/^\.\.?\//.test(spec) && !(matched ?? scannedModule(sources, relative, spec, wing && !item.typeOnly)))
         incomplete(relative, item.line, `${spec} was not scanned. Check the source path.`);
       if (!spec.startsWith('@egret/')) continue;
       used++;
@@ -699,7 +845,7 @@ export function checkGame(folder, root, { resolvedGuide, inspectEngine } = {}) {
   );
   const complete = !findings.some(item => item.rule === 'incomplete-check');
   return {
-    files: files.length,
+    files: sources.size,
     engineImports: used,
     findings,
     coverage: { complete, entry, typeScriptFiles, declarations },
@@ -711,10 +857,10 @@ export function checkGame(folder, root, { resolvedGuide, inspectEngine } = {}) {
 export function checkReport(
   folder,
   root,
-  { command, resolvedGuide, inspectEngine, json = false, strict = false } = {}
+  { command, resolvedGuide, inspectEngine, json = false, strict = false, rewrittenUrls = false } = {}
 ) {
   if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) return { code: 2, text: `No folder ${folder}.\n` };
-  const result = checkGame(folder, root, { resolvedGuide, inspectEngine });
+  const result = checkGame(folder, root, { resolvedGuide, inspectEngine, rewrittenUrls });
   const errors = result.findings.filter(item => item.severity === 'error').length;
   const warnings = result.findings.length - errors;
   const code = errors > 0 || (strict && warnings > 0) ? 1 : 0;

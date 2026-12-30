@@ -2,7 +2,7 @@
 // Copies the part of a built engine that a game loads into the game's own
 // folder, and writes the import map and the Node loader that find it there.
 //
-//   node tools/vendor-game.mjs <game folder> <entry> [<entry> ...] [--no-agent-kit] [--dry-run] [--claim-legacy]
+//   node tools/vendor-game.mjs <game folder> <entry> [<entry> ...] [--types] [--no-agent-kit] [--dry-run] [--claim-legacy]
 //   node tools/vendor-game.mjs ../MyGame @egret/engine @egret/engine/webgl2/world3d @egret/engine/kit
 //
 // Only the JavaScript files the named entries import, directly or through other
@@ -12,6 +12,9 @@
 // `node --import ./vendor/node-register.mjs`. `vendor/SOURCE.md` records the
 // commit and the entries. Run it again to refresh: files of the copy that no entry
 // needs any more are taken away.
+//
+// With --types, extend ./vendor/tsconfig.egret.json from the game's tsconfig.json. Repeat --types on each refresh.
+// The game owns its configuration. A paths object there replaces the inherited one, so merge those paths explicitly.
 //
 // The copy also carries what a coding agent asks while it works in the game: the
 // engine's guide and its command, under vendor/egret/, started by
@@ -62,11 +65,15 @@ function workspaceSpecifiers() {
     for (const [subpath, value] of Object.entries(pkg.exports ?? {})) {
       const file = target(value);
       if (file)
-        map.set(subpath === '.' ? pkg.name : pkg.name + subpath.slice(1), { pack: name, file: path.join(dir, file) });
+        map.set(subpath === '.' ? pkg.name : pkg.name + subpath.slice(1), {
+          pack: name,
+          file: path.join(dir, file),
+          types: value.types
+        });
     }
     for (const [specifier, value] of Object.entries(pkg.imports ?? {})) {
       const file = target(value);
-      if (file) map.set(specifier, { pack: name, file: path.join(dir, file), internal: true });
+      if (file) map.set(specifier, { pack: name, file: path.join(dir, file), types: value.types, internal: true });
     }
   }
   return map;
@@ -263,8 +270,68 @@ function agentKit() {
   return files;
 }
 
+/**
+ * Declarations have their own graph: a type-only import has no JavaScript edge, and a .js reference in a declaration
+ * names its sibling .d.ts. Keep package-private imports in their own scope. Other bare references become relative so
+ * that a game can only import the public names it chose, even when its compiler follows hundreds of dependencies.
+ */
+function addTypes(files, entries, plan) {
+  const specifiers = workspaceSpecifiers();
+  const packages = new Map(PACKAGES.map(pack => [pack, path.join(root, 'packages', pack)]));
+  const json = value => utf8(JSON.stringify(value, null, 2) + '\n');
+  const paths = {};
+  const seen = new Set();
+  function visit(pack, file) {
+    const dest = path.posix.join('types', pack, file);
+    if (!dest.startsWith('types/' + pack + '/') || !dest.endsWith('.d.ts'))
+      throw new Error('invalid declaration path: ' + dest);
+    if (seen.has(dest)) return dest;
+    seen.add(dest);
+    const source = path.join(packages.get(pack), file);
+    if (!fs.existsSync(source)) throw new Error(`missing ${dest}; build the engine first`);
+    const scope = 'types/' + pack + '/package.json';
+    if (!files.has(scope)) {
+      const aliases = [...specifiers].filter(([, one]) => one.pack === pack && one.internal);
+      const imports = Object.fromEntries(aliases.map(([name, one]) => [name, one.types]));
+      files.set(scope, json({ type: 'module', ...(aliases.length ? { imports } : {}) }));
+      for (const [, one] of aliases) visit(pack, one.types);
+    }
+    const text = fs.readFileSync(source, 'utf8').replace(/\n\/\/# sourceMappingURL=.*\s*$/, '\n');
+    const result = text.replace(IMPORTS, (match, a, b) => {
+      const spec = a ?? b;
+      if (spec.startsWith('.')) {
+        visit(pack, path.posix.join(path.posix.dirname(file), spec.replace(/\.js$/, '.d.ts')));
+        return match;
+      }
+      const target = specifiers.get(spec);
+      if (!target?.types || (target.internal && target.pack !== pack))
+        throw new Error(`no declaration for ${spec} in ${dest}`);
+      if (target.internal) return match;
+      const to = visit(target.pack, target.types);
+      const relative = path.posix.relative(path.posix.dirname(dest), to).replace(/\.d\.ts$/, '.js');
+      return match.replace(spec, relative.startsWith('.') ? relative : './' + relative);
+    });
+    files.set(dest, utf8(result));
+    return dest;
+  }
+  for (const { name, dir } of plan.third) {
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    const types = pkg.types ?? pkg.typings;
+    if (!types) continue;
+    const pack = thirdPartyFolder(name);
+    packages.set(pack, dir);
+    specifiers.set(name, { pack, types });
+  }
+  for (const entry of entries) {
+    const { pack, types } = specifiers.get(entry);
+    if (!types) throw new Error('no declaration for ' + entry);
+    paths[entry] = ['./' + visit(pack, types)];
+  }
+  files.set('tsconfig.egret.json', json({ compilerOptions: { paths } }));
+}
+
 /** Every file a copy of `plan` holds, by its path under vendor/, with the bytes to write. Nothing is written. */
-function copyFiles(plan, entries, commit, withKit) {
+function copyFiles(plan, entries, commit, withKit, types) {
   const files = new Map();
   // Copy, without the source-map comment. Relative imports without an extension are rewritten to name their file
   // (`plan.rewrites`); the rest of the code is unchanged.
@@ -278,6 +345,7 @@ function copyFiles(plan, entries, commit, withKit) {
       });
     files.set(relative, utf8(text));
   }
+  if (types) addTypes(files, entries, plan);
   // Licences: the engine's and each third-party package's own.
   for (const name of ['LICENSE', 'NOTICE'])
     if (fs.existsSync(path.join(root, name))) files.set(name, fs.readFileSync(path.join(root, name)));
@@ -338,7 +406,10 @@ function copyFiles(plan, entries, commit, withKit) {
     utf8(
       '# Vendored engine\n\n' +
         `- Egret Engine community rebuild, commit \`${commit}\`, copied by \`tools/vendor-game.mjs\`.\n` +
-        `- Entries: ${entries.map(e => '`' + e + '`').join(', ')}. Only the JavaScript files they import are kept; source maps and declarations are left out.\n` +
+        `- Entries: ${entries.map(e => '`' + e + '`').join(', ')}. ` +
+        (types
+          ? 'Declarations from the same build are under `types/`. Extend `./vendor/tsconfig.egret.json` in your game and include `--types` on each refresh.\n'
+          : 'Only the JavaScript files they import are kept; source maps and declarations are left out.\n') +
         (plan.third.length
           ? `- Third-party packages, copied with their own licences: ${plan.third.map(t => `\`${t.name}\` (${t.license ?? 'see its licence file'})`).join(', ')}.\n`
           : '') +
@@ -410,7 +481,8 @@ function refusalHint(decisions) {
  * Throws an error with `code` OWNED_MANIFEST_UNREADABLE when the record cannot be read, and OWNED_FILES_REFUSED with
  * `decisions` when a planned path holds a file the tool never wrote or something that is not a regular file; nothing is
  * written then. `options.dryRun` returns the decisions and writes nothing. `options.claimLegacy` claims a folder without
- * a record whose SOURCE.md was removed. `options.agentKit` false leaves the agent kit out.
+ * a record whose SOURCE.md was removed. `options.agentKit` false leaves the agent kit out. `options.types` true adds
+ * declarations and a TypeScript configuration to extend from the game.
  */
 export function vendorGame(game, entries, options = {}) {
   const agentKit = options.agentKit ?? true;
@@ -423,7 +495,8 @@ export function vendorGame(game, entries, options = {}) {
   } catch {
     /* not a checkout */
   }
-  const files = copyFiles(plan, entries, commit, agentKit);
+  const types = options.types === true;
+  const files = copyFiles(plan, entries, commit, agentKit, types);
   const manifest = readOwned(vendor, COPY_RECORD, { tool: TOOL });
   const legacy = manifest === null ? legacyClaim(vendor, options.claimLegacy === true) : undefined;
   const decisions = planOwned(vendor, manifest, files, { legacy });
@@ -434,7 +507,7 @@ export function vendorGame(game, entries, options = {}) {
     applyOwned(vendor, COPY_RECORD, decisions, {
       tool: TOOL,
       source: { commit },
-      arguments: { entries: [...entries], agentKit }
+      arguments: { entries: [...entries], agentKit, ...(types ? { types } : {}) }
     });
   return { files: plan.files.size, map: plan.map, commit, agentKit, decisions, dryRun };
 }
@@ -503,17 +576,18 @@ function describeCopy(result, vendor) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = process.argv.slice(2);
-  const flags = ['--no-agent-kit', '--dry-run', '--claim-legacy'];
+  const flags = ['--types', '--no-agent-kit', '--dry-run', '--claim-legacy'];
   const [game, ...entries] = args.filter(arg => !flags.includes(arg));
   if (!game || entries.length === 0) {
     console.error(
-      'Usage: node tools/vendor-game.mjs <game folder> <entry> [<entry> ...] [--no-agent-kit] [--dry-run] [--claim-legacy]'
+      'Usage: node tools/vendor-game.mjs <game folder> <entry> [<entry> ...] [--types] [--no-agent-kit] [--dry-run] [--claim-legacy]'
     );
     process.exit(2);
   }
   let result;
   try {
     result = vendorGame(game, entries, {
+      types: args.includes('--types'),
       agentKit: !args.includes('--no-agent-kit'),
       dryRun: args.includes('--dry-run'),
       claimLegacy: args.includes('--claim-legacy')

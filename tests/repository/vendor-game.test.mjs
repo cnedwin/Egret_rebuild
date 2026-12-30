@@ -615,3 +615,127 @@ test('VG-ext a third-party package that imports files without an extension is co
     fs.rmSync(game, { recursive: true, force: true });
   }
 });
+
+// Compile in a new game outside the checkout. Only the compiler comes from here, never a game dependency.
+const compiler = fileURLToPath(new URL('../../node_modules/typescript/bin/tsc', import.meta.url));
+function checkGame(game, source, errors = []) {
+  fs.writeFileSync(path.join(game, 'game.mts'), source);
+  const run = spawnSync(process.execPath, [compiler, '--project', '.', '--pretty', 'false'], {
+    cwd: game,
+    encoding: 'utf8'
+  });
+  const report = run.stdout + run.stderr;
+  assert.equal(run.status === 0, !errors.length, report);
+  assert.deepEqual(
+    [...report.matchAll(/error TS(\d+)/g)].map(match => Number(match[1])),
+    errors,
+    report
+  );
+}
+
+test('VG12 --types follows the selected build offline, in NodeNext and Bundler, and refreshes with it', t => {
+  const game = temporary();
+  t.after(() => fs.rmSync(game, { recursive: true, force: true }));
+  const vendor = path.join(game, 'vendor');
+  const config = path.join(game, 'tsconfig.json');
+  const generated = 'tsconfig.egret.json';
+  const writeConfig = (module, moduleResolution) => {
+    const text = JSON.stringify({
+      extends: './vendor/' + generated,
+      compilerOptions: {
+        module,
+        moduleResolution,
+        target: 'ES2022',
+        strict: true,
+        skipLibCheck: false,
+        types: [],
+        noEmit: true,
+        noUncheckedIndexedAccess: true,
+        exactOptionalPropertyTypes: true
+      },
+      files: ['game.mts']
+    });
+    fs.writeFileSync(config, text);
+    return text;
+  };
+  const flat = ['@egret/engine/play', '@egret/engine/display'];
+  const original = writeConfig('NodeNext', 'NodeNext');
+  const cli = spawnSync(process.execPath, [TOOL, game, ...flat, '--types', '--no-agent-kit'], { encoding: 'utf8' });
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.equal(fs.readFileSync(config, 'utf8'), original);
+  const record = assertRecorded(vendor);
+  assert.equal(record.arguments.types, true);
+  const read = name => JSON.parse(fs.readFileSync(under(vendor, name), 'utf8'));
+  const paths = () => read(generated).compilerOptions.paths;
+  assert.deepEqual(Object.keys(paths()), flat);
+  const local = read('types/engine/package.json').imports;
+  const { imports } = JSON.parse(fs.readFileSync(new URL('../../packages/engine/package.json', import.meta.url)));
+  assert.deepEqual(Object.keys(local), Object.keys(imports));
+  for (const [name, target] of Object.entries(imports)) {
+    assert.equal(local[name], target.types);
+    assert.ok(fs.existsSync(path.join(vendor, 'types/engine', target.types)), name);
+  }
+  for (const pack of ['engine', 'runtime', 'contracts'])
+    assert.ok(
+      Object.keys(record.files).some(file => file.startsWith('types/' + pack + '/dist/')),
+      pack
+    );
+  const runtime = 'engine/dist/web/play.js';
+  const declaration = paths()[flat[0]][0].slice(2);
+  assert.equal(declaration, 'types/engine/dist/web/play.d.ts');
+  for (const file of [runtime, declaration]) fs.appendFileSync(under(vendor, file), '\n// stale build\n');
+  const restored = vendorGame(game, flat, { types: true, agentKit: false });
+  assert.deepEqual(restored.decisions.replaceChanged, [runtime, declaration]);
+  assert.deepEqual(assertRecorded(vendor), record, 'one refresh restores the same build of code and declarations');
+  assert.match(fs.readFileSync(under(vendor, 'SOURCE.md'), 'utf8'), /tsconfig\.egret\.json/);
+  const source = `import { play } from '@egret/engine/play';
+import type * as Display from '@egret/engine/display';
+const game = await play({ width: 360, height: 640 });
+game.rect(0, 0, 20, 20, 0xabcdef);
+`;
+  checkGame(game, source);
+  checkGame(
+    game,
+    source +
+      `import * as privateName from '${Object.keys(local)[0]}';
+import * as other from '@egret/engine/webgl2/world3d';
+game.rect('wrong', 0, 20, 20, 0);
+`,
+    [2307, 2307, 2345]
+  );
+
+  const next = writeConfig('ESNext', 'Bundler');
+  const world = ['@egret/engine/webgl2/world3d'];
+  const refreshed = vendorGame(game, world, { agentKit: false, types: true });
+  assert.equal(assertRecorded(vendor).source.commit, refreshed.commit);
+  assert.deepEqual(Object.keys(paths()), world);
+  assert.equal(fs.readFileSync(config, 'utf8'), next);
+  checkGame(
+    game,
+    `import { play3d } from '@egret/engine/webgl2/world3d';
+const world = await play3d({ width: 800, height: 600 });
+world.box(2, 2, 2, 0x123456);
+`
+  );
+  assert.equal(fs.existsSync(path.join(game, 'node_modules')), false);
+  const plain = vendorGame(game, world, { agentKit: false });
+  assert.ok(plain.decisions.remove.includes(generated));
+  assert.equal(fs.existsSync(path.join(vendor, 'types')), false);
+  assert.equal(fs.readFileSync(config, 'utf8'), next);
+  assert.ok(!listing(vendor).some(file => file.endsWith('.d.ts')));
+});
+
+test('VG13 --types respects game files and the dry run before it claims any path', t => {
+  const game = temporary();
+  t.after(() => fs.rmSync(game, { recursive: true, force: true }));
+  const vendor = path.join(game, 'vendor');
+  const options = { types: true, agentKit: false };
+  const plan = vendorGame(game, NARROW, { ...options, dryRun: true });
+  assert.ok(plan.decisions.create.includes('tsconfig.egret.json'));
+  assert.equal(fs.existsSync(vendor), false);
+  fs.mkdirSync(vendor);
+  fs.writeFileSync(path.join(vendor, 'tsconfig.egret.json'), '{"compilerOptions":{}}');
+  const before = digest(game);
+  assert.throws(() => vendorGame(game, NARROW, options), refused('OWNED_FILES_REFUSED'));
+  assert.deepEqual(digest(game), before);
+});
