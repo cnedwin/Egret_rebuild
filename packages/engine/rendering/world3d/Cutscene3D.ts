@@ -178,7 +178,7 @@ class ActorPose {
 
   constructor(readonly actor: CutsceneActor3D) {}
 
-  add(content: CompiledCutscene3D['animations'][number]): void {
+  add(content: CompiledCutscene3D['animations'][number], things: Set<object>): void {
     const { root, clips } = this.actor,
       names = new Map<string, Object3D>();
     root.traverse(node => {
@@ -206,6 +206,8 @@ class ActorPose {
         }
         let slot = this.#slots.find(entry => entry.node === node && entry.path === track.path);
         if (!slot) {
+          // Another player can address this bone directly or through a different actor root.
+          things.add(node);
           const last = this.#slots[this.#slots.length - 1];
           // Clips may move different numbers of a mesh's weights; the slot has room for all of them.
           const size = track.path === 'weights' ? (node as Mesh3D).morphWeights.length : track.size;
@@ -238,7 +240,7 @@ class ActorPose {
         weight = spanWeight3D(clip, time) * clip.weight;
       if (weight <= 0) continue;
       let at = clip.offset + (time - clip.start) * clip.speed;
-      if (at > length) at = clip.loop && length > 0 ? at % length : length;
+      if (at >= length) at = clip.loop && length > 0 ? at % length : length;
       clipTime[0] = at;
       for (let i = 0; i < tracks.length; i++) {
         const bound = tracks[i]!,
@@ -583,7 +585,7 @@ export class CutscenePlayer3D {
         this.#actors.push(pose);
         this.#things.add(actor.root);
       }
-      pose.add(animation);
+      pose.add(animation, this.#things);
     }
     for (const object of content.objects) {
       const node = this.#find(object.object);

@@ -35,6 +35,8 @@ Call `reset()` at every cut: a new shot, a teleport, a door into another place. 
 
 What is taken away while the camera rests needs no call either. It is gone in the next frame, but for a faint outline about a pixel wide and its shadow, which fade over about a second. In four of the examples, drawn at 67%, a ball that filled 3% to 8% of the picture was taken away: 1% to 5% of the difference it had made was left after one frame, and 0.2% to 1% after eighteen.
 
+Keep the same `TemporalAA3D` instance while a shot continues. Assigning a different instance starts a fresh history for each view, even if both instances have the same `resets` count.
+
 ## How sharp
 
 `sharpness`, 0 to 1, is how much the finished picture is sharpened, 0.5 at first. Set it at any time. A still picture at 0.67 comes close to one with 4x multisampling at full size. While the camera moves it is softer, because each frame brings fewer samples than the picture has pixels. When that shows, raise `sharpness`, up to 1. A sharpened pixel stays between the colors around it, so no bright rim appears, and `sharpness` can bring back only part of what is missing. `renderScale` brings back more.

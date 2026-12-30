@@ -157,6 +157,32 @@ test('streamed tiles shade their borders like the undivided ground, in any order
   }
 });
 
+test('a border callback that disposes the stream cannot publish an already unloaded tile', () => {
+  const events = [];
+  const stream = createTerrainStream3D({
+    tileSize: size,
+    viewDistance: 1,
+    loadsPerUpdate: 4,
+    seamlessNormals: true,
+    load: tileField,
+    material: createStandardMaterial3D(),
+    terrain: {
+      chunkCells: 8,
+      levels: 1,
+      colorAt() {
+        if (stream.tiles.length === 2) stream.dispose();
+      }
+    },
+    onLoad: tile => events.push('load ' + tile.x),
+    onUnload: tile => events.push('unload ' + tile.x)
+  });
+  stream.update(size / 2, size / 2);
+  stream.update(size, size / 2);
+  assert.equal(stream.tiles.length, 0);
+  assert.equal(stream.pendingCount, 0);
+  assert.deepEqual(events, ['load 0', 'unload 0', 'unload 1']);
+});
+
 test('a late neighbour rewrites only the shared border', () => {
   let arrived = false;
   const field = tileField(0, 0),
@@ -192,6 +218,7 @@ test('a late neighbour rewrites only the shared border', () => {
   for (const [x, z] of [
     [0, 0],
     [1, 1],
+    [0.5, 0.5],
     [2, 0]
   ])
     assert.throws(() => terrain.refreshEdge(x, z), code('WORLD3D_INPUT_INVALID'));

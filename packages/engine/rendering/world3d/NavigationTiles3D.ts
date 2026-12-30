@@ -128,7 +128,7 @@ export interface NavLinkOptions3D {
 export interface NavTilePathOptions3D {
   /** Connections the body can use, by ability. Every connection when left out; none for an empty list. */
   readonly abilities?: readonly string[];
-  /** How far the start and end may lie from the walkable ground. Defaults to 2. */
+  /** How far the start and end may lie from the walkable ground. Defaults to 2, capped at two tiles. */
   readonly snapDistance?: number;
   /** Add points where the ground rises or falls between corners. Defaults to false. */
   readonly followSurface?: boolean;
@@ -495,7 +495,8 @@ export class TiledNavMesh3D {
       indices = new Uint32Array(given ? given.length : count);
     for (let i = 0; i < indices.length; i++) {
       const at = given ? given[i]! : i;
-      if (!(at >= 0 && at < count)) throw new World3DError('WORLD3D_INPUT_INVALID', 'navigation index ' + String(at));
+      if (!Number.isInteger(at) || at < 0 || at >= count)
+        throw new World3DError('WORLD3D_INPUT_INVALID', 'navigation index ' + String(at));
       indices[i] = at;
     }
     if (indices.length === 0 || indices.length % 3 !== 0 || !Number.isInteger(count))
@@ -869,7 +870,7 @@ export class TiledNavMesh3D {
 
   // ---- questions -----------------------------------------------------------------
   /** The nearest walkable place within `maxDistance` that is loaded, or undefined. */
-  findNearest(position: ArrayLike<number>, maxDistance = 2): NavPoint3D | undefined {
+  findNearest(position: ArrayLike<number>, maxDistance = Math.min(2, this.tileSize * 2)): NavPoint3D | undefined {
     const [x, y, z] = point(position, 'position'),
       store = this.#store;
     if (!(maxDistance > 0 && maxDistance <= this.tileSize * 2))
@@ -906,7 +907,7 @@ export class TiledNavMesh3D {
   }
   #search(start: ArrayLike<number>, end: ArrayLike<number>, options: NavTilePathOptions3D): NavSearch3D {
     this.#live();
-    const snap = requirePositive3D(options.snapDistance ?? 2, 'snapDistance');
+    const snap = requirePositive3D(options.snapDistance ?? Math.min(2, this.tileSize * 2), 'snapDistance');
     if (snap > this.tileSize * 2)
       throw new World3DError('WORLD3D_INPUT_INVALID', 'snapDistance must be at most two tiles');
     if (options.abilities !== undefined && !Array.isArray(options.abilities))

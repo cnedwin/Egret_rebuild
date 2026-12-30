@@ -17,6 +17,7 @@ import {
   type NavTriangles3D
 } from './navTileBuild3D.js';
 import {
+  NAV_TILE_HALF_RANGE,
   NavTileStore3D,
   navTileKey3D,
   navTileX3D,
@@ -368,9 +369,14 @@ export class NavTileCore3D {
         if (this.#byTile.has(key) || this.#wide.size > 0) offer(navTileX3D(key), navTileZ3D(key), radius + size);
       for (let i = 0; i + 1 < this.#focus.length; i += 2) {
         const fx = this.#focus[i]!,
-          fz = this.#focus[i + 1]!;
-        for (let tz = Math.floor((fz - radius) / size); tz <= Math.floor((fz + radius) / size); tz++)
-          for (let tx = Math.floor((fx - radius) / size); tx <= Math.floor((fx + radius) / size); tx++)
+          fz = this.#focus[i + 1]!,
+          // Clip before packing the tile key so a distant focus cannot load a tile on the other side.
+          firstX = Math.max(-NAV_TILE_HALF_RANGE, Math.floor((fx - radius) / size)),
+          firstZ = Math.max(-NAV_TILE_HALF_RANGE, Math.floor((fz - radius) / size)),
+          lastX = Math.min(NAV_TILE_HALF_RANGE - 1, Math.floor((fx + radius) / size)),
+          lastZ = Math.min(NAV_TILE_HALF_RANGE - 1, Math.floor((fz + radius) / size));
+        for (let tz = firstZ; tz <= lastZ; tz++)
+          for (let tx = firstX; tx <= lastX; tx++)
             if (this.#byTile.has(navTileKey3D(tx, tz)) || this.#wide.size > 0) offer(tx, tz, radius);
       }
     }

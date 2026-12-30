@@ -240,7 +240,7 @@ test('TA07 the history has the size of the output, whatever that of the scene is
 });
 
 test('TA08 a reset forgets the frames of every view, once', async t => {
-  const { temporal, add, frame } = await open(t),
+  const { temporal, postProcess, add, frame } = await open(t),
     other = w.createPerspectiveCamera3D({ fov: 60, aspect: 2, near: 0.1, far: 50 });
   other.setPosition(3, 0, 8);
   add(w.createBoxGeometry3D());
@@ -250,6 +250,13 @@ test('TA08 a reset forgets the frames of every view, once', async t => {
   assert.deepEqual(known(), [1, 1]);
   temporal.reset();
   assert.equal(temporal.resets, 1);
+  assert.deepEqual(known(), [0, 0]);
+  assert.deepEqual(known(), [1, 1]);
+  // A cut on another settings object can have the same count as the last one.
+  const replacement = createTemporalAA3D();
+  replacement.reset();
+  assert.equal(replacement.resets, temporal.resets);
+  postProcess.temporal = replacement;
   assert.deepEqual(known(), [0, 0]);
   assert.deepEqual(known(), [1, 1]);
   // A target has a picture of its own, of its own size.

@@ -29,6 +29,7 @@ function cutTo(shot) {
 
 - Call `TemporalAA3D.reset` at every cut and teleport. Keep one camera object for one view: each pair of camera and output has its own history, also in a split screen.
 - Softer than 4x multisampling while the camera moves? Raise `TemporalAA3D.sharpness`, up to 1; `renderScale` brings back more.
+- Reuse the same `TemporalAA3D` between frames. Replacing it clears the history of each view.
 - It takes the place of `msaa` and `fxaa`, which rest while it runs. `TemporalAA3D.enabled = false` or `temporal = undefined` stops it.
 - Followed: camera, nodes, bones, morph targets, instances, crowds, and vertex hooks that take the time from `uniforms`. Billboards and GPU particles follow the camera alone, and glass takes the movement behind it.
 - Signs and sparks whose material has `toneMapped = false` are drawn after it and stay sharp.

@@ -37,6 +37,7 @@ const cutscene = parseCutscene3D({
 
 - `effect` and `sound` tracks have `cues` too. Angles are radians; only the camera's `fov` is degrees.
 - A shot cuts in at once. An ease belongs to the key it starts from; `spline` passes through keys without stopping.
+- If a track outlasts its clip, the clip loops back to its first pose. Use `loop: false` to hold the last pose.
 - Later clips and tracks play over earlier ones. `mask` keeps a track to some bones.
 - A mistake names its track, its key and the reason. Limits: `CUTSCENE3D_LIMITS`.
 
