@@ -141,7 +141,7 @@ const MODES: Readonly<Record<number, Bc6hMode>> = {
   15: mode(1, true, 16, [4, 4, 4], 'rw0-9 gw0-9 bw0-9 rx0-3 rw15-10 gx0-3 gw15-10 bx0-3 bw15-10')
 };
 /** The 64 ways a block is split in two, one bit a texel, first texel lowest. BC6H knows the first 32. */
-const SHAPES = Uint16Array.from([
+const SHAPES = /* @__PURE__ */ Uint16Array.from([
   0xcccc, 0x8888, 0xeeee, 0xecc8, 0xc880, 0xfeec, 0xfec8, 0xec80, 0xc800, 0xffec, 0xfe80, 0xe800, 0xffe8, 0xff00,
   0xfff0, 0xf000, 0xf710, 0x008e, 0x7100, 0x08ce, 0x008c, 0x7310, 0x3100, 0x8cce, 0x088c, 0x3110, 0x6666, 0x366c,
   0x17e8, 0x0ff0, 0x718e, 0x399c, 0xaaaa, 0xf0f0, 0x5a5a, 0x33cc, 0x3c3c, 0x55aa, 0x9696, 0xa55a, 0x73ce, 0x13c8,
@@ -149,12 +149,12 @@ const SHAPES = Uint16Array.from([
   0x9336, 0x9cc6, 0x817e, 0xe718, 0xccf0, 0x0fcc, 0x7744, 0xee22
 ]);
 /** The texel of the second region whose index is stored one bit short. */
-const ANCHORS = Uint8Array.from([
+const ANCHORS = /* @__PURE__ */ Uint8Array.from([
   15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 2, 8, 2, 2, 8, 8, 15, 2, 8, 2, 2, 8, 8, 2, 2, 15,
   15, 6, 8, 2, 8, 15, 15, 2, 8, 2, 2, 2, 15, 15, 6, 6, 2, 6, 8, 15, 15, 2, 2, 15, 15, 15, 15, 15, 2, 2, 15
 ]);
-const WEIGHTS3 = Uint8Array.from([0, 9, 18, 27, 37, 46, 55, 64]);
-const WEIGHTS4 = Uint8Array.from([0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64]);
+const WEIGHTS3 = /* @__PURE__ */ Uint8Array.from([0, 9, 18, 27, 37, 46, 55, 64]);
+const WEIGHTS4 = /* @__PURE__ */ Uint8Array.from([0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64]);
 
 const ends = new Int32Array(12);
 /** Decode one 16-byte unsigned BC6H block into 16 RGBA half-float texels. */
@@ -265,7 +265,7 @@ function decodeBc6h(width: number, height: number, blocks: Uint8Array): Uint16Ar
 }
 
 /** The 64 ways a BC7 block is split in three, two bits a texel, first texel lowest. */
-const THIRDS = Uint32Array.from([
+const THIRDS = /* @__PURE__ */ Uint32Array.from([
   0xaa685050, 0x6a5a5040, 0x5a5a4200, 0x5450a0a8, 0xa5a50000, 0xa0a05050, 0x5555a0a0, 0x5a5a5050, 0xaa550000,
   0xaa555500, 0xaaaa5500, 0x90909090, 0x94949494, 0xa4a4a4a4, 0xa9a59450, 0x2a0a4250, 0xa5945040, 0x0a425054,
   0xa5a5a500, 0x55a0a0a0, 0xa8a85454, 0x6a6a4040, 0xa4a45000, 0x1a1a0500, 0x0050a4a4, 0xaaa59090, 0x14696914,
@@ -285,7 +285,7 @@ const THIRD_ANCHORS = [
     15, 3, 15, 10, 10, 8, 9, 10, 6, 15, 8, 15, 3, 6, 6, 8, 15, 3, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 3, 15, 15, 8
   ])
 ] as const;
-const WEIGHTS2 = Uint8Array.from([0, 21, 43, 64]);
+const WEIGHTS2 = /* @__PURE__ */ Uint8Array.from([0, 21, 43, 64]);
 /**
  * What each BC7 mode stores: regions, shape bits, rotation bits, a bit that swaps the two sets of indices, colour and
  * alpha bits of an end value, lowest bits kept apart for each region, and bits of the two sets of indices.

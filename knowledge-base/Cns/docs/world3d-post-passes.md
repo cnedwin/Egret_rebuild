@@ -80,6 +80,8 @@ const later = { ...renderer.postProcess, passes: [mist], renderScale: 0.75 };
 await renderer.preparePipelines(scene, camera, undefined, later);
 ```
 
+在 WebGL2 上，这会备好场景的程序；各遍处理和天空的程序在它们的第一帧备好。原生播放器启动时就备好了自己的管线，在那里调用得到 `false`。
+
 ## 一张画面里有几个视图
 
 设了 `renderer.viewport` 时，用了处理、引擎效果或比例的每个视图都按自己那块的尺寸单独走一遍后期。`uv` 在那一块里从 0 到 1，深度和位置从边到边都是这个视图的。请给每个视图各用一个相机，因为移动是和同一个相机的上一帧比的。`autoClear = false` 时输出的其余部分保持原样；为 `true` 时其余部分清成透明黑，不是背景。在 WebGPU 上，大小不同的视图轮流使用各自的画面，每种尺寸都占一份显存；在 WebGL2 上这些画面每次都要重建，所以在那里请让各视图一样大。画在后期之后的东西在 WebGL2 上没有 `softness` 渐隐，和场景画小时一样。
@@ -100,6 +102,8 @@ atmosphere.update(camera, sunDirection);
 `postProcess.renderScale` 从 0.5 到 1，是场景的宽和高占输出的比例。场景的颜色、深度、环境遮蔽和 `scene` 阶段都按这个尺寸做；之后用一个清晰而不起白边的滤波放大，后面的处理按输出的尺寸做。0.5 时只需要给四分之一的像素着色，细边会明显变软或出现台阶，所以多数场景适合 0.7 到 0.85。画在后期之后的东西，例如 `toneMapped = false` 的牌子和标记，保持输出的清晰度，也仍然会被前面的物体挡住。在 WebGL2 上，这些物体的 `softness` 渐隐会失效。
 
 比例小于 1 时，`postProcess.custom` 在放大之前运行，也就在泛光之前。`renderer.info.internalWidth` 和 `internalHeight` 是上一帧场景实际绘制的尺寸。
+
+原生播放器自己决定场景的尺寸，不理会 `renderScale`。这时 `game.adaptations` 里有 `render-scale-as-full`，`renderer.info.features.renderScale` 是 `unavailable`。播放器也不画 `passes`。
 
 `createWorld3DApp` 在帧率低时会降低分辨率。`renderScale` 小于 1 时，它改的是场景的尺寸，画布保持原来的大小；否则和以前一样改画布。`quality: 'auto'` 时，有了处理或比例，后期会自己打开；固定画质时请自己设 `postProcess.enabled`。
 

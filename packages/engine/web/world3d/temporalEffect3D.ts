@@ -6,7 +6,7 @@ import { mat4Invert, mat4Multiply } from '../../rendering/world3d/math3D.js';
 import type { PostContext3D, PostEffect3D, PostFrame3D, PostResource3D, PostWarmup3D } from './postEffects3D.js';
 import type { PostProcessSettings3D } from './post3D.js';
 import { POST_NEEDS_3D } from './postPass3D.js';
-import { TemporalAA3D } from './temporal3D.js';
+import type { TemporalAA3D } from './temporal3D.js';
 import {
   TEMPORAL_PARAMS_FLOATS_3D,
   TEMPORAL_RESOLVE_ALPHA_WGSL_3D,
@@ -154,6 +154,8 @@ class TemporalEffect3D implements PostEffect3D {
   readonly key = 'temporal';
   readonly stage = 'temporal';
   readonly order = 0;
+  // The class of its settings, which names this file: importing it back would go round in a circle.
+  readonly #settings: typeof TemporalAA3D;
   #views = new WeakMap<object, ViewState>();
   readonly #params = new Float32Array(TEMPORAL_PARAMS_FLOATS_3D);
   readonly #inverse = new Float64Array(16);
@@ -161,8 +163,11 @@ class TemporalEffect3D implements PostEffect3D {
   readonly #opaque = new TemporalKind(false);
   readonly #seeThrough = new TemporalKind(true);
 
+  constructor(settings: typeof TemporalAA3D) {
+    this.#settings = settings;
+  }
   active({ temporal }: PostProcessSettings3D): boolean {
-    if (temporal !== undefined && !(temporal instanceof TemporalAA3D))
+    if (temporal !== undefined && !(temporal instanceof this.#settings))
       throw new World3DError('WORLD3D_INPUT_INVALID', 'postProcess.temporal must come from createTemporalAA3D');
     return temporal !== undefined && temporal.enabled;
   }
@@ -294,4 +299,4 @@ class TemporalEffect3D implements PostEffect3D {
     this.#views = new WeakMap();
   }
 }
-export const createTemporalEffect3D = (): PostEffect3D => new TemporalEffect3D();
+export const createTemporalEffect3D = (settings: typeof TemporalAA3D): PostEffect3D => new TemporalEffect3D(settings);

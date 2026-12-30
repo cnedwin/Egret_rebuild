@@ -80,6 +80,8 @@ const later = { ...renderer.postProcess, passes: [mist], renderScale: 0.75 };
 await renderer.preparePipelines(scene, camera, undefined, later);
 ```
 
+On WebGL2 this links the programs of the scene; the passes and the sky link in their first frame. A native player prepares its pipelines when it starts, and the call gives `false` there.
+
 ## Several views in one picture
 
 With `renderer.viewport`, each view that has passes, an effect of the engine or a scale goes through the chain on its own, at the size of its part. `uv` runs from 0 to 1 over the part, and depth and positions are the view's from edge to edge. Give each view a camera of its own, since movement is measured from the last frame of the same camera. With `autoClear = false` the rest of the output stays as it was; with it, the rest is cleared to transparent black, not to the background. Views of different sizes take turns with their surfaces on WebGPU, which costs memory for each size; on WebGL2 the surfaces are made again each time, so give views there equal sizes. What is drawn after the chain loses the fade of `softness` there, as with a smaller scene.
@@ -100,6 +102,8 @@ atmosphere.update(camera, sunDirection);
 `postProcess.renderScale`, 0.5 to 1, is the part of the output's width and height the scene is drawn at. Its color, depth and ambient occlusion and the `scene` stage work at that size; the picture is then enlarged with a sharp filter that adds no halos, and the rest of the chain works at the output's size. At 0.5 a quarter of the pixels is shaded, and thin edges get visibly softer or stepped, so 0.7 to 0.85 suits most scenes. What is drawn after the chain, such as signs and markers with `toneMapped = false`, keeps the output's size and is still hidden by what stands before it. On WebGL2 such draws lose the fade of `softness`.
 
 `postProcess.custom` runs before the enlargement while the scale is below 1, so before bloom. `renderer.info.internalWidth` and `internalHeight` tell the size the last scene was drawn at.
+
+Native players set the size of the scene themselves and ignore `renderScale`. `game.adaptations` then holds `render-scale-as-full`, and `renderer.info.features.renderScale` is `unavailable`. They have no `passes` either.
 
 `createWorld3DApp` lowers its resolution when frames are slow. With `renderScale` below 1 it varies the size of the scene and leaves the canvas at its full size; otherwise it varies the canvas as before. With `quality: 'auto'` a pass or a scale turns the chain on by itself; with a fixed quality set `postProcess.enabled`.
 

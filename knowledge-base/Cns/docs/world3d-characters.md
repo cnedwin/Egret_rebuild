@@ -21,7 +21,13 @@ const eyes = createEyeMaterial3D({ map: iris });
 const robe = createSilkMaterial3D({ map: pattern, side: 'double' });
 
 const head = createCharacterHead3D(bones.head, { materials: [face, hair, eyes] });
-app.onUpdate(() => head.update()); // 动画之后、画场景之前
+// `show` 的 `mixers` 会在这之后才推进动画，所以动画也在这里推进。
+app.show(scene, camera, {
+  onUpdate: dt => {
+    mixer.update(dt);
+    head.update(); // 动画之后、画场景之前
+  }
+});
 
 for (const material of [face, hair, eyes, robe]) material.stylization = 0.6;
 ```

@@ -28,7 +28,7 @@ post.motionBlur.enabled = false; // 先跳过，改回 true 再画
 
 `@egret/engine/webgl2/world3d` 里有同样的名字，游戏只写一遍。`renderer.info.features` 会说明上一帧有没有画上每一项：`active` 或 `unavailable`。没有的那一项会被略过，画面照常画出。
 
-设置在任何一帧都能改。开关不会重建渲染器。在 WebGPU 上，开着时调用一次 `await renderer.preparePipelines(scene, camera)`，关掉再调用一次，两种状态要用的着色器就都提前编译好了。
+设置在任何一帧都能改。开关不会重建渲染器。在 WebGPU 上，开着时调用一次 `await renderer.preparePipelines(scene, camera)`，关掉再调用一次，两种状态要用的着色器就都提前编译好了。在 WebGL2 上，同样的调用提前备好场景的程序，效果自己的程序在它的第一帧备好。
 
 ## 从画面里取反射
 
@@ -42,6 +42,10 @@ post.motionBlur.enabled = false; // 先跳过，改回 true 再画
 | `thickness` | 0.4 | 物体在可见的那一面后面算多厚 |
 
 只有画面里有的东西才能被反射：相机背后、画面边缘以外、被挡住的都没有。反射靠近这些地方时会淡出。它需要透视相机和受场景光照的材质；用正交相机时 `features.reflections` 写 `unavailable`，画面和没开时一样。[水面](world3d.md)自己画倒影，不经过这里，写深度的玻璃也不经过。带光照贴图的表面不用间接光的探针，那里可能略暗。
+
+烟、软粒子这类不写深度的透明物，这项效果看不见：它们后面光滑地面的倒影会画到它们上面，和没有它们时一样强。浓烟不要挡在湿地面和镜子前面，或者挡住时调低 `intensity`。
+
+`environmentIntensity` 较低或者 `occlusionMap` 较暗的材质，只退回自己画过的那部分环境反射，精度是 1/15；画面里找到的反射照样整份显示。这个份额和 `sceneRoughness` 存在同一个数里，所以粗糙度的误差在 1/64 以内。
 
 ## 自动曝光
 

@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // The engine's own post effects: what one is, what it is given while a WebGPU frame is post-processed, and the list
-// of them. An effect lives in a file of its own and has one line in POST_EFFECTS_3D. Not exported to applications.
+// of them. An effect lives in a file of its own, whose settings offer it when a game makes them. Not exported to
+// applications.
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
+import { World3DError } from '../../rendering/world3d/core3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import type { PostPartWebGL23D } from './postPartWebGL23D.js';
 import type { PostProcessSettings3D } from './post3D.js';
 import type { PostPassStage3D } from './postPass3D.js';
 import { FRAME_OFFSETS_3D } from './frame3D.js';
-import { makeAutoExposure3D } from './postExposure3D.js';
-import { makeColorGrade3D } from './postLut3D.js';
-import { makeMotionBlur3D } from './postMotionBlur3D.js';
-import { makeScreenReflections3D } from './postReflections3D.js';
-import { createTemporalEffect3D } from './temporalEffect3D.js';
 import type { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 
 /**
@@ -254,11 +251,51 @@ export interface PostContext3D {
   endCompute(pass: GPUComputePassEncoder): void;
 }
 
-/** One line for each effect; a renderer makes its own of each. */
-export const POST_EFFECTS_3D: (() => PostEffect3D)[] = [
-  createTemporalEffect3D,
-  makeScreenReflections3D,
-  makeMotionBlur3D,
-  makeAutoExposure3D,
-  makeColorGrade3D
-];
+/** What makes the settings of each effect, by their name in `postProcess`, in the order the effects stand. */
+const MAKERS = {
+  temporal: 'createTemporalAA3D',
+  reflections: 'createScreenReflections3D',
+  motionBlur: 'createMotionBlur3D',
+  autoExposure: 'createAutoExposure3D',
+  lut: 'createColorGrade3D'
+} as const;
+type EffectSetting = keyof typeof MAKERS;
+const SETTINGS = Object.keys(MAKERS) as EffectSetting[];
+const offered: EffectSetting[] = [];
+/** The effects whose settings some game code has made; a renderer makes its own of each. */
+export const POST_EFFECTS_3D: (() => PostEffect3D)[] = [];
+/**
+ * Called by the settings of an effect when one is made. The renderers do not name the effects: a game that never asks
+ * for one is not given its code and shaders when it is bundled.
+ */
+export function offerPostEffect3D(setting: EffectSetting, make: () => PostEffect3D): void {
+  if (offered.includes(setting)) return;
+  const place = offered.filter(other => SETTINGS.indexOf(other) < SETTINGS.indexOf(setting)).length;
+  offered.splice(place, 0, setting);
+  POST_EFFECTS_3D.splice(place, 0, make);
+}
+/** A renderer's own effects. Those offered since the last look join them. */
+export class PostEffectSet3D {
+  readonly #made = new Map<() => PostEffect3D, PostEffect3D>();
+  #list: readonly PostEffect3D[] = [];
+  /** All of them, once the settings hold nothing that no effect would look at. */
+  for(settings: PostProcessSettings3D): readonly PostEffect3D[] {
+    for (const setting of SETTINGS)
+      if (settings[setting] !== undefined && settings[setting] !== null && !offered.includes(setting))
+        throw new World3DError(
+          'WORLD3D_INPUT_INVALID',
+          `postProcess.${setting} must come from ${MAKERS[setting]}, or be undefined`
+        );
+    if (this.#list.length !== POST_EFFECTS_3D.length)
+      this.#list = POST_EFFECTS_3D.map(make => {
+        let effect = this.#made.get(make);
+        if (!effect) this.#made.set(make, (effect = make()));
+        return effect;
+      });
+    return this.#list;
+  }
+  /** Those made so far. */
+  get list(): readonly PostEffect3D[] {
+    return this.#list;
+  }
+}

@@ -20,7 +20,7 @@ import { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
 import { RenderTarget3D } from '../../rendering/world3d/Texture3D.js';
 import type { TexturePixels3D } from '../../rendering/world3d/Texture3D.js';
 import type { Renderer3D } from './frame3D.js';
-import { suspendProbePost3D } from './probe3D.js';
+import { renderPlainView3D } from './probe3D.js';
 
 /** How an impostor is baked. */
 export interface ImpostorBakeOptions3D {
@@ -224,17 +224,10 @@ export async function bakeImpostor3D(
     axes = [0, 0, 0, 0, 0, 0];
   let roughness = 0,
     covered = 0;
-  const post = renderer.postProcess.enabled,
-    { viewport, autoClear, toneMapping, exposure } = renderer;
-  const resumePost = suspendProbePost3D.get(renderer)?.();
-  if (!resumePost) renderer.postProcess.enabled = false;
-  renderer.viewport = undefined;
-  renderer.autoClear = true;
-  renderer.toneMapping = 'none';
-  renderer.exposure = 1;
   const take = async (scene: Scene3D): Promise<Uint8Array> => {
     options.signal?.throwIfAborted();
-    if (!renderer.render(scene, camera, target)) throw new World3DError('WORLD3D_CONTEXT_LOST', 'impostor bake');
+    if (!renderPlainView3D(renderer, scene, camera, target))
+      throw new World3DError('WORLD3D_CONTEXT_LOST', 'impostor bake');
     return renderer.readRenderTargetPixels(target);
   };
   try {
@@ -283,12 +276,6 @@ export async function bakeImpostor3D(
         options.onProgress?.((row * grid + column + 1) / (grid * grid));
       }
   } finally {
-    if (resumePost) resumePost();
-    else renderer.postProcess.enabled = post;
-    renderer.viewport = viewport;
-    renderer.autoClear = autoClear;
-    renderer.toneMapping = toneMapping;
-    renderer.exposure = exposure;
     target.dispose();
     for (const material of made) material.dispose();
   }

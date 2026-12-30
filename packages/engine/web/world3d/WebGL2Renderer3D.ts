@@ -15,8 +15,9 @@ import { SkinnedInstancedMesh3D, drawnInstances3D } from '../../rendering/world3
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import { MASS_RANGE_STRIDE_3D } from '../../rendering/world3d/massCull3D.js';
 import type { MassView3D } from '../../rendering/world3d/massCull3D.js';
-import { MassInstances3D, eachMassDraw3D, massSource3D } from '../../rendering/world3d/MassInstances3D.js';
-import { IMPOSTOR_SHADER_3D } from '../../rendering/world3d/massShader3D.js';
+import type { MassInstances3D } from '../../rendering/world3d/MassInstances3D.js';
+import { eachMassDraw3D, isMass3D, massSource3D } from '../../rendering/world3d/massSource3D.js';
+import { IMPOSTOR_SHADER_KEY_3D } from '../../rendering/world3d/massShader3D.js';
 import type { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
 import { NO_TURN3D, tangentsTurn3D } from '../../rendering/world3d/tangentSide3D.js';
 import type { TangentTurn3D } from '../../rendering/world3d/tangentSide3D.js';
@@ -69,6 +70,7 @@ import {
 import type { PostProcessSettings3D } from './post3D.js';
 import { PostChainWebGL23D } from './postWebGL23D.js';
 import type { PostExtrasWebGL23D } from './postWebGL23D.js';
+import { preparationDraws3D } from './pipelinePreparation3D.js';
 import { PostParts3D, PostViews3D } from './postFrame3D.js';
 import type { PostPart3D } from './postFrame3D.js';
 import { PostPlan3D } from './postPlan3D.js';
@@ -163,7 +165,7 @@ function massRequests3D<T extends WebGL2ProgramVariant3D | WebGL2PlainProgramVar
   request: T
 ): (T & { readonly level?: Geometry3D })[] {
   const { mesh, material, pass } = request;
-  if (!(mesh instanceof MassInstances3D)) return [request];
+  if (!isMass3D(mesh)) return [request];
   const levels = massSource3D(mesh).parts.filter(part => !(pass === 'shadow' && part.impostor)),
     asked = levels.flatMap(({ geometry: level, material: own }) =>
       (Array.isArray(own) ? own : [own]).map(material => ({ ...request, material, level }))
@@ -456,6 +458,78 @@ export class WebGL2Renderer3D implements Renderer3D {
     requests: readonly (WebGL2ProgramVariant3D | WebGL2PlainProgramVariant3D)[],
     options: { readonly includeAutoInstancing?: boolean } = {}
   ): Promise<void> {
+    await this.#resources.preparePrograms(this.programsOf(requests, options.includeAutoInstancing, this.postProcess));
+  }
+  /**
+   * Link the programs of a scene without drawing it, for the canvas or `target`, as WebGPU's method of this name
+   * prepares its pipelines: every material the camera may come to see, its shadows and its automatic batches.
+   * `settings` are the post settings to prepare for, those of the renderer unless given. The sky and the steps of the
+   * post chain link with their first frame. The promise is true once the programs are ready; a lost or disposed
+   * renderer rejects it.
+   */
+  async preparePipelines(
+    scene: Scene3D,
+    camera: Camera3D,
+    target?: RenderTarget3D,
+    settings: PostProcessSettings3D = this.postProcess
+  ): Promise<boolean> {
+    const resources = this.#resources,
+      check = (): void => {
+        if (this.#disposed) throw new World3DError('WORLD3D_DISPOSED', 'renderer');
+        if (this.isContextLost || this.#resources !== resources)
+          throw new World3DError('WORLD3D_CONTEXT_LOST', 'program preparation');
+        if (target?.isDisposed) throw new World3DError('WORLD3D_DISPOSED', 'render target');
+      };
+    check();
+    const fog = scene.fog !== undefined,
+      environment = !!scene.environment && !scene.environment.isDisposed,
+      asked = new Set<string>(),
+      programs: ProgramRequest3D[] = [];
+    let steps = 0;
+    for (const draw of preparationDraws3D(
+      scene,
+      camera,
+      'hdr',
+      settings.enabled ? 'canvas' : undefined,
+      this.shadowsEnabled,
+      this.#list.autoInstanceThreshold
+    )) {
+      if (++steps % 128 === 0) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        check();
+      }
+      if (!draw) continue;
+      const { mesh, geometry, material } = draw.item,
+        pass = draw.kind === 'depth' ? 'shadow' : draw.kind === 'scene-depth' ? 'depth-prepass' : 'color';
+      if (geometry.isDisposed || material.isDisposed) continue;
+      const flags = {
+          receiveShadows: draw.shadows,
+          softDepth: draw.soft && material.softness > 0,
+          transmission: draw.grab
+        },
+        key = [mesh.id, material.id, pass, draw.batch, ...Object.values(flags)].join();
+      if (asked.has(key)) continue;
+      asked.add(key);
+      const request: WebGL2ProgramVariant3D = {
+        mesh,
+        material,
+        pass,
+        fog,
+        environment,
+        ...flags,
+        ...(target && { target })
+      };
+      programs.push(...this.programsOf([request], draw.batch, settings));
+    }
+    await resources.preparePrograms(programs);
+    return true;
+  }
+  /** The programs of the requested draws under these post settings. */
+  private programsOf(
+    requests: readonly (WebGL2ProgramVariant3D | WebGL2PlainProgramVariant3D)[],
+    includeAutoInstancing: boolean | undefined,
+    settings: PostProcessSettings3D
+  ): ProgramRequest3D[] {
     if (this.#disposed) throw new World3DError('WORLD3D_DISPOSED', 'renderer');
     if (this.isContextLost) throw new World3DError('WORLD3D_CONTEXT_LOST', 'program preparation');
     const programs: ProgramRequest3D[] = [];
@@ -495,17 +569,17 @@ export class WebGL2Renderer3D implements Renderer3D {
         continue;
       // The main post chain draws into a linear HDR scene target. The mirror uses its own output. Untoned draws
       // follow the chain, without the curve, into the output itself.
-      const post = !reflection && this.postProcess.enabled;
+      const post = !reflection && settings.enabled;
       const afterPost = post && pass === 'color' && drawsAfterPost3D(material);
       const toneMapping = post
         ? 'none'
-        : outputToneMapping3D(viewToneMapping3D(this.toneMapping, this.postProcess.enabled, reflection), target);
+        : outputToneMapping3D(viewToneMapping3D(this.toneMapping, settings.enabled, reflection), target);
       // Cut-out materials cover samples where the view is multisampled: the canvas drawn directly, or the chain's
       // scene with msaa. An untoned draw after the chain goes to the output, as a draw without the chain does.
       const coverage =
         !reflection &&
         (post && !afterPost
-          ? this.postProcess.msaa
+          ? settings.msaa
           : !target && this.#canvasMultisampled && !(this.presentationResize === 'stable' && this.#presentationSize));
       const flags =
         pass === 'color'
@@ -522,7 +596,7 @@ export class WebGL2Renderer3D implements Renderer3D {
           : V.depthOnly;
       const morphs = geometry.morphTargets;
       const morphAttributes = !morphs.length ? 0 : morphs.some(morph => morph.normal) ? 2 : 1;
-      const mass = mesh instanceof MassInstances3D;
+      const mass = isMass3D(mesh);
       let variant = this.meshProgramVariant(
         mesh,
         geometry,
@@ -546,7 +620,7 @@ export class WebGL2Renderer3D implements Renderer3D {
         programs.push(this.programRequest(material, variant | V.massFading));
         continue;
       }
-      if (mesh && options.includeAutoInstancing && this.autoInstancing) {
+      if (mesh && includeAutoInstancing && this.autoInstancing) {
         // Match the render list's winding test even before the scene's first frame.
         mesh.updateWorldMatrix();
         const shadow = pass === 'shadow';
@@ -560,7 +634,7 @@ export class WebGL2Renderer3D implements Renderer3D {
         }
       }
     }
-    await this.#resources.preparePrograms(programs);
+    return programs;
   }
   /**
    * Upload an explicit list of geometries into the normal draw cache, without a draw or
@@ -1820,7 +1894,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     const geometry = mesh.geometry,
       item = this.depthItem,
       groups = geometry.groups;
-    if (mesh instanceof MassInstances3D) return this.drawMassDepth(mesh, slot);
+    if (isMass3D(mesh)) return this.drawMassDepth(mesh, slot);
     if (geometry.topology !== 'triangles') return;
     item.mesh = mesh;
     item.geometry = geometry;
@@ -1900,7 +1974,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     if ((variant & V.mass) !== 0) {
       const { key, sources } = this.programRequest(material, variant & ~(V.mass | V.massFading), depthHook),
         fading = (variant & V.massFading) !== 0,
-        impostor = material.extension?.program === IMPOSTOR_SHADER_3D;
+        impostor = material.extension?.program.key === IMPOSTOR_SHADER_KEY_3D;
       return {
         key: 'MASS' + (fading ? '_FADING ' : ' ') + (impostor ? 'IMPOSTOR ' : '') + key,
         sources: () => massSources3D(sources(), fading, impostor)
@@ -2120,7 +2194,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       depthOnly &&
       material.alphaMode === 'opaque' &&
       material.shader === undefined &&
-      material.extension?.program !== IMPOSTOR_SHADER_3D
+      material.extension?.program.key !== IMPOSTOR_SHADER_KEY_3D
         ? this.#plainDepth
         : material;
     // Baked instances are drawn without the tangents of their geometry, which may turn the relief of the normal map.

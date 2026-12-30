@@ -7,6 +7,7 @@ import { World3DError, requireFinite3D } from '../../rendering/world3d/core3D.js
 import { mat4Multiply } from '../../rendering/world3d/math3D.js';
 import { FX_FRAME_3D, FxPass3D, SeenCuts3D } from './fullscreenFx3D.js';
 import type { FxBinding3D } from './fullscreenFx3D.js';
+import { offerPostEffect3D } from './postEffects3D.js';
 import type { PostEffect3D, PostResource3D } from './postEffects3D.js';
 import { POST_NEEDS_3D } from './postPass3D.js';
 
@@ -24,6 +25,7 @@ export class MotionBlur3D {
   #maxLength = 0.02;
   #cuts = 0;
   constructor(options: MotionBlurOptions3D = {}) {
+    offerPostEffect3D('motionBlur', makeMotionBlur3D);
     if (options.shutter !== undefined) this.shutter = options.shutter;
     if (options.maxLength !== undefined) this.maxLength = options.maxLength;
   }
@@ -69,7 +71,7 @@ struct Params {
 @group(0) @binding(0) var<uniform> params: Params;
 `;
 /** Full size. rg: half of the path each pixel takes while the shutter is open, in pixels; b: distance. */
-export const MOTION_PATH_WGSL_3D =
+export const MOTION_PATH_WGSL_3D = /* @__PURE__ */ (() =>
   PARAMS +
   /* wgsl */ `
 @group(0) @binding(1) var velocityTexture: texture_2d<f32>;
@@ -87,7 +89,7 @@ export const MOTION_PATH_WGSL_3D =
     let long = length(path);
     if (long > params.size.w) { path *= params.size.w / long; }
     return vec4f(path, min(1.0 / (params.lens.x * (depth * 2.0 - 1.0) + params.lens.y), 60000.0), 1.0);
-}`;
+}`)();
 /** rg: the longest of the paths read, b: the length of the shortest. */
 const longest = (params: string, edge: string, read: string, shortest: string) =>
   params +
@@ -111,18 +113,28 @@ const longest = (params: string, edge: string, read: string, shortest: string) =
     return vec4f(best, least, 1.0);
 }`;
 /** Of eight by eight pixels. Every other one is read, row by row in turn, so only a dot can slip through. */
-export const MOTION_BLOCK_WGSL_3D = longest('', '4', 'min(at * 8 + vec2i(x * 2 + (y & 1), y * 2), last)', 'sqrt(far)');
+export const MOTION_BLOCK_WGSL_3D = /* @__PURE__ */ longest(
+  '',
+  '4',
+  'min(at * 8 + vec2i(x * 2 + (y & 1), y * 2), last)',
+  'sqrt(far)'
+);
 /** Of a tile. */
-export const MOTION_TILE_WGSL_3D = longest(
+export const MOTION_TILE_WGSL_3D = /* @__PURE__ */ longest(
   PARAMS,
   'i32(params.lens.z) / 8',
   'min(at * edge + vec2i(x, y), last)',
   'path.b'
 );
 /** Of a tile and the eight around it. */
-export const MOTION_AROUND_WGSL_3D = longest('', '3', 'clamp(at - 1 + vec2i(x, y), vec2i(0), last)', 'path.b');
+export const MOTION_AROUND_WGSL_3D = /* @__PURE__ */ longest(
+  '',
+  '3',
+  'clamp(at - 1 + vec2i(x, y), vec2i(0), last)',
+  'path.b'
+);
 /** Full size: the scene, smeared. */
-export const MOTION_GATHER_WGSL_3D =
+export const MOTION_GATHER_WGSL_3D = /* @__PURE__ */ (() =>
   PARAMS +
   /* wgsl */ `
 @group(0) @binding(1) var sceneTexture: texture_2d<f32>;
@@ -175,7 +187,7 @@ fn dither(at: vec2f) -> f32 { return fract(52.9829189 * fract(dot(at, vec2f(0.06
         weight += w;
     }
     return vec4f(sum / weight, scene.a);
-}`;
+}`)();
 
 const product = new Float64Array(16),
   wasMatrix = new Float64Array(16),

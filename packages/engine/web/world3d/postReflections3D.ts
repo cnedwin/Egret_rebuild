@@ -7,6 +7,7 @@
 import { World3DError, requireFinite3D } from '../../rendering/world3d/core3D.js';
 import { FRAME_EXT_WGSL_3D } from './frameExt3D.js';
 import { FX_FRAME_3D, FxPass3D } from './fullscreenFx3D.js';
+import { offerPostEffect3D } from './postEffects3D.js';
 import type { PostContext3D, PostEffect3D, PostResource3D } from './postEffects3D.js';
 import { POST_NEEDS_3D } from './postPass3D.js';
 import { INDIRECT_LIGHT_WGSL_3D } from './probeShader3D.js';
@@ -41,6 +42,7 @@ export class ScreenReflections3D {
   #maxDistance = 60;
   #thickness = 0.4;
   constructor(options: ScreenReflectionsOptions3D = {}) {
+    offerPostEffect3D('reflections', makeScreenReflections3D);
     if (options.intensity !== undefined) this.intensity = options.intensity;
     if (options.maxRoughness !== undefined) this.maxRoughness = options.maxRoughness;
     if (options.maxDistance !== undefined) this.maxDistance = options.maxDistance;
@@ -150,7 +152,7 @@ fn tap(uv: vec2f) -> vec3f { return min(textureSampleLevel(source, linearSampler
  * Half size. rgb: the reflection times how sure it is; a: how sure, 0 where something hid the way, and -1 where the
  * ray left the picture with nothing in between, or was not looked for.
  */
-export const REFLECTION_TRACE_WGSL_3D =
+export const REFLECTION_TRACE_WGSL_3D = /* @__PURE__ */ (() =>
   PARAMS +
   /* wgsl */ `
 @group(0) @binding(1) var depthTexture: texture_depth_2d;
@@ -282,10 +284,10 @@ fn sceneAt(uv: vec2f, radius: f32) -> vec3f {
     let there = distanceOf(hit.z);
     let radius = surface.b * surface.b * travelled * params.lens.x / max(there, 0.01);
     return vec4f(sceneAt(uv, radius) * sure, sure);
-}`;
+}`)();
 
 /** Half size. Smooths each reflection with its neighbours on the same surface and softens the edge of what was hidden. */
-export const REFLECTION_SMOOTH_WGSL_3D =
+export const REFLECTION_SMOOTH_WGSL_3D = /* @__PURE__ */ (() =>
   PARAMS +
   /* wgsl */ `
 @group(0) @binding(1) var traced: texture_2d<f32>;
@@ -330,10 +332,10 @@ export const REFLECTION_SMOOTH_WGSL_3D =
         sum += full * clamp(1.0 - sum.a / max(full.a, 0.0001), 0.0, 1.0) * smoothstep(0.15, 0.5, known);
     }
     return sum * smoothstep(0.1, 0.5, known);
-}`;
+}`)();
 
 /** Full size. Puts the reflection found in the place of the one the material drew. */
-export const REFLECTION_RESOLVE_WGSL_3D =
+export const REFLECTION_RESOLVE_WGSL_3D = /* @__PURE__ */ (() =>
   PARAMS +
   /* wgsl */ `
 @group(0) @binding(1) var sceneTexture: texture_2d<f32>;
@@ -381,13 +383,15 @@ fn environmentAt(ray: vec3f, roughness: f32) -> vec3f {
     let view = viewRay(clip);
     let nv = max(-dot(normal, view), 0.0);
     let environment = environmentAt(reflect(view, normal), surface.b);
+    // A material may show less of its surroundings than there is, by its occlusion and environmentIntensity.
+    let drawn = environment * f32(u32(surface.b * 1023.0 + 0.5) & 15u) / 15.0;
     let metal = clamp(surface.a * 3.0 - 2.0, 0.0, 1.0);
     // The same estimate of the environment's share that the material uses.
     let r = surface.b * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.04, -0.04);
     let a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
     let scaleBias = vec2f(-1.04, 1.04) * a004 + r.zw;
     // A metal shows little but its reflection, so its color is the scene's over the environment's.
-    let tint = clamp((scene.rgb / max(environment, vec3f(1e-3)) - scaleBias.y) / max(scaleBias.x, 1e-3), vec3f(0.0), vec3f(1.0));
+    let tint = clamp((scene.rgb / max(drawn, vec3f(1e-3)) - scaleBias.y) / max(scaleBias.x, 1e-3), vec3f(0.0), vec3f(1.0));
     let share = mix(vec3f(0.04), tint, metal) * scaleBias.x + scaleBias.y;
     var clear = 1.0;
     if (params.fog.x > 0.5) {
@@ -395,16 +399,15 @@ fn environmentAt(ray: vec3f, roughness: f32) -> vec3f {
         clear = 1.0 - smoothstep(params.fog.y, params.fog.z, far);
         if (params.fog.x > 1.5) { clear = exp(-params.fog.y * params.fog.y * far * far); }
     }
-    // A material may take less of the environment than the scene has. Then there is less to take back, and what was
-    // found is shown all the same.
-    let rest = max(scene.rgb - environment * found.a * share * clear, vec3f(0.0));
+    // What was found is shown whole, also by a material that shows little of its surroundings.
+    let rest = max(scene.rgb - drawn * found.a * share * clear, vec3f(0.0));
     return vec4f(rest + found.rgb * share * clear, scene.a);
-}`;
+}`)();
 /**
  * The same in a scene with an IndirectLight3D, whose surfaces reflect the probes around them. Taking back the open
  * sky from a room that never showed it would leave the floor black under what was found.
  */
-export const REFLECTION_RESOLVE_PROBES_WGSL_3D =
+export const REFLECTION_RESOLVE_PROBES_WGSL_3D = /* @__PURE__ */ (() =>
   FRAME_EXT_WGSL_3D.replace('@binding(9)', '@binding(7)') +
   /* wgsl */ `@group(0) @binding(8) var<storage, read> probeData: array<vec4f>;
 @group(0) @binding(9) var reflectionProbes: texture_cube_array<f32>;
@@ -416,7 +419,7 @@ export const REFLECTION_RESOLVE_PROBES_WGSL_3D =
     let point = params.inverseViewProjection * clip;
     let place = point.xyz / point.w;
     let environment = probePictures(place, normal, ray, surface.b, probeReflection(probesAround(place, normal), ray, environmentAt(ray, surface.b)));`
-  );
+  ))();
 
 export function writeReflectionParams3D(
   out: Float32Array,

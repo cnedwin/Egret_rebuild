@@ -25,7 +25,7 @@ const forest = createMassInstances3D({
 places.forEach(({ position, rotation, scale }, index) => forest.setInstance(index, position, rotation, scale));
 forest.receiveShadow = true;
 scene.addChild(forest);
-await renderer.preparePipelines(scene, camera); // on a loading screen, WebGPU
+await renderer.preparePipelines(scene, camera); // on a loading screen
 ```
 
 - **摆放。** `setInstance(index, position, rotation, scale, tint)` 的旋转是四元数，大小是一个数，染色是三个 0 到 1 的线性份额，会和材质颜色相乘。一片最多 1,048,576 个位置，每个 32 字节。
@@ -100,7 +100,7 @@ shadowDistances: [25, 25]
 
 ## 其他后端
 
-- **WebGL2** 画出一样的画面。WebGL2 的绘制没有“从第几份开始”，所以每一段多几次调用。想提前编译着色程序，用 `preparePrograms([{ mesh: forest, material }])`，一条请求包括所有级别。
+- **WebGL2** 画出一样的画面。WebGL2 的绘制没有“从第几份开始”，所以每一段多几次调用。只想提前编译这一片的着色程序，用 `preparePrograms([{ mesh: forest, material }])`，一条请求包括所有级别。
 - **原生游戏**改画模型的普通实例：相机看得见的部分，每级最近的 4,096 份，没有抖动过渡，原来画替身图的远处用最粗的模型。播放器会说一次 `mass-as-plain-instances`。别的不会画海量物件的宿主可以用 `createPlainMass3D(mass)` 做同样的事：调它的 `update(camera)`，再把它的 `meshes` 放到这片物件所在的位置。
 - 需要运动信息的渲染环节，例如随时间累积的抗锯齿，在 WebGPU 上拿得到：一片物件会写出它的节点和相机动了多少。被 `setInstance` 挪动的一份，下一帧直接出现在别处。抖动的花纹固定在屏幕上，这样的环节会把它抹平。
 

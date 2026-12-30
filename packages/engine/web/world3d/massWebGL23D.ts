@@ -5,7 +5,7 @@
 // (J. Jimenez, 2014), as in massShader3D.ts, whose GLSL twin this is.
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import { MASS_ROW_BYTES_3D } from '../../rendering/world3d/massCull3D.js';
-import { massSource3D } from '../../rendering/world3d/MassInstances3D.js';
+import { massSource3D } from '../../rendering/world3d/massSource3D.js';
 import type { MassInstances3D } from '../../rendering/world3d/MassInstances3D.js';
 import type { Texture3D } from '../../rendering/world3d/Texture3D.js';
 import type { Material3D } from '../../rendering/world3d/Material3D.js';

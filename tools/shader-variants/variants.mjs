@@ -1124,17 +1124,28 @@ export function enumerateShaderVariants(generators) {
     post.postPassWgsl3D(TEST_HOOKS.wgsl.postPassData, true),
     outputs.map(format => ({ ...postPipeline(format), layout: 'world3d-post-pass-data' }))
   );
+  // An effect is known once a game has made its settings.
+  g.atmosphere.createTemporalAA3D();
+  g.atmosphere.createScreenReflections3D();
+  g.atmosphere.createMotionBlur3D();
+  g.atmosphere.createAutoExposure3D();
+  g.atmosphere.createColorLut3D({ size: 2, data: new Float32Array(24) });
   // Every program an effect of the chain draws with: what it asks for when it is warmed up, in a scene without an
-  // indirect light and in one with it.
+  // indirect light and in one with it, and in one that something behind it shows through.
   const effects = post.POST_EFFECTS_3D.map(make => make()),
     asked = new Set();
   for (const effect of effects)
-    for (const probes of [false, true])
+    for (const [probes, seeThrough] of [
+      [false, false],
+      [true, false],
+      [false, true]
+    ])
       effect.warm?.({
         device: { createBindGroupLayout: descriptor => descriptor, createSampler: () => ({}) },
         settings: g.world3d.createPostProcessSettings3D?.() ?? {},
         format: 'rgba16float',
         probes,
+        seeThrough,
         pipeline(name, source, layout, format, blend) {
           const id = 'post/' + effect.key + '/' + name;
           if (asked.has(id)) return;

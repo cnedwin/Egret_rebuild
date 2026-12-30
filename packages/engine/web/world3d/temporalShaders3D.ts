@@ -300,8 +300,8 @@ ${['vec2f(0.0)', 'vec2f(-1.0, 0.0)', 'vec2f(1.0, 0.0)', 'vec2f(0.0, -1.0)', 'vec
         (packLevel(level) << 24u) | (packLevel(unrest) << 16u) | (u32(saturate(thin) * 255.0 + 0.5) << 8u) | u32(saturate(sure) * 255.0 + 0.5));
     return result;
 }`;
-export const TEMPORAL_RESOLVE_WGSL_3D = resolveWgsl(false);
-export const TEMPORAL_RESOLVE_ALPHA_WGSL_3D = resolveWgsl(true);
+export const TEMPORAL_RESOLVE_WGSL_3D = /* @__PURE__ */ resolveWgsl(false);
+export const TEMPORAL_RESOLVE_ALPHA_WGSL_3D = /* @__PURE__ */ resolveWgsl(true);
 
 /**
  * Sharpens the gathered picture and gives the colors their range back. Each pixel moves away from its four neighbours,
@@ -332,5 +332,5 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
     let top = min(max(color.r, max(color.g, color.b)), 0.999);
     return vec4f(color / (1.0 - top), ${alpha ? 'textureLoad(gatheredAlpha, pixel, 0).r' : '1.0'});
 }`;
-export const TEMPORAL_SHARPEN_WGSL_3D = sharpenWgsl(false);
-export const TEMPORAL_SHARPEN_ALPHA_WGSL_3D = sharpenWgsl(true);
+export const TEMPORAL_SHARPEN_WGSL_3D = /* @__PURE__ */ sharpenWgsl(false);
+export const TEMPORAL_SHARPEN_ALPHA_WGSL_3D = /* @__PURE__ */ sharpenWgsl(true);

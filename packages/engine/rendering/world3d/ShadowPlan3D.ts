@@ -4,7 +4,7 @@ import { worldRenderSphere3D } from './AnimationTexture3D.js';
 import type { Camera3D } from './Camera3D.js';
 import { LIGHT3D_LIMITS } from './Light3D.js';
 import type { Light3D } from './Light3D.js';
-import { MassInstances3D, massSource3D } from './MassInstances3D.js';
+import { isMass3D, massSource3D } from './massSource3D.js';
 import type { Mesh3D } from './Mesh3D.js';
 import type { RenderList3D } from './RenderList3D.js';
 import {
@@ -167,7 +167,7 @@ export function fitShadowAtlas3D(
         if (sphere && sphere[3]! >= 0 && !frustumIntersectsSphere(scratchFrustum, sphere)) continue;
       }
       // Each tile has instances and levels of its own; one that sees none is left out.
-      if (mesh instanceof MassInstances3D && massSource3D(mesh).collect(slot + 1, matrix).rangeCount === 0) continue;
+      if (isMass3D(mesh) && massSource3D(mesh).collect(slot + 1, matrix).rangeCount === 0) continue;
       casters.push(mesh);
       list.stampDrawn(mesh);
     }

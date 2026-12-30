@@ -6,6 +6,7 @@
 import { World3DError, requireFinite3D } from '../../rendering/world3d/core3D.js';
 import { FX_FRAME_3D, FxPass3D, SeenCuts3D } from './fullscreenFx3D.js';
 import type { Program3D } from './gpuResources3D.js';
+import { offerPostEffect3D } from './postEffects3D.js';
 import type { PostEffect3D, PostResource3D } from './postEffects3D.js';
 import type { PostViewState3D } from './postFrame3D.js';
 import type { PostPartContextWebGL23D, PostPartWebGL23D } from './postPartWebGL23D.js';
@@ -50,6 +51,7 @@ export class AutoExposure3D {
   #fixed: number | undefined;
   #cuts = 0;
   constructor(options: AutoExposureOptions3D = {}) {
+    offerPostEffect3D('autoExposure', makeAutoExposure3D);
     this.setRange(options.min ?? 0.25, options.max ?? 4);
     if (options.compensation !== undefined) this.compensation = options.compensation;
     if (options.brightTime !== undefined) this.brightTime = options.brightTime;
@@ -123,7 +125,7 @@ const FOOT = /* wgsl */ `
 fn foot(uv: vec2f, pixel: vec2f, i: i32) -> vec2f { return uv + (vec2f(f32(i & 3), f32(i >> 2)) - 1.5) * 0.25 * pixel; }
 `;
 /** An eighth of the size: r, the logarithm of the light times its weight; g, the weight. */
-export const EXPOSURE_METER_WGSL_3D =
+export const EXPOSURE_METER_WGSL_3D = /* @__PURE__ */ (() =>
   FOOT +
   /* wgsl */ `
 struct Params { a: vec4f, b: vec4f }
@@ -141,9 +143,9 @@ struct Params { a: vec4f, b: vec4f }
     let aside = input.uv * 2.0 - 1.0;
     let weight = mix(1.0, exp(-2.0 * dot(aside, aside)), params.b.z);
     return vec4f(light / 16.0 * weight, weight, 0.0, 1.0);
-}`;
+}`)();
 /** An eighth of the size again, until one pixel is left. */
-export const EXPOSURE_REDUCE_WGSL_3D =
+export const EXPOSURE_REDUCE_WGSL_3D = /* @__PURE__ */ (() =>
   FOOT +
   /* wgsl */ `
 @group(0) @binding(0) var source: texture_2d<f32>;
@@ -153,7 +155,7 @@ export const EXPOSURE_REDUCE_WGSL_3D =
     var sum = vec4f(0.0);
     for (var i = 0; i < 16; i++) { sum += textureSampleLevel(source, linearSampler, foot(input.uv, pixel, i), 0.0); }
     return sum / 16.0;
-}`;
+}`)();
 /** One pixel. r: what the picture is multiplied by; g: its logarithm, which the next frame goes on from. */
 export const EXPOSURE_ADAPT_WGSL_3D = /* wgsl */ `
 struct Params {
@@ -189,11 +191,11 @@ out vec4 outColor;
 uniform vec4 uParams[2];
 uniform highp sampler2D uSource;
 `;
-const FOOT_GLSL =
+const FOOT_GLSL = /* @__PURE__ */ (() =>
   HEAD_GLSL +
   /* glsl */ `vec2 foot(vec2 pixel, int i) { return vUv + (vec2(float(i & 3), float(i >> 2)) - 1.5) * 0.25 * pixel; }
-`;
-export const EXPOSURE_METER_GLSL_3D =
+`)();
+export const EXPOSURE_METER_GLSL_3D = /* @__PURE__ */ (() =>
   FOOT_GLSL +
   /* glsl */ `
 void main() {
@@ -206,8 +208,8 @@ void main() {
     vec2 aside = vUv * 2.0 - 1.0;
     float weight = mix(1.0, exp(-2.0 * dot(aside, aside)), uParams[1].z);
     outColor = vec4(light / 16.0 * weight, weight, 0.0, 1.0);
-}`;
-export const EXPOSURE_REDUCE_GLSL_3D =
+}`)();
+export const EXPOSURE_REDUCE_GLSL_3D = /* @__PURE__ */ (() =>
   FOOT_GLSL +
   /* glsl */ `
 void main() {
@@ -215,8 +217,8 @@ void main() {
     vec4 sum = vec4(0.0);
     for (int i = 0; i < 16; i++) sum += textureLod(uSource, foot(pixel, i), 0.0);
     outColor = sum / 16.0;
-}`;
-export const EXPOSURE_ADAPT_GLSL_3D =
+}`)();
+export const EXPOSURE_ADAPT_GLSL_3D = /* @__PURE__ */ (() =>
   HEAD_GLSL +
   /* glsl */ `
 uniform highp sampler2D uBefore;
@@ -229,7 +231,7 @@ void main() {
         stop = uParams[1].w > 0.5 ? aim : last + (aim - last) * (aim < last ? uParams[1].x : uParams[1].y);
     }
     outColor = vec4(exp2(stop), stop, 0.0, 1.0);
-}`;
+}`)();
 export const EXPOSURE_GLSL_3D = /* glsl */ `
 uniform highp sampler2D uExposure;
 float exposure() { return texelFetch(uExposure, ivec2(0), 0).r; }

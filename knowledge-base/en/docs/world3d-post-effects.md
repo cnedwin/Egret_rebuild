@@ -28,7 +28,7 @@ post.motionBlur.enabled = false; // skipped until it is true again
 
 The same names are in `@egret/engine/webgl2/world3d`, so a game sets them once. `renderer.info.features` tells of each one whether the last frame was drawn with it: `active` or `unavailable`. A frame is drawn without what is not there.
 
-Settings may be changed in any frame. Switching them builds no renderer. On WebGPU, `await renderer.preparePipelines(scene, camera)` with an effect on and once more with it off compiles what both states draw with ahead of time.
+Settings may be changed in any frame. Switching them builds no renderer. On WebGPU, `await renderer.preparePipelines(scene, camera)` with an effect on and once more with it off compiles what both states draw with ahead of time. On WebGL2 the same calls link the programs of the scene, and an effect's own programs link in its first frame.
 
 ## Reflections from the picture
 
@@ -42,6 +42,10 @@ Settings may be changed in any frame. Switching them builds no renderer. On WebG
 | `thickness` | 0.4 | How deep things are taken to be behind their visible side |
 
 Only what is in the picture can be reflected: nothing behind the camera, beyond the picture's edge or behind something else. Reflections fade towards those places. They need a perspective camera and materials lit by the scene; with an orthographic camera `features.reflections` says `unavailable` and the picture is as without them. [water](world3d.md) draws its own reflections and gets none here, nor does glass that writes depth. Surfaces with a light map take nothing from the probes of an indirect light and may come out a little dark.
+
+Smoke, soft particles and other transparent things that write no depth are not seen by this effect: the reflection of a smooth floor behind them is drawn over them, as strong as if they were not there. Keep thick smoke away from wet ground and mirrors, or lower `intensity` while it covers them.
+
+A material with a lower `environmentIntensity`, or dark in its `occlusionMap`, gives back only the part of the environment's reflection it drew, in steps of 1/15; what is found in the picture it shows whole. It has its share in the same number as `sceneRoughness`, which is right to within 1/64.
 
 ## Automatic exposure
 

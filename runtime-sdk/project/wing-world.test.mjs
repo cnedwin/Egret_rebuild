@@ -431,8 +431,9 @@ test('shapes follow their authored vertices and indices from frame to frame',asy
 // Every own field reachable from the scene, with the numbers its buffers hold.
 function record(root) {
   const seen = new Map(), queue = [[root,'root']];
-  // The engine itself counts drawn frames and measures skeletons and groups while it builds a frame.
-  const engine = new Set(['lastDrawnBuild','boneMatrices','localSphere']);
+  // The engine itself counts drawn frames and measures skeletons and groups while it builds a frame, and the renderer
+  // tells of its frames in `info`.
+  const engine = new Set(['lastDrawnBuild','boneMatrices','localSphere','info']);
   while (queue.length) {
     const [item,path] = queue.pop();
     if (item === null || typeof item !== 'object' || seen.has(item)) continue;
@@ -1264,6 +1265,35 @@ test('screen effects of the browser are left out and told once, and the other po
     assert.deepEqual(game.reports,[],name+' switched off');
     game.close();
   }
+});
+test('a renderer has what a browser gives a game to read, set and prepare, and names what it leaves out',async()=>{
+  const {createScreenReflections3D,createTemporalAA3D} = await import('./native-play3d-session.mjs');
+  const skin = createSkinMaterial3D();
+  const game = await open(scene=>{
+    scene.addChild(new Mesh3D(box(),standard()));
+    scene.addChild(new Mesh3D(box(),skin));
+  }), {renderer} = game.app, post = renderer.postProcess;
+  assert.deepEqual(renderer.info.features,{});
+  assert.equal(renderer.info.drawCalls,0);
+  renderer.textureStreaming.budgetBytes=64*1024*1024;
+  assert.equal(renderer.textureStreaming.budgetBytes,64*1024*1024);
+  assert.throws(()=>{renderer.textureStreaming.budgetBytes=-1;},{code:'WORLD3D_INPUT_INVALID'});
+  assert.equal(await renderer.preparePipelines(game.scene,game.camera),false);
+  post.enabled=true;
+  post.reflections=createScreenReflections3D();
+  post.temporal=createTemporalAA3D();
+  post.renderScale=.7;
+  game.frame();
+  assert.deepEqual(renderer.info.features,
+    {reflections:'unavailable',temporal:'unavailable',renderScale:'unavailable',characterSkin:'unavailable'});
+  assert.deepEqual([...game.reports].sort(),
+    ['engine-shader-base-material','render-scale-as-full','screen-effect-left-out','temporal-as-single-frames']);
+  const {frame} = renderer.info;
+  post.enabled=post.reflections.enabled=post.temporal.enabled=skin.enabled=false;
+  game.frame();
+  assert.deepEqual(renderer.info.features,{});
+  assert.equal(renderer.info.frame,frame+1);
+  game.close();
 });
 test('gathering frames is left out and told once, and the other post settings stay',async()=>{
   const {createTemporalAA3D} = await import('./native-play3d-session.mjs');

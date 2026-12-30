@@ -2,6 +2,8 @@
 // The setting of temporal anti-aliasing and upscaling, which `renderer.postProcess.temporal` takes. temporalEffect3D.ts
 // carries it out on WebGPU.
 import { World3DError } from '../../rendering/world3d/core3D.js';
+import { offerPostEffect3D } from './postEffects3D.js';
+import { createTemporalEffect3D } from './temporalEffect3D.js';
 
 /** What `createTemporalAA3D` takes. */
 export interface TemporalAAOptions3D {
@@ -19,6 +21,7 @@ export class TemporalAA3D {
   #resets = 0;
 
   constructor(options: TemporalAAOptions3D = {}) {
+    offerPostEffect3D('temporal', () => createTemporalEffect3D(TemporalAA3D));
     if (options.sharpness !== undefined) this.sharpness = options.sharpness;
   }
   /** How much the finished picture is sharpened, from 0 to 1. */

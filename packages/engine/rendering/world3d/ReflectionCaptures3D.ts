@@ -37,6 +37,14 @@ export interface CaptureTurn3D {
   readonly face: number;
 }
 
+/** Below this the sky and the sun leave a room dark, and what its picture shows is lit by lamps or glows. */
+const DARK = 0.01;
+/**
+ * What a picture taken at `before` is multiplied by when the light of sky and sun is `now`: their ratio, which goes
+ * over into no change at all as the light a picture was taken in falls to nothing.
+ */
+const changeOfLight = (before: number, now: number): number => Math.min(1 + (now - before) / Math.max(before, DARK), 8);
+
 export class ReflectionCaptures3D {
   /** One row a probe, as it lies in the buffer after the volumes' table. */
   readonly table = new Float32Array(REFLECTION_PROBES3D_LIMITS.maxProbes * REFLECTION_PROBE_FLOATS_3D);
@@ -85,7 +93,7 @@ export class ReflectionCaptures3D {
         picture.currentAt = light.changedAt;
       }
       // The picture is shown brighter or darker as the light around its probe has changed since.
-      const brightness = picture.ready ? Math.min(picture.current / Math.max(picture.brightness, 1e-4), 8) : 0;
+      const brightness = picture.ready ? changeOfLight(picture.brightness, picture.current) : 0;
       probe.writeTable(table, i * REFLECTION_PROBE_FLOATS_3D, picture.slot, picture.shown, brightness);
     }
     light.picturesLeft = left;

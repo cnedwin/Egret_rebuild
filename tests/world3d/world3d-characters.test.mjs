@@ -230,7 +230,7 @@ test('hair is cut in shadows, spread over samples where a pass has them, and gra
     shadow = draws.find(draw => draw.pass.colors.length === 0);
   assert.equal(color.pipeline.descriptor.multisample.alphaToCoverageEnabled, true);
   for (const { pipeline } of [shadow, color]) {
-    assert.match(pipeline.code, /frameExt\.jitter != vec4f\(0\.0\)/);
+    assert.match(pipeline.code, /frameExt\.jitter\.xy != vec2f\(0\.0\)/);
     // A camera without perspective has the last row of a sun's matrix, so the row above it tells a shadow map too.
     assert.match(pipeline.code, /let same = [^;]*other\[0\]\.w[^;]*other\[0\]\.z/);
   }

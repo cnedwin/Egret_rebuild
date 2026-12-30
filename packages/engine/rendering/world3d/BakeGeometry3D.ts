@@ -8,7 +8,7 @@ import { World3DError } from './core3D.js';
 import type { Geometry3D } from './Geometry3D.js';
 import { Lod3D, terrainLodHooks3D } from './helpers3D.js';
 import { massRowPlace3D } from './massCull3D.js';
-import { MassInstances3D, massSource3D } from './MassInstances3D.js';
+import { isMass3D, massSource3D } from './massSource3D.js';
 import type { Material3D } from './Material3D.js';
 import { mat4Determinant, mat4Multiply, srgbToLinear } from './math3D.js';
 import { InstancedMesh3D, Mesh3D, activeInstances3D } from './Mesh3D.js';
@@ -267,7 +267,7 @@ export function* gatherBakeGeometry3D(
     p = new Float64Array(9);
   for (const mesh of meshes) {
     // Light spreads too softly to show which model of a mass it came from, and there may be thousands of them near.
-    const mass = mesh instanceof MassInstances3D ? massSource3D(mesh) : undefined,
+    const mass = isMass3D(mesh) ? massSource3D(mesh) : undefined,
       model = mass?.parts.filter(part => part.pictured && !part.impostor).pop();
     if (mass && !model) continue;
     // A batch joins its shapes when it is first drawn, which may be long after the bake.
@@ -277,8 +277,7 @@ export function* gatherBakeGeometry3D(
       index = geometry.index?.data,
       total = index ? index.length : positions.length / 3,
       groups = geometry.groups.length > 0 ? geometry.groups : [{ start: 0, count: total, materialIndex: 0 }],
-      instances =
-        mesh instanceof InstancedMesh3D ? activeInstances3D(mesh) : mesh instanceof MassInstances3D ? mesh.capacity : 1;
+      instances = mesh instanceof InstancedMesh3D ? activeInstances3D(mesh) : isMass3D(mesh) ? mesh.capacity : 1;
     const parts = groups.map(group => {
       const worn = model?.material,
         material = Array.isArray(worn)

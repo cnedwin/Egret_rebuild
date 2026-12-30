@@ -398,13 +398,14 @@ fn egretNoise(at: vec2f) -> f32 { return fract(52.9829189 * fract(dot(at, vec2f(
   // A pass of several samples a pixel covers the share of them that the strands do. One whose image moves by a part of
   // a pixel each frame has one sample, so the grain keeps that share of the pixels, another each frame, and temporal
   // anti-aliasing adds them up. A shadow map is drawn by another matrix and keeps a clean cut: its last two rows tell,
-  // which the jitter leaves alone. The last by itself is the same for a sun and a camera without perspective.
+  // which the jitter leaves alone. The last by itself is the same for a sun and a camera without perspective. The last
+  // frame's jitter, in zw, does not count: the first frame after temporal anti-aliasing has several samples again.
   depth: /* wgsl */ `
     {
         let other = frame.viewProjection - frameExt.viewProjection;
         let same = all(abs(vec4f(other[0].w, other[1].w, other[2].w, other[3].w)) < vec4f(0.0001))
             && all(abs(vec4f(other[0].z, other[1].z, other[2].z, other[3].z)) < vec4f(0.0001));
-        let moving = any(frameExt.jitter != vec4f(0.0));
+        let moving = any(frameExt.jitter.xy != vec2f(0.0));
         if (same && (moving || $dither > 0.5)) {
             let turn = select(0.0, 5.588238 * (frameExt.time.z % 64.0), moving);
             if (base.a < max(egretNoise(input.clip.xy + turn), 0.004)) { discard; }

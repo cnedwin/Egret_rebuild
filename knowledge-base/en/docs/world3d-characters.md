@@ -21,7 +21,13 @@ const eyes = createEyeMaterial3D({ map: iris });
 const robe = createSilkMaterial3D({ map: pattern, side: 'double' });
 
 const head = createCharacterHead3D(bones.head, { materials: [face, hair, eyes] });
-app.onUpdate(() => head.update()); // after the animation, before the scene is drawn
+// `mixers` of `show` would move the head after this, so advance the animation here.
+app.show(scene, camera, {
+  onUpdate: dt => {
+    mixer.update(dt);
+    head.update(); // after the animation, before the scene is drawn
+  }
+});
 
 for (const material of [face, hair, eyes, robe]) material.stylization = 0.6;
 ```

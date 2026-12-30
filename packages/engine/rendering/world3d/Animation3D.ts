@@ -307,8 +307,11 @@ export interface ActionPlayback3D {
   /** The tracks it plays; another array once its mask changes. */
   tracks: readonly { readonly track: AnimationTrack3D; readonly mix: { readonly target: Object3D } }[];
 }
-export let readPlayback3D: (action: AnimationAction3D, out: ActionPlayback3D) => void;
-export let mixerActions3D: (mixer: AnimationMixer3D) => ReadonlyMap<AnimationClip3D, AnimationAction3D>;
+// These reach into the classes below by private methods. A static block that hands the fields out would keep both classes
+// in the bundle of every game, animated or not.
+export const readPlayback3D = (action: AnimationAction3D, out: ActionPlayback3D): void => action['readPlayback'](out);
+export const mixerActions3D = (mixer: AnimationMixer3D): ReadonlyMap<AnimationClip3D, AnimationAction3D> =>
+  mixer['actions']();
 
 /** One clip playing on a mixer: play, stop and reset it, fade it in or out, or cross-fade to another. */
 export class AnimationAction3D {
@@ -339,23 +342,22 @@ export class AnimationAction3D {
   #playedFrom = 0;
   #playedTo = 0;
   #playedTime = 0;
-  static {
-    readPlayback3D = (action, out) => {
-      out.from = action.#playedFrom;
-      out.to = action.#playedTo;
-      out.time = action.#playedTime;
-      out.loop = action.#path;
-      out.weight = action.#played;
-      out.overlay = action.#active !== action.#bound;
-      out.tracks = action.#active;
-    };
-  }
   /** @internal Created by AnimationMixer3D.clipAction(). */
   constructor(
     readonly clip: AnimationClip3D,
     bound: readonly unknown[]
   ) {
     this.#bound = this.#active = bound as readonly BoundTrack[];
+  }
+
+  private readPlayback(out: ActionPlayback3D): void {
+    out.from = this.#playedFrom;
+    out.to = this.#playedTo;
+    out.time = this.#playedTime;
+    out.loop = this.#path;
+    out.weight = this.#played;
+    out.overlay = this.#active !== this.#bound;
+    out.tracks = this.#active;
   }
 
   /**
@@ -572,9 +574,6 @@ export class AnimationMixer3D {
   cullWhenNotDrawn = false;
   readonly #mixes = new Map<string, PropertyMix>();
   readonly #actions = new Map<AnimationClip3D, AnimationAction3D>();
-  static {
-    mixerActions3D = mixer => mixer.#actions;
-  }
   #scratch = new Float32Array(16);
   #driven: Mesh3D[] | undefined;
   // Render-list builds counted at the last update, -1 before it.
@@ -583,6 +582,9 @@ export class AnimationMixer3D {
 
   constructor(root: Object3D) {
     this.root = root;
+  }
+  private actions(): ReadonlyMap<AnimationClip3D, AnimationAction3D> {
+    return this.#actions;
   }
   /** True when the last update left the pose unwritten because none of the mixer's meshes had been drawn. */
   get isCulled(): boolean {

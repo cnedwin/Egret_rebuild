@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "World3D games load only the new abilities they use",
+    "body": "The shaders of screen reflections, temporal antialiasing, motion blur, automatic exposure, color tables, layered ground and masses of instances stay out of a bundle until the game makes their settings. A small game is still larger than in the release before, because the renderers themselves can do more: about 50 KB after gzip with WebGPU (224 to 274), 29 KB with WebGL2 (221 to 250) and 3 KB for the scene alone. A test now keeps these sizes from growing unnoticed."
+  },
+  "zh": {
+    "title": "World3D 游戏只加载自己用到的新能力",
+    "body": "屏幕空间反射、时间性抗锯齿、运动模糊、自动曝光、颜色表、多层地面和海量物件的着色器，在游戏创建对应的设置之前都不进打包结果。渲染器本身的能力变多了，所以小游戏仍比上一个版本大：gzip 后 WebGPU 约多 50 KB（224 到 274），WebGL2 约多 29 KB（221 到 250），只用场景约多 3 KB。现在有测试看住这些大小，不会不知不觉继续变大。"
+  }
+}

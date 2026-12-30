@@ -35,7 +35,7 @@ scene.addChild(createTerrain3D(field, material));
 
 ## The pictures
 
-`packTerrainLayer3D({ width, height, color, normal, roughness, occlusion, heights })` packs the pictures of one layer into the two that the material reads: `color`, sRGB with the height in alpha, and `surface`, linear, with the bumps in red and green, the roughness in blue and the occlusion in alpha. Tools may write these two files themselves. All layers have one size.
+`packTerrainLayer3D({ width, height, color, normal, roughness, occlusion, heights })` packs the pictures of one layer into the two that the material reads: `color`, sRGB with the height in alpha, and `surface`, linear, with the bumps in red and green, the roughness in blue and the occlusion in alpha. Each is `{ width, height, data }`, as `createTextureArray3D` takes it. Tools may write these two files themselves. All layers have one size.
 
 Give the two arrays all of the layers in one order. That order is also the order of `layers` and of the weights.
 

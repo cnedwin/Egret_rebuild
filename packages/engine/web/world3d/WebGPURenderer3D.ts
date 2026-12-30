@@ -55,13 +55,9 @@ import {
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import { MASS_RANGE_STRIDE_3D } from '../../rendering/world3d/massCull3D.js';
 import type { MassView3D } from '../../rendering/world3d/massCull3D.js';
-import {
-  MassInstances3D,
-  eachMassDraw3D,
-  massSource3D,
-  mostMassDraws3D
-} from '../../rendering/world3d/MassInstances3D.js';
-import { MASS_ROWS_3D, MASS_SHADERS_3D } from '../../rendering/world3d/massShader3D.js';
+import type { MassInstances3D } from '../../rendering/world3d/MassInstances3D.js';
+import { eachMassDraw3D, isMass3D, massSource3D, mostMassDraws3D } from '../../rendering/world3d/massSource3D.js';
+import { MASS_ROWS_3D } from '../../rendering/world3d/massShader3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
 import { AutoBatchMesh3D, RenderList3D, requireDrawRange3D } from '../../rendering/world3d/RenderList3D.js';
@@ -2897,7 +2893,12 @@ export class WebGPURenderer3D implements Renderer3D {
       if (part.extension && (!depthOnly || reachesDepth3D(part.extension)) && part.applies?.(drawn) !== false)
         parts.push(part.extension);
     if (program && (!depthOnly || reachesDepth3D(program))) parts.push(program);
-    if (item.mass) parts.push(MASS_SHADERS_3D[(item.massPart! & 1) + (drawn.customVertexWgsl === undefined ? 0 : 2)]!);
+    if (item.mass)
+      parts.push(
+        massSource3D(mesh as MassInstances3D).shaders[
+          (item.massPart! & 1) + (drawn.customVertexWgsl === undefined ? 0 : 2)
+        ]!
+      );
     const outputs = depthOnly
       ? 0
       : drawOutputs3D(
@@ -3515,7 +3516,7 @@ export class WebGPURenderer3D implements Renderer3D {
       item = this.depthItem,
       groups = geometry.groups,
       flags = { fog: false, environment: false };
-    if (mesh instanceof MassInstances3D) return this.drawMassDepth(pass, mesh, slot, flags);
+    if (isMass3D(mesh)) return this.drawMassDepth(pass, mesh, slot, flags);
     if (geometry.topology !== 'triangles') return;
     item.mesh = mesh;
     item.geometry = geometry;
@@ -4091,12 +4092,11 @@ export class WebGPURenderer3D implements Renderer3D {
     let needed = list.opaque.length * (soft ? 2 : 1) + list.transparent.length;
     for (const plan of plans)
       for (const mesh of plan.casters)
-        needed +=
-          mesh instanceof MassInstances3D
-            ? mostMassDraws3D(mesh)
-            : Array.isArray(mesh.material)
-              ? Math.max(mesh.geometry.groups.length, 1)
-              : 1;
+        needed += isMass3D(mesh)
+          ? mostMassDraws3D(mesh)
+          : Array.isArray(mesh.material)
+            ? Math.max(mesh.geometry.groups.length, 1)
+            : 1;
     if (manyMorphsAsked3D()) {
       needed += wideSlots3D(list.opaque) * (soft ? 2 : 1) + wideSlots3D(list.transparent);
       for (const plan of plans) needed += wideCasterSlots3D(plan.casters);
