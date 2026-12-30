@@ -94,22 +94,33 @@ test('UNIT OX02 only the scene pass of the chain writes them', async t => {
 });
 
 test('UNIT OX03 a surface seen through leaves what lies behind it, and one without a value wipes it out', async t => {
-  const { renderer, add, frame, ask } = await open(t);
+  const { renderer, scene, add, frame, ask } = await open(t);
   ask(NORMAL | MOVEMENT);
   const written = make => {
     const mesh = make(),
-      { pass, targets } = frame();
+      // Water is drawn into the same attachments once more, after what lies behind it was copied.
+      draws = frame()
+        .passes.filter(({ colors }) => colors.length === 3)
+        .flatMap(pass => pass.draws);
     mesh.parent.removeChild(mesh);
-    assert.equal(pass.draws.length, 1);
-    return [shape(targets[0]), pass.draws[0].pipeline.code];
+    assert.equal(draws.length, 1);
+    return [shape(draws[0].pipeline.descriptor.fragment.targets), draws[0].pipeline.code];
   };
   const [lit] = written(() => add(w.createStandardMaterial3D({})));
   assert.deepEqual(lit, ['rgb10a2unorm', 'rg16float']);
   const smoke = w.createStandardMaterial3D({});
   smoke.alphaMode = 'blend';
+  smoke.depthWrite = false;
   const [seen, code] = written(() => add(smoke));
   assert.deepEqual(seen, ['rgb10a2unorm kept', 'rg16float kept']);
   assert.doesNotMatch(code, /SceneOutput/);
+  // One that puts its own depth there leaves no normal of another place with it, but the movement of what is seen.
+  smoke.depthWrite = true;
+  for (const make of [() => add(smoke), () => scene.addChild(w.createWater3D({ width: 6, height: 4 }))]) {
+    const [through, throughCode] = written(make);
+    assert.deepEqual(through, ['rgb10a2unorm', 'rg16float kept']);
+    assert.match(throughCode, /written\.surface = vec4f\(0\.0\);\n\s+return written;/);
+  }
   // An unlit surface is opaque: its normal is no normal, and no other's.
   const [flat, flatCode] = written(() => add(w.createUnlitMaterial3D({})));
   assert.deepEqual(flat, ['rgb10a2unorm', 'rg16float']);

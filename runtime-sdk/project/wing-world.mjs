@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import {createPostProcessSettings3D, createPortableWorld3D} from '@egret/native-world3d';
 import {createNativeWorldPageRegistry} from '@egret/native-world-pages';
-import {Attribute3D, CubeTexture3D, Geometry3D, GpuParticles3D, InstancedMesh3D, Light3D, Lod3D, Mesh3D,
-  RenderTarget3D, SkinnedInstancedMesh3D, Terrain3D, Texture3D, Trail3D, VolumetricFog3D, Water3D,
-  createUnlitMaterial3D, frustumIntersectsSphere, isBuiltinWaterMaterial3D, isTexturePixels3D, mat4Invert,
+import {Attribute3D, createPlainMass3D, createUnlitMaterial3D, CubeTexture3D, frustumIntersectsSphere, Geometry3D,
+  GpuParticles3D, HdrCubeTexture3D, InstancedMesh3D, isBuiltinWaterMaterial3D, isTexturePixels3D, Light3D, Lod3D,
+  MassInstances3D, mat4Invert, Mesh3D, RenderTarget3D, SkinnedInstancedMesh3D, Terrain3D, Texture3D, Trail3D,
+  VolumetricFog3D, Water3D,
   srgbToLinear} from '@egret/engine/world3d';
 
 import {wingWorldOptions} from './wing-profile.mjs';
@@ -50,8 +51,11 @@ function posed({skeleton,bindMatrix},poses) {
 }
 const slotsOf = node => Array.isArray(node.material) ? node.material : [node.material];
 
+// The chain of the browser draws these from its own buffers. Here the picture is shown without them.
+const SCREEN_EFFECTS = ['reflections','autoExposure','lut','motionBlur'];
 function postSettings(renderer, automaticBloom, report) {
   const p = renderer.postProcess;
+  for (const name of SCREEN_EFFECTS) if (p[name]?.enabled) report('screen-effect-left-out');
   // The browser gathers frames in buffers of its own. Here each frame is shown by itself.
   if (p.temporal?.enabled) report('temporal-as-single-frames');
   const limit = (value,low,high,fallback) => {
@@ -676,6 +680,15 @@ function textureAdapter(report) {
     const fit = cube => cube instanceof CubeTexture3D && !cube.isDisposed && !cube.flipY &&
       cube.faces.every(face=>pixels(face) && face.width===face.height && face.width===cube.faces[0].width) &&
       cube.faces[0].width<=1024 && Number.isInteger(Math.log2(cube.faces[0].width));
+    // The device keeps eight bits a color. A sky with more has such a copy of itself.
+    for (const key of ['environment','background']) if (scene[key] instanceof HdrCubeTexture3D && !scene[key].isDisposed) {
+      report('bright-sky-in-eight-bits');
+      set(scene,key,scene[key].eightBit);
+    }
+    // Light and reflection probes leave the plain light of the sky, which the scene has in any case.
+    const probes = scene.indirectLight;
+    if (probes && probes.enabled && (probes.volumes.length || probes.reflectionProbes.length))
+      report('light-probes-as-ambient');
     if (scene.environment && !fit(scene.environment)) {
       report('environment-left-out');
       set(scene,'environment',undefined);
@@ -792,6 +805,11 @@ function adaptMaterial(m,set,report,{known,plain,thin,afterWater}) {
   if (m.shader && !known(m)) {
     report('custom-shader-base-material');
     set(m,'shader',undefined);
+  }
+  if (m.extension) {
+    // Skin, ground and the like: what the engine adds in WebGPU, over a standard material that stands for it elsewhere.
+    report('engine-shader-base-material');
+    set(m,'extension',undefined);
   }
   if (!lit && !m.vertexColors && !m.shader) {
     const glow = m.emissive.map(value=>value*m.emissiveIntensity), glows = glow.some(value=>value>0);
@@ -958,7 +976,7 @@ function adaptWater(m,set,report) {
 function shownNodes(scene,set) {
   const nodes = {meshes:[],lights:[],idle:new Set()};
   const visit = (node,shown,idle) => {
-    if (node instanceof Mesh3D) {
+    if (node instanceof Mesh3D && !(node instanceof MassInstances3D)) {
       if (shown) {
         nodes.meshes.push(node);
         if (idle) nodes.idle.add(node);
@@ -971,6 +989,37 @@ function shownNodes(scene,set) {
   };
   visit(scene,scene.visible,false);
   return nodes;
+}
+
+// The packet has no masses of instances. What the camera sees of one is drawn by ordinary instance groups, which are
+// there while the pages of its images are chosen too. `rows` fills them for the frame that is being encoded.
+function createWingMasses(report) {
+  const plain = new WeakMap(), most = 4096;
+  return (scene,camera,set,cleanup,rows) => {
+    const masses = [];
+    scene.traverse(node=>{ if (node instanceof MassInstances3D) masses.push(node); });
+    for (const mass of masses) {
+      report('mass-as-plain-instances');
+      let batch = plain.get(mass);
+      if (!batch) plain.set(mass,batch=createPlainMass3D(mass,most));
+      if (rows && mass.visible) {
+        if (flattened(mass)) for (const mesh of batch.meshes) mesh.count=0;
+        else {
+          batch.update(camera);
+          if (!batch.complete) report('mass-in-part');
+        }
+      }
+      for (const mesh of batch.meshes) {
+        for (const key of ['layers','renderOrder','receiveShadow','frustumCulled','cullDistance']) mesh[key]=mass[key];
+        mesh.castShadow=mass.castShadow && mass.shadowDistance>0;
+        mass.addChild(mesh);
+        mesh.updateWorldMatrix();
+        cleanup.push(()=>mesh.removeFromParent());
+      }
+      // The list passes over what is too far away, and what hangs from it is still drawn.
+      set(mass,'cullDistance',-Infinity);
+    }
+  };
 }
 
 // Brings each object to one or more plain draws: whole indexed triangles, one material, at most 56 joints.
@@ -1386,7 +1435,7 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
   const pages = createNativeWorldPageRegistry({signal:services.signal, lastSlot:PAGES, exclusiveWorld});
   let view, fitEye, quality = 'high';
   const textures = createWingTextures(report), images = textureAdapter(report);
-  const particles = createWingParticles(report), emitters = createVariants();
+  const particles = createWingParticles(report), masses = createWingMasses(report), emitters = createVariants();
   const adaptObject = objectAdapter(report), hidden = new WeakMap(), shaderKeys = new Set();
   const renderer = {
     // The player sizes the physical drawable. The game can measure and
@@ -1437,6 +1486,7 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
     const {scene,camera,shadows} = snapshot;
     scene.updateWorldMatrices();
     camera.updateViewMatrices();
+    masses(scene,camera,set,cleanup,true);
     const prepared = images.prepare(scene,set);
     textures.apply(set);
     let nodes = shownNodes(scene,set), changed = false;
@@ -1505,7 +1555,8 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
       if (view) view.camera.aspect = width / height;
     },
     worldPages() {
-      return borrowed(set => {
+      return borrowed((set,cleanup) => {
+        masses(view.scene,view.camera,set,cleanup,false);
         images.prepare(view.scene,set);
         textures.plan(view.scene,set);
         return pages.capture(view.scene);

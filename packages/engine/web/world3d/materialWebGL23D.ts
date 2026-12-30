@@ -6,6 +6,9 @@ import { TextureArray3D } from '../../rendering/world3d/TextureArray3D.js';
 import type { GpuResources3D, Program3D } from './gpuResources3D.js';
 import { TEXTURE_UNITS_3D } from './shaders3D.js';
 
+/** What makes the program of a mass of instances of an ordinary one. */
+export { massSources3D } from './massWebGL23D.js';
+
 // Program variant bits contributed by geometry, mesh and frame state.
 export const MATERIAL_VARIANT_WEBGL2_3D = Object.freeze({
   normal: 1,
@@ -36,7 +39,11 @@ export const MATERIAL_VARIANT_WEBGL2_3D = Object.freeze({
   alphaToCoverage: 33554432,
   discardFar: 67108864,
   discardNear: 134217728,
-  normalTwoChannel: 268435456
+  normalTwoChannel: 268435456,
+  manyMorphs: 536870912,
+  // The last bit there is. A mass blends no morph targets, so beside it the one above says that its instances fade.
+  massFading: 536870912,
+  mass: 1073741824
 } as const);
 const CUSTOM_TEXTURE_NAMES = ['customTexture0', 'customTexture1', 'customTexture2', 'customTexture3'] as const;
 /** The declarations of a custom shader's own textures, which go before its hooks in either stage. */
@@ -77,6 +84,7 @@ export function buildMaterialDefinesWebGL23D(material: Material3D, variant: numb
   if (has(MATERIAL_VARIANT_WEBGL2_3D.morph)) defines.push('USE_MORPH');
   if (has(MATERIAL_VARIANT_WEBGL2_3D.morphNormals) && (!depthOnly || material.shader?.glslVertex !== undefined))
     defines.push('USE_MORPH_NORMALS');
+  if (has(MATERIAL_VARIANT_WEBGL2_3D.manyMorphs)) defines.push('MANY_MORPHS');
   if (has(MATERIAL_VARIANT_WEBGL2_3D.instancing)) defines.push('USE_INSTANCING');
   if (has(MATERIAL_VARIANT_WEBGL2_3D.skinInstancing)) defines.push('USE_SKIN_INSTANCING');
   if (has(MATERIAL_VARIANT_WEBGL2_3D.gpuParticles) && !depthOnly) defines.push('GPU_PARTICLES');

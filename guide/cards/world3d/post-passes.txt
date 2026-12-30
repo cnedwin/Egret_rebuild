@@ -2,7 +2,7 @@
 id: post-passes
 title: Several full-screen passes in a 3D game, and a scene drawn smaller than the canvas
 applies: [world3d]
-triggers: [createPostPass3D, cameraVelocity, "ink lines", "edge detection", "轮廓线", "描边线闪烁", postPassFromCustom3D, renderScale, "postProcess.passes", internalWidth, "info.features", "screen-space effect", "world position from depth", "lower resolution", "upscale", "后期处理", "全屏效果", "高度雾", "内部分辨率", "两个后期怎么排序", "画面太慢想降分辨率"]
+triggers: [createPostPass3D, cameraVelocity, "outlines", "edge detection", "轮廓线", "描边线闪烁", postPassFromCustom3D, renderScale, "postProcess.passes", internalWidth, "info.features", "screen-space effect", "world position from depth", "lower resolution", "upscale", "后期处理", "全屏效果", "高度雾", "内部分辨率", "两个后期怎么排序", "画面太慢想降分辨率"]
 local: [mist, uv, color, order, postPass, worldPosition, sceneColor, sceneDepth, rawDepth, sceneNormal, sceneRoughness, sceneVelocity, cameraVelocity]
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-post-passes.md, line: 1, commit: 7c3a142bcf99d527a7ac72b584bbdc4fe96d9b33, pin: 7c3a142bcf99d527a7ac72b584bbdc4fe96d9b33 }

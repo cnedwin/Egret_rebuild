@@ -656,7 +656,7 @@ test('UNIT PB12 each view of a split picture goes through the chain alone, at th
     lamp.setPosition(i / 4 - 1, 0, 2);
     scene.addChild(lamp);
   }
-  post.passes = [reader('ink', 'scene', ['depth']), reader('edge', 'display')];
+  post.passes = [reader('line', 'scene', ['depth']), reader('edge', 'display')];
   post.outlineEnabled = true;
   const part = (viewport, by, clear = true) => {
     renderer.viewport = viewport;
@@ -754,7 +754,7 @@ test('UNIT PB13 the WebGL2 chain gives each view of a split picture its own part
     fxaa: false,
     passes: [
       createPostPass3D({
-        key: 'ink',
+        key: 'line',
         stage: 'scene',
         reads: ['depth'],
         glsl: 'vec3 postPass(vec3 color, vec2 uv) { return color * uResolution.x * sceneDepth(uv); }'
@@ -768,9 +768,9 @@ test('UNIT PB13 the WebGL2 chain gives each view of a split picture its own part
   };
   assert.equal(renderer.render(scene, camera), true);
   assert.deepEqual(renderer.viewport, [0.5, 0.25, 0.5, 0.5]);
-  const ink = draws.find(({ source }) => source.includes('postPass'));
-  assert.deepEqual(ink.viewport, [0, 0, 32, 16]);
-  assert.deepEqual([...ink.uniforms.uResolution[0].slice(52, 56)], [32, 16, 32, 16]);
+  const line = draws.find(({ source }) => source.includes('postPass'));
+  assert.deepEqual(line.viewport, [0, 0, 32, 16]);
+  assert.deepEqual([...line.uniforms.uResolution[0].slice(52, 56)], [32, 16, 32, 16]);
   assert.deepEqual(draws[0].viewport, [0, 0, 32, 16], 'the scene fills the picture that the chain reads');
   // The composite, the scene's depth and the sign go into the part.
   const over = draws.filter(({ framebuffer }) => framebuffer === null);

@@ -1,0 +1,33 @@
+---
+id: morph-influences
+title: Blend up to 32 morph targets of one mesh at once
+applies: [world3d]
+triggers: [maxMorphInfluences, MESH3D_LIMITS, "more than eight morph targets", "morph target limit", "expression loses shapes", leftOut, "mouth stays shut while smiling", "变形目标超过八个", "表情少了形状", "同时混合更多形状"]
+local: [bytes, node, face, hero]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-morph-influences.md, line: 1, commit: 0555beeff4dbe0b203396301cc4f1c9f0d08ee4c, pin: 0555beeff4dbe0b203396301cc4f1c9f0d08ee4c }
+engine: 0555beeff4dbe0b203396301cc4f1c9f0d08ee4c
+---
+
+# Blend up to 32 morph targets of one mesh at once
+
+A mesh blends its eight strongest morph targets. A face that speaks and smiles moves more: ask for them on the mesh.
+
+```js
+import { Mesh3D, loadGltf3D } from '@egret/engine/world3d';
+
+const { scene } = await loadGltf3D(bytes);
+scene.traverse(node => {
+  if (node instanceof Mesh3D && node.geometry.morphTargets.length > 8) node.maxMorphInfluences = 32;
+});
+await renderer.preparePipelines(scene, camera);
+```
+
+- `Mesh3D.maxMorphInfluences` takes whole numbers from 8 to `MESH3D_LIMITS.maxMorphInfluences`, 32. `FACE3D_LIMITS.maxInfluences` is the default, 8. Other numbers throw a `World3DError`.
+- Set it when the model is loaded. It chooses the shader; the weights never do, so an expression brings no new one.
+- `createFacePlayer3D` follows it, and `face.leftOut` counts what still does not fit.
+- Targets at 0 cost nothing. Each target takes 16 bytes of graphics memory per vertex, 32 with normals.
+- Both backends draw it in color, depth and shadows. `clone` and `serializeScene3D` keep it; a `.glb` does not.
+- `InstancedMesh3D.maxMorphInfluences` is the same number for all instances. A baked crowd's `SkinnedInstancedMesh3D.maxMorphInfluences` draws up to 16, the most its table holds.
+
+中文补充：默认同时混合 8 个，最多 32 个；载入模型时就设好。从 `.glb` 载入后要重新设一次。

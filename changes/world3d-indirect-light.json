@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "World3D lights rooms by where they are",
+    "body": "`scene.indirectLight` lights a scene with probes that know how much sky each place sees and what the surfaces around it send back, so rooms are dark inside and take the colour of their walls. The sky and the sun may change without a new bake. `ReflectionProbe3D` shows each room in its polished surfaces, with windows where they stand. `createHdrCubeTexture3D` makes environments in half floats, whose reflections keep the brightness of the sun, in both backends. The probes are drawn with WebGPU; WebGL2 and native games keep the plain ambient light. `enabled` switches them without compiling a shader. `captureCubeTexture3D` no longer takes `renderer.exposure` into its pictures, where the view that showed them applied it a second time; this changes captured environments of games whose exposure is not 1. See [indirect light](docs/world3d-indirect-light.md)."
+  },
+  "zh": {
+    "title": "World3D 的室内光与位置有关",
+    "body": "`scene.indirectLight` 用探针照亮场景：探针知道每个地方能看到多少天空、周围表面反射回来什么光，所以屋里会暗，也会染上墙的颜色。天空和太阳变化时不用重烘。`ReflectionProbe3D` 让光滑表面映出所在的房间，窗户倒映在它真正的位置。`createHdrCubeTexture3D` 制作半浮点环境图，反射保留太阳的亮度，两个后端都能用。探针由 WebGPU 绘制；WebGL2 和原生游戏画原来的环境光。用 `enabled` 开关，不编译着色器。`captureCubeTexture3D` 拍出的画面不再带上 `renderer.exposure`；以前显示它的视图会再乘一次，等于曝光算了两遍。曝光不是 1 的游戏，拍下来的环境会有变化。详见[间接光](docs/world3d-indirect-light.md)。"
+  },
+  "guide": [
+    "indirect-light"
+  ]
+}

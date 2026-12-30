@@ -88,6 +88,8 @@ export const SHADER_EXTENSION_LIMITS_3D = Object.freeze({ maxTextures: 4, maxUni
 export interface ShaderExtension3D {
   /** Names the text. It is part of the pipelines' keys, so another text needs another key. */
   readonly key: string;
+  /** Its name in `renderer.info.features`, where several texts are one thing to a game; `key` unless given. */
+  readonly feature?: string;
   /** Smaller comes first where two extensions fill one slot; equal ones go by key. */
   readonly order: number;
   readonly wgsl: Readonly<Partial<Record<ShaderSlot3D, string>>>;
@@ -157,6 +159,7 @@ export function defineShaderExtension3D(
       throw invalid(named + 'varyings take @location(8) to @location(15), not ' + place);
   const extension: ShaderExtension3D = Object.freeze({
     key,
+    ...(input.feature === undefined ? {} : { feature: input.feature }),
     order: input.order ?? 0,
     wgsl: Object.freeze({ ...wgsl }),
     textures: Object.freeze(textures.map(texture => Object.freeze({ ...texture }))),

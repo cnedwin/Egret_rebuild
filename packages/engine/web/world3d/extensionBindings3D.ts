@@ -170,7 +170,7 @@ export class ExtensionBindings3D {
     }
     return layout;
   }
-  /** The layout of a pipeline; `shared` are the renderer's default ones. */
+  /** The layout of a pipeline; `shared` are the renderer's default ones, with a wide object where `wide` says so. */
   pipeline(
     shared: {
       readonly frame: GPUBindGroupLayout;
@@ -181,9 +181,17 @@ export class ExtensionBindings3D {
     depth: boolean,
     extended: boolean,
     material: MaterialBindings3D | undefined,
-    buffers: number
+    buffers: number,
+    wide = false
   ): GPUPipelineLayout {
-    const key = (depth ? 'depth' : 'color') + (extended ? '+' : '') + '/' + (material?.key ?? '') + '/' + buffers;
+    const key =
+      (depth ? 'depth' : 'color') +
+      (extended ? '+' : '') +
+      (wide ? ' wide' : '') +
+      '/' +
+      (material?.key ?? '') +
+      '/' +
+      buffers;
     let layout = this.#layouts.get(key);
     if (!layout) {
       layout = this.#device.createPipelineLayout({

@@ -14,8 +14,8 @@ export type PostPassStage3D = 'scene' | 'hdr' | 'display';
 /** What a pass reads besides the picture. */
 export type PostPassInput3D = 'depth' | 'normal' | 'velocity';
 
-/** The most a post pass takes: numbers in `uniforms`, and textures. */
-export const POST_PASS_LIMITS_3D = Object.freeze({ maxUniforms: 64, maxTextures: 2 } as const);
+/** The most a post pass takes: numbers in `uniforms` and in `data`, and textures. */
+export const POST_PASS_LIMITS_3D = Object.freeze({ maxUniforms: 64, maxData: 1024, maxTextures: 2 } as const);
 
 /** What an effect or pass needs of the scene, one bit each. */
 export const POST_NEEDS_3D = Object.freeze({
@@ -41,6 +41,12 @@ export interface PostPassOptions3D {
   readonly glsl?: string;
   /** Up to 64 numbers, read as `params.custom[0..15]` in WGSL and `uPostCustom[0..15]` in GLSL, four to each. */
   readonly uniforms?: ArrayLike<number>;
+  /**
+   * Up to 1024 numbers more, for the tables, curves and lists of a pass. `postData(i)` gives four of them, from
+   * `data[4 * i]` on, at full precision; past the end it gives zeros. The array itself is kept: write into it at any
+   * time, and the next frame draws with it. Its length stays.
+   */
+  readonly data?: Float32Array;
   /** Up to two, read as `customTexture0` and `customTexture1`, in WGSL with `customTextureSampler`. */
   readonly textures?: readonly Texture3D[];
 }
@@ -56,6 +62,8 @@ export interface PostPass3D {
   readonly glsl: string | undefined;
   /** Written by the application at any time; the next frame draws with them. */
   readonly uniforms: Float32Array;
+  /** The array given as `data`. */
+  readonly data: Float32Array | undefined;
   /** Entries may be replaced with other textures; the number of them stays. */
   readonly textures: Texture3D[];
 }
@@ -80,7 +88,8 @@ export class PostPassNode3D implements PostPass3D {
     readonly uniforms: Float32Array,
     readonly textures: Texture3D[],
     /** The older hook this pass runs, in the program that hook was written for. */
-    readonly custom: CustomPost3D | undefined
+    readonly custom: CustomPost3D | undefined,
+    readonly data: Float32Array | undefined = undefined
   ) {
     this.feature = 'pass:' + key;
     let needs = 0;
@@ -105,6 +114,10 @@ const CALLS: Readonly<Record<PostPassInput3D, RegExp>> = {
   normal: /\b(?:sceneNormal|sceneRoughness)\b/,
   velocity: /\bsceneVelocity\b/
 };
+
+/** Whether a pass's source reads its `data`. The program then has a place for it. */
+export const readsPostData3D = (source: string | undefined): boolean =>
+  source !== undefined && /\bpostData\s*[(]/.test(source);
 
 /** Makes a full-screen pass of your own shader, to be put into `renderer.postProcess.passes`. */
 export function createPostPass3D(options: PostPassOptions3D): PostPass3D {
@@ -132,12 +145,19 @@ export function createPostPass3D(options: PostPassOptions3D): PostPass3D {
   // Always the full length, so that a number the shader reads later has a place to be written.
   const uniforms = new Float32Array(POST_PASS_LIMITS_3D.maxUniforms);
   if (values) uniforms.set(values);
+  const { data } = options;
+  if (data !== undefined && (!(data instanceof Float32Array) || data.length === 0))
+    throw invalid('data of post pass "' + key + '" must be a Float32Array with at least one number');
+  if (data && data.length > POST_PASS_LIMITS_3D.maxData)
+    throw new World3DError('WORLD3D_BUDGET', 'post pass "' + key + '" takes at most 1024 numbers of data');
+  if (!data && (readsPostData3D(wgsl) || readsPostData3D(glsl)))
+    throw invalid('post pass "' + key + '" calls postData() and was given no data');
   const textures = options.textures ? [...options.textures] : [];
   if (textures.length > POST_PASS_LIMITS_3D.maxTextures)
     throw new World3DError('WORLD3D_BUDGET', 'post pass "' + key + '" takes at most 2 textures');
   if (textures.some(texture => !(texture instanceof Texture3D)))
     throw invalid('textures of post pass "' + key + '" must be Texture3D');
-  return new PostPassNode3D(key, stage, options.order ?? 0, reads, wgsl, glsl, uniforms, textures, undefined);
+  return new PostPassNode3D(key, stage, options.order ?? 0, reads, wgsl, glsl, uniforms, textures, undefined, data);
 }
 
 /**

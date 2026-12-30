@@ -30,7 +30,7 @@ export interface WebGPUMemory3D {
   readonly byCategory: Readonly<Record<WebGPUMemoryCategory3D, Readonly<Usage>>>;
 }
 
-/** The renderer only requests 2D images and arrays of 2D images, including six-face cubes. */
+/** The renderer requests 2D images, arrays of them, six-face cubes among these, and 3D images of one level. */
 type TextureRequest = GPUTextureDescriptor & { size: number[] };
 
 function textureBytes({ size, format, mipLevelCount = 1, sampleCount = 1 }: TextureRequest): number {
@@ -43,7 +43,7 @@ function textureBytes({ size, format, mipLevelCount = 1, sampleCount = 1 }: Text
     ? format.startsWith('bc1-') || format.startsWith('etc2-rgb8unorm')
       ? 8
       : 16
-    : format === 'rgba16float' || format === 'rg32uint'
+    : format === 'rgba16float' || format === 'rg32uint' || format === 'rg32float'
       ? 8
       : format === 'r16float'
         ? 2
@@ -137,6 +137,8 @@ export class WebGPUMemoryTracker3D {
         had.format === request.format &&
         had.usage === request.usage &&
         (had.sampleCount ?? 1) === (request.sampleCount ?? 1) &&
+        (had.mipLevelCount ?? 1) === (request.mipLevelCount ?? 1) &&
+        had.dimension === request.dimension &&
         had.size.length === request.size.length &&
         had.size.every((edge, i) => edge === request.size[i])
     );

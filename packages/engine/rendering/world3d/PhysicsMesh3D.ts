@@ -5,6 +5,7 @@
 // triangles actually near the moving body rather than to the whole level.
 import { World3DError } from './core3D.js';
 import { Geometry3D } from './Geometry3D.js';
+import { MassInstances3D } from './MassInstances3D.js';
 import { Mesh3D } from './Mesh3D.js';
 import { Object3D } from './Object3D.js';
 
@@ -610,7 +611,12 @@ export function createMeshShape3D(source: Geometry3D | Object3D): TriangleMeshSh
     while (root.parent) root = root.parent;
     root.updateWorldMatrices(true);
     source.traverse(node => {
-      if (node instanceof Mesh3D && !node.isInstanced && node.skeleton === undefined)
+      if (
+        node instanceof Mesh3D &&
+        !node.isInstanced &&
+        !(node instanceof MassInstances3D) &&
+        node.skeleton === undefined
+      )
         append(node.geometry, node.matrixWorld);
     });
   } else throw new World3DError('WORLD3D_INPUT_INVALID', 'mesh shape source');

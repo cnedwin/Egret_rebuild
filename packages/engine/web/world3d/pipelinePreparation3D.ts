@@ -4,6 +4,7 @@
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { Lod3D } from '../../rendering/world3d/helpers3D.js';
 import type { Light3D } from '../../rendering/world3d/Light3D.js';
+import { MassInstances3D, massSource3D } from '../../rendering/world3d/MassInstances3D.js';
 import type { Material3D } from '../../rendering/world3d/Material3D.js';
 import type { Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import type { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
@@ -82,6 +83,37 @@ export function* preparationDraws3D(
     draws.push({ item, mirrored, shadow, group });
   }
 
+  /** Every level of a mass of instances, for those that fade and those that do not. */
+  function* addMass(mesh: MassInstances3D, mirrored: boolean): Generator<undefined> {
+    const casts = shadowsEnabled && mesh.castShadow,
+      { parts, view } = massSource3D(mesh);
+    caster ||= casts;
+    for (const { geometry, material: own, impostor, pictured } of parts) {
+      if (geometry.isDisposed || !geometry.drawCount) continue;
+      const groups = Array.isArray(own) && geometry.groups.length ? geometry.groups : [undefined];
+      for (const group of groups) {
+        const material = Array.isArray(own) ? (own[group?.materialIndex ?? 0] ?? own[0]!) : own;
+        if (!material.visible || material.isDisposed) continue;
+        for (let massPart = 0; massPart < 2; massPart++) {
+          const item = {
+            mesh,
+            geometry,
+            start: group?.start ?? 0,
+            count: group?.count ?? geometry.drawCount,
+            depth: 0,
+            mass: view(0),
+            massPart
+          };
+          if (pictured && mesh.layers & camera.layerMask && !(impostor && override))
+            draws.push({ item: { ...item, material: override ?? material }, mirrored, shadow: false, group: '' });
+          if (casts && !impostor && geometry.topology === 'triangles' && !material.billboard)
+            draws.push({ item: { ...item, material }, mirrored, shadow: true, group: '' });
+        }
+        yield undefined;
+      }
+    }
+  }
+
   function* visit(node: Object3D, parentTurn: number, level = false): Generator<undefined> {
     yield undefined;
     if (!node.visible && !level) return;
@@ -93,7 +125,8 @@ export function* preparationDraws3D(
       const source = node as Light3D;
       if (source.castShadow && source.intensity > 0 && ['directional', 'spot', 'point'].includes(source.lightType))
         light = true;
-    } else if (node.kind === 'mesh') {
+    } else if (node instanceof MassInstances3D) yield* addMass(node, mirrored);
+    else if (node.kind === 'mesh') {
       const mesh = node as Mesh3D,
         geometry = mesh.geometry;
       if (!geometry.isDisposed && geometry.drawCount && geometry.getAttribute('position')) {

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/TerrainLayers3D.ts",
+      "originRole": "First-party data format, weight maps and picture packing of layered World3D ground; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/terrainLayersShader3D.ts",
+      "originRole": "First-party WGSL of layered World3D ground with height blending, side projection, wetness and snow; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/ground-land.mjs",
+      "originRole": "First-party height formula and layer rules of the open world ground example; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/ground-layers.mjs",
+      "originRole": "First-party painters of twelve ground materials for the open world ground example; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-terrain-layers.test.mjs",
+      "originRole": "First-party tests of terrain weight maps, layer packing and the painted ground materials; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/ground.mjs",
+      "originRole": "First-party open world example of layered ground with switches for weather, projection and tiles; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-terrain-material.test.mjs",
+      "originRole": "First-party tests of the layered ground material on recording devices; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-terrain-layers.json",
+      "originRole": "First-party changelog entry of layered World3D ground; AI-assisted; Apache-2.0.",
+      "criticalComment": false
+    },
+    {
+      "path": "guide/cards/world3d/terrain-layers.txt",
+      "originRole": "First-party guide card of layered World3D ground; AI-assisted; Apache-2.0.",
+      "criticalComment": false
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-terrain-layers.md",
+      "originRole": "First-party English guide to layered World3D ground; AI-assisted; Apache-2.0.",
+      "criticalComment": false
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-terrain-layers.md",
+      "originRole": "First-party Chinese guide to layered World3D ground; AI-assisted; Apache-2.0.",
+      "criticalComment": false
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-terrain-layers.md",
+      "zh": "knowledge-base/Cns/docs/world3d-terrain-layers.md"
+    }
+  ]
+}

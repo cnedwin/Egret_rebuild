@@ -220,14 +220,18 @@ Wing 1.8.1 的原生适配层包含以下替代效果。已有的原生宿主可
 | `unlit-hdr-as-emission`<br>`unlit-glow-as-color`<br>`trail-hdr-as-tint` | 亮度不变，改由自发光或底色承载。 |
 | `multiply-as-normal`<br>`hard-particle-edges`<br>`geometric-depth-offset` | 使用普通混合，粒子与表面相交处为硬边，贴花只靠距离与表面分开。 |
 | `unified-tone-mapping`<br>`custom-shader-base-material` | 所有表面都应用色调映射。未注册的着色器只留下基础材质。 |
+| `engine-shader-base-material` | 皮肤、头发、眼睛、丝绸和多层地面有自己的着色，这个播放器没有。画的是它们底下的标准材质；地面贴的是代替各层的那张图。 |
 | `temporal-as-single-frames` | `postProcess.temporal` 不累积画面：每一帧各自显示。要平滑边缘，打开 `postProcess.fxaa`。 |
 | `normalized-material`<br>`normalized-roughness`<br>`normalized-vertex-color`<br>`normalized-instance-color`<br>`normalized-light`<br>`normalized-shadow`<br>`normalized-scene`<br>`normalized-post-settings` | 超出支持范围的数值取最近的可用值。 |
 | `image-left-out`<br>`second-uv-image-left-out`<br>`image-without-uv-left-out` | 表面不带该图像：图像已释放或没有可读像素、使用第二套纹理坐标，或几何体没有纹理坐标。 |
 | `image-limit`<br>`texture-mip-budget`<br>`linear-color-to-srgb` | 一个场景容纳 95 张图像，使用环境图时为 89 张。超出后先去掉遮蔽和粗糙度贴图，最后才去掉底色贴图。大图会缩小，线性颜色图会转换。 |
 | `environment-left-out`<br>`one-sky-image`<br>`sky-as-flat-color` | 天空和环境共用一张立方体图像，各面为正方形，边长是 2 的幂且不超过 1,024 像素。 |
+| `light-probes-as-ambient`<br>`bright-sky-in-eight-bits` | 房间里用天空的普通环境光，与关掉 `scene.indirectLight` 时一样，所以比浏览器里亮。每色超过 8 位的天空改用它自带的 8 位小图。 |
 | `lines-and-points-left-out`<br>`screen-layer-left-out`<br>`clipping-planes-left-out`<br>`custom-particles-left-out` | 细线、点、平面屏幕图层和使用未知着色器的粒子不显示，裁剪平面不生效。线条请使用 `createFatLine3D`，平面图层请使用游戏界面。 |
 | `broken-geometry-left-out`<br>`broken-object-left-out`<br>`broken-instance-left-out`<br>`broken-rig-as-rigid` | 顶点位置、变换或骨骼含非有限数值，或索引超出顶点范围的对象，修复之前不显示。分成几块绘制的角色，只缺少由这样的骨骼带动的那几块。没有可用关节和权重的骨架不产生运动。 |
 | `particles-as-cpu-instances`<br>`crowd-as-posed-instances` | 内置 GPU 粒子在 CPU 上运动。使用烘焙动画的实例化人群停在第一段动画的第一个姿势。需要活动的角色请使用普通蒙皮网格。 |
+| `screen-effect-left-out` | 屏幕空间反射、自动曝光、调色表和运动模糊不绘制，其余后期设置照常生效。 |
+| `mass-as-plain-instances`<br>`mass-in-part` | `MassInstances3D` 中相机看得见的部分改用普通的实例组来画。切换级别时没有抖动过渡，原来画替身图的远处改画最粗的模型。每一级只画离相机最近的 4,096 个。 |
 | `geometry-in-pieces` | 画面不变，分多次绘制。一次绘制容纳 16 MiB 顶点和 56 个活动关节。 |
 | `instance-limit`<br>`frame-limit` | 一个实例组显示 16,384 个实例。一帧容纳 128 种几何体共 64 MiB、4,096 次绘制、64 组共 24,576 个实例和 2,048 个公告板。占屏幕最小的对象先省略。 |
 | `spot-light-as-point`<br>`point-light-with-range`<br>`point-light-limit`<br>`extra-suns-as-ambient`<br>`one-shadow-light` | 一帧容纳两盏方向光、264 盏点光源和一盏投影灯。最近最亮的八盏点光源保持原样，其余每盏都有作用范围。 |

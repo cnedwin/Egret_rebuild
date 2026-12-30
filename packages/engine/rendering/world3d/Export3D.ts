@@ -19,7 +19,9 @@ import { ContactShadows3D, Lod3D, ScreenLayer3D } from './helpers3D.js';
 import { Light3D } from './Light3D.js';
 import type { Material3D } from './Material3D.js';
 import { mat4Compose, mat4Decompose, mat4Multiply } from './math3D.js';
+import { MassInstances3D } from './MassInstances3D.js';
 import { InstancedMesh3D, Mesh3D, activeInstances3D } from './Mesh3D.js';
+import { DEFAULT_MORPH_INFLUENCES_3D } from './morphInfluences3D.js';
 import { Object3D, Scene3D } from './Object3D.js';
 import { ParticleEmitter3D } from './Particles3D.js';
 import { crc32Of3D } from './Png3D.js';
@@ -719,6 +721,14 @@ class GlbExporter3D {
       );
       return;
     }
+    if (object instanceof MassInstances3D) {
+      this.#lose(
+        'mesh',
+        object.name,
+        called + ' was left out: a .glb has no instances that change their level of detail with the distance.'
+      );
+      return;
+    }
     if (object instanceof BatchedMesh3D) object.flush();
     const instances = object instanceof InstancedMesh3D ? activeInstances3D(object) : 1;
     if (instances === 0) {
@@ -786,6 +796,10 @@ class GlbExporter3D {
     count(object.layers !== 1, 'layers');
     count(object.cullDistance !== Infinity, 'the distance it is drawn to');
     count(mesh && !object.pickable, 'not being picked');
+    count(
+      mesh && object.maxMorphInfluences !== DEFAULT_MORPH_INFLUENCES_3D,
+      'how many morph targets are blended at once'
+    );
     count(Object.keys(object.userData).length > 0, 'userData');
   }
   /** Writes an object and everything under it as the one scene of the file. */
