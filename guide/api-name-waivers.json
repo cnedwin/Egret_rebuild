@@ -592,6 +592,78 @@
     {
       "name": "RenderList3D.motion",
       "reason": "Set by the renderer while a pass writes how far things moved; a game does not touch it."
+    },
+    {
+      "name": "ArrowHelper3D.maxMorphInfluences",
+      "reason": "Inherited from Mesh3D; the morph-influences card teaches Mesh3D.maxMorphInfluences."
+    },
+    {
+      "name": "BatchedMesh3D.maxMorphInfluences",
+      "reason": "Inherited from Mesh3D; the morph-influences card teaches Mesh3D.maxMorphInfluences."
+    },
+    {
+      "name": "BoxHelper3D.maxMorphInfluences",
+      "reason": "Inherited from Mesh3D; the morph-influences card teaches Mesh3D.maxMorphInfluences."
+    },
+    {
+      "name": "CameraHelper3D.maxMorphInfluences",
+      "reason": "Inherited from Mesh3D; the morph-influences card teaches Mesh3D.maxMorphInfluences."
+    },
+    {
+      "name": "ContactShadows3D.maxMorphInfluences",
+      "reason": "Inherited from Mesh3D; the morph-influences card teaches Mesh3D.maxMorphInfluences."
+    },
+    {
+      "name": "FatLine3D.maxMorphInfluences",
+      "reason": "Inherited from Mesh3D; the morph-influences card teaches Mesh3D.maxMorphInfluences."
+    },
+    {
+      "name": "GpuParticles3D.maxMorphInfluences",
+      "reason": "Inherited from Mesh3D; the morph-influences card teaches Mesh3D.maxMorphInfluences."
+    },
+    {
+      "name": "LightHelper3D.maxMorphInfluences",
+      "reason": "Inherited from Mesh3D; the morph-influences card teaches Mesh3D.maxMorphInfluences."
+    },
+    {
+      "name": "LineHelper3D.maxMorphInfluences",
+      "reason": "Inherited from Mesh3D; the morph-influences card teaches Mesh3D.maxMorphInfluences."
+    },
+    {
+      "name": "ParticleEmitter3D.maxMorphInfluences",
+      "reason": "Inherited from Mesh3D; the morph-influences card teaches Mesh3D.maxMorphInfluences."
+    },
+    {
+      "name": "ScreenLayer3D.maxMorphInfluences",
+      "reason": "Inherited from Mesh3D; the morph-influences card teaches Mesh3D.maxMorphInfluences."
+    },
+    {
+      "name": "SkeletonHelper3D.maxMorphInfluences",
+      "reason": "Inherited from Mesh3D; the morph-influences card teaches Mesh3D.maxMorphInfluences."
+    },
+    {
+      "name": "Sprite3D.maxMorphInfluences",
+      "reason": "Inherited from Mesh3D; the morph-influences card teaches Mesh3D.maxMorphInfluences."
+    },
+    {
+      "name": "Trail3D.maxMorphInfluences",
+      "reason": "Inherited from Mesh3D; the morph-influences card teaches Mesh3D.maxMorphInfluences."
+    },
+    {
+      "name": "VolumetricFog3D.maxMorphInfluences",
+      "reason": "Inherited from Mesh3D; the morph-influences card teaches Mesh3D.maxMorphInfluences."
+    },
+    {
+      "name": "Water3D.maxMorphInfluences",
+      "reason": "Inherited from Mesh3D; the morph-influences card teaches Mesh3D.maxMorphInfluences."
+    },
+    {
+      "name": "RenderItem3D.mass",
+      "reason": "Set by the render list for the renderers, which draw the instances of a MassInstances3D; a game does not touch it."
+    },
+    {
+      "name": "RenderItem3D.massPart",
+      "reason": "Set by the render list for the renderers, which draw the instances of a MassInstances3D; a game does not touch it."
     }
   ]
 }

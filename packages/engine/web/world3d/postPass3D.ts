@@ -117,7 +117,7 @@ const CALLS: Readonly<Record<PostPassInput3D, RegExp>> = {
 
 /** Whether a pass's source reads its `data`. The program then has a place for it. */
 export const readsPostData3D = (source: string | undefined): boolean =>
-  source !== undefined && /\bpostData\s*\(/.test(source);
+  source !== undefined && /\bpostData\s*[(]/.test(source);
 
 /** Makes a full-screen pass of your own shader, to be put into `renderer.postProcess.passes`. */
 export function createPostPass3D(options: PostPassOptions3D): PostPass3D {
