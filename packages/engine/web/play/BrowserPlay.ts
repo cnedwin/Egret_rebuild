@@ -58,6 +58,7 @@ import { pointerTapActivation, semanticTapActivation } from './playActivation.js
 import type { PlayTapActivation } from './playActivation.js';
 import { collectNativeScreenControls } from '../screen/screenControlGeometry.js';
 import { boundsOf, hitTestStage } from '../internal/stageQueries.js';
+import { forwardOverlayPointers } from '../shared/overlayPointer.js';
 import { canvasTurn, pageRect, stageMove, uprightSize } from '../shared/canvasTurn.js';
 import { readBrowserKtx2Options } from '../ktx2/ktx2Textures.js';
 
@@ -143,6 +144,11 @@ export interface PlayOptions {
   readonly background?: number;
   /** Clears a frame to nothing, so that what the page has under the canvas shows through. `background` is then not drawn. */
   readonly transparent?: boolean;
+  /**
+   * Pass pointer gestures on empty parts of a transparent interface to this underlying canvas in the same page.
+   * Omit it to keep browser input on Play. The desktop WebGPU layer already targets the main canvas.
+   */
+  readonly passThroughTo?: HTMLCanvasElement;
   /** Where the canvas goes. Without it the game fills the window. */
   readonly parent?: HTMLElement;
   /** A canvas of the page to draw on, as it is placed there. Without it one is made and fitted. */
@@ -1052,6 +1058,21 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     ? undefined
     : (options.canvas?.ownerDocument ?? options.parent?.ownerDocument ?? globalThis.document);
   if (!driver && page === undefined) throw invalid('play needs a page');
+  const sceneCanvas = options.passThroughTo;
+  if (
+    sceneCanvas !== undefined &&
+    (page === undefined ||
+      options.transparent !== true ||
+      !sceneCanvas ||
+      sceneCanvas === options.canvas ||
+      sceneCanvas.ownerDocument !== page ||
+      !sceneCanvas.isConnected ||
+      !page.defaultView ||
+      typeof page.defaultView.Window !== 'function' ||
+      typeof page.defaultView.HTMLCanvasElement !== 'function' ||
+      !(sceneCanvas instanceof page.defaultView.HTMLCanvasElement))
+  )
+    throw invalid('passThroughTo needs a transparent game and another canvas attached to the same page');
   const win = driver?.events ?? page?.defaultView ?? (globalThis as unknown as Window);
   // Omitted audio is a convenience: a host without either native live audio constructor
   // still starts the game. Explicit true is a requirement and fails before owning page resources.
@@ -1087,6 +1108,12 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       wholeScale)
   )
     throw invalid("The desktop overlay needs WebGPU, fit: 'expand' and the window's orientation");
+  if (
+    sceneCanvas !== undefined &&
+    typeof desktop?.openEgretOverlay === 'function' &&
+    (!nativeLayer || page?.querySelector('canvas') !== sceneCanvas)
+  )
+    throw invalid('passThroughTo needs the main desktop canvas');
   const overlay = nativeLayer ? openLayer.call(desktop) : undefined;
   const shape = orientation === 'portrait' && options.portrait !== undefined ? options.portrait : { width, height };
   let holder: HTMLElement | undefined,
@@ -1177,11 +1204,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       throw cause;
     }));
   const { engine, scope, stage } = baseBrowser;
-  if (overlay)
-    overlay.hitTest = (clientX, clientY) => {
-      const at = baseBrowser.toStage(clientX, clientY);
-      return hitTestStage(stage, at.x, at.y) !== undefined;
-    };
+  let stopPassing: (() => void) | undefined;
   const revision = renderMode === 'on-demand' ? engine.watchDisplayRevision(scope) : undefined;
   let lastFrame: BrowserGame['frame'] | undefined,
     lastRevision = -1,
@@ -3012,6 +3035,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       cancelPointerLock();
       if (lockRequest === undefined) removeLockListeners();
       unwatchMotion();
+      stopPassing?.();
       wake?.dispose();
       // Caller-controlled loading can outlive the game. Release its waiters now;
       // late completion cannot re-enable updates or restart the closed loop.
@@ -3108,6 +3132,28 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     if (!disposed) placeAllPinned(true);
   });
   try {
+    if (overlay || sceneCanvas) {
+      const hit = (x: number, y: number): boolean => {
+        if (widgets.asking || views.modalActive) return true;
+        const at = baseBrowser.toStage(x, y);
+        return hitTestStage(stage, at.x, at.y) !== undefined;
+      };
+      if (overlay) overlay.hitTest = hit;
+      else if (sceneCanvas)
+        stopPassing = forwardOverlayPointers(
+          surface,
+          sceneCanvas,
+          baseBrowser,
+          event => {
+            const { clientX: x, clientY: y } = event;
+            const box = sceneCanvas.getBoundingClientRect();
+            if (!sceneCanvas.isConnected || x < box.left || y < box.top || x >= box.right || y >= box.bottom)
+              return false;
+            return !hit(x, y);
+          },
+          onError ? { onError } : {}
+        );
+    }
     if (audio.mixed) await audio.makePresets();
     await runSetup(false);
     if (disposed) throw new EgretError('SCOPE_CLOSED');

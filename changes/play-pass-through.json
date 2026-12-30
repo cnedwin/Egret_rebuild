@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "Pass input through empty areas of a transparent Play interface",
+    "body": "Set `PlayOptions.passThroughTo` to the scene canvas under a transparent browser interface. Controls and Play dialogs keep input. Drags stay with the layer where they began. Browser routing is unchanged when the option is omitted. See [embedding Play](docs/play.md#embedding-a-game-alongside-page-controls)."
+  },
+  "zh": {
+    "title": "透明 Play 界面的空白处可把指针事件转给下层画布",
+    "body": "在浏览器中，将透明界面的 `PlayOptions.passThroughTo` 设为下层场景画布。控件和 Play 弹窗仍接收自己的输入，拖动始终由按下时的那一层处理。省略该选项时，浏览器保留原有行为。详见 [Play 指南](docs/play.md)。"
+  },
+  "guide": [
+    "play-page-controls"
+  ]
+}
