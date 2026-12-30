@@ -19,6 +19,8 @@ for (const pass of frame.passes) console.log(pass.viewIndex, pass.stage, pass.gp
 
 开始下一次测量时也会轮询。请保留帧对象，轮询后重新读取属性。每次取得的计时值都是不可变快照。入口导出 `WebGPUFrameMetrics3D`、`WebGPUFramePass3D`、`WebGPUTiming3D` 和 `WebGPUStage3D` 四个类型。
 
+每次测量默认最多为 64 遍绘制计时。首帧上传需要 98 遍时，可用 `renderer.measureFrame(draw, { gpuTiming: true, gpuPassLimit: 128 })`。可选的上限必须是 1 到 256 的整数，无效值在绘制前报 `WORLD3D_INPUT_INVALID`。下次不设置时仍用 64。只有空闲槽位可扩容，扩大后可复用到重置或销毁。最多同时记录四帧，每个槽位最多 512 个查询和两块各 4096 字节的缓冲。只设置上限不会启用 GPU 计时。
+
 ## 如何判读采样
 
 渲染器自行申请设备时，如果适配器支持，就申请 `timestamp-query`。借用设备须事先启用该特性。渲染器直接在自己的 [WebGPU 渲染通道描述符](https://www.w3.org/TR/webgpu/#dictdef-gpurenderpassdescriptor)中配置首尾时间戳。每个采样帧统一解析一次已写入的查询对，再异步映射读回缓冲。绘制与轮询都不等待队列完成。
@@ -33,7 +35,7 @@ for (const pass of frame.passes) console.log(pass.viewIndex, pass.stage, pass.gp
 | `equal`、`inverted` | 同刻度或倒序。均不返回时长。跨通道顺序倒置也会使整段无效。 |
 | `disabled`、`unsupported` | 未开启 GPU 计时，或当前设备缺少该特性。 |
 | `pending` | 后续帧再轮询。 |
-| `busy`、`overflow` | 四个槽位已满，或本帧超过 64 个计时通道。绘制继续，只有部分通道的时间戳时不报告整帧时长。 |
+| `busy`、`overflow` | 四个槽位已满，或本帧超过本次测量的计时上限。绘制继续，只有部分通道的时间戳时不报告整帧时长。 |
 | `unavailable`、`context-lost` | 空帧、缺失时间戳、分配或读回失败、结果发布前释放均无可用时长。设备丢失时，未完成样本标为 `context-lost`。 |
 
 设备丢失或渲染器释放时会回收查询集与缓冲。旧映射迟到也无法将结果写入新设备。调用 `restoreDevice()` 后，下一次测量会重新检查新设备的特性。

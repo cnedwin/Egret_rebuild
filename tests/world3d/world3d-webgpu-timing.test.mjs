@@ -90,12 +90,12 @@ async function setup(t, supported) {
     renderer.dispose();
   });
   const draw = () => renderer.render(scene, camera, target);
-  const capture = (count = 1) =>
+  const capture = (count = 1, options = {}) =>
     renderer.measureFrame(
       () => {
         for (let i = 0; i < count; i++) draw();
       },
-      { gpuTiming: true }
+      { gpuTiming: true, ...options }
     );
   return { ...mock, renderer, draw, capture };
 }
@@ -198,6 +198,48 @@ test('bounded slots never block draws or publish truncated spans, failed maps re
   assert.equal(frames[1].gpuTime.status, 'unavailable');
   assert.ok(queries.every(q => q.destroyed === 1));
   assert.throws(() => capture(), { code: 'WORLD3D_DISPOSED' });
+});
+
+test('a GPU pass limit measures a 98-pass upload without changing the next frame or stealing a busy slot', async t => {
+  const { renderer, capture, queries, maps, resolves, writes } = await setup(t);
+  const first = capture();
+  await settle(renderer, maps[0], [100n, 200n]);
+  assert.equal(first.gpuTime.status, 'ready');
+  const upload = capture(98, { gpuPassLimit: 128 });
+  assert.equal(queries[0].destroyed, 1);
+  assert.equal(queries[1].count, 256);
+  assert.equal(resolves.at(-1)[2], 196);
+  assert.equal(writes.at(-1).endOfPassWriteIndex, 195);
+  await settle(
+    renderer,
+    maps[1],
+    Array.from({ length: 196 }, (_, i) => 1000000n * BigInt(i + 1))
+  );
+  assert.deepEqual(upload.gpuTime, { status: 'ready', milliseconds: 195 });
+  assert.deepEqual(upload.gpuCoverage, { total: 98, ready: 98, pending: 0, validRatio: 1 });
+  const normal = capture(65);
+  assert.equal(normal.gpuTime.status, 'overflow');
+  assert.equal(queries.length, 2);
+  assert.equal(writes.at(-1), undefined);
+  for (let i = 0; i < 3; i++) capture();
+  assert.equal(capture(1, { gpuPassLimit: 256 }).gpuTime.status, 'busy');
+  assert.equal(queries.length, 5);
+  renderer.dispose();
+  assert.ok(queries.every(query => query.destroyed === 1));
+});
+
+test('invalid GPU pass limits fail before the draw and keep the recorder usable', async t => {
+  const { renderer, queries, capture } = await setup(t);
+  let calls = 0;
+  for (const gpuPassLimit of [0, -1, 257, 1.5, NaN, Infinity, '128', null])
+    assert.throws(() => renderer.measureFrame(() => calls++, { gpuTiming: true, gpuPassLimit }), {
+      code: 'WORLD3D_INPUT_INVALID'
+    });
+  assert.equal(calls, 0);
+  assert.equal(queries.length, 0);
+  const one = capture(2, { gpuPassLimit: 1 });
+  assert.equal(one.gpuTime.status, 'overflow');
+  assert.equal(one.passes[1].gpuTime.status, 'overflow');
 });
 
 test('late completions cannot publish into a lost device or its replacement', async t => {

@@ -58,7 +58,7 @@ Code written for 7.2, or from memory of an older Egret, can rely on what 7.3 cha
 - Pick the target early. A [web page](guide/cards/ship/ship-web-page.txt), [mobile app](guide/cards/ship/ship-mobile-app.txt), [WeChat mini game](guide/cards/ship/ship-wechat-minigame.txt) and [Steam game](guide/cards/ship/ship-steam-desktop.txt) have different input, size and save requirements.
 - Build [menus and results](guide/cards/input/game-screens.txt) in the safe area. Test [gestures and cancellation](guide/cards/input/gestures.txt) before opening a modal, then retry and reopen a save.
 - Where an artist drew the buttons, panels and rows, use [controls that wear those pictures](guide/cards/input/skin-ui.txt): `createSkinUi` of `@egret/engine/web/skin`, from Engine 7.5.0 on. It has [scrolling lists, bags and tabs](guide/cards/input/skin-lists.txt), and [windows, text boxes and sliders](guide/cards/input/skin-windows.txt). For the screens of an Egret 5 game, see [what each EUI control becomes](guide/cards/input/eui-to-skin-ui.txt).
-- [Diagnose a long frame](guide/cards/perf/frame-budget.txt) before [preparing shaders](guide/cards/perf/prepare-programs.txt). Record both preparation and first use. For a WebGL2 HUD, check pending frames before changing `webgl2MaxPendingFrames`.
+- [Diagnose a long frame and check WebGPU pass limits](guide/cards/perf/frame-budget.txt) before [preparing shaders](guide/cards/perf/prepare-programs.txt). Record both preparation and first use. For a WebGL2 HUD, check pending frames before changing `webgl2MaxPendingFrames`.
 - Check [touch bounds](examples/screen-check/README.md) in CSS pixels. Test [modal input handoff](examples/multi-pointer/README.md) and [late downloads after a scene change](examples/resource-scene/README.md).
 - [Compare game builds](guide/cards/verify/compare-game-builds.txt). Find a [replay from 26 games](knowledge-base/en/docs/game-iteration.md) for balance, touch, animation, frame time or reload behaviour.
 - [Replay a design decision](guide/areas/polish.txt) with `node tools/egret-guide.mjs --phase prototype --genre rhythm`. Use `--case Tidelight` for a template and its tests.
@@ -357,6 +357,8 @@ export default async function (player) {
 - A face that speaks and smiles moves more than eight shapes: let its mesh [blend up to 32 at once](guide/cards/world3d/morph-influences.txt).
 - If the bumps of a normal map look like dents, its green points the other way: see [`invertNormalMapY`](guide/cards/world3d/normal-map-direction.txt).
 - [Error codes](knowledge-base/en/docs/error-codes.md) and [every entry](knowledge-base/en/docs/entry-points.md)
+
+For [World3D WebGPU timing](knowledge-base/en/docs/world3d-webgpu-timing.md), try `measureFrame(draw, { gpuTiming: true, gpuPassLimit: 128 })` on a frame with more than 64 passes. A partial measurement cannot give the whole frame's GPU time.
 
 For a slow 3D game, inspect [automatic quality](guide/cards/perf/automatic-quality.txt) and `app.qualityStats` before forcing a tier. Read [texture residency](guide/cards/perf/texture-residency.txt) through `renderer.info.textureResidency` on built-in renderers. Check [offline GLB eligibility](guide/cards/world3d/offline-glb-lod.txt) for distant scenery. For a hitch when turning, separate [program preparation](guide/cards/world3d/auto-instance-programs.txt) from [geometry uploads](guide/cards/perf/geometry-warmup.txt).
 
