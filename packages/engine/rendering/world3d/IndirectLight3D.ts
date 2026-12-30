@@ -9,10 +9,11 @@ import { LIGHT_PROBES3D_LIMITS, LightProbeVolume3D, PROBE_FLOATS_3D, type ProbeS
 import { srgbToLinear } from './math3D.js';
 import type { Scene3D } from './Object3D.js';
 import type { ReflectionProbe3D } from './ReflectionProbe3D.js';
-import { SkyLight3D, addRadianceSample3D } from './SkyLight3D.js';
+import { SKY_LIGHT_TERMS_3D, SkyLight3D, addRadianceSample3D } from './SkyLight3D.js';
 import { isHalfFloatPixels3D, isTexturePixels3D, type CubeTexture3D } from './Texture3D.js';
 
 const VOLUME_FLOATS = 16,
+  SKY_NUMBERS = SKY_LIGHT_TERMS_3D * 4,
   MAX_SUNS = 4;
 /** Probes lit for the first picture, a few milliseconds of work. */
 const FIRST_PROBES = 32768;
@@ -156,8 +157,8 @@ export class IndirectLight3D {
   }));
   readonly #active: ProbeSun3D[] = [];
   /** The sky and suns the probes were last lit by. */
-  readonly #lit = new Float32Array(9 * 4 + MAX_SUNS * 6);
-  readonly #now = new Float32Array(9 * 4 + MAX_SUNS * 6);
+  readonly #lit = new Float32Array(SKY_NUMBERS + MAX_SUNS * 6);
+  readonly #now = new Float32Array(SKY_NUMBERS + MAX_SUNS * 6);
   /** Probes still to be lit in this round, and where it goes on. */
   #left = 0;
   #volume = 0;
@@ -269,23 +270,22 @@ export class IndirectLight3D {
     now.fill(0);
     now.set(this.sky.coefficients);
     for (let i = 0; i < this.#active.length; i++) {
-      now.set(this.#active[i]!.direction, 36 + i * 6);
-      now.set(this.#active[i]!.color, 39 + i * 6);
+      now.set(this.#active[i]!.direction, SKY_NUMBERS + i * 6);
+      now.set(this.#active[i]!.color, SKY_NUMBERS + 3 + i * 6);
     }
-    let brightest = 0,
-      difference = 0;
-    for (let i = 0; i < now.length; i++) {
-      brightest = Math.max(brightest, Math.abs(now[i]!));
-      difference = Math.max(difference, Math.abs(now[i]! - this.#lit[i]!));
-    }
-    // A change too small to see is left alone, so that a still sky costs nothing.
-    if (difference > brightest * 0.002) {
-      this.#lit.set(now);
+    // A change too small to see is left alone, so that a still sky costs nothing. The sky and each sun are measured by
+    // their own brightness: under a sun, a change that shows in a dim sky's light would pass for none.
+    const lit = this.#lit;
+    let changed = differs(now, lit, 0, SKY_NUMBERS);
+    for (let at = SKY_NUMBERS; at < now.length; at += 6)
+      changed ||= differs(now, lit, at, 3) || differs(now, lit, at + 3, 3);
+    if (changed) {
+      lit.set(now);
       this.#left = this.probeCount;
       this.changedAt = this.updates;
     }
     // The first picture is not to show rooms without their light.
-    let budget = Math.max(Math.floor(this.probesPerFrame), this.updates === 1 ? FIRST_PROBES : 1);
+    let budget = Math.max(Math.floor(this.probesPerFrame) || 1, this.updates === 1 ? FIRST_PROBES : 1);
     const { runs } = this.changes;
     while (this.#left > 0 && budget > 0 && this.changes.count < LIGHT_PROBES3D_LIMITS.maxVolumes) {
       const volume = this.volumes[this.#volume];
@@ -318,7 +318,7 @@ export class IndirectLight3D {
         state = this.#volumeState.get(volume)!;
       if (state.ready) state.shown = Math.min(state.shown + 1 / APPEAR_FRAMES_3D, 1);
       volume.writeTable(table, i * VOLUME_FLOATS, first);
-      table[i * VOLUME_FLOATS + 11]! *= state.shown;
+      table[i * VOLUME_FLOATS + 11]! *= volume.isDisposed ? 0 : state.shown;
       first += volume.probeCount;
     }
   }
@@ -328,7 +328,7 @@ export class IndirectLight3D {
     let light = 0,
       inside = 0;
     for (const volume of this.volumes) {
-      const share = (1 - inside) * volume.sampleMean(around, position, this.sky);
+      const share = volume.isDisposed ? 0 : (1 - inside) * volume.sampleMean(around, position, this.sky);
       light += share * luminance(around);
       inside += share;
       if (inside > 0.999) break;
@@ -342,6 +342,16 @@ export class IndirectLight3D {
   }
 }
 const around = new Float64Array(3);
+/** Whether `count` numbers from `from` on changed by more than a 500th of the largest of them. */
+function differs(now: Float32Array, before: Float32Array, from: number, count: number): boolean {
+  let largest = 0,
+    difference = 0;
+  for (let i = from; i < from + count; i++) {
+    largest = Math.max(largest, Math.abs(now[i]!), Math.abs(before[i]!));
+    difference = Math.max(difference, Math.abs(now[i]! - before[i]!));
+  }
+  return difference > largest * 0.002;
+}
 function luminance(color: ArrayLike<number>): number {
   return color[0]! * 0.2126 + color[1]! * 0.7152 + color[2]! * 0.0722;
 }

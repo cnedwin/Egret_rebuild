@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // The still triangles of a scene in one place, with the colour each sends light back in, and rays through them: what
 // light probes are baked against. Built and traced on the CPU, a small piece at a time.
+import { SkinnedInstancedMesh3D } from './AnimationTexture3D.js';
+import { BatchedMesh3D } from './Batch3D.js';
+import { Camera3D } from './Camera3D.js';
 import { World3DError } from './core3D.js';
+import type { Geometry3D } from './Geometry3D.js';
+import { Lod3D, terrainLodHooks3D } from './helpers3D.js';
 import type { Material3D } from './Material3D.js';
 import { mat4Determinant, mat4Multiply, srgbToLinear } from './math3D.js';
 import { InstancedMesh3D, Mesh3D, activeInstances3D } from './Mesh3D.js';
@@ -24,7 +29,7 @@ export interface BakeSceneOptions3D {
   /**
    * Return false to leave a mesh out: doors, furniture that moves, thin leaves, and props smaller than the distance
    * between probes, on which a probe that falls inside one draws an edge. Skinned and see-through meshes are always
-   * left out.
+   * left out, and of a `Lod3D` or a terrain the finest level alone counts.
    */
   readonly filter?: (mesh: Mesh3D) => boolean;
   /**
@@ -224,22 +229,29 @@ export function* gatherBakeGeometry3D(
   options: BakeSceneOptions3D = {}
 ): Generator<void, BakeGeometry3D, void> {
   const meshes: Mesh3D[] = [],
-    mask = options.layerMask ?? 0xffffffff;
+    mask = options.layerMask ?? 0xffffffff,
+    eye = new Camera3D('perspective');
   root.updateWorldMatrix();
   root.updateWorldMatrices();
-  root.traverse(object => {
-    if (!object.visible) return false;
+  const visit = (object: Object3D): void => {
     if (
       object instanceof Mesh3D &&
       object.skeleton === undefined &&
+      !(object instanceof SkinnedInstancedMesh3D) &&
       (object.layers & mask) !== 0 &&
       object.geometry.topology === 'triangles' &&
       object.geometry.getAttribute('position') &&
       (options.filter === undefined || options.filter(object))
     )
       meshes.push(object);
-    return true;
-  });
+    // Which level of detail is visible is the last camera's affair: from afar it would be a coarse one, or none.
+    const levels = object instanceof Lod3D ? object.levels : [];
+    for (const child of object.children) {
+      const level = levels.findIndex(entry => entry.object === child);
+      if (level < 0 ? child.visible : level === 0) visit(child);
+    }
+  };
+  if (root.visible) visit(root);
 
   let capacity = 4096,
     count = 0,
@@ -250,7 +262,9 @@ export function* gatherBakeGeometry3D(
   const world = new Float32Array(16),
     p = new Float64Array(9);
   for (const mesh of meshes) {
-    const geometry = mesh.geometry,
+    // A batch joins its shapes when it is first drawn, which may be long after the bake.
+    if (mesh instanceof BatchedMesh3D) mesh.flush();
+    const geometry = finest(mesh, eye, box),
       positions = geometry.getAttribute('position')!.data,
       index = geometry.index?.data,
       total = index ? index.length : positions.length / 3,
@@ -261,7 +275,11 @@ export function* gatherBakeGeometry3D(
       return {
         start: group.start,
         end: Math.min(group.start + group.count, total),
-        solid: material.alphaMode !== 'blend' && !(material.transmission > 0) && !material.billboard,
+        solid:
+          material.alphaMode !== 'blend' &&
+          !(material.transmission > 0) &&
+          !material.billboard &&
+          !material.screenSpace,
         side: material.side,
         color: albedoOf(material, options)
       };
@@ -328,6 +346,14 @@ export function* gatherBakeGeometry3D(
   return yield* sortTriangles(corners, colors, doubles, count);
 }
 
+/** What a mesh shows from close by: a piece of terrain near the box, seen from its middle, is at its finest. */
+function finest(mesh: Mesh3D, eye: Camera3D, box: ArrayLike<number>): Geometry3D {
+  const pick = terrainLodHooks3D.get(mesh);
+  if (!pick || !sphereNear(mesh.geometry.boundingSphere, mesh.matrixWorld, box)) return mesh.geometry;
+  const [x = 0, y = 0, z = 0] = mesh.worldBoundingSphere;
+  eye.setPosition(x, y, z).updateWorldMatrix();
+  return pick(eye, 1, false);
+}
 function grown(data: Float32Array, length: number): Float32Array<ArrayBuffer> {
   const next = new Float32Array(length);
   next.set(data);
