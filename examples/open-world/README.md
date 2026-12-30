@@ -14,6 +14,7 @@ Scenes for large, realistic open worlds. Everything in them is made in code, and
 | `characters` | Skin, hair, eyes and silk, from lifelike to painted |
 | `faces` | A face with 52 shapes that blends 32 at once |
 | `motion` | Root motion, layers, hands, looking and springs of one walker |
+| `wardrobe` | Swap brocade, a crown and bracers while the same character walks and grips a spear |
 | `film` | A cutscene played from a JSON file, with mouths that follow speech |
 | `ground` | Twelve ground materials that blend by height, with rain, snow and cliffs |
 | `forest` | 200,000 trees on four square kilometres |

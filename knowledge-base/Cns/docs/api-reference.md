@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2326 个导出，其中 90 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2330 个导出，其中 90 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -389,6 +389,7 @@
 | `cascadeSplits3D` | 函数 | View-space far distance of each cascade, blending uniform and logarithmic spacing. |
 | `CatmullRomCurve3D` | 类 | Smooth curve through every control point. |
 | `CatmullRomKind3D` | 类型 | How a Catmull-Rom curve is parameterized between its points. |
+| `CharacterAssembly3D` | 接口 | Slot changes commit together. |
 | `CharacterController3D` | 类 | Kinematic capsule that slides along the world instead of being simulated. |
 | `CharacterControllerOptions3D` | 接口 | A character controller to make: its radius and height, where it starts, the steepest slope it climbs, and what it collides with. |
 | `CharacterHead3D` | 类 | Where a head is and faces. |
@@ -397,6 +398,8 @@
 | `CharacterMaterial3D` | 类 | A material of `createSkinMaterial3D`, `createHairMaterial3D`, `createEyeMaterial3D` or `createSilkMaterial3D`. |
 | `CharacterMotor3D` | 类 | A walking, jumping character. |
 | `CharacterMotorOptions3D` | 接口 | How a character moves: its jump and gravity, the steps it climbs, its acceleration and air control, and its grace time to jump. |
+| `CharacterPart3D` | 接口 | One detached, exclusively owned part. |
+| `CharacterSource3D` | 类型 | A null part removes the slot. |
 | `checkSdfGeometry3D` | 函数 | Says which parts of a shape a mesh made with these options would lose or break up because they are thinner than a cell of its grid, how thick they are and which `resolution` would hold them. |
 | `CircleGeometryOptions3D` | 接口 | A circle to make: its radius, segments and arc. |
 | `clamp` | 函数 | The value, kept between `min` and `max`. |
@@ -431,6 +434,7 @@
 | `createBoxHelper3D` | 函数 | Makes lines that show an object's bounding box. |
 | `createCameraHelper3D` | 函数 | Makes lines that show what a camera sees. |
 | `createCapsuleGeometry3D` | 函数 | Capsule along Y; `height` is the length of the cylindrical middle section. |
+| `createCharacterAssembly3D` | 函数 | Assemble clothing and props on one existing character. |
 | `createCharacterController3D` | 函数 | Makes a capsule that walks and slides along what it hits, for a character. |
 | `createCharacterHead3D` | 函数 |  |
 | `createCharacterMotor3D` | 函数 | Makes a character motor that walks, jumps and climbs steps in a physics world. |

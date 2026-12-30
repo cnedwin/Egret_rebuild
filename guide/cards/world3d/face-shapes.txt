@@ -38,6 +38,8 @@ node tools/lip-sync.mjs timing.json --face hero --at 4.2 --out mouth.json
 
 A WAV of 16 kHz or more gives open, rounded, spread, shut and silent. A table of sounds, words or pinyin with times gives more, and is better where there is one. The WAV way was measured on synthetic speech only, never on recordings of people: look at the result.
 
+For timed Mandarin text, provide `text` and optional whole-cue `pinyin` for ambiguous words. See [character assembly](world3d-assembly.txt).
+
 Types: `FacePlayer3D`, `FaceLayer3D`, `FaceOptions3D`, `FaceIdleOptions3D`, `FacePose3D`, `FaceShape3D`.
 
 中文补充：一个网格平时最多同时混合 8 个变形目标，嘴型缺了先看 `leftOut`，再把 `maxMorphInfluences` 设大；口型工具没有在真人录音上验证过。

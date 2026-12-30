@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/world3d/character-assembly-3d.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/wardrobe.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/wardrobe.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/lip-sync/build-mandarin.mjs",
+      "originRole": "First-party world3d-assembly implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/lip-sync/mandarin.txt",
+      "originRole": "Third-party data derived from Unicode Character Database 17.0.0 kMandarin. Unicode-3.0 license, source and notice included in the file. Rebuilt offline with tools/lip-sync/build-mandarin.mjs."
+    },
+    {
+      "path": "guide/cards/world3d/world3d-assembly.txt",
+      "originRole": "First-party world3d-assembly documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-assembly.json",
+      "originRole": "First-party world3d-assembly documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-assembly.md",
+      "originRole": "First-party world3d-assembly documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-assembly.md",
+      "originRole": "First-party world3d-assembly documentation, developed with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-assembly.md",
+      "zh": "knowledge-base/Cns/docs/world3d-assembly.md"
+    }
+  ]
+}
