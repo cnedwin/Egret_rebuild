@@ -21,6 +21,7 @@ import {
   placeImpostorTile3D
 } from '../../packages/engine/dist/rendering/world3d/Impostor3D.js';
 import { MASS_RANGE_STRIDE_3D, massPlanes3D } from '../../packages/engine/dist/rendering/world3d/massCull3D.js';
+import { MASS_SHADERS_3D } from '../../packages/engine/dist/rendering/world3d/massShader3D.js';
 import { massSource3D } from '../../packages/engine/dist/rendering/world3d/MassInstances3D.js';
 import { TextureView3D } from '../../packages/engine/dist/rendering/world3d/textureDemand3D.js';
 
@@ -423,6 +424,27 @@ test('MI07 UNIT half way between two levels, where rounding is a tie, both part 
   assert.deepEqual([near, far], [0, 1]);
   assert.equal(leaving, 16384 / 32767);
   assert.equal(coming, -leaving);
+});
+
+test('MI13 UNIT the grain between two levels is another each frame under temporal anti-aliasing, and still without', () => {
+  const text = /fn egretMassHidden[^]*?\n}/.exec(MASS_SHADERS_3D[1].wgsl.declare)[0],
+    turn = /let turn = select\(0\.0, ([\d.]+) \* \(frameExt\.time\.z % ([\d.]+)\), moving\);/.exec(text);
+  assert.ok(turn, 'the number of the frame moves the grain');
+  assert.match(text, /let moving = any\(frameExt\.jitter != vec4f\(0\.0\)\) && all\(other < /);
+  assert.match(text, /floor\(pixel\) \+ turn/);
+  // Over the frames the picture is gathered from, every pixel gives up about the share of them that it should.
+  const fract = x => x - Math.floor(x);
+  for (const share of [0.25, 0.5, 0.75])
+    for (let pixel = 0; pixel < 40; pixel++) {
+      let gone = 0;
+      for (let frame = 0; frame < 16; frame++) {
+        const at = (frame % turn[2]) * turn[1],
+          x = pixel * 7 + at,
+          y = pixel * 3 + at;
+        if (fract(52.9829189 * fract(x * 0.06711056 + y * 0.00583715)) < share) gone++;
+      }
+      assert.ok(Math.abs(gone / 16 - share) < 0.2, `pixel ${pixel}: ${gone} of 16 for ${share}`);
+    }
 });
 
 test('IM01 UNIT the pictures around a view hold it between them, and their axes are square to it', () => {

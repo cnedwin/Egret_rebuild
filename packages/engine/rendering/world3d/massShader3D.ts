@@ -31,11 +31,15 @@ fn egretMassPlace(index: u32) -> mat4x4f {
 
 /**
  * Which pixels a level gives up. Above 0 it is leaving and loses the pixels whose share lies below; below 0 it is
- * coming in and has only those, so the two together cover every pixel once.
+ * coming in and has only those, so the two together cover every pixel once. Under temporal anti-aliasing the grain is
+ * another each frame, and adds up to a blend of the two; a shadow map is drawn by another matrix and keeps its own.
  */
 const FADE = /* wgsl */ `
 fn egretMassHidden(pixel: vec2f, fade: f32) -> bool {
-    let share = fract(52.9829189 * fract(dot(floor(pixel), vec2f(0.06711056, 0.00583715))));
+    let other = abs(frame.viewProjection[3].zw - frameExt.viewProjection[3].zw) + abs(frame.viewProjection[2].zw - frameExt.viewProjection[2].zw);
+    let moving = any(frameExt.jitter != vec4f(0.0)) && all(other < vec2f(0.0001));
+    let turn = select(0.0, 5.588238 * (frameExt.time.z % 64.0), moving);
+    let share = fract(52.9829189 * fract(dot(floor(pixel) + turn, vec2f(0.06711056, 0.00583715))));
     if (fade > 0.0) { return share < fade; }
     return share >= -fade;
 }
