@@ -238,9 +238,11 @@ ${choose}    if (total < 0.002) { w = vec4f(1.0, 0.0, 0.0, 0.0); id = vec4f(0.0)
 
     // Rows run down a picture, so height runs against them on walls.
     let p = world * vec3f(1.0, -1.0, 1.0);
-    let px = dpx * vec3f(1.0, -1.0, 1.0);
-    let py = dpy * vec3f(1.0, -1.0, 1.0);
-    let reach = max(length(dpx), length(dpy));
+    // Frames that are gathered into one picture read finer levels, by mipBias().
+    let finer = exp2(mipBias());
+    let px = dpx * vec3f(finer, -finer, finer);
+    let py = dpy * vec3f(finer, -finer, finer);
+    let reach = max(length(px), length(py));
     var score = vec3f(0.0);
     var depth = vec3f(1.0);
 ${look}
