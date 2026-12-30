@@ -220,7 +220,7 @@ A native player draws a scene from a bounded packet. Content that a browser draw
 | `unlit-hdr-as-emission`<br>`unlit-glow-as-color`<br>`trail-hdr-as-tint` | The same brightness, carried by the glow or the base color. |
 | `multiply-as-normal`<br>`hard-particle-edges`<br>`geometric-depth-offset` | Ordinary blending, particles with hard edges where they meet a surface, and decals held apart by their distance only. |
 | `unified-tone-mapping`<br>`custom-shader-base-material` | Tone mapping applies to every surface. An unregistered shader leaves its base material. |
-| `engine-shader-base-material` | Skin, hair, eyes and silk have their own shading in WebGPU alone. The standard material beneath them is drawn. |
+| `engine-shader-base-material` | Skin, hair, eyes, silk and ground of many layers have their own shading in WebGPU alone. The standard material beneath them is drawn; ground wears the picture that stands in for its layers. |
 | `normalized-material`<br>`normalized-roughness`<br>`normalized-vertex-color`<br>`normalized-instance-color`<br>`normalized-light`<br>`normalized-shadow`<br>`normalized-scene`<br>`normalized-post-settings` | A value outside the supported range takes the nearest supported one. |
 | `image-left-out`<br>`second-uv-image-left-out`<br>`image-without-uv-left-out` | The surface without that image: it was disposed or has no readable pixels, it uses the second texture coordinates, or the geometry has no texture coordinates. |
 | `image-limit`<br>`texture-mip-budget`<br>`linear-color-to-srgb` | A scene holds 95 images, or 89 with an environment. Past that, occlusion and roughness maps go first and base maps last. Large images are reduced, and linear color images are converted. |

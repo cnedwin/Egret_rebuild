@@ -500,3 +500,20 @@ export type {
   SkinMaterialOptions3D,
   StylizationOptions3D
 } from './CharacterMaterial3D.js';
+
+export {
+  TERRAIN_LAYERS3D_LIMITS,
+  createTerrainLayersMaterial3D,
+  createTerrainWeights3D,
+  packTerrainLayer3D,
+  setTerrainLayers3D
+} from './TerrainLayers3D.js';
+export type {
+  TerrainLayer3D,
+  TerrainLayerMaps3D,
+  TerrainLayerRule3D,
+  TerrainLayersMaterialOptions3D,
+  TerrainLayersSettings3D,
+  TerrainWeights3D,
+  TerrainWeightsOptions3D
+} from './TerrainLayers3D.js';
