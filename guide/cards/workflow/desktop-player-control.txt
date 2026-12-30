@@ -1,0 +1,28 @@
+---
+id: desktop-player-control
+title: Control a development player
+applies: [play, play3d, world3d]
+triggers: ["desktop player control", "player CLI", "desktop recording", "egret-wing player", "egret.player/1", "桌面播放器调试", "命令行录屏", "后台输入回放", "手柄回放", "播放器性能采样"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: runtime-sdk/desktop/control.mjs, line: 1, commit: 70cbb0ee2ad511e89c220c16077ebc19cc6f91ef, pin: 70cbb0ee2ad511e89c220c16077ebc19cc6f91ef }
+engine: 70cbb0ee2ad511e89c220c16077ebc19cc6f91ef
+---
+
+# Control a development player
+
+Use the matching development host in a trusted checkout. For Codex, Claude and Wing, use the player CLI for game input, screenshots, recording, audio checks and performance. Keep desktop automation out of the loop.
+
+```sh
+node runtime-sdk/desktop/control.mjs --host <player> --scene <prepared-dir> --out <new-dir> --fixed-step --audio
+```
+
+- Expect `egret.player/1` paused at frame 1. Write one JSON object per line. Try `{"op":"input","action":"pad","value":"a=1"}`, `{"op":"advance","frames":3}`, then `{"op":"screenshot"}`. Send `release` and advance one frame to clear held inputs.
+- Use `record` before advancing and `endRecord` after. Read the AVI, PNGs and separate WAV. Use `inspect` for process counters and `check` while paused for exact frame, audio and memory assertions. Finish with `stop`. Check every reply and the exit code.
+- For a visible window replace `--fixed-step --audio` with `--mode window`. Prefer headless for unattended work. Paused and captured frames affect measured speed. Check for missing counters. Present calls alone cannot establish display timing.
+
+桌面播放器调试优先使用命令行。可模拟鼠标、键盘、触点、手柄与中文输入，记录画面与混音，核对每秒完成帧数和进程占用。后台长测使用无头模式。
+
+- Use `node Wing/bin/egret-wing.mjs player` with the same options. See `runtime-sdk/desktop/README.md` for the full protocol.
+- Send `{"op":"watch","intervalMs":500}`, then `resume`. Keep stdin open. Read metrics.jsonl for completed frames per wall second, process CPU and memory and the busiest Windows GPU engine for that process. Null means no measurement. Test actual speakers and display timing separately.
+- Input is scoped to the child. Use `mouse`, `wheel`, `tap`, `key`, `pad`, `compose` or `commit` as the input action. Check the host log for scene failures and the final report for audio truncation.

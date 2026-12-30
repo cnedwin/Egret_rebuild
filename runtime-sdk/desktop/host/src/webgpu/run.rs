@@ -2,7 +2,7 @@
 //! A scene with the browser renderer, from its start through its frames, and
 //! the loop of a run without a window.
 use super::{Page, Work};
-use crate::{gpu, js, pads, pointer, typing, Measure, Options, SceneFile};
+use crate::{control, gpu, js, pads, pointer, typing, Measure, Options, SceneFile};
 use std::time::{Duration, Instant};
 use winit::keyboard::ModifiersState;
 
@@ -167,14 +167,40 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
     measure.phases.push(("sceneReady", gpu::elapsed_ms(started)));
     measure.ready_ms = Some(since_start());
     measure.virtual_ready_ms = session.runtime.state.borrow().virtual_ms;
+    let scene_size = Some(size);
     let (mut size, mut density) = ((size.0 as f64, size.1 as f64), options.scale);
     let (mut mouse, mut modifiers, mut pad) = (pointer::Mouse::default(), ModifiersState::empty(), None);
     let mut method = typing::Method::default();
     if !options.pad_steps.is_empty() {
         measure.pad_reader = Some("script");
     }
+    // While a control request is pending the next frame has not started.
+    // Inspecting the previous one must not take an audio capture or advance
+    // either the virtual clock or the queued input.
+    let mut controller = control::Control::open(options)?;
+    let limit = options.frames.unwrap_or(if controller.is_some() { u32::MAX } else { 120 });
     let mut next = Instant::now();
-    for index in 0..options.frames.unwrap_or(120) {
+    'frames: for index in 0..limit {
+        if let Some(ctl) = controller.as_mut() {
+            loop {
+                match ctl.poll(measure.frames, true)? {
+                    control::Action::Run => break,
+                    control::Action::Wait => continue,
+                    control::Action::Stop => break 'frames,
+                    control::Action::Inspect(id) => {
+                        let window = ((size.0 * density).round() as u32, (size.1 * density).round() as u32);
+                        measure.window = Some((window, gpu::Viewport::whole(window)));
+                        measure.webgpu = Some(session.describe());
+                        let text = crate::report(options, Some(gpu), Some(&mut session.runtime), measure,
+                            scene_size, session.page.shown_size(), None);
+                        ctl.inspect(id, measure.frames, &text)?;
+                    }
+                    control::Action::Shot(id) => ctl.shot(id, measure.frames, session.page.control_picture())?,
+                }
+            }
+            // Do not rush through frames to catch up after a pause.
+            next = next.max(Instant::now());
+        }
         if options.paced {
             let now = Instant::now();
             if next > now {
@@ -201,6 +227,14 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
             session.page.resize(&mut session.runtime, size, density)?;
             eprintln!("egret: window at frame {index} {size:?} by {density}");
         }
+        if let Some(ctl) = controller.as_mut() {
+            for (points, pixels) in ctl.resizes() {
+                (size, density) = (points, pixels.unwrap_or(density));
+                session.page.resize(&mut session.runtime, size, density)?;
+            }
+            let place = pointer::Place { x: 0.0, y: 0.0, width: size.0 * density, height: size.1 * density };
+            ctl.inject(&mut session.runtime, measure, ((density, density), density), place)?;
+        }
         input(options, session, measure, index, (size, density), (&mut mouse, &mut modifiers, &mut pad, &mut method))?;
         if options.lose_device == Some(index) {
             eprintln!("egret: frame {index} takes the GPU device away");
@@ -217,6 +251,9 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
         session.page.wait();
         measure.gpu.push(gpu::elapsed_ms(waited));
         measure.frames += 1;
+        if let Some(ctl) = controller.as_mut() {
+            ctl.completed(measure.frames, || session.page.control_picture())?;
+        }
         if measure.first_frame_ms.is_none() {
             measure.first_frame_ms = Some(since_start());
             measure.phases.push(("firstFrame", gpu::elapsed_ms(frame_start)));
@@ -229,7 +266,11 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
         let (width, height, pixels) = session.page.picture()?;
         crate::write_png(path, width, height, &pixels)?;
     }
-    session.runtime.state.borrow_mut().audio.finish()
+    let close = if controller.is_some() {
+        control::close_headless(&mut session.runtime, |runtime| session.page.turn(runtime).map(|_| ()))
+    } else { Ok(()) };
+    let audio = session.runtime.state.borrow_mut().audio.finish();
+    close.and(audio)
 }
 
 /// What the command line has the player do in this frame.

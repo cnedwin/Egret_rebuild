@@ -3355,6 +3355,14 @@ button.roadmap-step[aria-expanded="true"]::after {
 .mobile-result code,.mobile-prereq details{flex-basis:100%;min-width:0}
 .mobile-prereq summary {cursor:pointer}
 .mobile-export [role=alert]{color:var(--text-main);font-weight:600}
+.mobile-export .player-debug{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;padding-top:12px}
+.player-debug input{width:74px;padding:6px;border:1px solid var(--border-bright);border-radius:6px;background:var(--bg-modal);color:var(--text-main)}
+.player-debug label{font-size:12px;color:var(--text-secondary)}
+.player-debug img{display:block;max-width:100%;max-height:260px;object-fit:contain;border-radius:8px}
+.player-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:0 0 6px}
+.player-metrics div{padding:7px 10px;border-radius:6px;background:var(--bg-modal)}
+.player-metrics dd{margin:0;color:var(--text-main);font-size:14px;font-variant-numeric:tabular-nums}
+.player-debug code{font-size:12px;overflow-wrap:anywhere;user-select:all}
 .publish-more{padding:0 4px}
 .publish-more a{display:inline-flex;align-items:center;padding-inline:8px}
 .publish-cards {

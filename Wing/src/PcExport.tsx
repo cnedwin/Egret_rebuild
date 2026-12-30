@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import React, { useEffect, useState } from 'react';
 import { SilentSounds } from './SilentSounds';
+import { PlayerPanel } from './PlayerPanel';
 import { UnlistedServers } from './UnlistedServers';
 
 type Notices = { complete: boolean; status: string } | null;
@@ -211,6 +212,7 @@ export function PcExport({
         </div>
       )}
       {(problem || job?.error) && <div role="alert">{problem || job?.error}</div>}
+      {projectKey && <PlayerPanel key={projectKey} project={project} projectKey={projectKey} />}
     </section>
   );
 }

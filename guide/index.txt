@@ -18,7 +18,7 @@ Start a game with the cards `first-playable-world` and `choose-entry`, and the r
 - [game](areas/game.txt) · 9 cards · The first action, feedback in the moving body, saves, two languages and balance.
 - [genre](areas/genre.txt) · 14 cards · Recipes by kind of game: loop, files, entries, cards to read first and what done means.
 - [polish](areas/polish.txt) · 42 cards · Replay a design decision at prototype, content or delivery. Use `--case <title>` to find a game.
-- [workflow](areas/workflow.txt) · 14 cards · Wing builds, skeletal animation, gameplay genes, tables, scene lifetime, Douyin export, portable RSDK, migration and EGS sessions.
+- [workflow](areas/workflow.txt) · 15 cards · Desktop player control, Wing builds, skeletal animation, gameplay genes, tables, scene lifetime, Douyin export, portable RSDK, migration and EGS sessions.
 - [structure](areas/structure.txt) · 3 cards · Display lifetime, game rules and what a Scope holds.
 - [entries](areas/entries.txt) · 2 cards · Which entry to start from, and the engine copy in a game.
 - [changes](areas/changes.txt) · 4 cards · 7.6 display and input, 7.5 screens, text, pictures and effects, 7.4 World3D upgrades, 7.3 defaults and 7.3.2 KTX2 support.

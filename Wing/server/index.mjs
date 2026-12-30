@@ -99,6 +99,7 @@ import { evaluateCoDirectorCards } from './codirector.mjs';
 import { createMcpDispatcher } from './mcp-server.mjs';
 import { engineVersionOfDir } from './engine-versions.mjs';
 import { desktopMobile, reserveSigningEnvironment } from './mobile-build.mjs';
+import { createPlayerSessions } from './player-session.mjs';
 import { mobileSettings } from './mobile-project.mjs';
 import { iosInputs, iosPlugins, nativeExportIssue } from './rsdk-project.mjs';
 import { assetSummary } from './mobile/ios-asset-packs.mjs';
@@ -292,6 +293,15 @@ export async function createWingServer(options = {}) {
     homeDir,
     protectTemplates,
     onAutoFork: (_sourceId, forked) => trackCreatedProject('auto_fork', forked)
+  });
+  // A developer can opt one physical project into native playback. Packaged Wing has no control module.
+  const players = createPlayerSessions({
+    env: options.workbenchLaunch || options.devProxy || isDesktopSession ? process.env : {},
+    homeDir,
+    ownerOf(id) {
+      const view = workspace.resolveProject(id);
+      return view && projectKey(view);
+    }
   });
   // The recycle bin finishes what a stopped process left before the server answers, and empties old entries daily.
   try {
@@ -3253,6 +3263,12 @@ export async function createWingServer(options = {}) {
         return;
       }
 
+      const player = /^\/api\/desktop\/player\/([^/]+)$/.exec(pathname);
+      if (player) {
+        await players.handle(req, res, player[1]);
+        return;
+      }
+
       const nativeBuild = /^\/api\/desktop\/mobile\/([^/]+)\/(android|ios|harmonyos|pc)\/([a-z-]+)$/.exec(pathname);
       if (nativeBuild) {
         if (!mobileDesktop) {
@@ -3807,7 +3823,7 @@ export async function createWingServer(options = {}) {
       stopStorageProblems();
       clearInterval(trashTimer);
       drafts.clear();
-      await Promise.all([closeLanguage(), imports.close()]);
+      await Promise.all([closeLanguage(), imports.close(), players.close()]);
       jobs.close();
       films.close();
       for (const client of wss.clients) client.terminate();

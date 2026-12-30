@@ -842,6 +842,20 @@ impl Page {
         self.state.borrow().picture()
     }
 
+    /// Read the most recent composite without starting a second frame.
+    /// Bound the control channel's readback before allocating any GPU staging.
+    pub(super) fn control_picture(&self) -> Result<(u32, u32, Vec<u8>), String> {
+        let (w, h) = self.shown_size().ok_or("No window image is available")?;
+        let state = self.state.borrow();
+        let (device, _) = state.shown_device().ok_or("No presentation device")?;
+        let limits = device.limits();
+        if !crate::control_extent((w, h), limits.max_texture_dimension_2d.min(8192), limits.max_buffer_size) {
+            return Err("The window is too large for a control picture".into());
+        }
+        drop(state);
+        self.picture()
+    }
+
     /// Whether there is a picture to show. A lost device has none: it can
     /// neither set up a window nor draw into one.
     pub fn is_drawn(&self) -> bool {
