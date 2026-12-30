@@ -11,16 +11,18 @@ const { scene } = await loadGltf3D(bytes);
 scene.traverse(node => {
   if (node instanceof Mesh3D && node.geometry.morphTargets.length > 8) node.maxMorphInfluences = 32;
 });
-await renderer.preparePipelines(scene, camera);
+await renderer.preparePipelines(scene, camera); // WebGPU
 ```
 
-这个数是整数，从 8 到 `MESH3D_LIMITS.maxMorphInfluences`，也就是 32。写别的会报 `WORLD3D_INPUT_INVALID`。有权重的目标比这个数还多时，画权重最大的那些。
+这个数是整数，从 8 到 `MESH3D_LIMITS.maxMorphInfluences`，也就是 32。写别的会报 `WORLD3D_INPUT_INVALID`。有权重的目标比这个数还多时，画权重最大的那些。不是有限数的权重当作 0。
+
+最后一行让着色器在第一帧之前就备好，只有 WebGPU 有它。WebGL2 上改用 [`preparePrograms`](world3d.md#webgl2-程序预准备)，把这样的网格传进去：颜色一次，再带 `pass: 'shadow'` 一次。
 
 `createFacePlayer3D` 按每个网格自己的数来：放不下的让它淡出，`face.leftOut` 说明少了几个。见[过场、表情和口型](world3d-cutscene.md)。
 
 ## 会怎样
 
-- 超过 8 时，变形目标多于八个的网格改用另一个着色器。用哪个只看这个数，不看当时的权重，所以做什么表情都不会临时换着色器。请在模型载入时就设好。游戏运行中要来回切换的，两种设置各准备一次管线。
+- 超过 8 时，变形目标多于八个的网格改用另一个着色器。用哪个只看这个数，不看当时的权重，所以做什么表情都不会临时换着色器。请在模型载入时就设好。游戏运行中要来回切换的，两种设置各准备一次着色器。
 - 权重为 0 的目标不占显卡时间。允许 32 个但很平静的脸，和只允许 8 个时一样快。
 - 没改过这个数的网格，画法和以前一样，着色器也是原来那个。
 - 颜色、深度和阴影几遍绘制，以及运动向量、实例、骨骼、自定义着色，都按同一个数来。WebGPU 和 WebGL2 都支持。

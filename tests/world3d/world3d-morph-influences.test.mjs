@@ -449,3 +449,56 @@ test('W3MORPH12 such meshes are drawn into targets, through several cameras, in 
   check(frame(scene, camera));
   target.dispose();
 });
+
+test('W3MORPH13 a weight that is no number moves nothing and leaves the other targets their places', async t => {
+  const { frame } = await open(t),
+    recording = recordingGL(),
+    traced = recordCalls(recording),
+    gl = webgl2.createWebGL2Renderer3D({ canvas: recording.canvas }),
+    mesh = morphing(40),
+    { scene, camera } = stage(mesh);
+  t.after(() => gl.dispose());
+  for (const most of [8, 32]) {
+    mesh.maxMorphInfluences = most;
+    // The first of them would hold its place against every stronger target that follows.
+    mesh.morphWeights.forEach((_, i) => (mesh.morphWeights[i] = (i + 1) / 64));
+    mesh.morphWeights.set([Number.NaN, Infinity, -Infinity]);
+    const strong = Array.from({ length: most }, (_, i) => [40 - most + i, (41 - most + i) / 64]);
+    const { draws } = frame(scene, camera);
+    assert.ok(draws.length >= 2);
+    for (const draw of draws) assert.deepEqual(objectOf(draw).moved, strong);
+    traced.take();
+    gl.render(scene, camera);
+    const calls = traced.take(),
+      lists = calls.flatMap((call, i) => (call[0] === 'uniform1iv' ? [[[...call[2]], [...calls[i + 1][2]]]] : []));
+    assert.ok(lists.length >= 2);
+    for (const [indices, weights] of lists)
+      assert.deepEqual(
+        indices.map((index, i) => [index, weights[i]]).sort((a, b) => a[0] - b[0]),
+        strong
+      );
+  }
+});
+
+test('W3MORPH14 WebGL2 has the programs of both settings ready when they are asked for beforehand', async t => {
+  const recording = recordingGL(),
+    traced = recordCalls(recording),
+    renderer = webgl2.createWebGL2Renderer3D({ canvas: recording.canvas }),
+    mesh = move(morphing(12), 12),
+    { scene, camera } = stage(mesh);
+  t.after(() => renderer.dispose());
+  for (const most of [8, 32]) {
+    mesh.maxMorphInfluences = most;
+    await renderer.preparePrograms([
+      { mesh, material: mesh.material, receiveShadows: true },
+      { mesh, material: mesh.material, pass: 'shadow' }
+    ]);
+  }
+  const prepared = traced.take().filter(call => call[0] === 'shaderSource' && /uMorphIndices/.test(call[2]));
+  assert.equal(prepared.filter(call => /uMorphIndices\[32\];/.test(call[2])).length, 2);
+  for (const most of [32, 8]) {
+    mesh.maxMorphInfluences = most;
+    renderer.render(scene, camera);
+    assert.ok(!traced.take().some(call => call[0] === 'shaderSource' && /uMorphIndices/.test(call[2])));
+  }
+});

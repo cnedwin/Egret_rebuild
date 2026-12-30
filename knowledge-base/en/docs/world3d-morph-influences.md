@@ -11,16 +11,18 @@ const { scene } = await loadGltf3D(bytes);
 scene.traverse(node => {
   if (node instanceof Mesh3D && node.geometry.morphTargets.length > 8) node.maxMorphInfluences = 32;
 });
-await renderer.preparePipelines(scene, camera);
+await renderer.preparePipelines(scene, camera); // WebGPU
 ```
 
-The number is whole, from 8 to `MESH3D_LIMITS.maxMorphInfluences`, which is 32. Anything else is refused with `WORLD3D_INPUT_INVALID`. While more targets than that have a weight, the largest weights are drawn.
+The number is whole, from 8 to `MESH3D_LIMITS.maxMorphInfluences`, which is 32. Anything else is refused with `WORLD3D_INPUT_INVALID`. While more targets than that have a weight, the largest weights are drawn. A weight that is not a finite number counts as 0.
+
+The last line has the shaders ready before the first frame. It is there on WebGPU only. On WebGL2 call [`preparePrograms`](world3d.md#webgl2-program-preparation) with such a mesh, once for its color and once with `pass: 'shadow'`.
 
 `createFacePlayer3D` follows the number of each mesh. It fades out what does not fit, and `face.leftOut` counts it. See [cutscenes, faces and lip sync](world3d-cutscene.md).
 
 ## What to expect
 
-- Above 8, a mesh with more than eight targets is drawn by a shader of its own. The number chooses it, never the weights, so no expression brings in a new shader. Set the number when the model is loaded. If a game switches it while it runs, prepare the pipelines once for each setting.
+- Above 8, a mesh with more than eight targets is drawn by a shader of its own. The number chooses it, never the weights, so no expression brings in a new shader. Set the number when the model is loaded. If a game switches it while it runs, prepare the shaders once for each setting.
 - Targets whose weight is 0 cost nothing on the GPU. A calm face with 32 allowed costs what it costs with 8.
 - A mesh that keeps the default is drawn as before, by the same shader.
 - Color, depth and shadow passes, movement vectors, instances, skeletons and custom shaders use the same number. WebGPU and WebGL2 both do.
