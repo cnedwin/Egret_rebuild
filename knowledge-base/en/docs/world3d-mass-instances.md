@@ -70,7 +70,7 @@ In the example below, four cascades reach 260 units. WebGPU at 2560 × 1440 on a
 
 Cut-out leaves cost a shadow map more than their number of triangles says. With the coarsest leaves in place of lumps from 25 to 50 units, the frame took 16.2 instead of 10.4 ms for 0.7 million more triangles. The lumps show in the light on a crown: past 25 units its shaded core looks smoother.
 
-Turning shadows off does not always save time, as leaves in the light cost more than leaves in the shade. Deep in the same wood, with leaves all over the screen, a frame took 13.7 ms with shadows and 16.6 ms without.
+Measure before turning shadows off to save time. At one place deep in the same wood, with leaves all over the screen, a frame took 13.7 ms with shadows and 16.6 ms without, though the picture drew the same triangles. The reason is not known; a darker sun changed nothing.
 
 Where a separate low mesh casts for an object that is no mass of instances, as [simpler models for shadows](world3d.md#simpler-models-for-shadows) describes, three things are easily missed. Reflection probes and mirror cameras see every layer unless their `layerMask` leaves the bit out as well. The casting mesh answers rays until `pickable` is false. And past its `cullDistance` it casts no more, as it is not drawn.
 
