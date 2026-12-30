@@ -236,7 +236,7 @@ test('hair is cut in shadows, spread over samples where a pass has them, and gra
   }
 });
 
-test('the painted shade leaves a spot without light dark, and the map of a face gives way to a light overhead', async t => {
+test('painted shade stays dark without light, a face map gives way overhead and a bright sheen takes no light away', async t => {
   const recording = recordingDevice(t),
     renderer = await webgpu.createWebGPURenderer3D({ canvas: recording.canvas, device: recording.device });
   t.after(() => renderer.dispose());
@@ -245,6 +245,8 @@ test('the painted shade leaves a spot without light dark, and the map of a face 
     renderer.render(scene, camera);
     const { code } = recording.take().draws.find(draw => draw.pass.colors.length > 0).pipeline;
     assert.match(code, /smoothstep\(max\(middle - half, vec3f\(0\.0\)\), middle \+ half, light\)/);
+    // A sheen brighter than white hides the cloth beneath and takes nothing more away.
+    if (name === 'characterSilk') assert.equal(code.match(/max\(1\.0 - egretVeil \* [^;]*, 0\.0\);/g)?.length, 2);
     if (name === 'characterSkin')
       assert.match(code, /mix\(light, painted, egretFace\.b \* smoothstep\([^;]*length\(level\)\)\)/);
   }
