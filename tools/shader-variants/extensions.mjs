@@ -48,8 +48,21 @@ export const TEXTURE_SETS = Object.freeze({ flat: FLAT, mixed: MIXED });
  * The engine's materials that carry an extension, made by their public factories. One line for each kind, and one for
  * each choice of its options that changes the shader.
  */
-export function extensionMaterials(_world3d) {
-  return [];
+export function extensionMaterials(world3d) {
+  const map = world3d.createSolidTexture3D(255, 255, 255, 255);
+  const kinds = [
+    ['skin', world3d.createSkinMaterial3D, ['thicknessMap', 'faceShadowMap']],
+    ['hair', world3d.createHairMaterial3D, ['directionMap', 'strandMap']],
+    ['eye', world3d.createEyeMaterial3D, []],
+    ['silk', world3d.createSilkMaterial3D, ['threadMap']]
+  ];
+  // Each kind without its own maps, with each of them alone and with all.
+  return kinds.flatMap(([kind, make, maps]) =>
+    [[], ...maps.map(name => [name]), ...(maps.length > 1 ? [maps] : [])].map(present => ({
+      id: ['character', kind, ...present].join('-'),
+      material: make(Object.fromEntries(present.map(name => [name, map])))
+    }))
+  );
 }
 
 /**
