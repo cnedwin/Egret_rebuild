@@ -3,7 +3,7 @@
 //! the display sets the pace of the frames, as it does for a page.
 use super::canvas::Presenter;
 use super::run::{tell_key, Session};
-use crate::{gpu, icon, js, pads, pointer, typing, Measure, Options, SceneFile};
+use crate::{control, gpu, icon, js, pads, pointer, typing, Measure, Options, SceneFile};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -153,6 +153,7 @@ fn direct_text(typed: Option<String>, key: &str) -> Option<String> {
 
 struct App {
     options: Options,
+    control: Option<control::Control>,
     scene: SceneFile,
     process_start: Instant,
     /// The least time between two frames, for a scene with a frame rate of
@@ -189,6 +190,13 @@ struct App {
 }
 
 pub fn run_window(options: Options, scene: SceneFile, process_start: Instant) -> i32 {
+    let control = match control::Control::open(&options) {
+        Ok(control) => control,
+        Err(error) => {
+            eprintln!("egret: {error}");
+            return 1;
+        }
+    };
     let event_loop = match EventLoop::new() {
         Ok(event_loop) => event_loop,
         Err(error) => {
@@ -202,7 +210,7 @@ pub fn run_window(options: Options, scene: SceneFile, process_start: Instant) ->
     };
     let paced = scene.frame_rate_set.then(|| Duration::from_secs_f64(1.0 / scene.frame_rate));
     let mut app = App {
-        options, scene, process_start, interval: paced, next_frame: Instant::now(), window: None, gpu: None, surface: None, config: None,
+        options, control, scene, process_start, interval: paced, next_frame: Instant::now(), window: None, gpu: None, surface: None, config: None,
         presenter: None, session: None, ready: false, mouse: pointer::Mouse::default(), lock: Rc::default(), notch: pointer::notch(), keys_down: Vec::new(),
         method: typing::Method::default(), caret: None,
         modifiers: ModifiersState::empty(), pads, focused: false, occluded: false, minimized: false, paused: false, closing: None, reveal: None,
@@ -231,6 +239,15 @@ impl App {
         eprintln!("egret: {error}");
         self.failure.get_or_insert(error);
         self.end(event_loop);
+    }
+
+    fn request_close(&mut self, event_loop: &ActiveEventLoop) {
+        self.unlock();
+        let Some(session) = self.session.as_mut().filter(|_| self.closing.is_none()) else { return self.end(event_loop) };
+        self.closing = Some(Instant::now());
+        if let Err(error) = control::begin_close(&mut session.runtime) {
+            if self.control.is_some() { self.fail(event_loop, error); } else { self.end(event_loop); }
+        }
     }
 
     fn end(&mut self, event_loop: &ActiveEventLoop) {
@@ -498,7 +515,12 @@ impl App {
         if let (Some(last), true) = (self.measure.last_frame.replace(started), self.ready) {
             self.measure.interval.push(crate::ms(started - last));
         }
+        let size = self.control.as_ref().and_then(|_| self.size());
         let Some(session) = self.session.as_mut() else { return Ok(()) };
+        if let (true, Some(ctl), Some(((w, h), ratio))) = (self.ready, self.control.as_mut(), size) {
+            let place = pointer::Place { x: 0.0, y: 0.0, width: w * ratio, height: h * ratio };
+            ctl.inject(&mut session.runtime, &mut self.measure, ((ratio, ratio), ratio), place)?;
+        }
         session.frame(&mut self.measure)?;
         if !self.present()? {
             self.next_frame = self.next_frame.max(started + Duration::from_millis(8));
@@ -512,6 +534,9 @@ impl App {
             self.measure.first_frame_ms = Some(crate::ms(self.process_start.elapsed()));
             self.measure.phases.push(("firstFrame", gpu::elapsed_ms(started)));
             self.show_window();
+        }
+        if let (Some(ctl), Some(session)) = (self.control.as_mut(), self.session.as_ref()) {
+            ctl.completed(self.measure.frames, || session.page.control_picture())?;
         }
         if self.options.frames.is_some_and(|frames| self.measure.frames >= frames) {
             if let (Some(path), Some(session)) = (&self.options.screenshot, self.session.as_ref()) {
@@ -537,6 +562,7 @@ impl App {
         let title = self.scene.title.as_deref().unwrap_or("Egret");
         // Hidden until there is something to see.
         let attributes = Window::default_attributes().with_title(title).with_visible(false).with_inner_size(size);
+        let attributes = if self.control.is_some() { attributes.with_active(false) } else { attributes };
         let window = Arc::new(event_loop.create_window(attributes).map_err(|error| format!("window: {error}"))?);
         icon::show_on(&window, self.scene.icon.as_deref());
         self.reveal = Some(Instant::now() + Duration::from_secs(3));
@@ -569,11 +595,57 @@ impl App {
         Ok(())
     }
 
+    /// Keep pumping native events while the developer has paused the game.
+    /// A background window accepts local requests without requesting focus.
+    fn control_turn(&mut self, event_loop: &ActiveEventLoop) -> Result<bool, String> {
+        let (Some(ctl), Some(session)) = (self.control.as_mut(), self.session.as_mut()) else { return Ok(true) };
+        let frame = self.measure.frames;
+        if let Some(window) = &self.window { ctl.window_scale(window.scale_factor()); }
+        match ctl.poll(frame, false)? {
+            control::Action::Run if self.paused => ctl.interrupt(frame, "The window is hidden")?,
+            control::Action::Run => {
+                if let (Some(window), Some(gpu), Some(((width, height), _))) =
+                    (&self.window, &self.gpu, ctl.resizes().last().copied()) {
+                    // The window can move to a different monitor while paused.
+                    let ratio = window.scale_factor();
+                    let size = ((width * ratio).round() as u32, (height * ratio).round() as u32);
+                    let limits = gpu.device.limits();
+                    if !crate::control_extent(size, limits.max_texture_dimension_2d.min(8192), limits.max_buffer_size) {
+                        ctl.interrupt(frame, "Requested size exceeds the current display limit")?;
+                    } else if window.request_inner_size(winit::dpi::PhysicalSize::new(size.0, size.1)).is_some() {
+                        self.resized(event_loop);
+                    }
+                    // Let native resize messages run before taking a step.
+                } else {
+                    return Ok(true);
+                }
+            }
+            control::Action::Wait => {}
+            control::Action::Stop => {
+                self.request_close(event_loop);
+                event_loop.set_control_flow(ControlFlow::Poll);
+                return Ok(false);
+            }
+            control::Action::Inspect(id) => {
+                self.measure.webgpu = Some(session.describe());
+                let text = crate::report(&self.options, self.gpu.as_ref(), Some(&mut session.runtime), &self.measure,
+                    self.scene.size, session.page.shown_size(), None);
+                ctl.inspect(id, frame, &text)?;
+            }
+            control::Action::Shot(id) => ctl.shot(id, frame, session.page.control_picture())?,
+        }
+        self.guide_typing();
+        event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(8)));
+        Ok(false)
+    }
+
     fn step(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
         let Some(session) = self.session.as_mut() else { return Ok(()) };
         session.turn()?;
         if let Some(asked) = self.closing {
-            if session.runtime.state.borrow().closed.is_some() || asked.elapsed() > Duration::from_secs(3) {
+            let closed = session.runtime.state.borrow().closed.is_some();
+            if closed || asked.elapsed() > control::CLOSE_LIMIT {
+                if !closed && self.control.is_some() { return Err(control::CLOSE_TIMEOUT.into()); }
                 self.end(event_loop);
             }
             event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(5)));
@@ -593,6 +665,9 @@ impl App {
         }
         if self.reveal.is_some_and(|due| Instant::now() >= due) {
             self.show_window();
+        }
+        if self.ready && self.control.is_some() && !self.control_turn(event_loop)? {
+            return Ok(());
         }
         let now = Instant::now();
         if !self.paused && now >= self.next_frame {
@@ -643,15 +718,7 @@ impl ApplicationHandler for App {
             }
         }
         match event {
-            WindowEvent::CloseRequested => {
-                self.unlock();
-                let Some(session) = self.session.as_mut().filter(|_| self.closing.is_none()) else { return self.end(event_loop) };
-                self.closing = Some(Instant::now());
-                let script = "EgretDesktopScene.close().then(x=>EgretDesktop.closed(x),e=>EgretDesktop.fail(String(e)))";
-                if session.runtime.run_script("close.js", script).is_err() {
-                    self.end(event_loop);
-                }
-            }
+            WindowEvent::CloseRequested => self.request_close(event_loop),
             WindowEvent::Resized(size) => {
                 self.minimized = size.width == 0 || size.height == 0;
                 self.resized(event_loop);

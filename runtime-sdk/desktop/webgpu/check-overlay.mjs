@@ -33,8 +33,10 @@ export async function start(canvas) {
     }
   });
 
-  // A half-size design fills this 400 x 240 window at density two, unless a game asks for one.
-  for (const [options, width, height] of [[{}, 400, 240], [{pixelRatio: 1}, 200, 120]]) {
+  // The 400 x 240 logical viewport needs density two at 100% and three at 150%.
+  // The explicit multiplier must stay at one regardless of display scaling.
+  const scale = Math.ceil(2 * devicePixelRatio - 1e-6);
+  for (const [options, width, height] of [[{}, 200 * scale, 120 * scale], [{pixelRatio: 1}, 200, 120]]) {
     const first = await play({width: 200, height: 120, transparent: true, fit: 'expand', backend: 'webgpu',
       audio: false, ...options, setup() {}});
     try {
@@ -65,5 +67,5 @@ export async function start(canvas) {
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  return {dispose() { void game.dispose(); }};
+  return {async dispose() { await game.dispose(); console.info('skin-closed'); }};
 }

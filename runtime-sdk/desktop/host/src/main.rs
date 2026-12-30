@@ -8,6 +8,7 @@ extern crate egret_runtime_native;
 mod assets;
 mod audio;
 mod clipboard;
+mod control;
 mod ffi;
 mod fixtures;
 mod gpu;
@@ -75,6 +76,8 @@ struct Options {
     frames: Option<u32>,
     screenshot: Option<PathBuf>,
     report: Option<PathBuf>,
+    /// Private output directory for a development session on stdin/stdout.
+    control_dir: Option<PathBuf>,
     save_dir: Option<PathBuf>,
     /// MiB of pictures to keep on the graphics card, in place of what goes
     /// with the memory of the computer.
@@ -142,7 +145,7 @@ struct Options {
 fn usage() -> ! {
     eprintln!("usage: egret-desktop --scene <dir> [--backend auto|dx12|vulkan|metal|gl] [--allow-software]\n\
         \x20      [--dx12-compiler auto|dxc|fxc] [--library-dir <dir> ...] [--headless] [--frames N]\n\
-        \x20      [--screenshot out.png] [--report out.json] [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced]\n\
+        \x20      [--screenshot out.png] [--report out.json] [--control-dir <dir>] [--save-dir <dir>] [--scale S] [--no-vsync] [--unpaced]\n\
         \x20      [--diagnostics] [--post on|off] [--post-look JSON] [--supersample 1|2|auto] [--power high|low]\n\
         \x20      [--swapchain auto|srgb|linear] [--no-dialog] [--test-ca ca.pem] [--warm-pipelines on|off] [--shader-build threads|inline]\n\
         \x20      [--texture-budget MIB] [--renderer auto|webgpu] [--search ?NAME=VALUE] [--lose-device FRAME]   (headless)\n\
@@ -160,7 +163,7 @@ fn usage() -> ! {
 fn parse_options() -> Options {
     let mut options = Options {
         scene: PathBuf::new(), backend: gpu::BackendChoice::Auto, compiler: gpu::ShaderCompiler::Auto, library_dirs: Vec::new(),
-        software: false, headless: false, frames: None, screenshot: None, report: None, save_dir: None, texture_budget: None, scale: 1.0, vsync: true,
+        software: false, headless: false, frames: None, screenshot: None, report: None, control_dir: None, save_dir: None, texture_budget: None, scale: 1.0, vsync: true,
         paced: true, diagnostics: false, check_fixtures: None, taps: Vec::new(), mouse_steps: Vec::new(), keys: Vec::new(),
         typing_steps: Vec::new(), clipboard: None, resizes: Vec::new(), pad_steps: Vec::new(), audio_out: None,
         v8_flags: None, fixed_step: false,
@@ -182,6 +185,7 @@ fn parse_options() -> Options {
             "--frames" => options.frames = Some(value().parse().unwrap_or_else(|_| usage())),
             "--screenshot" => options.screenshot = Some(PathBuf::from(value())),
             "--report" => options.report = Some(PathBuf::from(value())),
+            "--control-dir" if options.control_dir.is_none() => options.control_dir = Some(PathBuf::from(value())),
             // The shared save store takes an absolute folder.
             "--save-dir" => options.save_dir = Some(std::path::absolute(value()).unwrap_or_else(|_| usage())),
             "--test-ca" => options.test_ca = Some(PathBuf::from(value())),
@@ -251,6 +255,9 @@ fn parse_options() -> Options {
             _ => usage(),
         }
     }
+    if options.control_dir.is_some() {
+        options.dialog = false;
+    }
     if options.check_fixtures.is_some() {
         options.headless = true;
         return options;
@@ -259,7 +266,7 @@ fn parse_options() -> Options {
         let dir = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)).unwrap_or_else(|| usage());
         shipped_scene(&dir)
     });
-    if options.headless && options.frames.is_none() {
+    if options.headless && options.frames.is_none() && options.control_dir.is_none() {
         options.frames = Some(120);
     }
     // A window plays its sound on the output device.
@@ -1038,6 +1045,51 @@ fn finish(options: &Options, text: String) {
     }
 }
 
+/// The player control channel samples the completed output, never a new
+/// simulation tick. Keep the resolve and the bars of a fitted game.
+fn shown_stage<'a>(stage: &'a gpu::Stage, post: &'a Option<post::Post>, resolve: &'a Option<post::Resolve>,
+    factor: u32) -> &'a gpu::Stage {
+    post.as_ref().and_then(|post| post.output())
+        .or_else(|| resolve.as_ref().filter(|_| factor > 1).and_then(|resolve| resolve.output())).unwrap_or(stage)
+}
+
+/// A copy row is padded even when the game uses only one pixel in it.
+fn control_extent((width, height): (u32, u32), side: u32, bytes: u64) -> bool {
+    width > 0 && height > 0 && width.max(height) <= side &&
+        u64::from(width) * u64::from(height) <= SUPERSAMPLED_PIXELS &&
+        (u64::from(width) * 4).div_ceil(256) * 256 * u64::from(height) <= bytes
+}
+
+fn controlled_picture(gpu: &gpu::Gpu, runtime: &js::Runtime, shown: &gpu::Stage, window: (u32, u32),
+    place: gpu::Viewport) -> Result<(u32, u32, Vec<u8>), String> {
+    let (width, height) = window;
+    let limits = gpu.device.limits();
+    if !control_extent(window, limits.max_texture_dimension_2d, limits.max_buffer_size) {
+        return Err("The window is too large for a control picture".into());
+    }
+    if (shown.width, shown.height) != (place.width, place.height) {
+        return Err("Wait for the next complete frame after resizing".into());
+    }
+    let with_bars;
+    let picture = if place == gpu::Viewport::whole(window) {
+        shown
+    } else {
+        let bars = runtime.state.borrow().room.as_ref().map_or(0, |room| room.bars);
+        with_bars = window_picture(gpu, shown, window, place, bars);
+        &with_bars
+    };
+    Ok((width, height, render2d::read_texture(&gpu.device, &gpu.queue, &picture.texture)))
+}
+
+/// The same logical stage coordinates as scripted headless input. The
+/// window's bars lie outside that space, regardless of supersampling.
+fn control_input(ctl: &mut control::Control, runtime: &mut js::Runtime, measure: &mut Measure,
+    size: (u32, u32), viewport: gpu::Viewport, ratio: f64) -> Result<(), String> {
+    let place = pointer::Place { x: 0.0, y: 0.0, width: viewport.width as f64, height: viewport.height as f64 };
+    let unit = (place.width / size.0.max(1) as f64, place.height / size.1.max(1) as f64);
+    ctl.inject(runtime, measure, (unit, ratio), place)
+}
+
 fn run_headless(options: Options, process_start: Instant) -> i32 {
     let scene_file = read_scene_file(&options.scene);
     let interval = Duration::from_secs_f64(1.0 / scene_file.frame_rate);
@@ -1120,7 +1172,8 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
         publish(&mut runtime, true)?;
         measure.phases.push(("publish", gpu::elapsed_ms(started)));
         measure.published_ms = Some(process_start.elapsed().as_secs_f64() * 1000.0);
-        let frames = options.frames.unwrap_or(120);
+        let mut control = control::Control::open(&options)?;
+        let frames = options.frames.unwrap_or(if control.is_some() { u32::MAX } else { 120 });
         let mut pad = None;
         let (mut mouse, mut modifiers) = (pointer::Mouse::default(), ModifiersState::empty());
         let (mut method, mut field) = (typing::Method::default(), None);
@@ -1130,7 +1183,33 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
         let mut next = Instant::now();
         // Where the frame before spent its time, for a stall's record.
         let mut previous: Option<String> = None;
-        for index in 0..frames {
+        'frames: for index in 0..frames {
+            if let Some(ctl) = control.as_mut() {
+                loop {
+                    match ctl.poll(measure.frames, true)? {
+                        control::Action::Run => break,
+                        control::Action::Wait => continue,
+                        control::Action::Stop => break 'frames,
+                        control::Action::Inspect(id) => {
+                            measure.window = Some((window, place));
+                            measure.post = post.as_ref().map(|value| value.describe());
+                            let text = report(&options, Some(&gpu), Some(&mut runtime), &measure, Some(size),
+                                Some((stage.width, stage.height)), None);
+                            ctl.inspect(id, measure.frames, &text)?;
+                        }
+                        control::Action::Shot(id) => {
+                            let picture = if measure.frames == 0 {
+                                Err("The first frame has not completed".into())
+                            } else {
+                                controlled_picture(&gpu, &runtime, shown_stage(&stage, &post, &resolve, factor), window, place)
+                            };
+                            ctl.shot(id, measure.frames, picture)?;
+                        }
+                    }
+                }
+                // A pause is not a request to catch up to the wall clock.
+                next = next.max(Instant::now());
+            }
             if options.paced {
                 let now = Instant::now();
                 if next > now {
@@ -1148,6 +1227,9 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
                 return Err(failure);
             }
             let pumped = Instant::now();
+            if let Some(ctl) = control.as_mut() {
+                control_input(ctl, &mut runtime, &mut measure, size, place, ratio)?;
+            }
             // Pixels of the window to a unit of the stage.
             let unit = (place.width as f64 / size.0 as f64, place.height as f64 / size.1 as f64);
             for &(at, x, y) in &options.taps {
@@ -1195,7 +1277,9 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
                 measure.pad_most = 1;
             }
             // What was pressed above was pressed on the stage before it.
-            for &(_, (width, height), pixels) in options.resizes.iter().filter(|(at, ..)| *at == index) {
+            let scripted = options.resizes.iter().filter(|(at, ..)| *at == index).map(|&(_, wh, ratio)| (wh, ratio));
+            let requested = control.as_mut().into_iter().flat_map(|ctl| ctl.resizes());
+            for ((width, height), pixels) in scripted.chain(requested) {
                 ratio = pixels.unwrap_or(ratio);
                 let asked = ((width * ratio).round() as u32, (height * ratio).round() as u32);
                 if let Some(next) = place_stage(&runtime, size, asked, ratio).filter(|_| asked.0 > 0 && asked.1 > 0) {
@@ -1249,11 +1333,15 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
                 measure.first_frame_ms = Some(process_start.elapsed().as_secs_f64() * 1000.0);
                 measure.phases.push(("firstFrame", gpu::elapsed_ms(frame_start)));
             }
+            if let Some(ctl) = control.as_mut() {
+                ctl.completed(measure.frames, || {
+                    controlled_picture(&gpu, &runtime, shown_stage(&stage, &post, &resolve, factor), window, place)
+                })?;
+            }
         }
         measure.window = Some((window, place));
         if let Some(path) = &options.screenshot {
-            let shown = post.as_ref().and_then(|post| post.output())
-                .or_else(|| resolve.as_ref().filter(|_| factor > 1).and_then(|resolve| resolve.output())).unwrap_or(&stage);
+            let shown = shown_stage(&stage, &post, &resolve, factor);
             if place == gpu::Viewport::whole(window) {
                 screenshot(path, &gpu.device, &gpu.queue, shown)?;
             } else {
@@ -1261,7 +1349,11 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
                 screenshot(path, &gpu.device, &gpu.queue, &window_picture(&gpu, shown, window, place, bars))?;
             }
         }
-        runtime.state.borrow_mut().audio.finish()
+        let close = if control.is_some() {
+            control::close_headless(&mut runtime, |_| Ok(()))
+        } else { Ok(()) };
+        let audio = runtime.state.borrow_mut().audio.finish();
+        close.and(audio)
     })();
     if let Some(post) = post.as_ref() {
         measure.post = Some(post.describe());
@@ -1331,6 +1423,9 @@ fn tell_typing(runtime: &mut js::Runtime, method: &typing::Method, told: Option<
 
 struct App {
     options: Options,
+    control: Option<control::Control>,
+    /// A resize invalidates a paused shot until this surface gets a frame.
+    control_drawn: bool,
     /// The window's title: the game's name, or Egret.
     title: String,
     /// The scene's icon.
@@ -1400,6 +1495,77 @@ struct App {
 }
 
 impl App {
+    /// Keep in-band control responsive while the operating system has
+    /// paused drawing. A closed or minimised surface cannot finish a step.
+    fn poll_control(&mut self) -> Result<control::Action, String> {
+        use control::Action;
+        let Some(ctl) = self.control.as_mut() else { return Ok(Action::Run) };
+        let frame = self.measure.frames;
+        let ratio = self.window.as_ref().map_or(1.0, |window| window.scale_factor());
+        ctl.window_scale(ratio);
+        match ctl.poll(frame, false)? {
+            Action::Run => {
+                if self.paused {
+                    ctl.interrupt(frame, "The window is hidden")?;
+                    return Ok(Action::Wait);
+                }
+                if let (Some(window), Some(gpu)) = (self.window.as_ref(), self.gpu.as_ref()) {
+                    // A paused game may move to a different monitor between
+                    // accepting the command and applying it on the next step.
+                    if let Some(((width, height), _)) = ctl.resizes().last().copied() {
+                        let size = ((width * ratio).round() as u32, (height * ratio).round() as u32);
+                        let limits = gpu.device.limits();
+                        if !control_extent(size, limits.max_texture_dimension_2d.min(8192), limits.max_buffer_size) {
+                            ctl.interrupt(frame, "Requested size exceeds the current display limit")?;
+                            return Ok(Action::Wait);
+                        }
+                        if window.request_inner_size(PhysicalSize::new(size.0, size.1)).is_some() {
+                            self.configure();
+                            self.layout();
+                        }
+                        // Dispatch native resize messages before consuming a step.
+                        return Ok(Action::Wait);
+                    }
+                }
+                Ok(Action::Run)
+            }
+            Action::Stop => Ok(Action::Stop),
+            Action::Wait => Ok(Action::Wait),
+            Action::Inspect(id) => {
+                self.measure.post = self.post.as_ref().map(|value| value.describe());
+                let text = report(&self.options, self.gpu.as_ref(), self.runtime.as_mut(), &self.measure,
+                    self.logical, self.stage.as_ref().map(|s| (s.width, s.height)), self.failure.as_deref());
+                ctl.inspect(id, frame, &text)?;
+                Ok(Action::Wait)
+            }
+            Action::Shot(id) => {
+                let picture = match (self.gpu.as_ref(), self.runtime.as_ref(), self.stage.as_ref(), self.measure.window) {
+                    (Some(gpu), Some(runtime), Some(stage), Some((window, viewport))) if self.control_drawn =>
+                        controlled_picture(gpu, runtime, shown_stage(stage, &self.post, &self.resolve, self.stage_factor),
+                            window, viewport),
+                    _ => Err("No finished frame at this window size".into()),
+                };
+                ctl.shot(id, frame, picture)?;
+                Ok(Action::Wait)
+            }
+        }
+    }
+
+    fn request_close(&mut self, event_loop: &ActiveEventLoop) {
+        if self.closing.is_none() {
+            self.closing = Some(Instant::now());
+            self.cancel_touches();
+            if let Some(runtime) = self.runtime.as_mut() {
+                let script = "EgretDesktopScene.close().then(x=>EgretDesktop.closed(x),e=>EgretDesktop.fail(String(e)))";
+                if runtime.run_script("close.js", script).is_err() {
+                    self.end(event_loop);
+                }
+            } else {
+                self.end(event_loop);
+            }
+        }
+    }
+
     fn fail(&mut self, event_loop: &ActiveEventLoop, error: String) {
         if self.ended {
             return;
@@ -1532,6 +1698,7 @@ impl App {
         self.measure.window = viewport.map(|place| (size, place));
         if viewport != self.viewport {
             self.viewport = viewport;
+            self.control_drawn = false;
             self.cancel_touches();
             self.stage = None;
         }
@@ -1642,6 +1809,12 @@ impl App {
         if let Some(loss) = gpu.loss() {
             return self.fail(event_loop, loss);
         }
+        if let Some(ctl) = self.control.as_mut() {
+            let ratio = self.window.as_ref().map_or(1.0, |window| window.scale_factor());
+            if let Err(error) = control_input(ctl, runtime, &mut self.measure, logical, viewport, ratio) {
+                return self.fail(event_loop, error);
+            }
+        }
         let frame_start = Instant::now();
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         let index = self.tick;
@@ -1661,8 +1834,7 @@ impl App {
         } else if let (Some(resolve), true) = (self.resolve.as_mut(), factor > 1) {
             resolve.encode(&gpu.device, &mut encoder, stage, factor);
         }
-        let shown = self.post.as_ref().and_then(|post| post.output())
-            .or_else(|| self.resolve.as_ref().filter(|_| factor > 1).and_then(|resolve| resolve.output())).unwrap_or(stage);
+        let shown = shown_stage(stage, &self.post, &self.resolve, factor);
         let recorded = Instant::now();
         let texture = match surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture) | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => Some(texture),
@@ -1722,6 +1894,13 @@ impl App {
         if self.measure.first_frame_ms.is_none() {
             self.measure.first_frame_ms = Some(self.process_start.elapsed().as_secs_f64() * 1000.0);
             self.measure.phases.push(("firstFrame", gpu::elapsed_ms(frame_start)));
+        }
+        if let Some(ctl) = self.control.as_mut() {
+            self.control_drawn = true;
+            let window = self.measure.window.map_or((viewport.width, viewport.height), |(size, _)| size);
+            if let Err(error) = ctl.completed(self.measure.frames, || controlled_picture(gpu, runtime, shown, window, viewport)) {
+                return self.fail(event_loop, error);
+            }
         }
         if self.reveal.take().is_some() {
             if let Some(window) = self.window.as_ref() {
@@ -1877,6 +2056,7 @@ impl ApplicationHandler for App {
         // at that size. A game that fills the window is made for the size that
         // it has from the start.
         let attributes = Window::default_attributes().with_title(self.title.as_str()).with_visible(false);
+        let attributes = if self.control.is_some() { attributes.with_active(false) } else { attributes };
         let attributes = match self.fills {
             Some(design) => {
                 let monitor = event_loop.primary_monitor().or_else(|| event_loop.available_monitors().next());
@@ -1955,18 +2135,7 @@ impl ApplicationHandler for App {
         }
         match event {
             WindowEvent::CloseRequested => {
-                if self.closing.is_none() {
-                    self.closing = Some(Instant::now());
-                    self.cancel_touches();
-                    if let Some(runtime) = self.runtime.as_mut() {
-                        let script = "EgretDesktopScene.close().then(x=>EgretDesktop.closed(x),e=>EgretDesktop.fail(String(e)))";
-                        if runtime.run_script("close.js", script).is_err() {
-                            self.end(event_loop);
-                        }
-                    } else {
-                        self.end(event_loop);
-                    }
-                }
+                self.request_close(event_loop);
             }
             WindowEvent::Resized(size) => {
                 self.minimized = size.width == 0 || size.height == 0;
@@ -2096,8 +2265,21 @@ impl ApplicationHandler for App {
         if self.published && !self.paused && self.pads.changed {
             self.send_pads();
         }
+        let mut running = self.published && !self.paused;
+        if self.published && self.control.is_some() {
+            match self.poll_control() {
+                Ok(control::Action::Run) => {}
+                Ok(control::Action::Stop) => {
+                    self.request_close(event_loop);
+                    event_loop.set_control_flow(ControlFlow::Poll);
+                    return;
+                }
+                Ok(_) => running = false,
+                Err(error) => return self.fail(event_loop, error),
+            }
+        }
         let now = Instant::now();
-        if self.published && !self.paused && now >= self.next_frame {
+        if running && now >= self.next_frame {
             self.next_frame += self.frame_interval;
             if now > self.next_frame + self.frame_interval * 4 {
                 self.next_frame = now + self.frame_interval;
@@ -2113,7 +2295,11 @@ impl ApplicationHandler for App {
             event_loop.set_control_flow(ControlFlow::Poll);
             return;
         }
-        let mut wake = if self.published && !self.paused { Some(self.next_frame) } else { None };
+        let mut wake = if running { Some(self.next_frame) } else { None };
+        if self.control.is_some() {
+            let inbox = Instant::now() + Duration::from_millis(10);
+            wake = Some(wake.map_or(inbox, |w| w.min(inbox)));
+        }
         if let Some(due) = state.next_timer() {
             let at = state.start + Duration::from_millis(due);
             wake = Some(wake.map_or(at, |w| w.min(at)));
@@ -2181,7 +2367,12 @@ fn main() {
     });
     let pads = pads::Pads::open();
     let (pad_reader, pad_error) = (Some(if pads.reading() { "gilrs" } else { "none" }), pads.error.clone());
+    let control = control::Control::open(&options).unwrap_or_else(|error| {
+        eprintln!("egret: {error}");
+        std::process::exit(1)
+    });
     let mut app = App {
+        control, control_drawn: false,
         options, title, icon, fills, process_start, frame_interval: Duration::from_secs_f64(1.0 / frame_rate), runtime: None,
         window: None, gpu: None, surface: None, config: None, presenter: None, stage: None, look, post: None,
         stage_format: render2d::STAGE_FORMAT, factor: mode.factor(), stage_factor: 1,
@@ -2254,6 +2445,17 @@ fn dialog_text(message: &str, chinese: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn control_pictures_fit_the_device_the_pixel_budget_and_padded_rows() {
+        assert!(control_extent((3840, 2160), 8192, 256 << 20));
+        assert!(!control_extent((0, 240), 8192, 256 << 20));
+        assert!(!control_extent((8193, 1), 8192, 256 << 20));
+        assert!(!control_extent((8192, 8192), 8192, 256 << 20));
+        assert!(control_extent((65, 2), 256, 1024));
+        assert!(!control_extent((65, 2), 256, 1023));
+        assert!(!control_extent((u32::MAX, u32::MAX), u32::MAX, u64::MAX));
+    }
 
     #[test]
     fn a_shipped_game_finds_its_scene_beside_it_or_in_its_bundle() {

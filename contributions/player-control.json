@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "Wing/server/player-session.mjs",
+      "originRole": "First-party local workbench bridge to a trusted development host and session lifetime management, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/src/PlayerPanel.tsx",
+      "originRole": "First-party workbench panel for scripted controls, diagnostics and local captures, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "Wing/tests/player-session.test.mjs",
+      "originRole": "First-party workbench ownership, request validation and host cleanup tests, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/control-video.mjs",
+      "originRole": "First-party bounded AVI export of captured game frames in BGR24 format, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/control-video.test.mjs",
+      "originRole": "First-party tests of AVI rows, bounds, dimensions and frame index, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/control.mjs",
+      "originRole": "First-party JSON lines development player protocol, inspection, assertions and evidence writer, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/control.test.mjs",
+      "originRole": "First-party tests of the player command line, sample assertions, evidence paths and pipe ownership, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/control.rs",
+      "originRole": "First-party opt-in local commands and lifetime handling shared by desktop game loops, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/control/capture.rs",
+      "originRole": "First-party bounded game image capture and recording, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/control/input.rs",
+      "originRole": "First-party scripted keyboard, mouse, touch, gamepad and composition input, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/control/profile.rs",
+      "originRole": "First-party process CPU and Windows GPU engine sampling, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/control/tests.rs",
+      "originRole": "First-party desktop protocol, frame, input and shutdown tests, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/verify-control.mjs",
+      "originRole": "First-party integration test of live command replay, recording, failure evidence and shutdown, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/player-control.json",
+      "originRole": "First-party bilingual changelog for interactive player diagnostics, independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -102,6 +102,54 @@ In a window the output has the window's physical pixels: a 960×540 game opens a
 
 A Wing game whose `fit` fills the screen fills a desktop window as well. For it `prepare.mjs` writes `dynamicViewport` and the size of the design, `width` and `height`, into `desktop-scene.json`. The host opens the window at that size, or smaller in proportion on a display without the room, at most 85% of it. The scene learns from the host how many points and pixels the window has, and learns it again before the next frame when the window is resized, goes to full screen or to a display of another scale. A minimised window has no size, and the game keeps the stage it had. A game with an `orientation` keeps its shape in a window of the other one, in the middle, with its background colour beside it, as a page does beside a mouse. Other games keep the size of their design with black bars, and so does a scene prepared for an earlier host.
 
+## Control a development player
+
+Run from a trusted engine checkout with a matching development host. Codex, Claude and [Wing](../../Wing/README.md) can use the same JSON lines protocol for classic 2D and WebGPU. Drive the game through the player's own pipes. Leave the system cursor, keyboard, desktop and other processes alone. Use a prepared scene containing `desktop-scene.json` and a new output directory outside it, under an existing parent. Configure the paths at launch. The controller opens no listening port. A packaged host from an earlier release may lack this protocol.
+
+```sh
+node runtime-sdk/desktop/control.mjs --host <player> --scene <prepared-dir> --out <new-dir> --fixed-step --audio
+```
+
+```jsonl
+{"id":1,"op":"input","action":"key","value":"down:KeyW"}
+{"id":2,"op":"record","every":2}
+{"id":3,"op":"advance","frames":10}
+{"id":4,"op":"release"}
+{"id":5,"op":"advance","frames":1}
+{"id":6,"op":"endRecord","fps":30}
+{"id":7,"op":"screenshot"}
+{"id":8,"op":"check","expect":{"frame":12}}
+{"id":9,"op":"inspect"}
+{"id":10,"op":"stop"}
+```
+
+The first reply has `protocol: "egret.player/1"`, frame 1 and `paused: true`. Send one object per line (16 KiB maximum). Wait for each reply. The optional `id` must be a safe integer or a string of at most 100 UTF-16 code units. The reply echoes it. `input.value` accepts up to 4096 UTF-8 bytes without control characters. Keep stdin open for live control or pipe in a saved script. Check every `ok` and the exit code. Use `stop` to finalize the AVI, mix and report. EOF also closes the session. A request or finalization failure gives a nonzero exit. Each run has a fresh save directory. Keep evidence private. The scene may log or draw input.
+
+- Headless is the default for unattended runs. Only headless accepts `--fixed-step`, `--audio` and a resize scale. For a visible window use `--mode window` without those flags. Input can reach a visible background window. The host does not force focus or bypass focus checks. A minimized or hidden window may suspend drawing. Use headless for reliable unattended tests.
+- Use `--backend dx12` or `--backend vulkan` on Windows and `--library-dir <dir>` for local libraries when needed. Read the actual adapter and backend from `inspect.report`. The Wing command is `node Wing/bin/egret-wing.mjs player` with the same arguments. Its editor panel offers a narrower headless subset.
+- Use `resume`, `pause` and `advance` (1–3600 frames). A paused window still processes messages and timers. In headless mode advance the player to run game timers. Input is queued for the next frame. To clear pending inputs, cancel touches, release buttons and keys and center the pad, send `release` followed by one frame. A queued resize remains pending. Keep clicks and drags on distinct frames.
+
+| Input action | Example values |
+| --- | --- |
+| `tap` | `200:120` |
+| `mouse` | `move:30:40`, `down:30:40:left`, `up:30:40:left`, `leave` |
+| `wheel` | `30:40:0:120` |
+| `key` | `down:ShiftLeft`, `down:KeyW`, `up:KeyW`, `up:ShiftLeft` |
+| `pad` | `a=1`, `r2=0.75`, `lx=-0.5`, `ry=0` |
+| `compose`, `commit` | `nihao`, `你好` |
+| `resize` | `960:540`, `960:540:1.25` |
+
+Use stage coordinates in classic scenes. For WebGPU use logical window coordinates in CSS pixels from the top left. A tap lifts two frames after pressing. Mouse buttons include left, middle, right, back and forward. Wheel values are x, y, horizontal and vertical deltas. Use one scripted standard pad with button values 0–1 and axes lx, ly, rx and ry in −1…1. Empty composition cancels preedit. A scripted commit tests the game's handling of text. Test real input devices and IME candidate selection separately.
+
+### Inspect a run
+
+- `screenshot` returns a game PNG path and SHA-256. `record.every` selects every 1–600 frames. `endRecord.fps` sets playback speed (1–240). Keep the original PNGs. Each recording is limited to 600 PNGs or 256 MiB. Uncompressed BGR24 AVI has a 512 MiB limit and accepts at most 16,777,216 pixels per frame. A size change ends the video at the previous size. Check `count`, `captured`, `truncated` and `reason`. A clip with no frames fails.
+- `--audio` writes a separate stereo 48 kHz `mix.wav` for the session, up to 20 minutes. Read `report.audio.capture` for peak magnitudes, nonzero sample frames and truncation. In a window check the output device and mix counters. Verify physical speaker output separately.
+- `inspect` samples the process. `{"op":"watch","intervalMs":500}` samples between commands (250–60000 ms, 0 to stop, at most 10000 records in `metrics.jsonl`). Long advances block automatic sampling. Use `resume` for a continuous trace. The process CPU percentage is normalized by available logical CPUs. One core equals 100 in `cpuCorePercent`. Windows `gpuEnginePercent` reports the busiest GPU engine for this process. Use `gpuSampleMs` for its interval. Unavailable readings are null.
+- Compare resident and private process bytes, V8 heap, GPU allocations and per-adapter video memory separately. The fields overlap. `metrics.fps` counts frames completed between inspections per wall second. Pauses and recording affect this and `report.intervalMs`. Window present calls count submissions. Measuring physical display times requires independent presentation feedback. Collect performance baselines separately with recording off.
+- While paused, `check.expect` accepts `frame`, `audible` (cumulative since launch, requires at least one captured sample frame and no truncation), `screenSha256`, `maxPrivateBytes`, `maxGpuAllocatedBytes` and `maxIntervalP95Ms`. Missing data fails the check. Inspect `checks.jsonl` and the automatic failure screenshot. Compare exact PNG hashes only in a fixed environment. Commands are summarized in `commands.jsonl`. Find scene errors in `host.log` and the final state in `report.json`.
+- After building the engine, use the 400 × 240 skin fixture from `webgpu/verify.mjs --overlay-only`. Run `node runtime-sdk/desktop/verify-control.mjs --host <player> --scene <skin> --backend dx12 --out <new-dir>` to test routing, composition, recording, failure capture and exit.
+
 ## Package for players
 
 `package.mjs` puts a prepared scene and a built host into one new folder, which players run and a Steam depot can take as it is:

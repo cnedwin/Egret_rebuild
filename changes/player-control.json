@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "Control a development player from an agent or Wing",
+    "body": "A matching development host accepts input, frame steps, recording and inspection through the [player CLI](docs/world3d-pc-webgpu.md). Capture PNGs, short AVIs and a separate headless WAV. Check frames and process metrics or replay commands in a visible window. Wing adds a headless panel for trusted local projects in a source checkout. Display timing and physical sound still need separate checks."
+  },
+  "zh": {
+    "title": "通过 Agent 或 Wing 控制开发版播放器",
+    "body": "配套开发版宿主可通过[播放器命令行](docs/world3d-pc-webgpu.md)接收输入、逐帧推进、录像和采样。可保存 PNG、短片 AVI 和独立的无头混音 WAV，检查画面和进程指标，也能在可见窗口回放操作。Wing 源码工作区为可信本机工程提供无头调试面板。实际送显时间和扬声器输出仍需另测。"
+  },
+  "guide": [
+    "world3d-pc-webgpu"
+  ]
+}
