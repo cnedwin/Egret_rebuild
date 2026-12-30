@@ -2,6 +2,8 @@
 // The still triangles of a scene in one place, with the colour each sends light back in, and rays through them: what
 // light probes are baked against. Built and traced on the CPU, a small piece at a time.
 import { World3DError } from './core3D.js';
+import { massRowPlace3D } from './massCull3D.js';
+import { MassInstances3D, massSource3D } from './MassInstances3D.js';
 import type { Material3D } from './Material3D.js';
 import { mat4Determinant, mat4Multiply, srgbToLinear } from './math3D.js';
 import { InstancedMesh3D, Mesh3D, activeInstances3D } from './Mesh3D.js';
@@ -248,16 +250,26 @@ export function* gatherBakeGeometry3D(
     doubles = new Uint8Array(capacity),
     work = 0;
   const world = new Float32Array(16),
+    place = new Float32Array(16),
     p = new Float64Array(9);
   for (const mesh of meshes) {
-    const geometry = mesh.geometry,
+    // Light spreads too softly to show which model of a mass it came from, and there may be thousands of them near.
+    const mass = mesh instanceof MassInstances3D ? massSource3D(mesh) : undefined,
+      model = mass?.parts.filter(part => part.pictured && !part.impostor).pop();
+    if (mass && !model) continue;
+    const geometry = model?.geometry ?? mesh.geometry,
       positions = geometry.getAttribute('position')!.data,
       index = geometry.index?.data,
       total = index ? index.length : positions.length / 3,
       groups = geometry.groups.length > 0 ? geometry.groups : [{ start: 0, count: total, materialIndex: 0 }],
-      instances = mesh instanceof InstancedMesh3D ? activeInstances3D(mesh) : 1;
+      instances =
+        mesh instanceof InstancedMesh3D ? activeInstances3D(mesh) : mesh instanceof MassInstances3D ? mesh.capacity : 1;
     const parts = groups.map(group => {
-      const material = mesh.materialAt(group.materialIndex);
+      const material = model
+        ? Array.isArray(model.material)
+          ? (model.material[group.materialIndex] ?? model.material[0]!)
+          : model.material
+        : mesh.materialAt(group.materialIndex);
       return {
         start: group.start,
         end: Math.min(group.start + group.count, total),
@@ -267,8 +279,14 @@ export function* gatherBakeGeometry3D(
       };
     });
     for (let instance = 0; instance < instances; instance++) {
-      if (mesh instanceof InstancedMesh3D) {
-        mat4Multiply(world, mesh.matrixWorld, mesh.instanceMatrices.subarray(instance * 16, instance * 16 + 16));
+      if (mass || mesh instanceof InstancedMesh3D) {
+        if (mass) {
+          if (massRowPlace3D(place, mass.rows, instance)) mat4Multiply(world, mesh.matrixWorld, place);
+          else continue;
+        } else {
+          const { instanceMatrices } = mesh as InstancedMesh3D;
+          mat4Multiply(world, mesh.matrixWorld, instanceMatrices.subarray(instance * 16, instance * 16 + 16));
+        }
         if (!sphereNear(geometry.boundingSphere, world, box)) {
           if ((++work & 255) === 0) yield;
           continue;
