@@ -55,6 +55,11 @@ const MAX_SUNS = 64;
 const FARTHEST_STEP = 0.6;
 /** Trust given to a probe inside something solid once it has borrowed its neighbours' light: a last resort. */
 export const BORROWED_TRUST_3D = 0.002;
+/**
+ * Trust left to a probe that lies behind a wall. It falls steeply with how far behind: where a wall runs across the
+ * grid every probe can seem hidden, and then the one on this side of the wall is hidden least.
+ */
+export const LEAST_TRUST_3D = 1e-4;
 /** What each of the eight probes around a place loses of its share, so that the many with next to none need no reading. */
 export const LEAST_SHARE_3D = 0.002;
 
@@ -216,7 +221,7 @@ export class LightProbeVolume3D extends Resource3D {
     }
     out[offset + 3] = firstProbe;
     out[offset + 7] = this.fade;
-    out[offset + 11] = this.#transfer ? this.weight : 0;
+    out[offset + 11] = this.#transfer ? Math.min(Math.max(this.weight, 0) || 0, 1) : 0;
     out[offset + 12] = this.#cos;
     out[offset + 13] = this.#sin;
     out[offset + 14] = tight * SURFACE_STEP;
@@ -427,6 +432,7 @@ export class LightProbeVolume3D extends Resource3D {
     for (let near = 0; near < 8; near++) {
       let weight = 1,
         open = 1,
+        past = 0,
         toward = 0,
         length = 0;
       const o =
@@ -442,18 +448,24 @@ export class LightProbeVolume3D extends Resource3D {
           back = (base[a]! + far) * spacing[a]! - local[a]!,
           seen = ((reach >> (a * 8)) & 255) / REACH_STEPS - REACH_BELOW;
         weight *= share;
-        open *= 1 - smooth((1 - share - seen) / edge);
+        const over = Math.max((1 - share - seen) / edge, 0);
+        open *= 1 - smooth(over);
+        past += over * over;
         toward += back * turned[a]!;
         length += back * back;
       }
       // Right at a probe every way leads past it: there it counts as one that lies to the side.
       const facing = (toward / Math.max(Math.sqrt(length), step)) * 0.5 + 0.5;
-      weight *= reach < 0 ? BORROWED_TRUST_3D : Math.max(open * open * open * (facing * facing + 0.05), 1e-4);
+      const hidden = 1 / (1 + past) ** 2;
+      weight *=
+        reach < 0
+          ? BORROWED_TRUST_3D
+          : Math.max(open * open * open * (facing * facing + 0.05), LEAST_TRUST_3D * hidden * hidden);
       total += weight;
       places[near] = o;
       weights[near] = weight;
     }
-    if (total < 1e-9) return 0;
+    if (!(total > 0)) return 0;
     mixed.fill(0);
     let kept = 0;
     for (let near = 0; near < 8; near++) {
@@ -537,18 +549,23 @@ function readSuns(given: LightProbeBakeOptions3D['suns']): Float32Array {
 }
 /**
  * Shares a sun out among the directions baked for: all of it to a direction it stands in, and smoothly between them.
- * Shepard's method with Franke and Little's weights. Far from every direction, as below the horizon, nothing is left.
+ * Shepard's method with Franke and Little's weights. Far from every direction nothing is left, nor soon below the
+ * horizon, unless a direction down there was baked for: the earth itself is seldom in the scene to stand in the way.
  */
 function blendSuns(light: Float32Array, suns: Float32Array, sun: ProbeSun3D): void {
   let nearest = Infinity,
-    total = 0;
+    total = 0,
+    lowest = 0;
   for (let i = 0; i < suns.length; i += 3) {
     const angle = angleTo(suns, i, sun.direction);
     nearest = Math.min(nearest, angle);
     total += sunShare(angle);
+    lowest = Math.min(lowest, suns[i + 1]!);
   }
   if (!(total > 0)) return;
-  const left = (1 - smooth((nearest / SUN_REACH - 0.5) / 0.5)) / total;
+  const [x, y, z] = sun.direction as unknown as [number, number, number],
+    below = lowest - y / (Math.hypot(x, y, z) || 1),
+    left = ((1 - smooth((nearest / SUN_REACH - 0.5) / 0.5)) * (1 - smooth(below / SUNSET))) / total;
   for (let i = 0; i < suns.length; i += 3) {
     const share = sunShare(angleTo(suns, i, sun.direction)) * left;
     for (let c = 0; c < 3; c++) light[SKY_SOURCES * 3 + i + c]! += sun.color[c]! * share;
@@ -565,6 +582,8 @@ function sunShare(angle: number): number {
 }
 /** How far from a direction baked for its light still counts, in radians. */
 const SUN_REACH = Math.PI / 3;
+/** How far below the horizon a sun sinks until nothing of its light comes back, as the height of its direction. */
+const SUNSET = 0.1;
 
 function smooth(value: number): number {
   const t = Math.min(Math.max(value, 0), 1);
@@ -820,6 +839,8 @@ function* borrowLight(probes: BakedProbes, counts: ArrayLike<number>): Generator
   }
 }
 
+/** Two hits whose places along an axis differ by less than this factor lie on one wall. */
+const SAME = 1.004;
 /** Where rays into a cell aim, as shares of the cell: points on the three faces across from the probe. */
 const CELL_RAYS: readonly number[] = (() => {
   const rays: number[] = [];
@@ -1009,9 +1030,15 @@ class ProbeTracer {
         continue;
       for (let a = 0; a < 3; a++) met[a]!.push((CELL_RAYS[i + a]! * hit.distance) / length);
     }
+    // Hits on one flat wall differ by rounding only. What counts as the same goes by the size of the numbers: a wall
+    // right beside the probe is met close to it along every axis, and yet has to cut the box along its own.
     const [mx, my, mz] = [met[0]!, met[1]!, met[2]!],
-      // Hits on one flat wall differ by rounding only.
-      sides = (all: number[]): number[] => [1.05, ...new Set(all.map(value => Math.round(value * 256) / 256))],
+      sides = (all: readonly number[]): number[] => {
+        const kept = [1.05];
+        for (const value of Float64Array.from(all).sort())
+          if (value > kept.at(-1)! * SAME || kept.length === 1) kept.push(value);
+        return kept;
+      },
       best = [1.05, 1.05, 1.05];
     let most = mx.length === 0 ? Infinity : 0;
     if (most === 0) {
@@ -1021,7 +1048,7 @@ class ProbeTracer {
         for (const y of tall) {
           if (x * y * 1.05 <= most) continue;
           let z = 1.05;
-          for (let i = 0; i < mx.length; i++) if (mx[i]! < x - 0.005 && my[i]! < y - 0.005) z = Math.min(z, mz[i]!);
+          for (let i = 0; i < mx.length; i++) if (mx[i]! * SAME < x && my[i]! * SAME < y) z = Math.min(z, mz[i]!);
           if (x * y * z <= most) continue;
           most = x * y * z;
           best[0] = x;

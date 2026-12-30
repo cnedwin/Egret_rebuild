@@ -31,7 +31,7 @@ await bakeInBackground3D(startLightProbeBake3D(house, scene, { suns: sunPath }))
 - `light.enabled = false` switches it off without compiling anything. Set `scene.indirectLight` while loading.
 - A reflection picture is drawn one side a frame. Call `probe.touch()` after furniture moved or the sun went far.
 - `light.skyKnown === false`: the engine cannot read the environment. Make it with `createHdrCubeTexture3D(parseRgbe3D(bytes), { maxValue: 8 })`, an `HdrCubeTexture3D` in half floats for both backends, or set `light.skyLight` to a `SkyLight3D`.
-- Walls thinner than a tenth of `spacing` leak.
+- Walls thinner than a tenth of `spacing` leak, and up to 0.4 of it when they run across the grid: turn the volume with `yaw` to line it up with the house.
 - Limits: `LIGHT_PROBES3D_LIMITS`, `REFLECTION_PROBES3D_LIMITS`, `BAKE3D_LIMITS`.
 - Bakes are `BakeTask3D`s with `step`, `finish` and `cancel`, counted in `BakeProgress3D`; `startHdrCubeTexture3D` gives one too. Option types: `LightProbeVolumeOptions3D`, `LightProbeBakeOptions3D` (with `BakeSceneOptions3D`), `BackgroundBakeOptions3D`, `ReflectionProbeOptions3D`, `HdrCubeOptions3D`. `HdrCubeLevel3D` is one level of an environment, `ProbeSun3D` a sun for `relight`.
 

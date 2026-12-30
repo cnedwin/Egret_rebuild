@@ -72,6 +72,8 @@ export interface PostEnvironment3D {
   readonly fogColor: Float32Array;
   /** x: 0 none, 1 linear with near and far in y and z, 2 exponential squared with the density in y. */
   readonly fog: Float32Array;
+  /** `probeData` and `reflectionProbes` of a scene that has an IndirectLight3D, whether or not it is switched on. */
+  readonly probes: { readonly data: GPUBufferBinding; readonly pictures: GPUTextureView } | undefined;
 }
 type MutablePostEnvironment3D = { -readonly [K in keyof PostEnvironment3D]: PostEnvironment3D[K] };
 /** The surroundings with the vectors of this frame block, which the renderer writes for each view. */
@@ -87,7 +89,8 @@ export function postEnvironment3D(frame: Float32Array): MutablePostEnvironment3D
     hemisphereSky: vector(F.hemisphereSky),
     hemisphereGround: vector(F.hemisphereGround),
     fogColor: vector(F.fogColor),
-    fog: vector(F.fogParams)
+    fog: vector(F.fogParams),
+    probes: undefined
   };
 }
 
@@ -95,6 +98,8 @@ export function postEnvironment3D(frame: Float32Array): MutablePostEnvironment3D
 export interface PostWarmup3D {
   readonly device: GPUDevice;
   readonly settings: PostProcessSettings3D;
+  /** Whether the surroundings will have `probes`. */
+  readonly probes: boolean;
   /** Format of every surface `write()` gives. */
   readonly format: GPUTextureFormat;
   pipeline(

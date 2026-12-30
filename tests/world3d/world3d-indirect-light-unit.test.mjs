@@ -267,6 +267,7 @@ test('UNIT IL07 two renderers of one scene each have all of its light and pictur
   held(two);
   sun.setPosition(-3, 1, 2).lookAt(0, 0, 0);
   for (let i = 0; i < 12; i++) for (const own of [one, two]) assert.deepEqual(held(own), volume.records);
+  light.probesPerFrame = 4096;
   for (const { settle } of [one, two]) assert.ok(settle(scene, camera) < 10);
 });
 
@@ -364,6 +365,101 @@ test('UNIT IL11 WebGL2 draws the plain ambient light and says so', t => {
   renderer.render(scene, camera);
   assert.deepEqual(renderer.info.features, {});
   assert.equal(light.updates, 0);
+});
+
+test('UNIT IL12 a picture half taken is finished with all its sides when room is made for more', async t => {
+  const { recording, renderer, frame } = await open(t),
+    { scene, camera, light } = stage({ probes: 4 });
+  frame(scene, camera);
+  /** Where sides are put together, and what a finished picture is blurred from. */
+  const took = [],
+    blurred = [];
+  const look = ({ passes }) => {
+    for (const { colors, draws } of passes)
+      for (const { groups, pipeline } of draws) {
+        const view = colors[0]?.view,
+          source = groups[0]?.entries.find(({ binding }) => binding === 3)?.resource;
+        if (/reflection picture takeFace/.test(pipeline.descriptor.label))
+          took.push([view.texture, view.baseArrayLayer]);
+        if (/reflection picture blur/.test(pipeline.descriptor.label)) blurred.push(source.texture);
+      }
+  };
+  for (let i = 0; i < 3; i++) look(frame(scene, camera));
+  assert.deepEqual([took.length, blurred.length], [3, 0]);
+  for (let i = 0; i < 3; i++)
+    light.reflectionProbes.push(new w.ReflectionProbe3D({ min: [-3, 0, 1 + i], max: [3, 3, 5 + i] }));
+  for (let i = 0; i < 4 && blurred.length === 0; i++) look(frame(scene, camera));
+  assert.deepEqual(
+    took.slice(0, 6).map(([, layer]) => layer),
+    [0, 1, 2, 3, 4, 5]
+  );
+  assert.ok(
+    took.slice(0, 6).every(([texture]) => texture === blurred[0]),
+    'the six sides lie where the picture is made from'
+  );
+  // A frame that asks for no number of sides gets one.
+  light.facesPerFrame = NaN;
+  const before = took.length;
+  look(frame(scene, camera));
+  assert.equal(took.length, before + 1);
+  assert.equal(renderer.info.features.indirectLight, 'active');
+});
+
+test('UNIT IL13 a picture asked for as the sun moves on waits for the light probes, but not for the sun to rest', async t => {
+  const { renderer, frame, settle } = await open(t),
+    { scene, camera, light, sun } = stage(),
+    [probe] = light.reflectionProbes,
+    rounds = Math.ceil(light.probeCount / 7);
+  assert.ok(rounds >= 5);
+  settle(scene, camera);
+  light.probesPerFrame = 7;
+  // The sun jumps and the picture is asked for at once.
+  sun.setPosition(-3, 1, 2).lookAt(0, 0, 0);
+  probe.touch();
+  let waited = 0;
+  while (sides(frame(scene, camera)).length === 0) waited++;
+  assert.ok(waited >= rounds, `${waited} of ${rounds} frames`);
+  settle(scene, camera);
+  // It never stands still.
+  let hour = 0;
+  const shine = () => sun.setPosition(-3 + (hour += 0.1), 1, 2).lookAt(0, 0, 0);
+  shine();
+  probe.touch();
+  waited = 0;
+  while (sides(frame(scene, camera)).length === 0) {
+    shine();
+    assert.ok(++waited < rounds + 4);
+  }
+  assert.ok(waited >= rounds, `${waited} of ${rounds} frames`);
+  assert.equal(renderer.info.features.indirectLight, 'active');
+});
+
+test('UNIT IL14 screen reflections take back what the probes let a surface show, not the open sky', async t => {
+  const { recording, renderer, frame, settle } = await open(t, { antialias: false }),
+    { scene, camera, light } = stage(),
+    resolve = ({ draws }) =>
+      draws.filter(draw => draw.pipeline.code?.includes('sampler;') && draw.pipeline.code.includes('var reflections')),
+    surface = ({ draws }) => draws.find(draw => usesProbes(draw) && draw.groups.length > 1);
+  Object.assign(renderer.postProcess, { enabled: true, bloom: false, reflections: webgpu.createScreenReflections3D() });
+  await renderer.preparePipelines(scene, camera);
+  assert.equal(frame(scene, camera).pipelines.length, 0, 'made ahead');
+  settle(scene, camera);
+  const drawn = frame(scene, camera),
+    [lit, ...more] = resolve(drawn);
+  assert.ok(lit && more.length === 0);
+  assert.match(lit.pipeline.code, /probePictures[(]place, normal, ray, surface[.]b, probeReflection[(]probesAround/);
+  // It reads the probes and the pictures the surfaces were drawn with.
+  assert.equal(recording.bound(lit, 0, 8), recording.bound(surface(drawn), 0, 10));
+  assert.equal(recording.bound(lit, 0, 9), recording.bound(surface(drawn), 0, 11));
+  const { probeGrid } = FRAME_EXT_OFFSETS_3D,
+    grid = () => [...new Float32Array(recording.bound(lit, 0, 7).data).subarray(probeGrid, probeGrid + 2)];
+  assert.deepEqual(grid(), [1, 1]);
+  // Switched off, the same program counts none of them.
+  light.enabled = false;
+  const off = frame(scene, camera);
+  assert.deepEqual([off.pipelines.length, resolve(off)[0].pipeline === lit.pipeline, grid()], [0, true, [0, 0]]);
+  scene.indirectLight = undefined;
+  assert.ok(!usesProbes(resolve(frame(scene, camera))[0]));
 });
 
 test('a saved scene says that it leaves its indirect light out', () => {
