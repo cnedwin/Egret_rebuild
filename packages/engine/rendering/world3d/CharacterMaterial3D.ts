@@ -222,6 +222,9 @@ export class CharacterMaterial3D<K extends CharacterKind3D = CharacterKind3D> ex
       if (this.kind === 'silk' && (name === 'sheen' || name === 'sheenRoughness')) this[name] = value;
       return;
     }
+    // The bits of a number that is no hex colour would make some other colour, black for NaN.
+    if (typeof value === 'number' && !(Number.isInteger(value) && value >= 0 && value <= 0xffffff))
+      throw invalid(this.kind + ' material ' + name + ' goes from 0x000000 to 0xffffff, not ' + String(value));
     setColor3D(rgb, value);
     for (let i = 0; i < 3; i++)
       if (!(rgb[i]! >= min && rgb[i]! <= max))
