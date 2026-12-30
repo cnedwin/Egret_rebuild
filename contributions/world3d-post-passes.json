@@ -33,7 +33,7 @@
     },
     {
       "path": "examples/open-world/post-outline.mjs",
-      "originRole": "First-party World3D example of ink lines in two stages; independently authored with AI assistance; Apache-2.0.",
+      "originRole": "First-party World3D example of outlines in two stages; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true
     },
     {

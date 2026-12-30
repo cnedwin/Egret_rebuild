@@ -10,6 +10,7 @@ import { Attribute3D, Geometry3D } from './Geometry3D.js';
 import type { AttributeArray3D, MorphTarget3D } from './Geometry3D.js';
 import { Lod3D, ScreenLayer3D } from './helpers3D.js';
 import { Light3D } from './Light3D.js';
+import { MassInstances3D } from './MassInstances3D.js';
 import { Material3D } from './Material3D.js';
 import { Bone3D, InstancedMesh3D, Mesh3D, Skeleton3D, activeInstances3D } from './Mesh3D.js';
 import { DEFAULT_MORPH_INFLUENCES_3D } from './morphInfluences3D.js';
@@ -43,7 +44,8 @@ export interface SceneDocument3D {
   readonly skeletons: readonly Json[];
   /**
    * Names of nodes that were written as plain objects because their type cannot be saved, and, as "material" and the
-   * name, materials written without the shading their factory gave them, such as layered ground.
+   * name, materials written without the shading their factory gave them, such as layered ground. Also
+   * "indirectLight" for a scene that has one: save its volumes with `toBytes()` and set it again after loading.
    */
   readonly skipped: readonly string[];
 }
@@ -321,7 +323,7 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
     if (userData && Object.keys(userData).length > 0) entry['userData'] = userData;
     nodeIds.set(object, id);
     nodes.push(entry);
-    if (object instanceof ParticleEmitter3D || object instanceof ScreenLayer3D)
+    if (object instanceof ParticleEmitter3D || object instanceof ScreenLayer3D || object instanceof MassInstances3D)
       skipped.push(object.name || object.constructor.name);
     else if (object instanceof Scene3D) {
       entry['type'] = 'scene';
@@ -330,6 +332,7 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
       entry['environmentIntensity'] = object.environmentIntensity;
       if (object.fog) entry['fog'] = { ...object.fog, color: [...object.fog.color] };
       if (object.weather) entry['weather'] = weatherOptions3D(object.weather);
+      if (object.indirectLight) skipped.push('indirectLight');
     } else if (object instanceof Camera3D) {
       entry['type'] = 'camera';
       Object.assign(entry, {

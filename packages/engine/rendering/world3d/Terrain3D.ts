@@ -146,17 +146,50 @@ export class HeightField3D {
     // The cell's diagonal runs from the +X corner to the +Z corner.
     return fx + fz <= 1 ? a + (b - a) * fx + (d - a) * fz : e + (d - e) * (1 - fx) + (b - e) * (1 - fz);
   }
-  /** Smoothed unit surface normal at a local point, from the neighbouring samples. */
-  normalAt(x: number, z: number, out: number[] | Float32Array = [0, 0, 0]): number[] | Float32Array {
-    const dx = this.cellWidth,
-      dz = this.cellDepth;
-    const nx = (this.heightAt(x - dx, z) - this.heightAt(x + dx, z)) / (2 * dx),
-      nz = (this.heightAt(x, z - dz) - this.heightAt(x, z + dz)) / (2 * dz),
+  /**
+   * Smoothed unit surface normal at a local point, from the heights one cell away on each side. Past an edge of the
+   * grid `beyond` is asked for the height at a local point; without it, or where it answers undefined, the slope is
+   * taken over the part that lies on the grid.
+   */
+  normalAt(
+    x: number,
+    z: number,
+    out: number[] | Float32Array = [0, 0, 0],
+    beyond?: (x: number, z: number) => number | undefined
+  ): number[] | Float32Array {
+    const nx = this.fallAlong(x, z, this.cellWidth, 0, beyond),
+      nz = this.fallAlong(x, z, 0, this.cellDepth, beyond),
       length = Math.hypot(nx, 1, nz);
     out[0] = nx / length;
     out[1] = 1 / length;
     out[2] = nz / length;
     return out;
+  }
+  /** Height lost per unit along one axis; one of `dx` and `dz` is a cell and the other is 0. */
+  private fallAlong(
+    x: number,
+    z: number,
+    dx: number,
+    dz: number,
+    beyond: ((x: number, z: number) => number | undefined) | undefined
+  ): number {
+    const hx = this.width / 2,
+      hz = this.depth / 2,
+      cell = dx + dz;
+    x = x < -hx ? -hx : x > hx ? hx : x;
+    z = z < -hz ? -hz : z > hz ? hz : z;
+    const before = Math.max(-hx - (x - dx), -hz - (z - dz)),
+      after = Math.max(x + dx - hx, z + dz - hz);
+    // The outermost inner samples can step past the edge by a rounding error, which is not outside.
+    const slack = cell * 1e-6;
+    const low = before > slack ? beyond?.(x - dx, z - dz) : undefined,
+      high = after > slack ? beyond?.(x + dx, z + dz) : undefined;
+    let run = 2 * cell;
+    if (before > slack && low === undefined) run -= before;
+    if (after > slack && high === undefined) run -= after;
+    const from = low === undefined ? this.heightAt(x - dx, z - dz) : requireFinite3D(low, 'beyond'),
+      to = high === undefined ? this.heightAt(x + dx, z + dz) : requireFinite3D(high, 'beyond');
+    return (from - to) / run;
   }
   /**
    * Distance along a unit local ray to where it first drops below the
@@ -301,8 +334,21 @@ export interface TerrainOptions3D {
    * the material to see it. `slope` is 0 on flat ground and 1 on a vertical face.
    */
   readonly colorAt?: (height: number, slope: number, x: number, z: number, out: number[]) => void;
+  /**
+   * Heights past the edges of the field, for terrains laid side by side: called with a local point up to one cell
+   * outside, and answers undefined where there is no ground. With it the normals on a shared border come from both
+   * sides, so light does not break there. After a neighbour arrives later, call `refreshEdge`.
+   */
+  readonly beyond?: (x: number, z: number) => number | undefined;
 }
 
+/** Sample lines of a chunk at one level; the last one always lands on the chunk's edge. */
+function chunkLine(start: number, cells: number, stride: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < cells; i += stride) out.push(start + i);
+  out.push(start + cells);
+  return out;
+}
 function chunkBufferLayout(nx: number, nz: number, skirts: boolean) {
   const vertexCount = nx * nz + (skirts ? 2 * (nx + nz) : 0);
   const indexCount = 6 * ((nx - 1) * (nz - 1) + (skirts ? 2 * (nx + nz - 2) : 0));
@@ -338,6 +384,7 @@ export class Terrain3D extends Object3D {
   readonly #skirt: number;
   readonly #uvScale: number;
   readonly #colorAt: TerrainOptions3D['colorAt'];
+  readonly #beyond: TerrainOptions3D['beyond'];
   #fieldVersion: number;
   #material: Material3D;
 
@@ -361,6 +408,7 @@ export class Terrain3D extends Object3D {
     if (this.#skirt < 0) throw new World3DError('WORLD3D_INPUT_INVALID', 'skirtDepth');
     this.#uvScale = requirePositive3D(options.uvScale ?? 1, 'uvScale');
     this.#colorAt = options.colorAt;
+    this.#beyond = options.beyond;
     this.checkGeometryBudget();
     this.#fieldVersion = field.version;
     for (let row = 0; row < field.rows - 1; row += this.chunkCells) {
@@ -434,6 +482,35 @@ export class Terrain3D extends Object3D {
     }
   }
   /**
+   * Rewrite the normals, and the colors made by `colorAt`, along one border after the ground beyond it changed or
+   * arrived: (1, 0) is the +X border, (0, -1) the -Z one. Only the vertices on that border are touched.
+   */
+  refreshEdge(x: -1 | 0 | 1, z: -1 | 0 | 1): void {
+    if (Math.abs(x) + Math.abs(z) !== 1)
+      throw new World3DError(
+        'WORLD3D_INPUT_INVALID',
+        'refreshEdge takes one border: (1, 0), (-1, 0), (0, 1) or (0, -1)'
+      );
+    // A changed field rebuilds every chunk before the next frame, borders included.
+    if (this.#fieldVersion !== this.field.version) return;
+    const { columns, rows } = this.field;
+    for (const chunk of this.#chunks) {
+      const touches =
+        x !== 0
+          ? x < 0
+            ? chunk.column === 0
+            : chunk.column + chunk.columns === columns - 1
+          : z < 0
+            ? chunk.row === 0
+            : chunk.row + chunk.rows === rows - 1;
+      if (!touches) continue;
+      for (let level = 0; level < chunk.geometries.length; level++) {
+        const geometry = chunk.geometries[level];
+        if (geometry) this.shadeEdge(chunk, level, geometry, x, z);
+      }
+    }
+  }
+  /**
    * Lay a decal on the terrain. It is cut from the full-detail heights, not
    * from whichever level a chunk happens to show, so it stays put when the
    * levels change; far away, where chunks are coarse, it can sink slightly
@@ -489,7 +566,7 @@ export class Terrain3D extends Object3D {
         positions[o] = x;
         positions[o + 1] = field.heights[(r0 + iz) * field.columns + c0 + ix]!;
         positions[o + 2] = z;
-        field.normalAt(x, z, normal);
+        field.normalAt(x, z, normal, this.#beyond);
         normals[o] = normal[0]!;
         normals[o + 1] = normal[1]!;
         normals[o + 2] = normal[2]!;
@@ -609,18 +686,83 @@ export class Terrain3D extends Object3D {
     }
     return geometry;
   }
+  /** Normal and color of one vertex, which stands at a sample of the field. */
+  private shade(
+    normals: Float32Array,
+    colors: Float32Array | undefined,
+    to: number,
+    column: number,
+    row: number,
+    normal: number[],
+    color: number[]
+  ): void {
+    const field = this.field,
+      x = field.columnX(column),
+      z = field.rowZ(row);
+    field.normalAt(x, z, normal, this.#beyond);
+    normals[to * 3] = normal[0]!;
+    normals[to * 3 + 1] = normal[1]!;
+    normals[to * 3 + 2] = normal[2]!;
+    if (colors) {
+      color[0] = color[1] = color[2] = 1;
+      this.#colorAt!(field.heights[row * field.columns + column]!, 1 - normal[1]!, x, z, color);
+      colors[to * 3] = color[0]!;
+      colors[to * 3 + 1] = color[1]!;
+      colors[to * 3 + 2] = color[2]!;
+    }
+  }
+  /** The vertex order is the one `build` writes: the grid, then the strips under -Z, +Z, -X and +X. */
+  private shadeEdge(chunk: Chunk, level: number, geometry: Geometry3D, x: number, z: number): void {
+    const stride = 1 << level,
+      xs = chunkLine(chunk.column, chunk.columns, stride),
+      zs = chunkLine(chunk.row, chunk.rows, stride),
+      nx = xs.length,
+      nz = zs.length,
+      normals = geometry.getAttribute('normal')!,
+      colors = geometry.getAttribute('color'),
+      normal = [0, 0, 0],
+      color = [1, 1, 1];
+    const write = (to: number, ix: number, iz: number): void =>
+      this.shade(
+        normals.data as Float32Array,
+        colors?.data as Float32Array | undefined,
+        to,
+        xs[ix]!,
+        zs[iz]!,
+        normal,
+        color
+      );
+    const skirts = this.#skirt > 0,
+      strips = nx * nz;
+    if (x !== 0) {
+      const ix = x < 0 ? 0 : nx - 1;
+      for (let iz = 0; iz < nz; iz++) {
+        write(iz * nx + ix, ix, iz);
+        if (skirts) write(strips + 2 * nx + (x < 0 ? 0 : nz) + iz, ix, iz);
+      }
+      if (skirts) {
+        write(strips + ix, ix, 0);
+        write(strips + nx + ix, ix, nz - 1);
+      }
+    } else {
+      const iz = z < 0 ? 0 : nz - 1;
+      for (let ix = 0; ix < nx; ix++) {
+        write(iz * nx + ix, ix, iz);
+        if (skirts) write(strips + (z < 0 ? 0 : nx) + ix, ix, iz);
+      }
+      if (skirts) {
+        write(strips + 2 * nx + iz, 0, iz);
+        write(strips + 2 * nx + nz + iz, nx - 1, iz);
+      }
+    }
+    normals.touch();
+    colors?.touch();
+  }
   private build(chunk: Chunk, level: number): Geometry3D {
     const field = this.field,
       stride = 1 << level;
-    // Sample lines of this level; the last one always lands on the chunk's edge.
-    const line = (start: number, cells: number): number[] => {
-      const out: number[] = [];
-      for (let i = 0; i < cells; i += stride) out.push(start + i);
-      out.push(start + cells);
-      return out;
-    };
-    const xs = line(chunk.column, chunk.columns),
-      zs = line(chunk.row, chunk.rows),
+    const xs = chunkLine(chunk.column, chunk.columns, stride),
+      zs = chunkLine(chunk.row, chunk.rows, stride),
       nx = xs.length,
       nz = zs.length;
     const skirts = this.#skirt > 0;
@@ -635,22 +777,12 @@ export class Terrain3D extends Object3D {
       const x = field.columnX(column),
         z = field.rowZ(row),
         y = field.heights[row * field.columns + column]!;
-      field.normalAt(x, z, normal);
       positions[to * 3] = x;
       positions[to * 3 + 1] = y - drop;
       positions[to * 3 + 2] = z;
-      normals[to * 3] = normal[0]!;
-      normals[to * 3 + 1] = normal[1]!;
-      normals[to * 3 + 2] = normal[2]!;
       uvs[to * 2] = (column / (field.columns - 1)) * this.#uvScale;
       uvs[to * 2 + 1] = (row / (field.rows - 1)) * this.#uvScale;
-      if (colors) {
-        color[0] = color[1] = color[2] = 1;
-        this.#colorAt!(y, 1 - normal[1]!, x, z, color);
-        colors[to * 3] = color[0]!;
-        colors[to * 3 + 1] = color[1]!;
-        colors[to * 3 + 2] = color[2]!;
-      }
+      this.shade(normals, colors, to, column, row, normal, color);
     };
     for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) write(iz * nx + ix, xs[ix]!, zs[iz]!, 0);
     const indices = indexBytes === 4 ? new Uint32Array(indexCount) : new Uint16Array(indexCount);
@@ -808,6 +940,12 @@ export interface TerrainStreamOptions3D {
   readonly material: Material3D | ((x: number, z: number, field: HeightField3D) => Material3D);
   /** Common terrain options or a factory for a tile and its original field. */
   readonly terrain?: TerrainOptions3D | ((x: number, z: number, field: HeightField3D) => TerrainOptions3D);
+  /**
+   * Shade the borders between tiles from the heights of both sides, so light runs across them without a line. When a
+   * neighbour arrives later, the shared border is shaded again; after it leaves, the border keeps its shading. The
+   * tiles must share the samples along their common edge. Default false: each tile is shaded from its own heights.
+   */
+  readonly seamlessNormals?: boolean;
   /** Tiles requested per update, nearest first. Default 2. */
   readonly loadsPerUpdate?: number;
   /** Called when a tile has been added to or removed from the scene, as for creating and removing its collision body. */
@@ -1034,7 +1172,13 @@ export class TerrainStream3D extends Object3D {
         const options =
           typeof this.#options.terrain === 'function' ? this.#options.terrain(x, z, field) : this.#options.terrain;
         if (!current()) return;
-        const terrain = new Terrain3D(field, material, options);
+        const terrain = new Terrain3D(
+          field,
+          material,
+          this.#options.seamlessNormals === true
+            ? { ...options, beyond: (px, pz) => this.beyondTile(x, z, px, pz) ?? options?.beyond?.(px, pz) }
+            : options
+        );
         staged = terrain;
         if (!current()) return;
         terrain.setPosition((x + 0.5) * this.tileSize, 0, (z + 0.5) * this.tileSize);
@@ -1049,6 +1193,16 @@ export class TerrainStream3D extends Object3D {
         this.#tiles.set(key, tile);
         this.#requests.delete(key);
         staged = undefined;
+        if (this.#options.seamlessNormals === true) {
+          try {
+            this.#tiles.get(x - 1 + ',' + z)?.terrain.refreshEdge(1, 0);
+            this.#tiles.get(x + 1 + ',' + z)?.terrain.refreshEdge(-1, 0);
+            this.#tiles.get(x + ',' + (z - 1))?.terrain.refreshEdge(0, 1);
+            this.#tiles.get(x + ',' + (z + 1))?.terrain.refreshEdge(0, -1);
+          } catch (cause) {
+            this.recordFailure(tile, 'prepare', cause);
+          }
+        }
         try {
           this.#options.onLoad?.(tile);
         } catch (cause) {
@@ -1076,6 +1230,16 @@ export class TerrainStream3D extends Object3D {
     }
     if (result === undefined || result instanceof HeightField3D) accept(result);
     else void Promise.resolve(result).then(accept, reject);
+  }
+  /**
+   * Height at a point just outside tile (x, z), given in that tile's own space. The neighbour is named by the side
+   * that was left: on a border between rows a world position alone could name the tile diagonally across.
+   */
+  private beyondTile(x: number, z: number, px: number, pz: number): number | undefined {
+    const size = this.tileSize,
+      dx = px < -size / 2 ? -1 : px > size / 2 ? 1 : 0,
+      dz = pz < -size / 2 ? -1 : pz > size / 2 ? 1 : 0;
+    return this.#tiles.get(x + dx + ',' + (z + dz))?.field.heightAt(px - dx * size, pz - dz * size);
   }
   private release(key: string, tile: TerrainTile3D): void {
     this.#tiles.delete(key);

@@ -3,6 +3,7 @@
 // arrays and buffers, textures, bone and morph data. Entries follow the CPU
 // resources' version counters and are retired through their onDispose hooks,
 // so the scene core never holds a WebGL object.
+import { enableMassStreams3D } from './massWebGL23D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import { detailMip3D, detailTexture3D } from '../../rendering/world3d/detail3D.js';
 import type { Attribute3D, Geometry3D } from '../../rendering/world3d/Geometry3D.js';
@@ -80,6 +81,8 @@ interface GeometryEntry extends GeometryGpu3D {
   readonly buffers: Map<string, VertexBufferEntry>;
   bindingsDirty: boolean;
   instances?: Set<InstanceEntry>;
+  /** For masses of instances, which point its instance streams for every draw. */
+  mass?: WebGLVertexArrayObject;
   index: BufferEntry | undefined;
   wire: (BufferEntry & { count: number; type: number; vao: WebGLVertexArrayObject }) | undefined;
   layoutVersion: number;
@@ -683,6 +686,8 @@ export class GpuResources3D {
   // ---- instancing ---------------------------------------------------------------
   /** Retire only VAOs referencing this layout. The independently versioned instance streams remain reusable. */
   private releaseInstanceArrays(base: GeometryEntry): void {
+    if (base.mass) this.#gl.deleteVertexArray(base.mass);
+    delete base.mass;
     if (!base.instances) return;
     for (const instance of base.instances) {
       if (instance.vao) this.#gl.deleteVertexArray(instance.vao);
@@ -716,6 +721,20 @@ export class GpuResources3D {
     }
     entry.source = source;
     entry.version = version;
+  }
+
+  /** Vertex array of a geometry's attributes whose instance streams the draws of a mass set themselves. */
+  massVertices(geometry: Geometry3D): WebGLVertexArrayObject {
+    const gl = this.#gl,
+      entry = this.#geometries.get(geometry)!;
+    if (entry.mass) return entry.mass;
+    const vao = gl.createVertexArray();
+    if (!vao) throw new World3DError('WORLD3D_CONTEXT_LOST', 'createVertexArray');
+    gl.bindVertexArray(vao);
+    this.bindAttributes(geometry, entry);
+    enableMassStreams3D(gl);
+    gl.bindVertexArray(null);
+    return (entry.mass = vao);
   }
 
   /** Vertex array combining a geometry's attributes with per-instance transforms and colors. */

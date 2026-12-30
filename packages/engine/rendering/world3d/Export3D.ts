@@ -19,6 +19,7 @@ import { ContactShadows3D, Lod3D, ScreenLayer3D } from './helpers3D.js';
 import { Light3D } from './Light3D.js';
 import type { Material3D } from './Material3D.js';
 import { mat4Compose, mat4Decompose, mat4Multiply } from './math3D.js';
+import { MassInstances3D } from './MassInstances3D.js';
 import { InstancedMesh3D, Mesh3D, activeInstances3D } from './Mesh3D.js';
 import { DEFAULT_MORPH_INFLUENCES_3D } from './morphInfluences3D.js';
 import { Object3D, Scene3D } from './Object3D.js';
@@ -717,6 +718,14 @@ class GlbExporter3D {
         'mesh',
         object.name,
         called + ' was left out: it is ' + effect[1] + ', which the engine makes anew for every picture.'
+      );
+      return;
+    }
+    if (object instanceof MassInstances3D) {
+      this.#lose(
+        'mesh',
+        object.name,
+        called + ' was left out: a .glb has no instances that change their level of detail with the distance.'
       );
       return;
     }

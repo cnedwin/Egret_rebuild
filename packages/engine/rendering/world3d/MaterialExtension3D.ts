@@ -18,7 +18,9 @@ import type { TextureArray3D } from './TextureArray3D.js';
  *   `geometryHasTangent`. Of `frame` only `viewProjection` and `view`, which in a shadow map are the light's.
  * - `declareColor`: the same for color modules alone, which also know the whole `frame`, `Surface`, `shadowMap`,
  *   `environmentMap` with `environmentSampler`, `probeData`, `reflectionProbes`, `tiledLights`, `sceneColor`,
- *   `sceneDepthMap`, `shadowFactor`, `toneMap` and the rest of the lighting functions.
+ *   `sceneDepthMap`, `shadowFactor`, `toneMap` and the rest of the lighting functions, and `mipBias()`: the levels to
+ *   add in `textureSampleBias` so that a picture gathered from several frames stays sharp, 0 without one. Derivatives
+ *   for `textureSampleGrad` are multiplied by `exp2(mipBias())`.
  * - `varyings` (depth): members of VertexOutput, `@location(8)` to `@location(15)`, each ending in a comma. A module
  *   carries at most 15 varyings with the engine's six, so take no more than needed. 8 and 9 are the velocity's, 10 a
  *   fade or random number of the instance, 11 and 12 characters, 13 and 14 ground, 15 is free.
@@ -28,8 +30,10 @@ import type { TextureArray3D } from './TextureArray3D.js';
  *   `input`; `vertexUv`, `vertexColor` and `vertexTangent`, which are (0, 0), white and (1, 0, 0, 1) where the
  *   geometry has none.
  * - `vertexWorld` (depth): the same, and `world`, `model` and `normalMatrix`. `normal` is still the geometry's.
- *   Where `writesVelocity`, `previousWorld` is the vertex in the last frame: a piece that moves `world` by the time
- *   moves it too, by the last frame's time. For instances and skins it is `world`, unless the extension `moves`.
+ *   Where `writesVelocity`, `previousWorld` is the vertex as the last frame placed it, by its last matrix, bones,
+ *   instance, morph targets and vertex hook: a piece that moves `world` by the time moves it too, by the last frame's
+ *   time. A piece that places the vertex itself, and so calls the material's `customVertex` again where there is one,
+ *   calls `lastCustomVertex`, of the same arguments, for `previousWorld`: that is the hook with its last numbers.
  * - `vertexOutput` (depth): `output`, complete, and all of the above. Fill the varyings here.
  *
  * Fragment stage, in this order:
@@ -84,6 +88,8 @@ export const SHADER_EXTENSION_LIMITS_3D = Object.freeze({ maxTextures: 4, maxUni
 export interface ShaderExtension3D {
   /** Names the text. It is part of the pipelines' keys, so another text needs another key. */
   readonly key: string;
+  /** Its name in `renderer.info.features`, where several texts are one thing to a game; `key` unless given. */
+  readonly feature?: string;
   /** Smaller comes first where two extensions fill one slot; equal ones go by key. */
   readonly order: number;
   readonly wgsl: Readonly<Partial<Record<ShaderSlot3D, string>>>;
@@ -98,8 +104,8 @@ export interface ShaderExtension3D {
    */
   readonly drawData: readonly { readonly name: string; readonly type: string }[];
   /**
-   * Its `vertexWorld` gives `previousWorld` for instances or skinned vertices, whose last place the renderer does not
-   * know. Without one that does, their velocity is left out.
+   * Its `vertexWorld` gives `previousWorld` where the renderer does not know the last place: for billboards, and for
+   * draws it places itself. Without one that does, the velocity of those is left out.
    */
   readonly moves: boolean;
 }
@@ -153,6 +159,7 @@ export function defineShaderExtension3D(
       throw invalid(named + 'varyings take @location(8) to @location(15), not ' + place);
   const extension: ShaderExtension3D = Object.freeze({
     key,
+    ...(input.feature === undefined ? {} : { feature: input.feature }),
     order: input.order ?? 0,
     wgsl: Object.freeze({ ...wgsl }),
     textures: Object.freeze(textures.map(texture => Object.freeze({ ...texture }))),

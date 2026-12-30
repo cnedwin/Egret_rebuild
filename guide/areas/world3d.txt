@@ -27,3 +27,9 @@
 - [shader-textures](../cards/world3d/shader-textures.txt) · world3d · Textures and texture arrays in your own 3D shader, and the weather of a scene.
 - [post-passes](../cards/world3d/post-passes.txt) · world3d · Full-screen passes in order, reading colour, depth, normals and movement, and a smaller inner size.
 - [morph-influences](../cards/world3d/morph-influences.txt) · world3d · Up to 32 morph targets of one mesh at once, for faces that speak and smile together.
+- [character-materials](../cards/world3d/character-materials.txt) · world3d · Skin, hair cards, eyes and silk for people near the camera, from lifelike to painted.
+- [terrain-layers](../cards/world3d/terrain-layers.txt) · world3d · Ground of up to sixteen layers with cliffs, puddles and snow, and tiles without seams.
+- [indirect-light](../cards/world3d/indirect-light.txt) · world3d · Rooms that are dark inside, light that bounces off walls, reflections of rooms, and half-float skies.
+- [post-effects](../cards/world3d/post-effects.txt) · world3d · Reflections of what is on screen, automatic exposure, .cube color tables, motion blur and a block of numbers for a pass.
+- [world3d-mass-instances](../cards/world3d/world3d-mass-instances.txt) · world3d · Hundreds of thousands of trees by levels of detail, pictures of them far away, and cheap shadows.
+- [temporal-antialiasing](../cards/world3d/temporal-antialiasing.txt) · world3d · Steady hair, grass and wire from several frames, and a scene drawn at two thirds.
