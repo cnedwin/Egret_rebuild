@@ -248,6 +248,14 @@ test('where two projections meet the higher one covers the other', async t => {
   assert.match(code, /let sides = copies\.sides;/);
 });
 
+test('frames gathered into one picture read finer levels of the ground', async t => {
+  const { frame } = await open(t),
+    { scene, camera } = stage(w.createTerrainLayersMaterial3D(parts())),
+    { code } = frame(scene, camera).draws[0].pipeline;
+  assert.match(code, /let finer = exp2\(mipBias\(\)\);/);
+  for (const at of ['x', 'y']) assert.ok(code.includes(`let p${at} = dp${at} * vec3f(finer, -finer, finer);`), at);
+});
+
 test('settings past what the shader can count with are refused with their range', () => {
   const input = parts(),
     layers = change => ({ ...input, layers: input.layers.map(layer => ({ ...layer, ...change })) }),
