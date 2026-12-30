@@ -20,9 +20,11 @@ const crowd = createTiledNavCrowd3D(navMesh);
 const guard = crowd.addAgent({ position: [0, 0, 0], speed: 2, node: guardNode, turnSpeed: 8 });
 guard.setTarget([40, 0, 12]);
 
-app.onUpdate(dt => {
-  navMesh.update(player.position);                     // once a frame, with the place tiles are held around
-  crowd.update(dt);
+app.show(scene, camera, {
+  onUpdate: dt => {
+    navMesh.update(player.position);                   // once a frame, with the place tiles are held around
+    crowd.update(dt);
+  }
 });
 ```
 
