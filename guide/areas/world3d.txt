@@ -30,3 +30,4 @@
 - [character-materials](../cards/world3d/character-materials.txt) · world3d · Skin, hair cards, eyes and silk for people near the camera, from lifelike to painted.
 - [terrain-layers](../cards/world3d/terrain-layers.txt) · world3d · Ground of up to sixteen layers with cliffs, puddles and snow, and tiles without seams.
 - [indirect-light](../cards/world3d/indirect-light.txt) · world3d · Rooms that are dark inside, light that bounces off walls, reflections of rooms, and half-float skies.
+- [post-effects](../cards/world3d/post-effects.txt) · world3d · Reflections of what is on screen, automatic exposure, .cube color tables, motion blur and a block of numbers for a pass.

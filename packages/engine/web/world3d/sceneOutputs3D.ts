@@ -51,11 +51,12 @@ export function drawOutputs3D(
   skinned: boolean,
   placed: boolean
 ): number {
-  // What is seen through is not a surface, and what lies behind it keeps its own.
-  if (wanted === 0 || material.isTransparent || material.transmission > 0 || material.screenSpace) return 0;
-  if (!material.depthWrite || !material.depthTest) return 0;
-  const O = SCENE_OUTPUTS_3D,
-    lit = material.shading !== 'unlit' && material.shading !== 'matcap',
+  if (wanted === 0 || material.screenSpace || !material.depthWrite || !material.depthTest) return 0;
+  const O = SCENE_OUTPUTS_3D;
+  // What is seen through is not a surface, and what lies behind it keeps its own. Water and glass that put their own
+  // depth there would give the ground's normal to a place that is not on the ground.
+  if (material.isTransparent || material.transmission > 0) return (wanted & O.normal) === 0 ? 0 : O.noNormal;
+  const lit = material.shading !== 'unlit' && material.shading !== 'matcap',
     known = placed || !(mesh.isInstanced || skinned || material.billboard);
   return (
     ((wanted & O.normal) === 0 ? 0 : lit ? O.normal : O.noNormal) |

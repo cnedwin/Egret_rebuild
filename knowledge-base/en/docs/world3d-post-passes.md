@@ -61,6 +61,7 @@ Within a stage a smaller `order` runs first, and equal orders run as listed. `en
 | `params.time` | `uTime` | Seconds, seconds of the last frame, frame number, seconds between the two |
 | `params.cameraPosition` | `uCameraPosition` | World position of the camera |
 | `customTexture0`, `customTexture1` with `customTextureSampler` | `customTexture0`, `customTexture1` | The entries of `textures` |
+| `postData(i)` | `postData(i)` | Four of up to 1,024 numbers of [`data`](world3d-post-effects.md) |
 
 `uv` runs top-down in WGSL and bottom-up in GLSL. Use `textureSampleLevel` or `textureLoad` in WGSL inside a condition, where `textureSample` is not allowed. `POST_PASS_LIMITS_3D` states the limits: 64 numbers and two textures. `reads` lists `depth`, `normal` and `velocity`; what the source calls is added by itself.
 

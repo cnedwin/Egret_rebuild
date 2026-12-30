@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "World3D draws reflections of what is on screen, adapts its exposure, reads .cube color tables and blurs movement",
+    "body": "Four settings of `renderer.postProcess`, all off by default. `reflections` finds reflections in the picture and `motionBlur` smears what moves, both on WebGPU. `autoExposure` adapts each view to its brightness, and `lut` puts the picture through a `.cube` file or a table made in code, both on WebGPU and WebGL2. A pass of `createPostPass3D` may read up to 1,024 numbers with `postData(i)`, given as `data`. Native games draw without the four effects and report it. See [effects for realistic worlds](docs/world3d-post-effects.md)."
+  },
+  "zh": {
+    "title": "World3D 能反射画面里的东西、自动调曝光、读 .cube 调色表和模糊运动",
+    "body": "`renderer.postProcess` 新增四项设置，默认都不开。`reflections` 从画面里找反射，`motionBlur` 把移动的东西抹开，两项都在 WebGPU 上可用。`autoExposure` 让每个视图适应自己的亮度，`lut` 让画面经过 `.cube` 文件或代码做的表，两项在 WebGPU 和 WebGL2 上都可用。`createPostPass3D` 可以用 `data` 带最多 1,024 个数，着色器用 `postData(i)` 读取。原生游戏不画这四项，并会报告。详见[写实世界的画面效果](docs/world3d-post-effects.md)。"
+  },
+  "guide": [
+    "post-effects"
+  ]
+}
