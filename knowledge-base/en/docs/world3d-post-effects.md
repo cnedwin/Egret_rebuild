@@ -98,11 +98,11 @@ Median time of a whole frame of `examples/open-world/reflections.mjs` in millise
 
 | What is on | WebGPU 1920×1080 | WebGPU 2560×1440 | WebGL2 1920×1080 | WebGL2 2560×1440 |
 | --- | --- | --- | --- | --- |
-| None of the four | 1.1 | 1.5 | 2.4 | 3.9 |
-| Reflections | 1.8 | 2.9 | none | none |
-| Automatic exposure | 1.1 | 1.5 | 2.5 | 4.7 |
-| Color table | 1.0 | 1.4 | 2.4 | 3.8 |
-| These three | 2.1 | 2.9 | 2.6 | 4.6 |
-| Motion blur alone | 1.4 | 2.6 | none | none |
+| None of the four | 1.0 | 1.5 | 2.6 | 4.9 |
+| Reflections | 2.0 | 2.9 | none | none |
+| Automatic exposure | 1.0 | 1.5 | 2.7 | 5.1 |
+| Color table | 1.0 | 1.6 | 2.6 | 5.0 |
+| These three | 2.2 | 3.2 | 2.7 | 5.1 |
+| Motion blur alone | 1.4 | 2.7 | none | none |
 
-Other work ran on the machine, and one setting varied by up to 0.8 between rounds; the table gives the middle of three. Discrete GPUs, Windows, phones and other browsers were not measured. The examples `reflections`, `exposure`, `motion-blur` and `outline` of `examples/open-world` show each effect with a switch.
+Other work ran on the machine, and one setting varied by up to 1.3 between rounds; the table gives the middle of six rounds on WebGPU and of three on WebGL2. Discrete GPUs, Windows, phones and other browsers were not measured. The examples `reflections`, `exposure`, `motion-blur` and `outline` of `examples/open-world` show each effect with a switch.
