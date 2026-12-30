@@ -1,0 +1,197 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/world3d/character-assembly-3d.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/wardrobe.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/wardrobe.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/lip-sync/build-mandarin.mjs",
+      "originRole": "First-party world3d-assembly implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/lip-sync/mandarin.txt",
+      "originRole": "Third-party data derived from Unicode Character Database 17.0.0 kMandarin. Unicode-3.0 license, source and notice included in the file. Rebuilt offline with tools/lip-sync/build-mandarin.mjs."
+    },
+    {
+      "path": "guide/cards/world3d/world3d-assembly.txt",
+      "originRole": "First-party world3d-assembly documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-assembly.json",
+      "originRole": "First-party world3d-assembly documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-assembly.md",
+      "originRole": "First-party world3d-assembly documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-assembly.md",
+      "originRole": "First-party world3d-assembly documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "examples/open-world/atelier/actions.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/actor.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/app.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/batch.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/body.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/hair.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/identity.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/index.html",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "examples/open-world/atelier/looks.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/motion.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/pack.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/prepare.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/README.md",
+      "originRole": "First-party world3d-assembly documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "examples/open-world/atelier/README.zh-CN.md",
+      "originRole": "First-party world3d-assembly documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "examples/open-world/atelier/robes.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/sculpt.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/speech.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/stream.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/studio.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/trim.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/worker.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-actions.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-body.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-identity.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-lifecycle.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-quality.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-speech.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-trim.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-proportions.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-assembly.md",
+      "zh": "knowledge-base/Cns/docs/world3d-assembly.md"
+    },
+    {
+      "en": "examples/open-world/atelier/README.md",
+      "zh": "examples/open-world/atelier/README.zh-CN.md"
+    }
+  ]
+}

@@ -3,6 +3,8 @@
 // Each surface is a sheet of points bent into a tube, so its triangle count can be set, and each point follows the
 // bones nearest to it. The rest pose stands with the arms down and faces +Z; the figure is 1.8 metres tall.
 
+import { fitBodyShape } from '../atelier/body.mjs';
+
 const TAU = Math.PI * 2;
 const mix = (a, b, t) => a + (b - a) * t;
 const bump = (x, center, width) => Math.exp(-(((x - center) / width) ** 2));
@@ -94,6 +96,39 @@ function coatPoint(around, down) {
     z = mix(0.125, 0.25, down ** 0.8) * folds;
   return [Math.sin(around) * x, mix(1.06, 0.42, down), Math.cos(around) * z];
 }
+// The fitted overskirt hangs from the pelvis, leaving the two front edges
+// independent. Values are half-width, half-depth and offset in metres.
+const hem = [
+  [0, 0.146, 0.113, 0],
+  [0.09, 0.165, 0.131, -0.002],
+  [0.22, 0.181, 0.149, -0.008],
+  [0.34, 0.186, 0.156, -0.012],
+  [0.58, 0.197, 0.163, -0.01],
+  [0.78, 0.204, 0.172, -0.006],
+  [1, 0.219, 0.185, 0]
+];
+function drape(u, v) {
+  const [rx, rz, z] = curve(hem, v);
+  const split = 0.032 + 0.162 * v * v;
+  const a = mix(split, TAU - split, u);
+  const folds = 1 + v * (0.056 * Math.sin(11 * a + 0.51 * v) + 0.024 * Math.sin(21 * a - 0.63 * v));
+  return [rx * folds * Math.sin(a), mix(1.06, 0.42, v), z + rz * folds * Math.cos(a)];
+}
+
+// Parameter-space skinning keeps adjacent pleats connected even as the
+// two sides of the slit follow opposite legs. Never wrap across the slit.
+function hemSkin(out, bones, u, v) {
+  const n = bones.length / 5;
+  const col = Math.max(0, Math.min(n - 1, u * n - 0.5));
+  const row = Math.min(3, Math.floor(4 * v));
+  const a = Math.floor(col) * 5 + row;
+  const b = Math.min(n - 1, Math.floor(col) + 1) * 5 + row;
+  const x = col - Math.floor(col),
+    y = 4 * v - row;
+  out.joints.push(bones[a], bones[a + 1], bones[b], bones[b + 1]);
+  out.weights.push((1 - x) * (1 - y), (1 - x) * y, x * (1 - y), x * y);
+}
+
 /** Hair from the crown: to the hairline over the forehead, past the ears at the sides, to the neck behind. */
 function hairPoint(around, down) {
   const front = Math.max(0, Math.cos(around)),
@@ -163,16 +198,28 @@ function finger(rows) {
 }
 
 /** Every surface: its material, share of the triangles, how many times longer it is than round, bones and points. */
-function sheets(rows) {
+// Derive a common frame for every bone and the sheets attached to it.
+function frame(name) {
+  if (/^(head|hair|eye|jaw)/.test(name)) return 'head';
+  if (/^(upper|fore|hand|finger)/.test(name)) return 'arm';
+  if (/^(thigh|shin|foot|toe)/.test(name)) return 'leg';
+  return 'trunk';
+}
+
+function sheets(rows, fit, headless) {
   const list = [];
   const named = (...parts) =>
     rows.map((row, i) => (parts.some(part => row.name.startsWith(part)) ? i : -1)).filter(i => i >= 0);
-  const add = (material, share, aspect, bones, point) => {
+  const add = (material, share, aspect, bones, point, root = bones[0]) => {
+    if (headless && (root === 'head' || root === 'neck')) return;
+    const part = frame(root),
+      side = root.at(-1);
+    const sample = fit ? (u, v) => fit(part, point(u, v), side) : point;
     // With few bones there are no coat strands; the skirt then hangs from the hips.
     const near = named(...bones);
-    list.push({ material, share, aspect, bones: near.length > 0 ? near : named('hips'), point });
+    list.push({ material, share, aspect, bones: near.length > 0 ? near : named('hips'), point: sample });
   };
-  add('skin', 0.2, 0.8, ['neck2', 'head', 'jaw'], headPoint);
+  add('skin', 0.2, 0.8, ['neck2', 'head', 'jaw'], headPoint, 'head');
   add(
     'skin',
     0.02,
@@ -182,8 +229,20 @@ function sheets(rows) {
       [0, 0, 1.4, -0.005, 0.075, 0.062],
       [0.4, 0, 1.49, 0, 0.056, 0.056],
       [1, 0, 1.63, 0.005, 0.052, 0.058]
-    ])
+    ]),
+    'neck'
   );
+  // For a fitted limb each cross-section shares one weight along the
+  // joint chain. Nearest-bone changes across a single ring kinked the cloth.
+  function limb(base, upper, lower, start, end, bend) {
+    if (headless)
+      list.at(-1).limb = {
+        joints: [base, upper, lower].map(name => rows.findIndex(row => row.name === name)),
+        start,
+        end,
+        bend
+      };
+  }
   const wrinkle = (scale, depth) => (u, v) =>
     depth *
     (Math.sin(v * scale + Math.sin(u * TAU * 2) * 1.7) + 0.5 * Math.sin(v * scale * 2.3 + Math.sin(u * TAU * 3 + 1)));
@@ -204,13 +263,14 @@ function sheets(rows) {
       wrinkle(26, 0.012)
     )
   );
-  add('coat', 0.13, 0.55, ['coat'], (u, v) => coatPoint(mix(0.16, TAU - 0.16, u), v));
-  add('hair', 0.12, 0.7, ['head', 'hair'], (u, v) => hairPoint(u * TAU, v));
+  add('coat', 0.13, 0.55, ['coat'], headless ? drape : (u, v) => coatPoint(mix(0.16, TAU - 0.16, u), v));
+  if (headless && list.at(-1).bones.length >= 5) list.at(-1).hem = true;
+  add('hair', 0.12, 0.7, ['head', 'hair'], (u, v) => hairPoint(u * TAU, v), 'head');
   add(
     'trousers',
     0.03,
     0.4,
-    ['hips', 'spine1', 'thigh'],
+    headless ? ['hips'] : ['hips', 'spine1', 'thigh'],
     tube([
       [0, 0, 1.06, 0, 0.145, 0.112],
       [0.6, 0, 0.94, -0.005, 0.166, 0.128],
@@ -227,33 +287,62 @@ function sheets(rows) {
       2.6,
       ['clavicle' + side, 'upperArm' + side, 'upperTwist' + side, 'foreArm' + side, 'foreTwist' + side],
       tube(
-        [
-          [0, s * 0.13, 1.475, -0.01, 0.03, 0.05],
-          [0.1, s * 0.17, 1.44, -0.01, 0.066, 0.072],
-          [0.3, s * 0.21, 1.32, -0.01, 0.055, 0.064],
-          [0.55, s * 0.25, 1.16, -0.01, 0.046, 0.052],
-          [0.7, s * 0.268, 1.07, -0.003, 0.046, 0.05],
-          [1, s * 0.297, 0.92, 0.012, 0.04, 0.044]
-        ],
-        wrinkle(48, 0.035)
-      )
+        headless
+          ? [
+              [0, s * 0.121, 1.48, -0.01, 0.019, 0.035],
+              [0.044, s * 0.152, 1.468, -0.01, 0.041, 0.055],
+              [0.1, s * 0.171, 1.44, -0.01, 0.052, 0.062],
+              [0.185, s * 0.191, 1.39, -0.01, 0.051, 0.061],
+              [0.3, s * 0.21, 1.32, -0.01, 0.046, 0.056],
+              [0.44, s * 0.233, 1.23, -0.009, 0.041, 0.048],
+              [0.55, s * 0.25, 1.16, -0.01, 0.038, 0.042],
+              [0.658, s * 0.264, 1.094, -0.003, 0.04, 0.044],
+              [0.82, s * 0.283, 1.01, 0.006, 0.035, 0.039],
+              [1, s * 0.297, 0.92, 0.012, 0.031, 0.036]
+            ]
+          : [
+              [0, s * 0.13, 1.475, -0.01, 0.03, 0.05],
+              [0.1, s * 0.17, 1.44, -0.01, 0.066, 0.072],
+              [0.3, s * 0.21, 1.32, -0.01, 0.055, 0.064],
+              [0.55, s * 0.25, 1.16, -0.01, 0.046, 0.052],
+              [0.7, s * 0.268, 1.07, -0.003, 0.046, 0.05],
+              [1, s * 0.297, 0.92, 0.012, 0.04, 0.044]
+            ],
+        wrinkle(headless ? 27 : 48, headless ? 0.012 : 0.035)
+      ),
+      'upperArm' + side
     );
+    limb('clavicle' + side, 'upperArm' + side, 'foreArm' + side, 0.012, 0.2, 0.55);
     add(
       'skin',
       0.012,
       1.1,
       ['foreTwist' + side, 'hand' + side, `finger10${side}`, `finger20${side}`, `finger30${side}`, `finger40${side}`],
-      finger([
-        [0, s * 0.292, 0.95, 0.01, 0.02, 0.026],
-        [0.35, s * 0.302, 0.89, 0.016, 0.017, 0.036],
-        [0.8, s * 0.31, 0.835, 0.012, 0.015, 0.041],
-        [1, s * 0.313, 0.812, 0.012, 0.011, 0.038]
-      ])
+      finger(
+        headless
+          ? [
+              [0, s * 0.292, 0.95, 0.01, 0.02, 0.026],
+              [0.27, s * 0.3, 0.909, 0.015, 0.017, 0.027],
+              [0.47, s * 0.3, 0.881, 0.018, 0.019, 0.036],
+              [0.65, s * 0.305, 0.855, 0.01, 0.018, 0.039],
+              [0.82, s * 0.31, 0.835, 0.006, 0.015, 0.039],
+              [1, s * 0.311, 0.824, 0.005, 0.011, 0.034]
+            ]
+          : [
+              [0, s * 0.292, 0.95, 0.01, 0.02, 0.026],
+              [0.35, s * 0.302, 0.89, 0.016, 0.017, 0.036],
+              [0.8, s * 0.31, 0.835, 0.012, 0.015, 0.041],
+              [1, s * 0.313, 0.812, 0.012, 0.011, 0.038]
+            ]
+      )
     );
+    // The metacarpals rotate with the wrist. Attaching their outer surface
+    // to a nearby finger used to pull out spikes when closing a fist.
+    limb('foreArm' + side, 'hand' + side, 'hand' + side, 0.07, 0.44, 0.74);
     for (let f = 0; f < 5; f++) {
       const bones = rows.filter(row => row.name.startsWith('finger' + f) && row.name.endsWith(side)).map(row => row.at),
         [a, b, c] = bones,
-        size = f === 0 ? 0.0105 : 0.0092;
+        size = headless ? [0.0108, 0.0093, 0.0096, 0.009, 0.0082][f] : f === 0 ? 0.0105 : 0.0092;
       const row = (t, p, scale) => [t, p[0], p[1], p[2], size * scale, size * scale];
       add(
         'skin',
@@ -261,11 +350,20 @@ function sheets(rows) {
         2.4,
         [`finger${f}0${side}`, `finger${f}1${side}`, `finger${f}2${side}`],
         finger([
-          [0, a[0] - s * 0.002, a[1] + 0.022, a[2] - (f === 0 ? 0.014 : 0), size, size],
-          row(0.3, a, 1.02),
+          headless
+            ? [
+                0,
+                a[0] - s * 0.004,
+                a[1] + (f === 0 ? 0.012 : 0.014),
+                a[2] - (f === 0 ? 0.023 : (2.5 - f) * 0.005),
+                size * 0.81,
+                size * 0.89
+              ]
+            : [0, a[0] - s * 0.002, a[1] + 0.022, a[2] - (f === 0 ? 0.014 : 0), size, size],
+          row(0.3, a, headless ? 1.046 : 1.02),
           row(0.6, b, 0.95),
           row(0.85, c, 0.86),
-          row(1, [c[0], c[1] - 0.02, c[2]], 0.8)
+          row(1, [c[0], c[1] - (headless && f === 4 ? 0.016 : 0.02), c[2]], headless ? 0.733 : 0.8)
         ])
       );
     }
@@ -275,16 +373,30 @@ function sheets(rows) {
       2.4,
       ['hips', 'thigh' + side, 'thighTwist' + side, 'shin' + side, 'shinTwist' + side],
       tube(
-        [
-          [0, s * 0.082, 0.97, 0, 0.08, 0.1],
-          [0.12, s * 0.09, 0.87, -0.004, 0.087, 0.1],
-          [0.5, s * 0.103, 0.56, 0, 0.061, 0.066],
-          [0.66, s * 0.106, 0.42, -0.012, 0.06, 0.066],
-          [1, s * 0.11, 0.14, -0.015, 0.05, 0.054]
-        ],
-        wrinkle(40, 0.03)
-      )
+        headless
+          ? [
+              [0, s * 0.082, 0.97, 0, 0.078, 0.086],
+              [0.115, s * 0.092, 0.875, -0.004, 0.081, 0.092],
+              [0.27, s * 0.099, 0.746, -0.002, 0.074, 0.084],
+              [0.48, s * 0.104, 0.57, 0.001, 0.056, 0.063],
+              [0.56, s * 0.105, 0.51, 0.001, 0.049, 0.055],
+              [0.63, s * 0.106, 0.455, -0.004, 0.048, 0.052],
+              [0.743, s * 0.107, 0.356, -0.012, 0.054, 0.059],
+              [0.83, s * 0.109, 0.284, -0.017, 0.051, 0.056],
+              [1, s * 0.11, 0.14, -0.015, 0.043, 0.048]
+            ]
+          : [
+              [0, s * 0.082, 0.97, 0, 0.08, 0.1],
+              [0.12, s * 0.09, 0.87, -0.004, 0.087, 0.1],
+              [0.5, s * 0.103, 0.56, 0, 0.061, 0.066],
+              [0.66, s * 0.106, 0.42, -0.012, 0.06, 0.066],
+              [1, s * 0.11, 0.14, -0.015, 0.05, 0.054]
+            ],
+        wrinkle(40, headless ? 0.018 : 0.03)
+      ),
+      'thigh' + side
     );
+    limb('hips', 'thigh' + side, 'shin' + side, 0, 0.17, 0.56);
     add('boots', 0.025, 0.9, ['shinTwist' + side, 'foot' + side, 'toe' + side], (u, v) => {
       // The leg of the boot, then the foot, whose rings turn from level to upright as they run forward.
       const around = u * TAU;
@@ -348,6 +460,20 @@ function fill(sheet, triangles, rows, ends, out) {
       out.normals.push(nx, ny, nz);
       out.tangents.push(tx / along3, ty / along3, tz / along3, -1);
       out.uvs.push(u * Math.max(1, Math.round(4 / sheet.aspect)) * 0.5, v * 2);
+      if (sheet.hem) {
+        hemSkin(out, sheet.bones, u, v);
+        continue;
+      }
+      if (sheet.limb) {
+        const { joints, start, end, bend } = sheet.limb;
+        const k = v < bend - 0.17 || joints[1] === joints[2] ? 0 : 1;
+        const blend = k ? (v - bend + 0.17) / 0.34 : (v - start) / (end - start);
+        const t = Math.min(1, Math.max(0, blend));
+        const w = t * t * (3 - 2 * t);
+        out.joints.push(joints[k], joints[k + 1], 0, 0);
+        out.weights.push(1 - w, w, 0, 0);
+        continue;
+      }
       // Four nearest bones, each as the line from its joint to its child's.
       sheet.bones.forEach((bone, k) => {
         const from = rows[bone].at,
@@ -384,19 +510,26 @@ function fill(sheet, triangles, rows, ends, out) {
 }
 
 const models = new WeakMap();
-function model(W, triangles, count) {
+function model(W, triangles, count, fit, headless, owned) {
   if (!models.has(W)) models.set(W, new Map());
   const cache = models.get(W),
     key = triangles + '/' + count;
-  if (cache.has(key)) return cache.get(key);
-  const rows = boneRows(count);
+  if (!owned && cache.has(key)) return cache.get(key);
+  const rest = boneRows(count);
+  // Fingers are sampled from the original joint rows. Map each sample once.
+  const list = sheets(rest, fit, headless);
+  const rows = fit
+    ? rest.map(row => ({
+        ...row,
+        at: fit(frame(row.name), row.at, row.name.at(-1))
+      }))
+    : rest;
   const ends = rows.map((row, i) => {
     const child = rows.find(other => other.parent === i);
-    if (row.name === 'head') return [0, 1.78, 0.01];
+    if (row.name === 'head') return fit ? fit('head', [0, 1.78, 0.01]) : [0, 1.78, 0.01];
     return child ? child.at : [row.at[0], row.at[1] - 0.03, row.at[2]];
   });
-  const list = sheets(rows),
-    total = list.reduce((sum, sheet) => sum + sheet.share, 0),
+  const total = list.reduce((sum, sheet) => sum + sheet.share, 0),
     parts = {};
   for (const sheet of list) {
     const out = (parts[sheet.material] ??= {
@@ -418,14 +551,15 @@ function model(W, triangles, count) {
     return { material, geometry, triangles: out.indices.length / 3 };
   });
   const made = { rows, geometries };
-  cache.set(key, made);
+  if (!owned) cache.set(key, made);
   return made;
 }
 
 /**
  * Makes one figure. `triangles` is close to what is drawn; `bones` is 64 to 1024; `coat`, `hair` and `skin` are
  * colours; `phase` sets it apart from its neighbours. Returns its node, skeleton, meshes by material, bones by name
- * and `update(time)`.
+ * and `update(time)`. A custom `shape` or `headless: true` creates private geometry. Release it after the
+ * last user when `ownsGeometry` is true. Headless figures retain their two hands and full attachment skeleton.
  */
 export function createFigure(
   W,
@@ -439,11 +573,16 @@ export function createFigure(
     hair = 0x2a1c14,
     boots = 0x1f1712,
     phase = 0,
-    speed = 0
+    speed = 0,
+    shape,
+    headless = false
   } = {}
 ) {
   if (!(count >= 64 && count <= 1024)) throw new Error('A figure has 64 to 1024 bones');
-  const { rows, geometries } = model(W, triangles, count);
+  if (typeof headless !== 'boolean') throw new TypeError('Expected a boolean for headless');
+  const { recipe, measurements, map } = fitBodyShape(shape, { tailored: headless });
+  const ownsGeometry = shape !== undefined || headless;
+  const { rows, geometries } = model(W, triangles, count, map, headless, ownsGeometry);
   const object = new W.Object3D(),
     bones = [],
     byName = {},
@@ -492,6 +631,9 @@ export function createFigure(
     skeleton,
     meshes,
     bones: byName,
+    shape: recipe,
+    measurements,
+    ownsGeometry,
     speed,
     triangles: geometries.reduce((sum, part) => sum + part.triangles, 0),
     /** Poses the figure at `time` seconds; it walks on the spot, so move `object` to take it somewhere. */
@@ -500,7 +642,11 @@ export function createFigure(
         t = time * 5.2 + phase,
         breath = Math.sin(time * 1.6 + phase);
       const step = Math.sin(t) * go;
-      byName.hips.setPosition(0, 0.98 + (Math.cos(t * 2) * 0.012 - 0.018) * go, 0);
+      byName.hips.setPosition(
+        0,
+        measurements.hipY + (Math.cos(t * 2) * 0.012 - 0.018) * go * measurements.strideScale,
+        0
+      );
       turn('hips', 0, step * 0.08, 0);
       turn('spine1', 0.02 * go + breath * 0.006, -step * 0.06, 0);
       turn('spine2', breath * 0.008, -step * 0.06, 0);

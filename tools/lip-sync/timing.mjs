@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Makes mouth shapes from a table of what is said when: sounds in ARPAbet or IPA, or words in Latin letters or
-// pinyin. A word is read letter by letter, which is right for pinyin and near enough for English.
+// Convert timed phonemes or text to mouth poses. Timed sounds retain precedence over spelling heuristics.
+import { readFileSync } from 'node:fs';
 import { MOUTH_SHAPES, POSES } from './poses.mjs';
 
 const ARPABET = {
@@ -91,14 +91,35 @@ const LETTERS = [
 ];
 const VOWELS = new Set(['open', 'mid', 'wide', 'halfWide', 'round', 'tight']);
 
-/** The poses of written words, in order. Other scripts, such as Chinese characters, open and shut once a letter. */
+// Load the offline, single-character readings only when we first meet Han text. Keep syllables separate:
+// joining the e of 可 to the a of 爱 would be read as the one sound "ea" in English.
+let readings;
+function spellHan(letter) {
+  if (!readings) {
+    const table = readFileSync(new URL('./mandarin.txt', import.meta.url), 'utf8');
+    readings = new Map();
+    for (const line of table.split(/\r?\n/)) {
+      if (!line || line.startsWith('#')) continue;
+      const [reading, characters] = line.split(' ');
+      for (const character of characters) readings.set(character, reading);
+    }
+  }
+  const reading = readings.get(letter);
+  return reading ? ' ' + reading + ' ' : letter;
+}
+
+/** Use Mandarin defaults for Han. Unknown letters still open and shut once. */
 export function posesOfText(text) {
+  if (!text.trim()) return ['rest'];
   const letters = text
+      .replace(/\p{Script=Han}/gu, spellHan)
       .toLowerCase()
       .normalize('NFD')
       // Tone marks go, but the dots of ü stay.
       .replace(/[\u0300-\u0307\u0309-\u036f]/g, '')
-      .normalize('NFC'),
+      .normalize('NFC')
+      // Only syllables written nv/lv or nu:/lu: use these aliases. Keep the v in "move" and "invest".
+      .replace(/(?<![a-zü])([nl])(?:v|u:)(?=e?(?:[^a-zü]|$))/g, '$1ü'),
     poses = [];
   for (let at = 0; at < letters.length; ) {
     const found = LETTERS.find(([spelling]) => letters.startsWith(spelling, at));
@@ -129,12 +150,20 @@ export function posesOfSound(sound) {
 
 function entry(value, i) {
   const where = `entry ${i}`,
-    { start, end, sound, text } = value ?? {};
+    { start, end, sound, text, pinyin } = value ?? {};
   if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start)
     throw new Error(`${where}: "start" and "end" must be seconds, with the end after the start`);
   if ((typeof sound === 'string') === (typeof text === 'string'))
     throw new Error(`${where}: give either "sound" (a phoneme) or "text" (a word or a line)`);
-  const poses = typeof sound === 'string' ? posesOfSound(sound) : posesOfText(text);
+  if (
+    pinyin !== undefined &&
+    (typeof text !== 'string' ||
+      typeof pinyin !== 'string' ||
+      !/\p{Script=Latin}/u.test(pinyin) ||
+      /[^\p{Script=Latin}\p{M}\p{P}\s0-5]/u.test(pinyin))
+  )
+    throw new Error(`${where}: "pinyin" needs "text" and a nonempty reading in Latin letters`);
+  const poses = typeof sound === 'string' ? posesOfSound(sound) : posesOfText(pinyin ?? text);
   if (!poses) throw new Error(`${where}: "${sound}" is not a sound of ARPAbet or IPA`);
   return { start, end, poses };
 }

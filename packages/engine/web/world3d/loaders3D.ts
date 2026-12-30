@@ -34,7 +34,10 @@ export interface TextureLoadOptions3D extends TextureOptions3D, LoadOptions3D {
 /** glTF loading options: download limits plus the optional KTX2, meshopt and Draco decoders. */
 export interface GltfUrlLoadOptions3D
   extends LoadOptions3D,
-    Pick<GltfLoadOptions3D, 'transcodeKtx2' | 'maxKtx2Edge' | 'decodeMeshopt' | 'decodeDraco' | 'keepImageBytes'> {
+    Pick<
+      GltfLoadOptions3D,
+      'transcodeKtx2' | 'maxKtx2Edge' | 'decodeMeshopt' | 'decodeDraco' | 'keepImageBytes' | 'strictFourInfluences'
+    > {
   /** Borrow cached root file bytes instead of downloading them. Relative URIs still resolve against the URL. */
   readonly bytes?: Uint8Array;
 }
@@ -276,6 +279,7 @@ export async function loadGltfFromUrl3D(url: string, options: GltfUrlLoadOptions
         ...(options.transcodeKtx2 ? { transcodeKtx2: options.transcodeKtx2 } : {}),
         ...(options.maxKtx2Edge === undefined ? {} : { maxKtx2Edge: options.maxKtx2Edge }),
         ...(options.keepImageBytes ? { keepImageBytes: true } : {}),
+        ...(options.strictFourInfluences ? { strictFourInfluences: true } : {}),
         ...(options.decodeMeshopt ? { decodeMeshopt: options.decodeMeshopt } : {}),
         ...(options.decodeDraco ? { decodeDraco: options.decodeDraco } : {})
       })

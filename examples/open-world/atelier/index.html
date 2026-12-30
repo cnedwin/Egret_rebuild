@@ -1,0 +1,52 @@
+<!doctype html><html lang="zh-Hans"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>山河绘 · 角色工坊</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111b20;color:#edede0;font:14px/1.5 "Microsoft Yahei UI",system-ui,sans-serif}
+:root{color-scheme:dark;--brass:#dfbd85;--dim:#94acaa;--edge:#314348}
+header,article,nav,.row,footer{display:flex;align-items:center;gap:10px}
+header{height:68px;border-bottom:1px solid var(--edge);padding:0 3vw;gap:18px}header b{color:#fedad0;background:#923524;border:1px solid #ffb080;padding:5px 8px;outline:1px solid #813e30;outline-offset:2px}
+h1,h2,h3,header b,#cast button{font:normal 23px SimSun,"Songti SC",serif;letter-spacing:.12em;margin:0}
+header span{margin-left:auto;color:var(--dim);font:12px Georgia;letter-spacing:2px}
+main{display:grid;grid-template-columns:1fr clamp(335px,29vw,465px);height:calc(100dvh - 68px);min-height:540px}
+section{min-width:0;position:relative;background:#1d2a31;overflow:hidden}
+canvas{display:block;position:absolute;inset:0;width:100%!important;height:100%!important;cursor:grab;touch-action:none}
+section:after{content:"";pointer-events:none;position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 56%,#08141773),linear-gradient(0deg,#0c1719c2,transparent 14%)}
+#name,article,footer,#msg{position:absolute;z-index:1}#name{top:5%;left:5%;pointer-events:none}h2{font-size:clamp(30px,3.3vw,60px);margin:8px 0 10px;text-shadow:0 1px 4px black}small,#legend,#stats,#msg,#line{font-size:12px;letter-spacing:.05em;color:var(--dim)}
+#num{color:var(--brass);font:italic 19px Georgia}article{top:5%;right:4%;gap:4px;padding:3px;background:#101c20aa}
+footer{bottom:2.4%;left:4%;right:4%}footer button{flex:none;padding:6px 16px}
+#msg{top:72%;width:100%;text-align:center;color:#ffdbb5;pointer-events:none;white-space:pre-wrap;text-shadow:0 2px 4px #000}#line{color:#ffe8c3}
+aside{border-left:1px solid var(--edge);padding:clamp(18px,2vw,42px);overflow:auto;scrollbar-width:thin;background:#162227}
+h3{color:var(--brass);font-size:16px;display:flex;align-items:center;gap:13px;margin:21px 0 11px}
+h3:first-child{margin-top:0}h3:after{content:'';flex:1;background:var(--edge);height:1px}
+button,select,.file,input[type=text]{background:#101b20;border:1px solid #304145;color:#cad6ce;font:inherit;padding:8px 6px;cursor:pointer;white-space:nowrap;min-width:0;flex:1;text-align:center;border-radius:3px}
+button:hover,.file:hover{background:#253c40;color:white}
+button[aria-pressed=true]{border-color:#907758;color:#f9d7a0;background:#39423d}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--brass)}
+#cast button{font-size:18px;padding:12px 0}nav,.row{gap:5px;margin:7px 0}
+#moves{display:grid;grid-template-columns:repeat(4,1fr)}
+.row label{flex:auto;color:#becdc7}input{accent-color:var(--brass)}
+input[type=range]{flex:1;width:0;min-width:40px}
+details{border-top:1px solid var(--edge);margin-top:18px;padding-top:15px}summary{cursor:pointer;color:var(--brass);letter-spacing:.1em}
+.dial{display:flex;align-items:center;margin:9px 0;gap:8px}.dial span{width:68px}.dial output{color:#bccdc6;font:13px Georgia;width:48px;text-align:right}
+#stats{margin-top:19px;line-height:1.9}#seed{width:0;min-width:50px;flex:1.45;cursor:text}
+@media(max-width:800px){header{height:54px}h1{font-size:19px}header span{display:none}main{display:block}section{height:63dvh;min-height:420px}aside{border:none}article{top:auto;bottom:13%;right:3%;flex-direction:column}#legend{display:none}#name{top:4%}footer{gap:6px}article button,footer button{padding:5px 7px}#line{font-size:11px}#cast button{font-size:17px}}
+</style>
+<header><b>山</b><h1>山河绘 · 角色工坊</h1><span>EGRET　 /　 WORLD 3D　　01</span></header>
+<main><section><canvas aria-label="拖动转身，滚轮缩放"></canvas>
+<div id="name"><div id="num"></div><h2></h2><small id="legend">拖动环视　·　滚轮缩放</small></div>
+<article id="views"></article><div id="msg" role="status">正在装配角色…</div>
+<footer><button id="play">暂停</button><button id="step">单步</button><button id="reset">正面</button><span id="line"></span></footer>
+</section><aside>
+<h3>人物</h3><nav id="cast"></nav>
+<div class="row"><input id="seed" aria-label="生成种子" type="text" value="柳岸" maxlength="42"><button id="generate">下一位</button><button id="save">保存配方</button><button id="open">读取</button><input id="file" type="file" accept=".json" hidden></div>
+<h3>动作与持具</h3><nav id="moves"></nav>
+<div class="row"><label><input type="checkbox" id="silk"> 织锦外袍</label><label><input type="checkbox" id="orn" checked> 配饰</label><label><input type="checkbox" id="wind" checked> 风</label></div>
+<h3>神态</h3><nav id="emote"></nav>
+<div class="row"><button id="speak">口型 · 风起，渡口见。</button><button id="track">导入口型</button><input type="file" id="speech" accept=".json" hidden></div>
+<details><summary>五官与轮廓</summary><div id="face"></div></details>
+<details><summary>身材与比例</summary><div id="shape"></div></details>
+<h3>画面</h3><nav id="light"></nav><nav id="quality"></nav>
+<label class="dial"><span>风格化</span><input id="style" type="range" value=".35" min="0" max="1" step=".01"><output>.35</output></label>
+<div id="stats"></div></aside></main>
+<script>/*APP*/</script></html>

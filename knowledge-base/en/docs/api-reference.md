@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2326 exports; 90 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2330 exports; 90 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -389,6 +389,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `cascadeSplits3D` | function | View-space far distance of each cascade, blending uniform and logarithmic spacing. |
 | `CatmullRomCurve3D` | class | Smooth curve through every control point. |
 | `CatmullRomKind3D` | type | How a Catmull-Rom curve is parameterized between its points. |
+| `CharacterAssembly3D` | interface | Slot changes commit together. |
 | `CharacterController3D` | class | Kinematic capsule that slides along the world instead of being simulated. |
 | `CharacterControllerOptions3D` | interface | A character controller to make: its radius and height, where it starts, the steepest slope it climbs, and what it collides with. |
 | `CharacterHead3D` | class | Where a head is and faces. |
@@ -397,6 +398,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `CharacterMaterial3D` | class | A material of `createSkinMaterial3D`, `createHairMaterial3D`, `createEyeMaterial3D` or `createSilkMaterial3D`. |
 | `CharacterMotor3D` | class | A walking, jumping character. |
 | `CharacterMotorOptions3D` | interface | How a character moves: its jump and gravity, the steps it climbs, its acceleration and air control, and its grace time to jump. |
+| `CharacterPart3D` | interface | One detached, exclusively owned part. |
+| `CharacterSource3D` | type | A null part removes the slot. |
 | `checkSdfGeometry3D` | function | Says which parts of a shape a mesh made with these options would lose or break up because they are thinner than a cell of its grid, how thick they are and which `resolution` would hold them. |
 | `CircleGeometryOptions3D` | interface | A circle to make: its radius, segments and arc. |
 | `clamp` | function | The value, kept between `min` and `max`. |
@@ -431,6 +434,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createBoxHelper3D` | function | Makes lines that show an object's bounding box. |
 | `createCameraHelper3D` | function | Makes lines that show what a camera sees. |
 | `createCapsuleGeometry3D` | function | Capsule along Y; `height` is the length of the cylindrical middle section. |
+| `createCharacterAssembly3D` | function | Assemble clothing and props on one existing character. |
 | `createCharacterController3D` | function | Makes a capsule that walks and slides along what it hits, for a character. |
 | `createCharacterHead3D` | function |  |
 | `createCharacterMotor3D` | function | Makes a character motor that walks, jumps and climbs steps in a physics world. |
