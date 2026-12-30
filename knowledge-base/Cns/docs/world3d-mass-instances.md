@@ -110,6 +110,6 @@ shadowDistances: [25, 25]
 - 三个轴共用一个大小，这样法线和影子的尺寸才对。最远一级是替身图时，整片的节点也要三个轴放大得一样多：节点拉长或压扁，模型会跟着变，替身图不会。
 - 位置和大小最大到 1e12；32 位数放不下的，`setInstance` 会拒绝。
 - `overrideMaterial` 只画模型，本来画替身图的地方用最粗的模型。
-- 导航、物理、光照探针的烘焙和导出 `.glb` 不包括它。场景文件把它列在 `skipped` 里。
+- 导航、物理和导出 `.glb` 不包括它。场景文件把它列在 `skipped` 里。[光照探针的烘焙](world3d-indirect-light.md)会算上探针附近的每一份，用最粗的模型；用 `filter` 可以把整片排除。
 
 例子[森林](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/open-world/forest.mjs)在四平方公里上种了 200,000 棵树，每个部分都有开关，和[开放世界的例子](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/open-world/README.md)一起运行。

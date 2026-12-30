@@ -571,6 +571,23 @@ export function growMassBlock3D(data: MassBlocks3D, block: number, row: number):
   }
 }
 
+/** Writes the matrix that places a row in the space of its node; false for a row that is hidden or was never placed. */
+export function massRowPlace3D(out: Float32Array, rows: Uint32Array, row: number): boolean {
+  const at = row * MASS_ROW_WORDS_3D,
+    place = new Float32Array(rows.buffer, rows.byteOffset + at * 4, 4),
+    turn = new Int16Array(rows.buffer, rows.byteOffset + at * 4 + 16, 4),
+    scale = place[3]!,
+    length = Math.hypot(turn[0]!, turn[1]!, turn[2]!, turn[3]!);
+  if (!(scale > 0)) return false;
+  mat4Compose(
+    out,
+    place.subarray(0, 3),
+    Array.from(turn, value => value / length),
+    [scale, scale, scale]
+  );
+  return true;
+}
+
 /**
  * Name the rows whose sphere a ray meets, with the matrix that places each: 16 numbers that are written over for the
  * next. The ray lies in the space of the node; its direction may have any length.
@@ -584,25 +601,13 @@ export function castMassRows3D(
   // Copies: whoever is told of a row may use the ray's arrays for something else.
   const from = [origin[0]!, origin[1]!, origin[2]!],
     way = vec3Normalize([0, 0, 0], direction),
-    place = new Float32Array(16),
-    places = new Float32Array(data.rows.buffer),
-    halves = new Int16Array(data.rows.buffer);
+    place = new Float32Array(16);
   for (let block = 0; block < data.blocks; block++) {
     if (rayIntersectBox(from, way, data.bounds.subarray(block * 6, block * 6 + 6)) < 0) continue;
     for (let row = data.starts[block]!; row < data.starts[block + 1]!; row++) {
-      const sphere = data.spheres.subarray(row * 4, row * 4 + 4),
-        at = row * MASS_ROW_WORDS_3D,
-        scale = places[at + 3]!;
+      const sphere = data.spheres.subarray(row * 4, row * 4 + 4);
       if (sphere[3]! < 0 || rayIntersectSphere(from, way, sphere) < 0) continue;
-      const turn = halves.subarray(at * 2 + 8, at * 2 + 12),
-        length = Math.hypot(turn[0]!, turn[1]!, turn[2]!, turn[3]!);
-      mat4Compose(
-        place,
-        places.subarray(at, at + 3),
-        Array.from(turn, value => value / length),
-        [scale, scale, scale]
-      );
-      visit(row, place);
+      if (massRowPlace3D(place, data.rows, row)) visit(row, place);
     }
   }
 }

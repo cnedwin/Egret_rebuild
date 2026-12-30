@@ -302,9 +302,12 @@ test('a batch and a terrain are baked as they show from close by before anything
   crowd.setTransformAt(0, [0, 0, 0]);
   assert.deepEqual(baked(plain, backdrop), wanted);
   assert.deepEqual(baked(crowd), baked());
-  const forest = createMassInstances3D({ capacity: 1, levels: [{ geometry: shape, material, distance: 100 }] });
+  // Of a mass its instances count, and neither its node nor a row that nobody placed.
+  const forest = createMassInstances3D({ capacity: 2, levels: [{ geometry: shape, material, distance: 100 }] });
   forest.setInstance(0, [50, 0, 0]);
   assert.deepEqual(baked(forest), baked());
+  forest.setInstance(0, [0, 0, 0]);
+  assert.deepEqual(baked(forest), wanted);
 });
 
 test('walking through a doorway darkens the light in small steps', () => {
@@ -545,4 +548,39 @@ test('a scene takes the sky from its environment when it can read it', () => {
   for (let i = 0; i <= LIGHT_PROBES3D_LIMITS.maxVolumes; i++)
     indirect.volumes.push(new LightProbeVolume3D({ min: [0, 0, 0], max: [1, 1, 1] }));
   assert.throws(() => indirect.update(scene, distant()), /at most 8 volumes/);
+});
+
+test('a bake finds the instances of a mass where they stand, not one at the middle of their node', () => {
+  const scene = new Scene3D();
+  block(scene, [-30, -1, -30], [30, 0, 30]);
+  const wall = createBoxGeometry3D({ width: 6, height: 4, depth: 0.4 }),
+    coarse = createBoxGeometry3D({ width: 6, height: 4, depth: 0.4 }),
+    red = createStandardMaterial3D({ color: 0xff0000 });
+  const mass = createMassInstances3D({
+    levels: [
+      { geometry: wall, material: createStandardMaterial3D({ color: 0x00ff00 }), distance: 20 },
+      { geometry: coarse, material: red }
+    ],
+    capacity: 4
+  });
+  mass.setPosition(2, 0, 0);
+  mass.setInstance(0, [6, 2, 0]);
+  mass.setInstance(1, [6, 2, 3], [0, 0, 0, 1], 2);
+  mass.setVisible(1, false);
+  scene.addChild(mass);
+  const toSun = [0, 0.6, 0.8],
+    volume = bake(scene, { min: [-3, 0, -3], max: [11, 4, 3], spacing: 0.5 }, { suns: [toSun] }),
+    light = new SkyLight3D().addAmbient(1, 1, 1),
+    sample = (x, z) => {
+      const out = [0, 0, 0];
+      volume.sample(out, [x, 1.5, z], [0, 0, z > 0 ? -1 : 1], light);
+      return out;
+    };
+  const open = sample(-1, -1),
+    middle = sample(2, -0.4);
+  assert.ok(Math.abs(middle[1] - open[1]) < 0.12, `nothing stands at the node itself: ${middle} against ${open}`);
+  assert.ok(sample(8, -0.35)[2] < open[2] * 0.8, 'the wall hides the half of the sky before it');
+  volume.relight(light, [{ direction: toSun, color: [3, 3, 3] }]);
+  const lit = sample(8, 0.6);
+  assert.ok(lit[0] > lit[1] + 0.3, `the coarsest model sends its red back, not the green of the finest: ${lit}`);
 });

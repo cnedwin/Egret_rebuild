@@ -200,6 +200,8 @@ export const INDIRECT_LIGHT_WGSL_3D = Object.freeze({
 } as const);
 export const INDIRECT_LIGHT_EXTENSION_3D: ShaderExtension3D = defineShaderExtension3D({
   key: 'egret.indirect',
+  // The light a place has comes before what a material makes of it: skin, silk and eyes tint it and keep it.
+  order: -10,
   wgsl: INDIRECT_LIGHT_WGSL_3D
 });
 

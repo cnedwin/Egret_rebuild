@@ -15,13 +15,14 @@ function noise(x, z) {
   return near * (1 - sz) + far * sz;
 }
 const fbm = (x, z) => noise(x, z) * 0.55 + noise(x * 2.1, z * 2.1) * 0.27 + noise(x * 4.3, z * 4.3) * 0.18;
-const ease = (low, high, value) => {
+/** Smoothly from 0 at `low` to 1 at `high`. */
+export const ease = (low, high, value) => {
   const t = Math.min(1, Math.max(0, (value - low) / (high - low)));
   return t * t * (3 - 2 * t);
 };
 
 /** Where the river runs: its middle in x for a z. */
-const river = z => Math.sin(z * 0.012) * 60 + Math.sin(z * 0.031 + 1) * 14;
+export const river = z => Math.sin(z * 0.012) * 60 + Math.sin(z * 0.031 + 1) * 14;
 
 /** Height in metres at a point of the land, which is centred on 0, 0. */
 export function land(x, z) {

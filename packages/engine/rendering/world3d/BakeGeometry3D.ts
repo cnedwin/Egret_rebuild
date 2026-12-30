@@ -7,7 +7,8 @@ import { Camera3D } from './Camera3D.js';
 import { World3DError } from './core3D.js';
 import type { Geometry3D } from './Geometry3D.js';
 import { Lod3D, terrainLodHooks3D } from './helpers3D.js';
-import { MassInstances3D } from './MassInstances3D.js';
+import { massRowPlace3D } from './massCull3D.js';
+import { MassInstances3D, massSource3D } from './MassInstances3D.js';
 import type { Material3D } from './Material3D.js';
 import { mat4Determinant, mat4Multiply, srgbToLinear } from './math3D.js';
 import { InstancedMesh3D, Mesh3D, activeInstances3D } from './Mesh3D.js';
@@ -29,8 +30,9 @@ export interface BakeSceneOptions3D {
   readonly layerMask?: number;
   /**
    * Return false to leave a mesh out: doors, furniture that moves, thin leaves, and props smaller than the distance
-   * between probes, on which a probe that falls inside one draws an edge. Skinned and see-through meshes and
-   * `MassInstances3D` are always left out, and of a `Lod3D` or a terrain the finest level alone counts.
+   * between probes, on which a probe that falls inside one draws an edge. Skinned and see-through meshes are
+   * always left out. Of a `Lod3D` or a terrain the finest level alone counts, and of `MassInstances3D` the coarsest
+   * model, at each of its instances.
    */
   readonly filter?: (mesh: Mesh3D) => boolean;
   /**
@@ -239,7 +241,6 @@ export function* gatherBakeGeometry3D(
       object instanceof Mesh3D &&
       object.skeleton === undefined &&
       !(object instanceof SkinnedInstancedMesh3D) &&
-      !(object instanceof MassInstances3D) &&
       (object.layers & mask) !== 0 &&
       object.geometry.topology === 'triangles' &&
       object.geometry.getAttribute('position') &&
@@ -262,18 +263,27 @@ export function* gatherBakeGeometry3D(
     doubles = new Uint8Array(capacity),
     work = 0;
   const world = new Float32Array(16),
+    place = new Float32Array(16),
     p = new Float64Array(9);
   for (const mesh of meshes) {
+    // Light spreads too softly to show which model of a mass it came from, and there may be thousands of them near.
+    const mass = mesh instanceof MassInstances3D ? massSource3D(mesh) : undefined,
+      model = mass?.parts.filter(part => part.pictured && !part.impostor).pop();
+    if (mass && !model) continue;
     // A batch joins its shapes when it is first drawn, which may be long after the bake.
     if (mesh instanceof BatchedMesh3D) mesh.flush();
-    const geometry = finest(mesh, eye, box),
+    const geometry = model?.geometry ?? finest(mesh, eye, box),
       positions = geometry.getAttribute('position')!.data,
       index = geometry.index?.data,
       total = index ? index.length : positions.length / 3,
       groups = geometry.groups.length > 0 ? geometry.groups : [{ start: 0, count: total, materialIndex: 0 }],
-      instances = mesh instanceof InstancedMesh3D ? activeInstances3D(mesh) : 1;
+      instances =
+        mesh instanceof InstancedMesh3D ? activeInstances3D(mesh) : mesh instanceof MassInstances3D ? mesh.capacity : 1;
     const parts = groups.map(group => {
-      const material = mesh.materialAt(group.materialIndex);
+      const worn = model?.material,
+        material = Array.isArray(worn)
+          ? (worn[group.materialIndex] ?? worn[0]!)
+          : (worn ?? mesh.materialAt(group.materialIndex));
       return {
         start: group.start,
         end: Math.min(group.start + group.count, total),
@@ -287,9 +297,12 @@ export function* gatherBakeGeometry3D(
       };
     });
     for (let instance = 0; instance < instances; instance++) {
-      if (mesh instanceof InstancedMesh3D) {
-        mat4Multiply(world, mesh.matrixWorld, mesh.instanceMatrices.subarray(instance * 16, instance * 16 + 16));
-        if (!sphereNear(geometry.boundingSphere, world, box)) {
+      if (mass || mesh instanceof InstancedMesh3D) {
+        const shown = mass
+          ? massRowPlace3D(place, mass.rows, instance) && place
+          : (mesh as InstancedMesh3D).instanceMatrices.subarray(instance * 16, instance * 16 + 16);
+        if (shown) mat4Multiply(world, mesh.matrixWorld, shown);
+        if (!shown || !sphereNear(geometry.boundingSphere, world, box)) {
           if ((++work & 255) === 0) yield;
           continue;
         }

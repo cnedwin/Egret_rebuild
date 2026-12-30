@@ -475,7 +475,9 @@ fn egretNoise(at: vec2f) -> f32 { return fract(52.9829189 * fract(dot(at, vec2f(
     lit = mix(lit, lit + s.albedo * $translucency * body * (1.0 - twice), style);
     return egretEdge(lit, normalize(egretBody + egretMapped), s.view, l, front) * radiance;
 `,
-  lit: '    color = egretInk(color, normalize(egretBody + egretMapped), s.view);\n'
+  // A card is no mirror, and the strands on it have shown what they reflect: past this, screen reflections and other
+  // effects that ask the surface are to find nothing smooth there.
+  lit: '    color = egretInk(color, normalize(egretBody + egretMapped), s.view);\n    s.roughness = 1.0;\n'
 });
 
 // ----------------------------------------------------------------------------------------------------------- Eye

@@ -5,7 +5,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { IndirectLight3D, ReflectionProbe3D, Scene3D, SkyLight3D, World3DError } from '@egret/engine/world3d';
-import { INDIRECT_LIGHT_WGSL_3D, writeIndirectFrame3D } from '../../packages/engine/dist/web/world3d/probeShader3D.js';
+import {
+  INDIRECT_LIGHT_EXTENSION_3D,
+  INDIRECT_LIGHT_WGSL_3D,
+  writeIndirectFrame3D
+} from '../../packages/engine/dist/web/world3d/probeShader3D.js';
+import { characterProgram3D } from '../../packages/engine/dist/rendering/world3d/characterShader3D.js';
+import { composeExtensions3D } from '../../packages/engine/dist/web/world3d/shaderExtensions3D.js';
 import { ReflectionCaptures3D } from '../../packages/engine/dist/rendering/world3d/ReflectionCaptures3D.js';
 import {
   REFLECTION_PROBE_FLOATS_3D,
@@ -195,6 +201,24 @@ test('the shader text stands up to the checks for WGSL', () => {
   assert.deepEqual(lintWgsl(declareColor), []);
   for (const text of [declareColor, irradiance, prefiltered])
     assert.doesNotMatch(text, /@(?:vertex|fragment|compute)\b|undefined|NaN/);
+});
+
+test('the materials of a person tint and keep the light of the probes, and not the open sky before them', () => {
+  for (const kind of ['skin', 'hair', 'eye', 'silk']) {
+    const person = characterProgram3D(kind, []);
+    assert.match(person.wgsl.irradiance, /irradiance \*= mix/, kind);
+    assert.deepEqual(composeExtensions3D([person, INDIRECT_LIGHT_EXTENSION_3D], 0), [
+      INDIRECT_LIGHT_EXTENSION_3D,
+      person
+    ]);
+  }
+});
+
+test('hair tells screen reflections of a rough surface, once its own light is done', () => {
+  const { wgsl } = characterProgram3D('hair', []);
+  assert.match(wgsl.lit, /egretInk[^]*s\.roughness = 1\.0;\s*$/);
+  for (const kind of ['skin', 'eye', 'silk'])
+    assert.doesNotMatch(characterProgram3D(kind, []).wgsl.lit, /s\.roughness/);
 });
 
 test('boxes that cannot be are refused', () => {
