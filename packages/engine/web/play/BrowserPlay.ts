@@ -958,7 +958,7 @@ interface PlaySessionHost {
 export async function createPlaySession(
   options: PlayOptions,
   driver?: PlaySessionHost,
-  overlay = false
+  world3dInterface = false
 ): Promise<PlayGame> {
   if (options === null || typeof options !== 'object') throw invalid('play takes an object of options');
   if (driver && (options.parent !== undefined || options.canvas !== undefined))
@@ -1153,7 +1153,7 @@ export async function createPlaySession(
     usualDensity = wholeScale ? 1 : Math.min(deviceDensity, 2);
   // Reading an intrinsic canvas as a layout target would enlarge it again on each restart.
   const suppliedDensity = (): number | undefined => {
-    if (!overlay || !options.canvas || typeof surface.getBoundingClientRect !== 'function') return undefined;
+    if (!world3dInterface || !options.canvas || typeof surface.getBoundingClientRect !== 'function') return undefined;
     const box = surface.getBoundingClientRect();
     const independent = (side: 'width' | 'height'): boolean => {
       const length = surface.style?.[side];
@@ -1167,7 +1167,7 @@ export async function createPlaySession(
     );
   };
   const playDensity =
-    options.pixelRatio !== 'screen' && !(overlay && options.pixelRatio === undefined)
+    options.pixelRatio !== 'screen' && !(world3dInterface && options.pixelRatio === undefined)
       ? (options.pixelRatio ?? usualDensity)
       : ((sizeFrom &&
           screenDensity({
@@ -1179,7 +1179,7 @@ export async function createPlaySession(
             orientation,
             shape,
             deviceRatio: deviceDensity,
-            reserveTurn: overlay
+            reserveTurn: world3dInterface
           })) ??
         suppliedDensity() ??
         usualDensity);
