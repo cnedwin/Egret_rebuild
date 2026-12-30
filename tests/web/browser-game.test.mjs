@@ -3925,6 +3925,49 @@ test('BG40 play gives a turned game its pointer, its touch controls, and what it
     });
 });
 
+test('UI density on a World3D overlay uses its displayed rectangle and the actual planned stage', async t => {
+  const { createWorld3DOverlay } = await import('@egret/engine/webgl2/world3d');
+  for (const [options, pixels] of [
+    [{}, [960, 540]],
+    [{ pixelRatio: 1 }, [480, 270]],
+    [{ height: 480, fit: 'contain' }, [960, 960]],
+    [{ width: 240, fit: 'cover' }, [960, 1080]],
+    [{ width: 240, fit: 'stretch' }, [960, 1080]],
+    [{ fit: 'expand' }, [960, 540]],
+    [{ fit: 'expand', uiScale: { max: 1 } }, [960, 540]]
+  ]) {
+    await t.test(JSON.stringify(options), async t => {
+      const page = laidOutPage({ ports: glPorts(), width: 960, height: 540, empty: true });
+      Object.defineProperty(page.globals.Document.prototype, 'activeElement', {
+        get: () => page.document.activeElement
+      });
+      const keys = class extends Event {};
+      for (const key of ['key', 'code', 'repeat', 'isComposing', 'altKey', 'ctrlKey', 'metaKey', 'shiftKey'])
+        Object.defineProperty(keys.prototype, key, { get: () => false });
+      stand(t, {
+        ...page.globals,
+        KeyboardEvent: keys,
+        devicePixelRatio: 1,
+        requestAnimationFrame: () => 1,
+        cancelAnimationFrame() {}
+      });
+      const scene = {
+        ownerDocument: page.document,
+        parentElement: page.holder,
+        getBoundingClientRect: () => page.holder.getBoundingClientRect()
+      };
+      const overlay = await createWorld3DOverlay(scene, { width: 480, height: 270, ...options });
+      try {
+        const { game, canvas } = overlay;
+        assert.ok(game.drawFrame(game.frame));
+        assert.deepEqual([canvas.width, canvas.height], pixels, JSON.stringify(options));
+      } finally {
+        await overlay.dispose();
+      }
+    });
+  }
+});
+
 for (const mode of ['on-demand', 'continuous']) {
   test('World3D WebGL2 ' + mode + ' overlay preserves dirty input while the previous frame is pending', async t => {
     const { createWorld3DOverlay } = await import('@egret/engine/webgl2/world3d');

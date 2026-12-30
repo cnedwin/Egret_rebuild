@@ -12,7 +12,7 @@ import type { Random } from '@egret/engine/kit';
 import { createBrowserGamepadInput } from '../gamepad.js';
 import type { BrowserGamepadInput } from '../gamepad.js';
 import { createBrowserGame } from '../game.js';
-import { screenDensity } from '../game/browserGameDensity.js';
+import { displayedDensity, screenDensity } from '../game/browserGameDensity.js';
 import { isScreenPin, pinBox } from '../screen.js';
 import type { ScreenPin } from '../screen.js';
 import { createBrowserFrameLoop } from '../loop.js';
@@ -949,7 +949,11 @@ interface PlaySessionHost {
 }
 
 /** Shared game logic stays in Play. The public launcher always creates a browser host. */
-export async function createPlaySession(options: PlayOptions, driver?: PlaySessionHost): Promise<PlayGame> {
+export async function createPlaySession(
+  options: PlayOptions,
+  driver?: PlaySessionHost,
+  overlay = false
+): Promise<PlayGame> {
   if (options === null || typeof options !== 'object') throw invalid('play takes an object of options');
   if (driver && (options.parent !== undefined || options.canvas !== undefined))
     throw invalid('an injected Play session owns the drawing surface');
@@ -1098,6 +1102,21 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   const pageDensity = Number(globalThis.devicePixelRatio),
     deviceDensity = pageDensity > 0 ? pageDensity : 1,
     usualDensity = wholeScale ? 1 : Math.min(deviceDensity, 2);
+  // Reading an intrinsic canvas as a layout target would enlarge it again on each restart.
+  const suppliedDensity = (): number | undefined => {
+    if (!overlay || !options.canvas || typeof surface.getBoundingClientRect !== 'function') return undefined;
+    const box = surface.getBoundingClientRect();
+    const independent = (side: 'width' | 'height'): boolean => {
+      const length = surface.style?.[side];
+      return box[side] !== surface[side] || (!!length && length !== 'auto');
+    };
+    if (!independent('width') || !independent('height')) return undefined;
+    return displayedDensity(
+      { width, height },
+      box,
+      Number(surface.ownerDocument?.defaultView?.devicePixelRatio ?? deviceDensity)
+    );
+  };
   const playDensity =
     options.pixelRatio !== 'screen'
       ? (options.pixelRatio ?? usualDensity)
@@ -1110,8 +1129,10 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
             portrait: options.portrait,
             orientation,
             shape,
-            deviceRatio: deviceDensity
+            deviceRatio: deviceDensity,
+            reserveTurn: overlay
           })) ??
+        suppliedDensity() ??
         usualDensity);
   const baseBrowser =
     driver?.game ??
