@@ -123,6 +123,7 @@ import { SCENE_EXTENSIONS_3D, type SceneExtension3D, type SceneView3D } from './
 import {
   SCENE_OUTPUTS_3D,
   SCENE_OUTPUT_TARGETS_3D,
+  SCREEN_VELOCITY_EXTENSION_3D,
   VELOCITY_EXTENSION_3D,
   ViewMemory3D,
   drawOutputs3D,
@@ -671,6 +672,8 @@ export class WebGPURenderer3D implements Renderer3D {
   #frameExtState: 'none' | 'written' | 'uploaded' = 'none';
   /** What each view that follows its own last picture remembers of it, and that of the view being drawn. */
   readonly #histories = new ViewMemory3D(() => new ViewHistory3D());
+  /** Those of scenes drawn over another, which the same camera may have shown in the same frame. */
+  readonly #overHistories = new ViewMemory3D(() => new ViewHistory3D());
   #history: ViewHistory3D | undefined;
   /** The last frame's data of the view being drawn. Each view is submitted on its own, so one buffer serves them all. */
   #previousBuffer: GPUBuffer | undefined;
@@ -687,7 +690,9 @@ export class WebGPURenderer3D implements Renderer3D {
     scene: undefined as RenderTarget3D | undefined,
     target: undefined as RenderTarget3D | undefined,
     width: 1,
-    height: 1
+    height: 1,
+    /** This scene leaves what the last one drew in the same output. */
+    over: false
   };
   /** One group of each mesh for each list of names: its shadow may read less than its color. */
   #dataGroups = new WeakMap<
@@ -876,6 +881,7 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#multisample = undefined;
     this.sceneTextures.length = 0;
     this.#histories.clear();
+    this.#overHistories.clear();
     this.#history = undefined;
     this.#previousBuffer = undefined;
     this.#depthResolve = undefined;
@@ -2129,7 +2135,7 @@ export class WebGPURenderer3D implements Renderer3D {
       !outlineMask &&
       (chained || view.main) &&
       (this.#follows || this.#extended || mask !== 0 || outputs !== 0)
-        ? this.#histories.get(camera, output)
+        ? (chained && chain.over ? this.#overHistories : this.#histories).get(camera, output)
         : undefined;
     const history = this.#history,
       moves = (outputs & SCENE_OUTPUTS_3D.velocity) !== 0;
@@ -2549,6 +2555,7 @@ export class WebGPURenderer3D implements Renderer3D {
     const plan = this.#plan,
       { width, height } = target ?? this.canvas;
     if (post) plan.update(settings, Math.max(width, 1), Math.max(height, 1), new FeatureReport3D({}));
+    plan.seeThrough = this.seesThrough(scene, target);
     const outputs = post ? sceneOutputsOf3D(plan.needs) : 0,
       multisampled = post && this.multisamples(plan, settings) && multisampleCount3D(HDR_FORMAT) > 1;
     const color = post ? (multisampled ? 'hdr-msaa' : 'hdr') : output;
@@ -2800,7 +2807,8 @@ export class WebGPURenderer3D implements Renderer3D {
           material,
           parts.some(part => part.moves)
         );
-    if ((outputs & SCENE_OUTPUTS_3D.velocity) !== 0) parts.push(VELOCITY_EXTENSION_3D);
+    if ((outputs & SCENE_OUTPUTS_3D.velocity) !== 0)
+      parts.push(material.screenSpace ? SCREEN_VELOCITY_EXTENSION_3D : VELOCITY_EXTENSION_3D);
     const extensions = composeExtensions3D(parts, pictures),
       extended = {
         ...drawn,
@@ -3969,7 +3977,8 @@ export class WebGPURenderer3D implements Renderer3D {
     let pass = this.#metrics.begin(
       encoder,
       {
-        colorAttachments: [colorAttachment, ...this.outputAttachments('clear')],
+        // What stays of the last view's picture keeps its normals and its movement, unless a background covers it.
+        colorAttachments: [colorAttachment, ...this.outputAttachments(background ? 'clear' : loadOp)],
         depthStencilAttachment: { view: depthView, depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp }
       },
       colorStage,
@@ -4120,6 +4129,10 @@ export class WebGPURenderer3D implements Renderer3D {
       () => new PostChainWebGPU3D(this.device, this.#memory, this.#metrics, texture => this.texture2d(texture, false))
     ));
   }
+  /** Whether what the scene does not cover stays transparent in the output, for what lies behind it. */
+  private seesThrough(scene: Scene3D, target: RenderTarget3D | undefined): boolean {
+    return (target !== undefined || this.#alpha) && !scene.background;
+  }
   /** Whether the scene of this plan is drawn with several samples a pixel, on a device that has them. */
   private multisamples(plan: PostPlan3D, settings = this.postProcess): boolean {
     return settings.msaa && !plan.temporal && sceneOutputsOf3D(plan.needs) === 0;
@@ -4141,6 +4154,7 @@ export class WebGPURenderer3D implements Renderer3D {
     frame.scene = scene;
     frame.camera = camera;
     frame.view = view;
+    frame.under = view.under;
     frame.innerWidth = plan.innerWidth;
     frame.innerHeight = plan.innerHeight;
     frame.outputWidth = width;
@@ -4148,6 +4162,7 @@ export class WebGPURenderer3D implements Renderer3D {
     plan.prepare(frame);
     // Nothing of the application is kept between frames.
     frame.scene = frame.camera = frame.view = undefined!;
+    frame.under = undefined;
   }
   /** Draw what the chain works on. A view with a part of the output fills all of it. */
   private renderPart(scene: Scene3D, camera: Camera3D, into: RenderTarget3D, part: PostPart3D | undefined): boolean {
@@ -4175,6 +4190,7 @@ export class WebGPURenderer3D implements Renderer3D {
     const plan = this.#plan,
       report = this.#planReport;
     plan.update(this.postProcess, Math.max(width, 1), Math.max(height, 1), report);
+    plan.seeThrough = this.seesThrough(scene, target);
     let part: PostPart3D | undefined;
     if (plan.extended) part = this.#postParts.of(this.viewport, width, height, target, this.autoClear);
     else this.#postParts.forget();
@@ -4225,10 +4241,11 @@ export class WebGPURenderer3D implements Renderer3D {
         Object.assign(this.info, counted);
       }
     }
+    const over = !this.autoClear && !scene.background;
     let viewState: PostViewState3D | undefined;
     if (plan.extended) {
       this.#follows = true;
-      viewState = this.#views.next(camera, target);
+      viewState = this.#views.next(camera, target, over);
     } else this.#views.clear();
     this.preparePost(plan, scene, camera, viewState, width, height);
     const untoned = this.#afterPostItems;
@@ -4242,6 +4259,7 @@ export class WebGPURenderer3D implements Renderer3D {
     chain.width = width;
     chain.height = height;
     chain.target = target;
+    chain.over = over;
     try {
       if (!this.renderPart(scene, camera, post.scene, part)) {
         untoned.length = 0;
@@ -4529,6 +4547,7 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#view = undefined;
     this.#history = undefined;
     this.#histories.clear();
+    this.#overHistories.clear();
     for (const entry of this.#instances.values()) {
       this.#memory.destroy(entry.gpu?.buffer);
     }

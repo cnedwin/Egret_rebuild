@@ -686,6 +686,20 @@ const gradeEntries = first => [
   { binding: first + 1, visibility: FRAGMENT, sampler: {} }
 ];
 /** Bind group layouts by name: WebGPURenderer3D.build(), PostChainWebGPU3D and the sky and depth-resolve passes. */
+const TEMPORAL = [
+  { binding: 0, visibility: FRAGMENT, buffer: {} },
+  { binding: 1, visibility: FRAGMENT, texture: {} },
+  { binding: 2, visibility: FRAGMENT, texture: { sampleType: 'depth' } },
+  { binding: 3, visibility: FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
+  { binding: 4, visibility: FRAGMENT, texture: {} },
+  { binding: 5, visibility: FRAGMENT, texture: { sampleType: 'uint' } },
+  { binding: 6, visibility: FRAGMENT, sampler: {} },
+  { binding: 7, visibility: FRAGMENT, sampler: { type: 'non-filtering' } }
+];
+const SHARPEN = [
+  { binding: 0, visibility: FRAGMENT, buffer: {} },
+  { binding: 1, visibility: FRAGMENT, texture: { sampleType: 'unfilterable-float' } }
+];
 export const WEBGPU_LAYOUTS = Object.freeze({
   'world3d-color': [
     [
@@ -728,24 +742,12 @@ export const WEBGPU_LAYOUTS = Object.freeze({
       { binding: 8, visibility: FRAGMENT, sampler: {} }
     ]
   ],
-  // temporal3D.ts: gathering the frames, and sharpening what they gave.
-  'world3d-post-temporal': [
-    [
-      { binding: 0, visibility: FRAGMENT, buffer: {} },
-      { binding: 1, visibility: FRAGMENT, texture: {} },
-      { binding: 2, visibility: FRAGMENT, texture: { sampleType: 'depth' } },
-      { binding: 3, visibility: FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
-      { binding: 4, visibility: FRAGMENT, texture: {} },
-      { binding: 5, visibility: FRAGMENT, texture: { sampleType: 'uint' } },
-      { binding: 6, visibility: FRAGMENT, sampler: {} },
-      { binding: 7, visibility: FRAGMENT, sampler: { type: 'non-filtering' } }
-    ]
-  ],
-  'world3d-post-sharpen': [
-    [
-      { binding: 0, visibility: FRAGMENT, buffer: {} },
-      { binding: 1, visibility: FRAGMENT, texture: { sampleType: 'unfilterable-float' } }
-    ]
+  // temporalEffect3D.ts: gathering the frames, and sharpening what they gave. The second of each also reads alpha.
+  'world3d-post-temporal': [TEMPORAL],
+  'world3d-post-temporal-alpha': [[...TEMPORAL, { binding: 8, visibility: FRAGMENT, texture: {} }]],
+  'world3d-post-sharpen': [SHARPEN],
+  'world3d-post-sharpen-alpha': [
+    [...SHARPEN, { binding: 2, visibility: FRAGMENT, texture: { sampleType: 'unfilterable-float' } }]
   ],
   'world3d-post-depth': [[{ binding: 0, visibility: FRAGMENT, texture: { sampleType: 'depth' } }]],
   'world3d-sky': [
@@ -1046,28 +1048,27 @@ export function enumerateShaderVariants(generators) {
     post.postPassWgsl3D(TEST_HOOKS.wgsl.postPass),
     outputs.map(format => ({ ...postPipeline(format), layout: 'world3d-post-pass' }))
   );
-  addModule(
-    'world3d-post',
-    'post/temporal-resolve',
-    'whole',
-    { pass: 'temporal' },
-    ownStage(post.TEMPORAL_RESOLVE_WGSL_3D),
+  for (const [suffix, resolve, sharpen, formats] of [
+    ['', post.TEMPORAL_RESOLVE_WGSL_3D, post.TEMPORAL_SHARPEN_WGSL_3D, ['rgba16float', 'rg32uint']],
     [
+      '-alpha',
+      post.TEMPORAL_RESOLVE_ALPHA_WGSL_3D,
+      post.TEMPORAL_SHARPEN_ALPHA_WGSL_3D,
+      ['rgba16float', 'rg32uint', 'r16float']
+    ]
+  ]) {
+    const flags = { pass: 'temporal', ...(suffix ? { alpha: true } : {}) };
+    addModule('world3d-post', 'post/temporal-resolve' + suffix, 'whole', flags, ownStage(resolve), [
       {
         ...postPipeline('rgba16float'),
-        layout: 'world3d-post-temporal',
-        fragment: { entryPoint: 'fragmentMain', targets: [{ format: 'rgba16float' }, { format: 'rg32uint' }] }
+        layout: 'world3d-post-temporal' + suffix,
+        fragment: { entryPoint: 'fragmentMain', targets: formats.map(format => ({ format })) }
       }
-    ]
-  );
-  addModule(
-    'world3d-post',
-    'post/temporal-sharpen',
-    'whole',
-    { pass: 'temporal' },
-    ownStage(post.TEMPORAL_SHARPEN_WGSL_3D),
-    [{ ...postPipeline('rgba16float'), layout: 'world3d-post-sharpen' }]
-  );
+    ]);
+    addModule('world3d-post', 'post/temporal-sharpen' + suffix, 'whole', flags, ownStage(sharpen), [
+      { ...postPipeline('rgba16float'), layout: 'world3d-post-sharpen' + suffix }
+    ]);
+  }
   addModule('world3d-post', 'post/ssao', 'whole', { pass: 'ssao' }, post.POST_SSAO_WGSL_3D, [
     postPipeline('rgba8unorm')
   ]);

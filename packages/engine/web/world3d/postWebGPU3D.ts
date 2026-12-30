@@ -555,8 +555,24 @@ export class PostChainWebGPU3D {
       if (isPostPass3D(step) && step.custom) this.settle(encoder, step.custom);
       else this.#graph!.step(step);
   }
+  /** Blur what is out of focus, `share` as wide as the settings say. What follows reads this picture as the scene. */
+  private defocus(
+    encoder: GPUCommandEncoder,
+    source: GPUTextureView,
+    into: GPUTextureView,
+    { dofFocus, dofRange, dofRadius }: PostProcessSettings3D,
+    share = 1
+  ): void {
+    const shape = [dofFocus, Math.max(dofRange, 0.001), dofRadius * share, 0];
+    this.pass(encoder, this.pipeline('dof', HDR, false), source, this.#blackView, into, false, shape, NONE, 'dof');
+  }
   /** The scene stage, the temporal effect and the enlargement: from the scene's size to the output's. */
-  private stageScene(encoder: GPUCommandEncoder, plan: PostPlan3D, custom: CustomPost3D | undefined): void {
+  private stageScene(
+    encoder: GPUCommandEncoder,
+    plan: PostPlan3D,
+    custom: CustomPost3D | undefined,
+    defocused: PostProcessSettings3D | undefined
+  ): void {
     const graph = this.#graph!;
     if (this.#aoView && plan.settlesOcclusion) {
       // With nothing to read the scene in between, the custom hook goes along.
@@ -567,7 +583,16 @@ export class PostChainWebGPU3D {
     }
     this.steps(encoder, plan.scene);
     if (custom && plan.settlesCustom) this.settle(encoder, custom);
-    if (plan.temporal) graph.step(plan.temporal);
+    if (plan.temporal) {
+      // The depth of each frame is that of other places within its pixels. A blur by it has to be gathered with them,
+      // or thin things in front of a blurred distance flicker.
+      if (defocused) {
+        const next = graph.spare(graph.width, graph.height);
+        this.defocus(encoder, graph.color, next, defocused, graph.width / graph.outputWidth);
+        graph.picture(next, graph.width, graph.height);
+      }
+      graph.step(plan.temporal);
+    }
     this.#width = graph.outputWidth;
     this.#height = graph.outputHeight;
     if (graph.width === this.#width && graph.height === this.#height) return;
@@ -723,6 +748,7 @@ export class PostChainWebGPU3D {
     }
     // The hook needs depth; without a depth texture it is left out rather than reading garbage.
     let custom = depthView && settings.custom?.wgsl !== undefined ? settings.custom : undefined;
+    const defocused = settings.dof && depthView && settings.dofRadius > 0 ? settings : undefined;
     let graph: PostGraphWebGPU3D | undefined;
     if (!extras) {
       if (this.#graph && ++this.#idle === KEPT_FRAMES) this.releaseGraph();
@@ -748,24 +774,13 @@ export class PostChainWebGPU3D {
         output,
         extras.part
       );
-      this.stageScene(encoder, extras.plan, custom);
+      this.stageScene(encoder, extras.plan, custom, defocused);
       if (extras.plan.settlesCustom) custom = undefined;
       sceneView = graph.color;
     }
-    if (settings.dof && depthView && settings.dofRadius > 0) {
-      // Everything after this reads the blurred image as the scene.
+    if (defocused && !plan?.temporal) {
       const dof = (this.#dof = this.surface(this.#dof, width, height, HDR));
-      this.pass(
-        encoder,
-        this.pipeline('dof', HDR, false),
-        sceneView,
-        black,
-        dof.view,
-        false,
-        [settings.dofFocus, Math.max(settings.dofRange, 0.001), settings.dofRadius, 0],
-        [0, 0, 0, 0],
-        'dof'
-      );
+      this.defocus(encoder, sceneView, dof.view, defocused);
       sceneView = dof.view;
     }
     if (graph && plan!.hdr.length > 0) {

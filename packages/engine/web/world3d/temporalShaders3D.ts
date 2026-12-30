@@ -25,9 +25,10 @@ struct Temporal {
  * Gathers the frames. The history holds colors squeezed into 0..1, which keeps one bright sample from ruling a pixel,
  * and in alpha the weight gathered so far. The memory beside it holds, packed, the nearest distance, the motion, and how
  * sure it is that something thinner than a drawn pixel lives here: such a thing is missed by most shifted frames, and
- * without the memory the history would be cut back to what is behind it every time.
+ * without the memory the history would be cut back to what is behind it every time. `alpha` gathers how much the scene
+ * covers as well, for an output that shows what lies behind it.
  */
-export const TEMPORAL_RESOLVE_WGSL_3D = /* wgsl */ `
+const resolveWgsl = (alpha: boolean): string => /* wgsl */ `
 ${PARAMS}
 @group(0) @binding(1) var sceneColor: texture_2d<f32>;
 @group(0) @binding(2) var sceneDepth: texture_depth_2d;
@@ -35,7 +36,7 @@ ${PARAMS}
 @group(0) @binding(4) var historyColor: texture_2d<f32>;
 @group(0) @binding(5) var historyMemory: texture_2d<u32>;
 @group(0) @binding(6) var historySampler: sampler;
-@group(0) @binding(7) var depthSampler: sampler;
+@group(0) @binding(7) var depthSampler: sampler;${alpha ? '\n@group(0) @binding(8) var historyAlpha: texture_2d<f32>;' : ''}
 fn squeeze(color: vec3f) -> vec3f {
     let c = clamp(color, vec3f(0.0), vec3f(1000.0));
     return c / (1.0 + max(c.r, max(c.g, c.b)));
@@ -110,7 +111,7 @@ fn motionAt(pixel: vec2i, uv: vec2f, depth: f32) -> vec3f {
 
 struct Gathered {
     @location(0) color: vec4f,
-    @location(1) memory: vec2u,
+    @location(1) memory: vec2u,${alpha ? '\n    @location(2) alpha: f32,' : ''}
 }
 @fragment
 fn fragmentMain(input: VertexOutput) -> Gathered {
@@ -135,12 +136,19 @@ fn fragmentMain(input: VertexOutput) -> Gathered {
     var square = vec3f(0.0);
     var weights = vec3f(0.0);
     var low = vec3f(1.0);
-    var high = vec3f(-1.0);
+    var high = vec3f(-1.0);${
+      alpha
+        ? `
+    var alphas = vec2f(0.0); // by the narrow and by the wide weighing
+    var alphaLow = 1.0;
+    var alphaHigh = 0.0;`
+        : ''
+    }
 ${['vec2f(0.0)', 'vec2f(-1.0, 0.0)', 'vec2f(1.0, 0.0)', 'vec2f(0.0, -1.0)', 'vec2f(0.0, 1.0)', 'lean']
   .map(
     step => `    {
         let step = ${step};
-        let c = toOpponent(squeeze(textureSampleLevel(sceneColor, historySampler, centre + step * temporal.drawn.zw, 0.0).rgb));
+        let ${alpha ? 'texel = ' : 'c = toOpponent(squeeze('}textureSampleLevel(sceneColor, historySampler, centre + step * temporal.drawn.zw, 0.0)${alpha ? ';\n        let c = toOpponent(squeeze(texel' : ''}.rgb));
         let away = step - offset;
         let w = exp(-dot(away, away) * vec3f(narrow, temporal.kernel.y, 0.7));
         weights += w;
@@ -149,7 +157,15 @@ ${['vec2f(0.0)', 'vec2f(-1.0, 0.0)', 'vec2f(1.0, 0.0)', 'vec2f(0.0, -1.0)', 'vec
         mean += c * w.z;
         square += c * c * w.z;
         low = min(low, c);
-        high = max(high, c);
+        high = max(high, c);${
+          alpha
+            ? `
+        let cover = saturate(texel.a);
+        alphas += cover * w.xy;
+        alphaLow = min(alphaLow, cover);
+        alphaHigh = max(alphaHigh, cover);`
+            : ''
+        }
     }`
   )
   .join('\n')}
@@ -207,7 +223,7 @@ ${['vec2f(0.0)', 'vec2f(-1.0, 0.0)', 'vec2f(1.0, 0.0)', 'vec2f(0.0, -1.0)', 'vec
 
     var level = mean.x;
     var unrest = deviation.x;
-    var history = vec4f(0.0);
+    var history = vec4f(0.0);${alpha ? '\n    var alphaBefore = 0.0;' : ''}
     var thin = edge;
     var sure = edge;
     var covered = 1.0;
@@ -215,7 +231,7 @@ ${['vec2f(0.0)', 'vec2f(-1.0, 0.0)', 'vec2f(1.0, 0.0)', 'vec2f(0.0, -1.0)', 'vec
     if (temporal.shift.z > 0.5 && onScreen) {
         // At rest every pixel of the history is its own; the filter would give the same.
         if (speed > 0.004) { history = sampleHistory(previousUv); }
-        else { history = textureLoad(historyColor, vec2i(position), 0); }
+        else { history = textureLoad(historyColor, vec2i(position), 0); }${alpha ? '\n        alphaBefore = textureSampleLevel(historyAlpha, historySampler, select(uv, previousUv, speed > 0.004), 0.0).r;' : ''}
         // Read the memory at a dithered place: rounding would leave it behind when the picture creeps.
         let dither = fract(vec2f(0.754877669, 0.569840296) * temporal.shift.w
             + fract(52.9829189 * fract(dot(position, vec2f(0.06711056, 0.00583715)))));
@@ -273,19 +289,27 @@ ${['vec2f(0.0)', 'vec2f(-1.0, 0.0)', 'vec2f(1.0, 0.0)', 'vec2f(0.0, -1.0)', 'vec
     // A value that is not a number would stay in the history and spread.
     if ((bitcast<u32>(color.x + color.y + color.z) & 0x7f800000u) == 0x7f800000u) { color = vec3f(0.0); total = 0.0; }
     var result: Gathered;
-    result.color = vec4f(clamp(color, vec3f(0.0), vec3f(1.0)), total);
+    result.color = vec4f(clamp(color, vec3f(0.0), vec3f(1.0)), total);${
+      alpha
+        ? `
+    let alphaKept = mix(clamp(alphaBefore, alphaLow, alphaHigh), alphaBefore, hold);
+    result.alpha = mix(mix(alphas.y, alphas.x, ready) / max(weight, 1.0e-6), alphaKept, gathered / (gathered + share));`
+        : ''
+    }
     result.memory = vec2u((packNearness(nearest) << 16u) | packMotion(motionPixels),
         (packLevel(level) << 24u) | (packLevel(unrest) << 16u) | (u32(saturate(thin) * 255.0 + 0.5) << 8u) | u32(saturate(sure) * 255.0 + 0.5));
     return result;
 }`;
+export const TEMPORAL_RESOLVE_WGSL_3D = resolveWgsl(false);
+export const TEMPORAL_RESOLVE_ALPHA_WGSL_3D = resolveWgsl(true);
 
 /**
  * Sharpens the gathered picture and gives the colors their range back. Each pixel moves away from its four neighbours,
  * but never past the brightest and darkest of them, so an edge gets no halo.
  */
-export const TEMPORAL_SHARPEN_WGSL_3D = /* wgsl */ `
+const sharpenWgsl = (alpha: boolean): string => /* wgsl */ `
 ${PARAMS}
-@group(0) @binding(1) var gathered: texture_2d<f32>;
+@group(0) @binding(1) var gathered: texture_2d<f32>;${alpha ? '\n@group(0) @binding(2) var gatheredAlpha: texture_2d<f32>;' : ''}
 @fragment
 fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
     let pixel = vec2i(input.position.xy);
@@ -306,5 +330,7 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
         color = clamp((color + (a + b + c + d) * side) / (1.0 + 4.0 * side), min(low, here.rgb), max(high, here.rgb));
     }
     let top = min(max(color.r, max(color.g, color.b)), 0.999);
-    return vec4f(color / (1.0 - top), 1.0);
+    return vec4f(color / (1.0 - top), ${alpha ? 'textureLoad(gatheredAlpha, pixel, 0).r' : '1.0'});
 }`;
+export const TEMPORAL_SHARPEN_WGSL_3D = sharpenWgsl(false);
+export const TEMPORAL_SHARPEN_ALPHA_WGSL_3D = sharpenWgsl(true);

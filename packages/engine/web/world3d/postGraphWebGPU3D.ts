@@ -96,6 +96,7 @@ const same = (a: PostResource3D, b: PostResource3D): boolean =>
 
 export class PostGraphWebGPU3D implements PostContext3D {
   readonly format = POST_PICTURE_FORMAT_3D;
+  seeThrough = false;
   // The frame, set by begin().
   encoder!: GPUCommandEncoder;
   settings!: PostProcessSettings3D;
@@ -249,6 +250,7 @@ export class PostGraphWebGPU3D implements PostContext3D {
     this.innerHeight = plan.innerHeight;
     this.outputWidth = width;
     this.outputHeight = height;
+    this.seeThrough = plan.seeThrough;
     this.#slot = 0;
     this.#frameNumber++;
     this.picture(color, plan.innerWidth, plan.innerHeight);
@@ -585,6 +587,7 @@ export class PostGraphWebGPU3D implements PostContext3D {
       device: this.device,
       settings,
       format: this.format,
+      seeThrough: plan.seeThrough,
       pipeline: (name, source, layout, format, blend) => {
         if (pipelines.has(name)) return;
         jobs.push(

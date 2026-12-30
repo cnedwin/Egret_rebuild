@@ -41,6 +41,18 @@ export const VELOCITY_EXTENSION_3D: ShaderExtension3D = defineShaderExtension3D(
   }
 });
 
+/** The same for a picture laid on the screen: it stays there however the camera moves, and is sampled as the rest is. */
+export const SCREEN_VELOCITY_EXTENSION_3D: ShaderExtension3D = defineShaderExtension3D({
+  key: 'egret.velocity.screen',
+  order: 1000,
+  wgsl: {
+    varyings: VELOCITY_EXTENSION_3D.wgsl.varyings!,
+    vertexOutput: /* wgsl */ `output.clip += vec4f(frameExt.jitter.xy * output.clip.w, 0.0, 0.0);
+        output.currentClip = vec4f(0.0, 0.0, 0.0, 1.0);
+        output.previousClip = output.currentClip;`
+  }
+});
+
 /**
  * The outputs of a draw in a pass that wants some. `placed` says that an extension of the draw gives `previousWorld`.
  * What turns to the camera or follows a path in its shader has no last place the renderer knows: its pixels say that
@@ -48,10 +60,11 @@ export const VELOCITY_EXTENSION_3D: ShaderExtension3D = defineShaderExtension3D(
  */
 export function drawOutputs3D(wanted: number, mesh: Mesh3D, material: Material3D, placed: boolean): number {
   // What is seen through is not a surface, and what lies behind it keeps its own.
-  if (wanted === 0 || material.isTransparent || material.transmission > 0 || material.screenSpace) return 0;
+  if (wanted === 0 || material.isTransparent || material.transmission > 0) return 0;
+  const O = SCENE_OUTPUTS_3D;
+  if (material.screenSpace) return wanted & O.velocity;
   if (!material.depthWrite || !material.depthTest) return 0;
-  const O = SCENE_OUTPUTS_3D,
-    lit = material.shading !== 'unlit' && material.shading !== 'matcap',
+  const lit = material.shading !== 'unlit' && material.shading !== 'matcap',
     known = placed || !(material.billboard || mesh instanceof GpuParticles3D);
   return (
     ((wanted & O.normal) === 0 ? 0 : lit ? O.normal : O.noNormal) |

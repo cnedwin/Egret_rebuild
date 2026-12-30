@@ -721,7 +721,8 @@ test('UNIT PB12 each view of a split picture goes through the chain alone, at th
 
   // Views of different sizes take turns without making anything, and what they took turns with goes afterwards.
   const both = () => [part([0, 0, 0.75, 1], camera), part([0.75, 0, 0.25, 0.5], other, false)];
-  for (let i = 0; i < 40; i++) both();
+  // By then the view that was drawn over another one, once, has let go of its history.
+  for (let i = 0; i < 70; i++) both();
   const kept = live.size;
   for (let i = 0; i < 20; i++) for (const { textures } of both()) assert.deepEqual(textures, []);
   assert.equal(live.size, kept);
