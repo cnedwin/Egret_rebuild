@@ -146,6 +146,34 @@ test('a picture counts only once it was taken, comes in over a few frames and fo
   assert.equal(take().length, 1);
 });
 
+test('a picture of a room that no sky reaches keeps its brightness, as lamps light what it shows', () => {
+  const { light, captures, frame, take, row } = lone(east),
+    { brightnessAt } = light;
+  let sky = 0;
+  light.brightnessAt = () => sky;
+  const shown = value => {
+    sky = value;
+    light.changedAt++;
+    captures.update(light);
+    return row(0)[14];
+  };
+  frame();
+  take();
+  assert.equal(shown(0), 1);
+  // A door opens: brighter, and back again when it closes. No step where the room starts to count as lit.
+  assert.ok(shown(0.005) > 1 && shown(0.005) < 2);
+  assert.equal(shown(0), 1);
+  assert.equal(shown(1), 8);
+  // Taken by day, a picture still fades to nothing with the day.
+  light.brightnessAt = brightnessAt;
+  const day = lone(east);
+  day.frame();
+  day.take();
+  day.light.skyLight.clear();
+  day.frame();
+  assert.ok(Math.abs(day.row(0)[14]) < 1e-6);
+});
+
 test('pictures keep their places while probes come and go, and new ones are taken before stale ones', () => {
   const { light, captures, frame, take, row } = lone(yard, east);
   frame();
