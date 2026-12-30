@@ -78,7 +78,7 @@ A hook gets its last numbers without any change to its source: the renderer runs
 - Small, fast sparks turn into short smears. `toneMapped = false` on their material keeps them crisp, and shows their color as it is given, without exposure or tone mapping.
 - Depth of field blurs each frame before it is gathered, so thin things in front of a blurred distance stay steady.
 - A scene without a background keeps its transparency, in a render target and on a canvas made with `alpha: true`.
-- A second scene drawn over the first with `autoClear = false`, as a hand with a tool, is gathered with it. Leave its `background` undefined. Its camera may be the same or another.
+- A second scene drawn over the first with `autoClear = false`, as a hand with a tool, is gathered with it. Leave its `background` undefined. Its camera may be the same or another. Its picture begins with an empty depth, so thin things in the first scene lose some detail while the camera moves; a tool that is a child of the camera, in one scene, costs none.
 - A picture from `createScreenLayer3D` behind the scene stays in place while the camera moves, and is drawn at the size of the scene. One over the scene is not touched.
 - Passes of your own run where they ran: `scene` before the frames are gathered, `hdr` and `display` after it. Put a pass that draws by depth or normals, such as fog or lines, in `scene`: those are of this frame alone, and a later stage would show them unsteady.
 - `renderer.viewport` works: each view of a split screen gathers its own frames.

@@ -179,9 +179,10 @@ class TemporalEffect3D implements PostEffect3D {
     if (view.resets !== resets || view.parallel !== parallel) view.recorded = false;
     view.resets = resets;
     view.parallel = parallel;
-    view.now.set(camera.viewProjectionMatrix);
-    // Over another view's picture the samples lie where that one's do.
+    // Over another view's picture the samples lie where that one's do, and what did not say how it moved, as the sky,
+    // is that one's too.
     const under = frame.under && this.#views.get(frame.under);
+    view.now.set(under ? under.now : camera.viewProjectionMatrix);
     view.phase = under ? under.phase : view.phase + 1;
     temporalJitter3D(view.shift, view.phase, temporalPhases3D(width, frame.outputWidth));
     jitter[0] = (2 * view.shift[0]!) / width;
