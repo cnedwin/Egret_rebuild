@@ -75,6 +75,8 @@ export interface ShaderFeatures3D {
   readonly customNormalWgsl?: string;
   readonly normalRoughness?: boolean;
   /** Standard material with a mirror image read at the pixel's place on screen. */
+  readonly rayWater?: boolean;
+  readonly rayShadow?: boolean;
   readonly reflectionMap?: boolean;
   readonly reflectionMask?: boolean;
   readonly reflectionBlur?: boolean;
@@ -987,7 +989,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     if (material.attenuation.w > 0.0) { tint *= pow(max(material.attenuation.rgb, vec3f(0.0001)), vec3f(travelled / material.attenuation.w)); }
     s.albedo *= 1.0 - through;
     var clear = 1.0;`
-        : ''
+        : f.rayWater ? 'var clear = 1.0;' : ''
     }
     ${
       f.reflectionMap
@@ -1036,6 +1038,12 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     }`
         : ''
     }
+    ${f.rayShadow ? /* wgsl */ `
+    let rayClip = frame.viewProjection * vec4f(input.worldPosition, 1.0);
+    let rayUv = vec2f(0.5) + rayClip.xy / max(rayClip.w, 0.0001) * vec2f(0.5, -0.5);
+    // Alpha zero is a miss. Do not turn a miss into full sun at the edge of the ray budget.
+    let sunTaps = textureGather(3, reflectionTexture, reflectionSampler, rayUv);
+    let sunMix = fract(rayUv * vec2f(textureDimensions(reflectionTexture)) - vec2f(0.5));` : ''}
     let directionalCount = i32(frame.lightCounts.x);
     let pointCount = i32(frame.lightCounts.y);
     let spotCount = i32(frame.lightCounts.z);
@@ -1049,6 +1057,10 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
         }`
             : ''
         }
+        ${f.rayShadow ? `if (i == 0) {
+            let taps = select(vec4f(visible), clamp((sunTaps * 255.0 - 1.0) / 254.0, vec4f(0.0), vec4f(1.0)), sunTaps > vec4f(0.0));
+            visible = mix(mix(taps.w, taps.z, sunMix.x), mix(taps.x, taps.y, sunMix.x), sunMix.y);
+        }` : ''}
         ${see}color += shade(s, -frame.directionalDirection[i].xyz, frame.directionalColor[i].rgb)${timesVisible};
     }
     for (var i = 0; i < pointCount; i++) {
@@ -1112,11 +1124,31 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
         var fog = smoothstep(frame.fogParams.y, frame.fogParams.z, dist);
         if (frame.fogParams.x > 1.5) { fog = 1.0 - exp(-frame.fogParams.y * frame.fogParams.y * dist * dist); }
         color = mix(color, frame.fogColor.rgb, clamp(fog, 0.0, 1.0));
-        ${f.transmission ? 'clear = 1.0 - clamp(fog, 0.0, 1.0);' : ''}
+        ${f.transmission || f.rayWater ? 'clear = 1.0 - clamp(fog, 0.0, 1.0);' : ''}
         ${f.reflectionMap ? 'mirrorClear = 1.0 - clamp(fog, 0.0, 1.0);' : ''}
     }`
         : ''
     }
+    ${f.rayWater ? /* wgsl */ `
+    // The reflected eye already uses the main camera's horizontal orientation. Zero RGB means a miss.
+    let plane = frame.viewProjection * vec4f(input.worldPosition, 1.0);
+    let uvRay = vec2f(0.5) + plane.xy / max(0.0001, plane.w) * vec2f(0.5, -0.5)
+        + vec2f(s.normal.x, -s.normal.z) * material.sprite.z;
+    // All hits have a nonzero red byte. Filter coverage separately from radiance, including black rock.
+    let rayAt = clamp(uvRay, vec2f(0.0), vec2f(1.0));
+    let rayRgb = textureSampleLevel(reflectionTexture, reflectionSampler, rayAt, 0.0).rgb;
+    let mask = sign(textureGather(0, reflectionTexture, reflectionSampler, rayAt));
+    let frac = fract(rayAt * vec2f(textureDimensions(reflectionTexture)) - vec2f(0.5));
+    let coverage = mix(mix(mask.w, mask.z, frac.x), mix(mask.x, mask.y, frac.x), frac.y);
+    let reflectedRay = min(vec3f(1.0), rayRgb / max(coverage, 0.0001));
+    let edge = min(uvRay, 1.0 - uvRay);
+    let hit = coverage * smoothstep(0.0, 0.03, min(edge.x, edge.y));
+    let grazing = 1.0 - clamp(dot(s.normal, s.view), 0.0, 1.0);
+    let specularRay = min(0.94, (0.045 + 0.955 * pow(grazing, 5.0)) * material.sprite.w);
+    let cover = hit * specularRay * (1.0 - s.roughness * s.roughness)
+        * ${f.customWgsl !== undefined ? 'clamp(customized.a, 0.0, 1.0)' : '1.0'} * clear;
+    color = mix(color, reflectedRay, cover);
+    ${f.transmission ? 'through *= 1.0 - cover;' : ''}` : ''}
     ${f.toneMapped ? 'color = toneMap(color);' : ''}
     ${
       f.transmission

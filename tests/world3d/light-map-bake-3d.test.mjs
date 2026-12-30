@@ -45,6 +45,57 @@ test('an open sky in linear half floats preserves highlights and leaves the dire
   assert.ok(!mesh.geometry.isDisposed && !mesh.material.isDisposed);
 });
 
+test('baked receivers and occluders follow the same indexed material groups as drawing', () => {
+  const options = { ...settings, rays: 1 };
+  const geometry = createPlaneGeometry3D();
+  const front = createStandardMaterial3D(), back = createStandardMaterial3D({ side: 'back' });
+  const grouped = new Mesh3D(geometry, [front, back]), single = new Mesh3D(geometry, front);
+  function check(mesh, texels, triangles) {
+    const bake = bakeLightMap3D(mesh, mesh, options);
+    assert.equal(bake.coveredTexels, texels);
+    assert.equal(bake.rayCount, texels);
+    assert.equal(bake.triangleCount, triangles);
+    bake.texture.dispose();
+  }
+  // A single material draws the whole index buffer, irrespective of the stored groups.
+  geometry.clearGroups().addGroup(0, 0, 1);
+  assert.throws(() => bakeLightMap3D(grouped, grouped, options), /no receiver triangles/);
+  check(single, 64, 2);
+  geometry.addGroup(3, 3, 0);
+  check(grouped, 36, 1);
+  check(single, 64, 2);
+  geometry.addGroup(0, 3, 0);
+  check(grouped, 64, 2);
+  geometry.clearGroups().addGroup(0, 3, 0).addGroup(3, 3, 1);
+  assert.throws(() => bakeLightMap3D(grouped, grouped, options), /mixed receiver sides/);
+  back.visible = false;
+  check(grouped, 36, 1);
+  geometry.clearGroups();
+  check(grouped, 64, 2);
+  for (const [start, count] of [[-3, 3], [0, 4], [3, 6], [1, 3]]) {
+    geometry.clearGroups().addGroup(start, count);
+    assert.throws(() => bakeLightMap3D(grouped, grouped, options), /material group/);
+  }
+  geometry.dispose();
+  front.dispose();
+  back.dispose();
+});
+
+test('a hidden non-indexed triangle cannot invalidate the visible receiver UV layout', () => {
+  const tri = [0, 0, 0, 1, 0, 0, 0, 1, 0], uv = [0, 0, 1, 0, 0, 1];
+  const geometry = createGeometry3D({ positions: [...tri, ...tri], uvs: [...uv, ...uv] });
+  const material = createStandardMaterial3D();
+  const mesh = new Mesh3D(geometry.addGroup(3, 3), [material]);
+  const bake = bakeLightMap3D(mesh, mesh, settings);
+  assert.equal(bake.coveredTexels, 36);
+  assert.equal(bake.triangleCount, 1);
+  bake.texture.dispose();
+  geometry.addGroup(0, 3);
+  assert.throws(() => bakeLightMap3D(mesh, mesh, settings), /overlapping/);
+  geometry.dispose();
+  material.dispose();
+});
+
 test('UV1 shares diagonal edges, accepts reversed islands and pads one ring without flipping rows', () => {
   const mesh = plane();
   mesh.geometry.setAttribute('uv1', new Attribute3D(

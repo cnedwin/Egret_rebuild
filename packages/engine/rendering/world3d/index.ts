@@ -561,6 +561,8 @@ export type {
 
 // Indirect light: half-float environments, light probes and reflection probes.
 export { BakeTask3D, type BakeProgress3D } from './BakeTask3D.js';
+export { createLiveRays3D, type LiveRayOptions3D, type LiveRayHost3D, type LiveRayView3D, type LiveRayStats3D, type LiveRays3D } from './LiveRays3D.js';
+export { createRayBudget3D, type RayTier3D, type RayBudget3D, type RayBudgetOptions3D } from './RayBudget3D.js';
 export { BAKE3D_LIMITS, captureRayScene3D, type BakeSceneOptions3D, type BakeHit3D, type RayScene3D } from './BakeGeometry3D.js';
 export { HdrCubeTexture3D, createHdrCubeTexture3D, startHdrCubeTexture3D } from './EnvironmentMap3D.js';
 export type { HdrCubeLevel3D, HdrCubeOptions3D } from './EnvironmentMap3D.js';

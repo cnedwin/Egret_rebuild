@@ -244,6 +244,39 @@ export function* gatherBakeGeometry3D(
   box: ArrayLike<number>,
   options: BakeSceneOptions3D = {}
 ): Generator<void, BakeGeometry3D, void> {
+  const { corners, colors, doubles, count } = yield* gatherTriangles3D(root, box, options);
+  return yield* sortTriangles(corners, colors, doubles, count);
+}
+
+/** Native ray tracing consumes plain positions. Stop before allocating another level or building a second CPU BVH. */
+export function captureLiveGeometry3D(root: Object3D, options: BakeSceneOptions3D, limit: number) {
+  const capture = gatherTriangles3D(root, [-Infinity, -Infinity, -Infinity, Infinity, Infinity, Infinity], options, limit);
+  let result = capture.next();
+  while (!result.done) result = capture.next();
+  const { corners, colors, count } = result.value;
+  return { positions: corners.subarray(0, count * 9), albedo: colors.subarray(0, count * 3) };
+}
+
+// As in RenderList3D and eachMassDraw3D, groups select ranges only for an array of materials.
+// Receivers and the occluders traced against them must agree even for a partially drawn mesh.
+export function bakeDraws3D(geometry: Geometry3D, materials: Mesh3D['material']) {
+  const total = geometry.drawCount;
+  const groups = Array.isArray(materials) && geometry.groups.length
+    ? geometry.groups : [{ start: 0, count: total, materialIndex: 0 }];
+  const draws: { start: number; end: number; material: Material3D }[] = [];
+  for (const { start, count, materialIndex } of groups) {
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(count) || !Number.isSafeInteger(materialIndex) ||
+        start < 0 || count < 0 || materialIndex < 0 || start % 3 || count % 3 || start + count > total)
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'bake material group');
+    if (!count) continue;
+    const material = Array.isArray(materials) ? (materials[materialIndex] ?? materials[0]) : materials;
+    if (!material) throw new World3DError('WORLD3D_INPUT_INVALID', 'bake material group');
+    if (material.visible) draws.push({ start, end: start + count, material });
+  }
+  return draws;
+}
+
+function* gatherTriangles3D(root: Object3D, box: ArrayLike<number>, options: BakeSceneOptions3D, nativeLimit = 0) {
   const meshes: Mesh3D[] = [],
     mask = options.layerMask ?? 0xffffffff,
     eye = new Camera3D('perspective');
@@ -281,30 +314,35 @@ export function* gatherBakeGeometry3D(
   for (const mesh of meshes) {
     // Light spreads too softly to show which model of a mass it came from, and there may be thousands of them near.
     const mass = isMass3D(mesh) ? massSource3D(mesh) : undefined,
-      model = mass?.parts.filter(part => part.pictured && !part.impostor).pop();
+      // Live opaque queries would turn every alpha leaf card into a rectangular occluder.
+      // Prefer the author's solid shadow-only mesh, when available, over the coarsest visible model.
+      proxy = nativeLimit ? mass?.parts.find(part => !part.pictured && !part.impostor) : undefined,
+      model = proxy ?? mass?.parts.filter(part => part.pictured && !part.impostor).pop();
     if (mass && !model) continue;
     // A batch joins its shapes when it is first drawn, which may be long after the bake.
     if (mesh instanceof BatchedMesh3D) mesh.flush();
     const geometry = model?.geometry ?? finest(mesh, eye, box),
       positions = geometry.getAttribute('position')!.data,
       index = geometry.index?.data,
-      total = index ? index.length : positions.length / 3,
-      groups = geometry.groups.length > 0 ? geometry.groups : [{ start: 0, count: total, materialIndex: 0 }],
+      draws = bakeDraws3D(geometry, model?.material ?? mesh.material),
       instances = mesh instanceof InstancedMesh3D ? activeInstances3D(mesh) : isMass3D(mesh) ? mesh.capacity : 1;
-    const parts = groups.map(group => {
-      const worn = model?.material,
-        material = Array.isArray(worn)
-          ? (worn[group.materialIndex] ?? worn[0]!)
-          : (worn ?? mesh.materialAt(group.materialIndex));
+    const tint = nativeLimit && mesh instanceof InstancedMesh3D ? mesh.instanceColors : undefined;
+    const tintSize = mesh instanceof InstancedMesh3D ? mesh.instanceColorSize : 3;
+    const colorsAtVertices = nativeLimit ? geometry.getAttribute('color') : undefined;
+    if (!draws.length) continue;
+    const parts = draws.map(({ start, end, material }) => {
       return {
-        start: group.start,
-        end: Math.min(group.start + group.count, total),
+        start,
+        end,
         solid:
-          material.alphaMode !== 'blend' &&
+          !material.isDisposed &&
+          (nativeLimit ? material.alphaMode === 'opaque' : material.alphaMode !== 'blend') &&
           !(material.transmission > 0) &&
           !material.billboard &&
           !material.screenSpace,
         side: material.side,
+        vertex: material.vertexColors && colorsAtVertices?.data instanceof Float32Array && colorsAtVertices.itemSize >= 3
+          ? colorsAtVertices : undefined,
         color: albedoOf(material, options)
       };
     });
@@ -346,6 +384,8 @@ export function* gatherBakeGeometry3D(
             near =
               Math.max(p[a]!, p[a + 3]!, p[a + 6]!) >= box[a]! && Math.min(p[a]!, p[a + 3]!, p[a + 6]!) <= box[a + 3]!;
           if (!near) continue;
+          if (nativeLimit && count >= nativeLimit)
+            throw new World3DError('WORLD3D_BUDGET', 'live rays: geometry-budget');
           if (count === capacity) {
             if (count >= BAKE3D_LIMITS.maxTriangles)
               throw new World3DError(
@@ -361,16 +401,24 @@ export function* gatherBakeGeometry3D(
           }
           for (let a = 0; a < 3; a++) {
             corners[count * 9 + a] = p[a]!;
-            corners[count * 9 + 3 + a] = p[a + 3]! - p[a]!;
-            corners[count * 9 + 6 + a] = p[a + 6]! - p[a]!;
-            colors[count * 3 + a] = part.color[a]!;
+            corners[count * 9 + 3 + a] = nativeLimit ? p[a + 3]! : p[a + 3]! - p[a]!;
+            corners[count * 9 + 6 + a] = nativeLimit ? p[a + 6]! : p[a + 6]! - p[a]!;
+            let value = part.color[a]!;
+            if (tint) value *= tint[instance * tintSize + a]!;
+            if (part.vertex) {
+              const { data, itemSize } = part.vertex;
+              value *= (data[(index ? index[i]! : i) * itemSize + a]! +
+                data[(index ? index[i + 1]! : i + 1) * itemSize + a]! +
+                data[(index ? index[i + 2]! : i + 2) * itemSize + a]!) / 3;
+            }
+            colors[count * 3 + a] = value;
           }
           doubles[count++] = part.side === 'double' ? 1 : 0;
         }
       }
     }
   }
-  return yield* sortTriangles(corners, colors, doubles, count);
+  return { corners, colors, doubles, count };
 }
 
 /** What a mesh shows from close by: a piece of terrain near the box, seen from its middle, is at its finest. */

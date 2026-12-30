@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2316 exports; 90 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2326 exports; 90 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -477,6 +477,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createLightMapGeometry3D` | function | Make an independently owned static mesh with a new second UV set. |
 | `createLimbIK3D` | function | A two-link reach for the limb that ends in `end`: a hand below a forearm and an upper arm, or a foot. |
 | `createLineMaterial3D` | function | Unlit line or point material; pair it with a 'lines', 'line-strip' or 'points' geometry. |
+| `createLiveRays3D` | function | Enable opt-in desktop reflections and sun shadows. |
 | `createLookAt3D` | function | A look that turns the joints of the rig under `root` towards its `target`. |
 | `createMassInstances3D` | function | Makes a mass of still instances, such as a forest: place each with `setInstance`, and only what the camera sees is drawn, near ones in full and far ones coarser. |
 | `createMatcapMaterial3D` | function | Lighting baked into a sphere image: the surface color is looked up by the view-space normal, so no lights are needed. |
@@ -498,6 +499,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createPoseStack3D` | function | Runs pose steps in order after a mixer or a state machine. |
 | `createQuadGeometry3D` | function | Unit quad in XY used by sprites: corners at +-0.5, facing +Z. |
 | `createRagdoll3D` | function | Makes a ragdoll of physics bodies that a skeleton follows. |
+| `createRayBudget3D` | function | Start at most at high for 12 GiB or more, medium for 8 GiB or more, otherwise low. |
 | `createRingGeometry3D` | function | Flat ring in the XY plane, facing +Z. |
 | `createRiver3D` | function | Make a curved river with shared two-phase surface ripples and camera-independent shoreline foam. |
 | `createRockGeometry3D` | function | A closed rock centred on its bounding box, with maximum radius one. |
@@ -715,6 +717,11 @@ For which entry to import from, see [What to import](entry-points.md).
 | `linearToSrgb` | function | Turns a linear color value into an sRGB one. |
 | `LineCurve3D` | class | A straight line between two points, as a curve. |
 | `LineHelper3D` | class | Shared base: a line mesh whose vertices are rewritten by update(). |
+| `LiveRayHost3D` | interface | The optional EgretDesktop.liveRays bridge. |
+| `LiveRayOptions3D` | interface | Select receivers explicitly. |
+| `LiveRays3D` | interface | Owns one native static snapshot and one display texture. |
+| `LiveRayStats3D` | interface | Live statistics. |
+| `LiveRayView3D` | interface | Change effects between views without rebuilding the static acceleration structure. |
 | `loadGltf3D` | function | Parse a glTF 2.0 asset from .glb bytes, .gltf JSON bytes or an already parsed JSON object. |
 | `Lod3D` | class | Shows exactly one child depending on the distance to the camera. |
 | `LookAt3D` | class | A character's look. |
@@ -831,6 +838,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `RagdollJoint3D` | interface | How a ragdoll part is joined to its parent: the joint's kind, axis and limits. |
 | `RagdollOptions3D` | interface | A ragdoll to make: its layers, friction, bounce and damping. |
 | `RagdollPart3D` | interface | One part of a ragdoll: its bone, shape and mass, its offset, its parent and its joint. |
+| `RayBudget3D` | interface | A one-way budget for one effect. |
+| `RayBudgetOptions3D` | interface | Initial limits and the time allowed for the ray work alone. |
 | `Raycaster3D` | class | Casts rays through a scene, from a point or from the camera through a screen point. |
 | `RaycastHit3D` | interface | What a ray hit: how far, where, the object, its face, its texture coordinate and its instance. |
 | `RaycastOptions3D` | interface | How a ray is cast: its near and far distances, its layers, and whether only the first hit is wanted. |
@@ -838,6 +847,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `rayIntersectSphere` | function | Distance along the ray to the sphere, or -1 when it misses. |
 | `rayIntersectTriangle` | function | Moller-Trumbore. |
 | `RayScene3D` | interface | A frozen scene for offline ray queries. |
+| `RayTier3D` | type | Highest to lowest ray workload. |
 | `REFLECTION_PROBES3D_LIMITS` | value | The most reflection probes a scene uses at once. |
 | `ReflectionProbe3D` | class | One reflection probe. |
 | `ReflectionProbeOptions3D` | interface | A place to take a picture of the surroundings from, and the box it stands for. |

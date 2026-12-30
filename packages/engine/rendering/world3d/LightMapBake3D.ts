@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // CPU diffuse light for static surfaces. The same acceleration structure and reflectances serve probes and maps.
-import { gatherBakeGeometry3D, type BakeGeometry3D, type BakeSceneOptions3D } from './BakeGeometry3D.js';
+import { bakeDraws3D, gatherBakeGeometry3D, type BakeGeometry3D, type BakeSceneOptions3D } from './BakeGeometry3D.js';
 import { BakeTask3D } from './BakeTask3D.js';
 import { BatchedMesh3D } from './Batch3D.js';
 import { World3DError, requireCount3D, requirePositive3D } from './core3D.js';
@@ -123,7 +123,10 @@ function receiver(mesh: Mesh3D, channel: 0 | 1, box: number[], reach: number): F
   if (!uv || uv.itemSize !== 2 || uv.normalized || !(uv.data instanceof Float32Array) || !count ||
       !position || position.itemSize !== 3 || position.normalized || !(position.data instanceof Float32Array))
     throw invalid('receiver needs float positions and two-component ' + (channel ? 'uv1' : 'uv'));
-  if (count > 3 * 131072) throw budget('more than 131072 receiver triangles');
+  const draws = bakeDraws3D(geometry, mesh.material);
+  if (!draws.length) throw invalid('no receiver triangles');
+  if (draws.reduce((sum, draw) => sum + (draw.end - draw.start), 0) > 3 * 131072)
+    throw budget('more than 131072 receiver triangles');
   mesh.updateWorldMatrix();
   const world = mesh.matrixWorld, det = mat4Determinant(world);
   if (!det || !Number.isFinite(det)) throw invalid('singular receiver transform');
@@ -141,17 +144,15 @@ function receiver(mesh: Mesh3D, channel: 0 | 1, box: number[], reach: number): F
     }
     return { u, v, p };
   }
-  function backSide(index: number): boolean {
-    const material = mesh.materialAt(index);
+  const back = draws[0]!.material.side === 'back';
+  const faces: Face[] = [];
+  for (const { start, end, material } of draws) {
     if (material.isDisposed) throw new World3DError('WORLD3D_DISPOSED', 'light map material');
     if (material.billboard || material.screenSpace) throw invalid('view-dependent receiver');
-    return material.side === 'back';
+    if ((material.side === 'back') !== back) throw invalid('mixed receiver sides');
+    for (let i = start; i < end; i += 3) appendFace(i);
   }
-  const back = backSide(geometry.groups[0]?.materialIndex ?? 0);
-  for (const group of geometry.groups)
-    if (backSide(group.materialIndex) !== back) throw invalid('mixed receiver sides');
-  const faces: Face[] = [];
-  for (let i = 0; i < count; i += 3) {
+  function appendFace(i: number): void {
     const a = vertex(i), b = vertex(i + 1), c = vertex(i + 2);
     const signed = edge(a, b, c.u, c.v);
     if (Math.abs(signed) <= 1e-14) throw invalid('degenerate UV triangle ' + i / 3);

@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2316 个导出，其中 90 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2326 个导出，其中 90 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -477,6 +477,7 @@
 | `createLightMapGeometry3D` | 函数 | Make an independently owned static mesh with a new second UV set. |
 | `createLimbIK3D` | 函数 | A two-link reach for the limb that ends in `end`: a hand below a forearm and an upper arm, or a foot. |
 | `createLineMaterial3D` | 函数 | Unlit line or point material; pair it with a 'lines', 'line-strip' or 'points' geometry. |
+| `createLiveRays3D` | 函数 | Enable opt-in desktop reflections and sun shadows. |
 | `createLookAt3D` | 函数 | A look that turns the joints of the rig under `root` towards its `target`. |
 | `createMassInstances3D` | 函数 | Makes a mass of still instances, such as a forest: place each with `setInstance`, and only what the camera sees is drawn, near ones in full and far ones coarser. |
 | `createMatcapMaterial3D` | 函数 | Lighting baked into a sphere image: the surface color is looked up by the view-space normal, so no lights are needed. |
@@ -498,6 +499,7 @@
 | `createPoseStack3D` | 函数 | Runs pose steps in order after a mixer or a state machine. |
 | `createQuadGeometry3D` | 函数 | Unit quad in XY used by sprites: corners at +-0.5, facing +Z. |
 | `createRagdoll3D` | 函数 | Makes a ragdoll of physics bodies that a skeleton follows. |
+| `createRayBudget3D` | 函数 | Start at most at high for 12 GiB or more, medium for 8 GiB or more, otherwise low. |
 | `createRingGeometry3D` | 函数 | Flat ring in the XY plane, facing +Z. |
 | `createRiver3D` | 函数 | Make a curved river with shared two-phase surface ripples and camera-independent shoreline foam. |
 | `createRockGeometry3D` | 函数 | A closed rock centred on its bounding box, with maximum radius one. |
@@ -715,6 +717,11 @@
 | `linearToSrgb` | 函数 | Turns a linear color value into an sRGB one. |
 | `LineCurve3D` | 类 | A straight line between two points, as a curve. |
 | `LineHelper3D` | 类 | Shared base: a line mesh whose vertices are rewritten by update(). |
+| `LiveRayHost3D` | 接口 | The optional EgretDesktop.liveRays bridge. |
+| `LiveRayOptions3D` | 接口 | Select receivers explicitly. |
+| `LiveRays3D` | 接口 | Owns one native static snapshot and one display texture. |
+| `LiveRayStats3D` | 接口 | Live statistics. |
+| `LiveRayView3D` | 接口 | Change effects between views without rebuilding the static acceleration structure. |
 | `loadGltf3D` | 函数 | Parse a glTF 2.0 asset from .glb bytes, .gltf JSON bytes or an already parsed JSON object. |
 | `Lod3D` | 类 | Shows exactly one child depending on the distance to the camera. |
 | `LookAt3D` | 类 | A character's look. |
@@ -831,6 +838,8 @@
 | `RagdollJoint3D` | 接口 | How a ragdoll part is joined to its parent: the joint's kind, axis and limits. |
 | `RagdollOptions3D` | 接口 | A ragdoll to make: its layers, friction, bounce and damping. |
 | `RagdollPart3D` | 接口 | One part of a ragdoll: its bone, shape and mass, its offset, its parent and its joint. |
+| `RayBudget3D` | 接口 | A one-way budget for one effect. |
+| `RayBudgetOptions3D` | 接口 | Initial limits and the time allowed for the ray work alone. |
 | `Raycaster3D` | 类 | Casts rays through a scene, from a point or from the camera through a screen point. |
 | `RaycastHit3D` | 接口 | What a ray hit: how far, where, the object, its face, its texture coordinate and its instance. |
 | `RaycastOptions3D` | 接口 | How a ray is cast: its near and far distances, its layers, and whether only the first hit is wanted. |
@@ -838,6 +847,7 @@
 | `rayIntersectSphere` | 函数 | Distance along the ray to the sphere, or -1 when it misses. |
 | `rayIntersectTriangle` | 函数 | Moller-Trumbore. |
 | `RayScene3D` | 接口 | A frozen scene for offline ray queries. |
+| `RayTier3D` | 类型 | Highest to lowest ray workload. |
 | `REFLECTION_PROBES3D_LIMITS` | 值 | The most reflection probes a scene uses at once. |
 | `ReflectionProbe3D` | 类 | One reflection probe. |
 | `ReflectionProbeOptions3D` | 接口 | A place to take a picture of the surroundings from, and the box it stands for. |
