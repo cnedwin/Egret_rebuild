@@ -46,6 +46,8 @@ test('parameters out of range or of another kind are refused by name', () => {
   assert.throws(() => createSkinMaterial3D({ stylization: 1.2 }), /stylization goes from 0 to 1/);
   assert.throws(() => createSilkMaterial3D({ sheen: NaN }), code);
   assert.throws(() => createSilkMaterial3D().set('sheenRoughness', 0.1), /0\.2 to 1/);
+  for (const value of [NaN, -5, 1e9, Infinity])
+    assert.throws(() => createSkinMaterial3D().set('contourColor', value), /contourColor goes from 0x000000/);
   assert.throws(() => createHairMaterial3D().set('sheen', 1), /has no "sheen"/);
   assert.throws(() => createHairMaterial3D().setMap('threadMap', picture()), /no map "threadMap"/);
   assert.throws(() => createSkinMaterial3D({ faceShadowMap: 'face.png' }), /faceShadowMap must be a Texture3D/);
