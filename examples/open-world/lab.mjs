@@ -33,6 +33,8 @@ const handle = {
   /** Every failure the page saw, GPU validation and shader messages included. */
   errors,
   info: undefined,
+  /** Milliseconds it took to build the scene, to compile its shaders and to draw the first frames. */
+  opening: undefined,
   set,
   step,
   measure,
@@ -462,8 +464,13 @@ async function open() {
     }
   };
   lab.kit = createKit(lab);
+  const began = performance.now();
   await sample.setup(lab);
   handle.context = lab;
+  const built = performance.now();
+  // Compiled here, the shaders come side by side; the first frame would wait for one after another.
+  if ('preparePipelines' in renderer) await renderer.preparePipelines(scene, camera);
+  const prepared = performance.now();
 
   const target = frozen ? Number(query.get('time')) : 0;
   if (!(target >= 0 && target <= 600)) throw new Error('time is 0 to 600 seconds');
@@ -476,6 +483,7 @@ async function open() {
     if (i % 8 === 7) await gpuIdle();
   }
   await gpuIdle();
+  handle.opening = { scene: built - began, shaders: prepared - built, frames: performance.now() - prepared };
   // Validation messages arrive just after the work they are about.
   await nextFrame();
   if (handle.error) return;

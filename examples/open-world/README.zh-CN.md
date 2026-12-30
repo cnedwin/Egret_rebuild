@@ -72,4 +72,4 @@ export default {
 node tools/open-world-lab.mjs --playwright <模块目录> --browser <可执行文件> --name figures --backend webgpu --size 1920x1080 --sets "none;shadows,figures" --output <空目录>
 ```
 
-它无头打开场景，为每组开关写出一张图片，并写出 `report.json`。`frame` 是相邻两帧的间隔，最多两帧同时在途，不等待显示器刷新。`render` 是 `render()` 内的 CPU 时间。`gpu` 是 GPU 自己对整帧的计时；各通道互相重叠时（例如分块渲染的 GPU）为 null。这时 `gpuPasses` 给出各通道之和，重叠的时间会被多次计入，只能用来比较各组开关，不能当作一帧的时间。报告还写明使用的显卡，以及浏览器是否在用软件绘制。
+它无头打开场景，为每组开关写出一张图片，并写出 `report.json`。`frame` 是相邻两帧的间隔，最多两帧同时在途，不等待显示器刷新。`render` 是 `render()` 内的 CPU 时间。`gpu` 是 GPU 自己对整帧的计时；各通道互相重叠时（例如分块渲染的 GPU）为 null。这时 `gpuPasses` 给出各通道之和，重叠的时间会被多次计入，只能用来比较各组开关，不能当作一帧的时间。`opening` 把第一幅画面之前的时间分成三段：建场景、编译着色器、画最初几帧。报告还写明使用的显卡，以及浏览器是否在用软件绘制。

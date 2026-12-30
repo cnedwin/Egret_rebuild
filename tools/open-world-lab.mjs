@@ -117,11 +117,12 @@ async function run(options) {
       await page.goto(`http://127.0.0.1:${server.address().port}/examples/open-world/lab.html?${query}`);
       const opened = await page.evaluate(async () => {
         await window.lab.ready;
-        return { error: window.lab.error, info: window.lab.info };
+        return { error: window.lab.error, info: window.lab.info, opening: window.lab.opening };
       });
       if (opened.error) throw new Error(opened.error);
       report.hardware = opened.info.hardware;
       report.openedAfter = Math.round(performance.now() - started);
+      report.opening = Object.fromEntries(Object.entries(opened.opening).map(([part, ms]) => [part, Math.round(ms)]));
       const sets = options.sets
         .split(';')
         .map(name => name.trim())
@@ -214,6 +215,10 @@ console.log(
     `${hardware?.software ? ' (SOFTWARE DRAWING: not a measurement of a GPU)' : ''}, ${report.turns ?? 0} turns, ` +
     `load ${report.load.before.toFixed(1)} to ${report.load.after.toFixed(1)}`
 );
+if (report.opening) {
+  const { scene, shaders, frames } = report.opening;
+  console.log(`  opening: scene ${scene} ms, shaders ${shaders} ms, first frames ${frames} ms`);
+}
 const pair = value => (value ? `${value.median} / ${value.p95}` : 'none');
 const gpuText = set => {
   if (set.gpu) return `GPU ${pair(set.gpu)} ms`;
