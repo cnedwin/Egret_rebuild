@@ -366,6 +366,44 @@ test('UNIT IL11 WebGL2 draws the plain ambient light and says so', t => {
   assert.equal(light.updates, 0);
 });
 
+test('UNIT IL12 a picture half taken is finished with all its sides when room is made for more', async t => {
+  const { recording, renderer, frame } = await open(t),
+    { scene, camera, light } = stage({ probes: 4 });
+  frame(scene, camera);
+  /** Where sides are put together, and what a finished picture is blurred from. */
+  const took = [],
+    blurred = [];
+  const look = ({ passes }) => {
+    for (const { colors, draws } of passes)
+      for (const { groups, pipeline } of draws) {
+        const view = colors[0]?.view,
+          source = groups[0]?.entries.find(({ binding }) => binding === 3)?.resource;
+        if (/reflection picture takeFace/.test(pipeline.descriptor.label))
+          took.push([view.texture, view.baseArrayLayer]);
+        if (/reflection picture blur/.test(pipeline.descriptor.label)) blurred.push(source.texture);
+      }
+  };
+  for (let i = 0; i < 3; i++) look(frame(scene, camera));
+  assert.deepEqual([took.length, blurred.length], [3, 0]);
+  for (let i = 0; i < 3; i++)
+    light.reflectionProbes.push(new w.ReflectionProbe3D({ min: [-3, 0, 1 + i], max: [3, 3, 5 + i] }));
+  for (let i = 0; i < 4 && blurred.length === 0; i++) look(frame(scene, camera));
+  assert.deepEqual(
+    took.slice(0, 6).map(([, layer]) => layer),
+    [0, 1, 2, 3, 4, 5]
+  );
+  assert.ok(
+    took.slice(0, 6).every(([texture]) => texture === blurred[0]),
+    'the six sides lie where the picture is made from'
+  );
+  // A frame that asks for no number of sides gets one.
+  light.facesPerFrame = NaN;
+  const before = took.length;
+  look(frame(scene, camera));
+  assert.equal(took.length, before + 1);
+  assert.equal(renderer.info.features.indirectLight, 'active');
+});
+
 test('a saved scene says that it leaves its indirect light out', () => {
   const { scene } = stage();
   assert.deepEqual(w.serializeScene3D(scene).skipped, ['indirectLight']);

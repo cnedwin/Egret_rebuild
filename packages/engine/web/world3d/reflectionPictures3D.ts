@@ -224,7 +224,10 @@ export class ReflectionPictures3D {
           [this.numbers(parts, level, face), sampler, around]
         );
   }
-  /** Take over the pictures of a smaller array of the same picture size, so that more can join them. */
+  /**
+   * Take over the pictures of a smaller array of the same picture size, so that more can join them. The sides of the
+   * picture being made come along, and what makes them: the other is of no further use.
+   */
   copyFrom(encoder: GPUCommandEncoder, other: ReflectionPictures3D): void {
     for (let mipLevel = 0; mipLevel < this.levels; mipLevel++) {
       const edge = this.size >> mipLevel;
@@ -234,6 +237,8 @@ export class ReflectionPictures3D {
         6 * Math.min(this.count, other.count)
       ]);
     }
+    this.#parts = other.#parts;
+    other.#parts = undefined;
   }
   dispose(): void {
     this.#memory.destroy(this.texture);
