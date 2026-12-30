@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "examples/open-world/rock-cove.mjs",
+      "originRole": "First-party world3d-rocks sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/RockGeometry3D.ts",
+      "originRole": "First-party world3d-rocks implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/RockMaterial3D.ts",
+      "originRole": "First-party world3d-rocks implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/RockPlan3D.ts",
+      "originRole": "First-party world3d-rocks implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/rock-cove.test.mjs",
+      "originRole": "First-party world3d-rocks regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/rock-geometry-3d.test.mjs",
+      "originRole": "First-party world3d-rocks regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/rock-material-3d.test.mjs",
+      "originRole": "First-party world3d-rocks regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/rock-plan-3d.test.mjs",
+      "originRole": "First-party world3d-rocks regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "guide/cards/world3d/world3d-rocks.txt",
+      "originRole": "First-party world3d-rocks documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-rocks.json",
+      "originRole": "First-party world3d-rocks documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-rocks.md",
+      "originRole": "First-party world3d-rocks documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-rocks.md",
+      "originRole": "First-party world3d-rocks documentation, developed with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-rocks.md",
+      "zh": "knowledge-base/Cns/docs/world3d-rocks.md"
+    }
+  ]
+}

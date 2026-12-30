@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "Place rocks on slopes and shade wet banks",
+    "body": "Fit a single rock or plan a repeatable field. Share four families of stone shapes and adjust roughness near the water. See [rocks in World3D](docs/world3d-rocks.md)."
+  },
+  "zh": {
+    "title": "沿斜坡布置岩石，表现水边湿痕",
+    "body": "可单独贴地放置岩石，也可按种子生成整片石滩。四类石形能在实例间共享，材质可随水位调整粗糙度。详见 [World3D 岩石](docs/world3d-rocks.md)。"
+  },
+  "guide": [
+    "world3d-rocks"
+  ]
+}
