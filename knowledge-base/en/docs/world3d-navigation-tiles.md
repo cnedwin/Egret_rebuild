@@ -32,7 +32,7 @@ Behind a loading screen, call `navMesh.update(player.position, 16)` each frame u
 
 ## The worker
 
-The worker's whole script is two lines:
+With a bundler the worker's whole script is two lines:
 
 ```js
 import { serveNavigation3D } from '@egret/engine/world3d';
@@ -44,7 +44,16 @@ const worker = new Worker(new URL('./navigation-worker.js', import.meta.url), { 
 const navMesh = createTiledNavMesh3D({ port: worker, loadRadius: 100 });
 ```
 
-An import map does not reach into a worker. Without a bundler, let the worker's script import the file the engine's entry stands for, `packages/engine/dist/rendering/world3d/index.js`; it imports nothing by a bare name.
+An import map does not reach into a worker. Without a bundler, as in a game with a copy of the engine in `vendor/`, the page looks the address up and writes the script itself:
+
+```js
+const engine = import.meta.resolve('@egret/engine/world3d');
+const script = `import { serveNavigation3D } from '${engine}'; serveNavigation3D(self);`;
+const address = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
+const worker = new Worker(address, { type: 'module' });
+```
+
+A page with a content security policy has to allow `worker-src blob:` for it.
 
 The page never waits for the worker. `findPath`, `findNearest`, `isWalkable`, `raycast` and `moveAlong` answer at once from the tiles the page holds; `requestPath` and the crowd search in the worker. If the worker gives no first answer within `portTimeoutMs` (5,000), as where a page's policy refuses it, the mesh does the work itself, tells `onError`, and `stats.mode` changes from `'worker'` to `'main'`. Ending the worker is the caller's: `navMesh.dispose(); worker.terminate()`. A worker serves one mesh at a time; a second mesh at the same time needs a worker of its own, and after `dispose` the worker can be given to the next.
 

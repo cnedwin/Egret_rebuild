@@ -32,7 +32,7 @@ app.show(scene, camera, {
 
 ## 后台线程
 
-后台脚本一共两行：
+用打包工具时，后台脚本一共两行：
 
 ```js
 import { serveNavigation3D } from '@egret/engine/world3d';
@@ -44,7 +44,16 @@ const worker = new Worker(new URL('./navigation-worker.js', import.meta.url), { 
 const navMesh = createTiledNavMesh3D({ port: worker, loadRadius: 100 });
 ```
 
-页面里的 import map 对后台线程不起作用。没有打包工具时，让后台脚本直接引用引擎入口对应的文件 `packages/engine/dist/rendering/world3d/index.js`，它里面没有用裸名字的引用。
+页面里的 import map 对后台线程不起作用。没有打包工具时，例如游戏在 `vendor/` 里放了一份引擎，就由页面查出地址，自己写出这段脚本：
+
+```js
+const engine = import.meta.resolve('@egret/engine/world3d');
+const script = `import { serveNavigation3D } from '${engine}'; serveNavigation3D(self);`;
+const address = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }));
+const worker = new Worker(address, { type: 'module' });
+```
+
+页面设了内容安全策略（CSP）时，要允许 `worker-src blob:`。
 
 页面从不等后台线程。`findPath`、`findNearest`、`isWalkable`、`raycast` 和 `moveAlong` 用页面自己手里的格子立刻回答；`requestPath` 和群体在后台寻路。后台线程在 `portTimeoutMs`（5,000）毫秒内没有第一次回应时，例如页面的安全策略不允许它启动，网格会自己接手做，通知 `onError`，`stats.mode` 从 `'worker'` 变成 `'main'`。结束后台线程由调用方负责：`navMesh.dispose(); worker.terminate()`。一个后台线程同一时间只为一张网格工作；同时用第二张网格，要另开一个后台线程。`dispose` 之后，这个线程可以交给下一张网格。
 
