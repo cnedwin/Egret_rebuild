@@ -80,7 +80,7 @@ temporal.reset(); // the next frame starts a new picture
 - 没有背景的场景保留透明，画到渲染目标或用 `alpha: true` 创建的画布都一样。
 - 用 `autoClear = false` 叠在上面的第二个场景（比如拿着工具的手）会一起累积。它的 `background` 要留空，相机可以是同一个，也可以另用一个。
 - `createScreenLayer3D` 放在场景后面的图片，在镜头移动时停在原处，按场景的大小绘制；放在场景上面的不受影响。
-- 自己写的后期通道还在原来的位置运行：`scene` 在累积之前，`hdr` 和 `display` 在累积之后。
+- 自己写的后期通道还在原来的位置运行：`scene` 在累积之前，`hdr` 和 `display` 在累积之后。按深度或法线画东西的通道（雾、描线）请放在 `scene`：深度和法线只是这一帧的，放在后面的阶段会看到它们在晃。
 - `renderer.viewport` 可以用：分屏的每个视图各自累积。
 - 后期开着时，渲染目标和画布一样会累积。只画一次的目标，在那次调用前后把 `temporal.enabled` 设成 `false`，因为单独一帧偏移过的画面没有平滑的边。
 - `createWorld3DApp` 在 `quality: 'auto'` 时会自己打开后期。帧太慢时，它降低场景的大小，画布不变。

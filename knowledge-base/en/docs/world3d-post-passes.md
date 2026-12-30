@@ -65,7 +65,7 @@ Within a stage a smaller `order` runs first, and equal orders run as listed. `en
 
 `uv` runs top-down in WGSL and bottom-up in GLSL. Use `textureSampleLevel` or `textureLoad` in WGSL inside a condition, where `textureSample` is not allowed. `POST_PASS_LIMITS_3D` states the limits: 64 numbers and two textures. `reads` lists `depth`, `normal` and `velocity`; what the source calls is added by itself.
 
-On WebGPU a pass that reads `sceneNormal`, `sceneRoughness` or `sceneVelocity` makes the scene pass write them beside its color. Such a scene has one sample a pixel, so `postProcess.msaa` does nothing meanwhile and `features.msaa` says `unavailable`; FXAA still runs. `cameraVelocity`, depth and positions cost none of this. Materials without lighting, instances and what is see-through write no movement of their own and take the camera's. On WebGL2 normals always come from depth and movement from the camera, and multisampling stays.
+On WebGPU a pass that reads `sceneNormal`, `sceneRoughness` or `sceneVelocity` makes the scene pass write them beside its color. Such a scene has one sample a pixel, so `postProcess.msaa` does nothing meanwhile and `features.msaa` says `unavailable`; FXAA still runs. `cameraVelocity`, depth and positions cost none of this. Billboards and GPU particles write no movement of their own and take the camera's; what is see-through leaves that of what lies behind it. On WebGL2 normals always come from depth and movement from the camera, and multisampling stays.
 
 ## Lines around things
 
