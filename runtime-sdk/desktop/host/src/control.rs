@@ -21,6 +21,22 @@ pub(crate) fn begin_close(runtime: &mut js::Runtime) -> Result<(), String> {
         "Promise.resolve(EgretDesktopScene.close()).then(x=>EgretDesktop.closed(x),e=>EgretDesktop.fail(String(e)))")
 }
 
+/// A second system close must neither acknowledge an incomplete save nor
+/// restart its deadline. Both window hosts wait on the original operation.
+pub(crate) fn begin_window_close(runtime: &mut js::Runtime,
+    started: &mut Option<std::time::Instant>) -> Result<(), String> {
+    if started.is_some() { return Ok(()); }
+    *started = Some(std::time::Instant::now());
+    begin_close(runtime)
+}
+
+pub(crate) fn window_close_complete(closed: bool, elapsed: std::time::Duration,
+    controlled: bool) -> Result<bool, String> {
+    if closed { return Ok(true); }
+    if elapsed < CLOSE_LIMIT { return Ok(false); }
+    if controlled { Err(CLOSE_TIMEOUT.into()) } else { Ok(true) }
+}
+
 /// A controlled stop, including EOF, must give the scene its save/dispose
 /// turn. Do not request another animation frame or mix more audio. A fixed
 /// clock normally moves only on frames, so let disposal timers run in real time.

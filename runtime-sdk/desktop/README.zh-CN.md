@@ -143,11 +143,11 @@ node runtime-sdk/desktop/control.mjs --host <player> --scene <prepared-dir> --ou
 
 ### 检查运行结果
 
-- `screenshot` 返回游戏 PNG 路径和 SHA-256。`record.every` 指定每 1 至 600 帧取一帧，`endRecord.fps` 设置每秒播放 1 至 240 帧。保留原始 PNG。每段最多 600 张或 256 MiB。无压缩 BGR24 AVI 上限为 512 MiB，每帧最多 16,777,216 像素，尺寸变化时视频止于变化前。请检查 `count`、`captured`、`truncated` 和 `reason`。没有采到帧时会报错。
+- `screenshot` 返回游戏 PNG 路径和 SHA-256。`record.every` 指定每 1 至 600 帧取一帧，`endRecord.fps` 设置每秒播放 1 至 240 帧。保留原始 PNG。每段最多 600 张或 256 MiB。无压缩 BGR24 AVI 上限为 512 MiB，每帧最多 16,777,216 像素，尺寸变化时视频止于变化前。请检查 `count`、`captured`、`truncated` 和 `reason`。没有采到帧时会报错。宿主确认每段录像结束后，控制器会写入 `capture/video-N.json`，输入流关闭触发的收尾也会记录。即使退出成功也应核对是否截断。
 - `--audio` 单独保存本次会话的 48 kHz 立体声 `mix.wav`，最长 20 分钟。`report.audio.capture` 提供峰值、非零采样帧数和截断情况。窗口模式可查看输出设备和混音计数。扬声器是否实际发声需另验。
 - `inspect` 采样当前进程。`{"op":"watch","intervalMs":500}` 在命令之间自动采样，间隔 250 至 60000 毫秒，设为 0 停止，`metrics.jsonl` 最多保留 10000 条。长时间单步推进会阻塞自动采样，连续记录请用 `resume`。进程 CPU 占比按可用逻辑处理器总数折算，`cpuCorePercent` 中 100 表示占用一个核心。Windows 的 `gpuEnginePercent` 显示本进程最忙的 GPU 引擎利用率，采样时长见 `gpuSampleMs`。无法取得的值为 null。
 - 进程驻留和私有字节、V8 堆、GPU 分配量、各显卡上的显存占用存在重叠，请分别比较。`metrics.fps` 按两次检查间的实际经过时间计算每秒完成帧数。暂停和录制会影响该值及 `report.intervalMs`。窗口呈现调用次数只能说明提交次数，实际送显时间需独立呈现反馈。性能基线另开一轮，关闭录制。
-- 暂停时，`check.expect` 支持 `frame`、`audible`（从启动起累计，须已录到至少一个采样帧且未截断）、`screenSha256`、`maxPrivateBytes`、`maxGpuAllocatedBytes` 和 `maxIntervalP95Ms`。缺少数据则检查失败。查看 `checks.jsonl` 和失败时自动保存的截图。只在固定环境中比对 PNG 精确哈希。命令摘要保存在 `commands.jsonl`。可从 `host.log` 查场景错误，从 `report.json` 查最终状态。
+- 暂停时，`check.expect` 支持 `frame`、`audible`（从启动起累计，须已录到至少一个采样帧且未截断）、`screenSha256`、`maxPrivateBytes`、`maxGpuAllocatedBytes` 和 `maxIntervalP95Ms`。缺少数据则检查失败。查看 `checks.jsonl` 和失败时自动保存的截图。只在固定环境中比对 PNG 精确哈希。`commands.jsonl` 和 `checks.jsonl` 共享前 10,000 条命令的记录范围，自动检查也计入。长时间运行时请另行保留每条响应。可从 `host.log` 查场景错误，从 `report.json` 查最终状态。
 - 构建引擎后，使用 `webgpu/verify.mjs --overlay-only` 生成的 400 × 240 的 skin 夹具。执行 `node runtime-sdk/desktop/verify-control.mjs --host <player> --scene <skin> --backend dx12 --out <new-dir>`，核对事件路由、组合输入、录像、失败留图和退出。
 
 ## 打包给玩家

@@ -1553,12 +1553,11 @@ impl App {
 
     fn request_close(&mut self, event_loop: &ActiveEventLoop) {
         if self.closing.is_none() {
-            self.closing = Some(Instant::now());
             self.cancel_touches();
             if let Some(runtime) = self.runtime.as_mut() {
-                let script = "EgretDesktopScene.close().then(x=>EgretDesktop.closed(x),e=>EgretDesktop.fail(String(e)))";
-                if runtime.run_script("close.js", script).is_err() {
-                    self.end(event_loop);
+                if !runtime.scene_has("close") { return self.end(event_loop); }
+                if let Err(error) = control::begin_window_close(runtime, &mut self.closing) {
+                    if self.control.is_some() { self.fail(event_loop, error); } else { self.end(event_loop); }
                 }
             } else {
                 self.end(event_loop);
@@ -2217,8 +2216,10 @@ impl ApplicationHandler for App {
             return self.fail(event_loop, failure);
         }
         if let Some(started) = self.closing {
-            if closed.is_some() || started.elapsed() > Duration::from_secs(3) {
-                return self.end(event_loop);
+            match control::window_close_complete(closed.is_some(), started.elapsed(), self.control.is_some()) {
+                Ok(true) => return self.end(event_loop),
+                Err(error) => return self.fail(event_loop, error),
+                Ok(false) => {}
             }
             event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(5)));
             return;

@@ -228,9 +228,26 @@ export async function startPlayerSession(options) {
     if (!reply.ok) return reply;
     const {id, every} = recording;
     recording = null;
-    if (!reply.count) return {...reply, ok: false, error: 'No frames captured. Advance the player after record.'};
-    const video = encodeRecording(capture, id, reply.count, fps);
-    return {...reply, ...video, reason: video.reason ?? reply.reason ?? null, file: 'capture/' + video.file, every, truncated: Boolean(reply.truncated || video.reason)};
+    const captured = integer(reply.count, 0, 600);
+    let video, error;
+    if (!captured) error = 'No frames captured. Advance the player after record.';
+    else {
+      try { video = encodeRecording(capture, id, captured, fps); }
+      catch (problem) { error = reason(problem) || 'Video encoding failed'; }
+    }
+    // EOF and idle expiry have no reader for the successful stop reply.
+    // Persist only bounded recording fields, never raw host or file errors.
+    const summaryFile = 'capture/video-' + id + '.json';
+    const file = video ? 'capture/' + video.file : undefined;
+    const truncated = Boolean(reply.truncated || video?.reason);
+    const captureReason = ['Recording frame limit reached', 'Recording byte limit reached'].includes(reply.reason)
+      ? reply.reason : reply.truncated ? 'captureFailed' : null;
+    const receipt = {ok: !!video, frame: integer(reply.frame, 0, 0xffffffff), every, fps,
+      count: video?.count ?? 0, captured, truncated, file,
+      reason: video ? video.reason ?? captureReason : captured ? 'encodeFailed' : captureReason ?? 'emptyRecording'};
+    fs.writeFileSync(path.join(out, summaryFile), JSON.stringify(receipt) + '\n', {flag: 'wx', mode: 0o600});
+    if (!video) return {...reply, ok: false, error, summaryFile};
+    return {...reply, ...video, reason: video.reason ?? reply.reason ?? null, file, every, truncated, summaryFile};
   }
   async function perform(input) {
     need(!closed, 'Player session closed');

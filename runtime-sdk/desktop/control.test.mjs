@@ -75,3 +75,83 @@ test('no launch for untrusted modes, invalid combinations, scene writes or a reu
   assert.deepEqual(fs.readdirSync(scene), ['desktop-scene.json']);
   assert.deepEqual(fs.readdirSync(root), ['scene']);
 });
+
+// Use actual stdin, stdout and recording files, with a tiny Node child in
+// place of the GPU host. Only the isolated CLI process changes its spawn.
+function recordSession(t, scenario, script, expectedExit = 0) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-record-'));
+  t.after(() => fs.rmSync(base, {recursive: true, force: true}));
+  const scene = path.join(base, 'scene'), out = path.join(base, 'out');
+  fs.mkdirSync(scene);
+  fs.writeFileSync(path.join(scene, 'desktop-scene.json'), '{}');
+  const player = `
+    import fs from 'node:fs';
+    import {createInterface} from 'node:readline';
+    import {pngBytes} from ${JSON.stringify(new URL('./png.mjs', import.meta.url).href)};
+    const scenario = process.argv[1];
+    let frame = 1, recording;
+    const send = (id, extra = {}) => console.log('EGRET_CONTROL ' + JSON.stringify({id, ok:true, paused:true, frame, ...extra}));
+    send(0);
+    for await (const line of createInterface({input:process.stdin})) {
+      const [number, op, arg] = line.split('\\t'), id = Number(number);
+      if (op === 'record') recording = id;
+      if (op === 'advance') frame += Number(arg);
+      if (op === 'endRecord') {
+        const count = scenario === 'empty' ? 0 : 2;
+        if (scenario === 'collision') fs.writeFileSync('capture/video-' + recording + '.json', 'existing');
+        for (let i = 0; i < count && scenario !== 'missing'; i++) {
+          const w = i && scenario === 'resize' ? 2 : 1;
+          fs.writeFileSync('capture/record-' + recording + '-' + i + '.png', pngBytes(w, 1, Buffer.alloc(w * 4)));
+        }
+        send(id, {count, truncated:scenario === 'limit', reason:scenario === 'limit' ? 'Recording frame limit reached' : null});
+      } else {
+        if (op === 'stop') fs.writeFileSync('report.json', '{}');
+        send(id);
+      }
+    }
+  `;
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import cp from 'node:child_process';
+    import {syncBuiltinESMExports} from 'node:module';
+    const spawn = cp.spawn;
+    cp.spawn = (exe, args, options) => spawn(exe, ['--input-type=module', '-e', ${JSON.stringify(player)}, process.argv[1]], options);
+    syncBuiltinESMExports();
+    const {runPlayerCli} = await import(${JSON.stringify(new URL('./control.mjs', import.meta.url).href)});
+    process.exitCode = await runPlayerCli(['--host', process.execPath, '--scene', process.argv[2], '--out', process.argv[3]]);
+  `, scenario, scene, out], {encoding: 'utf8', timeout: 15000, windowsHide: true,
+    input: script.map(row => JSON.stringify(row)).join('\n') + '\n'});
+  assert.ifError(run.error);
+  assert.equal(run.status, expectedExit, run.stderr || run.stdout);
+  assert(fs.existsSync(path.join(out, 'report.json')), run.stdout);
+  return {out, rows: run.stdout.trim().split('\n').map(line => JSON.parse(line)),
+    read: id => fs.readFileSync(path.join(out, 'capture', 'video-' + id + '.json'), 'utf8')};
+}
+
+const record = {op: 'record', every: 2}, step = {op: 'advance', frames: 4};
+
+test('EOF preserves a truncated recording receipt without an unsolicited success reply', t => {
+  const {rows, read} = recordSession(t, 'resize', [record, step]);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(JSON.parse(read(1)), {ok: true, frame: 5, every: 2, fps: 30, count: 1, captured: 2,
+    truncated: true, reason: 'sizeChanged', file: 'capture/video-1.avi'});
+});
+
+test('endRecord and stop retain separate receipts for each recording and native limits', t => {
+  const {rows, read} = recordSession(t, 'limit', [record, step, {op: 'endRecord', fps: 24}, record, step, {op: 'stop'}]);
+  for (const [id, response, fps] of [[1, rows[3], 24], [4, rows[6].video, 30]]) {
+    assert.equal(response.summaryFile, 'capture/video-' + id + '.json');
+    assert.deepEqual(JSON.parse(read(id)), {ok: true, frame: response.frame, every: 2, fps, count: 2, captured: 2,
+      truncated: true, reason: 'Recording frame limit reached', file: response.file});
+  }
+});
+
+test('empty and failed encodes leave a bounded failure receipt, and an existing receipt is never replaced', t => {
+  for (const scenario of ['empty', 'missing', 'collision']) {
+    const {rows, read} = recordSession(t, scenario, scenario === 'empty' ? [record] : [record, step], 1);
+    assert.equal(rows.at(-1).ok, false);
+    if (scenario === 'collision') assert.equal(read(1), 'existing');
+    else assert.deepEqual(JSON.parse(read(1)), {ok: false, frame: scenario === 'empty' ? 1 : 5,
+      every: 2, fps: 30, count: 0, captured: scenario === 'empty' ? 0 : 2,
+      truncated: false, reason: scenario === 'empty' ? 'emptyRecording' : 'encodeFailed'});
+  }
+});

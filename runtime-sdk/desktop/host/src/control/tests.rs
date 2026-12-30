@@ -59,6 +59,37 @@ fn a_rejected_dispose_is_a_failed_close() {
     assert!(error.contains("save failed"), "{error}");
 }
 
+#[test]
+fn a_throwing_window_save_reports_the_error() {
+    let mut runtime = scene_for_close(r#"
+        globalThis.EgretDesktopScene = {close() { throw Error("window save failed"); }};
+    "#);
+    let error = begin_window_close(&mut runtime, &mut None).unwrap_err();
+    assert!(error.contains("window save failed"), "{error}");
+}
+
+#[test]
+fn a_second_close_cannot_finish_or_extend_a_pending_window_save() {
+    let mut runtime = scene_for_close(r#"
+        let calls = 0;
+        globalThis.EgretDesktopScene = {close() {
+            if (++calls !== 1) throw Error("repeated close");
+            return new Promise(() => {});
+        }};
+    "#);
+    let mut started = None;
+    begin_window_close(&mut runtime, &mut started).unwrap();
+    let first = started.unwrap();
+    begin_window_close(&mut runtime, &mut started).unwrap();
+    assert_eq!(started, Some(first));
+    runtime.pump();
+    assert!(runtime.state.borrow().closed.is_none());
+    assert_eq!(window_close_complete(false, std::time::Duration::ZERO, true), Ok(false));
+    assert_eq!(window_close_complete(false, CLOSE_LIMIT, true).unwrap_err(), CLOSE_TIMEOUT);
+    assert_eq!(window_close_complete(true, CLOSE_LIMIT, true), Ok(true));
+    assert_eq!(window_close_complete(false, CLOSE_LIMIT, false), Ok(true));
+}
+
 fn session(lines: &str) -> (Control, Replies) {
     let (tx, rx) = mpsc::sync_channel(32);
     read(io::Cursor::new(lines.as_bytes()), tx).unwrap();

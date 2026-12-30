@@ -243,9 +243,8 @@ impl App {
 
     fn request_close(&mut self, event_loop: &ActiveEventLoop) {
         self.unlock();
-        let Some(session) = self.session.as_mut().filter(|_| self.closing.is_none()) else { return self.end(event_loop) };
-        self.closing = Some(Instant::now());
-        if let Err(error) = control::begin_close(&mut session.runtime) {
+        let Some(session) = self.session.as_mut() else { return self.end(event_loop) };
+        if let Err(error) = control::begin_window_close(&mut session.runtime, &mut self.closing) {
             if self.control.is_some() { self.fail(event_loop, error); } else { self.end(event_loop); }
         }
     }
@@ -644,8 +643,7 @@ impl App {
         session.turn()?;
         if let Some(asked) = self.closing {
             let closed = session.runtime.state.borrow().closed.is_some();
-            if closed || asked.elapsed() > control::CLOSE_LIMIT {
-                if !closed && self.control.is_some() { return Err(control::CLOSE_TIMEOUT.into()); }
+            if control::window_close_complete(closed, asked.elapsed(), self.control.is_some())? {
                 self.end(event_loop);
             }
             event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(5)));

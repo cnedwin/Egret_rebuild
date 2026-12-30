@@ -260,7 +260,9 @@ export function PlayerPanel({ project, projectKey }: { project: string; projectK
                 >
                   点按
                 </button>
-                <span className="mobile-detail">暂停时发送输入后请推进一帧。</span>
+                <span className="mobile-detail">
+                  经典场景用舞台坐标，WebGPU 用窗口左上角起算的 CSS 像素。暂停时按键推进 1 帧，点按至少推进 3 帧。
+                </span>
               </div>
             </>
           )}
