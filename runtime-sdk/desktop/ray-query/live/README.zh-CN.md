@@ -23,11 +23,19 @@ node "$src/build.mjs" $out --check
 
 备好[桌面宿主所需工具](../../README.zh-CN.md)及 Rust x86_64 MSVC 工具链。将 `$scene` 设为 [webgpu/prepare.mjs](../../webgpu/prepare.mjs) 生成的场景绝对目录。[宿主构建脚本](../../host/build.rs)在编译时读取静态库所在目录的绝对路径。库改变后须重新构建宿主。未启用该选项时没有此接口。
 
+在宿主目录内运行 Cargo，确保兼容后端采用 Windows 的 ANGLE 配置。运行 DX12 场景时还可用 --library-dir 指定 DXC 库所在的绝对路径。
+
 ```powershell
 $previous = $env:EGRET_LIVE_RAYS_DIR
 try {
   $env:EGRET_LIVE_RAYS_DIR = $out
-  cargo build --locked --release --manifest-path runtime-sdk/desktop/host/Cargo.toml --target-dir "$out/host"
+  Push-Location -LiteralPath runtime-sdk/desktop/host -ErrorAction Stop
+  try {
+    cargo build --locked --release --target-dir "$out/host"
+    if ($LASTEXITCODE -ne 0) { throw "cargo build ($LASTEXITCODE)" }
+  } finally {
+    Pop-Location
+  }
 } finally {
   $env:EGRET_LIVE_RAYS_DIR = $previous
 }

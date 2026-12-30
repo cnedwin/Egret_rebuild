@@ -23,11 +23,19 @@ The first command builds `egret_live.lib`. `--check` links the C ABI verifier an
 
 With the [desktop host prerequisites](../../README.md) and Rust x86_64 MSVC, set `$scene` to an absolute scene directory built by [webgpu/prepare.mjs](../../webgpu/prepare.mjs). The [host build](../../host/build.rs) reads the absolute archive directory at compile time. Rebuild after changing the library. Without this opt-in the binding is absent.
 
+Run Cargo inside the host directory so it picks up the Windows ANGLE configuration used by the compatibility backend. The DX12 scene can also use --library-dir followed by the absolute directory of the DXC libraries.
+
 ```powershell
 $previous = $env:EGRET_LIVE_RAYS_DIR
 try {
   $env:EGRET_LIVE_RAYS_DIR = $out
-  cargo build --locked --release --manifest-path runtime-sdk/desktop/host/Cargo.toml --target-dir "$out/host"
+  Push-Location -LiteralPath runtime-sdk/desktop/host -ErrorAction Stop
+  try {
+    cargo build --locked --release --target-dir "$out/host"
+    if ($LASTEXITCODE -ne 0) { throw "cargo build ($LASTEXITCODE)" }
+  } finally {
+    Pop-Location
+  }
 } finally {
   $env:EGRET_LIVE_RAYS_DIR = $previous
 }
