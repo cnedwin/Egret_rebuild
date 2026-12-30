@@ -22,6 +22,7 @@ import {
   Terrain3D,
   World3DError,
   createBoxGeometry3D,
+  createMassInstances3D,
   createPerspectiveCamera3D,
   createSkinnedInstancedMesh3D,
   createStandardMaterial3D,
@@ -301,6 +302,9 @@ test('a batch and a terrain are baked as they show from close by before anything
   crowd.setTransformAt(0, [0, 0, 0]);
   assert.deepEqual(baked(plain, backdrop), wanted);
   assert.deepEqual(baked(crowd), baked());
+  const forest = createMassInstances3D({ capacity: 1, levels: [{ geometry: shape, material, distance: 100 }] });
+  forest.setInstance(0, [50, 0, 0]);
+  assert.deepEqual(baked(forest), baked());
 });
 
 test('walking through a doorway darkens the light in small steps', () => {

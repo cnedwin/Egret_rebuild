@@ -28,7 +28,7 @@ A `LightProbeVolume3D` is a box with a grid of probes. Take in the walls and the
 | --- | --- |
 | `suns` | Directions toward the sun to bake for. Give a few along the path the sun really takes; the 15 default directions cover the whole sky, and blending two far apart can put a faint patch of sunlight where none falls |
 | `rays` | 128 by default, at most 1,024. The time grows with them. A dim room lit only by a small patch of sunlight shows soft blotches with few rays; use 1,024 for such rooms |
-| `filter`, `layerMask` | What to leave out: doors, what moves, thin leaves, and props smaller than the distance between probes. A probe that falls inside a small prop is trusted on one side of it only, which shows as an edge. Skinned and see-through meshes are always left out. A `Lod3D` and a terrain are baked at their finest level, wherever the camera is |
+| `filter`, `layerMask` | What to leave out: doors, what moves, thin leaves, and props smaller than the distance between probes. A probe that falls inside a small prop is trusted on one side of it only, which shows as an edge. Skinned and see-through meshes and `MassInstances3D` are always left out. A `Lod3D` and a terrain are baked at their finest level, wherever the camera is |
 | `albedo` | The colour a material sends back. The engine reads pixels it holds itself; `pictureAlbedo3D` reads pictures the browser decoded |
 
 `house.toBytes()` gives a file, and `LightProbeVolume3D.fromBytes(bytes)` a volume that needs no bake. A probe takes 136 bytes there and 24 more for each sun direction.
