@@ -35,7 +35,7 @@ scene.addChild(createTerrain3D(field, material));
 
 ## 贴图
 
-`packTerrainLayer3D({ width, height, color, normal, roughness, occlusion, heights })` 把一层的几张图合成材质要读的两张：`color` 是 sRGB 颜色，透明通道里放高度；`surface` 是线性数据，红绿放凹凸，蓝放粗糙度，透明通道放遮蔽。工具也可以直接写出这两个文件。所有层的图大小相同。
+`packTerrainLayer3D({ width, height, color, normal, roughness, occlusion, heights })` 把一层的几张图合成材质要读的两张：`color` 是 sRGB 颜色，透明通道里放高度；`surface` 是线性数据，红绿放凹凸，蓝放粗糙度，透明通道放遮蔽。两张都是 `{ width, height, data }`，可以直接交给 `createTextureArray3D`。工具也可以直接写出这两个文件。所有层的图大小相同。
 
 两个数组要按同一个顺序放好所有的层。`layers` 和权重也用这个顺序。
 

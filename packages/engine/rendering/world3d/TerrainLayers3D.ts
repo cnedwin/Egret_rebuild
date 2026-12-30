@@ -294,16 +294,23 @@ export interface TerrainLayerMaps3D {
   readonly roughness?: ArrayLike<number>;
   readonly occlusion?: ArrayLike<number>;
 }
+/** One packed picture of a layer, as `createTextureArray3D` takes it. */
+interface PackedPicture {
+  readonly width: number;
+  readonly height: number;
+  readonly data: Uint8Array;
+}
 /**
  * Pack the pictures of a layer into the two that layered ground reads: `color` with the height in its alpha, and
- * `surface` with the bumps in red and green, the roughness in blue and the occlusion in alpha.
+ * `surface` with the bumps in red and green, the roughness in blue and the occlusion in alpha. Each is one picture for
+ * `createTextureArray3D`.
  */
 export function packTerrainLayer3D(maps: TerrainLayerMaps3D): {
-  readonly color: Uint8Array;
-  readonly surface: Uint8Array;
+  readonly color: PackedPicture;
+  readonly surface: PackedPicture;
 } {
-  const texels = requirePositive3D(maps.width, 'width') * requirePositive3D(maps.height, 'height'),
-    { heights, normal, roughness, occlusion } = maps;
+  const { width, height, heights, normal, roughness, occlusion } = maps,
+    texels = requirePositive3D(width, 'width') * requirePositive3D(height, 'height');
   for (const name of ['color', 'heights', 'normal', 'roughness', 'occlusion'] as const) {
     const data = maps[name];
     if ((data !== undefined || name === 'color') && data?.length !== texels * 4)
@@ -321,7 +328,7 @@ export function packTerrainLayer3D(maps: TerrainLayerMaps3D): {
     surface[i + 2] = roughness ? roughness[i]! : 230;
     surface[i + 3] = occlusion ? occlusion[i]! : 255;
   }
-  return { color, surface };
+  return { color: { width, height, data: color }, surface: { width, height, data: surface } };
 }
 
 /** Layered ground to make: its pictures, where each layer lies, and the settings of the layers. */

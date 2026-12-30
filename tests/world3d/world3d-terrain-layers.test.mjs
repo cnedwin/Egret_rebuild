@@ -7,7 +7,9 @@ import {
   TERRAIN_LAYERS3D_LIMITS,
   World3DError,
   createHeightField3D,
+  createTerrainLayersMaterial3D,
   createTerrainWeights3D,
+  createTextureArray3D,
   packTerrainLayer3D
 } from '@egret/engine/world3d';
 import { RULES, land } from '../../examples/open-world/kit/ground-land.mjs';
@@ -189,15 +191,37 @@ test('packing puts height with the color and bumps with roughness and occlusion'
     roughness: pixels(100, 0, 0, 0),
     occlusion: pixels(110, 0, 0, 0)
   });
-  assert.deepEqual([...color], [10, 20, 30, 50, 10, 20, 30, 50]);
-  assert.deepEqual([...surface], [60, 70, 100, 110, 60, 70, 100, 110]);
+  assert.deepEqual([...color.data], [10, 20, 30, 50, 10, 20, 30, 50]);
+  assert.deepEqual([...surface.data], [60, 70, 100, 110, 60, 70, 100, 110]);
   const plain = packTerrainLayer3D({ width: 2, height: 1, color: pixels(1, 2, 3, 4) });
-  assert.deepEqual([...plain.color.subarray(0, 4)], [1, 2, 3, 128]);
-  assert.deepEqual([...plain.surface.subarray(0, 4)], [128, 128, 230, 255]);
+  assert.deepEqual([...plain.color.data.subarray(0, 4)], [1, 2, 3, 128]);
+  assert.deepEqual([...plain.surface.data.subarray(0, 4)], [128, 128, 230, 255]);
   assert.throws(
     () => packTerrainLayer3D({ width: 2, height: 2, color: pixels(1, 2, 3, 4) }),
     code('WORLD3D_INPUT_INVALID')
   );
+});
+
+test('packed layers go straight into the two arrays of the material, as the guide shows', () => {
+  const picture = value => ({ width: 4, height: 4, color: new Uint8Array(64).fill(value) }),
+    maps = [picture(40), picture(120), picture(200)].map(packTerrainLayer3D),
+    colors = createTextureArray3D(
+      maps.map(map => map.color),
+      { anisotropy: 8 }
+    ),
+    surfaces = createTextureArray3D(
+      maps.map(map => map.surface),
+      { colorSpace: 'linear', anisotropy: 8 }
+    );
+  assert.deepEqual([colors.width, surfaces.height], [4, 4]);
+  const weights = createTerrainWeights3D(flat(), [{}, {}, {}], { width: 8, height: 8 }),
+    material = createTerrainLayersMaterial3D({
+      colors,
+      surfaces,
+      weights,
+      layers: [{ size: 2 }, { size: 3 }, { size: 9, heightBlend: 0.2 }]
+    });
+  assert.equal(material.isDisposed, false);
 });
 
 test('the ground example shows each of its twelve materials somewhere', () => {
