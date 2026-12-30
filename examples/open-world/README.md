@@ -4,6 +4,32 @@ English | [简体中文](README.zh-CN.md)
 
 Scenes for large, realistic open worlds. Everything in them is made in code, and each runs on WebGPU and on WebGL2. Build the engine, start `node tools/serve-example.mjs`, and open `/examples/open-world/index.html`.
 
+## Scenes
+
+| Name | What it shows |
+| --- | --- |
+| `figures` | Twelve people of 160 bones between houses, under every kind of shadow: the yardstick for a frame |
+| `courtyard` | Most of the renderer in one place, to compare two hosts |
+| `characters` | Skin, hair, eyes and silk, from lifelike to painted |
+| `faces` | A face with 52 shapes that blends 32 at once |
+| `motion` | Root motion, layers, hands, looking and springs of one walker |
+| `film` | A cutscene played from a JSON file, with mouths that follow speech |
+| `ground` | Twelve ground materials that blend by height, with rain, snow and cliffs |
+| `forest` | 200,000 trees on four square kilometres |
+| `textures` | Forty 4K maps that sharpen level by level |
+| `indirect-light` | Light and reflection probes in a small house |
+| `reflections` | Screen space reflections on a wet street |
+| `exposure` | The eye adapts from a dark house to the day; a color table |
+| `motion-blur` | Fast things before a still background |
+| `temporal` | Hair, grass and wire smoothed over time, drawn at the full size or smaller |
+| `post-passes` | Full-screen passes of your own, in an order you set |
+| `outline` | Lines from depth and normals, with a table in `data` |
+| `post-outline` | Lines in the scene stage and in the display stage |
+| `navigation` | People who find their way through a village, with links and barriers |
+| `navigation-world` | Navigation tiles across two kilometres |
+| `navigation-replay` | One crowd played twice, step for step |
+| `draw-calls` | What one draw costs the processor |
+
 ## Add a scene
 
 Copy `empty.mjs` to `<name>.mjs` in this folder. The list finds it by itself.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Ink lines where the depth or the surface normal changes from one pixel to the next, drawn by one pass in the scene
+// Lines where the depth or the surface normal changes from one pixel to the next, drawn by one pass in the scene
 // stage and by another in the display stage. The first takes part in everything that follows it: exposure, bloom and
 // smoothing. The second lies on the finished picture and stays as dark and as sharp as it was asked to be. A streak
 // along the camera's own movement shows what `cameraVelocity` gives without a scene that writes velocities.
@@ -54,7 +54,7 @@ vec3 postPass(vec3 color, vec2 uv) {
 }`;
 
 export default {
-  title: 'Ink lines / 轮廓线',
+  title: 'Outlines in two stages / 两个阶段的轮廓线',
   toggles: [
     { key: 'scene', label: 'Lines in the scene / 画在场景里', on: true },
     { key: 'display', label: 'Lines on the picture / 画在成品上', on: false },
@@ -98,8 +98,8 @@ export default {
         // Reach in pixels, distance at which lines are gone, strength; then their color.
         uniforms: [1, 60, strength, 0, ...color]
       });
-    const inScene = lines('ink-scene', 'scene', [0.02, 0.015, 0.03], 0.9),
-      onPicture = lines('ink-display', 'display', [0.75, 0.1, 0.08], 1),
+    const inScene = lines('line-scene', 'scene', [0.02, 0.015, 0.03], 0.9),
+      onPicture = lines('line-display', 'display', [0.75, 0.1, 0.08], 1),
       streak = createPostPass3D({
         key: 'streak',
         stage: 'hdr',
@@ -114,7 +114,7 @@ export default {
     let orbit = false;
     lab.onFrame((dt, time) => {
       if (orbit) lab.look([-1.6 + Math.sin(time * 2) * 1.5, 1.8, 9], [0.4, 1.2, 0]);
-      for (const name of ['pass:ink-scene', 'pass:ink-display', 'pass:streak', 'msaa'])
+      for (const name of ['pass:line-scene', 'pass:line-display', 'pass:streak', 'msaa'])
         lab.note(name, renderer.info.features[name] ?? 'not asked for');
     });
     lab.onToggle((key, on) => {

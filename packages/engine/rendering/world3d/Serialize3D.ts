@@ -10,8 +10,10 @@ import { Attribute3D, Geometry3D } from './Geometry3D.js';
 import type { AttributeArray3D, MorphTarget3D } from './Geometry3D.js';
 import { Lod3D, ScreenLayer3D } from './helpers3D.js';
 import { Light3D } from './Light3D.js';
+import { MassInstances3D } from './MassInstances3D.js';
 import { Material3D } from './Material3D.js';
 import { Bone3D, InstancedMesh3D, Mesh3D, Skeleton3D, activeInstances3D } from './Mesh3D.js';
+import { DEFAULT_MORPH_INFLUENCES_3D } from './morphInfluences3D.js';
 import { Object3D, Scene3D } from './Object3D.js';
 import { ParticleEmitter3D } from './Particles3D.js';
 import { StreamedTexture3D } from './StreamedTexture3D.js';
@@ -321,7 +323,7 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
     if (userData && Object.keys(userData).length > 0) entry['userData'] = userData;
     nodeIds.set(object, id);
     nodes.push(entry);
-    if (object instanceof ParticleEmitter3D || object instanceof ScreenLayer3D)
+    if (object instanceof ParticleEmitter3D || object instanceof ScreenLayer3D || object instanceof MassInstances3D)
       skipped.push(object.name || object.constructor.name);
     else if (object instanceof Scene3D) {
       entry['type'] = 'scene';
@@ -363,6 +365,8 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
       entry['geometry'] = geometry(object.geometry);
       entry['material'] = Array.isArray(object.material) ? object.material.map(material) : material(object.material);
       if (object.morphWeights.length > 0) entry['morphWeights'] = [...object.morphWeights];
+      if (object.maxMorphInfluences !== DEFAULT_MORPH_INFLUENCES_3D)
+        entry['maxMorphInfluences'] = object.maxMorphInfluences;
       if (object.skeleton) {
         entry['bindMatrix'] = [...object.bindMatrix];
         pendingSkins.push({ node: entry, skeleton: object.skeleton });
@@ -610,6 +614,7 @@ export function deserializeScene3D(saved: SceneDocument3D, options: DeserializeO
             node = mesh;
           } else node = new Mesh3D(geometry, material);
           const mesh = node as Mesh3D;
+          if (entry['maxMorphInfluences'] !== undefined) mesh.maxMorphInfluences = entry['maxMorphInfluences'];
           if (entry['morphWeights']) {
             mesh.syncMorphWeights();
             mesh.morphWeights.set((entry['morphWeights'] as number[]).slice(0, mesh.morphWeights.length));

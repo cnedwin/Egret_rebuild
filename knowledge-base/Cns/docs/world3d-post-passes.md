@@ -61,6 +61,7 @@ mist.uniforms[0] = 2; // 下一帧就按新的数画
 | `params.time` | `uTime` | 秒、上一帧的秒、帧号、两帧相隔的秒数 |
 | `params.cameraPosition` | `uCameraPosition` | 相机的世界位置 |
 | `customTexture0`、`customTexture1`，配 `customTextureSampler` | `customTexture0`、`customTexture1` | `textures` 里的贴图 |
+| `postData(i)` | `postData(i)` | [`data`](world3d-post-effects.md) 里最多 1,024 个数中的四个 |
 
 `uv` 在 WGSL 里从上往下，在 GLSL 里从下往上。WGSL 的条件分支里不能用 `textureSample`，请用 `textureSampleLevel` 或 `textureLoad`。上限写在 `POST_PASS_LIMITS_3D` 里：64 个数，两张贴图。`reads` 可以列出 `depth`、`normal`、`velocity`；着色器里用到的会自动加上。
 
@@ -68,7 +69,7 @@ mist.uniforms[0] = 2; // 下一帧就按新的数画
 
 ## 给物体画线
 
-`examples/open-world/post-outline.mjs` 在深度拐弯或法线转向的地方画墨线。这种处理请放在 `scene` 阶段：线会经过后面随时间平滑画面的效果。放在 `display` 阶段，线盖在成品上，清晰、颜色由你定，但后面不再有东西平滑它；一旦有效果逐帧移动场景的采样位置，线就会闪。在一个 960 × 540、有八个采样位置、随时间取平均的测试场景里，线放在 `scene` 时每帧明显变化的像素是 2 个，放在 `display` 时约 3100 个。`postProcess.custom` 和泛光都在 `scene` 阶段之后，所以也会作用在线上。
+`examples/open-world/post-outline.mjs` 在深度拐弯或法线转向的地方画轮廓线。这种处理请放在 `scene` 阶段：线会经过后面随时间平滑画面的效果。放在 `display` 阶段，线盖在成品上，清晰、颜色由你定，但后面不再有东西平滑它；一旦有效果逐帧移动场景的采样位置，线就会闪。在一个 960 × 540、有八个采样位置、随时间取平均的测试场景里，线放在 `scene` 时每帧明显变化的像素是 2 个，放在 `display` 时约 3100 个。`postProcess.custom` 和泛光都在 `scene` 阶段之后，所以也会作用在线上。
 
 ## 在游戏运行中打开
 

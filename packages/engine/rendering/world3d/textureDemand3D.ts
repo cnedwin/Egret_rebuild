@@ -4,6 +4,8 @@
 import type { Camera3D } from './Camera3D.js';
 import type { Geometry3D } from './Geometry3D.js';
 import { GpuParticles3D } from './GpuParticles3D.js';
+import type { MassInstances3D } from './MassInstances3D.js';
+import { massSource3D } from './MassInstances3D.js';
 import { InstancedMesh3D, activeInstances3D } from './Mesh3D.js';
 import type { RenderItem3D } from './RenderList3D.js';
 
@@ -158,9 +160,24 @@ export class TextureView3D {
     if (mesh !== this.#mesh || geometry !== this.#geometry) {
       this.#mesh = mesh;
       this.#geometry = geometry;
-      this.#reach = this.#measure(mesh, geometry);
+      this.#reach = item.mass
+        ? this.#massReach(mesh as MassInstances3D, geometry, item.mass.nearest[item.massPart! >> 1]!)
+        : this.#measure(mesh, geometry);
     }
     return this.#reach / density;
+  }
+
+  /** The same for one level of a mass whose nearest instance stands `nearest` away in the space of its node. */
+  #massReach(mesh: MassInstances3D, geometry: Geometry3D, nearest: number): number {
+    const world = mesh.matrixWorld,
+      { largest } = massSource3D(mesh),
+      node = median(
+        length3(world[0]!, world[1]!, world[2]!),
+        length3(world[4]!, world[5]!, world[6]!),
+        length3(world[8]!, world[9]!, world[10]!)
+      ),
+      away = (nearest - Math.max(geometry.boundingSphere[3]!, 0) * largest) * node;
+    return (this.#pixels * node * largest) / (this.#flat ? 1 : Math.max(away, this.#near));
   }
 
   /** Pixels that one unit of the geometry's own length spans where `mesh` is nearest. */

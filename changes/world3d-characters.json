@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "World3D has materials for skin, hair, eyes and silk",
+    "body": "`createSkinMaterial3D`, `createHairMaterial3D`, `createEyeMaterial3D` and `createSilkMaterial3D` shade people near the camera, and one number, `stylization`, takes each from a lifelike look to a painted one. `createCharacterHead3D` tells them where a head is, for the drawn shadow of a face and for hair lit as one ball. The shading runs on WebGPU; WebGL2 and native packages draw a standard material with the same colours and maps, and `renderer.info.features` says so. See [characters](docs/world3d-characters.md)."
+  },
+  "zh": {
+    "title": "World3D 有了皮肤、头发、眼睛和丝绸的材质",
+    "body": "`createSkinMaterial3D`、`createHairMaterial3D`、`createEyeMaterial3D`、`createSilkMaterial3D` 给近处的人物着色，用一个数 `stylization` 从写实过渡到手绘。`createCharacterHead3D` 告诉材质头在哪里、朝哪边，脸部阴影图和按整个头受光的头发会用到。这些着色在 WebGPU 上运行；WebGL2 和原生打包的游戏用同样颜色和贴图的标准材质，`renderer.info.features` 会写明。详见[角色着色](docs/world3d-characters.md)。"
+  },
+  "guide": [
+    "character-materials"
+  ]
+}

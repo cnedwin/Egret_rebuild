@@ -3,9 +3,15 @@
 // of them. An effect lives in a file of its own and has one line in POST_EFFECTS_3D. Not exported to applications.
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
+import type { PostPartWebGL23D } from './postPartWebGL23D.js';
 import type { PostProcessSettings3D } from './post3D.js';
 import type { PostPassStage3D } from './postPass3D.js';
 import { FRAME_OFFSETS_3D } from './frame3D.js';
+import { makeAutoExposure3D } from './postExposure3D.js';
+import { makeColorGrade3D } from './postLut3D.js';
+import { makeMotionBlur3D } from './postMotionBlur3D.js';
+import { makeScreenReflections3D } from './postReflections3D.js';
+import { createTemporalEffect3D } from './temporalEffect3D.js';
 import type { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 
 /**
@@ -30,6 +36,8 @@ export interface PostCompositePart3D {
   readonly bindings: readonly Omit<GPUBindGroupLayoutEntry, 'binding' | 'visibility'>[];
   /** Declares those bindings in group 0 from `first` on, and defines the function. */
   wgsl(first: number): string;
+  /** The same for WebGL2. Without it that backend leaves the effect out. */
+  readonly webgl2?: PostPartWebGL23D;
 }
 
 /** A frame before its scene is drawn. */
@@ -107,6 +115,8 @@ export interface PostEffect3D {
   readonly order: number;
   /** Whether these settings ask for it. Called several times a frame, by the app as well: read settings only. */
   active(settings: PostProcessSettings3D): boolean;
+  /** Whether it can work with what this camera sees. Where it cannot it is `unavailable`, and the scene writes nothing for it. */
+  fits?(camera: Camera3D): boolean;
   /** POST_NEEDS_3D bits. The scene is drawn with the normals and velocities some active effect or pass needs. */
   needs(settings: PostProcessSettings3D): number;
   /** For the `composite` stage: what it puts there. The same object for as long as the effect lives. */
@@ -132,6 +142,11 @@ export interface PostHistory3D {
   readonly write: GPUTextureView;
   /** False on the first frame, after a change of size or format, and after a frame that did not ask for it. */
   readonly valid: boolean;
+}
+/** A texture with smaller levels, each drawn into and read by itself, and all of them as one. */
+export interface PostPyramid3D {
+  readonly view: GPUTextureView;
+  readonly mips: readonly GPUTextureView[];
 }
 export type PostResource3D = GPUTextureView | GPUSampler | GPUBufferBinding;
 
@@ -186,6 +201,8 @@ export interface PostContext3D {
   replace(view: GPUTextureView): void;
   /** A texture shared by all views, for what one frame needs. It goes back after 60 frames without use. */
   scratch(name: string, width: number, height: number, format: GPUTextureFormat, storage?: boolean): GPUTextureView;
+  /** The same with `levels` levels, each half the size of the one before, rounded down. */
+  pyramid(name: string, width: number, height: number, format: GPUTextureFormat, levels: number): PostPyramid3D;
   /** Ask once a frame for each name, and write all of `write`. */
   history(name: string, width: number, height: number, format: GPUTextureFormat, storage?: boolean): PostHistory3D;
   /** Write numbers into a uniform buffer of the effect. One name holds one content a frame, whatever reads it. */
@@ -228,4 +245,10 @@ export interface PostContext3D {
 }
 
 /** One line for each effect; a renderer makes its own of each. */
-export const POST_EFFECTS_3D: (() => PostEffect3D)[] = [];
+export const POST_EFFECTS_3D: (() => PostEffect3D)[] = [
+  createTemporalEffect3D,
+  makeScreenReflections3D,
+  makeMotionBlur3D,
+  makeAutoExposure3D,
+  makeColorGrade3D
+];

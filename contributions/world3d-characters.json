@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/CharacterMaterial3D.ts",
+      "originRole": "First-party World3D materials for skin, hair, eyes and silk and the place of a head; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/characterShader3D.ts",
+      "originRole": "First-party World3D shader text for skin, hair, eyes and silk; written from the published models of Burley (2012, 2015), Marschner et al. (2003), Heitz (2014) and Estevez and Kulla (2017) with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/characters.mjs",
+      "originRole": "First-party example of the character materials; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/person.mjs",
+      "originRole": "First-party generator of a head, hair, clothes and their textures for examples; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-characters.test.mjs",
+      "originRole": "First-party tests of the character materials; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-characters.json",
+      "originRole": "First-party changelog entry for the World3D character materials; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/character-materials.txt",
+      "originRole": "First-party guide card for the World3D character materials; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-characters.md",
+      "originRole": "First-party English guide to the World3D character materials; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-characters.md",
+      "originRole": "First-party Chinese guide to the World3D character materials; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-characters.md",
+      "zh": "knowledge-base/Cns/docs/world3d-characters.md"
+    }
+  ]
+}
