@@ -44,7 +44,7 @@ const besides = {
   '../play/BrowserPlay.js': 'type'
 };
 // What only one module may ask of the page.
-const hostWork = { requestAnimationFrame: 'moves', fetch: 'pictures' };
+const hostWork = { requestAnimationFrame: 'moves', fetch: 'pictures', setTextInput: 'overlayInput' };
 for (const file of [
   ...files(path.join(root, 'packages/engine/web')),
   ...files(path.join(root, 'packages/engine/dist'))

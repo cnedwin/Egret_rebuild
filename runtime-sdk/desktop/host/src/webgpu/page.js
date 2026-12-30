@@ -98,8 +98,8 @@
   const above = target => target === window ? [] : target === document ? [window]
     : target instanceof Node && target.isConnected ? [...(target === document.body ? [] : [document.body]), document, window] : [];
   /** Dispatches an event and counts the listeners that heard it. */
-  function send(target, event) {
-    const path = [target, ...above(target)];
+  function send(target, event, local = false) {
+    const path = local ? [target] : [target, ...above(target)];
     begin(event, target, path);
     let heard = 0;
     for (let at = path.length - 1; at > 0; at--) heard += deliver(event, path[at], 1, listenersOf(path[at]));
@@ -158,6 +158,8 @@
   PointerEvent.prototype.getCoalescedEvents = function getCoalescedEvents() { return []; };
   const WheelEvent = eventClass('WheelEvent', MouseEvent, {deltaX: 0, deltaY: 0, deltaZ: 0, deltaMode: 0});
   const KeyboardEvent = eventClass('KeyboardEvent', UIEvent, {...modifiers, code: '', key: '', location: 0, repeat: false, isComposing: false});
+  const CompositionEvent = eventClass('CompositionEvent', UIEvent, {data: '', selectionStart: 0, selectionEnd: 0});
+  const InputEvent = eventClass('InputEvent', UIEvent, {data: null, inputType: '', isComposing: false});
   const MediaQueryListEvent = eventClass('MediaQueryListEvent', Event, {matches: false, media: ''});
 
   /** An error that no one caught ends the run, unless the page takes it. */
@@ -171,23 +173,86 @@
   // ---- The document -----------------------------------------------------------------
 
   let size = {width: 960, height: 540, density: 1}, document;
+  // The only siblings on this page are the game and one transparent UI.
+  let overlay;
+  const overlays = new WeakSet();
+  const onPage = node => node === canvas || (overlay !== undefined && node === overlay.canvas);
+  function openEgretOverlay() {
+    if (overlay) throw new DOMException('An overlay is already open', 'InvalidStateError');
+    const device = native.canvasDevice?.(canvas);
+    if (!device) throw new DOMException('Configure the main WebGPU canvas first', 'InvalidStateError');
+    const surface = new HTMLCanvasElement('canvas');
+    overlays.add(surface);
+    surface.width = canvas.width;
+    surface.height = canvas.height;
+    surface.tabIndex = 0;
+    let pick = () => false, closing = false;
+    const owner = Object.freeze({
+      canvas: surface, device,
+      get hitTest() { return pick; },
+      set hitTest(test) {
+        if (typeof test !== 'function') throw TypeError('Overlay hitTest must be a function');
+        if (overlay === owner && !closing) pick = test;
+      },
+      dispose() {
+        if (overlay !== owner || closing) return;
+        closing = true;
+        pick = () => false;
+        try {
+          releaseOverlay(surface);
+        } finally {
+          overlay = undefined;
+          native.releaseOverlayContext(surface);
+        }
+      }
+    });
+    Object.defineProperty(surface, 'egretOverlayDevice', {get: () => overlay?.canvas === surface ? overlay.device : undefined});
+    return overlay = owner;
+  }
+  class DOMRectReadOnly {
+    #width;
+    #height;
+    constructor(width, height) { this.#width = width; this.#height = height; }
+    get x() { return 0; }
+    get y() { return 0; }
+    get left() { return 0; }
+    get top() { return 0; }
+    get width() { return this.#width; }
+    get height() { return this.#height; }
+    get right() { return this.#width; }
+    get bottom() { return this.#height; }
+    toJSON() { return {x: 0, y: 0, left: 0, top: 0, width: this.width, height: this.height, right: this.width, bottom: this.height}; }
+  }
   class Window extends EventTarget {}
   class Node extends EventTarget {
     get ownerDocument() { return this === document ? null : document; }
-    get isConnected() { return this === document || this === document.body || this === canvas; }
-    get parentNode() { return this === canvas ? document.body : this === document.body ? document : null; }
-    get parentElement() { return this === canvas ? document.body : null; }
+    get isConnected() { return this === document || this === document.body || onPage(this); }
+    get parentNode() { return onPage(this) ? document.body : this === document.body ? document : null; }
+    get parentElement() { return onPage(this) ? document.body : null; }
     get nodeType() { return this === document ? 9 : 1; }
-    contains(other) { return other === this || (this === document && other?.isConnected) || (this === document.body && other === canvas); }
+    contains(other) { return other === this || (this === document && other?.isConnected) || (this === document.body && onPage(other)); }
     getRootNode() { return this.isConnected ? document : this; }
   }
+  // Inline values are empty until set. A computed value also describes the
+  // untransformed, borderless rectangle used by the browser input adapter.
+  const properties = Symbol('properties'), computedFor = Symbol('element');
+  const defaults = {transform: 'none', rotate: 'none', perspective: 'none', scale: 'none', zoom: '1', 'object-fit': 'fill'};
   class CSSStyleDeclaration {
-    #values = new Map();
-    getPropertyValue(name) { return this.#values.get(String(name))?.[0] ?? ''; }
-    getPropertyPriority(name) { return this.#values.get(String(name))?.[1] ?? ''; }
+    [properties] = new Map();
+    constructor(element) { this[computedFor] = element; }
+    getPropertyValue(name) {
+      const key = String(name), element = this[computedFor];
+      if (!element) return this[properties].get(key)?.[0] ?? '';
+      const given = element.style.getPropertyValue(key);
+      if (given) return given;
+      if (key === 'width' || key === 'height') return element.getBoundingClientRect()[key] + 'px';
+      if (/^(padding-(top|right|bottom|left)|border-(top|right|bottom|left)-width)$/.test(key)) return '0px';
+      return Object.hasOwn(defaults, key) ? defaults[key] : '';
+    }
+    getPropertyPriority(name) { return this[properties].get(String(name))?.[1] ?? ''; }
     setProperty(name, value, priority = '') {
-      if (value === '' || value === null) this.#values.delete(String(name));
-      else this.#values.set(String(name), [String(value), String(priority)]);
+      if (value === '' || value === null) this[properties].delete(String(name));
+      else this[properties].set(String(name), [String(value), String(priority)]);
       if (name === 'cursor') desktop.setCursor(this.getPropertyValue('cursor') || 'auto');
     }
     removeProperty(name) {
@@ -197,7 +262,7 @@
     }
   }
   // `style.touchAction = 'none'` is `setProperty('touch-action', 'none')`.
-  const styleOf = () => new Proxy(new CSSStyleDeclaration(), {
+  const styleOf = element => new Proxy(new CSSStyleDeclaration(element), {
     get(style, name) {
       if (typeof name === 'symbol' || name in style) {
         const value = style[name];
@@ -231,10 +296,11 @@
     get clientTop() { return 0; }
     getBoundingClientRect() {
       const [width, height] = this.isConnected ? [size.width, size.height] : [0, 0];
-      return {x: 0, y: 0, left: 0, top: 0, width, height, right: width, bottom: height, toJSON() { return {...this}; }};
+      return new DOMRectReadOnly(width, height);
     }
     setPointerCapture(id) {
-      if (!pressed.has(id)) throw new DOMException('No such pointer is down', 'NotFoundError');
+      if (!pressed.has(id) || !this.isConnected || (overlay && pressed.get(id) !== this))
+        throw new DOMException('No such pointer is down on this canvas', 'NotFoundError');
       const before = captures.get(id);
       if (before === this) return;
       captures.set(id, this);
@@ -249,7 +315,8 @@
     }
   }
   class HTMLElement extends Element {
-    style = styleOf();
+    #style = styleOf();
+    get style() { return this.#style; }
     dataset = {};
     hidden = false;
     get tabIndex() { return Number(this.getAttribute('tabindex') ?? -1); }
@@ -265,26 +332,115 @@
     #height = 150;
     #context = null;
     get width() { return this.#width; }
-    set width(value) { this.#width = side(value, 300); this.#context?.expire(); }
+    set width(value) {
+      const width = side(value, 300);
+      if (this !== canvas && !overlays.has(this)) native.canvas2d?.resize(this, width, this.#height);
+      this.#width = width;
+      this.#context?.expire();
+    }
     get height() { return this.#height; }
-    set height(value) { this.#height = side(value, 150); this.#context?.expire(); }
-    /** 'webgpu' only: for the other kinds a page gets null too, where it lacks them. */
-    getContext(kind) {
-      if (kind !== 'webgpu') return null;
+    set height(value) {
+      const height = side(value, 150);
+      if (this !== canvas && !overlays.has(this)) native.canvas2d?.resize(this, this.#width, height);
+      this.#height = height;
+      this.#context?.expire();
+    }
+    /** Keep the main canvas on WebGPU. A detached surface can hold a text label. */
+    getContext(kind, options) {
+      if (overlays.has(this)) {
+        if (this !== overlay?.canvas || kind !== 'webgpu') return null;
+        return this.#context ??= native.overlayContextFor(this, overlay.device);
+      }
+      if (kind === '2d' && this !== canvas) return native.canvas2d?.context(this, options) ?? null;
+      if (kind !== 'webgpu' || (this !== canvas && native.canvas2d?.pixels(this))) return null;
       if (this !== canvas) missing('WebGPU on a canvas other than that of the page');
       return this.#context ??= native.contextFor(this);
     }
-    requestPointerLock() { return Promise.reject(new DOMException('This host does not lock the mouse', 'NotSupportedError')); }
+    requestFullscreen() { return changeFullscreen(this, true); }
+    /** Place the caret in CSS pixels, or pass null to end this field. */
+    setTextInput(caret) {
+      if (!onPage(this) || typeof desktop.textInput !== 'function') missing('Text input on a detached canvas');
+      if (caret === null) {
+        if (fieldTarget === this) endInput();
+        return;
+      }
+      if (active !== this || !focused || hidden) throw new DOMException('Text input needs focus', 'InvalidStateError');
+      const {x, y, width, height} = caret;
+      if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0)
+        throw TypeError('Text input needs a finite caret with positive width and height');
+      if (!field) field = nextField = nextField === 0x7fffffff ? 1 : nextField + 1;
+      fieldTarget = this;
+      desktop.textInput(field, x, y, width, height);
+    }
+    async requestPointerLock() {
+      if (this === canvas && locked) return;
+      const allowed = this === canvas && focused && !hidden && !escaped;
+      const grabbed = allowed && native.pointerLock?.(true);
+      if (!grabbed) {
+        send(document, new Event('pointerlockerror'));
+        if (grabbed === undefined) throw new DOMException('Pointer lock needs a window', 'NotSupportedError');
+        throw new DOMException('The window did not grant pointer lock', 'NotAllowedError');
+      }
+      locked = true;
+      if (overlay && pressed.get(MOUSE) === overlay.canvas) cancelPress(MOUSE, overlay.canvas);
+      if (overlay && active === overlay.canvas) focus(canvas);
+      send(document, new Event('pointerlockchange'));
+    }
   }
   const side = (value, fallback) => {
     const number = Math.trunc(Number(value));
     return number >= 0 && number <= 0x7fffffff ? number : fallback;
   };
+  // A game draws its own fields. Moving the same caret keeps the same
+  // session, whereas a late commit after closing one must never reach another.
+  let field = 0, nextField = 0, composing = false, fieldTarget;
+  const typingEvent = {bubbles: true, composed: true};
+  function composition(type, data, selectionStart = 0, selectionEnd = 0, target = fieldTarget) {
+    return send(target, new CompositionEvent(type, {...typingEvent, data, selectionStart, selectionEnd, view: window}), target !== canvas);
+  }
+  function endInput() {
+    if (!field) return;
+    const target = fieldTarget;
+    fieldTarget = undefined;
+    field = 0;
+    desktop.textInput(0, 0, 0, 0, 0);
+    if (composing) {
+      composing = false;
+      composition('compositionend', '', 0, 0, target);
+    }
+  }
+  function compose(id, kind, text, start, end) {
+    if (!field || id !== field || active !== fieldTarget || !focused || hidden) return false;
+    let heard = 0;
+    if (kind === 'held' && text) {
+      if (!composing) {
+        composing = true;
+        heard += composition('compositionstart', '');
+      }
+      if (field === id) heard += composition('compositionupdate', text, start, end);
+    } else if (kind === 'typed' || kind === 'held') {
+      if (composing) {
+        composing = false;
+        heard += composition('compositionend', text);
+      }
+      // Preedit, including cancellation, never inserts text. A listener
+      // may also have ended the field during compositionend or beforeinput.
+      if (kind === 'typed' && text && id === field) {
+        const init = {...typingEvent, data: text, inputType: 'insertText', view: window};
+        const before = new InputEvent('beforeinput', {...init, cancelable: true});
+        heard += send(fieldTarget, before, fieldTarget !== canvas);
+        if (!before.defaultPrevented && id === field) heard += send(fieldTarget, new InputEvent('input', init), fieldTarget !== canvas);
+      }
+    }
+    return heard > 0;
+  }
+
   let active;
   function focus(element) {
     const before = active;
     if (before === element) return;
     active = element;
+    if (before === fieldTarget) endInput();
     if (before && before !== document.body) {
       send(before, new FocusEvent('blur', {relatedTarget: element}));
       send(before, new FocusEvent('focusout', {relatedTarget: element, bubbles: true}));
@@ -293,13 +449,58 @@
     send(element, new FocusEvent('focus', {relatedTarget: before}));
     send(element, new FocusEvent('focusin', {relatedTarget: before, bubbles: true}));
   }
-  let hidden = false, focused = true;
+  let hidden = false, focused = native.initialFocus ?? true, locked = false, escaped = false;
+  // The main window is the one canvas. Report the mode the window manager
+  // actually chose, including a change made outside the game.
+  let fullscreen = false, switching = null, escaping = false;
+  function readFullscreen() {
+    const now = native.fullscreen?.() === true;
+    if (now !== fullscreen) {
+      fullscreen = now;
+      send(canvas, new Event('fullscreenchange', {bubbles: true}));
+    }
+    return now;
+  }
+  async function changeFullscreen(target, enter) {
+    const deny = (message, name) => {
+      send(target === canvas ? canvas : document, new Event('fullscreenerror', {bubbles: true}));
+      throw new DOMException(message, name);
+    };
+    if (enter && (target !== canvas || hidden || !focused || escaping))
+      deny('Only the focused window can enter fullscreen', 'NotAllowedError');
+    if (switching?.enter === enter) return switching.done;
+    if (!switching && fullscreen === enter) return;
+    const accepted = native.fullscreen?.(enter);
+    if (accepted === undefined) deny('Fullscreen needs a window', 'NotSupportedError');
+    if (!accepted) deny('The window refused fullscreen', 'NotAllowedError');
+    const request = {enter};
+    switching = request;
+    // Wayland, for example, reports the new mode only after a configure.
+    // Poll just during the transition, not once per animation frame.
+    request.done = (async () => {
+      try {
+        for (let attempt = 0; switching === request; attempt++) {
+          if (readFullscreen() === enter) return;
+          if (attempt >= 100) deny('The window did not change its mode', 'TimeoutError');
+          await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        throw new DOMException('Fullscreen request superseded', 'AbortError');
+      } finally {
+        if (switching === request) switching = null;
+      }
+    })();
+    return request.done;
+  }
   class Document extends Node {
     body = new HTMLElement('body');
     title = '';
     readyState = 'complete';
-    pointerLockElement = null;
-    fullscreenElement = null;
+    get pointerLockElement() { return locked ? canvas : null; }
+    get fullscreenElement() { return fullscreen ? canvas : null; }
+    get fullscreenEnabled() { return native.fullscreen?.() !== undefined; }
+    exitFullscreen() { return changeFullscreen(canvas, false); }
+    get fonts() { return native.canvas2d?.fonts; }
+    openEgretOverlay() { return openEgretOverlay(); }
     get documentElement() { return this.body; }
     get defaultView() { return window; }
     get activeElement() { return active; }
@@ -307,7 +508,13 @@
     get visibilityState() { return hidden ? 'hidden' : 'visible'; }
     get baseURI() { return location.href; }
     hasFocus() { return focused; }
-    exitPointerLock() {}
+    exitPointerLock() {
+      if (!locked) return;
+      native.pointerLock(false);
+      locked = false;
+      resetMovement = true;
+      send(document, new Event('pointerlockchange'));
+    }
     createElement(name) {
       const tag = String(name).toLowerCase();
       if (tag === 'canvas') return new HTMLCanvasElement(tag);
@@ -536,9 +743,52 @@
     async text() { return native.utf8Decode(this.#bytes, false); }
     slice(start = 0, end = this.size, type = '') { return new Blob([this.#bytes.slice(start, end)], {type}); }
   }
+  // Only self-contained, classic Blob scripts run on the desktop worker.
+  // Read the source now, so revoking the URL after construction is safe.
+  const workers = new Map();
+  const MessageEvent = eventClass('MessageEvent', Event, {data: null});
+  class Worker extends EventTarget {
+    #id;
+    onmessage = null;
+    onerror = null;
+    constructor(url, {type = 'classic'} = {}) {
+      super();
+      const blob = objects.get(String(url));
+      if (!(blob instanceof Blob) || type !== 'classic') missing('Worker without a classic Blob script');
+      const source = native.utf8Decode(blob.bytes(), false);
+      this.#id = ++sequence;
+      native.startWorker(this.#id, source);
+      workers.set(this.#id, this);
+    }
+    postMessage(data, options = []) {
+      if (!this.#id) return;
+      const transfers = Array.isArray(options) ? options : options.transfer ?? [];
+      native.postWorker(this.#id, data, transfers);
+    }
+    terminate() {
+      if (!this.#id) return;
+      workers.delete(this.#id);
+      native.stopWorker(this.#id);
+      this.#id = 0;
+    }
+  }
+  native.workerEvent = (id, ok, value) => {
+    const worker = workers.get(id);
+    if (!worker) return;
+    if (ok) send(worker, new MessageEvent('message', {data: value}));
+    else {
+      worker.terminate();
+      send(worker, new ErrorEvent('error', {message: value, error: Error(value), cancelable: true}));
+    }
+  };
+  // The desktop bootstrap provides AbortController. The streamed texture loader also checks instanceof AbortSignal.
+  if (typeof AbortSignal === 'undefined') define('AbortSignal', new AbortController().signal.constructor);
   class Headers {
     #values = new Map();
-    constructor(init = {}) { for (const [name, value] of typeof init[Symbol.iterator] === 'function' ? init : Object.entries(init)) this.#values.set(name.toLowerCase(), String(value)); }
+    constructor(init = {}) { for (const [name, value] of typeof init[Symbol.iterator] === 'function' ? init : Object.entries(init)) this.append(name, value); }
+    set(name, value) { this.#values.set(String(name).toLowerCase(), String(value)); }
+    append(name, value) { this.set(name, this.has(name) ? this.get(name) + ', ' + value : value); }
+    delete(name) { this.#values.delete(String(name).toLowerCase()); }
     get(name) { return this.#values.get(String(name).toLowerCase()) ?? null; }
     has(name) { return this.#values.has(String(name).toLowerCase()); }
     [Symbol.iterator]() { return this.#values[Symbol.iterator](); }
@@ -590,7 +840,7 @@
   const TYPES = {png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', json: 'application/json', gltf: 'model/gltf+json',
     glb: 'model/gltf-binary', bin: 'application/octet-stream', txt: 'text/plain', ktx2: 'image/ktx2', wasm: 'application/wasm', hdr: 'image/vnd.radiance'};
   /** Reads a file that the scene packs, a `data:` address or a Blob. There is no network here. */
-  async function fetch(input, {method = 'GET', signal} = {}) {
+  async function fetch(input, {method = input?.method ?? 'GET', signal = input?.signal, headers = input?.headers} = {}) {
     signal?.throwIfAborted();
     const address = new URL(input?.url ?? input, location.href), {href, protocol} = address;
     if (String(method).toUpperCase() !== 'GET') throw TypeError(`fetch only reads here, not ${method}`);
@@ -606,15 +856,30 @@
     }
     if (address.origin !== location.origin) throw TypeError(`Failed to fetch ${href}: this host reads only the files that the scene packs`);
     const name = decoded(address.pathname.slice(1));
-    const read = native.wait(ticket => native.readAsset(name, ticket), {refuse: message => message === 'NotFoundError' ? null : TypeError(message)});
-    const stopped = signal && new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}));
+    const range = headers === undefined ? null : new Headers(headers).get('range');
+    const read = native.wait(ticket => range === null ? native.readAsset(name, ticket) : native.readAsset(name, ticket, range),
+      {refuse: message => message === 'NotFoundError' ? null : TypeError(message)});
+    let abort;
+    const stopped = signal && new Promise((_, reject) => {
+      abort = () => reject(signal.reason);
+      signal.addEventListener('abort', abort, {once: true});
+    });
     try {
-      const bytes = await (stopped ? Promise.race([read, stopped]) : read);
+      const result = await (stopped ? Promise.race([read, stopped]) : read);
+      signal?.throwIfAborted();
       const type = TYPES[name.slice(name.lastIndexOf('.') + 1).toLowerCase()] ?? 'application/octet-stream';
-      return answerWith(bytes, {url: href, headers: {'content-type': type, 'content-length': bytes.byteLength}});
+      if (range === null) return answerWith(result, {url: href, headers: {'content-type': type, 'content-length': result.byteLength}});
+      // Only the requested bytes crossed from the host. A single satisfiable range is never empty.
+      const [size, start, bytes] = result, count = bytes.byteLength;
+      return answerWith(bytes, {url: href, status: count ? 206 : 416, statusText: count ? 'Partial Content' : 'Range Not Satisfiable',
+        headers: {'accept-ranges': 'bytes', 'content-type': type, 'content-length': count,
+          'content-range': count ? `bytes ${start}-${start + count - 1}/${size}` : `bytes */${size}`}});
     } catch (error) {
+      signal?.throwIfAborted();
       if (error !== null) throw error;
       return new Response(null, {url: href, status: 404, statusText: 'Not Found'});
+    } finally {
+      if (abort) signal.removeEventListener('abort', abort);
     }
   }
 
@@ -655,14 +920,21 @@
     close() { this.#pixels = null; }
   }
   const closed = () => { throw new DOMException('The ImageBitmap was closed', 'InvalidStateError'); };
-  native.pixelsOf = pixelsOf;
+  native.pixelsOf = source => pixelsOf(source) ?? native.canvas2d?.pixels(source);
+  native.canvasBitmap = (width, height, data) => new ImageBitmap(native, width, height, data);
   /** Decodes a PNG or JPEG picture. Its colours stay as they are in the file, and are not multiplied by the alpha. */
   async function createImageBitmap(source, ...rest) {
     const options = typeof rest[0] === 'object' && rest[0] !== null ? rest[0] : {};
     if (rest.length > 1 || options.resizeWidth !== undefined || options.resizeHeight !== undefined) missing('createImageBitmap with a part or another size');
-    if (!(source instanceof Blob)) missing(`createImageBitmap from ${source?.constructor?.name ?? String(source)}`);
     const {imageOrientation = 'from-image', premultiplyAlpha = 'default'} = options;
     if (premultiplyAlpha === 'premultiply') missing("createImageBitmap with premultiplyAlpha 'premultiply'");
+    const data = native.canvas2d?.pixels(source);
+    if (data) {
+      if (!data.length) throw new DOMException('Empty canvas', 'InvalidStateError');
+      if (imageOrientation === 'flipY') missing('ImageBitmap flipY on a text canvas');
+      return native.canvasBitmap(source.width, source.height, data.slice());
+    }
+    if (!(source instanceof Blob)) missing(`createImageBitmap from ${source?.constructor?.name ?? String(source)}`);
     const [width, height, pixels] = await native.wait(ticket => native.decodePicture(source.bytes(), ticket, imageOrientation === 'flipY'),
       {refuse: message => new DOMException(message, 'InvalidStateError')});
     return new ImageBitmap(native, width, height, new Uint8Array(pixels));
@@ -670,75 +942,155 @@
 
   // ---- Input --------------------------------------------------------------------------------------------
 
-  /** The pointers that are down, and the elements that hold on to one. */
-  const pressed = new Set(), captures = new Map();
+  // A press belongs to one canvas for its whole life, including its final
+  // release. A click additionally requires the same canvas under both ends.
+  const pressed = new Map(), captures = new Map(), editingKeys = new Map(), gameKeys = new Map();
   const MOUSE = 1;
-  let last = null, clicked = false;
+  let last = null, lastTarget = null, clicked = false, mouseButtons = 0, resetMovement = false;
   const held = bits => ({shiftKey: (bits & 1) !== 0, ctrlKey: (bits & 2) !== 0, altKey: (bits & 4) !== 0, metaKey: (bits & 8) !== 0});
   /** A place in the window, as a page gives one: in points. */
   function placeOf(x, y, width, height) {
     const at = [x / width * size.width, y / height * size.height];
     return {clientX: at[0], clientY: at[1], pageX: at[0], pageY: at[1], x: at[0], y: at[1], offsetX: at[0], offsetY: at[1], screenX: at[0], screenY: at[1]};
   }
-  function pointer(type, init) {
-    const id = init.pointerId, down = type === 'pointerdown', over = type === 'pointerup' || type === 'pointercancel';
-    if (down) pressed.add(id);
-    const event = new PointerEvent(type, {bubbles: type !== 'pointerleave' && type !== 'pointerenter', cancelable: type !== 'pointercancel', composed: true, view: window, ...init});
-    const heard = send(captures.get(id) ?? canvas, event);
-    if (over) {
-      pressed.delete(id);
-      captures.get(id)?.releasePointerCapture(id);
+  function pick(init) {
+    const layer = overlay;
+    if (!layer || (locked && init.pointerType !== 'touch')) return canvas;
+    try {
+      return layer.hitTest(init.clientX, init.clientY) ? layer.canvas : canvas;
+    } catch (error) {
+      report(error);
+      return layer.canvas;
     }
+  }
+  function pointer(type, init, target) {
+    const id = init.pointerId, down = type === 'pointerdown', over = type === 'pointerup' || type === 'pointercancel';
+    if (down) pressed.set(id, target);
+    if (over) pressed.delete(id);
+    const event = new PointerEvent(type, {bubbles: type !== 'pointerleave' && type !== 'pointerenter', cancelable: type !== 'pointercancel', composed: true, view: window, ...init});
+    const local = target !== canvas && (type === 'click' || type === 'contextmenu');
+    const heard = onPage(target) ? send(target, event, local) : 0;
+    if (over) captures.get(id)?.releasePointerCapture(id);
     return [heard, event];
   }
-  const mouse = (type, init) => send(canvas, new MouseEvent(type, {bubbles: true, cancelable: true, composed: true, view: window, ...init}));
+  function cancelPress(id, target) {
+    if (id === MOUSE) clicked = false;
+    pointer('pointercancel', {pointerId: id, pointerType: id === MOUSE ? 'mouse' : 'touch'}, target);
+  }
+  function releaseOverlay(surface) {
+    for (const [id, target] of [...pressed]) {
+      if (target === surface) cancelPress(id, target);
+    }
+    if (lastTarget === surface) lastTarget = last = null;
+    for (const [key, target] of editingKeys) if (target === surface) editingKeys.set(key, null);
+    for (const [key, target] of gameKeys) if (target === surface) gameKeys.set(key, canvas);
+    if (active === surface) focus(canvas);
+  }
+  const mouse = (type, init, target) => onPage(target)
+    ? send(target, new MouseEvent(type, {bubbles: true, cancelable: true, composed: true, view: window, ...init}))
+    : 0;
+  function crossed(types, init, target) {
+    let heard = 0;
+    for (const type of types) heard += pointer('pointer' + type, init, target)[0] + mouse('mouse' + type, init, target);
+    return heard;
+  }
 
   const scene = {
+    compose,
     /** The mouse. A button beside one that is down already is a move with that button, as in a page. */
-    pointer(kind, x, y, width, height, button, buttons, bits) {
-      const place = placeOf(x, y, width, height), pressure = buttons ? 0.5 : 0;
-      const movement = last ? {movementX: place.clientX - last.clientX, movementY: place.clientY - last.clientY} : {};
+    pointer(kind, x, y, width, height, button, buttons, bits, relative) {
+      if (locked && !relative && (kind === 'move' || kind === 'leave')) return false;
+      if (kind === 'down') escaped = escaping = false;
+      mouseButtons = buttons;
+      const place = locked ? last ?? placeOf(1, 1, 2, 2) : placeOf(x, y, width, height), pressure = buttons ? 0.5 : 0;
+      const movement = relative ?? (last && !locked && !resetMovement ? {movementX: place.clientX - last.clientX, movementY: place.clientY - last.clientY} : {});
+      if (kind === 'move') resetMovement = false;
       const init = {...place, ...movement, ...held(bits), pointerId: MOUSE, pointerType: 'mouse', isPrimary: true, button, buttons, pressure};
+      const owner = captures.get(MOUSE) ?? pressed.get(MOUSE);
       if (kind === 'leave' || kind === 'cancel') {
-        last = null;
-        let heard = kind === 'cancel' ? pointer('pointercancel', init)[0] : 0;
-        for (const type of ['out', 'leave']) heard += pointer(`pointer${type}`, init)[0] + mouse(`mouse${type}`, init);
-        return heard > 0;
+        const target = owner ?? lastTarget ?? canvas;
+        last = lastTarget = null;
+        if (kind === 'cancel') clicked = false;
+        const heard = kind === 'cancel' ? pointer('pointercancel', init, target)[0] : 0;
+        return heard + crossed(['out', 'leave'], init, target) > 0;
       }
+      if (kind === 'up' && !owner) return false;
+      const target = owner ?? pick(init);
       let heard = 0;
-      if (!last) for (const type of ['over', 'enter']) heard += pointer(`pointer${type}`, init)[0] + mouse(`mouse${type}`, init);
-      last = place;
-      const first = kind === 'down' && !pressed.has(MOUSE), ends = kind === 'up' && buttons === 0;
-      const [count, event] = pointer(first ? 'pointerdown' : ends ? 'pointerup' : 'pointermove', init);
-      heard += count;
-      if (kind === 'down') {
-        clicked = button === 0;
-        if (first && !event.defaultPrevented) canvas.focus();
+      if (target !== lastTarget && !relative) {
+        if (lastTarget) heard += crossed(['out', 'leave'], init, lastTarget);
+        heard += crossed(['over', 'enter'], init, target);
       }
-      if (!event.defaultPrevented) heard += mouse(kind === 'move' ? 'mousemove' : `mouse${kind}`, kind === 'move' ? {...init, button: 0} : init);
-      if (kind === 'up' && button === 0 && clicked) heard += pointer('click', {...init, detail: 1})[0];
-      if (kind === 'up' && button === 2) heard += pointer('contextmenu', init)[0];
+      last = place;
+      lastTarget = target;
+      const first = kind === 'down' && !owner, ends = kind === 'up' && buttons === 0;
+      const click = kind === 'up' && (button === 2 || (button === 0 && clicked)) && pick(init) === target;
+      if (kind === 'down') clicked = button === 0;
+      if (ends) clicked = false;
+      const [count, event] = pointer(first ? 'pointerdown' : ends ? 'pointerup' : 'pointermove', init, target);
+      heard += count;
+      if (first && !event.defaultPrevented) target.focus();
+      if (!event.defaultPrevented) heard += mouse(kind === 'move' ? 'mousemove' : 'mouse' + kind, kind === 'move' ? {...init, button: 0} : init, target);
+      if (click) heard += button === 2 ? pointer('contextmenu', init, target)[0] : pointer('click', {...init, detail: 1}, target)[0];
       return heard > 0;
     },
+    /** Raw motion is relative already. Keep the cursor still and do not scale a camera turn by the display density. */
+    motion(movementX, movementY, bits) {
+      return locked && scene.pointer('move', 0, 0, 1, 1, -1, mouseButtons, bits, {movementX, movementY});
+    },
     wheel(x, y, width, height, deltaX, deltaY, bits) {
-      const scale = size.width / width;
-      return send(canvas, new WheelEvent('wheel', {...placeOf(x, y, width, height), ...held(bits), deltaX: deltaX * scale, deltaY: deltaY * scale,
-        buttons: 0, bubbles: true, cancelable: true, composed: true, view: window})) > 0;
+      const scale = size.width / width, at = placeOf(x, y, width, height), target = pick(at);
+      return send(target, new WheelEvent('wheel', {...at, ...held(bits), deltaX: deltaX * scale, deltaY: deltaY * scale,
+        buttons: 0, bubbles: true, cancelable: true, composed: true, view: window}), target !== canvas) > 0;
     },
     /** A finger, which has a number after that of the mouse. */
     touch(kind, id, x, y, width, height) {
       const pointerId = MOUSE + id, down = kind === 'down';
       const init = {...placeOf(x, y, width, height), pointerId, pointerType: 'touch', isPrimary: id === 1, button: kind === 'move' ? -1 : 0,
         buttons: kind === 'up' || kind === 'cancel' ? 0 : 1, pressure: kind === 'up' ? 0 : 0.5};
-      const [heard, event] = pointer(`pointer${kind}`, init);
-      if (down && !event.defaultPrevented) canvas.focus();
-      return heard + (kind === 'up' ? pointer('click', {...init, detail: 1})[0] : 0) > 0;
+      const target = down ? pick(init) : captures.get(pointerId) ?? pressed.get(pointerId);
+      if (!target) return false;
+      const click = kind === 'up' && pick(init) === target;
+      const [heard, event] = pointer('pointer' + kind, init, target);
+      if (down && !event.defaultPrevented) target.focus();
+      return heard + (click ? pointer('click', {...init, detail: 1}, target)[0] : 0) > 0;
     },
-    cancelTouches() { for (const pointerId of [...pressed]) pointer('pointercancel', {pointerId, pointerType: pointerId === MOUSE ? 'mouse' : 'touch'}); },
+    cancelTouches() { for (const [id, target] of [...pressed]) cancelPress(id, target); },
     /** Whether the game took the key, which is when it prevented what a page does with it. */
     keyEvent(phase, sample) {
-      const event = new KeyboardEvent(`key${phase}`, {...sample, location: /^(Shift|Control|Alt|Meta)(Left|Right)$/.exec(sample.code)?.[2] === 'Right' ? 2 : /^(Shift|Control|Alt|Meta)Left$/.test(sample.code) ? 1 : /^Numpad/.test(sample.code) ? 3 : 0,
+      if (phase === 'down') escaping = sample.code === 'Escape';
+      if (phase === 'down' && escaping && (fullscreen || switching)) document.exitFullscreen().catch(() => {});
+      if (phase === 'down' && escaping && locked) {
+        // The game cannot immediately take the pointer back. Wait for a fresh click.
+        escaped = true;
+        document.exitPointerLock();
+      }
+      const event = new KeyboardEvent(`key${phase}`, {...sample, isComposing: composing, location: /^(Shift|Control|Alt|Meta)(Left|Right)$/.exec(sample.code)?.[2] === 'Right' ? 2 : /^(Shift|Control|Alt|Meta)Left$/.test(sample.code) ? 1 : /^Numpad/.test(sample.code) ? 3 : 0,
         bubbles: true, cancelable: true, composed: true, view: window});
+      // An editor's key must not also trigger an existing window shortcut.
+      // Keep its release private if keydown closed the editor.
+      const editing = overlay && fieldTarget === overlay.canvas;
+      // A movement key held before editing still owes its release to the
+      // game. Its repeats must not type into the newly focused field.
+      const heldByGame = gameKeys.get(sample.code);
+      if (phase === 'up') gameKeys.delete(sample.code);
+      if (editing && heldByGame) {
+        if (phase === 'up') send(heldByGame === fieldTarget ? canvas : heldByGame, event);
+        return true;
+      }
+      if (phase === 'down' && editing) editingKeys.set(sample.code, fieldTarget);
+      if (editing || editingKeys.has(sample.code)) {
+        const target = editingKeys.has(sample.code) ? editingKeys.get(sample.code) : fieldTarget, id = field;
+        if (phase === 'up') editingKeys.delete(sample.code);
+        if (target && onPage(target)) send(target, event, true);
+        // Ordinary keys carry the character. A marked-text commit and Mac
+        // 'Process' keys instead insert only through the input method.
+        if (phase === 'down' && editing && !event.defaultPrevented && !event.isComposing && !composing &&
+            !event.ctrlKey && !event.altKey && !event.metaKey && /^[^\p{Cc}\p{Cs}]$/u.test(event.key))
+          compose(id, 'typed', event.key, 0, 0);
+        return true;
+      }
+      if (phase === 'down' && !heldByGame) gameKeys.set(sample.code, active);
       send(active, event);
       return event.defaultPrevented;
     },
@@ -747,15 +1099,28 @@
     async close() {
       send(window, new Event('beforeunload', {cancelable: true}));
       show(true);
+      if (fullscreen || switching) await document.exitFullscreen().catch(() => {});
       send(window, new Event('pagehide'));
       frames.clear();
       await page.running?.dispose?.();
       return null;
     }
   };
+  // A minimized window with no size cannot report the position of the final cancellation.
+  function releaseInput() {
+    endInput();
+    document.exitPointerLock();
+    scene.cancelTouches();
+    mouseButtons = 0;
+    clicked = false;
+    editingKeys.clear();
+    gameKeys.clear();
+    last = lastTarget = null;
+  }
   function show(away) {
     if (hidden === away) return;
     hidden = away;
+    if (away) releaseInput();
     send(document, new Event('visibilitychange', {bubbles: true}));
   }
 
@@ -765,6 +1130,7 @@
     /** What the scene's `start` gave, with its `dispose`. */
     running: null,
     resize(width, height, density) {
+      readFullscreen();
       if (width === size.width && height === size.height && density === size.density) return;
       size = {width, height, density};
       for (const query of queries) query.deref()?.review();
@@ -774,6 +1140,8 @@
     focused(has) {
       if (focused === has) return;
       focused = has;
+      if (!has) releaseInput();
+      readFullscreen();
       send(window, new FocusEvent(has ? 'focus' : 'blur'));
     },
     turn: () => native.settle(),
@@ -798,10 +1166,10 @@
   const navigator = {userAgent: `Egret Desktop (${native.platform})`, platform: native.platform, language: languages[0], languages, hardwareConcurrency: native.processors,
     maxTouchPoints: 0, onLine: false};
   for (const [name, value] of Object.entries({Event, EventTarget, CustomEvent, ErrorEvent, UIEvent, FocusEvent, MouseEvent, PointerEvent, WheelEvent,
-    KeyboardEvent, MediaQueryListEvent, MediaQueryList, ResizeObserver, Window, Node, Element, HTMLElement, HTMLCanvasElement, Document,
-    CSSStyleDeclaration, URL, URLSearchParams, Blob, Headers, Response, TextDecoder, TextEncoder, ImageBitmap,
+    KeyboardEvent, CompositionEvent, InputEvent, MediaQueryListEvent, MediaQueryList, ResizeObserver, Window, Node, Element, HTMLElement, HTMLCanvasElement, Document,
+    CSSStyleDeclaration, DOMRectReadOnly, URL, URLSearchParams, Blob, Headers, Response, TextDecoder, TextEncoder, ImageBitmap, Worker, MessageEvent,
     fetch, createImageBitmap, requestAnimationFrame, cancelAnimationFrame, setInterval, clearInterval: clearTimer, clearTimeout: clearTimer, reportError: report,
-    matchMedia: query => new MediaQueryList(query), getComputedStyle: element => element.style,
+    matchMedia: query => new MediaQueryList(query), getComputedStyle: element => styleOf(element),
     window, self: window, document, navigator, location, EgretDesktopScene: scene, EgretPage: page})) define(name, value);
   for (const [name, read] of Object.entries({innerWidth: () => Math.round(size.width), innerHeight: () => Math.round(size.height), devicePixelRatio: () => size.density}))
     Object.defineProperty(globalThis, name, {get: read, configurable: true, enumerable: true});

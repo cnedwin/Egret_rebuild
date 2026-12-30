@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "Desktop WebGPU scenes gain partial reads, navigation workers, window controls and audio capture",
+    "body": "The opt-in desktop host reads a single `Range` from a packed file with status 206. A classic Blob worker can run tiled navigation, and a focused window supports pointer lock and borderless full screen. `document.hasFocus()` reflects window focus from startup. Window reports count presentations. A headless run can save the native mix with `--audio-out mix.wav`. Releasing views and textures on device loss brought the 80-loss check within the memory limit on Windows D3D12 and Vulkan. See [desktop WebGPU](docs/world3d-pc-webgpu.md)."
+  },
+  "zh": {
+    "title": "桌面 WebGPU 场景支持分段读取、导航线程、窗口控制和录音",
+    "body": "启用桌面 WebGPU 后，读取打包文件时可用 `Range` 请求单段字节，成功返回 206。经典 Blob Worker 能运行分块导航，有焦点的窗口支持指针锁定和无边框全屏。场景启动时，`document.hasFocus()` 就能反映窗口的实际焦点。窗口报告增加呈现次数，无头运行可用 `--audio-out mix.wav` 录制原生混音。设备丢失时释放相关视图和纹理后，Windows 的 D3D12 和 Vulkan 均通过连续丢失 80 次的内存检查。详见[桌面 WebGPU 指南](docs/world3d-pc-webgpu.md)。"
+  },
+  "guide": [
+    "world3d-pc-webgpu"
+  ]
+}

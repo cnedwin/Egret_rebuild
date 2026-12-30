@@ -3871,10 +3871,16 @@ export class WebGPURenderer3D implements Renderer3D {
   set autoInstancing(value: boolean) {
     this.#list.autoInstanceThreshold = value ? 8 : 0;
   }
-  /** Measure synchronous renderer calls. GPU timestamps are opt-in and never stall the draw. */
-  measureFrame(draw: () => void, options?: { readonly gpuTiming?: boolean }): WebGPUFrameMetrics3D {
+  /**
+   * Measure synchronous renderer calls. GPU timestamps are opt-in and never stall the draw.
+   * gpuPassLimit is the maximum number of timed passes in this capture, 1 to 256, default 64.
+   */
+  measureFrame(
+    draw: () => void,
+    options?: { readonly gpuTiming?: boolean; readonly gpuPassLimit?: number }
+  ): WebGPUFrameMetrics3D {
     if (this.#disposed) throw new World3DError('WORLD3D_DISPOSED', 'renderer');
-    return this.#metrics.capture(this.device, this.#lost, draw, options?.gpuTiming === true);
+    return this.#metrics.capture(this.device, this.#lost, draw, options?.gpuTiming === true, options?.gpuPassLimit);
   }
 
   /** Publish completed readbacks without waiting. Starting another measurement also polls. */

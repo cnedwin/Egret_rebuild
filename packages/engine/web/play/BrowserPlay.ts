@@ -57,7 +57,8 @@ import type { GestureDrag, GesturePinch, GesturePoint, GestureSwipe } from '../g
 import { pointerTapActivation, semanticTapActivation } from './playActivation.js';
 import type { PlayTapActivation } from './playActivation.js';
 import { collectNativeScreenControls } from '../screen/screenControlGeometry.js';
-import { boundsOf } from '../internal/stageQueries.js';
+import { boundsOf, hitTestStage } from '../internal/stageQueries.js';
+import { forwardOverlayPointers } from '../shared/overlayPointer.js';
 import { canvasTurn, pageRect, stageMove, uprightSize } from '../shared/canvasTurn.js';
 import { readBrowserKtx2Options } from '../ktx2/ktx2Textures.js';
 
@@ -143,6 +144,11 @@ export interface PlayOptions {
   readonly background?: number;
   /** Clears a frame to nothing, so that what the page has under the canvas shows through. `background` is then not drawn. */
   readonly transparent?: boolean;
+  /**
+   * Pass pointer gestures on empty parts of a transparent interface to this underlying canvas in the same page.
+   * Omit it to keep browser input on Play. The desktop WebGPU layer already targets the main canvas.
+   */
+  readonly passThroughTo?: HTMLCanvasElement;
   /** Where the canvas goes. Without it the game fills the window. */
   readonly parent?: HTMLElement;
   /** A canvas of the page to draw on, as it is placed there. Without it one is made and fitted. */
@@ -952,7 +958,7 @@ interface PlaySessionHost {
 export async function createPlaySession(
   options: PlayOptions,
   driver?: PlaySessionHost,
-  overlay = false
+  world3dInterface = false
 ): Promise<PlayGame> {
   if (options === null || typeof options !== 'object') throw invalid('play takes an object of options');
   if (driver && (options.parent !== undefined || options.canvas !== undefined))
@@ -1056,6 +1062,21 @@ export async function createPlaySession(
     ? undefined
     : (options.canvas?.ownerDocument ?? options.parent?.ownerDocument ?? globalThis.document);
   if (!driver && page === undefined) throw invalid('play needs a page');
+  const sceneCanvas = options.passThroughTo;
+  if (
+    sceneCanvas !== undefined &&
+    (page === undefined ||
+      options.transparent !== true ||
+      !sceneCanvas ||
+      sceneCanvas === options.canvas ||
+      sceneCanvas.ownerDocument !== page ||
+      !sceneCanvas.isConnected ||
+      !page.defaultView ||
+      typeof page.defaultView.Window !== 'function' ||
+      typeof page.defaultView.HTMLCanvasElement !== 'function' ||
+      !(sceneCanvas instanceof page.defaultView.HTMLCanvasElement))
+  )
+    throw invalid('passThroughTo needs a transparent game and another canvas attached to the same page');
   const win = driver?.events ?? page?.defaultView ?? (globalThis as unknown as Window);
   // Omitted audio is a convenience: a host without either native live audio constructor
   // still starts the game. Explicit true is a requirement and fails before owning page resources.
@@ -1068,15 +1089,39 @@ export async function createPlaySession(
   // Given, it is the game's; not given, it follows the system's setting.
   let reduced = options.reducedMotion ?? prefersReducedMotion(),
     followSystem = options.reducedMotion === undefined;
-  const unwatchMotion = watchReducedMotion(next => {
-    if (followSystem) reduced = next;
-  });
 
   // The canvas: the caller's as it stands, or one of our own in a holder it is fitted into.
   const embedded = options.parent !== undefined || options.canvas !== undefined;
+  // On the desktop, a second layer fills the same window. No holder or HTML is involved.
+  const desktop = page as
+    | (Document & {
+        openEgretOverlay?: () => {
+          canvas: HTMLCanvasElement;
+          hitTest: (clientX: number, clientY: number) => boolean;
+          dispose(): void;
+        };
+      })
+    | undefined;
+  const openLayer = !embedded && options.transparent === true ? desktop?.openEgretOverlay : undefined;
+  const nativeLayer = typeof openLayer === 'function';
+  if (
+    nativeLayer &&
+    (options.backend === 'webgl2' ||
+      (options.fit !== undefined && fitAsked !== 'expand') ||
+      orientation !== 'any' ||
+      wholeScale)
+  )
+    throw invalid("The desktop overlay needs WebGPU, fit: 'expand' and the window's orientation");
+  if (
+    sceneCanvas !== undefined &&
+    typeof desktop?.openEgretOverlay === 'function' &&
+    (!nativeLayer || page?.querySelector('canvas') !== sceneCanvas)
+  )
+    throw invalid('passThroughTo needs the main desktop canvas');
+  const overlay = nativeLayer ? openLayer.call(desktop) : undefined;
   const shape = orientation === 'portrait' && options.portrait !== undefined ? options.portrait : { width, height };
   let holder: HTMLElement | undefined,
-    canvas = driver?.surface ?? options.canvas;
+    canvas = driver?.surface ?? options.canvas ?? overlay?.canvas;
   if (canvas === undefined) {
     if (page === undefined) throw invalid('play needs a drawing surface');
     holder = page.createElement('div');
@@ -1097,6 +1142,10 @@ export async function createPlaySession(
     (parent ?? page.body).appendChild(holder);
   }
   const surface = canvas;
+  const sizeFrom = overlay ? page?.body : holder;
+  const unwatchMotion = watchReducedMotion(next => {
+    if (followSystem) reduced = next;
+  });
 
   let api: PlayGame | undefined;
   const pageDensity = Number(globalThis.devicePixelRatio),
@@ -1104,7 +1153,7 @@ export async function createPlaySession(
     usualDensity = wholeScale ? 1 : Math.min(deviceDensity, 2);
   // Reading an intrinsic canvas as a layout target would enlarge it again on each restart.
   const suppliedDensity = (): number | undefined => {
-    if (!overlay || !options.canvas || typeof surface.getBoundingClientRect !== 'function') return undefined;
+    if (!world3dInterface || !options.canvas || typeof surface.getBoundingClientRect !== 'function') return undefined;
     const box = surface.getBoundingClientRect();
     const independent = (side: 'width' | 'height'): boolean => {
       const length = surface.style?.[side];
@@ -1118,19 +1167,19 @@ export async function createPlaySession(
     );
   };
   const playDensity =
-    options.pixelRatio !== 'screen'
+    options.pixelRatio !== 'screen' && !(nativeLayer && options.pixelRatio === undefined)
       ? (options.pixelRatio ?? usualDensity)
-      : ((holder &&
+      : ((sizeFrom &&
           screenDensity({
             canvas: surface,
-            holder,
-            fit: fitAsked,
+            holder: sizeFrom,
+            fit: overlay ? 'expand' : fitAsked,
             design: { width, height },
             portrait: options.portrait,
             orientation,
             shape,
             deviceRatio: deviceDensity,
-            reserveTurn: overlay
+            reserveTurn: world3dInterface
           })) ??
         suppliedDensity() ??
         usualDensity);
@@ -1151,11 +1200,13 @@ export async function createPlaySession(
       renderMode,
       keyboard: false,
       ...(holder === undefined
-        ? {}
+        ? overlay
+          ? { fit: 'expand' as const, insets: { top: 0, left: 0, bottom: 0, right: 0 } }
+          : {}
         : { fit: fitAsked, fitTo: holder, orientation, ...(wholeScale ? { wholeScale } : {}) }),
       ...(options.portrait === undefined ? {} : { portrait: options.portrait }),
       ...(options.insets === undefined ? {} : { insets: options.insets }),
-      ...(options.backend === undefined ? {} : { backend: options.backend }),
+      ...(overlay ? { backend: 'webgpu' as const } : options.backend === undefined ? {} : { backend: options.backend }),
       ...(pageBatching === undefined ? {} : { webgl2PageBatching: pageBatching }),
       ...(webgl2Sampling === undefined ? {} : { webgl2Sampling }),
       ...(inputMaxNodes === undefined ? {} : { inputMaxNodes }),
@@ -1168,10 +1219,13 @@ export async function createPlaySession(
       ...(onError === undefined ? {} : { onError }),
       ...(options.onWarning === undefined ? {} : { onWarning: options.onWarning })
     }).catch((cause: unknown) => {
+      unwatchMotion();
+      overlay?.dispose();
       holder?.remove();
       throw cause;
     }));
   const { engine, scope, stage } = baseBrowser;
+  let stopPassing: (() => void) | undefined;
   const revision = renderMode === 'on-demand' ? engine.watchDisplayRevision(scope) : undefined;
   let lastFrame: BrowserGame['frame'] | undefined,
     lastRevision = -1,
@@ -3002,6 +3056,7 @@ export async function createPlaySession(
       cancelPointerLock();
       if (lockRequest === undefined) removeLockListeners();
       unwatchMotion();
+      stopPassing?.();
       wake?.dispose();
       // Caller-controlled loading can outlive the game. Release its waiters now;
       // late completion cannot re-enable updates or restart the closed loop.
@@ -3023,6 +3078,7 @@ export async function createPlaySession(
           await browser.dispose();
           if (touchFailure !== undefined) throw touchFailure.cause;
         } finally {
+          overlay?.dispose();
           holder?.remove();
         }
       })().then(close.resolve, close.reject);
@@ -3097,6 +3153,28 @@ export async function createPlaySession(
     if (!disposed) placeAllPinned(true);
   });
   try {
+    if (overlay || sceneCanvas) {
+      const hit = (x: number, y: number): boolean => {
+        if (widgets.asking || views.modalActive) return true;
+        const at = baseBrowser.toStage(x, y);
+        return hitTestStage(stage, at.x, at.y) !== undefined;
+      };
+      if (overlay) overlay.hitTest = hit;
+      else if (sceneCanvas)
+        stopPassing = forwardOverlayPointers(
+          surface,
+          sceneCanvas,
+          baseBrowser,
+          event => {
+            const { clientX: x, clientY: y } = event;
+            const box = sceneCanvas.getBoundingClientRect();
+            if (!sceneCanvas.isConnected || x < box.left || y < box.top || x >= box.right || y >= box.bottom)
+              return false;
+            return !hit(x, y);
+          },
+          onError ? { onError } : {}
+        );
+    }
     if (audio.mixed) await audio.makePresets();
     await runSetup(false);
     if (disposed) throw new EgretError('SCOPE_CLOSED');

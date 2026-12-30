@@ -8,6 +8,7 @@
 //! pass records crosses in one block of words, not call by call. `page.js`
 //! has the parts of a page that the renderer and the game's input need.
 //! Only what the engine uses is here; anything else says that it is missing.
+mod asset_range;
 mod canvas;
 mod encode;
 mod jobs;
@@ -15,6 +16,7 @@ mod resources;
 mod run;
 mod tables;
 mod window;
+mod worker;
 
 pub use run::run_headless;
 pub use window::run_window;
@@ -30,10 +32,18 @@ use std::time::Instant;
 const WEBGPU: &str = include_str!("webgpu.js");
 const PAGE: &str = include_str!("page.js");
 
+/// On loss, drop the native reference immediately but reserve its number until the
+/// script wrapper is collected. Its eventual finalizer must never touch a newer object.
+enum Slot<T> {
+    Live(T),
+    Retired,
+    Free,
+}
+
 /// Native objects by number. A number is given again only after its object was
 /// let go of, which is once no script holds the object that carries it.
 pub struct Slab<T> {
-    items: Vec<Option<T>>,
+    items: Vec<Slot<T>>,
     free: Vec<u32>,
     live: usize,
 }
@@ -46,32 +56,61 @@ impl<T> Slab<T> {
         self.live += 1;
         match self.free.pop() {
             Some(id) => {
-                self.items[id as usize] = Some(item);
+                self.items[id as usize] = Slot::Live(item);
                 id
             }
             None => {
-                self.items.push(Some(item));
+                self.items.push(Slot::Live(item));
                 (self.items.len() - 1) as u32
             }
         }
     }
     fn get(&self, id: u32) -> Option<&T> {
-        self.items.get(id as usize).and_then(Option::as_ref)
+        match self.items.get(id as usize)? {
+            Slot::Live(item) => Some(item),
+            _ => None,
+        }
+    }
+    fn retired(&self, id: i64) -> bool {
+        matches!(usize::try_from(id).ok().and_then(|index| self.items.get(index)), Some(Slot::Retired))
+    }
+    fn retire_where(&mut self, matches: impl Fn(&T) -> bool) -> usize {
+        let before = self.live;
+        for slot in &mut self.items {
+            if let Slot::Live(item) = slot {
+                if matches(item) {
+                    *slot = Slot::Retired;
+                    self.live -= 1;
+                }
+            }
+        }
+        before - self.live
     }
     fn find(&self, id: i64, what: &str) -> Result<&T, String> {
         u32::try_from(id).ok().and_then(|id| self.get(id)).ok_or_else(|| format!("the {what} was let go of"))
     }
     fn take(&mut self, id: i64) -> Option<T> {
         let id = u32::try_from(id).ok()?;
-        let item = self.items.get_mut(id as usize)?.take()?;
-        self.free.push(id);
-        self.live -= 1;
-        Some(item)
+        let slot = self.items.get_mut(id as usize)?;
+        let old = std::mem::replace(slot, Slot::Free);
+        match old {
+            Slot::Free => None,
+            Slot::Retired => {
+                self.free.push(id);
+                None
+            }
+            Slot::Live(item) => {
+                self.free.push(id);
+                self.live -= 1;
+                Some(item)
+            }
+        }
     }
 }
 
 /// What a script waits for, and what it is told without asking.
 enum Event {
+    Worker { id: u32, result: Result<Vec<u8>, String> },
     Settled { ticket: u32, outcome: Result<Payload, String> },
     Uncaptured { device: u32, kind: &'static str, message: String },
     Lost { device: u32, reason: &'static str, message: String },
@@ -80,6 +119,7 @@ enum Event {
 enum Payload {
     Nothing,
     Bytes(Vec<u8>),
+    AssetRange { size: u64, start: u64, bytes: Vec<u8> },
     Picture(crate::images::Image),
     Pipeline(wgpu::RenderPipeline),
 }
@@ -150,12 +190,14 @@ pub struct Work {
 }
 
 struct Texture {
+    device: u32,
     texture: wgpu::Texture,
     /// The canvas whose picture this is.
     canvas: Option<u32>,
 }
 
 struct View {
+    device: u32,
     view: wgpu::TextureView,
     canvas: Option<u32>,
 }
@@ -163,6 +205,8 @@ struct View {
 struct Encoder {
     /// In a cell, since a pass begins while the views it draws into are read.
     encoder: RefCell<wgpu::CommandEncoder>,
+    /// The window surfaces these commands update, if any.
+    window_image: Cell<canvas::Targets>,
 }
 
 pub struct WebGpu {
@@ -174,7 +218,9 @@ pub struct WebGpu {
     counts_nanoseconds: bool,
     /// The adapter that the host opened, until a script asks for one.
     opened: Option<wgpu::Adapter>,
-    adapters: Vec<wgpu::Adapter>,
+    adapters: Slab<wgpu::Adapter>,
+    /// Devices destroyed before their final submissions finished.
+    draining: Vec<(wgpu::Device, wgpu::Queue)>,
     devices: Vec<Device>,
     /// The first device that was lost, in whose place later ones go.
     gone: Option<(wgpu::Device, wgpu::Queue)>,
@@ -189,7 +235,8 @@ pub struct WebGpu {
     pipelines: Slab<resources::Pipeline>,
     query_sets: Slab<wgpu::QuerySet>,
     encoders: Slab<Encoder>,
-    commands: Slab<wgpu::CommandBuffer>,
+    commands: Slab<(wgpu::CommandBuffer, canvas::Targets)>,
+    window_image: canvas::WindowImage,
     passes: Slab<wgpu::RenderPass<'static>>,
     canvases: Vec<canvas::Canvas>,
     stream: Option<v8::SharedRef<v8::BackingStore>>,
@@ -220,6 +267,7 @@ impl WebGpu {
     /// Lets the GPU's finished work call back. Asked through wgpu-core, which
     /// returns an error of a lost device where wgpu would end the program.
     fn poll(&mut self) {
+        self.draining.retain(|(device, _)| Self::still_busy(device));
         for entry in &self.devices {
             if entry.is_lost() {
                 continue;
@@ -240,16 +288,37 @@ impl WebGpu {
         }
     }
 
+    // wgpu's destroy marks the device invalid. Poll once its queue is empty so
+    // wgpu can release GPU allocations. Never wait on or keep retrying a failed device.
+    fn still_busy(device: &wgpu::Device) -> bool {
+        device.as_core().is_some_and(|core| {
+            core.poll(wgpu::wgt::PollType::Poll).is_ok_and(|status| !status.is_queue_empty())
+        })
+    }
+
     /// Lets go of a device whose loss the script hears of now. Its number
     /// stays, for calls that have to do nothing, but a device holds some MiB
     /// and a queue of the driver, so all lost ones share the first.
-    fn retire(&mut self, id: u32) {
-        let Some(entry) = self.devices.get_mut(id as usize) else { return };
+    fn retire(&mut self, id: u32) -> i64 {
+        let Some(entry) = self.devices.get_mut(id as usize) else { return 0 };
         entry.scopes.iter_mut().rev().for_each(resources::Scope::close);
+        if Self::still_busy(&entry.device) {
+            self.draining.push((entry.device.clone(), entry.queue.clone()));
+        }
+        // Both a view and its texture keep the original wgpu device alive.
+        let views = self.views.retire_where(|view| view.device == id);
+        self.textures.retire_where(|texture| texture.device == id);
+        for (slot, canvas) in self.canvases.iter_mut().enumerate() {
+            if canvas.device == Some(id) {
+                canvas.shown = None;
+                self.window_image.remove(slot);
+            }
+        }
         match &self.gone {
             Some((device, queue)) => (entry.device, entry.queue) = (device.clone(), queue.clone()),
             None => self.gone = Some((entry.device.clone(), entry.queue.clone())),
         }
+        views as i64 * SMALL
     }
 
     /// Takes every device away, as a driver does that stopped.
@@ -275,8 +344,8 @@ impl WebGpu {
             ("pipelines", self.pipelines.live), ("querySets", self.query_sets.live), ("encoders", self.encoders.live),
             ("commandBuffers", self.commands.live), ("passes", self.passes.live)];
         let live: Vec<String> = live.iter().map(|(name, count)| format!("\"{name}\":{count}")).collect();
-        format!("\"devices\":{},\"pipelinesBuilt\":{},\"pipelineWaitMs\":{:.3},\"live\":{{{}}}", self.devices.len(), self.pipelines_built,
-            self.pipeline_wait_ms.get(), live.join(","))
+        format!("\"devices\":{},\"drainingDevices\":{},\"liveAdapters\":{},\"pipelinesBuilt\":{},\"pipelineWaitMs\":{:.3},\"live\":{{{}}}",
+            self.devices.len(), self.draining.len(), self.adapters.live, self.pipelines_built, self.pipeline_wait_ms.get(), live.join(","))
     }
 }
 
@@ -391,6 +460,11 @@ fn call_events(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, m
                 let value = match outcome {
                     Ok(Payload::Nothing) => v8::undefined(scope).into(),
                     Ok(Payload::Bytes(bytes)) => buffer_of(scope, bytes).into(),
+                    Ok(Payload::AssetRange { size, start, bytes }) => {
+                        let parts = [v8::Number::new(scope, size as f64).into(), v8::Number::new(scope, start as f64).into(),
+                            buffer_of(scope, bytes).into()];
+                        v8::Array::new_with_elements(scope, &parts).into()
+                    }
                     Ok(Payload::Picture(picture)) => {
                         let (width, height) = (picture.width, picture.height);
                         let parts = [v8::Number::new(scope, width as f64).into(), v8::Number::new(scope, height as f64).into(),
@@ -407,12 +481,16 @@ fn call_events(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, m
                 };
                 (0, ticket, v8::Boolean::new(scope, done).into(), value)
             }
+            Event::Worker { id, result } => worker::event(scope, id, result),
             Event::Uncaptured { device, kind, message } => {
                 let message = shared.borrow().explain(message);
                 (1, device, text_of(scope, kind), text_of(scope, &message))
             }
             Event::Lost { device, reason, message } => {
-                shared.borrow_mut().retire(device);
+                let freed = shared.borrow_mut().retire(device);
+                if freed > 0 {
+                    scope.adjust_amount_of_external_allocated_memory(-freed);
+                }
                 (2, device, text_of(scope, reason), text_of(scope, &message))
             }
         };
@@ -432,12 +510,19 @@ fn call_read_asset(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments
     answer(scope, rv, |scope, gpu| {
         let ticket = whole(scope, args.get(1)) as u32;
         let inbox = gpu.inbox.clone();
-        let Some((path, _)) = found else {
+        let Some((path, size)) = found else {
             inbox.settle(ticket, Err("NotFoundError".into()));
             return Ok(Reply::Nothing);
         };
+        let range = args.get(2).is_string().then(|| args.get(2).to_rust_string_lossy(scope));
         gpu.jobs.run(move || {
-            inbox.settle(ticket, std::fs::read(path).map(Payload::Bytes).map_err(|error| error.to_string()));
+            let result = match range {
+                Some(header) => std::fs::File::open(path)
+                    .and_then(|file| asset_range::read(file, size, &header))
+                    .map(|(start, bytes)| Payload::AssetRange { size, start, bytes }),
+                None => std::fs::read(path).map(Payload::Bytes),
+            };
+            inbox.settle(ticket, result.map_err(|error| error.to_string()));
         });
         Ok(Reply::Nothing)
     });
@@ -525,6 +610,7 @@ impl WebGpu {
             10 => self.encoders.take(id).map_or(0, |_| 0),
             11 => self.commands.take(id).map_or(0, |_| 0),
             12 => self.passes.take(id).map_or(0, |_| 0),
+            13 => self.adapters.take(id).map_or(0, |_| 0),
             _ => 0,
         }
     }
@@ -566,6 +652,7 @@ fn names<T>(table: &[(&'static str, T)]) -> Vec<&'static str> {
 /// What the loops of the host do with a page: they own the state beside V8.
 pub struct Page {
     state: Shared,
+    window_presents: Option<window::Presents>,
 }
 
 impl Page {
@@ -573,13 +660,14 @@ impl Page {
     /// in points of the screen and `density` the pixels of a point.
     /// `search` is what a page has after the `?` of its address.
     pub fn install(runtime: &mut js::Runtime, gpu: &gpu::Gpu, power: wgpu::PowerPreference, size: (f64, f64), density: f64,
-        search: &str) -> Result<Self, String> {
+        search: &str, focused: bool) -> Result<Self, String> {
         let state: Shared = Rc::new(RefCell::new(WebGpu {
             instance: gpu.instance.clone(), power, software: gpu.software,
             counts_nanoseconds: gpu.queue.get_timestamp_period() == 1.0, opened: Some(gpu.adapter.clone()),
-            adapters: Vec::new(), devices: Vec::new(), gone: None, buffers: Slab::new(), textures: Slab::new(), views: Slab::new(),
+            adapters: Slab::new(), draining: Vec::new(), devices: Vec::new(), gone: None, buffers: Slab::new(), textures: Slab::new(), views: Slab::new(),
             samplers: Slab::new(), group_layouts: Slab::new(), pipeline_layouts: Slab::new(), groups: Slab::new(),
             modules: Slab::new(), pipelines: Slab::new(), query_sets: Slab::new(), encoders: Slab::new(), commands: Slab::new(),
+            window_image: canvas::WindowImage::default(),
             passes: Slab::new(), canvases: Vec::new(), stream: None, inbox: Inbox::default(), jobs: jobs::Jobs::new(),
             work: Work::default(), pipelines_built: 0, pipeline_wait_ms: Cell::new(0.0), shader_error: String::new(),
         }));
@@ -589,6 +677,8 @@ impl Page {
             scope.set_slot(Rejections::default());
             scope.set_promise_reject_callback(note_rejection);
             let native = v8::Object::new(scope);
+            let inbox = scope.get_slot::<Shared>().unwrap().borrow().inbox.clone();
+            worker::install(scope, native, inbox);
             macro_rules! install {
                 ($($name:literal => $callback:path),* $(,)?) => {$({
                     let function = v8::Function::new(scope, $callback).expect("WebGPU function");
@@ -597,6 +687,7 @@ impl Page {
                 })*};
             }
             install!(
+                "pointerLock" => window::call_pointer_lock, "fullscreen" => window::call_fullscreen,
                 "events" => call_events, "readAsset" => call_read_asset, "decodePicture" => call_decode_picture,
                 "utf8Decode" => call_utf8_decode, "utf8Encode" => call_utf8_encode, "release" => call_release,
                 "adapter" => resources::call_adapter, "adapterFeatures" => resources::call_adapter_features,
@@ -655,7 +746,8 @@ impl Page {
             let search = text_of(scope, &search);
             let processors = std::thread::available_parallelism().map_or(1, |count| count.get());
             let processors = v8::Number::new(scope, processors as f64).into();
-            for (name, value) in [("platform", platform), ("search", search), ("processors", processors)] {
+            let focus = v8::Boolean::new(scope, focused).into();
+            for (name, value) in [("platform", platform), ("search", search), ("processors", processors), ("initialFocus", focus)] {
                 let key = v8::String::new(scope, name).unwrap();
                 native.set(scope, key.into(), value);
             }
@@ -663,8 +755,9 @@ impl Page {
             global.set(scope, key.into(), native.into());
         });
         runtime.run_script("page.js", PAGE)?;
+        runtime.run_script("canvas2d.js", include_str!("canvas2d.js"))?;
         runtime.run_script("webgpu.js", WEBGPU)?;
-        let page = Self { state };
+        let page = Self { state, window_presents: None };
         page.resize(runtime, size, density)?;
         Ok(page)
     }
@@ -741,8 +834,8 @@ impl Page {
     pub fn record(&self, presenter: &mut canvas::Presenter, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView) {
         let state = self.state.borrow();
         let shown = state.canvases.first().and_then(|canvas| canvas.shown.as_ref());
-        if let Some((device, _)) = state.shown_device() {
-            presenter.record(device, encoder, shown, target);
+        if let (Some((device, _)), Some(world)) = (state.shown_device(), shown) {
+            presenter.record(device, encoder, world, state.overlay(), target);
         }
     }
 
@@ -753,7 +846,12 @@ impl Page {
     }
 
     pub fn json(&self) -> String {
-        self.state.borrow().json()
+        let mut fields = self.state.borrow().json();
+        if let Some(presents) = &self.window_presents {
+            fields.push_str(",\"windowPresents\":");
+            fields.push_str(&presents.json());
+        }
+        fields
     }
 
     /// Wakes the loop of a window that rests when a thread has finished.
@@ -778,6 +876,32 @@ mod tests {
         assert!(slab.find(first as i64, "thing").is_err());
         assert_eq!(slab.insert("c"), first);
         assert_eq!(slab.live, 2);
+    }
+
+    #[test]
+    fn retired_views_drop_their_owner_but_keep_their_number_until_finalization() {
+        let mut slab = Slab::new();
+        let lost = Rc::new(1);
+        let stale = slab.insert(lost.clone());
+        let other = slab.insert(Rc::new(2));
+        assert_eq!(slab.retire_where(|owner| **owner == 1), 1);
+        assert_eq!(Rc::strong_count(&lost), 1);
+        assert_eq!(slab.retire_where(|owner| **owner == 1), 0);
+        assert_eq!(slab.live, 1);
+        assert!(slab.retired(stale as i64));
+        assert!(slab.find(stale as i64, "view").is_err());
+        let next = slab.insert(Rc::new(3));
+        assert_ne!(next, stale);
+        // A late finalizer frees just the number. Do not charge the release a second time.
+        assert!(slab.take(stale as i64).is_none());
+        assert!(!slab.retired(stale as i64));
+        assert!(slab.take(stale as i64).is_none());
+        assert_eq!(slab.live, 2);
+        assert_eq!(slab.get(other).map(|owner| **owner), Some(2));
+        assert_eq!(slab.get(next).map(|owner| **owner), Some(3));
+        assert_eq!(slab.insert(Rc::new(4)), stale);
+        assert_ne!(slab.insert(Rc::new(5)), stale);
+        assert_eq!(slab.live, 4);
     }
 
     #[test]

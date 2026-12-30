@@ -125,6 +125,16 @@ declare const world: import('@egret/engine/webgl2/world3d').Play3DGame;
 world.frameRate = 30;
 const attached: Partial<import('@egret/engine/webgl2/world3d').Play3DAttachedOptions> = { frameRate: 30 };
 void attached;
+const hud: import('@egret/engine/play').PlayOptions = {width:800,height:480,transparent:true,passThroughTo:canvas};
+void hud;
+// @ts-expect-error the underlying surface must be a canvas
+const badTarget: import('@egret/engine/play').PlayOptions['passThroughTo'] = 'scene';
+void badTarget;
+// @ts-expect-error the combined 3D entry owns its own input
+const offscreen3d: Partial<import('@egret/engine/webgl2/world3d').Play3DOptions> = {passThroughTo:canvas};
+// @ts-expect-error the attached entry owns its own input
+const attachedInput: Partial<import('@egret/engine/webgl2/world3d').Play3DAttachedOptions> = {passThroughTo:canvas};
+void offscreen3d;void attachedInput;
 
 const onePending: BrowserGameOptions = { ...options, webgl2MaxPendingFrames: 1 };
 const twoPending: BrowserGameOptions = { ...options, webgl2MaxPendingFrames: 2 };

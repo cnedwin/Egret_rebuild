@@ -56,6 +56,12 @@ pub struct Mouse {
 }
 
 impl Mouse {
+    /// A game may lock the pointer before the first absolute move.
+    /// Give buttons and the wheel a position without making a move.
+    pub fn anchor(&mut self, at: (f64, f64)) {
+        self.at.get_or_insert(at);
+    }
+
     pub fn moved(&mut self, at: (f64, f64)) {
         // Some systems say where it is before each press as well.
         self.moved |= self.at != Some(at) || self.gone;

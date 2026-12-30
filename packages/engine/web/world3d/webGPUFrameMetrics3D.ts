@@ -98,14 +98,15 @@ interface Batch {
   words?: BigUint64Array | null;
 }
 interface Slot {
+  capacity: number;
   queries: GPUQuerySet;
   resolve: GPUBuffer;
   read: GPUBuffer;
   batch?: Batch;
 }
 const MAX_FRAMES = 4,
-  MAX_PASSES = 64,
-  BYTES = MAX_PASSES * 16;
+  DEFAULT_PASSES = 64,
+  MOST_PASSES = 256;
 const QUERY_RESOLVE = 0x200,
   COPY_SRC = 4,
   COPY_DST = 8,
@@ -214,6 +215,7 @@ class Capture {
   count = 0;
   constructor(
     readonly slot: Slot | undefined,
+    readonly passLimit: number,
     status: Missing
   ) {
     this.span = { time: missing(status) };
@@ -231,15 +233,21 @@ export class WebGPUFrameRecorder3D {
     return this.#capture;
   }
 
-  private acquire(device: GPUDevice): Slot | undefined {
-    const free = this.#slots.find(slot => !slot.batch);
-    if (free || this.#slots.length >= MAX_FRAMES) return free;
-    const queries = device.createQuerySet({ type: 'timestamp', count: MAX_PASSES * 2 });
+  private acquire(device: GPUDevice, passLimit: number): Slot | undefined {
+    const free = this.#slots.find(slot => !slot.batch && slot.capacity >= passLimit);
+    if (free) return free;
+    // Grow only an idle slot, in bounded steps. Never evict a pending read or increase the four-frame limit.
+    const idle = this.#slots.find(slot => !slot.batch);
+    if (idle) this.discard(idle);
+    else if (this.#slots.length >= MAX_FRAMES) return undefined;
+    const capacity = passLimit <= DEFAULT_PASSES ? DEFAULT_PASSES : passLimit <= 128 ? 128 : MOST_PASSES;
+    const size = capacity * 16;
+    const queries = device.createQuerySet({ type: 'timestamp', count: capacity * 2 });
     let resolve: GPUBuffer | undefined;
     try {
-      resolve = this.memory.buffer(device, 'readback', { size: BYTES, usage: QUERY_RESOLVE | COPY_SRC });
-      const read = this.memory.buffer(device, 'readback', { size: BYTES, usage: COPY_DST | MAP_READ });
-      const slot = { queries, resolve, read };
+      resolve = this.memory.buffer(device, 'readback', { size, usage: QUERY_RESOLVE | COPY_SRC });
+      const read = this.memory.buffer(device, 'readback', { size, usage: COPY_DST | MAP_READ });
+      const slot = { capacity, queries, resolve, read };
       this.#slots.push(slot);
       return slot;
     } catch (error) {
@@ -249,20 +257,28 @@ export class WebGPUFrameRecorder3D {
     }
   }
 
-  capture(device: GPUDevice, lost: boolean, draw: () => void, gpu: boolean): WebGPUFrameMetrics3D {
+  capture(
+    device: GPUDevice,
+    lost: boolean,
+    draw: () => void,
+    gpu: boolean,
+    passLimit = DEFAULT_PASSES
+  ): WebGPUFrameMetrics3D {
+    if (!Number.isSafeInteger(passLimit) || passLimit < 1 || passLimit > MOST_PASSES)
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'gpuPassLimit must be an integer from 1 to 256');
     if (this.#capture) throw new World3DError('WORLD3D_INPUT_INVALID', 'nested frame measurement');
     this.poll();
     let slot: Slot | undefined;
     let status: Missing = !gpu ? 'disabled' : lost ? 'context-lost' : 'unsupported';
     if (gpu && !lost && device.features?.has('timestamp-query')) {
       try {
-        slot = this.acquire(device);
+        slot = this.acquire(device, passLimit);
         status = slot ? 'pending' : 'busy';
       } catch {
         status = 'unavailable';
       }
     }
-    const frame = new Capture(slot, status);
+    const frame = new Capture(slot, passLimit, status);
     this.#capture = frame;
     try {
       const result: unknown = draw();
@@ -387,7 +403,7 @@ export class WebGPUFrameRecorder3D {
     // Keep the CPU records on saturation. A prefix of the passes cannot describe a complete frame.
     const index = frame.count++ * 2;
     if (frame.slot && cell.time.status === 'pending') {
-      if (index < MAX_PASSES * 2)
+      if (index < frame.passLimit * 2)
         writes = {
           querySet: frame.slot.queries,
           beginningOfPassWriteIndex: index,

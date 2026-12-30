@@ -19,6 +19,7 @@ import {prepareWebGpuScene} from './prepare.mjs';
 const {values} = parseArgs({options: {
   host: {type: 'string'}, esbuild: {type: 'string'}, out: {type: 'string'}, backends: {type: 'string', default: process.platform === 'win32' ? 'dx12,vulkan' : 'metal'},
   'allow-software': {type: 'boolean', default: false}, frames: {type: 'string', default: '60'}, long: {type: 'string', default: '1200'},
+  'overlay-only': {type: 'boolean', default: false},
   'library-dir': {type: 'string', multiple: true, default: []}
 }});
 if (!values.host || !values.esbuild || !values.out) throw Error('Supply --host, --esbuild and --out');
@@ -38,9 +39,12 @@ writeFileSync(path.join(out, 'files/models/box.glb'),
   exportGlb3D(new Mesh3D(createTorusGeometry3D({radius: 0.6, tube: 0.25}), createStandardMaterial3D({color: 0xd08040, roughness: 0.4}))));
 
 const common = {esbuild: values.esbuild}, scenes = {check: path.join(out, 'check'), courtyard: path.join(out, 'courtyard')};
-await prepareWebGpuScene({...common, out: scenes.check, entry: path.join(root, 'runtime-sdk/desktop/webgpu/check.mjs'), assets: path.join(out, 'files'),
+scenes.skin = path.join(out, 'skin');
+await prepareWebGpuScene({...common, out: scenes.skin, entry: path.join(root, 'runtime-sdk/desktop/webgpu/check-overlay.mjs'),
+  width: 400, height: 240});
+if (!values['overlay-only']) await prepareWebGpuScene({...common, out: scenes.check, entry: path.join(root, 'runtime-sdk/desktop/webgpu/check.mjs'), assets: path.join(out, 'files'),
   search: `?word=${encodeURIComponent('白鹭')}`, width: 640, height: 360});
-await prepareWebGpuScene({...common, out: scenes.courtyard, example: path.join(root, 'examples/open-world/courtyard.mjs')});
+if (!values['overlay-only']) await prepareWebGpuScene({...common, out: scenes.courtyard, example: path.join(root, 'examples/open-world/courtyard.mjs')});
 
 const results = [];
 const scrub = text => String(text).split(out).join('<out>').split(root).join('<repo>/').split(os.homedir()).join('~');
@@ -64,9 +68,45 @@ const expect = (condition, message) => { if (!condition) throw Error(message); }
 const same = (one, two) => one.width === two.width && one.height === two.height && Buffer.from(one.pixels).equals(Buffer.from(two.pixels));
 
 for (const backend of values.backends.split(',').filter(Boolean)) {
+  check(backend, 'transparent Play and SkinUi on a static WebGPU canvas', () => {
+    const steps = ['--frames', '48', '--tap', '6:200:120', '--tap', '10:20:20', '--tap', '13:200:198',
+      '--compose', '16:nihao', '--commit', '18:你好', '--compose', '19:ming', '--compose', '20:',
+      '--key', '22:down:Enter', '--key', '23:up:Enter'];
+    const result = run(backend, 'skin', scenes.skin, steps);
+    const detached = run(backend, 'skin-detached', scenes.skin, [...steps, '--search', '?detach']);
+    for (const {log, report} of [result, detached]) {
+      const record = JSON.parse(/skin-results (\{.*\})/.exec(log)?.[1] ?? 'null');
+      expect(record && record.taps === 1 && record.world === 1 && record.submissions > 0 &&
+        record.text === '你好' && !record.editing && !record.keyLeaks, 'Missing input or extra events on the world');
+      expect(report.webgpu.devices === 1, 'The UI must borrow the device');
+    }
+    expect(detached.log.includes('skin-detached'), 'Second Play session was not closed');
+    const {width, height, pixels} = result.picture, base = detached.picture.pixels;
+    expect(width === 400 && height === 240 && pixels.length === base.length, 'Unexpected output size');
+    let letters = 0, face = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const x = i / 4 % width, y = Math.floor(i / 4 / width);
+      for (let k = 0; k < 4; k++) {
+        expect(base[i+k] === base[k], 'UI pixels remained after closing');
+        if (x < 40 || x >= 360 || y < 40) expect(pixels[i+k] === base[k], 'UI covered the empty world');
+      }
+      if (x >= 110 && x < 290 && y >= 90 && y < 150) {
+        if (pixels[i] > 205 && pixels[i+1] > 205 && pixels[i+2] > 205) letters++;
+        if (pixels[i+2] > 130 && pixels[i] < 140) face++;
+      }
+    }
+    expect(letters > 20 && face > 3000 && base[2] > base[1] && base[1] > base[0], 'Expected text, button and world');
+    return {letters, face};
+  });
+  if (values['overlay-only']) continue;
   check(backend, 'answers and input', () => {
-    const {report, log, picture} = run(backend, 'check', scenes.check, ['--frames', '60', '--tap', '10:320:180', '--mouse', '20:down:100:50', '--mouse', '22:up:100:50',
+    const wave = path.join(out, backend + '-check.wav');
+    const {report, log, picture} = run(backend, 'check', scenes.check, ['--audio-out', wave, '--frames', '60', '--tap', '10:320:180', '--mouse', '20:down:100:50', '--mouse', '22:up:100:50',
       '--wheel', '24:100:50:0:120', '--key', '30:down:KeyW', '--key', '31:up:KeyW', '--pad', '34:a=1', '--resize', '40:800:450']);
+    const recording = readFileSync(wave);
+    expect(recording.toString('ascii', 0, 4) === 'RIFF' && recording.toString('ascii', 8, 12) === 'WAVE' &&
+      recording.readUInt16LE(22) === 2 && recording.readUInt32LE(24) === 48000 && recording.readUInt16LE(34) === 16 &&
+      recording.readUInt32LE(40) === 48000 * 4 && recording.length === 44 + 48000 * 4, 'Expected one second of stereo PCM');
     const lines = log.split('\n').map(line => /^\[js\] (check|heard): (.*)$/.exec(line)?.slice(1).join(' ')).filter(Boolean);
     for (const wanted of ['adapter', 'buffers', 'scopes', 'shaders', 'drawing', 'pictures', 'canvas', 'absent', 'page', 'loss', 'app'])
       expect(lines.includes(`check ${wanted}`), `No answer from the check ${wanted}`);

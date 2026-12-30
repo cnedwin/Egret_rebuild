@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "Choose how many WebGPU passes to time",
+    "body": "World3D WebGPU measureFrame accepts gpuPassLimit from 1 to 256 per measurement. The default stays at 64 and timing remains opt-in."
+  },
+  "zh": {
+    "title": "按帧设置 WebGPU 计时容量",
+    "body": "World3D WebGPU 的 measureFrame 支持为单次测量设置 gpuPassLimit，范围为 1 到 256，默认仍为 64。GPU 计时仍须主动开启。"
+  },
+  "guide": [
+    "frame-budget"
+  ]
+}

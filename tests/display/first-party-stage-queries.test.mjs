@@ -160,10 +160,12 @@ test('SQ04 the engine picks and measures a stage of exactly the nodes one frame 
 // in packages/engine/src/internal/stageQueries.ts for the core and packages/engine/web/internal/stageQueries.ts for the
 // browser layer, so that no call of the public queries falls back to their default budgets of 4,096 nodes.
 const HELPERS = ['packages/engine/src/internal/stageQueries.ts', 'packages/engine/web/internal/stageQueries.ts'];
-// Methods of the same names on what is not a display object, each by its file and the exact text of its line.
+// Members of the same names on non-display objects, each by file and exact line.
 const UNRELATED = [
   // The hit test of a paragraph's laid-out geometry, by text position.
-  ['packages/engine/web/text/BrowserTextEditor.ts', 'const hit = presentation.geometry?.hitTest(']
+  ['packages/engine/web/text/BrowserTextEditor.ts', 'const hit = presentation.geometry?.hitTest('],
+  // Installs a pointer callback on the desktop host. The callback itself calls hitTestStage.
+  ['packages/engine/web/play/BrowserPlay.ts', 'if (overlay) overlay.hitTest = hit;']
 ];
 function sources(directory) {
   return readdirSync(path.join(repository, directory), { withFileTypes: true }).flatMap(entry => {
@@ -198,10 +200,14 @@ test('SQ05 first-party code picks and measures on the stage only through the two
     );
   for (const helper of HELPERS) assert.ok(files.includes(helper), 'missing helper ' + helper);
   const uses = stageQueryUses(files.filter(file => !HELPERS.includes(file)));
-  const unrelated = uses.filter(use =>
-    UNRELATED.some(([file, text]) => use.file === file && use.text.startsWith(text))
-  );
-  assert.equal(unrelated.length, UNRELATED.length, 'each listed unrelated method is still used once');
+  const listed = use => UNRELATED.some(([file, text]) => use.file === file && use.text === text);
+  const unrelated = uses.filter(listed);
+  for (const [file] of UNRELATED)
+    assert.equal(unrelated.filter(use => use.file === file).length, 1, 'expected one unrelated member in ' + file);
+  // A call appended to the same line or a copy in another file is still a violation.
+  const [file, setter] = UNRELATED[1];
+  assert.equal(listed({ file, text: setter + ' stage.hitTest(x, y);' }), false);
+  assert.equal(listed({ file: 'elsewhere.ts', text: setter }), false);
   assert.deepEqual(
     uses.filter(use => !unrelated.includes(use)),
     [],

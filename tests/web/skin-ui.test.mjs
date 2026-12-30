@@ -1618,3 +1618,165 @@ test('SK48 a box types into the keyboard of the mini game that it is in, of WeCh
     assert.deepEqual([await drawn(code), code.text], [['••'], '12']);
   });
 });
+
+// Controlled page for the desktop overlay. The engine, pointer, skin and
+// visible label are the same as in the tests above. No HTML input is made.
+function overlayPort(game) {
+  const caret = [];
+  let count = 0;
+  class Target extends EventTarget {
+    addEventListener(...args) {
+      super.addEventListener(...args);
+      count++;
+    }
+    removeEventListener(...args) {
+      super.removeEventListener(...args);
+      count--;
+    }
+  }
+  const win = new Target(),
+    page = Object.assign(new Target(), { defaultView: win, hidden: false });
+  const rect = { left: 0, top: 0, width: game.screen.width / 2, height: game.screen.height / 2 };
+  const canvas = Object.assign(new Target(), {
+    width: game.canvas.width,
+    height: game.canvas.height,
+    ownerDocument: page,
+    egretOverlayDevice: {},
+    getBoundingClientRect: () => rect,
+    focus() {
+      page.activeElement = canvas;
+    },
+    setTextInput(box) {
+      if (box) assert.equal(page.activeElement, canvas);
+      caret.push(box);
+    }
+  });
+  game.canvas = canvas;
+  const send = (type, props = {}, target = canvas) => {
+    const event = Object.assign(new Event(type, { cancelable: true }), props);
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const drawn = async input => {
+    const words = input.parts.text.getChildAt(0);
+    await words.ready;
+    return linesOf(words).join('');
+  };
+  return { canvas, win, page, rect, caret, send, drawn, listeners: () => count };
+}
+
+test('Skin desktop overlay paints preedit and consumes only the input event, anchored in CSS pixels', async () =>
+  fixture(async ({ game, ui, root, tap, resize }) => {
+    const { caret, send, drawn, listeners, rect } = overlayPort(game);
+    const seen = [];
+    const field = ui.input({
+      in: root,
+      x: 100,
+      y: 80,
+      width: 300,
+      height: 60,
+      text: 'A',
+      onFocus: () => seen.push('focus'),
+      onInput: value => seen.push(value),
+      onBlur: value => seen.push(['blur', value])
+    });
+    tap(120, 100);
+    assert.equal(field.editing, true);
+    assert.deepEqual(caret.at(-1), { x: 63, y: 49, width: 1, height: 12 });
+    send('compositionstart');
+    send('compositionupdate', { data: 'ni' });
+    send('input', { data: 'ni', isComposing: true });
+    assert.deepEqual([await drawn(field), field.text, seen], ['Ani', 'A', ['focus']]);
+    send('keydown', { key: 'Backspace', isComposing: true });
+    send('keydown', { key: 'Enter', isComposing: true });
+    assert.equal(field.editing, true);
+    send('compositionend', { data: '你' });
+    assert.equal(await drawn(field), 'A');
+    send('input', { data: '你' });
+    assert.deepEqual([field.text, await drawn(field), seen], ['A你', 'A你', ['focus', 'A你']]);
+    assert.equal(caret.at(-1).x, 69);
+    rect.width *= 2;
+    resize(720, 1280);
+    assert.equal(caret.at(-1).x, 138);
+    send('compositionstart');
+    send('compositionupdate', { data: 'ming' });
+    send('compositionend', { data: '' });
+    assert.equal(await drawn(field), 'A你');
+    assert.equal(send('keydown', { key: 'Enter' }), true);
+    assert.deepEqual([field.text, field.editing, caret.at(-1), listeners()], ['A你', false, null, 0]);
+    assert.deepEqual(seen, ['focus', 'A你', ['blur', 'A你']]);
+    field.edit();
+    send('compositionstart');
+    send('compositionupdate', { data: 'stale' });
+    field.text = '新';
+    assert.deepEqual([await drawn(field), field.text, caret.at(-2)], ['新', '新', null]);
+    field.commit();
+  }));
+
+test('Skin desktop overlay masks the candidate, filters before clipping and removes a whole code point', async () =>
+  fixture(async ({ game, ui, root }) => {
+    const { send, drawn, listeners } = overlayPort(game),
+      seen = [];
+    const field = ui.input({
+      in: root,
+      width: 320,
+      height: 60,
+      password: true,
+      restrict: /[0-9😀]/u,
+      maxLength: 2,
+      text: '1',
+      onInput: value => seen.push(value)
+    });
+    field.edit();
+    send('compositionstart');
+    send('compositionupdate', { data: '秘密' });
+    assert.equal(await drawn(field), '•••');
+    send('compositionend', { data: '秘密' });
+    send('input', { data: 'a😀3' });
+    assert.deepEqual([field.text, await drawn(field)], ['1😀', '••']);
+    send('input', { data: '3' });
+    send('keydown', { key: 'Backspace' });
+    assert.deepEqual([field.text, await drawn(field), seen], ['1', '•', ['1😀', '1']]);
+    send('input', { data: '2' });
+    send('keydown', { key: 'Escape' });
+    assert.deepEqual([field.text, await drawn(field), field.editing, listeners()], ['1', '•', false, 0]);
+    field.enabled = false;
+    field.edit();
+    assert.equal(field.editing, false);
+  }));
+
+test('Skin desktop overlay switches fields, drops unfinished composition on blur and releases listeners', async () => {
+  let port;
+  await fixture(async ({ game, ui, root, watchers }) => {
+    port = overlayPort(game);
+    const { caret, send, page, win, listeners } = port;
+    const first = ui.input({ in: root, x: 0, y: 0, width: 240, height: 56, lines: true });
+    const other = ui.input({ in: root, x: 0, y: 100, width: 240, height: 56 });
+    first.edit();
+    send('input', { data: '一' });
+    send('keydown', { key: 'Enter' });
+    send('input', { data: '二' });
+    other.edit();
+    assert.deepEqual([first.editing, first.text, other.editing, caret.at(-2)], [false, '一\n二', true, null]);
+    send('input', { data: '三' });
+    send('compositionstart');
+    send('compositionupdate', { data: 'san' });
+    send('blur', {}, win);
+    assert.deepEqual([other.editing, other.text, listeners()], [false, '三', 0]);
+    other.edit();
+    send('pointerdown', { clientX: 300, clientY: 300 });
+    assert.equal(other.editing, false);
+    other.edit();
+    page.hidden = true;
+    send('visibilitychange', {}, page);
+    assert.equal(other.editing, false);
+    page.hidden = false;
+    other.edit();
+    other.dispose();
+    send('input', { data: 'stale' });
+    assert.deepEqual([listeners(), caret.at(-1)], [0, null]);
+    first.edit();
+    assert.ok(watchers.size > 0 && listeners() > 0);
+  });
+  assert.deepEqual([port.listeners(), port.caret.at(-1)], [0, null]);
+});

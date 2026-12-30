@@ -2,7 +2,7 @@
 //! A scene with the browser renderer, from its start through its frames, and
 //! the loop of a run without a window.
 use super::{Page, Work};
-use crate::{gpu, js, pads, pointer, Measure, Options, SceneFile};
+use crate::{gpu, js, pads, pointer, typing, Measure, Options, SceneFile};
 use std::time::{Duration, Instant};
 use winit::keyboard::ModifiersState;
 
@@ -54,10 +54,18 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn open(options: &Options, scene: &SceneFile, gpu: &gpu::Gpu, size: (f64, f64), density: f64) -> Result<Self, String> {
+    /// Attach the real window and read its focus before any scene code runs.
+    /// A headless session has no window and accepts scripted input from the start.
+    pub fn open(options: &Options, scene: &SceneFile, gpu: &gpu::Gpu, size: (f64, f64), density: f64,
+        attach: impl FnOnce(&mut js::Runtime) -> bool) -> Result<Self, String> {
         let mut runtime = crate::open_runtime(options, 2.0, false, None)?;
+        // Arm the same mixer as the 2D player before a scene can start its first voice.
+        if let Some(path) = options.audio_out.as_deref() {
+            runtime.state.borrow_mut().audio.capture_to(path);
+        }
         let search = options.search.as_deref().or(scene.search.as_deref()).unwrap_or("");
-        let page = Page::install(&mut runtime, gpu, options.power, size, density, search)?;
+        let focused = attach(&mut runtime);
+        let page = Page::install(&mut runtime, gpu, options.power, size, density, search, focused)?;
         crate::run_scene(options, &mut runtime)?;
         Ok(Self { runtime, page, costs: Costs::default() })
     }
@@ -117,7 +125,6 @@ impl Session {
 
 pub fn run_headless(options: Options, scene: SceneFile, process_start: Instant) -> i32 {
     let mut measure = Measure::default();
-    let interval = Duration::from_secs_f64(1.0 / scene.frame_rate);
     let started = Instant::now();
     let mut gpu = match gpu::open(options.backend, options.software, options.compiler, options.power, None) {
         Ok((gpu, _)) => gpu,
@@ -130,7 +137,7 @@ pub fn run_headless(options: Options, scene: SceneFile, process_start: Instant) 
     eprintln!("egret: {:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
     let size = scene.size.unwrap_or((960, 540));
     let started = Instant::now();
-    let mut session = match Session::open(&options, &scene, &gpu, (size.0 as f64, size.1 as f64), options.scale) {
+    let mut session = match Session::open(&options, &scene, &gpu, (size.0 as f64, size.1 as f64), options.scale, |_| true) {
         Ok(session) => session,
         Err(error) => {
             crate::finish(&options, crate::report(&options, Some(&gpu), None, &measure, None, None, Some(&error)));
@@ -138,7 +145,7 @@ pub fn run_headless(options: Options, scene: SceneFile, process_start: Instant) 
         }
     };
     measure.phases.push(("runtime", gpu::elapsed_ms(started)));
-    let failure = frames(&options, &mut session, &mut gpu, &mut measure, size, interval, process_start).err();
+    let failure = frames(&options, &mut session, &mut gpu, &mut measure, size, scene.frame_rate, process_start).err();
     measure.webgpu = Some(session.describe());
     let stage = session.page.shown_size();
     let text = crate::report(&options, Some(&gpu), Some(&mut session.runtime), &measure, Some(size), stage, failure.as_deref());
@@ -146,8 +153,9 @@ pub fn run_headless(options: Options, scene: SceneFile, process_start: Instant) 
     if failure.is_some() { 1 } else { 0 }
 }
 
-fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure: &mut Measure, size: (u32, u32), interval: Duration,
+fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure: &mut Measure, size: (u32, u32), frame_rate: f64,
     process_start: Instant) -> Result<(), String> {
+    let interval = Duration::from_secs_f64(1.0 / frame_rate);
     let since_start = || process_start.elapsed().as_secs_f64() * 1000.0;
     let started = Instant::now();
     while session.load(interval.as_secs_f64() * 1000.0)?.is_none() {
@@ -161,6 +169,7 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
     measure.virtual_ready_ms = session.runtime.state.borrow().virtual_ms;
     let (mut size, mut density) = ((size.0 as f64, size.1 as f64), options.scale);
     let (mut mouse, mut modifiers, mut pad) = (pointer::Mouse::default(), ModifiersState::empty(), None);
+    let mut method = typing::Method::default();
     if !options.pad_steps.is_empty() {
         measure.pad_reader = Some("script");
     }
@@ -192,11 +201,13 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
             session.page.resize(&mut session.runtime, size, density)?;
             eprintln!("egret: window at frame {index} {size:?} by {density}");
         }
-        input(options, session, measure, index, (size, density), (&mut mouse, &mut modifiers, &mut pad))?;
+        input(options, session, measure, index, (size, density), (&mut mouse, &mut modifiers, &mut pad, &mut method))?;
         if options.lose_device == Some(index) {
             eprintln!("egret: frame {index} takes the GPU device away");
             session.page.lose_devices();
         }
+        // Loading turns do not advance the recording. Keep fractional samples across frame boundaries.
+        session.runtime.state.borrow_mut().audio.advance(1.0 / frame_rate);
         let frame_start = Instant::now();
         if let Some(last) = measure.last_frame.replace(frame_start) {
             measure.interval.push(crate::ms(frame_start - last));
@@ -218,12 +229,12 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
         let (width, height, pixels) = session.page.picture()?;
         crate::write_png(path, width, height, &pixels)?;
     }
-    Ok(())
+    session.runtime.state.borrow_mut().audio.finish()
 }
 
 /// What the command line has the player do in this frame.
 fn input(options: &Options, session: &mut Session, measure: &mut Measure, index: u32, (size, density): ((f64, f64), f64),
-    (mouse, modifiers, pad): (&mut pointer::Mouse, &mut ModifiersState, &mut Option<pads::Pad>)) -> Result<(), String> {
+    (mouse, modifiers, pad, method): (&mut pointer::Mouse, &mut ModifiersState, &mut Option<pads::Pad>, &mut typing::Method)) -> Result<(), String> {
     let runtime = &mut session.runtime;
     let place = pointer::Place { x: 0.0, y: 0.0, width: size.0 * density, height: size.1 * density };
     for &(at, x, y) in &options.taps {
@@ -244,6 +255,15 @@ fn input(options: &Options, session: &mut Session, measure: &mut Measure, index:
         eprintln!("egret: key {} {code} at frame {index} taken={taken}", if *down { "down" } else { "up" });
         measure.keys_sent += 1;
         measure.keys_taken += u32::from(taken);
+    }
+    for (_, events) in options.typing_steps.iter().filter(|(at, _)| *at == index) {
+        method.follow(runtime.state.borrow().field.map(|field| field.id));
+        for event in events {
+            let told = method.hear(event.clone());
+            crate::tell_typing(runtime, method, told, measure)?;
+        }
+        let told = method.settle();
+        crate::tell_typing(runtime, method, told, measure)?;
     }
     if pads::script(pad, &options.pad_steps, index) {
         runtime.call_void("EgretDesktopScene", "gamepads", &[js::Arg::Json(pads::to_json(pad.as_slice(), false))])?;

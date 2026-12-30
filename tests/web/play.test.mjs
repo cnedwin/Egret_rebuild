@@ -40,6 +40,39 @@ test('PL01 the entry gives play, touch controls and replay, the text class, the 
   assert.ok(describeErrorCode('PLAY_SFX_UNKNOWN').length > 0);
 });
 
+test('Transparent Play refuses ambiguous input targets before attaching any listeners', async () => {
+  const ownerDocument = { defaultView: { Window: class {}, HTMLCanvasElement: class {} } };
+  const canvas = new ownerDocument.defaultView.HTMLCanvasElement();
+  Object.assign(canvas, { ownerDocument, isConnected: true });
+  const parent = { ownerDocument };
+  for (const options of [
+    { parent, passThroughTo: canvas },
+    { canvas, transparent: true, passThroughTo: canvas },
+    { parent, transparent: true, passThroughTo: null },
+    { parent, transparent: true, passThroughTo: { ownerDocument, isConnected: true } },
+    {
+      parent,
+      transparent: true,
+      passThroughTo: Object.assign(new ownerDocument.defaultView.HTMLCanvasElement(), {
+        ownerDocument: {},
+        isConnected: true
+      })
+    },
+    {
+      parent,
+      transparent: true,
+      passThroughTo: Object.assign(new ownerDocument.defaultView.HTMLCanvasElement(), {
+        ownerDocument,
+        isConnected: false
+      })
+    }
+  ]) {
+    const error = await refusal(() => play({ width: 480, height: 270, ...options }));
+    assert.equal(error?.code, 'PLAY_OPTIONS_INVALID');
+    assert.match(error.message, /passThroughTo/);
+  }
+});
+
 test('PL02 options that cannot make a game are refused before a page is touched, and the message says which', async () => {
   for (const [options, word] of [
     [undefined, 'object'],

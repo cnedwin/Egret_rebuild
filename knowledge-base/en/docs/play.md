@@ -60,6 +60,7 @@ That is the whole game. `setup` builds it; `update` runs once a frame with the s
 | `width`, `height` | The size of the stage in the game's own units: whole numbers above 0. The canvas is scaled to fit and keeps this shape | Required |
 | `background` | The colour a frame is cleared to, and that behind the canvas of a stage that fills the window | Black |
 | `transparent` | `true` clears a frame to nothing, so what the page has under the canvas shows through | The background is drawn |
+| `passThroughTo` | With `transparent: true`, the canvas underneath that receives pointer events in empty areas | Play keeps browser input |
 | `audio` | Built-in effects and music. `true` requires Web Audio; `false` leaves sound to the game | Automatic when a live Web Audio constructor is available |
 | `setup(game)` | Builds the game; may be `async` | Nothing is built |
 | `update(seconds, game)` | One step of the game | No step |
@@ -173,6 +174,19 @@ Pass `parent` or a page-owned `canvas` to give the game its own keyboard focus. 
 A game can explicitly claim a browser shortcut for gameplay: `const release = game.keys.claim('Tab', () => playing)`. While the predicate is true and the game has keyboard focus, the shortcut is admitted to the gameplay key snapshot rather than a nonmodal view or page navigation. An active modal or question takes precedence. When the predicate is false, native view focus and ordinary embedded page navigation are unchanged. The returned function removes this claim; a restart or disposal removes the game's registrations.
 
 An embedded canvas with no `tabindex` gets `0` while the game is open. An explicit value such as `-1` is respected. For a decorative stage whose interaction is entirely in HTML, mark its container `inert`. With `transparent: true`, both the rendered surface and the engine-created holder let the page show through. A caller-provided canvas keeps its own styles.
+
+In a browser, `transparent: true` alone leaves input with Play. To let a player drag a scene through gaps in the interface, position the Play canvas over the scene canvas. Set `PlayOptions.passThroughTo` to that lower canvas. It must be a different `HTMLCanvasElement` already connected to the same document.
+
+```js
+const game = await play({
+  width: 960, height: 540, canvas: uiCanvas,
+  transparent: true, passThroughTo: sceneCanvas
+});
+```
+
+A press in empty space over the scene goes to the lower canvas. A press on a control stays with Play. The layer that received the press keeps the drag even when the pointer crosses a button. Play dialogs also block input to the scene. Forwarded events are copies with `isTrusted === false`. Use an original user gesture for browser actions that require one.
+
+Omit this option on [native desktop WebGPU](world3d-pc-webgpu.md). Its overlay already routes empty areas to the main canvas. Mini games, `play3d` and `play3dAttached` reject the option.
 
 For a fixed-ratio game, use `fit: 'contain'` and pass the logical stage width and height to `createBrowserSemantics({ semantics, canvas: game.canvas, width, height })` from `@egret/engine/web/semantics`. The projection measures the fitted canvas inside the letterbox. Positive axis-aligned CSS scaling and translation on its ancestors are supported. Call `projection.sync()` after changing an ancestor’s CSS transform without resizing it. Surfaces that the page rotates, skews, reflects or shows in perspective are refused. A canvas that the engine turns for [`orientation`](screen-fit.md#a-game-made-for-one-orientation) is followed.
 

@@ -46,6 +46,8 @@ export { createGestures } from '../gestures.js';
 const invalid = (why: string): EgretError => new EgretError('PLAY_OPTIONS_INVALID', { cause: new TypeError(why) });
 /** A 2D game with an orientation may be shown turned, which a 3D picture is not: the two would no longer lie together. */
 function refuseOrientation(options: object, of: string): void {
+  if ((options as { readonly passThroughTo?: unknown }).passThroughTo !== undefined)
+    throw invalid(of + ' owns its input and takes no passThroughTo');
   if ((options as { readonly orientation?: unknown }).orientation !== undefined)
     throw invalid(of + ' takes no orientation: a 3D picture is not turned');
 }
@@ -604,7 +606,10 @@ export interface Play3DGame
  * Its interface starts at screen density within the frame budget unless given a ratio or `wholeScale`.
  */
 export interface Play3DOptions
-  extends Omit<PlayOptions, 'setup' | 'update' | 'canvas' | 'renderMode' | 'frameRate' | 'orientation'> {
+  extends Omit<
+    PlayOptions,
+    'setup' | 'update' | 'canvas' | 'renderMode' | 'frameRate' | 'orientation' | 'passThroughTo'
+  > {
   readonly setup?: (game: Play3DGame) => void | Promise<void>;
   readonly update?: (seconds: number, game: Play3DGame) => void;
 }
@@ -612,7 +617,7 @@ export interface Play3DOptions
 /** A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. It takes no `orientation`.
  * The interface follows its displayed size at startup unless given a numeric ratio or `wholeScale`.
  */
-export interface Play3DAttachedOptions extends Omit<PlayOptions, 'transparent' | 'orientation'> {
+export interface Play3DAttachedOptions extends Omit<PlayOptions, 'transparent' | 'orientation' | 'passThroughTo'> {
   /**
    * After optional Play setup, returns the borrowed world to draw. It may load art asynchronously before becoming
    * active, or return undefined to leave just the native interface visible (for example, a retry panel).

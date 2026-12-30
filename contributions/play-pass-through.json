@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/shared/overlayPointer.ts",
+      "originRole": "First-party pointer routing shared between Play and World3D overlays, extracted from the existing overlay handler and extended with one-hop ownership under Apache-2.0 with AI assistance.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/web/play-pass-through-browser.mjs",
+      "originRole": "First-party browser regression for transparent Play pointer ownership and repeated opening over another canvas. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/play-pass-through.json",
+      "originRole": "First-party bilingual change note for the transparent Play pointer option. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

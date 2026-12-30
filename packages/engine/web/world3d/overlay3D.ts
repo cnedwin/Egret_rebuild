@@ -19,6 +19,7 @@ import type { SharedWebGL2PageBatching } from '../webgl2.js';
 import type { ScreenFit, ScreenInsets, ScreenSize, ScreenUiScale } from '../screen.js';
 import { createOverlayScreenReporter } from './overlayScreenReport.js';
 import { hitTestStage } from '../internal/stageQueries.js';
+import { forwardOverlayPointers } from '../shared/overlayPointer.js';
 
 /** A 2D overlay to make over a 3D view: its size, backend, pixel ratio, update, and whether it lets input through. */
 export interface World3DOverlayOptions {
@@ -105,17 +106,6 @@ export interface World3DOverlay {
 /** The fits an overlay takes: three that lay a stage of fixed size over the 3D canvas, and five that fill it. */
 const PLANNED = ['expand', 'fixedWidth', 'fixedHeight', 'fixedNarrow', 'fixedWide'] as const;
 const OVERLAY_FITS = ['stretch', 'contain', 'cover', ...PLANNED] as const;
-
-const FORWARDED = [
-  'pointerdown',
-  'pointermove',
-  'pointerup',
-  'pointercancel',
-  'click',
-  'wheel',
-  'contextmenu',
-  'dblclick'
-] as const;
 
 /**
  * Lays a transparent 2D stage over `canvas` (the 3D canvas, which must sit in a positioned parent) and starts it.
@@ -261,9 +251,6 @@ export async function createWorld3DOverlay(
     throw cause;
   }
 
-  // Pointers that started on an empty part of the interface belong to the 3D canvas until they lift.
-  const passing = new Set<number>();
-  let pendingClick: { id: number; x: number; y: number } | undefined;
   const empty = (event: MouseEvent): boolean => {
     const box = overlay.getBoundingClientRect();
     if (!(box.width > 0 && box.height > 0)) return true;
@@ -277,122 +264,7 @@ export async function createWorld3DOverlay(
       return true;
     }
   };
-  const reportHoverFailure = (cause: unknown): void => {
-    if (options.onError !== undefined) options.onError(cause);
-    else if (typeof globalThis.reportError === 'function') globalThis.reportError(cause);
-    else void Promise.reject(cause);
-  };
-  const forward = (event: Event): void => {
-    if (options.passThrough === false) return;
-    const pointer = event as PointerEvent;
-    const id = Number.isSafeInteger(pointer.pointerId) ? pointer.pointerId : -1;
-    // A scene listener may obtain actual native capture from a forwarded down. Its trusted terminal
-    // event then bypasses the overlay. Never retain that ownership for the next use of the same id.
-    if (event.target !== overlay) {
-      if (event.isTrusted && (event.type === 'pointerup' || event.type === 'pointercancel')) {
-        passing.delete(id);
-        if (pointer.isPrimary) pendingClick = undefined;
-      }
-      return;
-    }
-    let send: boolean;
-    if (event.type === 'pointerdown') {
-      passing.delete(id);
-      if (pointer.isPrimary) pendingClick = undefined;
-      send = empty(pointer);
-      if (send) passing.add(id);
-    } else if (event.type === 'pointerup' || event.type === 'pointercancel') {
-      send = passing.delete(id);
-      if (pointer.isPrimary) {
-        // Native click is separate from the pointer pair. A drag out of UI cannot acquire scene click ownership.
-        pendingClick =
-          send && event.isTrusted && event.type === 'pointerup' && pointer.button === 0 && empty(pointer)
-            ? { id, x: pointer.clientX, y: pointer.clientY }
-            : undefined;
-      }
-    } else if (event.type === 'click') {
-      const claimed = pendingClick;
-      if (event.isTrusted) pendingClick = undefined;
-      // Older browsers can report a trusted click as MouseEvent without an identifier.
-      send =
-        event.isTrusted &&
-        pointer.detail > 0 &&
-        claimed !== undefined &&
-        (id === claimed.id ||
-          (id === -1 && Math.abs(pointer.clientX - claimed.x) <= 1 && Math.abs(pointer.clientY - claimed.y) <= 1));
-    } else if (event.type === 'pointermove') {
-      // A drag that began on the scene stays with it; a hover goes where the interface is empty.
-      send = passing.has(id) || (pointer.buttons === 0 && empty(pointer));
-    } else send = empty(pointer);
-    if (!send) return;
-    event.stopImmediatePropagation();
-    if (event.type !== 'pointermove' || passing.has(id)) event.preventDefault();
-    const Kind = (event.constructor as typeof Event) ?? Event;
-    const copy = new (Kind as unknown as new (type: string, init: object) => Event)(event.type, {
-      bubbles: true,
-      cancelable: true,
-      composed: true,
-      detail: pointer.detail,
-      clientX: pointer.clientX,
-      clientY: pointer.clientY,
-      screenX: pointer.screenX,
-      screenY: pointer.screenY,
-      movementX: pointer.movementX,
-      movementY: pointer.movementY,
-      button: pointer.button,
-      buttons: pointer.buttons,
-      pointerId: pointer.pointerId,
-      pointerType: pointer.pointerType,
-      isPrimary: pointer.isPrimary,
-      pressure: pointer.pressure,
-      ctrlKey: pointer.ctrlKey,
-      shiftKey: pointer.shiftKey,
-      altKey: pointer.altKey,
-      metaKey: pointer.metaKey,
-      deltaX: (event as WheelEvent).deltaX,
-      deltaY: (event as WheelEvent).deltaY,
-      deltaMode: (event as WheelEvent).deltaMode
-    });
-    canvas.dispatchEvent(copy);
-    // A scene-owned original never reaches the overlay adapter. End its former hover, even if an
-    // app's leave callback fails: the scene has already received its event.
-    if (
-      game.hover?.state === 'active' &&
-      id >= 0 &&
-      (pointer.pointerType === 'mouse' || pointer.pointerType === 'pen')
-    ) {
-      try {
-        if (event.type === 'pointerdown') game.hover.leave(id, 'contact');
-        else if (event.type === 'pointercancel') game.hover.leave(id, 'pointercancel');
-        else if (event.type === 'pointermove') game.hover.leave(id, pointer.buttons === 0 ? 'outside' : 'contact');
-      } catch (cause) {
-        reportHoverFailure(cause);
-      }
-    }
-  };
-  // Capturing on the window runs before the 2D game's own listeners on the overlay.
-  for (const type of FORWARDED) win.addEventListener(type, forward, { capture: true, passive: false });
-  const releaseOwnership = (): void => {
-    passing.clear();
-    pendingClick = undefined;
-  };
-  const visibility = (): void => {
-    if (doc.visibilityState === 'hidden') releaseOwnership();
-  };
-  const lock = (): void => {
-    releaseOwnership();
-    if (doc.pointerLockElement !== null && game.hover?.state === 'active') {
-      try {
-        game.hover.leaveAll('outside');
-      } catch (cause) {
-        reportHoverFailure(cause);
-      }
-    }
-  };
-  win.addEventListener('blur', releaseOwnership);
-  win.addEventListener('pagehide', releaseOwnership);
-  doc.addEventListener('visibilitychange', visibility);
-  doc.addEventListener('pointerlockchange', lock);
+  const stopPassing = forwardOverlayPointers(overlay, canvas, game, empty, options);
 
   const stopScreenReport = createOverlayScreenReporter(game, overlay, canvas);
   const ready = performance.now();
@@ -416,12 +288,7 @@ export async function createWorld3DOverlay(
     },
     async dispose(): Promise<void> {
       stopScreenReport();
-      for (const type of FORWARDED) win.removeEventListener(type, forward, { capture: true });
-      win.removeEventListener('blur', releaseOwnership);
-      win.removeEventListener('pagehide', releaseOwnership);
-      doc.removeEventListener('visibilitychange', visibility);
-      doc.removeEventListener('pointerlockchange', lock);
-      releaseOwnership();
+      stopPassing();
       observer?.disconnect();
       win.removeEventListener('resize', place);
       await game.dispose();
