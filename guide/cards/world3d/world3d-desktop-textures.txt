@@ -41,5 +41,6 @@ const wall = createStandardMaterial3D({ map, normalMap });
 - **Watch** `Renderer3DInfo.textureStreaming`, a `TextureStreamingInfo3D`: `residentBytes`, `budgetBias` (above 0 means the budget is too small for the view), `unsupported`, `failures`, `lastError`.
 - **One texture sharper or softer:** `StreamedTexture3D.detailScale`. **All of them:** `TextureStreamingSettings3D.detailBias`.
 - Work moves on only in frames that are drawn.
+- Native players draw no compressed, half-float or streamed texture (`image-left-out` in `game.adaptations`): load PNG or JPEG there.
 
 需要大量 4K 贴图时，用编码工具生成 KTX2，再用 `loadStreamedTexture3D` 载入，并设置 `textureStreaming.budgetBytes`。画面一直模糊时，先看 `unsupported`、`budgetBias` 和 `lastError`。

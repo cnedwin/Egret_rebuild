@@ -76,6 +76,7 @@ const wall = createStandardMaterial3D({ map });
 - 逐级加载的贴图只能按键存进场景：给 `serializeScene3D` 传 `textureKey`。它的像素不能替换，`flipY` 会被拒绝。
 - 边长为 2 的幂的文件才能逐级加载，其他边长只有文件很小时才能打开。
 - 有符号的 BC5 和 BC6H 文件会被拒绝。
+- 原生播放器只接受每色 8 位、像素可读的贴图。块压缩贴图、半浮点贴图和 `loadStreamedTexture3D` 的贴图在那里不画：表面只剩自己的颜色，`game.adaptations` 里有 `image-left-out`。做原生包时，请在加载处改用 PNG 或 JPEG。`renderer.textureStreaming` 在那里可以设置，但没有作用。
 
 ## 实测
 

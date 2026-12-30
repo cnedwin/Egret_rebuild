@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import {createPostProcessSettings3D, createPortableWorld3D} from '@egret/native-world3d';
+import {TextureStreamingSettings3D, createPostProcessSettings3D, createPortableWorld3D} from '@egret/native-world3d';
 import {createNativeWorldPageRegistry} from '@egret/native-world-pages';
 import {Attribute3D, createPlainMass3D, createUnlitMaterial3D, CubeTexture3D, frustumIntersectsSphere, Geometry3D,
   GpuParticles3D, HdrCubeTexture3D, InstancedMesh3D, isBuiltinWaterMaterial3D, isTexturePixels3D, Light3D, Lod3D,
@@ -55,9 +55,16 @@ const slotsOf = node => Array.isArray(node.material) ? node.material : [node.mat
 const SCREEN_EFFECTS = ['reflections','autoExposure','lut','motionBlur'];
 function postSettings(renderer, automaticBloom, report) {
   const p = renderer.postProcess;
-  for (const name of SCREEN_EFFECTS) if (p[name]?.enabled) report('screen-effect-left-out');
+  const without = (feature,name) => {
+    report(name);
+    renderer.info.features[feature] = 'unavailable';
+  };
+  for (const name of SCREEN_EFFECTS) if (p[name]?.enabled) without(name,'screen-effect-left-out');
+  if (p.enabled) for (const pass of p.passes) if (pass.enabled) without('pass:'+pass.key,'screen-effect-left-out');
   // The browser gathers frames in buffers of its own. Here each frame is shown by itself.
-  if (p.temporal?.enabled) report('temporal-as-single-frames');
+  if (p.temporal?.enabled) without('temporal','temporal-as-single-frames');
+  // The player sizes the picture of the world by itself.
+  if (p.enabled && p.renderScale < 1) without('renderScale','render-scale-as-full');
   const limit = (value,low,high,fallback) => {
     const result = clamp(value,low,high,fallback);
     if (result !== value) report('normalized-post-settings');
@@ -1442,6 +1449,15 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
     // observe the same logical surface as Play, without reallocating it.
     resizeToDisplaySize() { return false; },
     shadowsEnabled:true, exposure:1, toneMapping:'aces', postProcess:createPostProcessSettings3D(),
+    // What a browser's renderer has, so that a game need not ask where it runs. The counters belong to the player's own
+    // renderer, which does not hand them out, so they stay 0; `features` names what this frame is drawn without.
+    info:{frame:0,drawCalls:0,triangles:0,visited:0,culled:0,lightsDropped:0,lightsTiled:0,shadowMaps:0,programs:0,
+      geometries:0,textures:0,features:{}},
+    // Kept and without effect: a player loads no streamed textures.
+    textureStreaming:new TextureStreamingSettings3D(),
+    // The player makes its pipelines when it starts. False says that none was made for this call.
+    async preparePipelines() { return false; },
+    async preparePrograms() {},
     renderReflectionPass(scene, camera, pass) {
       if (scene !== view?.scene) throw Error('Expected the active Wing world for reflection');
       hidden.set(pass.target, pass.hidden);
@@ -1483,7 +1499,9 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
     report('reflection-left-out');
   }
   function adapt(snapshot,set,cleanup,{wary,eager}) {
-    const {scene,camera,shadows} = snapshot;
+    const {scene,camera,shadows} = snapshot, {features} = renderer.info;
+    const probes = scene.indirectLight;
+    if (probes?.enabled && (probes.volumes.length || probes.reflectionProbes.length)) features.indirectLight = 'unavailable';
     scene.updateWorldMatrices();
     camera.updateViewMatrices();
     masses(scene,camera,set,cleanup,true);
@@ -1532,6 +1550,8 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
       camera,mirrored:Boolean(reflection),idle:eager ? new Set() : nodes.idle,poses:wary ? new Map() : undefined,maimed:false,prepared};
     for (const node of nodes.meshes) adaptObject(node,camera,state,set,cleanup);
     for (const material of state.materials) {
+      const program = material.extension?.program;
+      if (program) features[program.feature ?? program.key] = 'unavailable';
       if (state.water.has(material)) adaptWater(material,set,report);
       else adaptMaterial(material,set,report,{known,plain:images.plain,thin:!state.solid.has(material),afterWater:state.water.size>0});
       adaptReflection(material,reflection,set,report);
@@ -1610,6 +1630,8 @@ export function wingWorld(services, width, height, report, hooks, adaptiveAnisot
       }};
     },
     world3D(sun) {
+      renderer.info.frame++;
+      for (const name in renderer.info.features) delete renderer.info.features[name];
       fitEye?.();
       const {scene} = view;
       const size = 2**Math.round(Math.log2(clamp(sun?.shadow.mapSize || 1024,128,2048,1024)));

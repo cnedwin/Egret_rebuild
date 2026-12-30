@@ -76,6 +76,7 @@ The file is plain KTX2 without supercompression, so the server needs only range 
 - A streamed texture is saved in a scene only by its key: give `textureKey` to `serializeScene3D`. Its pixels cannot be replaced, and `flipY` is refused.
 - Sides that are powers of two stream. A file with other sides opens only when it is small.
 - Signed BC5 and BC6H files are refused.
+- Native players take textures of eight bits a color with readable pixels. They leave out textures of compressed blocks, of half floats and of `loadStreamedTexture3D`: the surface keeps its color without that picture, and `game.adaptations` holds `image-left-out`. Give a native build PNG or JPEG pictures, chosen where the game loads them. `renderer.textureStreaming` can be set there and does nothing.
 
 ## Measured
 
