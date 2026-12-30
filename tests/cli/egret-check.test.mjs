@@ -763,3 +763,142 @@ test('EC24 Wing scans authored modules under src even when their names resemble 
     [['unknown-name', 'src/build/score.ts']]
   );
 });
+
+const nativeEntry = '<script type="module" src="./game.mjs"></script>';
+test('EC25 a direct browser import needs its URL even when its source was scanned', async t => {
+  const { root, folder } = game({
+    'index.html': nativeEntry,
+    'package.json': '{"type":"module"}',
+    'game.mjs': "import './dep.mjs';",
+    'dep.mjs': ''
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const check = async (...flags) => JSON.parse((await main(['check', folder, ...flags, '--json'], [])).text);
+  assert.equal((await check('--strict')).exitCode, 0);
+  fs.writeFileSync(path.join(folder, 'game.mjs'), "\nimport './dep';");
+  const warn = await check();
+  assert.equal(warn.exitCode, 0);
+  assert.equal(warn.coverage.complete, true);
+  assert.deepEqual(
+    warn.diagnostics.map(d => [d.code, d.severity, d.file, d.line]),
+    [['native-module-url', 'warning', 'game.mjs', 2]]
+  );
+  assert.match(warn.diagnostics[0].message, /\/dep\b.*dep\.mjs/);
+  assert.equal((await check('--strict')).exitCode, 1);
+  assert.equal((await check('--strict', '--rewritten-urls')).exitCode, 0);
+  assert.match((await main(['help'], [])).text, /--rewritten-urls/);
+  fs.writeFileSync(path.join(folder, 'game.mjs'), "import './absent.mjs';");
+  for (const flags of [[], ['--rewritten-urls']]) {
+    const missing = await check('--strict', ...flags);
+    assert.equal(missing.exitCode, 1);
+    assert.equal(missing.coverage.complete, false);
+    assert.deepEqual(
+      missing.diagnostics.map(d => d.code),
+      ['incomplete-check']
+    );
+  }
+});
+
+test('EC26 native module paths follow the page, exact files, directory URLs and import maps', t => {
+  const { root, folder } = game({
+    'index.html': [
+      '<!-- <script type=module src=unused.js></script> -->',
+      "<script type='importmap'>" +
+        JSON.stringify({
+          imports: { './src/alias': './entry.js', './src/remap': './other.mjs', './src/lib/': './real/' },
+          scopes: { './src/': { './src/scoped': './other.mjs' } }
+        }) +
+        '</script>',
+      '<script type=module>import "./src/first.js?v=2";</script>',
+      '<script src="unused.js"></script>'
+    ].join('\n'),
+    'src/first.js': [
+      "export * from './alias';",
+      "import './remap';",
+      "import './lib/thing.js';",
+      "import './scoped';",
+      "import './exact';",
+      "import './sub/';",
+      "import './sub';",
+      "import('./hello%20world?rev=1#v2');",
+      "import './score.js';"
+    ].join('\n'),
+    'src/exact': "import './hit';",
+    'src/hit.js': '',
+    'src/exact.js': '',
+    'src/sub/index.mjs': '',
+    'src/hello world.mjs': '',
+    'src/score.ts': '',
+    'src/remap.js': '',
+    'src/scoped.mjs': '',
+    'other.mjs': '',
+    'real/thing.js': '',
+    'entry.js': "export * from './src/first.js';\nimport './child';",
+    'child.js': '',
+    'unused.js': "import './child';"
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const result = checkGame(folder, ROOT);
+  assert.deepEqual(
+    result.findings.map(d => [d.rule, d.file, d.line]),
+    [
+      ['native-module-url', 'entry.js', 2],
+      ['native-module-url', 'src/exact', 1],
+      ['native-module-url', 'src/first.js', 6],
+      ['native-module-url', 'src/first.js', 7],
+      ['native-module-url', 'src/first.js', 8]
+    ]
+  );
+  assert.match(result.findings[2].message, /sub\/index\.mjs/);
+  assert.match(result.findings[4].message, /hello%20world\?rev=1.*hello world\.mjs/);
+  assert.equal(result.coverage.complete, true);
+});
+
+test('EC27 Wing, TypeScript and bundler inputs keep their source-resolution rules', t => {
+  for (const files of [
+    { 'wing.project.json': '{"engine":"builtin"}' },
+    { 'index.html': '<script type=module src="./src/main.ts"></script>', 'src/main.ts': "import '../game.mjs';" },
+    { 'package.json': '{"scripts":{"build":"vite build"}}' },
+    { 'webpack.config.js': '' },
+    { 'index.html': '<script type=module src="https://outside.invalid/game.mjs"></script>' }
+  ]) {
+    const { root, folder } = game({ 'index.html': nativeEntry, 'game.mjs': "import './dep';", 'dep.js': '', ...files });
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    assert.deepEqual(checkGame(folder, ROOT).findings, [], JSON.stringify(files));
+  }
+});
+
+test('EC28 browser URLs honor the page base and keep unreadable paths incomplete', t => {
+  const { root, folder } = game({
+    'index.html': [
+      '<!-- <base href="/no/"> -->',
+      '<base href="./client/">',
+      '<script type="module" src="game.js?ver=1#start"></script>',
+      '<script type=module>import "./dep#tag";</script>'
+    ].join('\n'),
+    'client/game.js': [
+      "import '../';",
+      "import './bad%ZZ';",
+      "import './sub%2Fpart.mjs';",
+      "import './encoded%23thing.mjs?rev=1';"
+    ].join('\n'),
+    'client/dep.js': '',
+    'index.mjs': '',
+    'client/encoded#thing.mjs': '',
+    'client/sub/part.mjs': ''
+  });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { findings, coverage } = checkGame(folder, ROOT);
+  assert.equal(coverage.complete, false);
+  assert.deepEqual(
+    findings.map(item => [item.file, item.line, item.rule]),
+    [
+      ['client/game.js', 1, 'native-module-url'],
+      ['client/game.js', 2, 'incomplete-check'],
+      ['client/game.js', 3, 'incomplete-check'],
+      ['index.html', 4, 'native-module-url']
+    ]
+  );
+  assert.match(findings[0].message, /index\.mjs/);
+  assert.match(findings[3].message, /\/client\/dep for \.\/dep#tag/);
+});

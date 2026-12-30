@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "Check native module URLs and copy types with a game",
+    "body": "For a directly served module, `egret check` warns if a relative URL relies on an inferred extension or directory index. `--rewritten-urls` leaves URL resolution to a configured server. `vendor-game.mjs --types` includes the declarations and a TypeScript configuration for the selected engine entries."
+  },
+  "zh": {
+    "title": "检查原生模块地址，按需随游戏复制类型声明",
+    "body": "浏览器直接加载模块时，如果相对地址依赖补后缀或补目录索引，`egret check` 会发出警告。已配置地址重写的服务器可用 `--rewritten-urls`。`vendor-game.mjs --types` 会为选定的引擎入口附带声明和 TypeScript 配置。"
+  },
+  "guide": [
+    "choose-entry",
+    "vendor-engine"
+  ]
+}
