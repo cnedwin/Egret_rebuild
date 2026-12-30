@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2308 个导出，其中 90 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2316 个导出，其中 90 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -364,6 +364,8 @@
 | `BakeAnimationOptions3D` | 接口 | How many frames a second clips are baked at. |
 | `bakeAnimationTexture3D` | 函数 | Sample clips into an animation texture. |
 | `BakedClip3D` | 接口 | One clip baked into an animation texture: its name, first frame, frame count and length. |
+| `BakeHit3D` | 接口 | What a ray met; `BakeGeometry3D.trace` writes it. |
+| `bakeLightMap3D` | 函数 | Bake visible sky and diffuse interreflection on the triangle fronts of one static mesh. |
 | `BakeProgress3D` | 接口 | How far a task has come: the share done of the stage it is in, 0 to 1. |
 | `BakeSceneOptions3D` | 接口 | Which of a scene's meshes stop and return light in a bake. |
 | `BakeTask3D` | 类 | Work that runs a few milliseconds at a time. |
@@ -383,6 +385,7 @@
 | `Camera3D` | 类 | A camera: its projection, and calls that turn screen points into rays and world points into screen points. |
 | `CameraHelper3D` | 类 | Outline of a camera's view volume. |
 | `CapsuleGeometryOptions3D` | 接口 | A capsule to make: its radius, height and segments. |
+| `captureRayScene3D` | 函数 | Gather the same static geometry used by probe baking for offline CPU and native ray queries. |
 | `cascadeSplits3D` | 函数 | View-space far distance of each cascade, blending uniform and logarithmic spacing. |
 | `CatmullRomCurve3D` | 类 | Smooth curve through every control point. |
 | `CatmullRomKind3D` | 类型 | How a Catmull-Rom curve is parameterized between its points. |
@@ -471,6 +474,7 @@
 | `createLambertMaterial3D` | 函数 | Diffuse-only lighting; the cheapest lit model. |
 | `createLatheGeometry3D` | 函数 | Revolve a profile of [x, y] points (x is the distance from the Y axis) around Y. |
 | `createLightHelper3D` | 函数 | Makes lines that show where a light is and where it shines. |
+| `createLightMapGeometry3D` | 函数 | Make an independently owned static mesh with a new second UV set. |
 | `createLimbIK3D` | 函数 | A two-link reach for the limb that ends in `end`: a hand below a forearm and an upper arm, or a foot. |
 | `createLineMaterial3D` | 函数 | Unlit line or point material; pair it with a 'lines', 'line-strip' or 'points' geometry. |
 | `createLookAt3D` | 函数 | A look that turns the joints of the rig under `root` towards its `target`. |
@@ -696,6 +700,9 @@
 | `LIGHT3D_LIMITS` | 值 | The most directional, point, tiled point and spot lights a scene lights, and the most shadows. |
 | `LIGHT_PROBES3D_LIMITS` | 值 | The most probes a volume holds, and the most volumes a scene uses at once. |
 | `LightHelper3D` | 类 | Shows where a light is and where it points: a ray for directional, a cone for spot, a range sphere for point lights. |
+| `LightMapBakeOptions3D` | 接口 | Static triangle receiver. |
+| `LightMapBakeResult3D` | 接口 | A linear RGBA16F light map, ready to assign to a lit material and owned by the caller. |
+| `LightMapUvOptions3D` | 接口 | Unwrap a static triangle mesh for one square light map. |
 | `LightOptions3D` | 接口 | A light to make: its color and intensity, and whether it casts shadows. |
 | `LightProbeBakeOptions3D` | 接口 | How probes are baked. |
 | `LightProbeVolume3D` | 类 | A box of light probes, `min` to `max` with its fade. |
@@ -830,6 +837,7 @@
 | `rayIntersectBox` | 函数 | Slab test; returns the entry distance (0 when the origin is inside) or -1. |
 | `rayIntersectSphere` | 函数 | Distance along the ray to the sphere, or -1 when it misses. |
 | `rayIntersectTriangle` | 函数 | Moller-Trumbore. |
+| `RayScene3D` | 接口 | A frozen scene for offline ray queries. |
 | `REFLECTION_PROBES3D_LIMITS` | 值 | The most reflection probes a scene uses at once. |
 | `ReflectionProbe3D` | 类 | One reflection probe. |
 | `ReflectionProbeOptions3D` | 接口 | A place to take a picture of the surroundings from, and the box it stands for. |

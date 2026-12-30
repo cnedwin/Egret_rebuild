@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2308 exports; 90 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2316 exports; 90 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -364,6 +364,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `BakeAnimationOptions3D` | interface | How many frames a second clips are baked at. |
 | `bakeAnimationTexture3D` | function | Sample clips into an animation texture. |
 | `BakedClip3D` | interface | One clip baked into an animation texture: its name, first frame, frame count and length. |
+| `BakeHit3D` | interface | What a ray met; `BakeGeometry3D.trace` writes it. |
+| `bakeLightMap3D` | function | Bake visible sky and diffuse interreflection on the triangle fronts of one static mesh. |
 | `BakeProgress3D` | interface | How far a task has come: the share done of the stage it is in, 0 to 1. |
 | `BakeSceneOptions3D` | interface | Which of a scene's meshes stop and return light in a bake. |
 | `BakeTask3D` | class | Work that runs a few milliseconds at a time. |
@@ -383,6 +385,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `Camera3D` | class | A camera: its projection, and calls that turn screen points into rays and world points into screen points. |
 | `CameraHelper3D` | class | Outline of a camera's view volume. |
 | `CapsuleGeometryOptions3D` | interface | A capsule to make: its radius, height and segments. |
+| `captureRayScene3D` | function | Gather the same static geometry used by probe baking for offline CPU and native ray queries. |
 | `cascadeSplits3D` | function | View-space far distance of each cascade, blending uniform and logarithmic spacing. |
 | `CatmullRomCurve3D` | class | Smooth curve through every control point. |
 | `CatmullRomKind3D` | type | How a Catmull-Rom curve is parameterized between its points. |
@@ -471,6 +474,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createLambertMaterial3D` | function | Diffuse-only lighting; the cheapest lit model. |
 | `createLatheGeometry3D` | function | Revolve a profile of [x, y] points (x is the distance from the Y axis) around Y. |
 | `createLightHelper3D` | function | Makes lines that show where a light is and where it shines. |
+| `createLightMapGeometry3D` | function | Make an independently owned static mesh with a new second UV set. |
 | `createLimbIK3D` | function | A two-link reach for the limb that ends in `end`: a hand below a forearm and an upper arm, or a foot. |
 | `createLineMaterial3D` | function | Unlit line or point material; pair it with a 'lines', 'line-strip' or 'points' geometry. |
 | `createLookAt3D` | function | A look that turns the joints of the rig under `root` towards its `target`. |
@@ -696,6 +700,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `LIGHT3D_LIMITS` | value | The most directional, point, tiled point and spot lights a scene lights, and the most shadows. |
 | `LIGHT_PROBES3D_LIMITS` | value | The most probes a volume holds, and the most volumes a scene uses at once. |
 | `LightHelper3D` | class | Shows where a light is and where it points: a ray for directional, a cone for spot, a range sphere for point lights. |
+| `LightMapBakeOptions3D` | interface | Static triangle receiver. |
+| `LightMapBakeResult3D` | interface | A linear RGBA16F light map, ready to assign to a lit material and owned by the caller. |
+| `LightMapUvOptions3D` | interface | Unwrap a static triangle mesh for one square light map. |
 | `LightOptions3D` | interface | A light to make: its color and intensity, and whether it casts shadows. |
 | `LightProbeBakeOptions3D` | interface | How probes are baked. |
 | `LightProbeVolume3D` | class | A box of light probes, `min` to `max` with its fade. |
@@ -830,6 +837,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `rayIntersectBox` | function | Slab test; returns the entry distance (0 when the origin is inside) or -1. |
 | `rayIntersectSphere` | function | Distance along the ray to the sphere, or -1 when it misses. |
 | `rayIntersectTriangle` | function | Moller-Trumbore. |
+| `RayScene3D` | interface | A frozen scene for offline ray queries. |
 | `REFLECTION_PROBES3D_LIMITS` | value | The most reflection probes a scene uses at once. |
 | `ReflectionProbe3D` | class | One reflection probe. |
 | `ReflectionProbeOptions3D` | interface | A place to take a picture of the surroundings from, and the box it stands for. |

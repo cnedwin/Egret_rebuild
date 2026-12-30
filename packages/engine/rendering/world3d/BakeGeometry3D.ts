@@ -107,6 +107,19 @@ export class BakeGeometry3D {
     this.#nodes = nodes;
     this.triangleCount = triangleCount;
   }
+  /** Copy the sorted triangle soup for an external accelerator. Its primitive IDs match CPU hits. */
+  copyPositions(): Float32Array {
+    const out = new Float32Array(this.triangleCount * 9);
+    for (let i = 0; i < out.length; i += 9) {
+      for (let a = 0; a < 3; a++) {
+        const origin = this.#triangles[i + a]!;
+        out[i + a] = origin;
+        out[i + 3 + a] = origin + this.#triangles[i + 3 + a]!;
+        out[i + 6 + a] = origin + this.#triangles[i + 6 + a]!;
+      }
+    }
+    return out;
+  }
   albedo(triangle: number, channel: number): number {
     return this.#albedo[triangle * 3 + channel]!;
   }
@@ -553,4 +566,39 @@ function bestCut(boxes: Float64Array, counts: Uint32Array, right: Float64Array):
     }
   }
   return cut;
+}
+
+/** A frozen scene for offline ray queries. Indices refer to this snapshot alone. */
+export interface RayScene3D {
+  /** Nine floats per world-space triangle. Changing this copy cannot affect the CPU reference. */
+  readonly positions: Float32Array;
+  /** Linear diffuse RGB per primitive, in the same order. */
+  readonly albedo: Float32Array;
+  /** Intersect both sides, returning the nearest forward hit, or undefined. */
+  intersect(origin: ArrayLike<number>, direction: ArrayLike<number>, reach: number): BakeHit3D | undefined;
+}
+
+/** Gather the same static geometry used by probe baking for offline CPU and native ray queries. */
+export function captureRayScene3D(root: Object3D, options: BakeSceneOptions3D = {}): RayScene3D {
+  const gather = gatherBakeGeometry3D(root, [-Infinity, -Infinity, -Infinity, Infinity, Infinity, Infinity], options);
+  let step = gather.next();
+  while (!step.done) step = gather.next();
+  const scene = step.value;
+  const albedo = new Float32Array(scene.triangleCount * 3);
+  for (let t = 0; t < scene.triangleCount; t++) {
+    for (let c = 0; c < 3; c++) albedo[3 * t + c] = scene.albedo(t, c);
+  }
+  return {
+    positions: scene.copyPositions(),
+    albedo,
+    intersect(origin, direction, reach) {
+      const x = origin?.[0]!, y = origin?.[1]!, z = origin?.[2]!;
+      const a = direction?.[0]!, b = direction?.[1]!, c = direction?.[2]!;
+      if (![x, y, z, a, b, c, reach].every(Number.isFinite) || reach <= 0 ||
+          Math.abs(Math.hypot(a, b, c) - 1) > 0.0001)
+        throw new World3DError('WORLD3D_INPUT_INVALID', 'ray scene: origin, unit direction and positive distance');
+      const hit = { distance: reach, triangle: -1, back: false };
+      return scene.trace(hit, x, y, z, a, b, c, reach, false) ? hit : undefined;
+    }
+  };
 }
