@@ -602,7 +602,7 @@ fn egretSheenShare(nv: f32, rough: f32) -> f32 {
 `,
   irradiance: /* wgsl */ `
     irradiance *= mix(vec3f(1.0), $shadowColor, $stylization);
-    diffuseAlbedo *= 1.0 - egretVeil * max(max($sheenColor.r, $sheenColor.g), $sheenColor.b);
+    diffuseAlbedo *= max(1.0 - egretVeil * max(max($sheenColor.r, $sheenColor.g), $sheenColor.b), 0.0);
     diffuseAlbedo += egretVeil * $sheenColor;
     {
         // Threads mirror in a fan across themselves.
@@ -637,7 +637,7 @@ fn egretSheenShare(nv: f32, rough: f32) -> f32 {
     let inverse = 1.0 / $sheenRoughness;
     let fuzz = (2.0 + inverse) * pow(max(1.0 - nh * nh, 0.0), inverse * 0.5) * 0.5 / (4.0 * max(nl + nv - nl * nv, 0.0001));
     let most = max(max($sheenColor.r, $sheenColor.g), $sheenColor.b);
-    let under = 1.0 - egretVeil * most;
+    let under = max(1.0 - egretVeil * most, 0.0);
     let light = egretTone(vec3f(nl * lightVisible), vec3f($shadowEdge * 0.8));
     let open = $translucency;
     var lit = under * (s.albedo * egretUnder * (light * (1.0 - 0.5 * open) + 0.5 * open * egretWrap(-cosine, 0.1) * far)
