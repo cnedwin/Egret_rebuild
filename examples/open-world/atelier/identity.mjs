@@ -114,6 +114,14 @@ export function castIdentity(seed, index) {
   return makeIdentity({ id, face, shape });
 }
 
+/** For a named character, vary facial details without rerolling the chosen study's proportions. */
+export function castFromStudy(seed, index, id, shape = {}) {
+  const study = studyIdentity(id);
+  fields(shape, null, 'shape');
+  const { face } = castIdentity(seed, index);
+  return makeIdentity({ id: study.id, face, shape: { ...study.shape, ...shape } });
+}
+
 const originals = new WeakMap();
 
 /** Apply once before generating geometry. Repeated editing resolves from the same unmodified landmarks. */

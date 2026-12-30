@@ -76,16 +76,21 @@ function gallery({ world3d: W, kit, scene, renderer }) {
   return key;
 }
 
+// Round the shared boundaries once. The middle strip absorbs the odd row in either direction.
+function clothRows(size) {
+  if (size !== 512 && size !== 768 && size !== 1024) throw new RangeError('Expected a cloth size of 512, 768 or 1024');
+  return [0, Math.round(size / 3), Math.round((2 * size) / 3), size];
+}
+
 // A single woven atlas. From top to bottom: crossed collar and back medallion, scalloped hem, two matching cuffs.
-export function weave(palette) {
-  const width = 768,
-    height = 768,
-    data = new Uint8Array(width * height * 4);
-  for (let y = 0; y < height; y++) {
-    const panel = Math.floor(y / 256);
-    const v = ((y % 256) + 0.5) / 256;
-    for (let x = 0; x < width; x++) {
-      const u = (x + 0.5) / width;
+export function weave(palette, size = 768) {
+  const rows = clothRows(size);
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0, panel = 0; y < size; y++) {
+    if (y === rows[panel + 1]) panel++;
+    const v = (y - rows[panel] + 0.5) / (rows[panel + 1] - rows[panel]);
+    for (let x = 0; x < size; x++) {
+      const u = (x + 0.5) / size;
       const front = u < 0.5 ? u : u - 1;
       const twill = Math.sin(TAU * (u * 48 + v * 12)) * Math.sin(TAU * (u * 48 - v * 12));
       const thread = Math.sin((x + y) * 2.1) * 3 + twill * (palette ? 2 : 7);
@@ -125,19 +130,20 @@ export function weave(palette) {
             : dark
               ? 0x151c37
               : 0x116465;
-      const at = (y * width + x) * 4;
+      const at = (y * size + x) * 4;
       data[at] = Math.min(255, (rgb >> 16) + thread);
       data[at + 1] = ((rgb >> 8) & 255) + thread;
       data[at + 2] = (rgb & 255) + thread;
       data[at + 3] = 255;
     }
   }
-  return { width, height, data };
+  return { width: size, height: size, data };
 }
 
 // The procedural walker lays out torso, skirt and sleeves as separate grids. Keep their joint indices and bind pose.
 // Copy only the positions and UVs that will change. Never tailor the geometry shared by the original walkers.
-export function tailor(W, source, fullness = 1) {
+export function tailor(W, source, fullness = 1, size = 768) {
+  const rows = clothRows(size);
   const geometry = new W.Geometry3D();
   for (const [name, attribute] of source.attributes) geometry.setAttribute(name, attribute);
   const positions = source.getAttribute('position').data.slice();
@@ -150,11 +156,15 @@ export function tailor(W, source, fullness = 1) {
       repeat = Math.max(repeat, uv[end]);
       end += 2;
     }
+    // Both sleeves share the third strip. Keep two texels of filtering room on every side.
+    const strip = Math.min(2, panel);
+    const top = rows[strip],
+      height = rows[strip + 1] - top;
     for (let i = first; i < end; i += 2) {
       const u = uv[i] / repeat,
         v = uv[i + 1] * 0.5;
-      uv[i] = (2 + u * 764) / 768;
-      uv[i + 1] = (Math.min(2, panel) * 256 + 2 + v * 252) / 768;
+      uv[i] = (2 + u * (size - 4)) / size;
+      uv[i + 1] = (top + 2 + v * (height - 4)) / size;
       if (panel === 1) {
         // The split hem flares towards the back. The waist still meets the belt in exactly the same place.
         const at = (i / 2) * 3;

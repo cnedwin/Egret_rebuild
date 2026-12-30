@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// The belt, bracers and riding boots each follow their own rigid support.
+// The sash follows the torso. Its clasp and studs each follow their mounting point.
 // Curves use the same metre-scale coordinates as the cloth before fitting.
+import { sleeveCap } from '../kit/figure.mjs';
 import { fitBodyShape } from './body.mjs';
 
 const tau = Math.PI * 2;
@@ -73,7 +74,7 @@ export function addTrim(W, figure, id) {
       weights = new Float32Array(4 * n);
     const index = supports.map(b => figure.skeleton.bones.indexOf(b));
     for (let i = 0; i < n; i++) {
-      const value = Math.min(index.length - 1, Math.max(0, blend(p[i * 3], p[i * 3 + 1])));
+      const value = Math.min(index.length - 1, Math.max(0, blend(p[i * 3], p[i * 3 + 1], i)));
       const a = Math.min(index.length - 2, Math.floor(value));
       joints[i * 4] = index[a];
       joints[i * 4 + 1] = index[a + 1];
@@ -141,10 +142,13 @@ export function addTrim(W, figure, id) {
   band([belt(1.024, 0.002, 0.005), belt(1.043, 0.002, 0.005), belt(1.06, 0.002, 0.005)], weave);
   band([belt(1.074, 0.001), belt(1.079, 0.001)], metal);
   // Gilt studs all round, with a scalloped jade-and-brass clasp at the front.
+  const studsStart = sash.data.positions.length / 3;
+  const studHeight = 1.042;
+  const studY = at(0, studHeight, 0)[1];
   for (let i = 1; i < 18; i++) {
     const a = (i * tau) / 18;
     sash.stone(
-      ...at((waist + 0.002) * Math.sin(a), 1.042, (depth + 0.002) * Math.cos(a)),
+      ...at((waist + 0.002) * Math.sin(a), studHeight, (depth + 0.002) * Math.cos(a)),
       0.006,
       0.008,
       0.006,
@@ -152,6 +156,7 @@ export function addTrim(W, figure, id) {
       7
     );
   }
+  const claspStart = sash.data.positions.length / 3;
   const [x, y, z] = at(0, 1.04, depth + 0.003);
   sash.stone(x, y, z, 0.049, 0.038, 0.011, metal, 18);
   sash.stone(x, y, z + 0.007, 0.042, 0.031, 0.009, silk, 18);
@@ -163,9 +168,12 @@ export function addTrim(W, figure, id) {
   const beltMesh = attach('sash', bones.hips, sash);
   const lower = bones.spine1.position[1],
     higher = bones.spine2.position[1];
-  bind(beltMesh, [0, figure.measurements.hipY, 0], [bones.hips, bones.spine1, bones.spine2], (_, h) =>
-    h < lower ? h / lower : 1 + (h - lower) / higher
-  );
+  bind(beltMesh, [0, figure.measurements.hipY, 0], [bones.hips, bones.spine1, bones.spine2], (_, height, i) => {
+    // Only the fabric bends vertex by vertex. A deep bow can otherwise fold the stone
+    // through its setting. The shell, inlays and jade share the clasp centre's weights.
+    const h = i < studsStart ? height : i < claspStart ? studY : y;
+    return h < lower ? h / lower : 1 + (h - lower) / higher;
+  });
 
   for (const side of ['L', 'R']) {
     const s = side === 'L' ? 1 : -1;
@@ -173,16 +181,24 @@ export function addTrim(W, figure, id) {
     // lobe follows the upper arm, with two narrow rows of embroidered scallops.
     const mantle = surface();
     const shoulder = wrap(mantle, 'arm', [s * 0.18, 1.44, -0.01], side, 48);
+    const section = sleeveCap(s);
+    const weights = [];
+    // Follow the sleeve up to its last ring. Roll the inner lip under the
+    // tunic, beyond the end of the sleeve, without leaving a visible rim.
     function cape(a, t, r = 0) {
       const edge = 0.006 * Math.cos(a * 5 + s * 0.3) - 0.009 * s * Math.sin(a);
-      const bell = Math.sin(Math.PI * t);
-      const cap = Math.max(0, (t - 0.69) / 0.33);
-      const radius = 0.061 + 0.003 * bell - 0.022 * t ** 3 - 0.016 * cap * cap + r;
-      const depth = 0.073 + 0.003 * bell - 0.031 * t ** 3 - 0.011 * cap * cap + r;
+      const v = Math.max(0, (0.94 - t) * 0.26);
+      const {
+        ring: [x, y, z, wide, deep],
+        weight
+      } = section(v);
+      const roll = Math.max(0, (t - 0.94) / 0.08);
+      const room = 0.01 + r;
+      weights[mantle.data.positions.length / 3] = weight;
       return shoulder.at(
-        s * (0.194 - 0.041 * t - 0.017 * cap * cap) + radius * Math.sin(a),
-        1.355 + 0.123 * t + edge * (1 - t) - 0.008 * cap * s * Math.sin(a),
-        -0.009 + depth * Math.cos(a)
+        x - 0.013 * s * roll + (wide + room) * (1 - 0.98 * roll) * Math.sin(a),
+        y + 0.009 * t * t + edge * (1 - t) - 0.019 * roll * roll,
+        z + (deep + room) * (1 - 0.98 * roll) * Math.cos(a)
       );
     }
     function border(levels, rgb) {
@@ -232,16 +248,17 @@ export function addTrim(W, figure, id) {
     for (const sign of [-1, 1]) {
       mantle.rings(96, 2, (a, j) => cape(a, 0.157 + 0.061 * sign * Math.sin(6 * a) + j * 0.017, 0.0025), metal);
     }
-    for (let k = 0; k < 12; k++) mantle.stone(...cape((k * tau) / 12, 0.165, 0.0025), 0.0037, 0.0042, 0.0037, gem, 6);
+    // At this station the sleeve is entirely on the upper arm. Each stud
+    // is a rigid inset, with the same support across all of its vertices.
+    for (let k = 0; k < 12; k++) {
+      const at = cape((k * tau) / 12, 0.165, 0.0025);
+      mantle.stone(...at, 0.0037, 0.0042, 0.0037, gem, 6);
+      while (weights.length < mantle.data.positions.length / 3) weights.push(1);
+    }
     const armTop = [s * 0.18, 1.44, -0.01];
     const origin = map ? map('arm', armTop, side) : armTop;
     const upper = bones['upperArm' + side];
-    bind(
-      attach('mantle' + side, upper, mantle),
-      origin,
-      [bones.spine3, upper],
-      (x, y) => (0.022 - y) / 0.105 + (0.21 * s * x) / 0.075
-    );
+    bind(attach('mantle' + side, upper, mantle), origin, [bones['clavicle' + side], upper], (_, __, i) => weights[i]);
 
     const cuff = surface();
     const arm = wrap(cuff, 'arm', [s * 0.25, 1.16, -0.01], side, 24);

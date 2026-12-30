@@ -3,12 +3,15 @@
 import { compile, normals } from './batch.mjs';
 import { design, features, ears } from './sculpt.mjs';
 import { makeIdentity, shapeFace } from './identity.mjs';
+import { prepareAtelierBody } from '../kit/figure.mjs';
 import { fitBodyShape } from './body.mjs';
 import { hair } from './hair.mjs';
 import { robes } from './robes.mjs';
 import { patterns } from './looks.mjs';
 
-export function preparePortrait(input, quality = 'hero') {
+export function preparePortrait(input, quality = 'hero', { prepareBody = false, powerOfTwo = false } = {}) {
+  if (typeof powerOfTwo !== 'boolean' || typeof prepareBody !== 'boolean')
+    throw new TypeError('Expected boolean powerOfTwo and prepareBody options');
   const recipe = makeIdentity(input),
     p = shapeFace(design(recipe.id), recipe.face);
   if (!['hero', 'play'].includes(quality)) throw RangeError('Unknown portrait quality');
@@ -64,11 +67,13 @@ export function preparePortrait(input, quality = 'hero') {
     quality,
     headScale,
     eyeDrop,
+    ...(powerOfTwo ? { powerOfTwo } : {}),
+    ...(prepareBody ? { body: prepareAtelierBody(recipe.shape) } : {}),
     collar,
     face,
     ornaments,
     locks,
-    images: patterns(p, quality === 'hero' ? 1 : 0.375)
+    images: patterns(p, reduced ? 0.375 : 1, powerOfTwo ? quality : undefined)
   };
 }
 

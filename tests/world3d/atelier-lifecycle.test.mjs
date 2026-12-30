@@ -8,6 +8,7 @@ import { preparePortrait, buffers } from '../../examples/open-world/atelier/prep
 import { createActorLoader, assembleActor } from '../../examples/open-world/atelier/actor.mjs';
 import { makeIdentity, shapeFace } from '../../examples/open-world/atelier/identity.mjs';
 import { design } from '../../examples/open-world/atelier/sculpt.mjs';
+import { prepareAtelierBody } from '../../examples/open-world/kit/figure.mjs';
 
 function gate() {
   let resolve, reject;
@@ -200,9 +201,10 @@ function prepared() {
 
 test('prepared mesh transfer, silhouette upgrade, animation, clothing, expressions and disposal share one live rig', async t => {
   const { worker, list } = ports();
-  const loader = createActorLoader(W, { worker });
+  const loader = createActorLoader(W, { worker, prepareBody: true });
   t.after(() => loader.dispose());
   const loaded = loader.load(input, 'play');
+  assert.equal(list[0].message.prepareBody, true);
   const far = loader.current;
   assert.equal(far.quality, 'far');
   assert.equal(far.figure.skeleton.bones.length, 64);
@@ -328,10 +330,14 @@ test('real thread exits on cancellation and returns the same geometry, expressio
   }
   const stream = createActorStream({
     worker,
+    prepareBody: true,
+    powerOfTwo: true,
     assemble: job => {
-      const local = prepared();
+      const local = preparePortrait(input, 'play', { powerOfTwo: true });
+      assert.equal(job.powerOfTwo, true);
       assert.deepEqual(job.recipe, local.recipe);
       assert.equal(job.quality, local.quality);
+      assert.deepEqual(job.body, prepareAtelierBody(local.recipe.shape));
       assert.deepEqual(job.face, local.face);
       assert.deepEqual(job.images, local.images);
       assert.deepEqual(job.collar, local.collar);
@@ -355,5 +361,109 @@ test('real thread exits on cancellation and returns the same geometry, expressio
   for (const port of children) {
     assert.ok(port.stopped);
     await port.stopped;
+  }
+});
+
+test('the body transfer matches the inline rig through a bow and a costume change', async t => {
+  const job = prepared();
+  assert.equal(job.body, undefined);
+  const body = prepareAtelierBody(job.recipe.shape);
+  const transfer = buffers(body);
+  assert.equal(new Set(transfer).size, transfer.length);
+  assert.ok(transfer.length > 0 && transfer.every(a => a.byteLength > 0));
+  const copy = structuredClone(body, { transfer });
+  assert.ok(transfer.every(a => a.byteLength === 0));
+  await assert.rejects(assembleActor(W, { ...job, body }), /prepared figure/);
+  const plain = await assembleActor(W, job);
+  t.after(() => plain.dispose());
+  const ready = await assembleActor(W, { ...job, body: copy });
+  t.after(() => ready.dispose());
+  for (const actor of [plain, ready]) {
+    await actor.outfit(true);
+    actor.ornaments(true);
+    actor.actions.set('bow');
+    for (let i = 0; i < 28; i++) actor.update(1 / 40);
+  }
+  function identical(mesh, ref) {
+    assert.notEqual(mesh.geometry, ref.geometry);
+    for (const attr of ['position', 'normal', 'uv', 'tangent', 'joints', 'weights']) {
+      assert.deepEqual(mesh.geometry.getAttribute(attr).data, ref.geometry.getAttribute(attr).data, attr);
+    }
+    assert.deepEqual(mesh.geometry.index.data, ref.geometry.index.data);
+  }
+  assert.deepEqual(Object.keys(ready.figure.meshes), Object.keys(plain.figure.meshes));
+  for (const [key, mesh] of Object.entries(plain.figure.meshes)) identical(ready.figure.meshes[key], mesh);
+  identical(ready.dress.get('overcoat'), plain.dress.get('overcoat'));
+  assert.deepEqual(Object.keys(ready.figure.bones), Object.keys(plain.figure.bones));
+  for (const [key, bone] of Object.entries(plain.figure.bones)) {
+    assert.deepEqual(ready.figure.bones[key].getWorldPosition(), bone.getWorldPosition());
+  }
+  const owned = resources(ready);
+  ready.dispose();
+  assert.ok(owned.every(x => x.isDisposed));
+  assert.ok(resources(plain).every(x => !x.isDisposed));
+});
+
+test('bad body data cannot retire a live actor and worker bodies require explicit opt-in', async t => {
+  const { worker, list } = ports();
+  const loader = createActorLoader(W, { worker });
+  t.after(() => loader.dispose());
+  const job = prepared();
+  const done = loader.load(input, 'play');
+  assert.deepEqual(list[0].message, { recipe: job.recipe, quality: 'play' });
+  list[0].onmessage({ data: { job } });
+  assert.equal(await done, true);
+  const live = loader.current;
+  const valid = prepareAtelierBody(job.recipe.shape);
+  for (const spoil of [
+    b => b.version++,
+    b => (b.shape = { ...b.shape, waist: 0 }),
+    b => delete b.parts.skin,
+    b => (b.parts.boots.normals = new Float32Array(0)),
+    b => (b.parts.coat.joints[0] = 160),
+    b => b.parts.skin.weights.fill(0, 0, 4),
+    b => b.parts.trousers.weights.set([-0.125, 0.625, 0.5, 0]),
+    b => (b.parts.boots.weights[0] = NaN),
+    b => (b.parts.boots.normals[0] = Infinity),
+    b => b.parts.coat.uvs.fill(0),
+    b => {
+      const uv = b.parts.coat.uvs;
+      for (let i = 0; i < uv.length; i += 2) uv[i] = 0;
+    },
+    b => (b.parts.coat.indices[2] = b.parts.coat.positions.length / 3 - 1),
+    b => (b.parts.trousers.indices[0] = 0xffffffff)
+  ]) {
+    const body = structuredClone(valid);
+    spoil(body);
+    const result = loader.load(input, 'play');
+    const port = list.at(-1);
+    port.onmessage({ data: { job: { ...job, body } } });
+    await assert.rejects(result, /prepared figure/);
+    assert.equal(port.stops, 1);
+    assert.equal(loader.current, live);
+    assert.equal(loader.pending, false);
+  }
+});
+
+test('a throwing worker shutdown cannot strand a cancelled request or keep the preview alive', async () => {
+  const { worker, list } = ports();
+  const stream = createActorStream({ worker, preview: piece, assemble: piece });
+  const pending = stream.load(input);
+  const preview = stream.current;
+  const error = new Error('worker shutdown failed');
+  list[0].terminate = () => {
+    throw error;
+  };
+  stream.dispose();
+  assert.equal(await pending, false);
+  assert.equal(stream.lastReleaseError, error);
+  assert.equal(stream.current, undefined);
+  assert.equal(preview.releases, 1);
+});
+
+test('invalid preparation flags fail before dispatch or sampling', () => {
+  for (const key of ['powerOfTwo', 'prepareBody']) {
+    assert.throws(() => createActorLoader(W, { [key]: 'false' }), TypeError);
+    assert.throws(() => preparePortrait(input, 'play', { [key]: 1 }), TypeError);
   }
 });

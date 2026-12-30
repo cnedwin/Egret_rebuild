@@ -5,6 +5,8 @@ import { drawing } from '../../examples/open-world/atelier/batch.mjs';
 import { hair } from '../../examples/open-world/atelier/hair.mjs';
 import {
   castIdentity,
+  castFromStudy,
+  studyIdentity,
   castKey,
   faceControls,
   makeIdentity,
@@ -161,4 +163,19 @@ test('Each adult portrait generates complete finite surfaces and animation-compa
       assert.deepEqual(b.idx, base.idx);
     }
   }
+});
+
+test('a pinned study varies the face without borrowing a different build from the random cast', () => {
+  const styles = [1, 0, 2, 1, 3, 2, 0, 3, 1, 2, 0, 3];
+  for (const [i, id] of styles.entries()) {
+    const actor = castFromStudy(3759, i, id, { height: 1.73 });
+    assert.equal(actor.id, id);
+    assert.deepEqual(actor.shape, { ...studyIdentity(id).shape, height: 1.73 });
+    assert.deepEqual(actor.face, castIdentity(3759, i).face);
+    assert.deepEqual(readIdentity(writeIdentity(actor)), actor);
+    assert.deepEqual(castFromStudy(42, i, id).shape, studyIdentity(id).shape);
+  }
+  assert.equal(castFromStudy('court', 5, 3, { shoulders: 0.95 }).shape.shoulders, 0.95);
+  assert.throws(() => castFromStudy(1, 2, 9));
+  assert.throws(() => castFromStudy(1, 2, 3, { shoulders: NaN }));
 });

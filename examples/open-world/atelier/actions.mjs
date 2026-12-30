@@ -113,6 +113,10 @@ export function createActions(W, figure, { profile = 'slender' } = {}) {
   const { hips: pelvis, waist, build, chest } = figure.shape;
   const width = 1 + (build - 1) * 0.53;
   const hip = Math.max(pelvis, waist) * width;
+  // A very short torso can fold the waistband through itself. Limit the
+  // drop at the front edge (depth * sin(angle)) to 90% of the lumbar span.
+  // Carry any remaining bow at the upper spine to keep the intended lean.
+  const lumbar = Math.asin(Math.min(1, (0.9 * b.spine1.position[1]) / (0.15 * hip)));
   const wristX = (profile === 'broad' ? 0.252 : 0.231) + (shoulder - 0.18) * 0.24 + (hip - 1) * 0.12;
   const elbowX = Math.max(wristX + 0.004, shoulder + 0.036, 0.158 * width * (1 + 0.34 * (chest - 1)) + build * 0.059);
   function align(bone, shift) {
@@ -232,9 +236,10 @@ export function createActions(W, figure, { profile = 'slender' } = {}) {
     }
     b.hips.setPosition(sway, hips[1] - rise * leg, -bow * 0.07);
     b.hips.setRotation(0, yaw, 0);
-    b.spine1.setRotation(lean * 0.46, swing * 0.057, 0);
+    const lower = Math.min(lean * 0.46, lumbar);
+    b.spine1.setRotation(lower, swing * 0.057, 0);
     b.spine2.setRotation(lean * 0.34, swing * 0.057 + (kind === 'slash' ? 0.1 * sweep : 0), -sway * 0.6);
-    b.spine3.setRotation(lean * 0.2, swing * 0.051, 0);
+    b.spine3.setRotation(lean * 0.2 + (lean * 0.46 - lower), swing * 0.051, 0);
     b.neck2.setRotation(0.1 * bow - 0.28 * lean, -swing * 0.052, 0);
     b.head.setRotation(
       0.16 * bow + 0.017 * breath - 0.35 * lean,

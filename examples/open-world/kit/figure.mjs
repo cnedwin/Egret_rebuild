@@ -89,6 +89,33 @@ function boneRows(count) {
   return rows;
 }
 
+// The cloud collar and the fitted sleeve share this rest curve, including
+// the two joint stations where the sleeve leaves the clavicle.
+const shoulderStart = 0.012,
+  shoulderEnd = 0.2;
+function sleeveRows(s) {
+  return [
+    [0, s * 0.121, 1.48, -0.01, 0.019, 0.035],
+    [0.044, s * 0.152, 1.468, -0.01, 0.041, 0.055],
+    [0.1, s * 0.171, 1.44, -0.01, 0.052, 0.062],
+    [0.185, s * 0.191, 1.39, -0.01, 0.051, 0.061],
+    [0.3, s * 0.21, 1.32, -0.01, 0.046, 0.056],
+    [0.44, s * 0.233, 1.23, -0.009, 0.041, 0.048],
+    [0.55, s * 0.25, 1.16, -0.01, 0.038, 0.042],
+    [0.658, s * 0.264, 1.094, -0.003, 0.04, 0.044],
+    [0.82, s * 0.283, 1.01, 0.006, 0.035, 0.039],
+    [1, s * 0.297, 0.92, 0.012, 0.031, 0.036]
+  ];
+}
+
+export function sleeveCap(s) {
+  const rows = sleeveRows(s);
+  return v => {
+    const t = Math.max(0, Math.min(1, (v - shoulderStart) / (shoulderEnd - shoulderStart)));
+    return { ring: curve(rows, v), weight: t * t * (3 - 2 * t) };
+  };
+}
+
 /** The coat's skirt: open at the front, from the waist down to the calf. `around` is 0 at +Z. */
 function coatPoint(around, down) {
   const folds = 1 + 0.07 * down * Math.sin(around * 9) + 0.03 * down * Math.sin(around * 23 + 1),
@@ -117,7 +144,7 @@ function drape(u, v) {
 
 // Parameter-space skinning keeps adjacent pleats connected even as the
 // two sides of the slit follow opposite legs. Never wrap across the slit.
-function hemSkin(out, bones, u, v) {
+function hemSkin(out, bones, u, v, belt, back) {
   const n = bones.length / 5;
   const col = Math.max(0, Math.min(n - 1, u * n - 0.5));
   const row = Math.min(3, Math.floor(4 * v));
@@ -125,6 +152,16 @@ function hemSkin(out, bones, u, v) {
   const b = Math.min(n - 1, Math.floor(col) + 1) * 5 + row;
   const x = col - Math.floor(col),
     y = 4 * v - row;
+  // Pin the top to the same spine blend as the sash. Between the hips and
+  // the next ring, transfer the weight to the two neighbouring pleat chains.
+  // Those joints inherit their root rotation. Both slit edges remain distinct.
+  if (row === 0) {
+    const t = Math.max(0, 2 * y - 1);
+    const free = t * t * (3 - 2 * t);
+    out.joints.push(belt.hips, belt.spine, bones[a + 1], bones[b + 1]);
+    out.weights.push((1 - back) * (1 - free), back * (1 - free), (1 - x) * free, x * free);
+    return;
+  }
   out.joints.push(bones[a], bones[a + 1], bones[b], bones[b + 1]);
   out.weights.push((1 - x) * (1 - y), (1 - x) * y, x * (1 - y), x * y);
 }
@@ -277,6 +314,7 @@ function sheets(rows, fit, headless) {
       [1, 0, 0.84, 0, 0.14, 0.1]
     ])
   );
+  if (headless) list.at(-1).waist = true;
   for (const [side, s] of [
     ['L', 1],
     ['R', -1]
@@ -288,18 +326,7 @@ function sheets(rows, fit, headless) {
       ['clavicle' + side, 'upperArm' + side, 'upperTwist' + side, 'foreArm' + side, 'foreTwist' + side],
       tube(
         headless
-          ? [
-              [0, s * 0.121, 1.48, -0.01, 0.019, 0.035],
-              [0.044, s * 0.152, 1.468, -0.01, 0.041, 0.055],
-              [0.1, s * 0.171, 1.44, -0.01, 0.052, 0.062],
-              [0.185, s * 0.191, 1.39, -0.01, 0.051, 0.061],
-              [0.3, s * 0.21, 1.32, -0.01, 0.046, 0.056],
-              [0.44, s * 0.233, 1.23, -0.009, 0.041, 0.048],
-              [0.55, s * 0.25, 1.16, -0.01, 0.038, 0.042],
-              [0.658, s * 0.264, 1.094, -0.003, 0.04, 0.044],
-              [0.82, s * 0.283, 1.01, 0.006, 0.035, 0.039],
-              [1, s * 0.297, 0.92, 0.012, 0.031, 0.036]
-            ]
+          ? sleeveRows(s)
           : [
               [0, s * 0.13, 1.475, -0.01, 0.03, 0.05],
               [0.1, s * 0.17, 1.44, -0.01, 0.066, 0.072],
@@ -312,7 +339,7 @@ function sheets(rows, fit, headless) {
       ),
       'upperArm' + side
     );
-    limb('clavicle' + side, 'upperArm' + side, 'foreArm' + side, 0.012, 0.2, 0.55);
+    limb('clavicle' + side, 'upperArm' + side, 'foreArm' + side, shoulderStart, shoulderEnd, 0.55);
     add(
       'skin',
       0.012,
@@ -431,6 +458,13 @@ function fill(sheet, triangles, rows, ends, out) {
     along = Math.max(2, Math.round(quads / across)),
     first = out.positions.length / 3,
     e = 1e-3;
+  let belt;
+  if (sheet.hem || sheet.waist) {
+    const hips = rows.findIndex(r => r.name === 'hips');
+    const spine = rows.findIndex(r => r.name === 'spine1');
+    const hipY = rows[hips].at[1];
+    belt = { hips, spine, hipY, span: rows[spine].at[1] - hipY };
+  }
   const near = sheet.bones.map(() => 0),
     order = sheet.bones.map((_, i) => i);
   for (let j = 0; j <= along; j++)
@@ -460,8 +494,15 @@ function fill(sheet, triangles, rows, ends, out) {
       out.normals.push(nx, ny, nz);
       out.tangents.push(tx / along3, ty / along3, tz / along3, -1);
       out.uvs.push(u * Math.max(1, Math.round(4 / sheet.aspect)) * 0.5, v * 2);
-      if (sheet.hem) {
-        hemSkin(out, sheet.bones, u, v);
+      if (belt) {
+        const back = Math.max(0, Math.min(1, (p[1] - belt.hipY) / belt.span));
+        if (sheet.hem) {
+          hemSkin(out, sheet.bones, u, v, belt, back);
+        } else {
+          // The top of the trousers sits behind the same sash.
+          out.joints.push(belt.hips, belt.spine, 0, 0);
+          out.weights.push(1 - back, back, 0, 0);
+        }
         continue;
       }
       if (sheet.limb) {
@@ -509,21 +550,19 @@ function fill(sheet, triangles, rows, ends, out) {
     }
 }
 
-const models = new WeakMap();
-function model(W, triangles, count, fit, headless, owned) {
-  if (!models.has(W)) models.set(W, new Map());
-  const cache = models.get(W),
-    key = triangles + '/' + count;
-  if (!owned && cache.has(key)) return cache.get(key);
-  const rest = boneRows(count);
-  // Fingers are sampled from the original joint rows. Map each sample once.
-  const list = sheets(rest, fit, headless);
-  const rows = fit
+function fitRows(rest, fit) {
+  return fit
     ? rest.map(row => ({
         ...row,
         at: fit(frame(row.name), row.at, row.name.at(-1))
       }))
     : rest;
+}
+
+// Generate only numeric data. Workers never create render resources or
+// populate the per-engine cache. Fingers still sample the original rows.
+function cut(rest, rows, fit, triangles, headless) {
+  const list = sheets(rest, fit, headless);
   const ends = rows.map((row, i) => {
     const child = rows.find(other => other.parent === i);
     if (row.name === 'head') return fit ? fit('head', [0, 1.78, 0.01]) : [0, 1.78, 0.01];
@@ -543,6 +582,109 @@ function model(W, triangles, count, fit, headless, owned) {
     });
     fill(sheet, (triangles * sheet.share) / total, rows, ends, out);
   }
+  return parts;
+}
+
+export const atelierRig = Object.freeze({ triangles: 42000, bones: 160, headless: true });
+
+export function prepareAtelierBody(shape) {
+  const { recipe, map } = fitBodyShape(shape, { tailored: true });
+  const rest = boneRows(atelierRig.bones);
+  const parts = cut(rest, fitRows(rest, map), map, atelierRig.triangles, true);
+  for (const out of Object.values(parts)) {
+    for (const key of ['positions', 'normals', 'tangents', 'uvs', 'weights']) out[key] = new Float32Array(out[key]);
+    out.joints = new Uint16Array(out.joints);
+    out.indices = new Uint32Array(out.indices);
+  }
+  return { version: 1, shape: recipe, parts };
+}
+
+function checkBody(body, shape, triangles, count, headless) {
+  const invalid = () => {
+    throw new TypeError('Mismatched prepared figure');
+  };
+  if (
+    !headless ||
+    triangles !== atelierRig.triangles ||
+    count !== atelierRig.bones ||
+    body?.version !== 1 ||
+    Object.keys(shape).some(key => body.shape?.[key] !== shape[key])
+  )
+    invalid();
+  const parts = body.parts;
+  if (!parts || Object.keys(parts).length !== 4) invalid();
+  for (const material of ['coat', 'trousers', 'skin', 'boots']) {
+    const part = parts[material];
+    if (!part || !(part.positions instanceof Float32Array)) invalid();
+    const n = part.positions.length / 3;
+    if (
+      !Number.isInteger(n) ||
+      !n ||
+      !(part.indices instanceof Uint32Array) ||
+      !part.indices.length ||
+      part.indices.length % 3 ||
+      !(part.joints instanceof Uint16Array) ||
+      part.joints.length !== 4 * n
+    )
+      invalid();
+    for (const [key, size] of Object.entries({ normals: 3, tangents: 4, uvs: 2, weights: 4 })) {
+      if (!(part[key] instanceof Float32Array) || part[key].length !== size * n) invalid();
+    }
+    // Validate all four parts before creating any render resource. Not all
+    // of them are equipped through the outfit API, which checks only its slot.
+    for (const data of [part.positions, part.normals, part.tangents, part.uvs]) {
+      for (let i = 0; i < data.length; i++) if (!Number.isFinite(data[i])) invalid();
+    }
+    for (let i = 0; i < part.joints.length; i += 4) {
+      let total = 0;
+      for (let j = i; j < i + 4; j++) {
+        const w = part.weights[j];
+        if (part.joints[j] >= count || !(w >= 0 && w <= 1)) invalid();
+        total += w;
+      }
+      if (Math.abs(total - 1) > 1e-4) invalid();
+    }
+    const idx = part.indices;
+    for (let i = 0; i < idx.length; i++) if (idx[i] >= n) invalid();
+    if (material === 'coat') {
+      // The upper panel is removed at assembly. The other three must
+      // remain independent, complete triangle lists for tailoring.
+      const bounds = [0],
+        uv = part.uvs;
+      for (let i = 1; i < n; i++) if (uv[i * 2 + 1] < uv[i * 2 - 1]) bounds.push(i);
+      if (bounds.length !== 4) invalid();
+      bounds.push(n);
+      let at = 0;
+      for (let panel = 0; panel < 4; panel++) {
+        // tailor() normalizes U by the repeat count within this panel.
+        // Reject a collapsed row here instead of waiting for a costume change.
+        const first = bounds[panel],
+          end = bounds[panel + 1];
+        if (uv[first * 2] !== 0 || uv[(end - 1) * 2] <= 0) invalid();
+        for (let i = first; i < end; i++) {
+          if (uv[2 * i] < 0 || uv[2 * i] > uv[(end - 1) * 2] || uv[2 * i + 1] < 0 || uv[2 * i + 1] > 2) invalid();
+        }
+        const start = at;
+        while (at < idx.length && idx[at] < bounds[panel + 1]) {
+          if (idx[at] < bounds[panel]) invalid();
+          at++;
+        }
+        if (at === start || at % 3 !== 0) invalid();
+      }
+      if (at !== idx.length) invalid();
+    }
+  }
+}
+
+const models = new WeakMap();
+function model(W, triangles, count, fit, headless, owned, prepared) {
+  if (!models.has(W)) models.set(W, new Map());
+  const cache = models.get(W),
+    key = triangles + '/' + count;
+  if (!owned && cache.has(key)) return cache.get(key);
+  const rest = boneRows(count);
+  const rows = fitRows(rest, fit);
+  const parts = prepared ? prepared.parts : cut(rest, rows, fit, triangles, headless);
   const geometries = Object.entries(parts).map(([material, out]) => {
     const geometry = W.createGeometry3D(out);
     geometry.setAttribute('tangent', new W.Attribute3D(new Float32Array(out.tangents), 4));
@@ -575,14 +717,16 @@ export function createFigure(
     phase = 0,
     speed = 0,
     shape,
+    prepared,
     headless = false
   } = {}
 ) {
   if (!(count >= 64 && count <= 1024)) throw new Error('A figure has 64 to 1024 bones');
   if (typeof headless !== 'boolean') throw new TypeError('Expected a boolean for headless');
   const { recipe, measurements, map } = fitBodyShape(shape, { tailored: headless });
+  if (prepared !== undefined) checkBody(prepared, recipe, triangles, count, headless);
   const ownsGeometry = shape !== undefined || headless;
-  const { rows, geometries } = model(W, triangles, count, map, headless, ownsGeometry);
+  const { rows, geometries } = model(W, triangles, count, map, headless, ownsGeometry, prepared);
   const object = new W.Object3D(),
     bones = [],
     byName = {},
