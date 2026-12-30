@@ -25,6 +25,11 @@
       "path": "changes/world3d-prepare-both.json",
       "originRole": "First-party changelog entry of preparing World3D scenes on every renderer; AI-assisted; Apache-2.0.",
       "criticalComment": false
+    },
+    {
+      "path": "tests/world3d/world3d-plain-views.test.mjs",
+      "originRole": "First-party tests of the settings kept while impostors and cubes are taken; AI-assisted; Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": []
