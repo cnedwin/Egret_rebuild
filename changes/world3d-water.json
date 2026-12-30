@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "Size water grids by axis and carry wakes with the current",
+    "body": "Use `waterPreset3D` with `createWater3D` to choose the grid, filter vertex motion and turn short wind waves independently of the swell. `createRiver3D` supplies a bend and a current. `createWake3D` tracks foam in world space. Planar blur, foam masking and foreground checks are optional. See [water in World3D](docs/world3d-water.md)."
+  },
+  "zh": {
+    "title": "按长宽分别划分水面网格，让航迹随水流移动",
+    "body": "用 `waterPreset3D` 和 `createWater3D` 设置网格密度、过滤顶点位移，并让风向变化只影响细浪。`createRiver3D` 提供河湾和水流，`createWake3D` 在世界空间记录泡沫。可按需启用倒影柔化、泡沫遮罩和折射前景检查。详见 [World3D 水面](docs/world3d-water.md)。"
+  },
+  "guide": [
+    "world3d-water"
+  ]
+}

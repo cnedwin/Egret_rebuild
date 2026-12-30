@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2281 exports; 89 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2293 exports; 90 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -495,6 +495,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createQuadGeometry3D` | function | Unit quad in XY used by sprites: corners at +-0.5, facing +Z. |
 | `createRagdoll3D` | function | Makes a ragdoll of physics bodies that a skeleton follows. |
 | `createRingGeometry3D` | function | Flat ring in the XY plane, facing +Z. |
+| `createRiver3D` | function | Make a curved river with shared two-phase surface ripples and camera-independent shoreline foam. |
 | `createRootMotion3D` | function | Take travel and turning off a mixer's root bone, for the game to move the character by. |
 | `createRope3D` | function | Makes a rope of points that hangs and swings. |
 | `createScreenLayer3D` | function | Makes a picture drawn over the whole screen, above or below the scene. |
@@ -535,6 +536,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createUnlitMaterial3D` | function | Constant color, unaffected by lights. |
 | `createVehicle3D` | function | Makes a vehicle of wheels on raycast suspension under a chassis body. |
 | `createVolumetricFog3D` | function | Makes fog that light shines through. |
+| `createWake3D` | function | Make a world-space wake to add directly to a scene. |
 | `createWater3D` | function | Makes a water surface with waves, reflections and foam. |
 | `createWaterMaterial3D` | function | The material Water3D uses, for a water surface on your own geometry: a standard material that refracts, with the wave hooks attached. |
 | `createWeather3D` | function | Makes the weather of a scene; dry and still unless told otherwise. |
@@ -846,6 +848,11 @@ For which entry to import from, see [What to import](entry-points.md).
 | `RigidBody3D` | class | A body in a physics world: its kind, shape and mass, its material and layers, and calls that move and push it. |
 | `RigidBodyOptions3D` | interface | A body to add: its kind, shape and mass, where it is, its material and damping, its layers, and the node it moves. |
 | `RingGeometryOptions3D` | interface | A ring to make: its inner and outer radius, segments and arc. |
+| `River3D` | interface | Attach the root without transforming it. |
+| `RiverObstacle3D` | interface | A fixed circular obstruction in world metres. |
+| `RiverOptions3D` | interface | One non-crossing river with a flat surface. |
+| `RiverPoint3D` | interface | A centreline point in world metres, ordered upstream to downstream. |
+| `RiverSample3D` | interface | The steady flow and water surface in world units. |
 | `RootMotion3D` | class | The travel and turn of a character's clips, taken off its root bone. |
 | `RootMotionOptions3D` | interface | The bone that carries the travel, and what is taken from it. |
 | `RootMotionParts3D` | interface | Which parts of a clip's root move the character. |
@@ -1017,8 +1024,13 @@ For which entry to import from, see [What to import](entry-points.md).
 | `ViewportPoint3D` | interface | Where a world point falls in a viewport, for labels, markers and pointers drawn over the picture. |
 | `VolumetricFog3D` | class | Add one to the scene's root and keep `receiveShadow` on. |
 | `VolumetricFogOptions3D` | interface | Volumetric fog to make: its color and density, its height and falloff, its distance, and how much the sun and lights shine through it. |
+| `Wake3D` | class | Add this mesh to the scene root at identity. |
+| `WakeContact3D` | interface | One hull's contact with water at the end of a step. |
+| `WakeOptions3D` | interface | A bounded history of bow waves and circular ripples. |
 | `Water3D` | class | A horizontal water surface. |
 | `WaterOptions3D` | interface | Water to make: its size and detail, its waves and ripples, its colors and clarity, its reflections, foam and caustics. |
+| `WaterPreset3D` | type |  |
+| `waterPreset3D` | function | Starting points in metres. |
 | `Weather3D` | class | The weather of a scene; set `scene.weather` to it and change its fields at any time. |
 | `WeatherOptions3D` | interface | The weather to start with. |
 | `Wheel3D` | interface | A wheel of a vehicle: its suspension and grip, and whether it touches the ground. |

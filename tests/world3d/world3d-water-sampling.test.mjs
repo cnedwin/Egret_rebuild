@@ -129,3 +129,11 @@ test('optional fine wind does not put otherwise identical filtered grids on diff
   a.dispose();
   b.dispose();
 });
+
+test('steep but non-folded waves on coarse grids use adjacent faces, not a distant extrapolation', () => {
+  const w = createWater3D({ width: 8, depth: 5, segmentsX: 16, segmentsZ: 8, wavelength: 3,
+    amplitude: 0.28, steepness: 1, direction: [1, 0.37], reflectionSize: 0 });
+  w.time = 8.14;
+  close(w.heightAt(2.1265074408794646, -1.284952558588614), -0.009830784);
+  w.dispose();
+});

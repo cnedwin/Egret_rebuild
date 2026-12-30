@@ -123,3 +123,11 @@ node runtime-sdk/desktop/webgpu/prepare.mjs --esbuild <esbuild-dir> --example ex
 ```
 
 The older [native WAT1 profile](rsdk-native-composable-water.md) accepts the original built-in water shader under its own material and host requirements. Filtered grids, the three optical switches and the river shader fall outside that profile. Check each host separately.
+
+## Compare the seabed and successive breakers
+
+Open `/examples/open-world/lab.html?name=tidal-surf&backend=webgpu&time=2&on=near`. Keep the same time and camera, switch `clear` to inspect the submerged pebbles and grass, then toggle `breakers`. Turn off `near` and enable `high` to see several crests from above. Repeat with `backend=webgl2`.
+
+The example combines water displacement, refraction and procedural foam. Whitewash stays at the shore when the moving crests are off. The sample material suggests foam and backwash without solving fluid dynamics or changing buoyancy. Use `tidal-surf.mjs` in the desktop preparation command above to check the same example.
+
+The separate experiment in `tests/world3d/water-fft-probe.mjs` compares analytic waves with a fast Fourier transform. It requires WebGPU compute pipelines. It runs outside all water presets. Keep using analytic waves when compute is unavailable.

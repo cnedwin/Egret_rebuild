@@ -123,3 +123,11 @@ node runtime-sdk/desktop/webgpu/prepare.mjs --esbuild <esbuild-dir> --example ex
 ```
 
 旧版[原生 WAT1 接口](rsdk-native-composable-water.md)按自身的材质和宿主要求接收原有内置水面着色器。网格波形过滤、三个光学开关和河道着色器超出该接口的范围。各宿主需要单独验证。
+
+## 看清浅滩水底和多道浪花
+
+打开 `/examples/open-world/lab.html?name=tidal-surf&backend=webgpu&time=2&on=near`。固定时刻和机位，切换 `clear` 观察水下碎石和水草，再切换 `breakers` 看浪线的变化。关闭 `near` 并开启 `high` 可俯看多道浪花。切换为 `backend=webgl2` 在另一后端对照。
+
+这个示例将水面位移、折射和程序化泡沫组合起来。关闭浪线时仍能看见岸边白沫。泡沫和回流是示例材质的视觉效果，没有求解流体或改变浮力。桌面验证沿用上面的准备命令，将示例名改为 `tidal-surf.mjs`。
+
+`tests/world3d/water-fft-probe.mjs` 单独比较解析波和快速傅里叶变换。它要求支持计算管线的 WebGPU 环境。该实验不参与任何水面预设，缺少支持时继续用解析波。

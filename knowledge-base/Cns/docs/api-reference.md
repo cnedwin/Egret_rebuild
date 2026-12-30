@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2281 个导出，其中 89 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2293 个导出，其中 90 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -495,6 +495,7 @@
 | `createQuadGeometry3D` | 函数 | Unit quad in XY used by sprites: corners at +-0.5, facing +Z. |
 | `createRagdoll3D` | 函数 | Makes a ragdoll of physics bodies that a skeleton follows. |
 | `createRingGeometry3D` | 函数 | Flat ring in the XY plane, facing +Z. |
+| `createRiver3D` | 函数 | Make a curved river with shared two-phase surface ripples and camera-independent shoreline foam. |
 | `createRootMotion3D` | 函数 | Take travel and turning off a mixer's root bone, for the game to move the character by. |
 | `createRope3D` | 函数 | Makes a rope of points that hangs and swings. |
 | `createScreenLayer3D` | 函数 | Makes a picture drawn over the whole screen, above or below the scene. |
@@ -535,6 +536,7 @@
 | `createUnlitMaterial3D` | 函数 | Constant color, unaffected by lights. |
 | `createVehicle3D` | 函数 | Makes a vehicle of wheels on raycast suspension under a chassis body. |
 | `createVolumetricFog3D` | 函数 | Makes fog that light shines through. |
+| `createWake3D` | 函数 | Make a world-space wake to add directly to a scene. |
 | `createWater3D` | 函数 | Makes a water surface with waves, reflections and foam. |
 | `createWaterMaterial3D` | 函数 | The material Water3D uses, for a water surface on your own geometry: a standard material that refracts, with the wave hooks attached. |
 | `createWeather3D` | 函数 | Makes the weather of a scene; dry and still unless told otherwise. |
@@ -846,6 +848,11 @@
 | `RigidBody3D` | 类 | A body in a physics world: its kind, shape and mass, its material and layers, and calls that move and push it. |
 | `RigidBodyOptions3D` | 接口 | A body to add: its kind, shape and mass, where it is, its material and damping, its layers, and the node it moves. |
 | `RingGeometryOptions3D` | 接口 | A ring to make: its inner and outer radius, segments and arc. |
+| `River3D` | 接口 | Attach the root without transforming it. |
+| `RiverObstacle3D` | 接口 | A fixed circular obstruction in world metres. |
+| `RiverOptions3D` | 接口 | One non-crossing river with a flat surface. |
+| `RiverPoint3D` | 接口 | A centreline point in world metres, ordered upstream to downstream. |
+| `RiverSample3D` | 接口 | The steady flow and water surface in world units. |
 | `RootMotion3D` | 类 | The travel and turn of a character's clips, taken off its root bone. |
 | `RootMotionOptions3D` | 接口 | The bone that carries the travel, and what is taken from it. |
 | `RootMotionParts3D` | 接口 | Which parts of a clip's root move the character. |
@@ -1017,8 +1024,13 @@
 | `ViewportPoint3D` | 接口 | Where a world point falls in a viewport, for labels, markers and pointers drawn over the picture. |
 | `VolumetricFog3D` | 类 | Add one to the scene's root and keep `receiveShadow` on. |
 | `VolumetricFogOptions3D` | 接口 | Volumetric fog to make: its color and density, its height and falloff, its distance, and how much the sun and lights shine through it. |
+| `Wake3D` | 类 | Add this mesh to the scene root at identity. |
+| `WakeContact3D` | 接口 | One hull's contact with water at the end of a step. |
+| `WakeOptions3D` | 接口 | A bounded history of bow waves and circular ripples. |
 | `Water3D` | 类 | A horizontal water surface. |
 | `WaterOptions3D` | 接口 | Water to make: its size and detail, its waves and ripples, its colors and clarity, its reflections, foam and caustics. |
+| `WaterPreset3D` | 类型 |  |
+| `waterPreset3D` | 函数 | Starting points in metres. |
 | `Weather3D` | 类 | The weather of a scene; set `scene.weather` to it and change its fields at any time. |
 | `WeatherOptions3D` | 接口 | The weather to start with. |
 | `Wheel3D` | 接口 | A wheel of a vehicle: its suspension and grip, and whether it touches the ground. |

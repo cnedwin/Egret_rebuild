@@ -6,6 +6,7 @@
 - [save-model-glb](../cards/world3d/save-model-glb.txt) · world3d play3d web · Writing a model with its textures, skin and clips, and what a .glb cannot hold.
 - [sdf-tails-and-thin-parts](../cards/world3d/sdf-tails-and-thin-parts.txt) · world3d play3d · Tails, hair and formulas as shapes, and parts too thin for the mesh.
 - [surface-stays-on-model](../cards/world3d/surface-stays-on-model.txt) · world3d play3d · Wood grain and your own patterns that stay on a model that moves.
+- [world3d-water](../cards/world3d/world3d-water.txt) · world3d · Grid density, surface height, river flow, wind and boat wakes.
 - [world3d-grove](../cards/world3d/world3d-grove.txt) · world3d · Place plants deterministically and replace streamed stands with stable IDs.
 - [terrain-stream-tiles](../cards/world3d/terrain-stream-tiles.txt) · world3d play3d · Heights, scatter, plant distance and navigation on streamed tiles.
 - [tile-board-camera](../cards/world3d/tile-board-camera.txt) · world3d play3d · Picking tiles on a board seen at 45 degrees, keys that follow the view, badges.

@@ -916,6 +916,8 @@ class WaterGridSampler {
   // the mesh back from the GPU. Bounded even when extreme steepness folds a cell.
   height(u: Float32Array, centerX: number, centerZ: number, x: number, z: number): number {
     const { width, depth, rows, columns } = this.grid, v = this.vertices;
+    // Sum of relative band heights bounds the maximum sideways displacement.
+    const maySkipCells = Math.abs(u[1]! * u[6]!) * 2.01 > 4 * Math.min(u[10]!, u[11]!);
     const gx = ((x - centerX) / width + 0.5) * columns,
       gz = ((z - centerZ) / depth + 0.5) * rows;
     let ix = Math.max(0, Math.min(columns - 1, Math.floor(gx))),
@@ -940,7 +942,7 @@ class WaterGridSampler {
         return v[1]! * (1 - b - c) + v[4]! * b + v[7]! * c;
       // A resolved swell can move across many narrow cells. Take a bounded
       // number of longer steps, then walk adjacent faces to avoid oscillation.
-      if (pass < 4 && Math.max(Math.abs(b), Math.abs(c)) > 1.5) {
+      if (maySkipCells && pass < 4 && Math.max(Math.abs(b), Math.abs(c)) > 1.5) {
         const nextX = ox + sign * b, nextZ = oz + sign * c;
         ix = Math.max(0, Math.min(columns - 1, Math.floor(nextX)));
         iz = Math.max(0, Math.min(rows - 1, Math.floor(nextZ)));
