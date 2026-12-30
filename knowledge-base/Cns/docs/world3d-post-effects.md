@@ -32,7 +32,7 @@ post.motionBlur.enabled = false; // 先跳过，改回 true 再画
 
 ## 从画面里取反射
 
-`createScreenReflections3D` 用一半的宽高，让每处光滑表面的反射光线沿着画面的深度往前走，取碰到的颜色。这个颜色替换掉那里的环境反射；找不到时保留环境反射。
+`createScreenReflections3D` 用一半的宽高，让每处光滑表面的反射光线沿着画面的深度往前走，取碰到的颜色。这个颜色替换掉那里的环境反射；找不到时保留环境反射。场景用了[间接光](world3d-indirect-light.md)时，替换或保留的是探针给出的反射。
 
 | 选项 | 默认 | 含义 |
 | --- | --- | --- |

@@ -391,7 +391,8 @@ function* readPanorama(
               o = (line * width + column) * channels;
             for (let c = 0; c < 3; c++) {
               const value = (decode ? decode[source[o + c]!]! : source[o + c]!) * exposure;
-              out[to + c]! += Math.min(value, limit) * weight;
+              // One pixel that is no number, as renderers leave some, would spoil every blurred level.
+              if (value > 0) out[to + c]! += Math.min(value, limit) * weight;
             }
           }
         }

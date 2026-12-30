@@ -89,11 +89,11 @@ export class ReflectionProbe3D extends Resource3D {
       out[offset + 8 + a] = (this.max[a]! + this.min[a]!) / 2;
     }
     out[offset + 3] = picture;
-    out[offset + 7] = Math.max(this.fade, 1e-3);
+    out[offset + 7] = Math.min(Math.max(this.fade, 1e-3) || 1e-3, 1e6);
     out[offset + 11] = weight;
     out[offset + 12] = Math.cos(this.yaw);
     out[offset + 13] = Math.sin(this.yaw);
-    out[offset + 14] = this.intensity * brightness;
+    out[offset + 14] = (Math.max(this.intensity, 0) || 0) * brightness;
     out[offset + 15] = 0;
   }
 }
