@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/world3d-webgpu-pipeline-warmup.md)
 
-Call `WebGPURenderer3D.preparePipelines(scene, camera, target?)` during loading, after the scene has its geometry, materials and lights. Pass the same output as the first [World3D](world3d.md) draw. Omit the target for the canvas. The method belongs to the concrete renderer from `@egret/engine/webgpu/world3d`. WebGL2 keeps its own `preparePrograms` API.
+Call `WebGPURenderer3D.preparePipelines(scene, camera, target?)` during loading, after the scene has its geometry, materials and lights. Pass the same output as the first [World3D](world3d.md) draw. Omit the target for the canvas. This article is about the renderer from `@egret/engine/webgpu/world3d`. The WebGL2 renderer has a method of the same name, which links the programs of the scene, and keeps `preparePrograms` for a list of single draws.
 
 ```js
 import { createWebGPURenderer3D } from '@egret/engine/webgpu/world3d';

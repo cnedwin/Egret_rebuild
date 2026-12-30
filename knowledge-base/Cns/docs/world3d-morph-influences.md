@@ -11,12 +11,12 @@ const { scene } = await loadGltf3D(bytes);
 scene.traverse(node => {
   if (node instanceof Mesh3D && node.geometry.morphTargets.length > 8) node.maxMorphInfluences = 32;
 });
-await renderer.preparePipelines(scene, camera); // WebGPU
+await renderer.preparePipelines(scene, camera);
 ```
 
 这个数是整数，从 8 到 `MESH3D_LIMITS.maxMorphInfluences`，也就是 32。写别的会报 `WORLD3D_INPUT_INVALID`。有权重的目标比这个数还多时，画权重最大的那些。不是有限数的权重当作 0。
 
-最后一行让着色器在第一帧之前就备好，只有 WebGPU 有它。WebGL2 上改用 [`preparePrograms`](world3d.md#webgl2-程序预准备)，把这样的网格传进去：颜色一次，再带 `pass: 'shadow'` 一次。
+最后一行让着色器在第一帧之前就备好，WebGPU 和 WebGL2 上都一样。只想准备这一个网格时，WebGL2 还可以用 [`preparePrograms`](world3d.md#webgl2-程序预准备)：颜色一次，再带 `pass: 'shadow'` 一次。
 
 `createFacePlayer3D` 按每个网格自己的数来：放不下的让它淡出，`face.leftOut` 说明少了几个。见[过场、表情和口型](world3d-cutscene.md)。
 

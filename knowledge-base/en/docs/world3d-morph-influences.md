@@ -11,12 +11,12 @@ const { scene } = await loadGltf3D(bytes);
 scene.traverse(node => {
   if (node instanceof Mesh3D && node.geometry.morphTargets.length > 8) node.maxMorphInfluences = 32;
 });
-await renderer.preparePipelines(scene, camera); // WebGPU
+await renderer.preparePipelines(scene, camera);
 ```
 
 The number is whole, from 8 to `MESH3D_LIMITS.maxMorphInfluences`, which is 32. Anything else is refused with `WORLD3D_INPUT_INVALID`. While more targets than that have a weight, the largest weights are drawn. A weight that is not a finite number counts as 0.
 
-The last line has the shaders ready before the first frame. It is there on WebGPU only. On WebGL2 call [`preparePrograms`](world3d.md#webgl2-program-preparation) with such a mesh, once for its color and once with `pass: 'shadow'`.
+The last line has the shaders ready before the first frame, on WebGPU and on WebGL2. To prepare one such mesh alone, WebGL2 also has [`preparePrograms`](world3d.md#webgl2-program-preparation): call it once for the color and once with `pass: 'shadow'`.
 
 `createFacePlayer3D` follows the number of each mesh. It fades out what does not fit, and `face.leftOut` counts it. See [cutscenes, faces and lip sync](world3d-cutscene.md).
 

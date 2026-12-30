@@ -20,12 +20,12 @@ const { scene } = await loadGltf3D(bytes);
 scene.traverse(node => {
   if (node instanceof Mesh3D && node.geometry.morphTargets.length > 8) node.maxMorphInfluences = 32;
 });
-await renderer.preparePipelines(scene, camera); // WebGPU; see below for WebGL2
+await renderer.preparePipelines(scene, camera);
 ```
 
 - `Mesh3D.maxMorphInfluences` takes whole numbers from 8 to `MESH3D_LIMITS.maxMorphInfluences`, 32. `FACE3D_LIMITS.maxInfluences` is the default, 8. Other numbers throw a `World3DError`.
 - Set it when the model is loaded. It chooses the shader; the weights never do, so an expression brings no new one.
-- `preparePipelines` belongs to the WebGPU renderer. On WebGL2 pass each such mesh to `renderer.preparePrograms`, once for the color and once with `pass: 'shadow'`; see the card `prepare-programs`.
+- `preparePipelines` has the shaders ready before the first frame, on both backends. If a game switches the number while it runs, call it once in each state.
 - `createFacePlayer3D` follows it, and `face.leftOut` counts what still does not fit.
 - Targets at 0 cost nothing, and a weight that is not a finite number counts as 0. Each target takes 16 bytes of graphics memory per vertex, 32 with normals.
 - Both backends draw it in color, depth and shadows. `clone` and `serializeScene3D` keep it; a `.glb` does not.
