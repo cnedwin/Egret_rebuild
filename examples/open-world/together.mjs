@@ -188,7 +188,7 @@ export default {
 
     const lamp = W.createSpotLight3D({
       color: 0xffb36a,
-      intensity: 90,
+      intensity: 45,
       range: 16,
       angle: 0.8,
       penumbra: 0.6,
@@ -302,7 +302,7 @@ export default {
         if (lab.isOn('people')) pose(time);
       }
       const { features } = renderer.info;
-      for (const key of ['characterMaterials', 'terrainLayers', 'indirectLight', 'reflections', 'temporal'])
+      for (const key of ['characterSkin', 'terrainLayers', 'indirectLight', 'reflections', 'temporal'])
         lab.note(key, features[key] ?? 'off / 关');
       lab.note(
         'trees in view, in the shadow maps',
@@ -322,6 +322,9 @@ export default {
       second.aspect = camera.aspect;
       renderer.viewport = [0, 0, 0.5, 1];
       renderer.render(scene, camera);
+      // What the river mirrors is seen by one camera.
+      renderer.viewport = undefined;
+      if (water.visible) water.renderReflection(renderer, scene, second);
       renderer.autoClear = false;
       renderer.viewport = [0.5, 0, 0.5, 1];
       renderer.render(scene, second);

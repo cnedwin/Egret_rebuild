@@ -19,17 +19,19 @@ export const place = (ahead, right = 0) => [
   START[0] + WAY[0] * ahead - WAY[1] * right,
   START[1] + WAY[1] * ahead + WAY[0] * right
 ];
+/** The house one can look into needs level ground under all of it. */
+const HOUSE = place(15.5, -9.5);
 /** Turn of a thing that faces the spot, about +Y. */
 export const FACING = Math.atan2(-WAY[0], -WAY[1]);
 
-/** How much a point belongs to the village, 1 in it. It is a round place 42 metres ahead and the way there. */
+/** How much a point belongs to the village, 1 in it. It is a round place 42 metres ahead, the way there and the plot of a house beside it. */
 function village(x, z) {
   const dx = x - START[0],
     dz = z - START[1],
     ahead = Math.min(42, Math.max(-6, dx * WAY[0] + dz * WAY[1])),
     away = Math.hypot(dx - WAY[0] * ahead, dz - WAY[1] * ahead),
     wide = 7 + 9 * ease(4, 34, ahead);
-  return ease(wide + 12, wide, away);
+  return Math.max(ease(wide + 12, wide, away), ease(14, 8, Math.hypot(x - HOUSE[0], z - HOUSE[1])));
 }
 
 /** Height in metres of the ground at a point. */
