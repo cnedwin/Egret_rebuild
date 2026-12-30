@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "Terrain keeps its slope at the edges, and streamed tiles can share theirs",
+    "body": "`HeightField3D.normalAt` divided the height difference at an edge by two cells although only one of them lies on the grid, so slopes there came out half as steep. It now divides by the real distance. This changes the default picture: the outermost cells of a sloping terrain, and decals and `colorAt` colors there, are shaded as steeply as the ground beside them. Normals away from the edges are the same as before.\n\nTiles of a streamed terrain are still shaded from their own heights by default. With `seamlessNormals: true` on `createTerrainStream3D` a border is shaded from the heights on both sides, and shaded again when the neighbour arrives later, so light runs across it without a line. For terrains you lay side by side yourself, `createTerrain3D` takes `beyond`, which answers heights past the edges, and `terrain.refreshEdge(1, 0)` shades one border again."
+  },
+  "zh": {
+    "title": "地形边缘保留真实坡度，流式地块可以共用边缘明暗",
+    "body": "`HeightField3D.normalAt` 在边缘处只有一格落在网格内，却按两格的距离计算坡度，结果坡度只有实际的一半。现在按真实距离计算。默认画面会因此改变：有坡度的地形，最外圈的格子，以及那里的贴花和 `colorAt` 颜色，明暗会和旁边的地面一致。离开边缘的法线和以前相同。\n\n流式地形的每块默认仍只用自己的高度计算明暗。在 `createTerrainStream3D` 中设置 `seamlessNormals: true` 后，相邻两块的共用边用两侧的高度计算；邻块后到时会重算这条边，光照经过接缝时不会断开。自己并排摆放多块地形时，可以给 `createTerrain3D` 传入 `beyond`，由它回答边缘以外的高度，再用 `terrain.refreshEdge(1, 0)` 重算一条边。"
+  }
+}

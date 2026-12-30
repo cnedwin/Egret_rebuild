@@ -13,6 +13,7 @@ import { Light3D } from './Light3D.js';
 import { MassInstances3D } from './MassInstances3D.js';
 import { Material3D } from './Material3D.js';
 import { Bone3D, InstancedMesh3D, Mesh3D, Skeleton3D, activeInstances3D } from './Mesh3D.js';
+import { DEFAULT_MORPH_INFLUENCES_3D } from './morphInfluences3D.js';
 import { Object3D, Scene3D } from './Object3D.js';
 import { ParticleEmitter3D } from './Particles3D.js';
 import { StreamedTexture3D } from './StreamedTexture3D.js';
@@ -43,7 +44,8 @@ export interface SceneDocument3D {
   readonly skeletons: readonly Json[];
   /**
    * Names of nodes that were written as plain objects because their type cannot be saved, and, as "material" and the
-   * name, materials written without the shading their factory gave them, such as layered ground.
+   * name, materials written without the shading their factory gave them, such as layered ground. Also
+   * "indirectLight" for a scene that has one: save its volumes with `toBytes()` and set it again after loading.
    */
   readonly skipped: readonly string[];
 }
@@ -330,6 +332,7 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
       entry['environmentIntensity'] = object.environmentIntensity;
       if (object.fog) entry['fog'] = { ...object.fog, color: [...object.fog.color] };
       if (object.weather) entry['weather'] = weatherOptions3D(object.weather);
+      if (object.indirectLight) skipped.push('indirectLight');
     } else if (object instanceof Camera3D) {
       entry['type'] = 'camera';
       Object.assign(entry, {
@@ -362,6 +365,8 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
       entry['geometry'] = geometry(object.geometry);
       entry['material'] = Array.isArray(object.material) ? object.material.map(material) : material(object.material);
       if (object.morphWeights.length > 0) entry['morphWeights'] = [...object.morphWeights];
+      if (object.maxMorphInfluences !== DEFAULT_MORPH_INFLUENCES_3D)
+        entry['maxMorphInfluences'] = object.maxMorphInfluences;
       if (object.skeleton) {
         entry['bindMatrix'] = [...object.bindMatrix];
         pendingSkins.push({ node: entry, skeleton: object.skeleton });
@@ -609,6 +614,7 @@ export function deserializeScene3D(saved: SceneDocument3D, options: DeserializeO
             node = mesh;
           } else node = new Mesh3D(geometry, material);
           const mesh = node as Mesh3D;
+          if (entry['maxMorphInfluences'] !== undefined) mesh.maxMorphInfluences = entry['maxMorphInfluences'];
           if (entry['morphWeights']) {
             mesh.syncMorphWeights();
             mesh.morphWeights.set((entry['morphWeights'] as number[]).slice(0, mesh.morphWeights.length));

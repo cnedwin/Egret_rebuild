@@ -61,6 +61,7 @@ Within a stage a smaller `order` runs first, and equal orders run as listed. `en
 | `params.time` | `uTime` | Seconds, seconds of the last frame, frame number, seconds between the two |
 | `params.cameraPosition` | `uCameraPosition` | World position of the camera |
 | `customTexture0`, `customTexture1` with `customTextureSampler` | `customTexture0`, `customTexture1` | The entries of `textures` |
+| `postData(i)` | `postData(i)` | Four of up to 1,024 numbers of [`data`](world3d-post-effects.md) |
 
 `uv` runs top-down in WGSL and bottom-up in GLSL. Use `textureSampleLevel` or `textureLoad` in WGSL inside a condition, where `textureSample` is not allowed. `POST_PASS_LIMITS_3D` states the limits: 64 numbers and two textures. `reads` lists `depth`, `normal` and `velocity`; what the source calls is added by itself.
 
@@ -68,7 +69,7 @@ On WebGPU a pass that reads `sceneNormal`, `sceneRoughness` or `sceneVelocity` m
 
 ## Lines around things
 
-`examples/open-world/post-outline.mjs` draws ink lines where depth bends or the normal turns. Put such a pass in the `scene` stage: its lines then go through whatever smooths the picture over time. In the `display` stage they lie on the finished picture, sharp and in a color of their own, but nothing smooths them any more, and they flicker as soon as an effect moves the scene's samples from frame to frame. A test scene with eight sample places and an average over time at 960 × 540 had 2 pixels that changed visibly in each frame with the lines in `scene`, and about 3,100 with them in `display`. `postProcess.custom` and bloom come after the `scene` stage, so they work on the lines as well.
+`examples/open-world/post-outline.mjs` draws lines where depth bends or the normal turns. Put such a pass in the `scene` stage: its lines then go through whatever smooths the picture over time. In the `display` stage they lie on the finished picture, sharp and in a color of their own, but nothing smooths them any more, and they flicker as soon as an effect moves the scene's samples from frame to frame. A test scene with eight sample places and an average over time at 960 × 540 had 2 pixels that changed visibly in each frame with the lines in `scene`, and about 3,100 with them in `display`. `postProcess.custom` and bloom come after the `scene` stage, so they work on the lines as well.
 
 ## Turning things on during play
 

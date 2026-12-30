@@ -10,7 +10,14 @@ import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import { mat4Invert } from '../../rendering/world3d/math3D.js';
 import type { ToneMapping3D } from './frame3D.js';
+import type { AutoExposure3D } from './postExposure3D.js';
+import type { ColorGrade3D } from './postLut3D.js';
+import type { MotionBlur3D } from './postMotionBlur3D.js';
 import type { PostPass3D } from './postPass3D.js';
+import type { ScreenReflections3D } from './postReflections3D.js';
+import type { TemporalAA3D } from './temporal3D.js';
+// Read here, with the chain's other steps, by the census of shader variants.
+export { TEMPORAL_RESOLVE_WGSL_3D, TEMPORAL_SHARPEN_WGSL_3D } from './temporalShaders3D.js';
 
 /**
  * A full-screen hook that runs after ambient occlusion and bloom and before
@@ -115,6 +122,13 @@ export interface PostProcessSettings3D {
    */
   renderScale: number;
   /**
+   * Temporal anti-aliasing from `createTemporalAA3D`: every frame samples other places within its pixels, and the
+   * frames are gathered into one steady picture of the output's size, in place of the smooth scaling of `renderScale`.
+   * It takes the place of `msaa` and `fxaa`. WebGPU only; WebGL2 draws as without it, and `renderer.info.features`
+   * then says `temporal: 'unavailable'`. Undefined by default.
+   */
+  temporal?: TemporalAA3D | undefined;
+  /**
    * Layer bits of the objects to outline; 0 turns outlines off. Give the
    * objects one of these bits in `layers` and they are traced on screen, even
    * where something stands in front of them.
@@ -124,6 +138,17 @@ export interface PostProcessSettings3D {
   outlineColor: [number, number, number];
   /** Outline width in pixels. */
   outlineThickness: number;
+  /**
+   * Reflections of what the picture shows, from `createScreenReflections3D`. WebGPU, with a perspective camera; the
+   * scene is then drawn without `msaa`.
+   */
+  reflections?: ScreenReflections3D | undefined;
+  /** Exposure that follows the light of the picture, from `createAutoExposure3D`. */
+  autoExposure?: AutoExposure3D | undefined;
+  /** A color table over the finished picture, from `createColorGrade3D`. */
+  lut?: ColorGrade3D | undefined;
+  /** What moves smears along its path, from `createMotionBlur3D`. WebGPU; the scene is then drawn without `msaa`. */
+  motionBlur?: MotionBlur3D | undefined;
 }
 /** Camera values the depth-reading passes need. */
 export interface PostView3D {
@@ -195,9 +220,14 @@ export function createPostProcessSettings3D(): PostProcessSettings3D {
     custom: undefined,
     passes: [],
     renderScale: 1,
+    temporal: undefined,
     outlineLayers: 0,
     outlineColor: [1, 0.6, 0.1],
-    outlineThickness: 2
+    outlineThickness: 2,
+    reflections: undefined,
+    autoExposure: undefined,
+    lut: undefined,
+    motionBlur: undefined
   };
 }
 /**
@@ -312,9 +342,11 @@ void main() {
     outColor = vec4(vec3(open), 1.0);
 }`;
 /** uA: xy source texel, z threshold, w knee. uB.x: 1 applies the brightness prefilter. */
-export const POST_DOWN_GLSL_3D =
-  GLSL_HEAD +
-  /* glsl */ `
+export function postDownGlsl3D(exposure?: string): string {
+  return (
+    GLSL_HEAD +
+    (exposure ?? '') +
+    /* glsl */ `
 void main() {
     vec3 c = texture(uSource, vUv).rgb * 4.0;
     c += texture(uSource, vUv + uA.xy).rgb + texture(uSource, vUv - uA.xy).rgb;
@@ -322,14 +354,17 @@ void main() {
     c *= 0.125;
     if (uB.x > 0.5) {
         // Clamp runaway highlights so single pixels cannot flicker across the whole pyramid.
-        c = min(c, vec3(64.0));
+        ${exposure === undefined ? '' : 'float shown = max(exposure(), 0.000001);\n        c *= shown;\n        '}c = min(c, vec3(64.0));
         float brightness = max(c.r, max(c.g, c.b)), knee = uA.z * uA.w;
         float soft = clamp(brightness - uA.z + knee, 0.0, 2.0 * knee);
         soft = soft * soft / (4.0 * knee + 0.0001);
         c *= max(soft, brightness - uA.z) / max(brightness, 0.0001);
-    }
+    ${exposure === undefined ? '' : '    c /= shown;\n    '}}
     outColor = vec4(c, 1.0);
-}`;
+}`
+  );
+}
+export const POST_DOWN_GLSL_3D = postDownGlsl3D();
 /** uA.xy: source texel. Drawn with additive blending onto the next larger level. */
 export const POST_UP_GLSL_3D =
   GLSL_HEAD +
@@ -367,7 +402,13 @@ void main() {
     outColor = vec4(sum / weight, center.a);
 }`;
 /** uA: bloom scale, tone mapping, sRGB encode, vignette. uB: saturation, contrast, brightness. */
-export function postCompositeGlsl3D(customPost?: string): string {
+const ENCODE_GLSL = 'c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));',
+  DECODE_GLSL = 'c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));',
+  GRADED_GLSL = '\n    ' + ENCODE_GLSL + '\n    c = clamp(gradeOf(c), 0.0, 1.0);',
+  ENCODED_OUTLINE_GLSL =
+    'mix(uOutline.rgb * 12.92, 1.055 * pow(uOutline.rgb, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), uOutline.rgb))';
+/** `exposure` and `grade` as in the WGSL below. */
+export function postCompositeGlsl3D(customPost?: string, exposure?: string, grade?: string): string {
   return (
     GLSL_HEAD.replace(
       '#version 300 es\n',
@@ -385,7 +426,7 @@ vec3 sceneColor(vec2 uv) { return texture(uSource, uv).rgb; }
 uniform vec4 uPostCustom[4];
 ${customPost ?? ''}
 #endif
-void main() {
+${exposure ?? ''}${grade ?? ''}void main() {
     vec4 scene = texture(uSource, vUv);
     vec3 c = scene.rgb;
     if (uFlags.y > 0.5) {
@@ -397,21 +438,21 @@ void main() {
     #ifdef CUSTOM_POST
     c = max(customPost(c, vUv), vec3(0.0));
     #endif
-    c *= uB.z;
+    ${exposure === undefined ? '' : 'c *= exposure();\n    '}c *= uB.z;
     if (uA.y > 1.5) c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
     else if (uA.y > 0.5) c = c / (1.0 + c);
     c = mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, uB.x);
     c = (c - 0.18) * uB.y + 0.18;
     c *= 1.0 - uA.w * smoothstep(0.3, 0.75, distance(vUv, vec2(0.5)));
-    c = clamp(c, 0.0, 1.0);
+    c = clamp(c, 0.0, 1.0);${grade === undefined ? '' : GRADED_GLSL}
     if (uOutline.w > 0.0) {
         // The outline is where the mask is present nearby but not at this pixel.
         vec2 t = uFlags.zw * uOutline.w, d = t * 0.7071;
         float around = max(max(maskAt(vUv + vec2(t.x, 0.0)), maskAt(vUv - vec2(t.x, 0.0))), max(maskAt(vUv + vec2(0.0, t.y)), maskAt(vUv - vec2(0.0, t.y))));
         around = max(around, max(max(maskAt(vUv + d), maskAt(vUv - d)), max(maskAt(vUv + vec2(d.x, -d.y)), maskAt(vUv + vec2(-d.x, d.y)))));
-        c = mix(c, uOutline.rgb, clamp(around - maskAt(vUv), 0.0, 1.0));
+        c = mix(c, ${grade === undefined ? 'uOutline.rgb' : ENCODED_OUTLINE_GLSL}, clamp(around - maskAt(vUv), 0.0, 1.0));
     }
-    if (uA.z > 0.5) c = mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+    ${grade === undefined ? 'if (uA.z > 0.5) ' + ENCODE_GLSL : 'if (uA.z <= 0.5) ' + DECODE_GLSL}
     outColor = vec4(c, scene.a);
 }`
   );
@@ -823,8 +864,29 @@ export const POST_PASS_OFFSETS_3D = Object.freeze({
   cameraPosition: 140,
   output: 144
 } as const);
-/** A pass of the application's list. Its source is put between these names and the entry point. */
-export function postPassWgsl3D(source: string): string {
+/** Vectors of the block behind `postData`, whatever length a pass's data has: the rest is zero. */
+export const POST_DATA_VECTORS_3D = 256;
+const POST_DATA_WGSL = /* wgsl */ `
+struct PostData { values: array<vec4f, ${POST_DATA_VECTORS_3D}> }
+@group(0) @binding(9) var<uniform> passData: PostData;
+/** Four numbers of the pass's data, from 4 * index on. */
+fn postData(index: i32) -> vec4f {
+    if (index < 0 || index >= ${POST_DATA_VECTORS_3D}) { return vec4f(0.0); }
+    return passData.values[index];
+}
+`;
+// A texture, since a fragment shader need not have room for so many uniforms.
+const POST_DATA_GLSL = /* glsl */ `
+uniform highp sampler2D uPostData;
+vec4 postData(int index) {
+    return index < 0 || index >= ${POST_DATA_VECTORS_3D} ? vec4(0.0) : texelFetch(uPostData, ivec2(index, 0), 0);
+}
+`;
+/**
+ * A pass of the application's list. Its source is put between these names and the entry point; `data` when it calls
+ * postData().
+ */
+export function postPassWgsl3D(source: string, data = false): string {
   return (
     /* wgsl */ `
 struct Params {
@@ -907,6 +969,7 @@ fn sceneVelocity(uv: vec2f) -> vec2f {
     return cameraVelocity(uv);
 }
 ` +
+    (data ? POST_DATA_WGSL : '') +
     source +
     /* wgsl */ `
 @fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
@@ -919,7 +982,7 @@ fn sceneVelocity(uv: vec2f) -> vec2f {
   );
 }
 /** The same for WebGL2, where no normals or velocities are written: both come from depth. */
-export function postPassGlsl3D(source: string): string {
+export function postPassGlsl3D(source: string, data = false): string {
   return /* glsl */ `#version 300 es
 precision highp float;
 in vec2 vUv;
@@ -966,7 +1029,7 @@ vec2 cameraVelocity(vec2 uv) {
     return before.w <= 0.0 ? vec2(0.0) : uv - (before.xy / before.w * 0.5 + 0.5);
 }
 vec2 sceneVelocity(vec2 uv) { return cameraVelocity(uv); }
-${source}
+${data ? POST_DATA_GLSL : ''}${source}
 void main() {
     vec4 picture = texture(uSource, vUv);
     vec3 c = clamp(postPass(picture.rgb, vUv), vec3(0.0), vec3(65000.0));
@@ -974,3 +1037,8 @@ void main() {
     outColor = vec4(c, picture.a);
 }`;
 }
+
+// The effects of the chain bring their own programs. They are named here for the shader variant census, which reads
+// this module.
+export { EXPOSURE_ADAPT_GLSL_3D, EXPOSURE_METER_GLSL_3D, EXPOSURE_REDUCE_GLSL_3D } from './postExposure3D.js';
+export { POST_EFFECTS_3D } from './postEffects3D.js';

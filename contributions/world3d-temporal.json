@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/world3d/temporal3D.ts",
+      "originRole": "First-party setting of World3D temporal anti-aliasing; independently authored; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/temporalEffect3D.ts",
+      "originRole": "First-party World3D temporal anti-aliasing and upscaling; written from the published descriptions named beside its shaders; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/temporalShaders3D.ts",
+      "originRole": "First-party WGSL of World3D temporal anti-aliasing; written from the published descriptions named at its head; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/velocity3D.ts",
+      "originRole": "First-party World3D last-frame data of skinned, morphed and instanced meshes; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/temporal.mjs",
+      "originRole": "First-party World3D example scene for temporal anti-aliasing; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/steadiness.mjs",
+      "originRole": "First-party rulers for flicker, trails and detail of finished frames; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-temporal.test.mjs",
+      "originRole": "First-party tests of World3D temporal anti-aliasing, the velocity it reads and its rulers; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-temporal.json",
+      "originRole": "First-party changelog entry for World3D temporal anti-aliasing; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/temporal-antialiasing.txt",
+      "originRole": "First-party topic card on World3D temporal anti-aliasing; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-temporal.md",
+      "originRole": "First-party English guide to World3D temporal anti-aliasing; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-temporal.md",
+      "originRole": "First-party Chinese guide to World3D temporal anti-aliasing; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-temporal.md",
+      "zh": "knowledge-base/Cns/docs/world3d-temporal.md"
+    }
+  ]
+}

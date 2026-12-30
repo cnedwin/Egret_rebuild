@@ -437,7 +437,7 @@ test('UNIT SV15 the shaders of masses read their own rows on both backends, and 
   }
   // Text that no longer fits says so, instead of drawing something else.
   const { vertex, fragment } = glsl[0];
-  assert.throws(() => generators.massesWebGL2.massSources3D({ vertex, fragment }, false, false), {
+  assert.throws(() => generators.materialWebGL2.massSources3D({ vertex, fragment }, false, false), {
     code: 'WORLD3D_SHADER_FAILED'
   });
 });

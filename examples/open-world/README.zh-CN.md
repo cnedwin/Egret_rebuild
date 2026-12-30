@@ -4,6 +4,32 @@
 
 面向大型写实开放世界的场景。内容全部由代码生成，WebGPU 和 WebGL2 都能运行。先构建引擎，运行 `node tools/serve-example.mjs`，再打开 `/examples/open-world/index.html`。
 
+## 场景
+
+| 名字 | 内容 |
+| --- | --- |
+| `figures` | 十二个 160 骨的人站在房屋之间，各种阴影都有：用来衡量一帧的场景 |
+| `courtyard` | 一处用到大部分渲染功能的院子，用来比较两种宿主 |
+| `characters` | 皮肤、头发、眼睛和丝绸，从写实到风格化 |
+| `faces` | 有 52 个形状的脸，同时混合 32 个 |
+| `motion` | 一个行走角色的根运动、动作叠层、手部、注视和弹簧骨 |
+| `film` | 从 JSON 文件播放的过场，口型跟随语音 |
+| `ground` | 十二种按高度混合的地面材质，带雨、雪和悬崖 |
+| `forest` | 四平方公里上的 20 万棵树 |
+| `textures` | 四十张逐级变清晰的 4K 贴图 |
+| `indirect-light` | 小屋里的光照探针和反射探针 |
+| `reflections` | 湿街道上的屏幕空间反射 |
+| `exposure` | 从暗屋走到室外时的自动曝光，以及调色表 |
+| `motion-blur` | 静止背景前快速移动的物体 |
+| `temporal` | 随时间平滑头发、草和铁丝，按原尺寸或更小的尺寸绘制 |
+| `post-passes` | 自己写的全屏处理，顺序由你决定 |
+| `outline` | 由深度和法线画出的线条，参数表放在 `data` 里 |
+| `post-outline` | 在场景阶段和显示阶段画的线条 |
+| `navigation` | 在村子里寻路的人，有跳跃链接和路障 |
+| `navigation-world` | 两公里范围的分块导航 |
+| `navigation-replay` | 同一群人重放两次，每一步都相同 |
+| `draw-calls` | 一次绘制占用处理器多少时间 |
+
 ## 添加场景
 
 把本目录的 `empty.mjs` 复制为 `<名字>.mjs`，列表会自动找到它。

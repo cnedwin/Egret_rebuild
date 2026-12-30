@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2149 exports; 83 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2260 exports; 89 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -360,9 +360,13 @@ For which entry to import from, see [What to import](entry-points.md).
 | `Attribute3D` | class | One attribute of a geometry, such as positions: its data, how many numbers each vertex has, and whether they are normalized. |
 | `ATTRIBUTE_3D` | value | Well-known attribute names understood by the built-in materials. |
 | `AttributeArray3D` | type | An array of vertex data. |
+| `BAKE3D_LIMITS` | value | The most triangles one bake looks at. |
 | `BakeAnimationOptions3D` | interface | How many frames a second clips are baked at. |
 | `bakeAnimationTexture3D` | function | Sample clips into an animation texture. |
 | `BakedClip3D` | interface | One clip baked into an animation texture: its name, first frame, frame count and length. |
+| `BakeProgress3D` | interface | How far a task has come: the share done of the stage it is in, 0 to 1. |
+| `BakeSceneOptions3D` | interface | Which of a scene's meshes stop and return light in a bake. |
+| `BakeTask3D` | class | Work that runs a few milliseconds at a time. |
 | `BasisModule3D` | interface | The parts of an initialized Basis Universal transcoder module (`await BASIS()`) this adapter calls. |
 | `BATCH3D_LIMITS` | value | The most items, vertices and line points a batch holds. |
 | `BatchedMesh3D` | class | Many geometries drawn as one mesh with one material and one draw call. |
@@ -384,6 +388,10 @@ For which entry to import from, see [What to import](entry-points.md).
 | `CatmullRomKind3D` | type | How a Catmull-Rom curve is parameterized between its points. |
 | `CharacterController3D` | class | Kinematic capsule that slides along the world instead of being simulated. |
 | `CharacterControllerOptions3D` | interface | A character controller to make: its radius and height, where it starts, the steepest slope it climbs, and what it collides with. |
+| `CharacterHead3D` | class | Where a head is and faces. |
+| `CharacterHeadOptions3D` | interface |  |
+| `CharacterKind3D` | type | The surfaces of a person that have a reflection model of their own. |
+| `CharacterMaterial3D` | class | A material of `createSkinMaterial3D`, `createHairMaterial3D`, `createEyeMaterial3D` or `createSilkMaterial3D`. |
 | `CharacterMotor3D` | class | A walking, jumping character. |
 | `CharacterMotorOptions3D` | interface | How a character moves: its jump and gravity, the steps it climbs, its acceleration and air control, and its grace time to jump. |
 | `checkSdfGeometry3D` | function | Says which parts of a shape a mesh made with these options would lose or break up because they are thinner than a cell of its grid, how thick they are and which `resolution` would hold them. |
@@ -421,6 +429,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createCameraHelper3D` | function | Makes lines that show what a camera sees. |
 | `createCapsuleGeometry3D` | function | Capsule along Y; `height` is the length of the cylindrical middle section. |
 | `createCharacterController3D` | function | Makes a capsule that walks and slides along what it hits, for a character. |
+| `createCharacterHead3D` | function |  |
 | `createCharacterMotor3D` | function | Makes a character motor that walks, jumps and climbs steps in a physics world. |
 | `createCircleGeometry3D` | function | Flat disc or sector in the XY plane, facing +Z. |
 | `createCloth3D` | function | Makes a sheet of cloth that hangs, folds and blows. |
@@ -437,6 +446,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createDracoDecoder3D` | function | Turn an initialized Draco decoder module into the `decodeDraco` option of the glTF loader. |
 | `createEdgesGeometry3D` | function | Line segments for outline and crease edges only: edges with one face, or whose two faces meet at more than `thresholdAngle` radians. |
 | `createExtrudeGeometry3D` | function | Give an outline thickness. |
+| `createEyeMaterial3D` | function | An eyeball with the iris on `map`: a cornea that bends the view, a lit bowl under it, and highlights. |
 | `createFacePlayer3D` | function | Makes a face player for the meshes with face morph targets at or below `root`. |
 | `createFatLine3D` | function | Makes a line of a given thickness through points. |
 | `createFollowCamera3D` | function | Makes a camera that follows a target and keeps out of walls. |
@@ -447,10 +457,13 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createGradientCubeTexture3D` | function | Procedural sky cube: a vertical gradient from `ground` through `horizon` to `zenith`, in sRGB. |
 | `createGridGeometry3D` | function | Square grid of lines on the XZ plane, centered at the origin. |
 | `createGridHelper3D` | function | Ready-made grid node for editors and debug views. |
+| `createHairMaterial3D` | function | Hair of cards with strands on them: two highlights along the strands and light through them. |
+| `createHdrCubeTexture3D` | function | Turn a panorama into a half-float environment at once, as a loading screen can. |
 | `createHeightField3D` | function | Makes a grid of heights for terrain and physics. |
 | `createHeightFieldFromPixels3D` | function | Height field with one sample per pixel of a decoded RGBA image; the image's top row is the -Z edge. |
 | `createHemisphereLight3D` | function | Sky color from above blending to a ground color from below (world Y axis). |
 | `createIcosahedronGeometry3D` | function | Makes an icosahedron. |
+| `createImpostor3D` | function | Makes an impostor of saved pictures; `bakeImpostor3D` takes them from a model. |
 | `createJelly3D` | function | Makes an object squash, stretch and wobble like jelly as it moves. |
 | `createJellyShader3D` | function | The vertex hook a jelly drives. |
 | `createLambertMaterial3D` | function | Diffuse-only lighting; the cheapest lit model. |
@@ -459,6 +472,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createLimbIK3D` | function | A two-link reach for the limb that ends in `end`: a hand below a forearm and an upper arm, or a foot. |
 | `createLineMaterial3D` | function | Unlit line or point material; pair it with a 'lines', 'line-strip' or 'points' geometry. |
 | `createLookAt3D` | function | A look that turns the joints of the rig under `root` towards its `target`. |
+| `createMassInstances3D` | function | Makes a mass of still instances, such as a forest: place each with `setInstance`, and only what the camera sees is drawn, near ones in full and far ones coarser. |
 | `createMatcapMaterial3D` | function | Lighting baked into a sphere image: the surface color is looked up by the view-space normal, so no lights are needed. |
 | `createMaterialPreset3D` | function | A standard material with tuned lobes and no additional shader, pass or texture allocation. |
 | `createMeshShape3D` | function | Build a collision mesh from a geometry or the unskinned, non-instanced triangle meshes under an object. |
@@ -471,6 +485,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createPerspectiveCamera3D` | function | Makes a perspective camera. |
 | `createPhongMaterial3D` | function | Diffuse plus Blinn-Phong specular highlights. |
 | `createPhysicsWorld3D` | function | Makes a 3D physics world. |
+| `createPlainMass3D` | function | Stand ordinary instanced meshes in for a mass, for a host that draws no masses. |
 | `createPlaneGeometry3D` | function | Plane in the XY plane facing +Z. |
 | `createPointLight3D` | function | Makes a light that shines from a point in every direction. |
 | `createPolyhedronGeometry3D` | function | Project a convex solid's triangles onto a sphere, subdividing each `detail` times. |
@@ -485,7 +500,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createSdfLod3D` | function | The model in levels of detail, as a Lod3D whose children are the meshes of the levels, nearest first. |
 | `createSdfRig3D` | function | A rig of `shape`: its mesh, made as `createSdfGeometry3D` makes it, skinned to bones at the joints of the model. |
 | `createShapeGeometry3D` | function | Fill one or more outlines in the XY plane, facing +Z. |
+| `createSilkMaterial3D` | function | Silk: highlights drawn out across the threads, a soft sheen, and cloth of two colours. |
 | `createSkeletonHelper3D` | function | Makes lines that show the bones of a skeleton. |
+| `createSkinMaterial3D` | function | Skin that light goes into: a soft red border of the shade, and light through ears and fingers. |
 | `createSkinnedInstancedMesh3D` | function | Makes many skinned instances of one mesh, each playing baked clips from an animation texture. |
 | `createSolidTexture3D` | function | Single-color 1x1 texture, useful as a placeholder or constant map. |
 | `createSphereGeometry3D` | function | UV sphere with poles on the Y axis. |
@@ -497,8 +514,10 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createStreamedTexture3D` | function | Open a KTX2 file for streaming: its header and small levels are read now, the others when a renderer needs them. |
 | `createSurfaceMaterial3D` | function | A standard material with a surface drawn by the shader, over its colour or its vertex colours (on unless `vertexColors: false`): `createSurfaceMaterial3D({ surface: 'wood' })` for a crate made in code, and `{ surface: 'wood', space: 'object' }` for one that will be thrown. |
 | `createTerrain3D` | function | Makes terrain from a height field, drawn in chunks at levels of detail. |
+| `createTerrainLayersMaterial3D` | function | A standard material for ground with up to sixteen layers, each with colour, bumps, roughness and height. |
 | `createTerrainMaterial3D` | function | A standard material whose color is a blend of ground textures, such as sand, grass, rock and snow, painted by a weight map. |
 | `createTerrainStream3D` | function | Makes terrain that loads and unloads tiles around a point. |
+| `createTerrainWeights3D` | function | Make weight maps from the heights and slopes of a field. |
 | `createTetrahedronGeometry3D` | function | Makes a tetrahedron. |
 | `createTextGeometry3D` | function | Text as a mesh geometry in the XY plane, facing +Z, with the first baseline on y = 0. |
 | `createTextShapes3D` | function | Outlines of a text as flat shapes; see Font3D.generateShapes. |
@@ -578,7 +597,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `EquirectOptions3D` | interface | How an equirectangular image is turned into a cube: its size, exposure and brightest value. |
 | `exportGlb3D` | function | The model as the bytes of a .glb file: a geometry alone (with a plain material that shows its vertex colours), or an object and everything under it, with its textures, skins and morph targets, and the clips in `animations`. |
 | `ExtrudeGeometryOptions3D` | interface | An extrusion to make: how deep, in how many steps, and along which path. |
-| `FACE3D_LIMITS` | value | `maxInfluences`: how many morph targets of one mesh the renderers blend at once; they leave out the weakest beyond that. |
+| `EyeMaterialOptions3D` | interface |  |
+| `FACE3D_LIMITS` | value | `maxInfluences`: how many morph targets of one mesh the renderers blend at once unless the mesh sets `maxMorphInfluences`; they leave out the weakest beyond that. |
 | `FACE_SHAPES_3D` | value | The names of the 52 face shapes, in the order `FaceLayer3D.values` holds them. |
 | `FaceIdleOptions3D` | interface | Blinking and small eye movements that run by themselves. |
 | `FaceLayer3D` | class | One layer of a face: how far it takes each shape, and how much the layer counts. |
@@ -620,12 +640,20 @@ For which entry to import from, see [What to import](entry-points.md).
 | `GpuParticles3D` | class | An instanced, camera-facing quad per particle. |
 | `GpuParticlesOptions3D` | interface | GPU particles to make: how many and how long they live, how they move, grow, turn and fade, where they come from and how they blend. |
 | `GridPathOptions3D` | interface | How a grid path is found: whether it moves diagonally, and how many cells it visits at most. |
+| `HairMaterialOptions3D` | interface |  |
 | `HalfFloatPixels3D` | interface | Half-float RGBA rows, top row first, four IEEE 754 binary16 numbers a texel: linear light that may pass 1. |
 | `HDR3D_LIMITS` | value | The largest HDR image read. |
+| `HdrCubeLevel3D` | interface | One level of a half-float cube: six faces in +X, -X, +Y, -Y, +Z, -Z order, four half floats a texel. |
+| `HdrCubeOptions3D` | interface | How a panorama becomes a half-float environment. |
+| `HdrCubeTexture3D` | class | A cube texture of half floats with every level given. |
 | `HdrImage3D` | interface | Linear RGB floats, three per pixel, top row first. |
 | `HeightField3D` | class | Heights on a regular grid in the XZ plane. |
 | `HeightFieldOptions3D` | interface | A height field to make: its columns and rows, its size, and its heights or a function that gives them. |
 | `HeightImageOptions3D` | interface | How an image becomes heights: the field's size, its lowest and highest height, and how heights are encoded. |
+| `Impostor3D` | class | A model baked into pictures. |
+| `IMPOSTOR3D_LIMITS` | value | The most pictures along an edge of the atlas, and the largest picture. |
+| `ImpostorData3D` | interface | The pictures of a model, as `bakeImpostor3D` makes them. |
+| `IndirectLight3D` | class | Light probes and reflection probes that light a scene. |
 | `inflate3D` | function | Decompress a zlib stream, or a bare deflate stream when `raw` is set. |
 | `InstanceBlendOptions3D` | interface | How an instance blends two baked clips: from when, how fast, whether they loop and stay in step. |
 | `InstanceClipOptions3D` | interface | How an instance plays a baked clip: from when, how fast, whether it loops and how long it fades. |
@@ -647,8 +675,12 @@ For which entry to import from, see [What to import](entry-points.md).
 | `LatheGeometryOptions3D` | interface | A lathe to make: its segments and the arc it turns through. |
 | `Light3D` | class | A light in a scene: its kind and its shadow. |
 | `LIGHT3D_LIMITS` | value | The most directional, point, tiled point and spot lights a scene lights, and the most shadows. |
+| `LIGHT_PROBES3D_LIMITS` | value | The most probes a volume holds, and the most volumes a scene uses at once. |
 | `LightHelper3D` | class | Shows where a light is and where it points: a ray for directional, a cone for spot, a range sphere for point lights. |
 | `LightOptions3D` | interface | A light to make: its color and intensity, and whether it casts shadows. |
+| `LightProbeBakeOptions3D` | interface | How probes are baked. |
+| `LightProbeVolume3D` | class | A box of light probes, `min` to `max` with its fade. |
+| `LightProbeVolumeOptions3D` | interface | Where a grid of probes lies and how close the probes are. |
 | `LightShadow3D` | interface | How a light casts shadows: its map size, biases, range, extent, softness and cascades. |
 | `LightType3D` | type | The kind of a light: ambient, hemisphere, directional, point or spot. |
 | `LimbIK3D` | class | Two-link reach with a pole, for arms and legs. |
@@ -662,6 +694,10 @@ For which entry to import from, see [What to import](entry-points.md).
 | `LookAt3D` | class | A character's look. |
 | `LookAtJoint3D` | interface | A joint that takes part in a look. |
 | `LookAtOptions3D` | interface | Which joints look, how far they turn, and how quickly. |
+| `MassInstances3D` | class | Very many still copies of one model, drawn by distance: near ones in full, far ones coarser, then as pictures. |
+| `MassInstancesOptions3D` | interface | A mass of instances to make: its levels and how many places it has. |
+| `MassInstancesStats3D` | interface | What the last frame drew of a mass of instances. |
+| `MassLevel3D` | interface | One level of detail of a mass of instances, nearest first. |
 | `mat3NormalFromMat4` | function | 3x3 inverse transpose of the upper-left block, written as nine column-major floats. |
 | `mat4Compose` | function | Affine matrix from translation, unit quaternion and scale. |
 | `mat4Copy` | function | Copies a 4x4 matrix. |
@@ -681,7 +717,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `mergeGeometries3D` | function | Join geometries that share the same attribute set into one. |
 | `mergeVertices3D` | function | Weld vertices whose every attribute matches within `tolerance`, producing an indexed geometry. |
 | `Mesh3D` | class | A geometry drawn with materials, with its morph weights and skeleton. |
-| `MESH3D_LIMITS` | value | The most bones, instances and materials a mesh has. |
+| `MESH3D_LIMITS` | value | The most bones, instances and materials a mesh has, and the most morph targets it may ask to blend at once. |
 | `MESHOPT3D_LIMITS` | value | The largest stride and count of meshopt data. |
 | `MeshoptFilter3D` | type | The filter meshopt data was encoded with. |
 | `MeshoptMode3D` | type | What meshopt data encodes: vertex attributes, triangles or indices. |
@@ -717,6 +753,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `Object3DKind` | type | What kind of node an object is. |
 | `OrthographicCameraOptions3D` | interface | An orthographic camera to make: the height it sees, its aspect ratio and near and far planes. |
 | `OwnedResource3D` | type | A resource that a subtree can own. |
+| `packTerrainLayer3D` | function | Pack the pictures of a layer into the two that layered ground reads: `color` with the height in its alpha, and `surface` with the bumps in red and green, the roughness in blue and the occlusion in alpha. |
 | `parseCutscene3D` | function | Check a cutscene document, given as an object or as JSON text, and make it ready to play. |
 | `parseKtx23D` | function | Read a KTX 2.0 file holding one 2D texture and its mip chain. |
 | `parseKtx2Cube3D` | function | Read a KTX 2.0 file holding one cube map: an RGBA8, half-float or block-compressed payload, stored as it is or in Zstandard or zlib supercompression. |
@@ -740,6 +777,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PhysicsShapeCastHit3D` | interface | What a cast shape hit: the body, how far it went, where, and the normal. |
 | `PhysicsWorld3D` | class | A 3D physics world: add bodies and joints, step it, and cast rays and shapes through it. |
 | `PhysicsWorldOptions3D` | interface | A physics world to make: its gravity, its step and substeps, its solver iterations, and whether bodies sleep. |
+| `PlainMass3D` | interface | What a camera sees of a mass of instances, held in ordinary instanced meshes. |
 | `PlanarReflection3D` | class | A mirror camera and the target it draws into. |
 | `PlanarReflectionPass3D` | interface | Output and inclusion settings shared by reflection draws and program preparation. |
 | `PlaneGeometryOptions3D` | interface | A plane to make: its width and height, and their segments. |
@@ -750,6 +788,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PolyhedronOptions3D` | interface | A regular solid to make: its radius, how often it is subdivided, and whether it is smooth. |
 | `PoseStack3D` | class | One character's pose for a frame: a mixer or a state machine, then its steps in the order given. |
 | `PoseStep3D` | interface | Something that adjusts the pose after sampling, and can put back the pose it was given. |
+| `ProbeSun3D` | interface | A sun or a moon that lights a volume: the unit direction toward it, and its linear colour times its intensity. |
 | `projectToViewport3D` | function | Projects a world point into a viewport of `width` by `height` pixels through `camera`. |
 | `QuadraticBezierCurve3D` | class | A quadratic Bézier curve through three control points. |
 | `quatCopy` | function | Copies a quaternion. |
@@ -772,6 +811,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `rayIntersectBox` | function | Slab test; returns the entry distance (0 when the origin is inside) or -1. |
 | `rayIntersectSphere` | function | Distance along the ray to the sphere, or -1 when it misses. |
 | `rayIntersectTriangle` | function | Moller-Trumbore. |
+| `REFLECTION_PROBES3D_LIMITS` | value | The most reflection probes a scene uses at once. |
+| `ReflectionProbe3D` | class | One reflection probe. |
+| `ReflectionProbeOptions3D` | interface | A place to take a picture of the surroundings from, and the box it stands for. |
 | `ReflectionRenderer3D` | interface | Anything that can draw a scene into a render target: both first-party renderers qualify. |
 | `RemoteBody3D` | class | The page's stand-in for a body that lives behind the port. |
 | `RemoteBodyOptions3D` | interface | A body to add to a physics world in a worker. |
@@ -843,6 +885,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `serveNavigation3D` | function | Build tiles and find paths on this end of a port for the one `TiledNavMesh3D` on the other. |
 | `servePhysics3D` | function | Run a physics world on this end of a port and answer the messages of a PhysicsClient3D. |
 | `setColor3D` | function | Writes a color into a float array as red, green and blue. |
+| `setTerrainLayers3D` | function | Change the settings of layered ground while the game runs: all of them at once, as they were given when it was made. |
 | `Shading3D` | type | How a material is lit: not at all, Lambert, Phong, physically based, toon, or by a matcap. |
 | `ShadowAtlasPlan3D` | interface | Complete frame-local shadow assignment shared by independent rendering backends. |
 | `ShadowAtlasTile3D` | interface | A single tile and its bias/filter parameters, independent of the graphics API. |
@@ -852,12 +895,15 @@ For which entry to import from, see [What to import](entry-points.md).
 | `ShapeDefinition3D` | type | The shape of a body: a sphere, box, capsule, plane, convex hull, triangle mesh, or several moving as one. |
 | `Side3D` | type | Which sides of a material's triangles are drawn. |
 | `signedArea2D` | function | The signed area of a 2D polygon: positive when its points run counterclockwise. |
+| `SilkMaterialOptions3D` | interface |  |
 | `simplifyGeometry3D` | function | A copy of an indexed triangle geometry with fewer triangles; the geometry given is not changed. |
 | `SimplifyOptions3D` | interface | How far to simplify. |
 | `SimplifyResult3D` | interface | How a simplification went. |
 | `Skeleton3D` | class | Ordered bones with their inverse bind matrices; one instance may drive many meshes. |
 | `SkeletonHelper3D` | class | A line from every bone to its parent bone. |
+| `SkinMaterialOptions3D` | interface |  |
 | `SkinnedInstancedMesh3D` | class | Many copies of one skinned mesh in a single draw call, each at its own place in its own clip. |
+| `SkyLight3D` | class | Distant light of every direction: what light probes are lit by. |
 | `sphereFromBox` | function | The sphere around a box. |
 | `SphereGeometryOptions3D` | interface | A sphere to make: its radius and segments. |
 | `sphereTransform` | function | Moves and scales a sphere by a 4x4 matrix. |
@@ -872,6 +918,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `SpriteMaterialOptions3D` | interface | A sprite material: whether sprites shrink with distance, and their rotation. |
 | `srgbToLinear` | function | Turns an sRGB color value into a linear one. |
 | `StandardMaterialOptions3D` | interface | A physically based material's metalness and roughness, and how much the environment lights it. |
+| `startHdrCubeTexture3D` | function | Start turning a panorama into a half-float environment. |
+| `startLightProbeBake3D` | function | Start baking a volume against the still meshes under `root`. |
 | `STATE_MACHINE3D_LIMITS` | value | The most states and transitions a state machine has, and how many transitions it takes in one update. |
 | `StateBlendEntry3D` | interface | One clip of a blend state and the parameter value it shows at. |
 | `StateCondition3D` | interface | A condition of a transition: a parameter compared with a value. |
@@ -881,18 +929,27 @@ For which entry to import from, see [What to import](entry-points.md).
 | `StrandOptions3D` | interface | How a strand of points behaves: its gravity, damping, iterations, thickness, and what it collides with. |
 | `StreamedTexture3D` | class | A texture that a renderer sharpens and blurs with its size on the screen, within `textureStreaming.budgetBytes`. |
 | `StreamedTextureOptions3D` | interface | How a streamed texture is opened, besides how it is sampled. |
+| `StylizationOptions3D` | interface | How the painted look is drawn. |
 | `SurfaceKind3D` | type | The surfaces the shader can draw. |
 | `SurfaceMaterialOptions3D` | interface | A material with a surface: the standard material's options and how the surface looks. |
 | `surfaceShaderSources3D` | function | The shader sources of a surface: its height, the colour it gives and the relief it gives, in GLSL and WGSL. |
 | `SurfaceSpace3D` | type | Where a surface's pattern lies: in the world, or in the coordinates of the geometry it is drawn on. |
 | `Terrain3D` | class | A height field drawn as a grid of chunk meshes. |
 | `TERRAIN3D_LIMITS` | value | The largest height field, chunk and number of levels and chunks terrain has, and the most streamed tiles. |
+| `TERRAIN_LAYERS3D_LIMITS` | value | The most layers one ground can have, and the largest side of a weight map made here. |
+| `TerrainLayer3D` | interface | How one layer of the ground repeats and joins the others. |
+| `TerrainLayerMaps3D` | interface | The pictures of one layer, each RGBA pixels of one size; grey ones are read from their red channel. |
+| `TerrainLayerRule3D` | interface | Where one layer goes. |
+| `TerrainLayersMaterialOptions3D` | interface | Layered ground to make: its pictures, where each layer lies, and the settings of the layers. |
+| `TerrainLayersSettings3D` | interface | The settings of layered ground that become its uniforms. |
 | `TerrainLoadContext3D` | interface | Cooperative lifetime of one tile load. |
 | `TerrainMaterialOptions3D` | interface | A terrain material's layers, their weights, and how often they repeat. |
 | `TerrainOptions3D` | interface | Terrain to make: its chunks, levels of detail and their distance, its skirts, texture scale and colors. |
 | `TerrainStream3D` | class | Terrain loaded in tiles around the camera: read heights, and update it as the camera moves. |
 | `TerrainStreamOptions3D` | interface | Streamed terrain to make: its tile size and view distance, how a tile is loaded, and what is called as tiles come and go. |
 | `TerrainTile3D` | interface | One tile of streamed terrain: where it is, its height field and terrain. |
+| `TerrainWeights3D` | interface | Weights of layers as RGBA pages: layer `i` is channel `i % 4` of page `i / 4`. |
+| `TerrainWeightsOptions3D` | interface | The size of a weight map and where its field lies. |
 | `TEXT3D_LIMITS` | value | The most characters, font bytes and glyph points 3D text has. |
 | `TextGeometryOptions3D` | interface | 3D text to make: how deep it is extruded, and in how many steps. |
 | `TextLayoutOptions3D` | interface | How 3D text is laid out: its size, curve detail, spacing, line height and alignment. |
@@ -965,16 +1022,32 @@ For which entry to import from, see [What to import](entry-points.md).
 | `AtmosphereOptions3D` | interface | An atmosphere to make: its fog's color, density and height, and its light shafts. |
 | `AudioListener3D` | class | Ears of the scene. |
 | `AudioListenerOptions3D` | interface | An audio listener to make: its audio context and volume. |
+| `AutoExposure3D` | class | Settings of automatic exposure, for `renderer.postProcess.autoExposure`. |
+| `AutoExposureOptions3D` | interface | Automatic exposure to make. |
+| `BackgroundBakeOptions3D` | interface | How a bake shares the time with the game. |
+| `bakeColorLut3D` | function | Makes a color table of a function: `grade` is given each color as the screen holds it, 0 to 1, and writes the one to show in its place to `out`. |
+| `BakedImpostor3D` | interface | The pictures of a model as bytes, to give to `createImpostor3D` or to save. |
+| `bakeImpostor3D` | function | Bake a model into the pictures of an impostor. |
+| `bakeInBackground3D` | function | Runs a bake a little in every frame until it is done, and resolves with what it made. |
 | `CanvasFontOptions3D` | interface | A canvas font to make: the page's font family, weight and style, how finely it is traced, and how much it is smoothed. |
 | `captureCubeTexture3D` | function | Render six 90-degree views from `position` and return them as a cube texture with mipmaps. |
+| `COLOR_LUT_LIMITS_3D` | value | The least and most steps along an edge of a table; most grading programs write 17, 33 or 65. |
+| `ColorGrade3D` | class | Which color table the picture goes through, for `renderer.postProcess.lut`. |
+| `ColorGradeOptions3D` | interface | The color table of the picture to make. |
+| `ColorLut3D` | class | A color for every color. |
+| `ColorLutOptions3D` | interface | A color table to make from its numbers. |
 | `createAtmosphere3D` | function | Makes height fog and light shafts for a scene. |
 | `createAudioListener3D` | function | Makes the listener 3D sounds are heard by, usually on the camera. |
+| `createAutoExposure3D` | function | Makes the settings of automatic exposure. |
 | `createCanvasFont3D` | function | A `Font3D` whose glyphs are traced from the page's own fonts, for 3D text in any script the page can draw, such as the Chinese of a road sign, without a font file. |
+| `createColorGrade3D` | function | Makes the choice of color tables of a picture. |
+| `createColorLut3D` | function | Makes a color table of its numbers. |
 | `createCustomPost3D` | function | Makes a post-processing pass of your own shader. |
 | `createDynamicResolution3D` | function | Makes a resolution scale that drops when frames are slow and rises when they are fast. |
 | `createFlyControls3D` | function | Makes fly controls for a camera on an element. |
 | `createFollowControls3D` | function | Makes follow controls for a follow camera on an element. |
 | `createFrameTrace3D` | function | Keep a fixed-size window. |
+| `createMotionBlur3D` | function | Makes the settings of motion blur. |
 | `createNativeScreenMarkers3D` | function | A native marker layer on the existing BrowserGame stage (overlay or attached Play). |
 | `createOrbitControls3D` | function | Makes orbit controls for a camera on an element. |
 | `createOverlayScreenMarkers3D` | function | The original overlay entry uses exactly the same native host and placement implementation. |
@@ -983,6 +1056,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createPostProcessSettings3D` | function | Post-processing settings with every effect off. |
 | `createRegionStream3D` | function | Prioritize occupied regions, then prefetch along velocity. |
 | `createScreenMarkers3D` | function | A layer of page elements that follow scene points. |
+| `createScreenReflections3D` | function | Makes the settings of screen-space reflections. |
+| `createTemporalAA3D` | function | Temporal anti-aliasing for `renderer.postProcess.temporal`. |
 | `createTransformControls3D` | function | Makes transform controls for a camera on an element. |
 | `createWebGL2Renderer3D` | function | Makes a renderer that draws 3D scenes with WebGL2. |
 | `createWorld3DApp` | function | Starts a World3D game on `canvas`: an Engine, a renderer for the chosen backend and quality, and a frame loop. |
@@ -1009,12 +1084,15 @@ For which entry to import from, see [What to import](entry-points.md).
 | `FrameTraceOptions3D` | interface |  |
 | `GLTF_ASSET_3D` | value | A loaded glTF file. |
 | `GltfUrlLoadOptions3D` | interface | glTF loading options: download limits plus the optional KTX2, meshopt and Draco decoders. |
+| `ImpostorBakeOptions3D` | interface | How an impostor is baked. |
 | `isSoftwareRendered3D` | function | Whether WebGL here is drawn by software (SwiftShader, llvmpipe and the like), as in a headless browser, a virtual machine or a page whose graphics card is blocked. |
 | `loadCubeTexture3D` | function | Load six square images in +X, -X, +Y, -Y, +Z, -Z order as a cube texture. |
 | `loadGltfFromUrl3D` | function | Load a .glb or .gltf file; relative buffer and image URIs resolve against `url`. |
 | `LoadOptions3D` | interface | How a 3D asset is loaded: a signal that cancels it, and the most bytes it reads. |
 | `loadStreamedTexture3D` | function | Open a KTX2 file whose large levels are read from the server while the game runs, as many as the picture shows. |
 | `loadTexture3D` | function | Load an image or KTX2 file as a texture. |
+| `MotionBlur3D` | class | Settings of motion blur, for `renderer.postProcess.motionBlur`. |
+| `MotionBlurOptions3D` | interface | Motion blur to make. |
 | `NativeProjectedPoint3D` | interface | Projection in native stage coordinates, including the world distance from the camera. |
 | `NativeScreenMarkerCandidate3D` | interface | A frame-local candidate: the default placement can be hidden, moved within its reserved area, or raised. |
 | `NativeScreenMarkerFrame3D` | interface | One live geometry/camera snapshot. |
@@ -1030,8 +1108,10 @@ For which entry to import from, see [What to import](entry-points.md).
 | `OverlayScreenMarkerOptions3D` | interface |  |
 | `OverlayScreenMarkers3D` | interface | A layer of native display objects over the 3D picture; pointer-transparent unless a marker opts in. |
 | `OverlayScreenMarkersOptions3D` | interface | The native stage and the actual 3D canvas whose scene the camera projects. |
+| `parseCubeLut3D` | function | Reads the text of a .cube file with a 3D table. |
 | `pickWorld3DBackend` | function | The backend asked for by the address (`backend=webgpu`), or `fallback`. |
 | `pickWorld3DQuality` | function | The picture quality for this device: the address's `quality`, then a stored choice, then `low` for software rendering or touch input, `medium` for 4 GB of memory or less, and `high` otherwise. |
+| `pictureAlbedo3D` | function | The colour a material sends light back in, when its map is a picture the browser decoded. |
 | `play3d` | function | Starts a 3D game in the page. |
 | `play3dAttached` | function | Starts transparent Play above an existing 3D canvas. |
 | `Play3DAttachedOptions` | interface | A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. |
@@ -1053,7 +1133,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PositionalAudio3D` | class | A sound placed in the scene. |
 | `PositionalAudioOptions3D` | interface | A positional sound to make: its buffer and volume, how it fades with distance, its cone, rate, and whether it is spatial. |
 | `POST3D_LIMITS` | value | The most bloom levels. |
-| `POST_PASS_LIMITS_3D` | value | The most a post pass takes: numbers in `uniforms`, and textures. |
+| `POST_PASS_LIMITS_3D` | value | The most a post pass takes: numbers in `uniforms` and in `data`, and textures. |
 | `PostPass3D` | interface | A full-screen pass for `renderer.postProcess.passes`. |
 | `postPassFromCustom3D` | function | Makes a pass of the list out of a `createCustomPost3D` hook, the one an `createAtmosphere3D` carries as `post` among them, so that it can stand in order with others and leaves `postProcess.custom` free. |
 | `PostPassInput3D` | type | What a pass reads besides the picture. |
@@ -1074,9 +1154,13 @@ For which entry to import from, see [What to import](entry-points.md).
 | `ScreenMarkerOptions3D` | interface | A screen marker to add: what it points at, its offset, whether it sticks to the screen's edge, and how far it shows. |
 | `ScreenMarkers3D` | interface | Elements over the screen that follow points of the scene: add them, and update them each frame. |
 | `ScreenMarkersOptions3D` | interface | Screen markers to make: the container they go in, and the camera they follow. |
+| `ScreenReflections3D` | class | Settings of screen-space reflections, for `renderer.postProcess.reflections`. |
+| `ScreenReflectionsOptions3D` | interface | Screen-space reflections to make. |
 | `startWorld3DLoop` | function | Advance the Engine clock once per display frame. |
 | `StreamFocus3D` | interface |  |
 | `StreamRegion3D` | interface | One immutable resource identity and its footprint on the XZ plane. |
+| `TemporalAA3D` | class | Temporal anti-aliasing, and upscaling when the scene is drawn smaller than the output. |
+| `TemporalAAOptions3D` | interface | What `createTemporalAA3D` takes. |
 | `TEXTURE_ASSET_3D` | value | A 2D texture loaded from an image or KTX2 file. |
 | `TextureLoadOptions3D` | interface | Texture loading options; `transcodeKtx2` handles KTX2 payloads the built-in reader cannot use directly. |
 | `TextureStreamingInfo3D` | interface | What texture streaming holds and has done on this device. |
@@ -1123,16 +1207,32 @@ For which entry to import from, see [What to import](entry-points.md).
 | `AtmosphereOptions3D` | interface | An atmosphere to make: its fog's color, density and height, and its light shafts. |
 | `AudioListener3D` | class | Ears of the scene. |
 | `AudioListenerOptions3D` | interface | An audio listener to make: its audio context and volume. |
+| `AutoExposure3D` | class | Settings of automatic exposure, for `renderer.postProcess.autoExposure`. |
+| `AutoExposureOptions3D` | interface | Automatic exposure to make. |
+| `BackgroundBakeOptions3D` | interface | How a bake shares the time with the game. |
+| `bakeColorLut3D` | function | Makes a color table of a function: `grade` is given each color as the screen holds it, 0 to 1, and writes the one to show in its place to `out`. |
+| `BakedImpostor3D` | interface | The pictures of a model as bytes, to give to `createImpostor3D` or to save. |
+| `bakeImpostor3D` | function | Bake a model into the pictures of an impostor. |
+| `bakeInBackground3D` | function | Runs a bake a little in every frame until it is done, and resolves with what it made. |
 | `CanvasFontOptions3D` | interface | A canvas font to make: the page's font family, weight and style, how finely it is traced, and how much it is smoothed. |
 | `captureCubeTexture3D` | function | Render six 90-degree views from `position` and return them as a cube texture with mipmaps. |
+| `COLOR_LUT_LIMITS_3D` | value | The least and most steps along an edge of a table; most grading programs write 17, 33 or 65. |
+| `ColorGrade3D` | class | Which color table the picture goes through, for `renderer.postProcess.lut`. |
+| `ColorGradeOptions3D` | interface | The color table of the picture to make. |
+| `ColorLut3D` | class | A color for every color. |
+| `ColorLutOptions3D` | interface | A color table to make from its numbers. |
 | `createAtmosphere3D` | function | Makes height fog and light shafts for a scene. |
 | `createAudioListener3D` | function | Makes the listener 3D sounds are heard by, usually on the camera. |
+| `createAutoExposure3D` | function | Makes the settings of automatic exposure. |
 | `createCanvasFont3D` | function | A `Font3D` whose glyphs are traced from the page's own fonts, for 3D text in any script the page can draw, such as the Chinese of a road sign, without a font file. |
+| `createColorGrade3D` | function | Makes the choice of color tables of a picture. |
+| `createColorLut3D` | function | Makes a color table of its numbers. |
 | `createCustomPost3D` | function | Makes a post-processing pass of your own shader. |
 | `createDynamicResolution3D` | function | Makes a resolution scale that drops when frames are slow and rises when they are fast. |
 | `createFlyControls3D` | function | Makes fly controls for a camera on an element. |
 | `createFollowControls3D` | function | Makes follow controls for a follow camera on an element. |
 | `createFrameTrace3D` | function | Keep a fixed-size window. |
+| `createMotionBlur3D` | function | Makes the settings of motion blur. |
 | `createNativeScreenMarkers3D` | function | A native marker layer on the existing BrowserGame stage (overlay or attached Play). |
 | `createOrbitControls3D` | function | Makes orbit controls for a camera on an element. |
 | `createOverlayScreenMarkers3D` | function | The original overlay entry uses exactly the same native host and placement implementation. |
@@ -1141,6 +1241,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createPostProcessSettings3D` | function | Post-processing settings with every effect off. |
 | `createRegionStream3D` | function | Prioritize occupied regions, then prefetch along velocity. |
 | `createScreenMarkers3D` | function | A layer of page elements that follow scene points. |
+| `createScreenReflections3D` | function | Makes the settings of screen-space reflections. |
+| `createTemporalAA3D` | function | Temporal anti-aliasing for `renderer.postProcess.temporal`. |
 | `createTransformControls3D` | function | Makes transform controls for a camera on an element. |
 | `createWebGPURenderer3D` | function | Acquire a device (unless one is borrowed) and create the WebGPU renderer. |
 | `createWorld3DApp` | function | Starts a World3D game on `canvas`: an Engine, a renderer for the chosen backend and quality, and a frame loop. |
@@ -1167,12 +1269,15 @@ For which entry to import from, see [What to import](entry-points.md).
 | `FrameTraceOptions3D` | interface |  |
 | `GLTF_ASSET_3D` | value | A loaded glTF file. |
 | `GltfUrlLoadOptions3D` | interface | glTF loading options: download limits plus the optional KTX2, meshopt and Draco decoders. |
+| `ImpostorBakeOptions3D` | interface | How an impostor is baked. |
 | `isSoftwareRendered3D` | function | Whether WebGL here is drawn by software (SwiftShader, llvmpipe and the like), as in a headless browser, a virtual machine or a page whose graphics card is blocked. |
 | `loadCubeTexture3D` | function | Load six square images in +X, -X, +Y, -Y, +Z, -Z order as a cube texture. |
 | `loadGltfFromUrl3D` | function | Load a .glb or .gltf file; relative buffer and image URIs resolve against `url`. |
 | `LoadOptions3D` | interface | How a 3D asset is loaded: a signal that cancels it, and the most bytes it reads. |
 | `loadStreamedTexture3D` | function | Open a KTX2 file whose large levels are read from the server while the game runs, as many as the picture shows. |
 | `loadTexture3D` | function | Load an image or KTX2 file as a texture. |
+| `MotionBlur3D` | class | Settings of motion blur, for `renderer.postProcess.motionBlur`. |
+| `MotionBlurOptions3D` | interface | Motion blur to make. |
 | `NativeProjectedPoint3D` | interface | Projection in native stage coordinates, including the world distance from the camera. |
 | `NativeScreenMarkerCandidate3D` | interface | A frame-local candidate: the default placement can be hidden, moved within its reserved area, or raised. |
 | `NativeScreenMarkerFrame3D` | interface | One live geometry/camera snapshot. |
@@ -1188,15 +1293,17 @@ For which entry to import from, see [What to import](entry-points.md).
 | `OverlayScreenMarkerOptions3D` | interface |  |
 | `OverlayScreenMarkers3D` | interface | A layer of native display objects over the 3D picture; pointer-transparent unless a marker opts in. |
 | `OverlayScreenMarkersOptions3D` | interface | The native stage and the actual 3D canvas whose scene the camera projects. |
+| `parseCubeLut3D` | function | Reads the text of a .cube file with a 3D table. |
 | `pickWorld3DBackend` | function | The backend asked for by the address (`backend=webgpu`), or `fallback`. |
 | `pickWorld3DQuality` | function | The picture quality for this device: the address's `quality`, then a stored choice, then `low` for software rendering or touch input, `medium` for 4 GB of memory or less, and `high` otherwise. |
+| `pictureAlbedo3D` | function | The colour a material sends light back in, when its map is a picture the browser decoded. |
 | `play3dAttached` | function | Starts transparent Play above an existing 3D canvas. |
 | `Play3DAttachedOptions` | interface | A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. |
 | `Play3DAttachedSession` | interface |  |
 | `PositionalAudio3D` | class | A sound placed in the scene. |
 | `PositionalAudioOptions3D` | interface | A positional sound to make: its buffer and volume, how it fades with distance, its cone, rate, and whether it is spatial. |
 | `POST3D_LIMITS` | value | The most bloom levels. |
-| `POST_PASS_LIMITS_3D` | value | The most a post pass takes: numbers in `uniforms`, and textures. |
+| `POST_PASS_LIMITS_3D` | value | The most a post pass takes: numbers in `uniforms` and in `data`, and textures. |
 | `PostPass3D` | interface | A full-screen pass for `renderer.postProcess.passes`. |
 | `postPassFromCustom3D` | function | Makes a pass of the list out of a `createCustomPost3D` hook, the one an `createAtmosphere3D` carries as `post` among them, so that it can stand in order with others and leaves `postProcess.custom` free. |
 | `PostPassInput3D` | type | What a pass reads besides the picture. |
@@ -1217,9 +1324,13 @@ For which entry to import from, see [What to import](entry-points.md).
 | `ScreenMarkerOptions3D` | interface | A screen marker to add: what it points at, its offset, whether it sticks to the screen's edge, and how far it shows. |
 | `ScreenMarkers3D` | interface | Elements over the screen that follow points of the scene: add them, and update them each frame. |
 | `ScreenMarkersOptions3D` | interface | Screen markers to make: the container they go in, and the camera they follow. |
+| `ScreenReflections3D` | class | Settings of screen-space reflections, for `renderer.postProcess.reflections`. |
+| `ScreenReflectionsOptions3D` | interface | Screen-space reflections to make. |
 | `startWorld3DLoop` | function | Advance the Engine clock once per display frame. |
 | `StreamFocus3D` | interface |  |
 | `StreamRegion3D` | interface | One immutable resource identity and its footprint on the XZ plane. |
+| `TemporalAA3D` | class | Temporal anti-aliasing, and upscaling when the scene is drawn smaller than the output. |
+| `TemporalAAOptions3D` | interface | What `createTemporalAA3D` takes. |
 | `TEXTURE_ASSET_3D` | value | A 2D texture loaded from an image or KTX2 file. |
 | `TextureLoadOptions3D` | interface | Texture loading options; `transcodeKtx2` handles KTX2 payloads the built-in reader cannot use directly. |
 | `TextureStreamingInfo3D` | interface | What texture streaming holds and has done on this device. |

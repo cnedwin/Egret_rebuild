@@ -851,8 +851,9 @@ test('WebGL2 uses the depth prepass again as soon as the opaque image is incompa
   scene.clippingPlanes = [[1, 0, 0, 0]];
   check(1, [color]);
   scene.clippingPlanes = [];
+  // The lines of a wireframe are the same in both passes.
   solid.wireframe = true;
-  check(1, [color]);
+  check(0, [both]);
   solid.wireframe = false;
   solid.billboard = true;
   check(0, [color]);

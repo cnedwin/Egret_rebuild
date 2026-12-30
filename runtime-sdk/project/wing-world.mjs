@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 import {createPostProcessSettings3D, createPortableWorld3D} from '@egret/native-world3d';
 import {createNativeWorldPageRegistry} from '@egret/native-world-pages';
-import {Attribute3D, CubeTexture3D, Geometry3D, GpuParticles3D, InstancedMesh3D, Light3D, Lod3D, MassInstances3D, Mesh3D,
-  RenderTarget3D, SkinnedInstancedMesh3D, Terrain3D, Texture3D, Trail3D, VolumetricFog3D, Water3D,
-  createPlainMass3D, createUnlitMaterial3D, frustumIntersectsSphere, isBuiltinWaterMaterial3D, isTexturePixels3D, mat4Invert,
+import {Attribute3D, createPlainMass3D, createUnlitMaterial3D, CubeTexture3D, frustumIntersectsSphere, Geometry3D,
+  GpuParticles3D, HdrCubeTexture3D, InstancedMesh3D, isBuiltinWaterMaterial3D, isTexturePixels3D, Light3D, Lod3D,
+  MassInstances3D, mat4Invert, Mesh3D, RenderTarget3D, SkinnedInstancedMesh3D, Terrain3D, Texture3D, Trail3D,
+  VolumetricFog3D, Water3D,
   srgbToLinear} from '@egret/engine/world3d';
 
 import {wingWorldOptions} from './wing-profile.mjs';
@@ -50,8 +51,13 @@ function posed({skeleton,bindMatrix},poses) {
 }
 const slotsOf = node => Array.isArray(node.material) ? node.material : [node.material];
 
+// The chain of the browser draws these from its own buffers. Here the picture is shown without them.
+const SCREEN_EFFECTS = ['reflections','autoExposure','lut','motionBlur'];
 function postSettings(renderer, automaticBloom, report) {
   const p = renderer.postProcess;
+  for (const name of SCREEN_EFFECTS) if (p[name]?.enabled) report('screen-effect-left-out');
+  // The browser gathers frames in buffers of its own. Here each frame is shown by itself.
+  if (p.temporal?.enabled) report('temporal-as-single-frames');
   const limit = (value,low,high,fallback) => {
     const result = clamp(value,low,high,fallback);
     if (result !== value) report('normalized-post-settings');
@@ -674,6 +680,15 @@ function textureAdapter(report) {
     const fit = cube => cube instanceof CubeTexture3D && !cube.isDisposed && !cube.flipY &&
       cube.faces.every(face=>pixels(face) && face.width===face.height && face.width===cube.faces[0].width) &&
       cube.faces[0].width<=1024 && Number.isInteger(Math.log2(cube.faces[0].width));
+    // The device keeps eight bits a color. A sky with more has such a copy of itself.
+    for (const key of ['environment','background']) if (scene[key] instanceof HdrCubeTexture3D && !scene[key].isDisposed) {
+      report('bright-sky-in-eight-bits');
+      set(scene,key,scene[key].eightBit);
+    }
+    // Light and reflection probes leave the plain light of the sky, which the scene has in any case.
+    const probes = scene.indirectLight;
+    if (probes && probes.enabled && (probes.volumes.length || probes.reflectionProbes.length))
+      report('light-probes-as-ambient');
     if (scene.environment && !fit(scene.environment)) {
       report('environment-left-out');
       set(scene,'environment',undefined);
@@ -790,6 +805,11 @@ function adaptMaterial(m,set,report,{known,plain,thin,afterWater}) {
   if (m.shader && !known(m)) {
     report('custom-shader-base-material');
     set(m,'shader',undefined);
+  }
+  if (m.extension) {
+    // Skin, ground and the like: what the engine adds in WebGPU, over a standard material that stands for it elsewhere.
+    report('engine-shader-base-material');
+    set(m,'extension',undefined);
   }
   if (!lit && !m.vertexColors && !m.shader) {
     const glow = m.emissive.map(value=>value*m.emissiveIntensity), glows = glow.some(value=>value>0);

@@ -138,6 +138,7 @@ export function extensionDeclarations3D(f: ShaderFeatures3D): string {
   if (extensions.length > 0) {
     text += FRAME_EXT_WGSL_3D;
     if (!f.depthOnly) text += FRAME_EXT_COLOR_WGSL_3D;
+    if (!f.depthOnly) text += 'fn mipBias() -> f32 { return frame.fogParams.w; }\n';
     text += `const geometryHasUv: bool = ${f.uv};\nconst geometryHasTangent: bool = ${f.tangent};\n`;
     text += `const writesVelocity: bool = ${((f.outputs ?? 0) & SCENE_OUTPUTS_3D.velocity) !== 0};\nvar<private> previousWorld: vec4f;\n`;
     for (const extension of extensions) {

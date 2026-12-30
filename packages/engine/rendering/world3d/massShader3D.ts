@@ -52,7 +52,7 @@ const PLACE = /* wgsl */ `
 // The material's own vertex hook has moved the model where the node stands; it is asked again where the instance does.
 const HOOK = /* wgsl */ `
     world = vec4f(customVertex(world.xyz, position, normal, vertexUv, vertexColor), 1.0);
-    if (writesVelocity) { previousWorld = vec4f(customVertex(previousWorld.xyz, position, normal, vertexUv, vertexColor), 1.0); }
+    if (writesVelocity) { previousWorld = vec4f(lastCustomVertex(previousWorld.xyz, position, normal, vertexUv, vertexColor), 1.0); }
 `;
 const TINT = '    output.color = vec4f(output.color.rgb * massTint, output.color.a);\n';
 

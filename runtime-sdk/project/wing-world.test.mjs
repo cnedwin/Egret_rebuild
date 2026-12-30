@@ -6,11 +6,12 @@ import {readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 import test from 'node:test';
 import {
-  AnimationTexture3D, Attribute3D, Geometry3D, GpuParticles3D, HeightField3D, InstancedMesh3D, Lod3D, Mesh3D, Object3D, RenderTarget3D, Scene3D,
+  AnimationTexture3D, Attribute3D, Geometry3D, GpuParticles3D, HeightField3D, IndirectLight3D, InstancedMesh3D, LightProbeVolume3D, Lod3D, Mesh3D, Object3D, RenderTarget3D, Scene3D,
   Skeleton3D, SkinnedInstancedMesh3D, Texture3D, createAmbientLight3D, createBatchedMesh3D, createBoxGeometry3D, createCustomShader3D, createDirectionalLight3D, createFatLine3D,
-  createGlassMaterial3D, createGradientCubeTexture3D, createGridHelper3D, createLambertMaterial3D, createMassInstances3D, createMatcapMaterial3D,
-  createPerspectiveCamera3D, createPlaneGeometry3D, createPointLight3D, createScreenLayer3D, createSphereGeometry3D,
-  createSprite3D, createStandardMaterial3D, createTerrain3D, createToonMaterial3D, createTrail3D, createUnlitMaterial3D, createWater3D
+  createEyeMaterial3D, createGlassMaterial3D, createGradientCubeTexture3D, createGridHelper3D, createHairMaterial3D, createHdrCubeTexture3D,
+  createLambertMaterial3D, createMassInstances3D, createMatcapMaterial3D, createPerspectiveCamera3D, createPlaneGeometry3D, createPointLight3D,
+  createScreenLayer3D, createSilkMaterial3D, createSkinMaterial3D, createSphereGeometry3D, createSprite3D, createStandardMaterial3D, createTerrain3D,
+  createTerrainLayersMaterial3D, createTextureArray3D, createToonMaterial3D, createTrail3D, createUnlitMaterial3D, createWater3D
 } from '@egret/engine/world3d';
 
 const routes = new Map([
@@ -152,6 +153,19 @@ test('an ordinary scene reaches the packet as it is authored, without a report',
   assert.ok(draw.map>0);
   assert.equal(frame()[0].shape,draw.shape);
   assert.deepEqual(reports,[]);
+});
+
+test('ground of many layers is drawn with the picture that stands in for them, and says so',async()=>{
+  const layer = (r,g,b) => ({width:1,height:1,data:Uint8Array.of(r,g,b,128)}), pages = [new Uint8Array(4*4*4)];
+  for (let i=0; i<16; i++) pages[0][i*4+(i%4<2 ? 0 : 1)]=255;
+  const material = createTerrainLayersMaterial3D({
+    colors:createTextureArray3D([layer(200,0,0),layer(0,0,200)]), weights:{width:4,height:4,pages}, layers:[{size:2},{size:2}]
+  });
+  const {draw,reports,frame} = await one(material);
+  assert.ok(draw.map>0);
+  assert.equal(frame().length,1);
+  assert.deepEqual(reports,['engine-shader-base-material']);
+  assert.ok(material.extension,'the game keeps its material as it made it');
 });
 
 test('a clear coat sharpens the highlight of its base in proportion to its strength',async()=>{
@@ -710,6 +724,18 @@ test('a shape that is refused half way is built anew once it is mended',async()=
     assert.equal(swelling.frame().length,count,String(weight));
   }
 
+  // A mesh may ask its browser renderer to blend many targets; here every one that has a weight moves the shape.
+  const face = box(), length = 3*face.vertexCount;
+  face.setMorphTargets(Array.from({length:20},(_,i)=>({name:'t'+i,position:new Float32Array(length).fill(i/1024)})));
+  const speaking = await open(scene=>{
+    const mesh = scene.addChild(new Mesh3D(face,standard()));
+    mesh.maxMorphInfluences=32;
+    mesh.morphWeights.fill(.5);
+    return {mesh};
+  });
+  const [spoken] = speaking.frame(), places = face.getAttribute('position').data;
+  near(speaking.shape(spoken).position(0),[...places.subarray(0,3)].map(at=>at+.5*190/1024));
+
   // The normals of a crowd are damaged before its first frame, where others stand in for them.
   const {geometry:walker} = limb(3), rest = Float32Array.from({length:3*16*4},(_,i)=>i%16%5===0 ? 1 : 0);
   const clips = new AnimationTexture3D(3,30,rest,[{name:'walk',start:1,frames:2,duration:1/30}]);
@@ -1201,8 +1227,90 @@ test('worlds with a mirror, a sky and levels of detail draw as well',async()=>{
   assert.deepEqual((await one(shader)).reports,['custom-shader-base-material','clearcoat-as-roughness']);
 });
 
+test('a person keeps the colors and maps of the standard materials beneath skin, hair, eyes and silk',async()=>{
+  const map = image();
+  for (const make of [createSkinMaterial3D,createHairMaterial3D,createEyeMaterial3D,createSilkMaterial3D]) {
+    const material = make({map,roughness:.6,stylization:1}), own = material.extension;
+    material.sheen=0;
+    const {draw,reports,frame} = await one(material);
+    near(draw.color,[1,1,1]);
+    assert.notEqual(draw.map,0);
+    assert.deepEqual(reports,['engine-shader-base-material'],material.kind);
+    assert.equal(frame().length,1);
+    assert.equal(material.extension,own);
+    // Without the shading there is nothing to tell.
+    material.enabled=false;
+    assert.deepEqual((await one(material)).reports,[]);
+  }
+});
+test('screen effects of the browser are left out and told once, and the other post settings stay',async()=>{
+  const {createAutoExposure3D,createColorGrade3D,createColorLut3D,createMotionBlur3D,createScreenReflections3D} =
+    await import('./native-play3d-session.mjs');
+  for (const [name,make] of Object.entries({
+    reflections:createScreenReflections3D, autoExposure:createAutoExposure3D, motionBlur:createMotionBlur3D,
+    lut:()=>createColorGrade3D({lut:createColorLut3D({size:2,data:new Float32Array(24)})})
+  })) {
+    const game = await open(scene=>{scene.addChild(new Mesh3D(box(),standard()));}), post = game.app.renderer.postProcess;
+    post.enabled=true;
+    game.frame();
+    assert.deepEqual(game.reports,[],name);
+    post[name]=make();
+    assert.equal(game.frame().length,1);
+    game.frame();
+    assert.deepEqual(game.reports,['screen-effect-left-out'],name);
+    game.reports.length=0;
+    post[name].enabled=false;
+    game.frame();
+    assert.deepEqual(game.reports,[],name+' switched off');
+    game.close();
+  }
+});
+test('gathering frames is left out and told once, and the other post settings stay',async()=>{
+  const {createTemporalAA3D} = await import('./native-play3d-session.mjs');
+  const game = await open(scene=>{scene.addChild(new Mesh3D(box(),standard()));}), post = game.app.renderer.postProcess;
+  post.enabled=true;
+  game.frame();
+  assert.deepEqual(game.reports,[]);
+  post.temporal=createTemporalAA3D({sharpness:.3});
+  assert.equal(game.frame().length,1);
+  game.frame();
+  assert.deepEqual(game.reports,['temporal-as-single-frames']);
+  game.reports.length=0;
+  post.temporal.enabled=false;
+  game.frame();
+  assert.deepEqual(game.reports,[]);
+  game.close();
+});
+
 // Source check across the hosts. Even two normalized directions can have a dot product one float above 1.
 // Then a fifth power with a negative base can leave a lit pixel non-finite.
+test('a scene with light probes and a sky of more than eight bits draws with the plain light of that sky',async()=>{
+  const width = 16, height = 8, data = new Float32Array(width*height*3).fill(.25);
+  // A sun in the picture, far brighter than white.
+  data.fill(400,(2*width+3)*3,(2*width+5)*3);
+  const sky = createHdrCubeTexture3D({width,height,data},{size:16});
+  const game = await open(scene=>{
+    scene.addChild(new Mesh3D(box(),standard()));
+    scene.environment=scene.background=sky;
+    const light = scene.indirectLight = new IndirectLight3D();
+    light.volumes.push(new LightProbeVolume3D({min:[-1,-1,-1],max:[1,1,1],spacing:1}));
+  });
+  assert.equal(game.frame().length,1);
+  assert.deepEqual([...game.reports].sort(),['bright-sky-in-eight-bits','light-probes-as-ambient']);
+  assert.ok(game.scene.environment===sky && game.scene.background===sky,'the game keeps its own sky');
+  assert.equal(game.frame().length,1);
+  assert.equal(game.reports.length,2);
+
+  const off = await open(scene=>{
+    scene.addChild(new Mesh3D(box(),standard()));
+    const light = scene.indirectLight = new IndirectLight3D();
+    light.volumes.push(new LightProbeVolume3D({min:[-1,-1,-1],max:[1,1,1],spacing:1}));
+    light.enabled=false;
+  });
+  assert.equal(off.frame().length,1);
+  assert.deepEqual(off.reports,[]);
+});
+
 test('native direct light, water, thin glass and reflections bound the Fresnel cosine',()=>{
   for (const file of ['../desktop/host/src/shaders/world.wgsl','../native/src/world_standard.frag','../ios/app/World.metal']) {
     const source = readFileSync(new URL(file,import.meta.url),'utf8').replace(/\s/g,'').replace(/(\d\.0)f\b/g,'$1');
