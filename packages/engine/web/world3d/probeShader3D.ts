@@ -34,6 +34,37 @@ struct ProbeLight {
 }
 var<private> probeHere: ProbeLight;
 
+/** Falls from 1 to 0 over the edge of what a probe sees. */
+fn probeEdge(past: vec4f) -> vec4f {
+    let s = min(past, vec4f(1.0));
+    return 1.0 - s * s * (3.0 - 2.0 * s);
+}
+/**
+ * What the four probes on one level of a cell count: their shares of the place, across and up one each and level for
+ * all, times how far they are trusted there. Reach holds what each sees of the cell; x, y and z are the way to it.
+ * Four at a time, as this is worked out for every pixel: the numbers they have in common are found once.
+ */
+fn probeWeights(reach: vec4f, across: vec4f, up: vec4f, level: f32, x: vec4f, y: vec4f, z: f32, facing: vec3f, nearest: f32, edge: f32) -> vec4f {
+    let packed = vec4u(max(reach, vec4f(0.0)));
+    let side = edge * ${number(1 / REACH_STEPS)};
+    let pastX = max((${number(1 + REACH_BELOW)} - across) * edge - vec4f(packed & vec4u(255u)) * side, vec4f(0.0));
+    let pastY = max((${number(1 + REACH_BELOW)} - up) * edge - vec4f((packed >> vec4u(8u)) & vec4u(255u)) * side, vec4f(0.0));
+    let pastZ = max((${number(1 + REACH_BELOW)} - level) * edge - vec4f((packed >> vec4u(16u)) & vec4u(255u)) * side, vec4f(0.0));
+    let clear = probeEdge(pastX) * probeEdge(pastY) * probeEdge(pastZ);
+    let over = 1.0 + pastX * pastX + pastY * pastY + pastZ * pastZ;
+    let hidden = 1.0 / (over * over);
+    let toward = (x * facing.x + y * facing.y + z * facing.z) * inverseSqrt(max(x * x + y * y + z * z, vec4f(nearest * nearest))) * 0.5 + 0.5;
+    let trust = max(clear * clear * clear * (toward * toward + 0.05), ${number(LEAST_TRUST_3D)} * hidden * hidden);
+    return across * up * level * select(trust, vec4f(${number(BORROWED_TRUST_3D)}), reach < vec4f(0.0));
+}
+fn addProbe(light: ptr<function, ProbeLight>, record: u32, weight: f32) {
+    if (weight > 0.0) {
+        (*light).sky += probeData[record] * weight;
+        (*light).red += probeData[record + 1u] * weight;
+        (*light).green += probeData[record + 2u] * weight;
+        (*light).blue += probeData[record + 3u] * weight;
+    }
+}
 /** Blends the probes around a place, leaving out those behind a wall. */
 fn probesAround(position: vec3f, normal: vec3f) -> ProbeLight {
     var found: ProbeLight;
@@ -47,65 +78,50 @@ fn probesAround(position: vec3f, normal: vec3f) -> ProbeLight {
         let away = position - origin.xyz;
         let place = vec3f(turn.x * away.x - turn.y * away.z, away.y, turn.y * away.x + turn.x * away.z);
         let last = counts.xyz - 1.0;
-        let border = min(place, last / scale.xyz - place);
+        let spacing = 1.0 / scale.xyz;
+        let border = min(place, last * spacing - place);
         let share = clamp(min(border.x, min(border.y, border.z)) / scale.w, 0.0, 1.0) * counts.w * left;
         if (share <= 0.0) { continue; }
         let facing = vec3f(turn.x * normal.x - turn.y * normal.z, normal.y, turn.y * normal.x + turn.x * normal.z);
         // The probes are looked for a step off the surface, so that a wall does not cut off the ones in front of it.
-        let stepped = place + facing * turn.z;
-        let cell = clamp(stepped * scale.xyz, vec3f(0.0), last);
+        let cell = clamp((place + facing * turn.z) * scale.xyz, vec3f(0.0), last);
         let base = min(floor(cell), last - 1.0);
         let part = cell - base;
-        var sky = vec4f(0.0);
-        var red = vec4f(0.0);
-        var green = vec4f(0.0);
-        var blue = vec4f(0.0);
-        var total = 0.0;
-        var records: array<u32, 8>;
-        var weights: array<f32, 8>;
-        for (var near = 0u; near < 8u; near++) {
-            let corner = vec3f(f32(near & 1u), f32((near >> 1u) & 1u), f32(near >> 2u));
-            let index = base + corner;
-            let at = u32(origin.w) + u32((index.z * counts.y + index.y) * counts.x + index.x);
-            let record = ${PROBE_RECORDS_START_3D / 4}u + at * 6u;
-            // Seen from the probe, the place lies in the cell across from the probe's own corner.
-            let cell8 = 7u - near;
-            let reach = probeData[record + 4u + (cell8 >> 2u)][cell8 & 3u];
-            let packed = u32(max(reach, 0.0));
-            let sides = vec3f(f32(packed & 255u), f32((packed >> 8u) & 255u), f32((packed >> 16u) & 255u));
-            let shares = mix(1.0 - part, part, corner);
-            let past = max((1.0 - shares - sides / ${number(REACH_STEPS)} + ${number(REACH_BELOW)}) / turn.w, vec3f(0.0));
-            let open = 1.0 - smoothstep(vec3f(0.0), vec3f(1.0), past);
-            let clear = open.x * open.y * open.z;
-            let hidden = 1.0 / (1.0 + dot(past, past));
-            let back = index / scale.xyz - place;
-            let toward = dot(back, facing) / max(length(back), turn.z) * 0.5 + 0.5;
-            let least = ${number(LEAST_TRUST_3D)} * hidden * hidden * hidden * hidden;
-            let trust = select(max(clear * clear * clear * (toward * toward + 0.05), least), ${number(BORROWED_TRUST_3D)}, reach < 0.0);
-            let weight = shares.x * shares.y * shares.z * trust;
-            total += weight;
-            records[near] = record;
-            weights[near] = weight;
-        }
+        let rest = 1.0 - part;
+        let here = base * spacing - place;
+        let next = here + spacing;
+        // The records of the eight probes: along x, then y, then z.
+        let row = u32(counts.x) * 6u;
+        let level = row * u32(counts.y);
+        let a = ${PROBE_RECORDS_START_3D / 4}u + (u32(origin.w) + u32((base.z * counts.y + base.y) * counts.x + base.x)) * 6u;
+        let b = a + row;
+        let c = a + level;
+        let d = b + level;
+        // Seen from a probe, the place lies in the cell across from the probe's own corner.
+        let low = vec4f(probeData[a + 5u].w, probeData[a + 11u].z, probeData[b + 5u].y, probeData[b + 11u].x);
+        let high = vec4f(probeData[c + 4u].w, probeData[c + 10u].z, probeData[d + 4u].y, probeData[d + 10u].x);
+        let across = vec4f(rest.x, part.x, rest.x, part.x);
+        let up = vec4f(rest.yy, part.yy);
+        let x = vec4f(here.x, next.x, here.x, next.x);
+        let y = vec4f(here.yy, next.yy);
+        let edge = 1.0 / turn.w;
+        let lower = probeWeights(low, across, up, rest.z, x, y, here.z, facing, turn.z, edge);
+        let upper = probeWeights(high, across, up, part.z, x, y, next.z, facing, turn.z, edge);
+        let total = dot(lower + upper, vec4f(1.0));
         if (total <= 0.0) { continue; }
         // About half of the probes lie behind the surface: their light is not even read. What the others lose keeps
         // the light without a step where one comes to count.
-        var kept = 0.0;
-        for (var near = 0u; near < 8u; near++) {
-            let weight = weights[near] - total * ${number(LEAST_SHARE_3D)};
-            if (weight <= 0.0) { continue; }
-            let record = records[near];
-            kept += weight;
-            sky += probeData[record] * weight;
-            red += probeData[record + 1u] * weight;
-            green += probeData[record + 2u] * weight;
-            blue += probeData[record + 3u] * weight;
-        }
-        let scaled = share / kept;
-        found.sky += sky * scaled;
-        found.red += red * scaled;
-        found.green += green * scaled;
-        found.blue += blue * scaled;
+        let lowest = max(lower - total * ${number(LEAST_SHARE_3D)}, vec4f(0.0));
+        let highest = max(upper - total * ${number(LEAST_SHARE_3D)}, vec4f(0.0));
+        let scaled = share / dot(lowest + highest, vec4f(1.0));
+        addProbe(&found, a, lowest.x * scaled);
+        addProbe(&found, a + 6u, lowest.y * scaled);
+        addProbe(&found, b, lowest.z * scaled);
+        addProbe(&found, b + 6u, lowest.w * scaled);
+        addProbe(&found, c, highest.x * scaled);
+        addProbe(&found, c + 6u, highest.y * scaled);
+        addProbe(&found, d, highest.z * scaled);
+        addProbe(&found, d + 6u, highest.w * scaled);
         found.inside += share;
         left -= share;
         if (left < 0.001) { break; }
