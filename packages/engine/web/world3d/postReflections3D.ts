@@ -5,9 +5,12 @@
 // do. Rays are not random, so the picture is still when the scene is, and needs no history. Where a ray finds nothing
 // the surface keeps the reflection its material already drew, and the two are blended, never cut.
 import { World3DError, requireFinite3D } from '../../rendering/world3d/core3D.js';
+import { FRAME_EXT_WGSL_3D } from './frameExt3D.js';
 import { FX_FRAME_3D, FxPass3D } from './fullscreenFx3D.js';
+import type { FxBinding3D } from './fullscreenFx3D.js';
 import type { PostContext3D, PostEffect3D, PostResource3D } from './postEffects3D.js';
 import { POST_NEEDS_3D } from './postPass3D.js';
+import { INDIRECT_LIGHT_WGSL_3D } from './probeShader3D.js';
 
 /** Screen-space reflections to make. */
 export interface ScreenReflectionsOptions3D {
@@ -331,7 +334,7 @@ export const REFLECTION_SMOOTH_WGSL_3D =
 }`;
 
 /** Full size. Puts the reflection found in the place of the one the material drew. */
-export const REFLECTION_RESOLVE_WGSL_3D =
+const resolve = (declared: string, taken: string): string =>
   PARAMS +
   /* wgsl */ `
 @group(0) @binding(1) var sceneTexture: texture_2d<f32>;
@@ -340,7 +343,7 @@ export const REFLECTION_RESOLVE_WGSL_3D =
 @group(0) @binding(4) var reflections: texture_2d<f32>;
 @group(0) @binding(5) var environmentMap: texture_cube<f32>;
 @group(0) @binding(6) var environmentSampler: sampler;
-/** What the material took for its reflection. */
+${declared}/** What the material took for its reflection. */
 fn environmentAt(ray: vec3f, roughness: f32) -> vec3f {
     if (params.lens.w > 0.5) {
         return textureSampleLevel(environmentMap, environmentSampler, ray, roughness * params.lens.y).rgb * params.lens.z;
@@ -378,7 +381,7 @@ fn environmentAt(ray: vec3f, roughness: f32) -> vec3f {
     let clip = clipOf(input.position.xy, depth);
     let view = viewRay(clip);
     let nv = max(-dot(normal, view), 0.0);
-    let environment = environmentAt(reflect(view, normal), surface.b);
+    let environment = ${taken};
     let metal = clamp(surface.a * 3.0 - 2.0, 0.0, 1.0);
     // The same estimate of the environment's share that the material uses.
     let r = surface.b * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.04, -0.04);
@@ -398,6 +401,24 @@ fn environmentAt(ray: vec3f, roughness: f32) -> vec3f {
     let rest = max(scene.rgb - environment * found.a * share * clear, vec3f(0.0));
     return vec4f(rest + found.rgb * share * clear, scene.a);
 }`;
+export const REFLECTION_RESOLVE_WGSL_3D = resolve('', 'environmentAt(reflect(view, normal), surface.b)');
+/** The same in a scene with an indirect light, whose materials took their reflection from the probes around them. */
+export const REFLECTION_RESOLVE_INDIRECT_WGSL_3D = resolve(
+  FRAME_EXT_WGSL_3D.replace('@binding(9)', '@binding(7)') +
+    /* wgsl */ `@group(0) @binding(8) var<storage, read> probeData: array<vec4f>;
+@group(0) @binding(9) var reflectionProbes: texture_cube_array<f32>;
+` +
+    INDIRECT_LIGHT_WGSL_3D.declareColor +
+    /* wgsl */ `
+fn placeAt(clip: vec4f, normal: vec3f, ray: vec3f, roughness: f32) -> vec3f {
+    let place = params.inverseViewProjection * clip;
+    let position = place.xyz / place.w;
+    let beyond = probeReflection(probesAround(position, normal), ray, environmentAt(ray, roughness));
+    return probePictures(position, normal, ray, roughness, beyond);
+}
+`,
+  'placeAt(clip, normal, reflect(view, normal), surface.b)'
+);
 
 export function writeReflectionParams3D(
   out: Float32Array,
@@ -442,6 +463,15 @@ function asked(value: ScreenReflections3D | undefined): ScreenReflections3D | un
   return value.enabled ? value : undefined;
 }
 const PICTURE: GPUTextureFormat = 'rgba16float';
+const RESOLVE_BINDINGS: readonly FxBinding3D[] = [
+  'uniform',
+  'texture',
+  'depth',
+  'texture',
+  'texture',
+  'cube',
+  'sampler'
+];
 /** Screen-space reflections as a step of the chain. */
 export function makeScreenReflections3D(): PostEffect3D {
   const depthFirst = new FxPass3D('depth', 'reflect-depth', REFLECTION_DEPTH_FIRST_WGSL_3D, ['depth'], 'r32float'),
@@ -461,19 +491,20 @@ export function makeScreenReflections3D(): PostEffect3D {
       ['uniform', 'texture', 'texture'],
       PICTURE
     ),
-    resolve = new FxPass3D(
-      'resolve',
+    resolve = new FxPass3D('resolve', 'reflect', REFLECTION_RESOLVE_WGSL_3D, RESOLVE_BINDINGS, PICTURE),
+    resolveIndirect = new FxPass3D(
+      'resolve-indirect',
       'reflect',
-      REFLECTION_RESOLVE_WGSL_3D,
-      ['uniform', 'texture', 'depth', 'texture', 'texture', 'cube', 'sampler'],
+      REFLECTION_RESOLVE_INDIRECT_WGSL_3D,
+      [...RESOLVE_BINDINGS, 'uniform', 'storage', 'cubes'],
       PICTURE
     );
-  const passes = [depthFirst, depthNext, blur, trace, smooth, resolve],
+  const passes = [depthFirst, depthNext, blur, trace, smooth, resolve, resolveIndirect],
     depthGroups = Array.from({ length: DEPTH_LEVELS }, (_, i) => 'depth' + i),
     blurGroups = Array.from({ length: COLOR_LEVELS }, (_, i) => 'blur' + i),
     params = new Float32Array(REFLECTION_PARAMS_FLOATS_3D),
     list: PostResource3D[] = [];
-  let sampler: GPUSampler | undefined;
+  let sampler: GPUSampler | undefined, probes: GPUBufferBinding | undefined;
   return {
     key: 'reflections',
     stage: 'scene',
@@ -485,7 +516,7 @@ export function makeScreenReflections3D(): PostEffect3D {
       p ? p[3] !== 0 || p[7] !== 0 || p[11] !== 0 : projectionKind === 'perspective',
     needs: () => POST_NEEDS_3D.depth | POST_NEEDS_3D.normal,
     warm(maker) {
-      for (const pass of passes) pass.warm(maker);
+      for (const pass of passes) if (pass !== resolveIndirect || maker.indirect) pass.warm(maker);
     },
     record(c) {
       const settings = asked(c.settings.reflections);
@@ -539,12 +570,19 @@ export function makeScreenReflections3D(): PostEffect3D {
       list[4] = smoothed;
       list[5] = c.environment.cube;
       list[6] = c.environment.sampler;
-      resolve.draw(c, c.write(), width, height, list);
+      const { probeData, probePictures } = c.environment;
+      if (probeData && probePictures) {
+        list.length = 10;
+        list[7] = c.frameBuffer;
+        list[8] = probes?.buffer === probeData ? probes : (probes = { buffer: probeData });
+        list[9] = probePictures;
+        resolveIndirect.draw(c, c.write(), width, height, list);
+      } else resolve.draw(c, c.write(), width, height, list);
       list.length = 0;
     },
     forgetDevice() {
       for (const pass of passes) pass.forget();
-      sampler = undefined;
+      sampler = probes = undefined;
     },
     dispose() {}
   };

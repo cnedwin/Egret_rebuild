@@ -111,6 +111,7 @@ import { PostChainWebGPU3D } from './postWebGPU3D.js';
 import type { PostExtras3D } from './postWebGPU3D.js';
 import { PostParts3D, PostViews3D } from './postFrame3D.js';
 import type { PostPart3D, PostViewState3D } from './postFrame3D.js';
+import { usesIndirectLight3D } from '../../rendering/world3d/IndirectLight3D.js';
 import { postEnvironment3D } from './postEffects3D.js';
 import type { MutablePostFrame3D } from './postEffects3D.js';
 import { PostPlan3D, sceneOutputsOf3D } from './postPlan3D.js';
@@ -2629,7 +2630,9 @@ export class WebGPURenderer3D implements Renderer3D {
     const active = this.activeExtensions(scene, camera),
       selection = this.select(active, outputs, post && plan.temporal !== undefined),
       afterwards = this.select(active, 0);
-    const chain = post ? this.warmChain(plan, settings, target, multisampled) : undefined;
+    const chain = post
+      ? this.warmChain(plan, settings, target, multisampled, scene.indirectLight !== undefined)
+      : undefined;
     // Answered below; until then a refusal is not one that nobody handles.
     chain?.catch(() => undefined);
     const inputs = new Map<Geometry3D, PipelineInputs3D>();
@@ -2705,11 +2708,12 @@ export class WebGPURenderer3D implements Renderer3D {
     plan: PostPlan3D,
     settings: PostProcessSettings3D,
     target: RenderTarget3D | undefined,
-    multisampled: boolean
+    multisampled: boolean,
+    indirect: boolean
   ): Promise<void> {
     const format = target ? (target.format === 'rgba16f' ? HDR_FORMAT : TARGET_FORMAT) : this.#format,
       { device } = this,
-      chain = this.postChain().warm(plan, settings, format, multisampled);
+      chain = this.postChain().warm(plan, settings, format, multisampled, indirect);
     if (multisampled && !this.#depthResolve) {
       const [layout, descriptor] = this.describeDepthResolve(),
         made = device.createRenderPipelineAsync(descriptor);
@@ -4579,6 +4583,9 @@ export class WebGPURenderer3D implements Renderer3D {
       environment.sampler = cube?.sampler ?? this.#defaultSampler;
       environment.lastMip = cube?.maxMip ?? 0;
       environment.intensity = cube ? scene.environmentIntensity : 0;
+      const lit = usesIndirectLight3D(scene) ? this.extended() : undefined;
+      environment.probeData = lit?.storage;
+      environment.probePictures = lit?.cubes;
     }
     const encoder = this.device.createCommandEncoder();
     if (multisample)

@@ -1129,6 +1129,7 @@ export function enumerateShaderVariants(generators) {
       device: { createBindGroupLayout: descriptor => descriptor, createSampler: () => ({}) },
       settings: g.world3d.createPostProcessSettings3D?.() ?? {},
       format: 'rgba16float',
+      indirect: true,
       pipeline(name, source, layout, format, blend) {
         const id = 'post/' + effect.key + '/' + name;
         layouts[id] = [layout.entries];
