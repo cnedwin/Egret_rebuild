@@ -26,12 +26,27 @@
   }
   function font(value) {
     const match = /^((?:(?:normal|bold|italic|[1-9]\d{0,2}|1000)\s+)*)(\d*\.?\d+)px\s+(.+)$/i.exec(value.trim());
-    if (!match || match[2] < 1 || match[2] > 512 || match[3].length > 256) missing('This font');
+    if (!match || !(match[2] > 0) || match[2] > 512 || match[3].length > 256) missing('This font');
     const style = match[1].toLowerCase().split(/\s+/);
     return {fontFamily: match[3], size: Number(match[2]), weight: style.includes('bold') ? 700 : Number(style.find(s => /^\d+$/.test(s)) ?? 400),
       italic: style.includes('italic')};
   }
-  const defaults = () => ({font: '10px sans-serif', face: font('10px sans-serif'), textAlign: 'start', textBaseline: 'alphabetic',
+  // Font assignment accepts subpixel CSS sizes (the label provider probes
+  // with one). Actual runs must still fit the host's 1..512 pixel range.
+  const fonts = Object.freeze({
+    check(value, text = ' ') {
+      try {
+        const face = font(String(value)), words = String(text);
+        if (face.size < 1 || words.length > 4096 || words.includes('\0')) return false;
+        // System faces and their fallbacks are synchronous. This checks
+        // readiness only, not that the named font contains every glyph.
+        const ask = JSON.stringify([{...face, text: words}]);
+        const width = desktop.measureTextRuns ? desktop.measureTextRuns(ask)?.[0] : desktop.measureTextInkRuns(ask)?.[0]?.width;
+        return Number.isFinite(width);
+      } catch { return false; }
+    }
+  });
+  const defaults = () => ({lang: 'inherit', scale: 1, tx: 0, ty: 0, font: '10px sans-serif', face: font('10px sans-serif'), textAlign: 'start', textBaseline: 'alphabetic',
     fillStyle: '#000000', rgba: [0, 0, 0, 1], globalAlpha: 1});
   function resize(canvas, width, height) {
     const ctx = contexts.get(canvas);
@@ -65,8 +80,9 @@
     dst[i + 2] = Math.round((b * alpha + dst[i + 2] * behind) / total);
     dst[i + 3] = coverage;
   }
-  function paint(store, area, clear) {
-    const {pixels, width, height, state} = store, [x, y, w, h] = area, [r, g, b, a] = state.rgba;
+  function paint(store, [x0, y0, w0, h0], clear) {
+    const {pixels, width, height, state} = store, {scale, tx, ty} = state, [r, g, b, a] = state.rgba;
+    const [x, y, w, h] = rect(x0 * scale + tx, y0 * scale + ty, w0 * scale, h0 * scale);
     const left = Math.max(0, x), right = Math.min(width, x + w);
     if (right <= left) return;
     for (let row = Math.max(y, 0); row < Math.min(height, y + h); row++) {
@@ -75,10 +91,12 @@
       else for (let i = begin; i < end; i += 4) over(pixels, i, r, g, b, a * state.globalAlpha);
     }
   }
-  function shape(state, value) {
+  function shape(state, value, scale = 1) {
     const text = String(value).replace(/[\t\n\f\r]/g, ' ');
     if (text.length > 4096 || text.includes('\0')) missing('This text run');
-    const run = {...state.face, text};
+    const size = state.face.size * scale;
+    if (size < 1 || size > 512) missing('This raster font size');
+    const run = {...state.face, text, size};
     const box = desktop.measureTextInkRuns(JSON.stringify([run]))?.[0];
     if (!box) missing('Text measurement');
     const align = {left: 0, start: 0, center: 0.5, end: 1, right: 1}[state.textAlign];
@@ -90,6 +108,8 @@
       Object.defineProperty(this, 'canvas', {value: canvas});
       Object.preventExtensions(this);
     }
+    get lang() { return stores.get(this).state.lang; }
+    set lang(value) { stores.get(this).state.lang = String(value); }
     get font() { return stores.get(this).state.font; }
     set font(value) { const text = String(value); Object.assign(stores.get(this).state, {font: text, face: font(text)}); }
     get fillStyle() { return stores.get(this).state.fillStyle; }
@@ -108,8 +128,14 @@
     }
     save() { const store = stores.get(this); store.stack.push({...store.state}); }
     restore() { const store = stores.get(this); if (store.stack.length) store.state = store.stack.pop(); }
-    clearRect(...area) { paint(stores.get(this), rect(...area), true); }
-    fillRect(...area) { paint(stores.get(this), rect(...area), false); }
+    // The Play atlas maps logical baselines to a scaled, translated pixel
+    // rectangle. Metrics and getImageData stay in their original units.
+    setTransform(a, b, c, d, tx, ty) {
+      if (![a, tx, ty].every(Number.isFinite) || a <= 0 || a !== d || b !== 0 || c !== 0) missing('This transform');
+      Object.assign(stores.get(this).state, {scale: a, tx, ty});
+    }
+    clearRect(...area) { paint(stores.get(this), area, true); }
+    fillRect(...area) { paint(stores.get(this), area, false); }
     getImageData(...area) {
       const [x, y, w, h] = rect(...area);
       check(w, h);
@@ -132,10 +158,10 @@
       if (!width || !height || !Number.isFinite(x) || !Number.isFinite(y) || !(maxWidth > 0)) return;
       const [r, g, b, a] = state.rgba, opacity = state.globalAlpha * a;
       if (!opacity) return;
-      const {run, box, align, base} = shape(state, text);
+      const {run, box, align, base} = shape(state, text, state.scale);
       if (!box.width) return;
-      const fit = Math.min(box.width, maxWidth), scale = fit / box.width;
-      const pen = x - fit * align, baseline = y + base;
+      const fit = Math.min(box.width, maxWidth * state.scale), scale = fit / box.width;
+      const pen = x * state.scale + state.tx - fit * align, baseline = y * state.scale + state.ty + base;
       // Rasterize the clipped ink box with room for rounding. Do not allocate
       // a canvas-sized bitmap for each label on a large, sparse HUD.
       const left = Math.max(0, Math.floor(pen + box.left * scale) - 2);
@@ -155,6 +181,16 @@
     }
   }
 
+  // Only the defaults used for plain game labels are supported. Refuse
+  // attempts to enable another composition mode, direction or shadow.
+  for (const [key, initial] of Object.entries({direction: 'ltr', globalCompositeOperation: 'source-over',
+    shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, shadowColor: 'rgba(0, 0, 0, 0)'})) {
+    Object.defineProperty(TextContext.prototype, key, {
+      get() { return initial; },
+      set(value) { if (value !== initial) missing('This ' + key); }
+    });
+  }
+
   class OffscreenCanvas {
     #width;
     #height;
@@ -172,6 +208,6 @@
       return image;
     }
   }
-  native.canvas2d = {context, resize, pixels: canvas => stores.get(contexts.get(canvas))?.pixels};
+  native.canvas2d = {fonts, context, resize, pixels: canvas => stores.get(contexts.get(canvas))?.pixels};
   Object.defineProperty(globalThis, 'OffscreenCanvas', {value: OffscreenCanvas, configurable: true, writable: true});
 })();

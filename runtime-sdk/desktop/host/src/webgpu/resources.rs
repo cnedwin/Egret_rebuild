@@ -268,8 +268,9 @@ pub fn call_destroy_texture(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         let texture = gpu.textures.find(id, "GPUTexture")?;
         texture.texture.destroy();
         // The next frame of a canvas then needs another.
-        if let Some(canvas) = texture.canvas {
+        if let Some(canvas) = gpu.current_canvas(texture.canvas, &texture.texture) {
             gpu.canvases[canvas as usize].shown = None;
+            gpu.window_image.remove(canvas as usize);
         }
         Ok(Reply::Nothing)
     });
@@ -390,7 +391,8 @@ pub fn call_group(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         let name = label(scope, args.get(3));
         let specs = numbers(scope, args.get(2));
         for entry in specs.chunks_exact(5).filter(|entry| entry[1] == 2.0) {
-            if let Some(canvas) = gpu.views.find(entry[2] as i64, "GPUTextureView")?.canvas {
+            let view = gpu.views.find(entry[2] as i64, "GPUTextureView")?;
+            if let Some(canvas) = gpu.current_canvas(view.canvas, view.view.texture()) {
                 gpu.clear_canvas(canvas);
             }
         }

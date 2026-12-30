@@ -119,6 +119,34 @@ egret-desktop --scene packed --headless --fixed-step --frames 60 --audio-out mix
 
 The host records one frame interval of the game's native mix per frame, up to 20 minutes, as 48 kHz stereo 16-bit PCM. At 60 frames per second the command records one second. In the report check `audio.output` for `capture`, then `audio.capture.frames`, `audibleFrames` and `truncated`.
 
+## Display Play controls over World3D
+
+Wait for the main WebGPU renderer to finish starting, then call `const menu = await showMenu(onContinue)`. One transparent Play layer shares the world's device. Each layer keeps its latest submitted picture. The host composites the two for presentation and screenshots without writing into the world.
+
+```js
+import { play } from '@egret/engine/play';
+import { createSkinUi } from '@egret/engine/web/skin';
+
+export async function showMenu(onContinue) {
+  return play({
+    width: 800, height: 480, fit: 'expand',
+    transparent: true, backend: 'webgpu', audio: false,
+    renderMode: 'on-demand',
+    setup(game) {
+      const ui = createSkinUi(game);
+      const root = ui.screen();
+      ui.button({ in: root, centerX: 0, centerY: 0, width: 260, height: 72,
+        text: '继续 / Continue', onTap: onContinue });
+      ui.input({ in: root, centerX: 0, centerY: 100, width: 280, height: 60, maxLength: 20 });
+    }
+  });
+}
+```
+
+- Set `transparent: true` and omit `parent` and `canvas`. The desktop layer fills the window with `expand`, also the default for this layer. Follow the window orientation and leave `wholeScale` off. The initial density uses the screen and a budget of about 5.5 million UI pixels. An explicit `pixelRatio` takes precedence. Window changes update layout while retaining that density.
+- Release pointer lock before showing a menu. The layer hit on press owns the gesture. Empty space leaves the world interactive. An input shows the draft, inserts committed text once and receives typing keys during editing. The native field supports typing and backspace at the end. Check system candidate placement in a real window.
+- Call `await menu.dispose()` before opening another layer or disposing the world. After device loss, close the old UI and reopen it when the replacement device is ready. Use matching host and engine builds and repack the scene. Add `--overlay-only` to `runtime-sdk/desktop/webgpu/verify.mjs` to test reopening, hits, Chinese input, an idle world and pixels after closing.
+
 ## Draw a text label
 
 Keep WebGPU on the main canvas. In the scene script use `new OffscreenCanvas(width, height)` or a detached `document.createElement('canvas')` for a small 2D text layer.
@@ -140,7 +168,7 @@ Upload the layer to a 256 × 64 RGBA8 texture with `device.queue.copyExternalIma
 
 - Limit each side to 4096 and the area to 1,048,576 pixels. Assigning either dimension resets the pixels and drawing state. A zero dimension releases the backing pixels.
 - Use installed fonts, sizes from 1 to 512 px, an optional weight and italic. Each line holds at most 4096 UTF-16 code units. `measureText` and `fillText` use the host's font fallback. Available baselines are top, middle, alphabetic and bottom.
-- Use solid fills (hexadecimal, numeric `rgb()` or `rgba()`), `globalAlpha`, `save`, `restore`, `fillRect`, `clearRect` and `getImageData` with integer pixel rectangles. This subset has no paths, transforms, strokes or `drawImage`.
+- Use solid fills (hexadecimal, numeric `rgb()` or `rgba()`), `globalAlpha`, `save`, `restore`, `fillRect`, `clearRect` and `getImageData` with integer pixel rectangles. For text, `setTransform(d, 0, 0, d, x, y)` supports positive uniform scale and translation. Paths, rotation, shear, strokes and `drawImage` are unavailable.
 - `await createImageBitmap(label)` copies the pixels. `label.transferToImageBitmap()` moves them from an OffscreenCanvas and leaves a blank layer. Close the bitmap after use.
 
 ## Handle Chinese input

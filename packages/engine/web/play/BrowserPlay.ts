@@ -57,7 +57,7 @@ import type { GestureDrag, GesturePinch, GesturePoint, GestureSwipe } from '../g
 import { pointerTapActivation, semanticTapActivation } from './playActivation.js';
 import type { PlayTapActivation } from './playActivation.js';
 import { collectNativeScreenControls } from '../screen/screenControlGeometry.js';
-import { boundsOf } from '../internal/stageQueries.js';
+import { boundsOf, hitTestStage } from '../internal/stageQueries.js';
 import { canvasTurn, pageRect, stageMove, uprightSize } from '../shared/canvasTurn.js';
 import { readBrowserKtx2Options } from '../ktx2/ktx2Textures.js';
 
@@ -1064,15 +1064,33 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
   // Given, it is the game's; not given, it follows the system's setting.
   let reduced = options.reducedMotion ?? prefersReducedMotion(),
     followSystem = options.reducedMotion === undefined;
-  const unwatchMotion = watchReducedMotion(next => {
-    if (followSystem) reduced = next;
-  });
 
   // The canvas: the caller's as it stands, or one of our own in a holder it is fitted into.
   const embedded = options.parent !== undefined || options.canvas !== undefined;
+  // On the desktop, a second layer fills the same window. No holder or HTML is involved.
+  const desktop = page as
+    | (Document & {
+        openEgretOverlay?: () => {
+          canvas: HTMLCanvasElement;
+          hitTest: (clientX: number, clientY: number) => boolean;
+          dispose(): void;
+        };
+      })
+    | undefined;
+  const openLayer = !embedded && options.transparent === true ? desktop?.openEgretOverlay : undefined;
+  const nativeLayer = typeof openLayer === 'function';
+  if (
+    nativeLayer &&
+    (options.backend === 'webgl2' ||
+      (options.fit !== undefined && fitAsked !== 'expand') ||
+      orientation !== 'any' ||
+      wholeScale)
+  )
+    throw invalid("The desktop overlay needs WebGPU, fit: 'expand' and the window's orientation");
+  const overlay = nativeLayer ? openLayer.call(desktop) : undefined;
   const shape = orientation === 'portrait' && options.portrait !== undefined ? options.portrait : { width, height };
   let holder: HTMLElement | undefined,
-    canvas = driver?.surface ?? options.canvas;
+    canvas = driver?.surface ?? options.canvas ?? overlay?.canvas;
   if (canvas === undefined) {
     if (page === undefined) throw invalid('play needs a drawing surface');
     holder = page.createElement('div');
@@ -1093,19 +1111,23 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
     (parent ?? page.body).appendChild(holder);
   }
   const surface = canvas;
+  const sizeFrom = overlay ? page?.body : holder;
+  const unwatchMotion = watchReducedMotion(next => {
+    if (followSystem) reduced = next;
+  });
 
   let api: PlayGame | undefined;
   const pageDensity = Number(globalThis.devicePixelRatio),
     deviceDensity = pageDensity > 0 ? pageDensity : 1,
     usualDensity = wholeScale ? 1 : Math.min(deviceDensity, 2);
   const playDensity =
-    options.pixelRatio !== 'screen'
+    options.pixelRatio !== 'screen' && !(overlay && options.pixelRatio === undefined)
       ? (options.pixelRatio ?? usualDensity)
-      : ((holder &&
+      : ((sizeFrom &&
           screenDensity({
             canvas: surface,
-            holder,
-            fit: fitAsked,
+            holder: sizeFrom,
+            fit: overlay ? 'expand' : fitAsked,
             design: { width, height },
             portrait: options.portrait,
             orientation,
@@ -1130,11 +1152,13 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       renderMode,
       keyboard: false,
       ...(holder === undefined
-        ? {}
+        ? overlay
+          ? { fit: 'expand' as const, insets: { top: 0, left: 0, bottom: 0, right: 0 } }
+          : {}
         : { fit: fitAsked, fitTo: holder, orientation, ...(wholeScale ? { wholeScale } : {}) }),
       ...(options.portrait === undefined ? {} : { portrait: options.portrait }),
       ...(options.insets === undefined ? {} : { insets: options.insets }),
-      ...(options.backend === undefined ? {} : { backend: options.backend }),
+      ...(overlay ? { backend: 'webgpu' as const } : options.backend === undefined ? {} : { backend: options.backend }),
       ...(pageBatching === undefined ? {} : { webgl2PageBatching: pageBatching }),
       ...(webgl2Sampling === undefined ? {} : { webgl2Sampling }),
       ...(inputMaxNodes === undefined ? {} : { inputMaxNodes }),
@@ -1147,10 +1171,17 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
       ...(onError === undefined ? {} : { onError }),
       ...(options.onWarning === undefined ? {} : { onWarning: options.onWarning })
     }).catch((cause: unknown) => {
+      unwatchMotion();
+      overlay?.dispose();
       holder?.remove();
       throw cause;
     }));
   const { engine, scope, stage } = baseBrowser;
+  if (overlay)
+    overlay.hitTest = (clientX, clientY) => {
+      const at = baseBrowser.toStage(clientX, clientY);
+      return hitTestStage(stage, at.x, at.y) !== undefined;
+    };
   const revision = renderMode === 'on-demand' ? engine.watchDisplayRevision(scope) : undefined;
   let lastFrame: BrowserGame['frame'] | undefined,
     lastRevision = -1,
@@ -3002,6 +3033,7 @@ export async function createPlaySession(options: PlayOptions, driver?: PlaySessi
           await browser.dispose();
           if (touchFailure !== undefined) throw touchFailure.cause;
         } finally {
+          overlay?.dispose();
           holder?.remove();
         }
       })().then(close.resolve, close.reject);

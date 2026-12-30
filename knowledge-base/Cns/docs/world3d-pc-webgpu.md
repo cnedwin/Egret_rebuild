@@ -119,6 +119,34 @@ egret-desktop --scene packed --headless --fixed-step --frames 60 --audio-out mix
 
 宿主每帧录制一个帧间隔的游戏原生混音，最多 20 分钟，格式为 48 kHz、双声道、16 位 PCM。场景每秒 60 帧时，上述命令录制 1 秒。在报告中确认 `audio.output` 为 `capture`，再检查 `audio.capture` 的 `frames`、`audibleFrames` 和 `truncated`。
 
+## 在 World3D 上显示 Play 界面
+
+等主画布的 WebGPU 渲染器创建成功，再调用 `const menu = await showMenu(onContinue)`。窗口里同时可以有一层透明 Play 界面。它借用世界的设备，界面静止时仍能保留上一次提交的画面。宿主在呈现和截图时合成两层，不需要把界面画回场景。
+
+```js
+import { play } from '@egret/engine/play';
+import { createSkinUi } from '@egret/engine/web/skin';
+
+export async function showMenu(onContinue) {
+  return play({
+    width: 800, height: 480, fit: 'expand',
+    transparent: true, backend: 'webgpu', audio: false,
+    renderMode: 'on-demand',
+    setup(game) {
+      const ui = createSkinUi(game);
+      const root = ui.screen();
+      ui.button({ in: root, centerX: 0, centerY: 0, width: 260, height: 72,
+        text: '继续 / Continue', onTap: onContinue });
+      ui.input({ in: root, centerX: 0, centerY: 100, width: 280, height: 60, maxLength: 20 });
+    }
+  });
+}
+```
+
+- 使用 `transparent: true`，省略 `parent` 和 `canvas`。原生叠层铺满窗口，省略适配方式时也采用 `expand`。保持窗口本身的方向，不用 `wholeScale`。启动时按屏幕密度和约 550 万像素的界面预算选择倍率，手动指定的 `pixelRatio` 优先。窗口变大时重新布局，倍率维持启动值。
+- 先解锁鼠标再打开菜单。按下时命中的控件接收这次操作，空白区留给世界。文本框在界面上显示预编辑内容，确认后一次写入。编辑时按键由输入框处理。原生编辑支持在末尾输入和退格，系统候选窗位置用窗口实测。
+- 用 `await menu.dispose()` 关闭界面后再开下一层，最后释放三维场景。主设备丢失后，关闭旧界面并在新设备就绪后重新打开。文字需要配套宿主和重新打包的引擎。使用验证脚本 `runtime-sdk/desktop/webgpu/verify.mjs` 的 `--overlay-only` 单独测试重开、点按、中文、静止底图和关闭后的像素。
+
 ## 绘制文字标签
 
 主画布继续使用 WebGPU。在场景脚本里，用 `new OffscreenCanvas(width, height)` 或独立的 `document.createElement('canvas')` 创建小型 2D 文字层。
@@ -140,7 +168,7 @@ function makeLabel() {
 
 - 单边不超过 4096，面积不超过 1,048,576 像素。给宽或高赋值会重置像素和绘制状态。将一边设为零可以释放像素缓冲。
 - 使用已安装的字体，字号为 1 到 512 px，可设置字重和斜体。每行最多 4096 个 UTF-16 码元。`measureText` 和 `fillText` 复用宿主的字体回退。基线支持 top、middle、alphabetic 和 bottom。
-- 支持纯色填充（十六进制、数值形式的 `rgb()` 或 `rgba()`）、`globalAlpha`、`save`、`restore`，以及使用整数像素矩形的 `fillRect`、`clearRect` 和 `getImageData`。此子集不支持路径、变换、描边和 `drawImage`。
+- 支持纯色填充（十六进制、数值形式的 `rgb()` 或 `rgba()`）、`globalAlpha`、`save`、`restore`，以及使用整数像素矩形的 `fillRect`、`clearRect` 和 `getImageData`。文字支持 `setTransform(d, 0, 0, d, x, y)` 正等比缩放和平移。路径、旋转、错切、描边和 `drawImage` 不可用。
 - `await createImageBitmap(label)` 复制像素。`label.transferToImageBitmap()` 从 OffscreenCanvas 转移像素，留下空白图层。位图用完后调用 `close()`。
 
 ## 处理中文输入

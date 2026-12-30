@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "Use Play and SkinUi over a desktop WebGPU world",
+    "body": "Open one transparent `play` session with `fit: 'expand'` after the world configures its main canvas. A control receives its own press while empty space stays available to the game. Use `ui.input` for desktop text entry. Repack with the matching engine and host. See [desktop WebGPU](docs/world3d-pc-webgpu.md)."
+  },
+  "zh": {
+    "title": "原生桌面 WebGPU 场景支持透明 Play 与 SkinUi",
+    "body": "等三维主画布就绪后，用 `fit: 'expand'` 打开一层透明 Play 界面。点按控件由界面接收，空白处仍可操作世界。`ui.input` 接入桌面输入法。请使用配套的引擎和宿主重新打包，详见[桌面 WebGPU 指南](docs/world3d-pc-webgpu.md)。"
+  },
+  "guide": [
+    "world3d-pc-webgpu"
+  ]
+}

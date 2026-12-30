@@ -205,8 +205,8 @@ struct View {
 struct Encoder {
     /// In a cell, since a pass begins while the views it draws into are read.
     encoder: RefCell<wgpu::CommandEncoder>,
-    /// The window image written by these commands, or zero for off-screen work.
-    window_image: Cell<u64>,
+    /// The window surfaces these commands update, if any.
+    window_image: Cell<canvas::Targets>,
 }
 
 pub struct WebGpu {
@@ -235,7 +235,7 @@ pub struct WebGpu {
     pipelines: Slab<resources::Pipeline>,
     query_sets: Slab<wgpu::QuerySet>,
     encoders: Slab<Encoder>,
-    commands: Slab<(wgpu::CommandBuffer, u64)>,
+    commands: Slab<(wgpu::CommandBuffer, canvas::Targets)>,
     window_image: canvas::WindowImage,
     passes: Slab<wgpu::RenderPass<'static>>,
     canvases: Vec<canvas::Canvas>,
@@ -308,9 +308,10 @@ impl WebGpu {
         // Both a view and its texture keep the original wgpu device alive.
         let views = self.views.retire_where(|view| view.device == id);
         self.textures.retire_where(|texture| texture.device == id);
-        for canvas in &mut self.canvases {
+        for (slot, canvas) in self.canvases.iter_mut().enumerate() {
             if canvas.device == Some(id) {
                 canvas.shown = None;
+                self.window_image.remove(slot);
             }
         }
         match &self.gone {
@@ -832,8 +833,8 @@ impl Page {
     pub fn record(&self, presenter: &mut canvas::Presenter, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView) {
         let state = self.state.borrow();
         let shown = state.canvases.first().and_then(|canvas| canvas.shown.as_ref());
-        if let Some((device, _)) = state.shown_device() {
-            presenter.record(device, encoder, shown, target);
+        if let (Some((device, _)), Some(world)) = (state.shown_device(), shown) {
+            presenter.record(device, encoder, world, state.overlay(), target);
         }
     }
 

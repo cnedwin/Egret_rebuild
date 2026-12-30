@@ -448,6 +448,7 @@ impl App {
             (self.window.as_ref(), self.gpu.as_mut(), self.surface.as_ref(), self.session.as_mut()) else { return Ok(false) };
         session.page.take_over(gpu);
         if !session.page.is_drawn() {
+            self.presenter = None;
             return Ok(false);
         }
         let frame = self.ready.then(|| self.measure.frames + 1);

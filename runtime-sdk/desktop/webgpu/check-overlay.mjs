@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: Apache-2.0
+// A static world and two successive Play games must coexist on one GPUDevice.
+// At the end the picture is either the world alone or the latest UI over it.
+import {play} from '@egret/engine/play';
+import {createSkinUi} from '@egret/engine/web/skin';
+
+export async function start(canvas) {
+  const fail = reason => { throw reason; };
+  const require = (ok, what) => { if (!ok) throw Error(what); };
+  const device = await (await navigator.gpu.requestAdapter()).requestDevice();
+  canvas.width = 400;
+  canvas.height = 240;
+  const context = canvas.getContext('webgpu');
+  context.configure({device, format: navigator.gpu.getPreferredCanvasFormat()});
+  const draw = () => {
+    const command = device.createCommandEncoder();
+    command.beginRenderPass({colorAttachments: [{view: context.getCurrentTexture().createView(), loadOp: 'clear',
+      storeOp: 'store', clearValue: [0.04, 0.1, 0.16, 1]}]}).end();
+    device.queue.submit([command.finish()]);
+  };
+  draw();
+  let world = 0, taps = 0, input, step = 0, submissions = 0, keyLeaks = 0;
+  canvas.addEventListener('click', () => world++);
+  window.addEventListener('keydown', () => keyLeaks++);
+  const open = () => play({width: 400, height: 240, transparent: true, fit: 'expand', backend: 'webgpu',
+    audio: false, renderMode: 'on-demand', onError: fail,
+    onFrameTiming: sample => { if (sample.outcome === 'submitted') submissions++; },
+    setup(game) {
+      const ui = createSkinUi(game, {onError: fail});
+      const root = ui.screen();
+      ui.button({in:root, width:180, height:60, centerX:0, centerY:0, text:'继续 / Go', onTap() { taps++; }});
+      input = ui.input({in:root, width:200, height:52, centerX:0, centerY:78, maxLength:8});
+    }
+  });
+
+  const first = await open();
+  await first.dispose();
+  require(context.getConfiguration()?.device === device, 'Closing UI took the world device');
+  // Leave the main picture untouched while the second UI updates.
+  const game = await open();
+  const detach = location.search === '?detach';
+  function frame() {
+    if (++step === 34) {
+      const result = {taps, world, submissions, text: input.text, editing:input.editing, keyLeaks};
+      console.info('skin-results ' + JSON.stringify(result));
+      require(submissions > 0 && taps === 1 && world === 1, 'UI hit or empty space was routed incorrectly');
+      require(input.text === '你好' && !input.editing && !keyLeaks, 'Input committed incorrectly or a key reached the world');
+      if (detach) void game.dispose().then(() => {
+        require(context.getConfiguration()?.device === device, 'Lost world after UI');
+        console.info('skin-detached');
+      });
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  return {dispose() { void game.dispose(); }};
+}

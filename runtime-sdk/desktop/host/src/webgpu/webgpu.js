@@ -917,12 +917,26 @@
   // ---- Canvases ------------------------------------------------------------------------------------------------
 
   const contexts = [];
+  // Slot zero belongs to the world. A single transparent Play layer can borrow its device.
+  // Reuse the native slot, never the JS context: a released layer must stay inert.
+  let overlaySlot, overlay, releaseOverlay;
   class GPUCanvasContext {
-    #id = native.canvas();
+    #id;
+    #borrowed;
+    #closed = false;
+    static {
+      releaseOverlay = context => {
+        context.unconfigure();
+        context.#closed = true;
+        context.#borrowed = undefined;
+      };
+    }
     #configuration = null;
     #texture = null;
-    constructor(key, canvas) {
+    constructor(key, canvas, borrowed) {
       illegal(key);
+      this.#id = borrowed ? (overlaySlot ??= native.canvas()) : native.canvas();
+      this.#borrowed = borrowed;
       this.canvas = canvas;
       contexts.push(this);
     }
@@ -933,6 +947,9 @@
       if (!['opaque', 'premultiplied'].includes(alphaMode)) throw TypeError(`alphaMode: '${alphaMode}'`);
       if (colorSpace !== 'srgb') missing(`A canvas of the colour space '${colorSpace}'`);
       if (toneMapping?.mode !== undefined && toneMapping.mode !== 'standard') missing(`A canvas with the tone mapping '${toneMapping.mode}'`);
+      if (this.#closed) fail('This overlay is closed', 'InvalidStateError');
+      if (this.#borrowed && (device !== this.#borrowed || contexts[0]?.getConfiguration()?.device !== device ||
+          alphaMode !== 'premultiplied')) fail('An overlay needs the current canvas device and premultiplied alpha', 'InvalidStateError');
       const formats = list(viewFormats, 'viewFormats');
       this.expire();
       native.configureCanvas(this.#id, deviceOf(device), named('formats', format, 'format'), whole(usage, 'usage'),
@@ -940,6 +957,7 @@
       this.#configuration = {device, format, usage, viewFormats: formats, colorSpace, toneMapping: {mode: 'standard'}, alphaMode};
     }
     unconfigure() {
+      if (this.#closed) return;
       this.expire();
       this.#configuration = null;
       native.unconfigureCanvas(this.#id);
@@ -961,6 +979,19 @@
     }
   }
   native.contextFor = canvas => new GPUCanvasContext(KEY, canvas);
+  native.canvasDevice = canvas => contexts[0]?.canvas === canvas ? contexts[0].getConfiguration()?.device : undefined;
+  native.overlayContextFor = (canvas, device) => {
+    if (overlay || !device || contexts[0]?.getConfiguration()?.device !== device)
+      fail('An overlay needs a configured main canvas', 'InvalidStateError');
+    return overlay = new GPUCanvasContext(KEY, canvas, device);
+  };
+  native.releaseOverlayContext = canvas => {
+    if (overlay && overlay.canvas === canvas) {
+      releaseOverlay(overlay);
+      contexts.pop();
+      overlay = undefined;
+    }
+  };
   native.endFrame = () => {
     catchUp();
     for (const context of contexts) context.expire();

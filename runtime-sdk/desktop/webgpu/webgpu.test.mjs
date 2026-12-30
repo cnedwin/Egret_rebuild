@@ -3,6 +3,7 @@
 // their own over a stand-in that notes each native call. verify.mjs checks the same against a real GPU.
 import assert from 'node:assert/strict';
 import './canvas2d.test.mjs';
+import './overlay.test.mjs';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -78,6 +79,34 @@ async function device({page}) {
   return (await page.navigator.gpu.requestAdapter()).requestDevice();
 }
 const COLOR = {loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1]};
+
+test('WG overlay leases a device and one reusable slot without giving old contexts access', async () => {
+  const host = open(), {page: {document}, calls} = host;
+  const main = document.querySelector('canvas').getContext('webgpu');
+  assert.throws(() => document.openEgretOverlay(), {name: 'InvalidStateError'});
+  const owner = await device(host), other = await device(host);
+  const config = {device: owner, format: 'bgra8unorm', alphaMode: 'premultiplied'};
+  main.configure(config);
+  const first = document.openEgretOverlay();
+  const stale = first.canvas.getContext('webgpu');
+  assert.throws(() => stale.configure({...config, device: other}), {name: 'InvalidStateError'});
+  assert.throws(() => stale.configure({...config, alphaMode: 'opaque'}), {name: 'InvalidStateError'});
+  stale.configure(config);
+  stale.getCurrentTexture();
+  first.dispose();
+  const next = document.openEgretOverlay();
+  const context = next.canvas.getContext('webgpu');
+  context.configure(config);
+  assert.throws(() => stale.configure(config), {name: 'InvalidStateError'});
+  stale.unconfigure();
+  first.dispose();
+  assert.equal(context.getConfiguration().device, owner);
+  assert.equal(names(calls).filter(name => name === 'canvas').length, 2);
+  assert.equal(names(calls).filter(name => name === 'unconfigureCanvas').length, 1);
+  next.dispose();
+  assert.equal(main.getConfiguration().device, owner);
+  assert.ok(!names(calls).includes('destroyDevice'));
+});
 
 test('WG01 the page has one canvas, the size of its window and the address of the scene', async () => {
   const {page} = open({density: 2});

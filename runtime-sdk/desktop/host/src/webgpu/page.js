@@ -98,8 +98,8 @@
   const above = target => target === window ? [] : target === document ? [window]
     : target instanceof Node && target.isConnected ? [...(target === document.body ? [] : [document.body]), document, window] : [];
   /** Dispatches an event and counts the listeners that heard it. */
-  function send(target, event) {
-    const path = [target, ...above(target)];
+  function send(target, event, local = false) {
+    const path = local ? [target] : [target, ...above(target)];
     begin(event, target, path);
     let heard = 0;
     for (let at = path.length - 1; at > 0; at--) heard += deliver(event, path[at], 1, listenersOf(path[at]));
@@ -173,23 +173,86 @@
   // ---- The document -----------------------------------------------------------------
 
   let size = {width: 960, height: 540, density: 1}, document;
+  // The only siblings on this page are the game and one transparent UI.
+  let overlay;
+  const overlays = new WeakSet();
+  const onPage = node => node === canvas || (overlay !== undefined && node === overlay.canvas);
+  function openEgretOverlay() {
+    if (overlay) throw new DOMException('An overlay is already open', 'InvalidStateError');
+    const device = native.canvasDevice?.(canvas);
+    if (!device) throw new DOMException('Configure the main WebGPU canvas first', 'InvalidStateError');
+    const surface = new HTMLCanvasElement('canvas');
+    overlays.add(surface);
+    surface.width = canvas.width;
+    surface.height = canvas.height;
+    surface.tabIndex = 0;
+    let pick = () => false, closing = false;
+    const owner = Object.freeze({
+      canvas: surface, device,
+      get hitTest() { return pick; },
+      set hitTest(test) {
+        if (typeof test !== 'function') throw TypeError('Overlay hitTest must be a function');
+        if (overlay === owner && !closing) pick = test;
+      },
+      dispose() {
+        if (overlay !== owner || closing) return;
+        closing = true;
+        pick = () => false;
+        try {
+          releaseOverlay(surface);
+        } finally {
+          overlay = undefined;
+          native.releaseOverlayContext(surface);
+        }
+      }
+    });
+    Object.defineProperty(surface, 'egretOverlayDevice', {get: () => overlay?.canvas === surface ? overlay.device : undefined});
+    return overlay = owner;
+  }
+  class DOMRectReadOnly {
+    #width;
+    #height;
+    constructor(width, height) { this.#width = width; this.#height = height; }
+    get x() { return 0; }
+    get y() { return 0; }
+    get left() { return 0; }
+    get top() { return 0; }
+    get width() { return this.#width; }
+    get height() { return this.#height; }
+    get right() { return this.#width; }
+    get bottom() { return this.#height; }
+    toJSON() { return {x: 0, y: 0, left: 0, top: 0, width: this.width, height: this.height, right: this.width, bottom: this.height}; }
+  }
   class Window extends EventTarget {}
   class Node extends EventTarget {
     get ownerDocument() { return this === document ? null : document; }
-    get isConnected() { return this === document || this === document.body || this === canvas; }
-    get parentNode() { return this === canvas ? document.body : this === document.body ? document : null; }
-    get parentElement() { return this === canvas ? document.body : null; }
+    get isConnected() { return this === document || this === document.body || onPage(this); }
+    get parentNode() { return onPage(this) ? document.body : this === document.body ? document : null; }
+    get parentElement() { return onPage(this) ? document.body : null; }
     get nodeType() { return this === document ? 9 : 1; }
-    contains(other) { return other === this || (this === document && other?.isConnected) || (this === document.body && other === canvas); }
+    contains(other) { return other === this || (this === document && other?.isConnected) || (this === document.body && onPage(other)); }
     getRootNode() { return this.isConnected ? document : this; }
   }
+  // Inline values are empty until set. A computed value also describes the
+  // untransformed, borderless rectangle used by the browser input adapter.
+  const properties = Symbol('properties'), computedFor = Symbol('element');
+  const defaults = {transform: 'none', rotate: 'none', perspective: 'none', scale: 'none', zoom: '1', 'object-fit': 'fill'};
   class CSSStyleDeclaration {
-    #values = new Map();
-    getPropertyValue(name) { return this.#values.get(String(name))?.[0] ?? ''; }
-    getPropertyPriority(name) { return this.#values.get(String(name))?.[1] ?? ''; }
+    [properties] = new Map();
+    constructor(element) { this[computedFor] = element; }
+    getPropertyValue(name) {
+      const key = String(name), element = this[computedFor];
+      if (!element) return this[properties].get(key)?.[0] ?? '';
+      const given = element.style.getPropertyValue(key);
+      if (given) return given;
+      if (key === 'width' || key === 'height') return element.getBoundingClientRect()[key] + 'px';
+      if (/^(padding-(top|right|bottom|left)|border-(top|right|bottom|left)-width)$/.test(key)) return '0px';
+      return Object.hasOwn(defaults, key) ? defaults[key] : '';
+    }
+    getPropertyPriority(name) { return this[properties].get(String(name))?.[1] ?? ''; }
     setProperty(name, value, priority = '') {
-      if (value === '' || value === null) this.#values.delete(String(name));
-      else this.#values.set(String(name), [String(value), String(priority)]);
+      if (value === '' || value === null) this[properties].delete(String(name));
+      else this[properties].set(String(name), [String(value), String(priority)]);
       if (name === 'cursor') desktop.setCursor(this.getPropertyValue('cursor') || 'auto');
     }
     removeProperty(name) {
@@ -199,7 +262,7 @@
     }
   }
   // `style.touchAction = 'none'` is `setProperty('touch-action', 'none')`.
-  const styleOf = () => new Proxy(new CSSStyleDeclaration(), {
+  const styleOf = element => new Proxy(new CSSStyleDeclaration(element), {
     get(style, name) {
       if (typeof name === 'symbol' || name in style) {
         const value = style[name];
@@ -233,10 +296,11 @@
     get clientTop() { return 0; }
     getBoundingClientRect() {
       const [width, height] = this.isConnected ? [size.width, size.height] : [0, 0];
-      return {x: 0, y: 0, left: 0, top: 0, width, height, right: width, bottom: height, toJSON() { return {...this}; }};
+      return new DOMRectReadOnly(width, height);
     }
     setPointerCapture(id) {
-      if (!pressed.has(id)) throw new DOMException('No such pointer is down', 'NotFoundError');
+      if (!pressed.has(id) || !this.isConnected || (overlay && pressed.get(id) !== this))
+        throw new DOMException('No such pointer is down on this canvas', 'NotFoundError');
       const before = captures.get(id);
       if (before === this) return;
       captures.set(id, this);
@@ -251,7 +315,8 @@
     }
   }
   class HTMLElement extends Element {
-    style = styleOf();
+    #style = styleOf();
+    get style() { return this.#style; }
     dataset = {};
     hidden = false;
     get tabIndex() { return Number(this.getAttribute('tabindex') ?? -1); }
@@ -269,19 +334,23 @@
     get width() { return this.#width; }
     set width(value) {
       const width = side(value, 300);
-      if (this !== canvas) native.canvas2d?.resize(this, width, this.#height);
+      if (this !== canvas && !overlays.has(this)) native.canvas2d?.resize(this, width, this.#height);
       this.#width = width;
       this.#context?.expire();
     }
     get height() { return this.#height; }
     set height(value) {
       const height = side(value, 150);
-      if (this !== canvas) native.canvas2d?.resize(this, this.#width, height);
+      if (this !== canvas && !overlays.has(this)) native.canvas2d?.resize(this, this.#width, height);
       this.#height = height;
       this.#context?.expire();
     }
     /** Keep the main canvas on WebGPU. A detached surface can hold a text label. */
     getContext(kind, options) {
+      if (overlays.has(this)) {
+        if (this !== overlay?.canvas || kind !== 'webgpu') return null;
+        return this.#context ??= native.overlayContextFor(this, overlay.device);
+      }
       if (kind === '2d' && this !== canvas) return native.canvas2d?.context(this, options) ?? null;
       if (kind !== 'webgpu' || (this !== canvas && native.canvas2d?.pixels(this))) return null;
       if (this !== canvas) missing('WebGPU on a canvas other than that of the page');
@@ -290,13 +359,17 @@
     requestFullscreen() { return changeFullscreen(this, true); }
     /** Place the caret in CSS pixels, or pass null to end this field. */
     setTextInput(caret) {
-      if (this !== canvas || typeof desktop.textInput !== 'function') missing('Text input away from the main canvas');
-      if (caret === null) return endInput();
-      if (active !== canvas || !focused || hidden) throw new DOMException('Text input needs focus', 'InvalidStateError');
+      if (!onPage(this) || typeof desktop.textInput !== 'function') missing('Text input on a detached canvas');
+      if (caret === null) {
+        if (fieldTarget === this) endInput();
+        return;
+      }
+      if (active !== this || !focused || hidden) throw new DOMException('Text input needs focus', 'InvalidStateError');
       const {x, y, width, height} = caret;
       if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0)
         throw TypeError('Text input needs a finite caret with positive width and height');
       if (!field) field = nextField = nextField === 0x7fffffff ? 1 : nextField + 1;
+      fieldTarget = this;
       desktop.textInput(field, x, y, width, height);
     }
     async requestPointerLock() {
@@ -309,6 +382,8 @@
         throw new DOMException('The window did not grant pointer lock', 'NotAllowedError');
       }
       locked = true;
+      if (overlay && pressed.get(MOUSE) === overlay.canvas) cancelPress(MOUSE, overlay.canvas);
+      if (overlay && active === overlay.canvas) focus(canvas);
       send(document, new Event('pointerlockchange'));
     }
   }
@@ -318,22 +393,24 @@
   };
   // A game draws its own fields. Moving the same caret keeps the same
   // session, whereas a late commit after closing one must never reach another.
-  let field = 0, nextField = 0, composing = false;
+  let field = 0, nextField = 0, composing = false, fieldTarget;
   const typingEvent = {bubbles: true, composed: true};
-  function composition(type, data, selectionStart = 0, selectionEnd = 0) {
-    return send(canvas, new CompositionEvent(type, {...typingEvent, data, selectionStart, selectionEnd, view: window}));
+  function composition(type, data, selectionStart = 0, selectionEnd = 0, target = fieldTarget) {
+    return send(target, new CompositionEvent(type, {...typingEvent, data, selectionStart, selectionEnd, view: window}), target !== canvas);
   }
   function endInput() {
     if (!field) return;
+    const target = fieldTarget;
+    fieldTarget = undefined;
     field = 0;
     desktop.textInput(0, 0, 0, 0, 0);
     if (composing) {
       composing = false;
-      composition('compositionend', '');
+      composition('compositionend', '', 0, 0, target);
     }
   }
   function compose(id, kind, text, start, end) {
-    if (!field || id !== field || active !== canvas || !focused || hidden) return false;
+    if (!field || id !== field || active !== fieldTarget || !focused || hidden) return false;
     let heard = 0;
     if (kind === 'held' && text) {
       if (!composing) {
@@ -351,8 +428,8 @@
       if (kind === 'typed' && text && id === field) {
         const init = {...typingEvent, data: text, inputType: 'insertText', view: window};
         const before = new InputEvent('beforeinput', {...init, cancelable: true});
-        heard += send(canvas, before);
-        if (!before.defaultPrevented && id === field) heard += send(canvas, new InputEvent('input', init));
+        heard += send(fieldTarget, before, fieldTarget !== canvas);
+        if (!before.defaultPrevented && id === field) heard += send(fieldTarget, new InputEvent('input', init), fieldTarget !== canvas);
       }
     }
     return heard > 0;
@@ -363,7 +440,7 @@
     const before = active;
     if (before === element) return;
     active = element;
-    if (before === canvas) endInput();
+    if (before === fieldTarget) endInput();
     if (before && before !== document.body) {
       send(before, new FocusEvent('blur', {relatedTarget: element}));
       send(before, new FocusEvent('focusout', {relatedTarget: element, bubbles: true}));
@@ -422,6 +499,8 @@
     get fullscreenElement() { return fullscreen ? canvas : null; }
     get fullscreenEnabled() { return native.fullscreen?.() !== undefined; }
     exitFullscreen() { return changeFullscreen(canvas, false); }
+    get fonts() { return native.canvas2d?.fonts; }
+    openEgretOverlay() { return openEgretOverlay(); }
     get documentElement() { return this.body; }
     get defaultView() { return window; }
     get activeElement() { return active; }
@@ -863,28 +942,58 @@
 
   // ---- Input --------------------------------------------------------------------------------------------
 
-  /** The pointers that are down, and the elements that hold on to one. */
-  const pressed = new Set(), captures = new Map();
+  // A press belongs to one canvas for its whole life, including its final
+  // release. A click additionally requires the same canvas under both ends.
+  const pressed = new Map(), captures = new Map(), editingKeys = new Map(), gameKeys = new Map();
   const MOUSE = 1;
-  let last = null, clicked = false, mouseButtons = 0, resetMovement = false;
+  let last = null, lastTarget = null, clicked = false, mouseButtons = 0, resetMovement = false;
   const held = bits => ({shiftKey: (bits & 1) !== 0, ctrlKey: (bits & 2) !== 0, altKey: (bits & 4) !== 0, metaKey: (bits & 8) !== 0});
   /** A place in the window, as a page gives one: in points. */
   function placeOf(x, y, width, height) {
     const at = [x / width * size.width, y / height * size.height];
     return {clientX: at[0], clientY: at[1], pageX: at[0], pageY: at[1], x: at[0], y: at[1], offsetX: at[0], offsetY: at[1], screenX: at[0], screenY: at[1]};
   }
-  function pointer(type, init) {
-    const id = init.pointerId, down = type === 'pointerdown', over = type === 'pointerup' || type === 'pointercancel';
-    if (down) pressed.add(id);
-    const event = new PointerEvent(type, {bubbles: type !== 'pointerleave' && type !== 'pointerenter', cancelable: type !== 'pointercancel', composed: true, view: window, ...init});
-    const heard = send(captures.get(id) ?? canvas, event);
-    if (over) {
-      pressed.delete(id);
-      captures.get(id)?.releasePointerCapture(id);
+  function pick(init) {
+    const layer = overlay;
+    if (!layer || (locked && init.pointerType !== 'touch')) return canvas;
+    try {
+      return layer.hitTest(init.clientX, init.clientY) ? layer.canvas : canvas;
+    } catch (error) {
+      report(error);
+      return layer.canvas;
     }
+  }
+  function pointer(type, init, target) {
+    const id = init.pointerId, down = type === 'pointerdown', over = type === 'pointerup' || type === 'pointercancel';
+    if (down) pressed.set(id, target);
+    if (over) pressed.delete(id);
+    const event = new PointerEvent(type, {bubbles: type !== 'pointerleave' && type !== 'pointerenter', cancelable: type !== 'pointercancel', composed: true, view: window, ...init});
+    const local = target !== canvas && (type === 'click' || type === 'contextmenu');
+    const heard = onPage(target) ? send(target, event, local) : 0;
+    if (over) captures.get(id)?.releasePointerCapture(id);
     return [heard, event];
   }
-  const mouse = (type, init) => send(canvas, new MouseEvent(type, {bubbles: true, cancelable: true, composed: true, view: window, ...init}));
+  function cancelPress(id, target) {
+    if (id === MOUSE) clicked = false;
+    pointer('pointercancel', {pointerId: id, pointerType: id === MOUSE ? 'mouse' : 'touch'}, target);
+  }
+  function releaseOverlay(surface) {
+    for (const [id, target] of [...pressed]) {
+      if (target === surface) cancelPress(id, target);
+    }
+    if (lastTarget === surface) lastTarget = last = null;
+    for (const [key, target] of editingKeys) if (target === surface) editingKeys.set(key, null);
+    for (const [key, target] of gameKeys) if (target === surface) gameKeys.set(key, canvas);
+    if (active === surface) focus(canvas);
+  }
+  const mouse = (type, init, target) => onPage(target)
+    ? send(target, new MouseEvent(type, {bubbles: true, cancelable: true, composed: true, view: window, ...init}))
+    : 0;
+  function crossed(types, init, target) {
+    let heard = 0;
+    for (const type of types) heard += pointer('pointer' + type, init, target)[0] + mouse('mouse' + type, init, target);
+    return heard;
+  }
 
   const scene = {
     compose,
@@ -897,25 +1006,32 @@
       const movement = relative ?? (last && !locked && !resetMovement ? {movementX: place.clientX - last.clientX, movementY: place.clientY - last.clientY} : {});
       if (kind === 'move') resetMovement = false;
       const init = {...place, ...movement, ...held(bits), pointerId: MOUSE, pointerType: 'mouse', isPrimary: true, button, buttons, pressure};
+      const owner = captures.get(MOUSE) ?? pressed.get(MOUSE);
       if (kind === 'leave' || kind === 'cancel') {
-        last = null;
-        let heard = kind === 'cancel' ? pointer('pointercancel', init)[0] : 0;
-        for (const type of ['out', 'leave']) heard += pointer(`pointer${type}`, init)[0] + mouse(`mouse${type}`, init);
-        return heard > 0;
+        const target = owner ?? lastTarget ?? canvas;
+        last = lastTarget = null;
+        if (kind === 'cancel') clicked = false;
+        const heard = kind === 'cancel' ? pointer('pointercancel', init, target)[0] : 0;
+        return heard + crossed(['out', 'leave'], init, target) > 0;
       }
+      if (kind === 'up' && !owner) return false;
+      const target = owner ?? pick(init);
       let heard = 0;
-      if (!last) for (const type of ['over', 'enter']) heard += pointer(`pointer${type}`, init)[0] + mouse(`mouse${type}`, init);
-      last = place;
-      const first = kind === 'down' && !pressed.has(MOUSE), ends = kind === 'up' && buttons === 0;
-      const [count, event] = pointer(first ? 'pointerdown' : ends ? 'pointerup' : 'pointermove', init);
-      heard += count;
-      if (kind === 'down') {
-        clicked = button === 0;
-        if (first && !event.defaultPrevented) canvas.focus();
+      if (target !== lastTarget && !relative) {
+        if (lastTarget) heard += crossed(['out', 'leave'], init, lastTarget);
+        heard += crossed(['over', 'enter'], init, target);
       }
-      if (!event.defaultPrevented) heard += mouse(kind === 'move' ? 'mousemove' : `mouse${kind}`, kind === 'move' ? {...init, button: 0} : init);
-      if (kind === 'up' && button === 0 && clicked) heard += pointer('click', {...init, detail: 1})[0];
-      if (kind === 'up' && button === 2) heard += pointer('contextmenu', init)[0];
+      last = place;
+      lastTarget = target;
+      const first = kind === 'down' && !owner, ends = kind === 'up' && buttons === 0;
+      const click = kind === 'up' && (button === 2 || (button === 0 && clicked)) && pick(init) === target;
+      if (kind === 'down') clicked = button === 0;
+      if (ends) clicked = false;
+      const [count, event] = pointer(first ? 'pointerdown' : ends ? 'pointerup' : 'pointermove', init, target);
+      heard += count;
+      if (first && !event.defaultPrevented) target.focus();
+      if (!event.defaultPrevented) heard += mouse(kind === 'move' ? 'mousemove' : 'mouse' + kind, kind === 'move' ? {...init, button: 0} : init, target);
+      if (click) heard += button === 2 ? pointer('contextmenu', init, target)[0] : pointer('click', {...init, detail: 1}, target)[0];
       return heard > 0;
     },
     /** Raw motion is relative already. Keep the cursor still and do not scale a camera turn by the display density. */
@@ -923,20 +1039,23 @@
       return locked && scene.pointer('move', 0, 0, 1, 1, -1, mouseButtons, bits, {movementX, movementY});
     },
     wheel(x, y, width, height, deltaX, deltaY, bits) {
-      const scale = size.width / width;
-      return send(canvas, new WheelEvent('wheel', {...placeOf(x, y, width, height), ...held(bits), deltaX: deltaX * scale, deltaY: deltaY * scale,
-        buttons: 0, bubbles: true, cancelable: true, composed: true, view: window})) > 0;
+      const scale = size.width / width, at = placeOf(x, y, width, height), target = pick(at);
+      return send(target, new WheelEvent('wheel', {...at, ...held(bits), deltaX: deltaX * scale, deltaY: deltaY * scale,
+        buttons: 0, bubbles: true, cancelable: true, composed: true, view: window}), target !== canvas) > 0;
     },
     /** A finger, which has a number after that of the mouse. */
     touch(kind, id, x, y, width, height) {
       const pointerId = MOUSE + id, down = kind === 'down';
       const init = {...placeOf(x, y, width, height), pointerId, pointerType: 'touch', isPrimary: id === 1, button: kind === 'move' ? -1 : 0,
         buttons: kind === 'up' || kind === 'cancel' ? 0 : 1, pressure: kind === 'up' ? 0 : 0.5};
-      const [heard, event] = pointer(`pointer${kind}`, init);
-      if (down && !event.defaultPrevented) canvas.focus();
-      return heard + (kind === 'up' ? pointer('click', {...init, detail: 1})[0] : 0) > 0;
+      const target = down ? pick(init) : captures.get(pointerId) ?? pressed.get(pointerId);
+      if (!target) return false;
+      const click = kind === 'up' && pick(init) === target;
+      const [heard, event] = pointer('pointer' + kind, init, target);
+      if (down && !event.defaultPrevented) target.focus();
+      return heard + (click ? pointer('click', {...init, detail: 1}, target)[0] : 0) > 0;
     },
-    cancelTouches() { for (const pointerId of [...pressed]) pointer('pointercancel', {pointerId, pointerType: pointerId === MOUSE ? 'mouse' : 'touch'}); },
+    cancelTouches() { for (const [id, target] of [...pressed]) cancelPress(id, target); },
     /** Whether the game took the key, which is when it prevented what a page does with it. */
     keyEvent(phase, sample) {
       if (phase === 'down') escaping = sample.code === 'Escape';
@@ -948,6 +1067,30 @@
       }
       const event = new KeyboardEvent(`key${phase}`, {...sample, isComposing: composing, location: /^(Shift|Control|Alt|Meta)(Left|Right)$/.exec(sample.code)?.[2] === 'Right' ? 2 : /^(Shift|Control|Alt|Meta)Left$/.test(sample.code) ? 1 : /^Numpad/.test(sample.code) ? 3 : 0,
         bubbles: true, cancelable: true, composed: true, view: window});
+      // An editor's key must not also trigger an existing window shortcut.
+      // Keep its release private if keydown closed the editor.
+      const editing = overlay && fieldTarget === overlay.canvas;
+      // A movement key held before editing still owes its release to the
+      // game. Its repeats must not type into the newly focused field.
+      const heldByGame = gameKeys.get(sample.code);
+      if (phase === 'up') gameKeys.delete(sample.code);
+      if (editing && heldByGame) {
+        if (phase === 'up') send(heldByGame === fieldTarget ? canvas : heldByGame, event);
+        return true;
+      }
+      if (phase === 'down' && editing) editingKeys.set(sample.code, fieldTarget);
+      if (editing || editingKeys.has(sample.code)) {
+        const target = editingKeys.has(sample.code) ? editingKeys.get(sample.code) : fieldTarget, id = field;
+        if (phase === 'up') editingKeys.delete(sample.code);
+        if (target && onPage(target)) send(target, event, true);
+        // Ordinary keys carry the character. A marked-text commit and Mac
+        // 'Process' keys instead insert only through the input method.
+        if (phase === 'down' && editing && !event.defaultPrevented && !event.isComposing && !composing &&
+            !event.ctrlKey && !event.altKey && !event.metaKey && /^[^\p{Cc}\p{Cs}]$/u.test(event.key))
+          compose(id, 'typed', event.key, 0, 0);
+        return true;
+      }
+      if (phase === 'down' && !heldByGame) gameKeys.set(sample.code, active);
       send(active, event);
       return event.defaultPrevented;
     },
@@ -970,7 +1113,9 @@
     scene.cancelTouches();
     mouseButtons = 0;
     clicked = false;
-    last = null;
+    editingKeys.clear();
+    gameKeys.clear();
+    last = lastTarget = null;
   }
   function show(away) {
     if (hidden === away) return;
@@ -1022,9 +1167,9 @@
     maxTouchPoints: 0, onLine: false};
   for (const [name, value] of Object.entries({Event, EventTarget, CustomEvent, ErrorEvent, UIEvent, FocusEvent, MouseEvent, PointerEvent, WheelEvent,
     KeyboardEvent, CompositionEvent, InputEvent, MediaQueryListEvent, MediaQueryList, ResizeObserver, Window, Node, Element, HTMLElement, HTMLCanvasElement, Document,
-    CSSStyleDeclaration, URL, URLSearchParams, Blob, Headers, Response, TextDecoder, TextEncoder, ImageBitmap, Worker, MessageEvent,
+    CSSStyleDeclaration, DOMRectReadOnly, URL, URLSearchParams, Blob, Headers, Response, TextDecoder, TextEncoder, ImageBitmap, Worker, MessageEvent,
     fetch, createImageBitmap, requestAnimationFrame, cancelAnimationFrame, setInterval, clearInterval: clearTimer, clearTimeout: clearTimer, reportError: report,
-    matchMedia: query => new MediaQueryList(query), getComputedStyle: element => element.style,
+    matchMedia: query => new MediaQueryList(query), getComputedStyle: element => styleOf(element),
     window, self: window, document, navigator, location, EgretDesktopScene: scene, EgretPage: page})) define(name, value);
   for (const [name, read] of Object.entries({innerWidth: () => Math.round(size.width), innerHeight: () => Math.round(size.height), devicePixelRatio: () => size.density}))
     Object.defineProperty(globalThis, name, {get: read, configurable: true, enumerable: true});

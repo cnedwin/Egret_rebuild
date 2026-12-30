@@ -2,6 +2,7 @@
 //! The queue, command encoders and render passes. What a pass records comes
 //! as words that `webgpu.js` wrote into shared memory, some thousand draws in
 //! one call: a call into the host for each would cost more than the draw.
+use super::canvas::Targets;
 use super::resources::range;
 use super::{answer, label, numbers, real, tables, whole, with_data, Encoder, Payload, Reply, WebGpu};
 use crate::gpu::elapsed_ms;
@@ -54,7 +55,8 @@ impl WebGpu {
     /// A copy into the picture of a canvas counts as its first use, and one
     /// out of it has to find it empty.
     fn touch(&mut self, texture: f64) {
-        if let Some(canvas) = self.textures.find(texture as i64, "").ok().and_then(|texture| texture.canvas) {
+        let Some(texture) = self.textures.find(texture as i64, "").ok() else { return };
+        if let Some(canvas) = self.current_canvas(texture.canvas, &texture.texture) {
             self.clear_canvas(canvas);
         }
     }
@@ -128,11 +130,11 @@ pub fn call_submit(scope: &mut PinScope, args: Args, rv: ReturnValue) {
     answer(scope, rv, |scope, gpu| {
         let started = Instant::now();
         let ids = numbers(scope, args.get(1));
-        // Finishing a command buffer is not submitting it. Only a write to the
-        // newest allocation can be a change to the picture in the window.
-        let mut window_image = 0;
+        // A command buffer may target one or both canvases. Count the
+        // submission only if at least one write still targets a live image.
+        let mut window_image = Targets::default();
         let commands: Vec<_> = ids.iter().filter_map(|id| gpu.commands.take(*id as i64)).map(|(commands, target)| {
-            window_image = window_image.max(target);
+            window_image.include(target);
             commands
         }).collect();
         gpu.device(whole(scope, args.get(0)))?.queue.submit(commands);
@@ -165,7 +167,7 @@ pub fn call_encoder(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         let name = label(scope, args.get(1));
         let device = whole(scope, args.get(0));
         let encoder = gpu.device(device)?.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: name.as_deref() });
-        Ok(Reply::Id(gpu.encoders.insert(Encoder { encoder: encoder.into(), window_image: 0.into() })))
+        Ok(Reply::Id(gpu.encoders.insert(Encoder { encoder: encoder.into(), window_image: Targets::default().into() })))
     });
 }
 
@@ -189,9 +191,9 @@ pub fn call_copy_texture(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         let encoder = gpu.encoders.find(whole(scope, args.get(0)), "GPUCommandEncoder")?;
         let window_image = gpu.window_target(target.texture);
         encoder.encoder.borrow_mut().copy_texture_to_texture(source, target, extent(&spec[12..]));
-        if window_image != 0 {
-            encoder.window_image.set(window_image);
-        }
+        let mut writes = encoder.window_image.get();
+        writes.include(window_image);
+        encoder.window_image.set(writes);
         Ok(Reply::Nothing)
     });
 }
@@ -247,14 +249,14 @@ pub fn call_begin_pass(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         let name = label(scope, args.get(4));
         // The picture of a canvas starts a frame empty, though its texture is
         // the one of the frame before.
-        let mut window_image = 0;
+        let mut window_image = Targets::default();
         for color in colors.chunks_exact_mut(8) {
             for (at, resolved) in [(0, false), (1, true)] {
                 if color[at] < 0.0 { continue; }
                 let view = gpu.views.find(color[at] as i64, "GPUTextureView")?;
-                let canvas = view.canvas;
-                if canvas == Some(0) && (resolved || color[3] != 0.0) {
-                    window_image = window_image.max(gpu.window_target(view.view.texture()));
+                let canvas = gpu.current_canvas(view.canvas, view.view.texture());
+                if canvas.is_some() && (resolved || color[3] != 0.0) {
+                    window_image.include(gpu.window_target(view.view.texture()));
                 }
                 if canvas.is_some_and(|canvas| gpu.start_canvas(canvas)) && !resolved && color[2] == 0.0 {
                     color[2] = 1.0;
@@ -301,9 +303,9 @@ pub fn call_begin_pass(scope: &mut PinScope, args: Args, rv: ReturnValue) {
             label: name.as_deref(), color_attachments: &attachments, depth_stencil_attachment, timestamp_writes,
             occlusion_query_set: None, multiview_mask: None,
         }).forget_lifetime();
-        if window_image != 0 {
-            encoder.window_image.set(window_image);
-        }
+        let mut writes = encoder.window_image.get();
+        writes.include(window_image);
+        encoder.window_image.set(writes);
         gpu.work.passes += 1;
         gpu.work.pass_ms += elapsed_ms(started);
         Ok(Reply::Id(gpu.passes.insert(pass)))

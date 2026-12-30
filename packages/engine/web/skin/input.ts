@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Words that can be typed in. The game draws them; while they are typed, the browser's own field stands over them, with
-// its keyboard.
+// Editable words. A browser field covers the label while typing. A desktop
+// overlay or a mini game keeps the label visible behind its keyboard.
 import { createBrowserTextInput } from '../textInput.js';
 import type { BrowserTextInput, BrowserTextInputRequest } from '../textInput.js';
 import { createWechatTextInput } from '../wechatTextInput.js';
@@ -15,6 +15,7 @@ import type { SkinLayout } from './layout.js';
 import type { Move } from './moves.js';
 import { merge, SkinPart, type SkinPartOptions, type SkinPlace, type SkinSize } from './part.js';
 import type { SkinUi } from './ui.js';
+import { overlayInput, OverlayInput } from './overlayInput.js';
 
 /** What can be typed. */
 export interface SkinTyping {
@@ -75,12 +76,14 @@ function editorOf({ game: { engine, scope, canvas, browser }, textInput }: SkinU
   let editor = textInput ?? editors.get(engine);
   if (editor === undefined) {
     const made = (editor = scope.use(
-      hasPlatformKeyboard()
-        ? createWechatTextInput()
-        : createBrowserTextInput({ canvas, logicalWidth: browser.frame.width, logicalHeight: browser.frame.height })
+      overlayInput(canvas, browser.frame.width, browser.frame.height) ??
+        (hasPlatformKeyboard()
+          ? createWechatTextInput()
+          : createBrowserTextInput({ canvas, logicalWidth: browser.frame.width, logicalHeight: browser.frame.height }))
     ));
     editors.set(engine, made);
-    browser.onScreenChange(() => made.resize(browser.frame.width, browser.frame.height));
+    const stop = browser.onScreenChange(() => made.resize(browser.frame.width, browser.frame.height));
+    if (made instanceof OverlayInput) scope.use({ dispose: stop });
   }
   return editor;
 }
@@ -115,6 +118,7 @@ export class SkinField extends SkinPart {
   #look: SkinFieldLook;
   #target: SkinPart = this;
   #control!: TextFieldControl;
+  #overlay: OverlayInput | undefined;
   #steps: Move | undefined;
 
   constructor(ui: SkinUi, options: SkinFieldOptions) {
@@ -208,6 +212,9 @@ export class SkinField extends SkinPart {
               fontWeight: bold ? 700 : 400,
               locale: this.ui.locale
             },
+            ...(editor instanceof OverlayInput
+              ? { accept: taken, preview: () => this.paint(), measure: this.ui.measureText }
+              : {}),
             ...(lines ? { lineHeight: Math.max(1, (size + lineSpacing) * scale) } : {}),
             ...(inputMode === undefined ? {} : { inputMode }),
             ...(enterKeyHint === undefined ? {} : { enterKeyHint })
@@ -230,7 +237,7 @@ export class SkinField extends SkinPart {
             control.setValue(kept(value));
             field?.setSelectionRange?.(caret, caret);
           }
-          if (hasPlatformKeyboard()) this.paint();
+          if (this.#overlay || hasPlatformKeyboard()) this.paint();
           if (isTaken) this.ui.call(this.onInput, value);
         },
         onEditingChange: editing => {
@@ -244,6 +251,7 @@ export class SkinField extends SkinPart {
           else this.ui.call(this.onBlur, this.text);
         }
       });
+    this.#overlay = editor instanceof OverlayInput ? editor : undefined;
     control.setEnabled(this.enabled);
     return control;
   }
@@ -275,11 +283,12 @@ export class SkinField extends SkinPart {
     return { x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y, scale: (to.x - from.x) / (width || 1) };
   }
   private paint(): void {
-    const { text: value, editing } = this,
+    const { editing } = this,
+      value = editing && this.#overlay ? this.#overlay.getSnapshot().value : this.text,
       { prompt = '', color = 0xffffff, promptColor = 0x666666, password = false } = this.#look,
       empty = value === '',
       words = password ? '•'.repeat([...value].length) : value,
-      text = editing ? (hasPlatformKeyboard() ? words : '') : empty ? prompt : words;
+      text = editing ? (this.#overlay || hasPlatformKeyboard() ? words : '') : empty ? prompt : words;
     this.#words.set({ text, color: empty ? promptColor : color });
     this.onLook?.();
   }
