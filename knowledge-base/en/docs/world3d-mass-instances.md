@@ -4,6 +4,55 @@ English | [简体中文](../../Cns/docs/world3d-mass-instances.md)
 
 `createMassInstances3D` draws very many still copies of one model in [World3D](world3d.md): the trees of a forest, rocks, fences, houses. Each copy is drawn by its own distance. Near ones show the full model, farther ones coarser models, and the farthest a flat picture that `bakeImpostor3D` has taken of the model from all sides. Only what a view sees is drawn, and each shadow map is culled by itself. A scene that uses none of it is drawn as before.
 
+## Stable plant positions across regions
+
+Use `createGrovePlan3D` when a query must return the same plants before and after loading a tile. This example shows one tile of box models on flat ground. It starts one request. Call `stream.pump()` again each frame to publish the result, including when preparation is synchronous. The WebGL2 entry also exports `createRegionHandoff3D`.
+
+```js
+import {
+  Scene3D, createBoxGeometry3D, createGroveInstances3D, createGrovePlan3D, createStandardMaterial3D
+} from '@egret/engine/world3d';
+import { createRegionHandoff3D } from '@egret/engine/webgpu/world3d';
+
+const plan = createGrovePlan3D({
+  seed: 161, version: 'v1', layer: 'wood', cellCm: 400,
+  species: [{ kind: 'tree', weight: 1, spacingCm: 150, ages: [{ age: 15, weight: 1 }] }],
+  sample: (xCm, zCm) => ({ heightCm: 0, density: 850 })
+});
+const scene = new Scene3D();
+const geometry = createBoxGeometry3D({ width: 0.5, height: 2, depth: 0.5 });
+const material = createStandardMaterial3D();
+const models = new Map([['tree', { levels: [{ geometry, material }] }]]);
+const hidden = new Set();
+const stream = createRegionHandoff3D({
+  radius: 80,
+  prepare: () => plan.tile(-1, -1, 16),
+  attach(id, points) {
+    const group = createGroveInstances3D({ points, models, visible: p => !hidden.has(p.id) });
+    scene.addChild(group.root);
+    return group;
+  },
+  detach(id, group) { group.root.removeFromParent(); }
+});
+stream.focus([{ id: 'west', x: -8, z: -8 }], { x: -8, z: -8 });
+stream.pump({ maxStarts: 1, maxCommits: 1, budgetMs: 2 });
+```
+
+### Plan without drawing
+
+- Give the sampler integer world coordinates in centimetres. Return integer `heightCm`, `density` from 0 to 1000 and integer habitat channels. A species can weight a channel with a `[low, peak, high]` band under `habitat`. Age and species weights are positive integers. The game supplies the surface, species and models.
+- `null` means bare ground. `undefined` raises `GroveTerrainUnavailable3D` with the missing coordinates, even if the sample belongs to a neighbouring tile. Supply independent ground data for unloaded queries. A terrain stream alone cannot tell the height of an unloaded tile. When replaying saved IDs, keep those that raise `GroveTerrainUnavailable3D` pending and retry `at` after the missing terrain arrives. Propagate other errors. A normal `undefined` result from `at` means there is no matching point.
+- `plan.tile(i, j, size)` takes tile indices and a side in metres (default 128). `plan.region(x, z, width, depth)` excludes the high edges. `plan.query(x, z, radius)` includes the circle boundary. Metres round to centimetres. `plan.at(id)` returns a matching point or undefined. `GROVE3D_LIMITS` caps each query at 262144 cells including the neighbour ring. Split larger regions. Tile sides cannot exceed 200,000 m and query radii cannot exceed 100,000 m.
+- For a fully resident square of tiles around the camera, multiply the tile side by the number of extra rings to get the minimum clearance to the outer edge. Cover the visible distance plus the largest horizontal crown radius and movement while preparing the next tiles. For example, two rings of 96 m give at least 192 m, leaving 34 m for crown and motion at a 158 m view distance. Check that the entire square fits the region count. For distance selection, set each region’s radius to cover its half diagonal and allow for missing or pending tiles.
+- Each cell has at most one candidate. A higher priority neighbour wins a spacing conflict. Equal priorities go to the earlier row, then column. Each candidate competes even if another one will displace it. The ID combines seed, version, layer, cell indices and slot. Increment the version when changing the grid, terrain or rules. Store removed IDs in the game and filter after placement so the remaining plants stay put.
+
+### Publish and replace
+
+- Supply a model map to `createGroveInstances3D`. By default `kind` selects a model. Use `modelKey` for age and other variants. A model has mesh `levels`, optional `shadow` geometry with its material, and an optional `impostor`. Set `shadowFrom` to switch from the nearest mesh to a shadow-only mesh and `shadowDistance` to cap casting. Omitting `shadowFrom` keeps ordinary shadow detail. All levels together must fit within eight slots.
+- The group borrows its models and owns its instance slots. For a ray hit, use `group.idAt(hit.object, hit.instanceId)` to recover the stable ID. Change visibility with `group.setVisible(id, false)` and update the game's hidden set separately. Do not save a slot number. Remove the root on retirement. After the last group, dispose of the stream and release materials, geometry and pictures through their owner.
+- Use stable region IDs for `focus`. Prepare each tile by ID in a multi-tile scene. Pass the cancellation signal to asynchronous producers. `invalidate(id)` requests a replacement and keeps the old handle available until a synchronous `attach` succeeds. If `attach` fails, leave the previous handle intact and throw. The queue reports the failure through `onError` and `stats()` without rethrowing it from `pump()`. The default preparation timeout is 30 seconds, checked on a pump or when the result arrives. Call `invalidate` again to retry. `discard` releases unclaimed data, `detach` releases accepted handles.
+- `maxPending` counts current preparations and waiting results. `maxStarts` and `maxCommits` limit attempts per pump. The time budget is checked between callbacks and cannot interrupt a synchronous build. An uncooperative cancelled worker can still run. This helper does not account for bytes. Use `createRegionStream3D` directly when the priority is a byte reservation. Measure generation, transfer, attachment, upload and drawing separately.
+
 ## A forest
 
 ```js
@@ -101,7 +150,7 @@ Other programs ran on the machine, so compare the rows and do not take them for 
 ## On other backends
 
 - **WebGL2** draws the same picture. There, one run of instances takes a few more calls, as WebGL2 has no first instance in a draw. To link the programs of this mass alone, call `preparePrograms([{ mesh: forest, material }])`: one request covers all levels.
-- **Native games** draw ordinary instances of the models instead: what the camera sees, the nearest 4,096 of each level, without dithering, and the coarsest model where the pictures would be. The player says `mass-as-plain-instances` once. `createPlainMass3D(mass)` does this for any other host that draws no masses: call its `update(camera)` and add its `meshes` where the mass stands.
+- **Hosts using the plain-instance fallback** draw ordinary instances of the models. The desktop WebGPU renderer uses masses directly. The fallback draws what the camera sees, the nearest 4,096 of each level, without dithering, and the coarsest model where the pictures would be. The player says `mass-as-plain-instances` once. `createPlainMass3D(mass)` does this for any other host that draws no masses: call its `update(camera)` and add its `meshes` where the mass stands.
 - An own renderer pass that asks for movement, such as anti-aliasing over time, gets it on WebGPU: a mass writes how far its node and the camera have moved. An instance that `setInstance` moves is simply elsewhere in the next frame. The dither keeps its pattern on the screen, which such a pass smooths.
 
 ## Limits

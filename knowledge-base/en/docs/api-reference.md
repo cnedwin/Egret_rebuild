@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2260 exports; 89 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2281 exports; 89 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -457,6 +457,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createGradientCubeTexture3D` | function | Procedural sky cube: a vertical gradient from `ground` through `horizon` to `zenith`, in sRGB. |
 | `createGridGeometry3D` | function | Square grid of lines on the XZ plane, centered at the origin. |
 | `createGridHelper3D` | function | Ready-made grid node for editors and debug views. |
+| `createGroveInstances3D` | function | Build a detached group synchronously. |
+| `createGrovePlan3D` | function | Reproducible placement independent of tile residency. |
 | `createHairMaterial3D` | function | Hair of cards with strands on them: two highlights along the strands and light through them. |
 | `createHdrCubeTexture3D` | function | Turn a panorama into a half-float environment at once, as a loading screen can. |
 | `createHeightField3D` | function | Makes a grid of heights for terrain and physics. |
@@ -640,6 +642,17 @@ For which entry to import from, see [What to import](entry-points.md).
 | `GpuParticles3D` | class | An instanced, camera-facing quad per particle. |
 | `GpuParticlesOptions3D` | interface | GPU particles to make: how many and how long they live, how they move, grow, turn and fade, where they come from and how they blend. |
 | `GridPathOptions3D` | interface | How a grid path is found: whether it moves diagonally, and how many cells it visits at most. |
+| `GROVE3D_LIMITS` | value | Maximum work for one query includes all neighbouring cells, even when no point survives. |
+| `GroveAge3D` | interface | One choice of age. |
+| `GroveInstances3D` | interface | A detachable group of plant instances with stable IDs for picking and visibility. |
+| `GroveInstancesOptions3D` | interface | Points, borrowed models and display choices for one group of plants. |
+| `GroveModel3D` | interface | One reusable model. |
+| `GrovePlan3D` | interface | Queries take metres rounded to centimetres, and return new records in increasing cell row, then column. |
+| `GrovePlanOptions3D` | interface | World identity, placement rules and deterministic ground sampling for one layer. |
+| `GrovePoint3D` | interface | An independent record. |
+| `GroveSample3D` | interface | Ground at one candidate, in integer centimetres, plus integer channels named by the habitat rules. |
+| `GroveSpecies3D` | interface | A kind of plant. |
+| `GroveTerrainUnavailable3D` | class | A missing surface sample, including one in the neighbour ring. |
 | `HairMaterialOptions3D` | interface |  |
 | `HalfFloatPixels3D` | interface | Half-float RGBA rows, top row first, four IEEE 754 binary16 numbers a texel: linear light that may pass 1. |
 | `HDR3D_LIMITS` | value | The largest HDR image read. |
@@ -1054,6 +1067,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createPositionalAudio3D` | function | Makes a sound that plays from a place in the scene. |
 | `createPostPass3D` | function | Makes a full-screen pass of your own shader, to be put into `renderer.postProcess.passes`. |
 | `createPostProcessSettings3D` | function | Post-processing settings with every effect off. |
+| `createRegionHandoff3D` | function | Budget asynchronous region preparation separately from publishing replacements into a scene. |
 | `createRegionStream3D` | function | Prioritize occupied regions, then prefetch along velocity. |
 | `createScreenMarkers3D` | function | A layer of page elements that follow scene points. |
 | `createScreenReflections3D` | function | Makes the settings of screen-space reflections. |
@@ -1140,6 +1154,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PostPassOptions3D` | interface | A post pass to make: its shader in the languages it is to run in, and where in the chain it stands. |
 | `PostPassStage3D` | type | Where in the chain a pass runs. |
 | `PostProcessSettings3D` | interface | What is done to a frame after it is drawn: bloom, antialiasing, color, vignette, ambient occlusion, depth of field and outlines. |
+| `RegionHandoff3D` | interface | A local queue for preparing, replacing and releasing the regions near a moving focus. |
+| `RegionHandoffBudget3D` | interface | Limits on starting preparations and attaching their results during one pump. |
+| `RegionHandoffOptions3D` | interface | Region selection, asynchronous preparation and ownership callbacks for one scene. |
 | `RegionLoad3D` | interface |  |
 | `RegionStage3D` | type |  |
 | `RegionStatus3D` | type |  |
@@ -1239,6 +1256,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createPositionalAudio3D` | function | Makes a sound that plays from a place in the scene. |
 | `createPostPass3D` | function | Makes a full-screen pass of your own shader, to be put into `renderer.postProcess.passes`. |
 | `createPostProcessSettings3D` | function | Post-processing settings with every effect off. |
+| `createRegionHandoff3D` | function | Budget asynchronous region preparation separately from publishing replacements into a scene. |
 | `createRegionStream3D` | function | Prioritize occupied regions, then prefetch along velocity. |
 | `createScreenMarkers3D` | function | A layer of page elements that follow scene points. |
 | `createScreenReflections3D` | function | Makes the settings of screen-space reflections. |
@@ -1310,6 +1328,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PostPassOptions3D` | interface | A post pass to make: its shader in the languages it is to run in, and where in the chain it stands. |
 | `PostPassStage3D` | type | Where in the chain a pass runs. |
 | `PostProcessSettings3D` | interface | What is done to a frame after it is drawn: bloom, antialiasing, color, vignette, ambient occlusion, depth of field and outlines. |
+| `RegionHandoff3D` | interface | A local queue for preparing, replacing and releasing the regions near a moving focus. |
+| `RegionHandoffBudget3D` | interface | Limits on starting preparations and attaching their results during one pump. |
+| `RegionHandoffOptions3D` | interface | Region selection, asynchronous preparation and ownership callbacks for one scene. |
 | `RegionLoad3D` | interface |  |
 | `RegionStage3D` | type |  |
 | `RegionStatus3D` | type |  |

@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2260 个导出，其中 89 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2281 个导出，其中 89 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -457,6 +457,8 @@
 | `createGradientCubeTexture3D` | 函数 | Procedural sky cube: a vertical gradient from `ground` through `horizon` to `zenith`, in sRGB. |
 | `createGridGeometry3D` | 函数 | Square grid of lines on the XZ plane, centered at the origin. |
 | `createGridHelper3D` | 函数 | Ready-made grid node for editors and debug views. |
+| `createGroveInstances3D` | 函数 | Build a detached group synchronously. |
+| `createGrovePlan3D` | 函数 | Reproducible placement independent of tile residency. |
 | `createHairMaterial3D` | 函数 | Hair of cards with strands on them: two highlights along the strands and light through them. |
 | `createHdrCubeTexture3D` | 函数 | Turn a panorama into a half-float environment at once, as a loading screen can. |
 | `createHeightField3D` | 函数 | Makes a grid of heights for terrain and physics. |
@@ -640,6 +642,17 @@
 | `GpuParticles3D` | 类 | An instanced, camera-facing quad per particle. |
 | `GpuParticlesOptions3D` | 接口 | GPU particles to make: how many and how long they live, how they move, grow, turn and fade, where they come from and how they blend. |
 | `GridPathOptions3D` | 接口 | How a grid path is found: whether it moves diagonally, and how many cells it visits at most. |
+| `GROVE3D_LIMITS` | 值 | Maximum work for one query includes all neighbouring cells, even when no point survives. |
+| `GroveAge3D` | 接口 | One choice of age. |
+| `GroveInstances3D` | 接口 | A detachable group of plant instances with stable IDs for picking and visibility. |
+| `GroveInstancesOptions3D` | 接口 | Points, borrowed models and display choices for one group of plants. |
+| `GroveModel3D` | 接口 | One reusable model. |
+| `GrovePlan3D` | 接口 | Queries take metres rounded to centimetres, and return new records in increasing cell row, then column. |
+| `GrovePlanOptions3D` | 接口 | World identity, placement rules and deterministic ground sampling for one layer. |
+| `GrovePoint3D` | 接口 | An independent record. |
+| `GroveSample3D` | 接口 | Ground at one candidate, in integer centimetres, plus integer channels named by the habitat rules. |
+| `GroveSpecies3D` | 接口 | A kind of plant. |
+| `GroveTerrainUnavailable3D` | 类 | A missing surface sample, including one in the neighbour ring. |
 | `HairMaterialOptions3D` | 接口 |  |
 | `HalfFloatPixels3D` | 接口 | Half-float RGBA rows, top row first, four IEEE 754 binary16 numbers a texel: linear light that may pass 1. |
 | `HDR3D_LIMITS` | 值 | The largest HDR image read. |
@@ -1054,6 +1067,7 @@
 | `createPositionalAudio3D` | 函数 | Makes a sound that plays from a place in the scene. |
 | `createPostPass3D` | 函数 | Makes a full-screen pass of your own shader, to be put into `renderer.postProcess.passes`. |
 | `createPostProcessSettings3D` | 函数 | Post-processing settings with every effect off. |
+| `createRegionHandoff3D` | 函数 | Budget asynchronous region preparation separately from publishing replacements into a scene. |
 | `createRegionStream3D` | 函数 | Prioritize occupied regions, then prefetch along velocity. |
 | `createScreenMarkers3D` | 函数 | A layer of page elements that follow scene points. |
 | `createScreenReflections3D` | 函数 | Makes the settings of screen-space reflections. |
@@ -1140,6 +1154,9 @@
 | `PostPassOptions3D` | 接口 | A post pass to make: its shader in the languages it is to run in, and where in the chain it stands. |
 | `PostPassStage3D` | 类型 | Where in the chain a pass runs. |
 | `PostProcessSettings3D` | 接口 | What is done to a frame after it is drawn: bloom, antialiasing, color, vignette, ambient occlusion, depth of field and outlines. |
+| `RegionHandoff3D` | 接口 | A local queue for preparing, replacing and releasing the regions near a moving focus. |
+| `RegionHandoffBudget3D` | 接口 | Limits on starting preparations and attaching their results during one pump. |
+| `RegionHandoffOptions3D` | 接口 | Region selection, asynchronous preparation and ownership callbacks for one scene. |
 | `RegionLoad3D` | 接口 |  |
 | `RegionStage3D` | 类型 |  |
 | `RegionStatus3D` | 类型 |  |
@@ -1239,6 +1256,7 @@
 | `createPositionalAudio3D` | 函数 | Makes a sound that plays from a place in the scene. |
 | `createPostPass3D` | 函数 | Makes a full-screen pass of your own shader, to be put into `renderer.postProcess.passes`. |
 | `createPostProcessSettings3D` | 函数 | Post-processing settings with every effect off. |
+| `createRegionHandoff3D` | 函数 | Budget asynchronous region preparation separately from publishing replacements into a scene. |
 | `createRegionStream3D` | 函数 | Prioritize occupied regions, then prefetch along velocity. |
 | `createScreenMarkers3D` | 函数 | A layer of page elements that follow scene points. |
 | `createScreenReflections3D` | 函数 | Makes the settings of screen-space reflections. |
@@ -1310,6 +1328,9 @@
 | `PostPassOptions3D` | 接口 | A post pass to make: its shader in the languages it is to run in, and where in the chain it stands. |
 | `PostPassStage3D` | 类型 | Where in the chain a pass runs. |
 | `PostProcessSettings3D` | 接口 | What is done to a frame after it is drawn: bloom, antialiasing, color, vignette, ambient occlusion, depth of field and outlines. |
+| `RegionHandoff3D` | 接口 | A local queue for preparing, replacing and releasing the regions near a moving focus. |
+| `RegionHandoffBudget3D` | 接口 | Limits on starting preparations and attaching their results during one pump. |
+| `RegionHandoffOptions3D` | 接口 | Region selection, asynchronous preparation and ownership callbacks for one scene. |
 | `RegionLoad3D` | 接口 |  |
 | `RegionStage3D` | 类型 |  |
 | `RegionStatus3D` | 类型 |  |

@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/GrovePlan3D.ts",
+      "originRole": "First-party grid placement, stable identifiers and CPU queries adapted from the project team's vegetation prototype, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/GroveInstances3D.ts",
+      "originRole": "First-party model selection and stable picking for borrowed grove models using the existing mass renderer, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/regionHandoff3D.ts",
+      "originRole": "First-party bounded asynchronous publication and lifetime handling over the existing region stream, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-grove-handoff.test.mjs",
+      "originRole": "First-party integration checks of grove selection, picking and region replacement using engine fixtures, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-grove-plan.test.mjs",
+      "originRole": "First-party CPU checks for deterministic placement, unknown terrain, world boundaries and user-owned changes, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-grove-instances.test.mjs",
+      "originRole": "First-party coverage of static instance groups, IDs, rendering levels, shadow selection and model lifetime, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-region-handoff.test.mjs",
+      "originRole": "First-party tests of publication budgets, cancelled producers, ownership transfers and failure recovery, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "guide/cards/world3d/world3d-grove.txt",
+      "originRole": "First-party offline guide to planning, instancing and replacing groves, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-grove.json",
+      "originRole": "First-party bilingual release note about deterministic placement and streamed region replacement, developed with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

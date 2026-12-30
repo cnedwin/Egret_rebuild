@@ -4,6 +4,55 @@
 
 `createMassInstances3D` 在 [World3D](world3d.md) 里画同一个模型的许许多多份、站着不动的拷贝：森林里的树、石头、栅栏、房子。每一份按自己的距离来画：近的用完整模型，远一些的用更粗的模型，最远的用一张平面图，是 `bakeImpostor3D` 事先从四面八方给模型拍下来的。只画看得见的部分，每张影子图也各自剔除。没有用到它的场景，画法和以前一样。
 
+## 跨地块保持植被位置一致
+
+用 `createGrovePlan3D` 可以在地块加载前后查到相同的植株。下例只准备一块平地，用方盒代表植株。首次调用会启动一次请求。此后每帧调用 `stream.pump()` 接收结果，即使同步准备数据也要等后续帧才能挂载。WebGL2 入口也导出 `createRegionHandoff3D`。
+
+```js
+import {
+  Scene3D, createBoxGeometry3D, createGroveInstances3D, createGrovePlan3D, createStandardMaterial3D
+} from '@egret/engine/world3d';
+import { createRegionHandoff3D } from '@egret/engine/webgpu/world3d';
+
+const plan = createGrovePlan3D({
+  seed: 161, version: 'v1', layer: 'wood', cellCm: 400,
+  species: [{ kind: 'tree', weight: 1, spacingCm: 150, ages: [{ age: 15, weight: 1 }] }],
+  sample: (xCm, zCm) => ({ heightCm: 0, density: 850 })
+});
+const scene = new Scene3D();
+const geometry = createBoxGeometry3D({ width: 0.5, height: 2, depth: 0.5 });
+const material = createStandardMaterial3D();
+const models = new Map([['tree', { levels: [{ geometry, material }] }]]);
+const hidden = new Set();
+const stream = createRegionHandoff3D({
+  radius: 80,
+  prepare: () => plan.tile(-1, -1, 16),
+  attach(id, points) {
+    const group = createGroveInstances3D({ points, models, visible: p => !hidden.has(p.id) });
+    scene.addChild(group.root);
+    return group;
+  },
+  detach(id, group) { group.root.removeFromParent(); }
+});
+stream.focus([{ id: 'west', x: -8, z: -8 }], { x: -8, z: -8 });
+stream.pump({ maxStarts: 1, maxCommits: 1, budgetMs: 2 });
+```
+
+### 不绘制也能查询
+
+- 采样器接收整数厘米的世界坐标，返回整数 `heightCm`、0 到 1000 的整数 `density` 及整数环境通道。物种可在 `habitat` 中用 `[下限, 峰值, 上限]` 为通道加权。年龄权重和物种权重均为正整数。地表数据、物种配方和模型由游戏提供。
+- `null` 表示空地。`undefined` 会抛出带缺失坐标的 `GroveTerrainUnavailable3D`，即便缺少的样本在相邻地块。查询未加载区域需要有独立的地表数据。仅靠地形流无法取得未加载地块的高度。回放存档时，若 `at` 抛出 `GroveTerrainUnavailable3D`，暂存该编号，等地表数据就绪后再核验。其他错误照常抛出。`at` 正常返回 `undefined` 表示没有匹配的植株。
+- `plan.tile(i, j, size)` 接收地块索引和以米为单位的边长，默认 128 米。`plan.region(x, z, width, depth)` 不含坐标较大的两条边。`plan.query(x, z, radius)` 包含圆周。米数四舍五入到厘米。`plan.at(id)` 返回对应落点或 undefined。`GROVE3D_LIMITS` 将每次查询限制在含邻域的 262144 个格子内，更大区域要拆分。
+- 地块边长上限为 200,000 米，圆形查询半径上限为 100,000 米。相机所在块和周围各圈完整驻留时，相机到外边缘的最小距离为地块边长乘以向外扩展的圈数。这个距离应覆盖最远可见距离、最大树冠水平半径和准备下一批地块期间的移动距离。例如每块 96 米，外扩两圈，最少覆盖 192 米。可见距离为 158 米时，树冠和移动共剩 34 米余量。要给全部地块留足名额。按距离筛选时，区域半径应覆盖方块对角线的一半，另需检查尚未就绪或缺失的块。
+- 每格最多一个候选。两株过近时，优先级高的保留，优先级相同则先比较行号、再比较列号，编号小的优先。即使某株稍后会淘汰，它仍参与相邻格比较。编号由种子、版本、层名、格坐标和槽位组成。修改网格、地表或规则时请升级版本。游戏保存已移除的编号，在落点确定后再过滤，避免其余植株移位。
+
+### 挂载和替换
+
+- 向 `createGroveInstances3D` 传入模型表。默认按 `kind` 选模型，也可用 `modelKey` 区分年龄或其他变体。模型包含网格级别 `levels`，可选投影专用的几何与材质 `shadow`、远景替身 `impostor`。设置 `shadowFrom` 后，从近景模型切换到仅供投影的简化模型，`shadowDistance` 限制投影距离。省略 `shadowFrom` 则保留原有的阴影分级。所有档位合计最多八个。
+- 实例组借用模型，自行维护实例槽位。射线命中后用 `group.idAt(hit.object, hit.instanceId)` 取回稳定编号。用 `group.setVisible(id, false)` 隐藏一株，同时由游戏更新隐藏集合。请勿把槽位号写入存档。卸载时摘下根节点，最后一组退出后关闭分块流，由资源持有者释放材质、几何和替身。
+- `focus` 使用稳定的区域编号。多块场景要按编号分别准备数据。将取消信号传给异步生产者。`invalidate(id)` 请求更新，旧实例在同步 `attach` 成功前继续可用。挂载失败时，`attach` 应保留旧实例并抛出错误。队列通过 `onError` 和 `stats()` 报告失败，`pump()` 不再向外抛出这个错误。再次 `invalidate` 可重试。准备任务默认在 30 秒后超时，推进队列或收到结果时才检查。`discard` 释放未被接收的数据，`detach` 释放已挂载的实例。
+- `maxPending` 限制正在准备和等待挂载的总数。`maxStarts` 与 `maxCommits` 分别限制每次调度的启动和挂载尝试次数。时间预算在回调之间检查，不能中断已开始的同步构建。忽略取消信号的外部线程仍可能运行。需要按字节预留内存时请直接使用 `createRegionStream3D`。请分开测量生成、传输、挂载、上传和绘制成本。
+
 ## 一片森林
 
 ```js
@@ -101,7 +150,7 @@ shadowDistances: [25, 25]
 ## 其他后端
 
 - **WebGL2** 画出一样的画面。WebGL2 的绘制没有“从第几份开始”，所以每一段多几次调用。只想提前编译这一片的着色程序，用 `preparePrograms([{ mesh: forest, material }])`，一条请求包括所有级别。
-- **原生游戏**改画模型的普通实例：相机看得见的部分，每级最近的 4,096 份，没有抖动过渡，原来画替身图的远处用最粗的模型。播放器会说一次 `mass-as-plain-instances`。别的不会画海量物件的宿主可以用 `createPlainMass3D(mass)` 做同样的事：调它的 `update(camera)`，再把它的 `meshes` 放到这片物件所在的位置。
+- **启用普通实例回退的宿主**按普通实例绘制模型。桌面 WebGPU 直接绘制海量实例。回退路径只绘制相机看得见的部分，每级最近的 4,096 份，没有抖动过渡，原来画替身图的远处用最粗的模型。播放器会说一次 `mass-as-plain-instances`。别的不会画海量物件的宿主可以用 `createPlainMass3D(mass)` 做同样的事：调它的 `update(camera)`，再把它的 `meshes` 放到这片物件所在的位置。
 - 需要运动信息的渲染环节，例如随时间累积的抗锯齿，在 WebGPU 上拿得到：一片物件会写出它的节点和相机动了多少。被 `setInstance` 挪动的一份，下一帧直接出现在别处。抖动的花纹固定在屏幕上，这样的环节会把它抹平。
 
 ## 限制

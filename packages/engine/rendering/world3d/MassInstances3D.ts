@@ -466,11 +466,15 @@ export class MassInstances3D extends Mesh3D {
     const end = (levels[last]!.distance ?? Infinity) * this.#distanceScale,
       own = this.#shadowDistances;
     picture.count = shadow.count = 0;
+    // The last visible level keeps the full reach even when a shadow-only mesh follows it.
+    // Shrinking just the visible level on a lower tier would open a camera band for the proxy.
+    const showImpostor = coarsest < last && !solid && this.#source.parts[last]!.pictured;
+    const lastVisible = showImpostor ? last : pictured;
     // An impostor costs a few triangles, less than finding out which of them the edge of the view leaves out.
-    picture.loose = coarsest < last && !solid ? last : MASS_MAX_LEVELS_3D;
-    for (let i = 0; i <= last; i++) {
-      const level = solid ? Math.min(i, pictured) : i;
-      if (level >= 0) addMassBand3D(picture, level, i === last ? end : levels[i]!.distance! * scale, this.#fade);
+    picture.loose = showImpostor ? last : MASS_MAX_LEVELS_3D;
+    for (let i = 0; i <= lastVisible; i++) {
+      if (!this.#source.parts[i]!.pictured) continue;
+      addMassBand3D(picture, i, i === lastVisible ? end : levels[i]!.distance! * scale, this.#fade);
     }
     for (let i = 0; i <= (own ? coarsest : last); i++) {
       const level = Math.min(i + this.#shadowLevelBias, coarsest),
