@@ -112,7 +112,7 @@ face.update(deltaSeconds);
 
 Layers add up without passing 1: two that half close an eye close it by three quarters. Shapes that contradict each other give way: a closed eye is not also wide, rounded lips are not also stretched. The `idle` layer blinks and moves the eyes a little; `idle: false` leaves it out. When a cutscene takes a face, its layers start empty and `idle` counts in full: for someone asleep or fallen, add an `idle` track with a weight of 0, or the eyes blink.
 
-The renderers blend the **eight** strongest morph targets of a mesh, whatever the model has. The face fades the weaker ones out before they are cut, so nothing pops, and `face.leftOut` says how many are missing. Speaking and smiling together passes eight easily. Give brows, eyes and teeth meshes of their own, and use one target for both sides where they always move together.
+The renderers blend the **eight** strongest morph targets of a mesh, whatever the model has. The face fades the weaker ones out before they are cut, so nothing pops, and `face.leftOut` says how many are missing. Speaking and smiling together passes eight easily. Set `mesh.maxMorphInfluences`, up to 32, on the head of someone seen from near: see [more morph targets at once](world3d-morph-influences.md). For everyone else, give brows, eyes and teeth meshes of their own, and use one target for both sides where they always move together.
 
 ## Mouths from speech
 

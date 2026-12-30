@@ -160,7 +160,7 @@ fn egretEdge(lit: vec3f, normal: vec3f, view: vec3f, l: vec3f, visible: f32) -> 
     let line = smoothstep(1.0 - $rimWidth, 1.0 - 0.6 * $rimWidth, turned);
     return mix(lit, 0.9 * $rimColor, $rim * $stylization * line * visible * smoothstep(-0.2, 0.5, dot(normal, l)));
 }
-// A line of ink where the surface turns away.
+// A dark line where the surface turns away.
 fn egretInk(color: vec3f, normal: vec3f, view: vec3f) -> vec3f {
     let line = 1.0 - smoothstep(0.12, 0.4, abs(dot(normal, view)));
     return color * mix(vec3f(1.0), $contourColor, $contour * $stylization * line);
