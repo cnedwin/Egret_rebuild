@@ -174,7 +174,8 @@ export class Mesh3D extends Object3D {
    * How many morph targets this mesh blends at once: a whole number from 8, the default, to 32. While more targets than
    * that have a weight, the largest weights are drawn and the rest are left out. Above 8 a mesh with more than 8
    * targets is drawn by a shader of its own, chosen by this number and never by how many targets move, so set it when
-   * the model is loaded; `preparePipelines` then has the shader ready. Targets at 0 cost nothing.
+   * the model is loaded; `preparePipelines` on WebGPU and `preparePrograms` on WebGL2 then have the shader ready.
+   * Targets at 0 cost nothing.
    */
   get maxMorphInfluences(): number {
     return this.#maxMorphInfluences;

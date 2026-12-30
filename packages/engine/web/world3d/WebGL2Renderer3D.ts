@@ -2265,7 +2265,8 @@ export class WebGL2Renderer3D implements Renderer3D {
     let count = 0;
     for (let i = 0; i < weights.length; i++) {
       const weight = weights[i]!;
-      if (weight === 0) continue;
+      // A weight that is no number moves nothing, as in native games; one would take the whole mesh with it.
+      if (weight === 0 || !Number.isFinite(weight)) continue;
       if (count < limit) {
         indices[count] = i;
         values[count] = weight;
