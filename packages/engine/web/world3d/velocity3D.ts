@@ -241,13 +241,31 @@ const knowsPreviousPlace = (f: ShaderFeatures3D): boolean => !f.billboard && !f.
 export const listsPreviousMorphs3D = (f: ShaderFeatures3D): boolean => f.morph && !f.skinInstancing;
 /** Whether the vertex stage finds the last frame's instance by its number. */
 export const countsPreviousRows3D = (f: ShaderFeatures3D): boolean => knowsPreviousPlace(f) && f.instancing;
+/** WGSL without its comments. Those between `/*` and its end hold others, and a line's end closes the ones after `//`. */
+function withoutComments(source: string): string {
+  let text = '',
+    depth = 0;
+  for (let i = 0; i < source.length; i++) {
+    const pair = source.slice(i, i + 2);
+    if (pair === '/*') {
+      depth++;
+      i++;
+    } else if (depth > 0) {
+      if (pair !== '*/') continue;
+      i++;
+      if (--depth === 0) text += ' ';
+    } else if (pair === '//') while (i + 1 < source.length && source[i + 1] !== '\n') i++;
+    else text += source[i];
+  }
+  return text;
+}
 /**
  * A copy of a vertex hook that reads the last frame's parameters: everything it declares gets another name, and
  * `material.custom` becomes `previousCustom`. Undefined when a name of its own is also the name of a member it reads,
- * which plain text cannot tell apart; the hook then runs with this frame's parameters.
+ * which plain text cannot tell apart, or when the new name is taken; the hook then runs with this frame's parameters.
  */
 export function previousHook3D(source: string): string | undefined {
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/[^\n]*/g, '');
+  const code = withoutComments(source);
   const names = new Set<string>();
   let depth = 0;
   for (const [token, name] of code.matchAll(
@@ -259,6 +277,7 @@ export function previousHook3D(source: string): string | undefined {
   }
   let readable = names.has('customVertex');
   const renamed = code.replace(/(\.\s*)?\b([A-Za-z_]\w*)\b/g, (whole, member: string | undefined, name: string) => {
+    if (name.endsWith('Before') && names.has(name.slice(0, -6))) readable = false;
     if (!names.has(name)) return whole;
     if (member) readable = false;
     return name + 'Before';
