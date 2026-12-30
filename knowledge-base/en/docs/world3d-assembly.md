@@ -12,6 +12,12 @@ For a whole game, save the generator version, seed, recipe and edits. Share mesh
 
 Check the final resource list and compressed bytes. Measure the first frame, peak swap cost, resident GPU memory and disposal separately. Large inline arrays can hide in code, and a smaller download can still have the same runtime vertex and texture costs.
 
+## Assemble a complete character
+
+The character atelier sample in `examples/open-world/atelier/README.md` builds faces, hair, ears, body proportions and clothing from four adult portraits. Generate a cast by seed and index, save edits as recipes and try actions, props and speech. The modules ship in the sample source and use public engine APIs.
+
+A first close-up request shows a distant proxy while loading. The proxy has no detailed expressions. A worker can prepare head geometry, morphs and textures for the scene thread to upload. Swapping a coat preserves the rig. Changing detail replaces the actor, so the game should reapply actions and equipment.
+
 ## Put on a coat and draw a sword
 
 The game provides the rig, a shirt part and a detached sword node. Its `acquire(slot)` loads a coat and returns a detached mesh, the names of its joints in asset order and a method to release its resources. Here the game retains ownership of the sword.

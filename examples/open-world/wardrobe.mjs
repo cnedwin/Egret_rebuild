@@ -77,7 +77,7 @@ function gallery({ world3d: W, kit, scene, renderer }) {
 }
 
 // A single woven atlas. From top to bottom: crossed collar and back medallion, scalloped hem, two matching cuffs.
-function weave() {
+export function weave(palette) {
   const width = 768,
     height = 768,
     data = new Uint8Array(width * height * 4);
@@ -88,7 +88,7 @@ function weave() {
       const u = (x + 0.5) / width;
       const front = u < 0.5 ? u : u - 1;
       const twill = Math.sin(TAU * (u * 48 + v * 12)) * Math.sin(TAU * (u * 48 - v * 12));
-      const thread = Math.sin((x + y) * 2.1) * 3 + twill * 7;
+      const thread = Math.sin((x + y) * 2.1) * 3 + twill * (palette ? 2 : 7);
       let gold = false,
         dark = false,
         red = false;
@@ -116,7 +116,15 @@ function weave() {
           Math.abs(edge - 0.121) < 0.006 ||
           (edge > 0.14 && (Math.abs(wave - 0.77) < 0.008 || Math.abs(wave - 0.802) < 0.005));
       }
-      const rgb = gold ? 0xffce72 : red ? 0xb83231 : dark ? 0x151c37 : 0x116465;
+      const rgb = palette
+        ? palette[gold ? 3 : red ? 2 : dark ? 1 : 0]
+        : gold
+          ? 0xffce72
+          : red
+            ? 0xb83231
+            : dark
+              ? 0x151c37
+              : 0x116465;
       const at = (y * width + x) * 4;
       data[at] = Math.min(255, (rgb >> 16) + thread);
       data[at + 1] = ((rgb >> 8) & 255) + thread;
@@ -129,7 +137,7 @@ function weave() {
 
 // The procedural walker lays out torso, skirt and sleeves as separate grids. Keep their joint indices and bind pose.
 // Copy only the positions and UVs that will change. Never tailor the geometry shared by the original walkers.
-function tailor(W, source) {
+export function tailor(W, source, fullness = 1) {
   const geometry = new W.Geometry3D();
   for (const [name, attribute] of source.attributes) geometry.setAttribute(name, attribute);
   const positions = source.getAttribute('position').data.slice();
@@ -150,10 +158,10 @@ function tailor(W, source) {
       if (panel === 1) {
         // The split hem flares towards the back. The waist still meets the belt in exactly the same place.
         const at = (i / 2) * 3;
-        const lift = (1 + Math.cos(u * TAU)) * v * v;
-        positions[at] *= 1 + 0.19 * v * v;
+        const lift = (1 + Math.cos(u * TAU)) * v * v * fullness;
+        positions[at] *= 1 + 0.19 * v * v * fullness;
         positions[at + 1] += lift * 0.082;
-        positions[at + 2] *= 1 + 0.09 * v * v;
+        positions[at + 2] *= 1 + 0.09 * v * v * fullness;
       }
     }
     first = end;

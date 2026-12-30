@@ -2,7 +2,7 @@
 id: world3d-assembly
 title: Change a character outfit during animation
 applies: [world3d]
-triggers: [createCharacterAssembly3D, CharacterPart3D, CharacterAssembly3D, CharacterSource3D, strictFourInfluences, "wardrobe", "换装", "蒙皮", "口型"]
+triggers: [createCharacterAssembly3D, CharacterPart3D, CharacterAssembly3D, CharacterSource3D, strictFourInfluences, "wardrobe", "换装", "蒙皮", "口型", "捏脸", "角色工坊", "character atelier", "procedural portrait"]
 local: []
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/world3d/Mesh3D.ts, line: 670, commit: 452b13cec0910375a0722c9c60e066c887a605df, pin: 452b13cec0910375a0722c9c60e066c887a605df }
@@ -17,6 +17,7 @@ Use `createCharacterAssembly3D(root, skeleton)` from `@egret/engine/world3d` wit
 - For clothing use `skin: true` on a single mesh. Pass `jointNames` in asset order and the saved `Mesh3D.bindMatrix`. Four influences per vertex must sum to one. The live skeleton is reused. This does not retarget other rigs. For a prop, use `joint` with a unique bone name and author the local grip transform.
 - `hide` names whole slots. Keep head and torso separate if only the torso is covered. No cycles. Inspect a node with `get`. A `release` hook returns abandoned or removed parts. Its last synchronous error is in `lastReleaseError`. Call `dispose` when leaving. Shared geometry and textures still need their owner.
 - For code-generated games, ship recipes, seeds and generator versions. Share geometry and materials. Keep generated meshes, optional importers and offline dictionaries out of shipping assets. Inspect packed bytes and startup cost separately.
+- In the source checkout, `examples/open-world/atelier/README.md` shows how to build the offline player. Its sample modules generate a versioned face and body recipe from a seed and index. Save edits separately from the game actor key. The first distant proxy has no detailed expressions. For the close-up model, transfer generated buffers from a Worker, attach the current actor and advance its pose once per frame. Apply a coat on the live rig. A new detail level replaces the actor, so restore the game's action and equipment. Sample a lip track at absolute cutscene seconds.
 - glTF face names follow each mesh's target order. Use `GltfLoadOptions3D.strictFourInfluences` on `loadGltf3D` or `GltfUrlLoadOptions3D.strictFourInfluences` on `loadGltfFromUrl3D` to reject extra influences. For Chinese timed text the offline lip tool uses a default reading. Supply a whole-cue `pinyin` string to choose a different reading.
 
 中文补充请看角色装配指南。先上基础装，再换外袍。多音字用整句拼音指定。

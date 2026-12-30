@@ -2,11 +2,11 @@
   "date": "2026-12-30",
   "en": {
     "title": "Keep the same pose when changing clothes and props",
-    "body": "Swap a whole outfit, verify skin weights and use Mandarin readings for timed text. See [character assembly](docs/world3d-assembly.md)."
+    "body": "Swap outfits, verify skin weights and use Mandarin readings for timed text. The character atelier builds a body, a face and a wardrobe from a versioned recipe. See [character assembly](docs/world3d-assembly.md)."
   },
   "zh": {
     "title": "角色换装和切换挂件时保留当前姿态",
-    "body": "支持成套换装、分步装入、蒙皮权重检查与逐字普通话口型。详见[角色装配](docs/world3d-assembly.md)。"
+    "body": "支持成套换装、分步装入、蒙皮权重检查与逐字普通话口型。角色工坊用带版本的配方生成体型、面部和衣装。详见[角色装配](docs/world3d-assembly.md)。"
   },
   "guide": [
     "world3d-assembly"
