@@ -2,11 +2,11 @@
   "date": "2026-12-30",
   "en": {
     "title": "World3D gathers frames into one steady picture and draws the scene at two thirds",
-    "body": "`createTemporalAA3D` makes the setting for `postProcess.temporal` on WebGPU: hair, grass, wire and distant railings stop flickering, and with `postProcess.renderScale` at 0.5 to 0.67 the picture keeps the size of the output. Nodes, bones, morph targets, instances, crowds with baked clips and vertex hooks are followed from frame to frame, so what moves leaves no trail. `reset()` starts a new picture at a camera cut, and `sharpness` sets how much the picture is sharpened. WebGL2 and native players draw as without it and say so. See [temporal anti-aliasing](docs/world3d-temporal.md)."
+    "body": "`createTemporalAA3D` makes the setting for `postProcess.temporal` on WebGPU: hair, grass, wire and distant railings stop flickering, and with `postProcess.renderScale` at 0.5 to 0.67 the picture keeps the size of the output. Nodes, bones, morph targets, instances, crowds with baked clips and vertex hooks are followed from frame to frame, so what moves keeps its shape. `reset()` starts a new picture at a camera cut, and `sharpness` sets how much the picture is sharpened. WebGL2 and native players draw as without it and say so. See [temporal anti-aliasing](docs/world3d-temporal.md)."
   },
   "zh": {
     "title": "World3D 能把多帧累积成稳定的画面，并按三分之二大小画场景",
-    "body": "`createTemporalAA3D` 创建 WebGPU 上 `postProcess.temporal` 的设置：头发、草、铁丝网和远处的栏杆不再闪，配合 0.5 到 0.67 的 `postProcess.renderScale`，画面仍是输出的大小。节点、骨骼、变形目标、实例、烘焙动画的人群和顶点钩子的移动都逐帧跟上，动的东西不留拖影。切镜头时用 `reset()` 重新开始，用 `sharpness` 调锐化。WebGL2 和原生播放器照没有它时那样绘制，并会说明。详见[时间抗锯齿](docs/world3d-temporal.md)。"
+    "body": "`createTemporalAA3D` 创建 WebGPU 上 `postProcess.temporal` 的设置：头发、草、铁丝网和远处的栏杆不再闪，配合 0.5 到 0.67 的 `postProcess.renderScale`，画面仍是输出的大小。节点、骨骼、变形目标、实例、烘焙动画的人群和顶点钩子的移动都逐帧跟上，动的东西轮廓清楚。切镜头时用 `reset()` 重新开始，用 `sharpness` 调锐化。WebGL2 和原生播放器照没有它时那样绘制，并会说明。详见[时间抗锯齿](docs/world3d-temporal.md)。"
   },
   "guide": ["temporal-antialiasing"]
 }

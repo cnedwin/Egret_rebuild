@@ -41,17 +41,32 @@ export const VELOCITY_EXTENSION_3D: ShaderExtension3D = defineShaderExtension3D(
   }
 });
 
+/** The same for a picture laid on the screen: it stays there however the camera moves, and is sampled as the rest is. */
+export const SCREEN_VELOCITY_EXTENSION_3D: ShaderExtension3D = defineShaderExtension3D({
+  key: 'egret.velocity.screen',
+  order: 1000,
+  wgsl: {
+    varyings: VELOCITY_EXTENSION_3D.wgsl.varyings!,
+    vertexOutput: /* wgsl */ `output.clip += vec4f(frameExt.jitter.xy * output.clip.w, 0.0, 0.0);
+        output.currentClip = vec4f(0.0, 0.0, 0.0, 1.0);
+        output.previousClip = output.currentClip;`
+  }
+});
+
 /**
  * The outputs of a draw in a pass that wants some. `placed` says that an extension of the draw gives `previousWorld`.
  * What turns to the camera or follows a path in its shader has no last place the renderer knows: its pixels say that
  * nothing was written, and are taken to move with the camera alone.
  */
 export function drawOutputs3D(wanted: number, mesh: Mesh3D, material: Material3D, placed: boolean): number {
-  if (wanted === 0 || material.screenSpace || !material.depthWrite || !material.depthTest) return 0;
-  const O = SCENE_OUTPUTS_3D;
+  if (wanted === 0) return 0;
+  const O = SCENE_OUTPUTS_3D,
+    clear = material.isTransparent || material.transmission > 0;
+  if (material.screenSpace) return clear ? 0 : wanted & O.velocity;
+  if (!material.depthWrite || !material.depthTest) return 0;
   // What is seen through is not a surface, and what lies behind it keeps its own. Water and glass that put their own
   // depth there would give the ground's normal to a place that is not on the ground.
-  if (material.isTransparent || material.transmission > 0) return (wanted & O.normal) === 0 ? 0 : O.noNormal;
+  if (clear) return (wanted & O.normal) === 0 ? 0 : O.noNormal;
   const lit = material.shading !== 'unlit' && material.shading !== 'matcap',
     known = placed || !(material.billboard || mesh instanceof GpuParticles3D);
   return (

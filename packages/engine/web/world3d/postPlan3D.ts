@@ -64,6 +64,8 @@ export class PostPlan3D {
   innerHeight = 1;
   /** The output's. */
   fullWidth = 1;
+  /** The output shows what lies behind it where the scene covers nothing. The renderer writes it after `update`. */
+  seeThrough = false;
   #scale = 1;
   readonly scene: PostStep3D[] = [];
   readonly hdr: PostStep3D[] = [];

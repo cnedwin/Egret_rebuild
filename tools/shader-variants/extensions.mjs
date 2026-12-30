@@ -264,6 +264,12 @@ export function extensionRows({ wgsl3D, world3d }) {
   // The maps of a scene that is gathered from several frames are read a little sharper, seen through or not.
   for (const shading of [...LIT, 'unlit', 'matcap'])
     add('gathered-' + shading, { shading, pass: 'hdr' }, { outputs: 2, mipBias: true }, true);
+  // A picture behind the scene that stays on the screen.
+  add(
+    'gathered-screen',
+    { shading: 'unlit', pass: 'hdr', screenSpace: true, map: true, uv: true },
+    { outputs: 2, mipBias: true }
+  );
   add('gathered-layers', { shading: 'standard', pass: 'hdr', splat: true }, { outputs: 2, mipBias: true }, true);
   add(
     'gathered-seen-through',
@@ -283,7 +289,8 @@ export function extensionRows({ wgsl3D, world3d }) {
 export function withAdditions(wgsl3D, features, adds, geometry) {
   const { extensions = [], customTextures = 0, outputs = 0, manyMorphs = false, mipBias = false } = adds;
   const parts = features.depthOnly ? extensions.filter(wgsl3D.reachesDepth3D) : [...extensions];
-  if ((outputs & 2) !== 0) parts.push(wgsl3D.VELOCITY_EXTENSION_3D);
+  if ((outputs & 2) !== 0)
+    parts.push(features.screenSpace ? wgsl3D.SCREEN_VELOCITY_EXTENSION_3D : wgsl3D.VELOCITY_EXTENSION_3D);
   const composed = wgsl3D.composeExtensions3D(parts, customTextures),
     asks = need => composed?.some(extension => extension.needs.includes(need)) === true;
   return {

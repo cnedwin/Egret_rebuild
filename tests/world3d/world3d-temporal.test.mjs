@@ -121,9 +121,9 @@ async function open(t, { width = 120, height = 60, ...options } = {}) {
     return made;
   };
   /** Draw one frame and give what it asked for: the scene pass, and the numbers and views of the resolve pass. */
-  const frame = (target, from = camera) => {
+  const frame = (target, from = camera, what = scene) => {
     recording.take();
-    renderer.render(scene, from, target);
+    renderer.render(what, from, target);
     const seen = recording.take(),
       labels = seen.passes.map(pass => pass.draws[0]?.pipeline.descriptor.label ?? ''),
       resolve = seen.passes[labels.findIndex(label => label.startsWith('post/temporal/resolve'))],
@@ -148,7 +148,7 @@ const moved = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
 test('TA05 createTemporalAA3D checks its numbers, and the setting takes nothing else', async t => {
   assert.equal(createTemporalAA3D().sharpness, 0.5);
   assert.equal(createTemporalAA3D({ sharpness: 0 }).sharpness, 0);
-  for (const sharpness of [-0.1, 1.1, Number.NaN, '1x'])
+  for (const sharpness of [-0.1, 1.1, Number.NaN, '1x', '1', null])
     assert.throws(() => createTemporalAA3D({ sharpness }), { code: 'WORLD3D_INPUT_INVALID', message: /from 0 to 1/ });
   const { postProcess, frame, add } = await open(t);
   add(w.createBoxGeometry3D());
@@ -523,4 +523,145 @@ test('TA18 WebGL2 draws without it and says so', t => {
   Object.assign(renderer.postProcess, { enabled: true, renderScale: 0.5, temporal: createTemporalAA3D() });
   assert.equal(renderer.render(scene, camera), true);
   assert.equal(renderer.info.features.temporal, 'unavailable');
+});
+
+test('TA19 a scene without a background keeps how much of a pixel it covers', async t => {
+  const { recording, renderer, scene, camera, add, frame } = await open(t);
+  add(w.createBoxGeometry3D());
+  const target = new w.RenderTarget3D(64, 32),
+    look = () => {
+      const { resolve, passes, pipelines } = frame(target),
+        sharpen = passes.find(pass => /post\/temporal\/sharpen/.test(pass.draws[0]?.pipeline.descriptor.label ?? ''));
+      return {
+        formats: resolve.colors.map(color => color.view.texture.format),
+        read: resolve.draws[0].groups[0].entries.map(entry => entry.resource.texture).slice(8),
+        written: resolve.colors.map(color => color.view.texture)[2],
+        reads: sharpen.draws[0].groups[0].entries.map(entry => entry.resource.texture).slice(2),
+        opaque: /, 1\.0\);\n}$/.test(sharpen.draws[0].pipeline.code.trim()),
+        made: pipelines.length
+      };
+    };
+  await renderer.preparePipelines(scene, camera, target);
+  const first = look(),
+    second = look();
+  assert.deepEqual(first.formats, ['rgba16float', 'rg32uint', 'r16float']);
+  assert.deepEqual([first.opaque, first.made], [false, 0], 'the first frame finds its programs ready');
+  assert.deepEqual(first.reads, [first.written], 'what covers goes on to the picture');
+  assert.deepEqual(second.read, [first.written], 'and is gathered over the frames');
+  scene.background = [0.1, 0.2, 0.3];
+  const covered = look();
+  assert.deepEqual(covered.formats, ['rgba16float', 'rg32uint']);
+  assert.deepEqual([covered.opaque, covered.reads.length], [true, 0]);
+  // Nobody sees through a canvas that is opaque, whatever the scene has.
+  scene.background = undefined;
+  assert.equal(frame().resolve.colors.length, 2);
+});
+
+test('TA20 a vertex hook is copied whatever its comments and its other names are', async t => {
+  const sign = 'fn customVertex(world: vec3f, position: vec3f, normal: vec3f, uv: vec2f, color: vec4f) -> vec3f {',
+    codeOf = async wgslVertex => {
+      const { add, frame } = await open(t),
+        material = w.createStandardMaterial3D({});
+      material.shader = w.createCustomShader3D({ key: 'copied', uniforms: [0.25], wgslVertex });
+      add(w.createBoxGeometry3D(), material);
+      const { code } = frame().pass.draws[0].pipeline;
+      return code.slice(code.indexOf(wgslVertex) + wgslVertex.length);
+    },
+    count = (text, pattern) => [...text.matchAll(pattern)].length;
+  for (const comment of ['/* one /* two */ three */', '// from /* here', '/* a // b */', '// */'])
+    assert.equal(
+      count(
+        await codeOf(`${comment}\n${sign} return world + material.custom[0].x; /* end */ }`),
+        /\bfn customVertexBefore\(/g
+      ),
+      1,
+      comment
+    );
+  const clean = await codeOf(`/* one /* two */ three */ ${sign} return world; }`);
+  assert.ok(!clean.includes('three'), 'nothing of a comment within a comment is left');
+  // Names that the copy would take are the hook's own already: it runs with this frame's numbers.
+  for (const hook of [
+    `fn sway(x: f32) -> f32 { return x; }\nfn swayBefore(x: f32) -> f32 { return -x; }\n${sign} return world + sway(1.0) + swayBefore(1.0); }`,
+    `fn customVertexBefore(x: f32) -> f32 { return x; }\n${sign} return world + customVertexBefore(1.0); }`
+  ])
+    assert.equal(count(await codeOf(hook), /\bfn \w+Before\(/g), 0, hook);
+});
+
+test('TA21 a scene drawn over another without clearing is one picture with it', async t => {
+  const { renderer, scene, camera, add, frame } = await open(t);
+  add(w.createBoxGeometry3D());
+  scene.background = [0.1, 0.2, 0.3];
+  const hand = new w.Scene3D(),
+    own = w.createPerspectiveCamera3D({ aspect: 2 }),
+    shift = ({ params }) => [params[28], params[29]],
+    kept = ({ pass }) => pass.colors.at(-1).loadOp,
+    read = ({ resolve }) => resolve.draws[0].groups[0].entries[4].resource.texture,
+    written = ({ resolve }) => resolve.colors[0].view.texture;
+  hand.addChild(new w.Mesh3D(w.createBoxGeometry3D(), w.createStandardMaterial3D({})));
+  own.setPosition(0, 0, 4).lookAt(0, 0, 0);
+  // The two views begin at different times, as when the hand is only drawn now and then.
+  for (let i = 0; i < 3; i++) frame();
+  for (const from of [own, camera]) {
+    const seen = new Set();
+    let last;
+    for (let i = 0; i < 8; i++) {
+      camera.setPosition(i / 10, 0, 8);
+      renderer.autoClear = true;
+      const under = frame(),
+        steps = under.params.slice(0, 16);
+      renderer.autoClear = false;
+      const over = frame(undefined, from, hand);
+      assert.deepEqual(shift(over), shift(under), 'both are sampled at the same place');
+      assert.deepEqual([kept(under), kept(over)], ['clear', 'load'], 'what stays keeps its movement');
+      if (last) {
+        assert.equal(read(under), written(last.under), 'each goes on from its own last picture');
+        assert.equal(read(over), written(last.over));
+        if (from === camera) assert.deepEqual(over.params.slice(0, 16), steps, 'and from its own last place');
+      }
+      last = { under, over };
+      seen.add(shift(under).join());
+    }
+    assert.equal(seen.size, 8, 'the next frame is sampled at another place');
+  }
+  // A background covers what was there, and a view that is alone goes on by itself.
+  hand.background = [0, 0, 0];
+  assert.equal(kept(frame(undefined, own, hand)), 'clear');
+  hand.background = undefined;
+  assert.notDeepEqual(shift(frame(undefined, own, hand)), shift(frame(undefined, own, hand)));
+});
+
+test('TA22 a picture behind the scene stays on the screen while the camera turns', async t => {
+  const { temporal, scene, add, frame } = await open(t),
+    layer = order =>
+      scene.addChild(w.createScreenLayer3D({ width: 1, height: 1, data: new Uint8Array(4).fill(255) }, { order }));
+  add(w.createBoxGeometry3D());
+  layer('underlay');
+  layer('overlay');
+  const { passes, pass } = frame(),
+    [under, box] = pass.draws.map(draw => draw.pipeline),
+    velocity = pipeline => pipeline.descriptor.fragment.targets.at(-1);
+  assert.equal(pass.draws.length, 2, 'the picture over the scene waits for the finished one');
+  assert.deepEqual([velocity(under), velocity(box)], [{ format: 'rg16float' }, { format: 'rg16float' }]);
+  assert.match(under.code, /frameExt\.jitter\.xy \* output\.clip\.w/, 'it is sampled where the scene is');
+  assert.doesNotMatch(box.code, /frameExt\.jitter\.xy \*/);
+  assert.doesNotMatch(passes.at(-1).draws[0].pipeline.code, /jitter\.xy \*/);
+  temporal.enabled = false;
+  assert.doesNotMatch(frame().pass?.draws[0].pipeline.code ?? '', /jitter\.xy \*/);
+});
+
+test('TA23 what is out of focus is blurred in each frame before the frames are gathered', async t => {
+  const { postProcess, temporal, add, frame } = await open(t);
+  add(w.createBoxGeometry3D());
+  Object.assign(postProcess, { renderScale: 0.5, dof: true, dofFocus: 4, dofRange: 1, dofRadius: 8 });
+  const blur = ({ passes, labels }) => {
+    const at = labels.findIndex(label => label.startsWith('post/dof')),
+      { width, height } = passes[at].colors[0].view.texture;
+    return { at, size: [width, height] };
+  };
+  const gathered = frame(),
+    before = blur(gathered);
+  assert.deepEqual(before.size, [60, 30], 'at the size of the scene');
+  assert.ok(before.at < gathered.passes.indexOf(gathered.resolve));
+  temporal.enabled = false;
+  assert.deepEqual(blur(frame()).size, [120, 60], 'without it as before: over the finished size');
 });

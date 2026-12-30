@@ -52,6 +52,8 @@ export interface PostFrame3D {
   readonly innerHeight: number;
   readonly outputWidth: number;
   readonly outputHeight: number;
+  /** The view this scene is drawn over, without clearing: both pictures are one, so both are sampled alike. */
+  readonly under: object | undefined;
   /** Write here where in a pixel the scene is sampled, in clip space. It starts at 0 each frame. */
   readonly jitter: Float32Array;
 }
@@ -102,6 +104,7 @@ export interface PostWarmup3D {
   readonly probes: boolean;
   /** Format of every surface `write()` gives. */
   readonly format: GPUTextureFormat;
+  readonly seeThrough: boolean;
   pipeline(
     name: string,
     source: string,
@@ -177,6 +180,8 @@ export interface PostContext3D {
   readonly height: number;
   /** Format of every surface `write()` gives. */
   readonly format: GPUTextureFormat;
+  /** The alpha of the picture is seen: the scene has no background, and the canvas or target lies over something. */
+  readonly seeThrough: boolean;
   /** Size the scene was drawn at, which is that of depth, normals and velocities. */
   readonly innerWidth: number;
   readonly innerHeight: number;

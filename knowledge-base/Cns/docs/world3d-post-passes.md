@@ -65,7 +65,7 @@ mist.uniforms[0] = 2; // 下一帧就按新的数画
 
 `uv` 在 WGSL 里从上往下，在 GLSL 里从下往上。WGSL 的条件分支里不能用 `textureSample`，请用 `textureSampleLevel` 或 `textureLoad`。上限写在 `POST_PASS_LIMITS_3D` 里：64 个数，两张贴图。`reads` 可以列出 `depth`、`normal`、`velocity`；着色器里用到的会自动加上。
 
-在 WebGPU 上，读 `sceneNormal`、`sceneRoughness` 或 `sceneVelocity` 的处理会让场景在画颜色的同时写出它们。这样的场景每像素只有一次采样，所以这段时间 `postProcess.msaa` 不起作用，`features.msaa` 是 `unavailable`；FXAA 照常运行。`cameraVelocity`、深度和位置没有这个代价。不受光照的材质、实例和透明的物体不写自己的移动，按相机的移动算。在 WebGL2 上，法线一律由深度推出，移动一律按相机算，多重采样保留。
+在 WebGPU 上，读 `sceneNormal`、`sceneRoughness` 或 `sceneVelocity` 的处理会让场景在画颜色的同时写出它们。这样的场景每像素只有一次采样，所以这段时间 `postProcess.msaa` 不起作用，`features.msaa` 是 `unavailable`；FXAA 照常运行。`cameraVelocity`、深度和位置没有这个代价。广告牌和 GPU 粒子不写自己的移动，按相机的移动算；看得穿的物体留着它后面东西的移动。在 WebGL2 上，法线一律由深度推出，移动一律按相机算，多重采样保留。
 
 ## 给物体画线
 

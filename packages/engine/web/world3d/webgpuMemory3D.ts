@@ -45,7 +45,9 @@ function textureBytes({ size, format, mipLevelCount = 1, sampleCount = 1 }: Text
       : 16
     : format === 'rgba16float' || format === 'rg32uint' || format === 'rg32float'
       ? 8
-      : 4;
+      : format === 'r16float'
+        ? 2
+        : 4;
   let blocks = 0;
   for (let level = 0; level < mipLevelCount; level++) {
     blocks += Math.ceil(width / edge) * Math.ceil(height / edge);

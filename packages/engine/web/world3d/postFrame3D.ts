@@ -81,9 +81,13 @@ export class PostViewState3D {
   used = 0;
   /** What the view was last drawn with, for the backend whose scenes do not follow it themselves. */
   history: ViewHistory3D | undefined;
+  /** The view whose picture this frame of it goes over, in the same output. */
+  under: PostViewState3D | undefined;
   constructor(
     readonly camera: Camera3D,
-    readonly target: RenderTarget3D | undefined
+    readonly target: RenderTarget3D | undefined,
+    /** It leaves what is there. The same camera may show another scene below it. */
+    readonly over: boolean
   ) {}
 }
 
@@ -93,19 +97,26 @@ export class PostViews3D {
   /** `retire` is told of each view that is let go. */
   constructor(private readonly retire?: (view: PostViewState3D) => void) {}
 
-  /** The view's state. Call once for each frame of it, before its scene is drawn. */
-  next(camera: Camera3D, target: RenderTarget3D | undefined): PostViewState3D {
+  /**
+   * The view's state. Call once for each frame of it, before its scene is drawn. `over` says that the scene is drawn
+   * without clearing, over what another view may have left since this one's last frame.
+   */
+  next(camera: Camera3D, target: RenderTarget3D | undefined, over = false): PostViewState3D {
     this.#frame++;
     let view: PostViewState3D | undefined;
     for (let i = this.#views.length - 1; i >= 0; i--) {
       const other = this.#views[i]!;
-      if (other.camera === camera && other.target === target) view = other;
+      if (other.camera === camera && other.target === target && other.over === over) view = other;
       else if (this.#frame - other.used > KEPT_FRAMES) {
         this.#views.splice(i, 1);
         this.retire?.(other);
       }
     }
-    if (!view) this.#views.push((view = new PostViewState3D(camera, target)));
+    if (!view) this.#views.push((view = new PostViewState3D(camera, target, over)));
+    view.under = undefined;
+    if (over)
+      for (const other of this.#views)
+        if (other.target === target && other.used > (view.under ?? view).used) view.under = other;
     view.count++;
     view.used = this.#frame;
     return view;

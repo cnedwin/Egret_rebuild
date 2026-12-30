@@ -3,11 +3,17 @@
 // gathers the frames into one steady picture of the output's size.
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import { mat4Invert, mat4Multiply } from '../../rendering/world3d/math3D.js';
-import type { PostContext3D, PostEffect3D, PostFrame3D, PostWarmup3D } from './postEffects3D.js';
+import type { PostContext3D, PostEffect3D, PostFrame3D, PostResource3D, PostWarmup3D } from './postEffects3D.js';
 import type { PostProcessSettings3D } from './post3D.js';
 import { POST_NEEDS_3D } from './postPass3D.js';
 import { TemporalAA3D } from './temporal3D.js';
-import { TEMPORAL_PARAMS_FLOATS_3D, TEMPORAL_RESOLVE_WGSL_3D, TEMPORAL_SHARPEN_WGSL_3D } from './temporalShaders3D.js';
+import {
+  TEMPORAL_PARAMS_FLOATS_3D,
+  TEMPORAL_RESOLVE_ALPHA_WGSL_3D,
+  TEMPORAL_RESOLVE_WGSL_3D,
+  TEMPORAL_SHARPEN_ALPHA_WGSL_3D,
+  TEMPORAL_SHARPEN_WGSL_3D
+} from './temporalShaders3D.js';
 
 // ---- where the camera is shifted to ----------------------------------------------
 
@@ -56,7 +62,73 @@ export function temporalMipBias3D(width: number, outputWidth: number): number {
 const FRAGMENT = 0x2;
 const HISTORY: GPUTextureFormat = 'rgba16float',
   MEMORY: GPUTextureFormat = 'rg32uint',
-  TARGETS = [HISTORY, MEMORY] as const;
+  ALPHA: GPUTextureFormat = 'r16float';
+const texture = (binding: number, sampleType: GPUTextureSampleType = 'float'): GPUBindGroupLayoutEntry => ({
+  binding,
+  visibility: FRAGMENT,
+  texture: { sampleType }
+});
+/**
+ * What the two passes are made of. With `alpha` they also gather how much of a pixel the scene covers, which a scene
+ * without a background shows: its canvas or render target lies over something else.
+ */
+class TemporalKind {
+  readonly suffix: string;
+  readonly resolveWgsl: string;
+  readonly sharpenWgsl: string;
+  readonly formats: readonly GPUTextureFormat[];
+  readonly #targets: { view: GPUTextureView; loadOp: 'clear'; storeOp: 'store' }[];
+  readonly #pass: GPURenderPassDescriptor;
+  #layouts: { device: GPUDevice; resolve: GPUBindGroupLayout; sharpen: GPUBindGroupLayout } | undefined;
+
+  constructor(readonly alpha: boolean) {
+    this.suffix = alpha ? '-alpha' : '';
+    this.resolveWgsl = alpha ? TEMPORAL_RESOLVE_ALPHA_WGSL_3D : TEMPORAL_RESOLVE_WGSL_3D;
+    this.sharpenWgsl = alpha ? TEMPORAL_SHARPEN_ALPHA_WGSL_3D : TEMPORAL_SHARPEN_WGSL_3D;
+    this.formats = alpha ? [HISTORY, MEMORY, ALPHA] : [HISTORY, MEMORY];
+    this.#targets = this.formats.map(() => ({ view: undefined!, loadOp: 'clear', storeOp: 'store' }));
+    this.#pass = { colorAttachments: this.#targets };
+  }
+  /** The one descriptor of the first pass, over these views. */
+  into(color: GPUTextureView, memory: GPUTextureView, alpha: GPUTextureView | undefined): GPURenderPassDescriptor {
+    this.#targets[0]!.view = color;
+    this.#targets[1]!.view = memory;
+    if (alpha) this.#targets[2]!.view = alpha;
+    // The recorder may have asked this descriptor for timestamps in an earlier frame.
+    delete this.#pass.timestampWrites;
+    return this.#pass;
+  }
+  layouts(device: GPUDevice): { resolve: GPUBindGroupLayout; sharpen: GPUBindGroupLayout } {
+    if (this.#layouts?.device !== device)
+      this.#layouts = {
+        device,
+        resolve: device.createBindGroupLayout({
+          entries: [
+            { binding: 0, visibility: FRAGMENT, buffer: {} },
+            texture(1),
+            texture(2, 'depth'),
+            texture(3, 'unfilterable-float'),
+            texture(4),
+            texture(5, 'uint'),
+            { binding: 6, visibility: FRAGMENT, sampler: {} },
+            { binding: 7, visibility: FRAGMENT, sampler: { type: 'non-filtering' } },
+            ...(this.alpha ? [texture(8)] : [])
+          ]
+        }),
+        sharpen: device.createBindGroupLayout({
+          entries: [
+            { binding: 0, visibility: FRAGMENT, buffer: {} },
+            texture(1, 'unfilterable-float'),
+            ...(this.alpha ? [texture(2, 'unfilterable-float')] : [])
+          ]
+        })
+      };
+    return this.#layouts;
+  }
+  forgetDevice(): void {
+    this.#layouts = undefined;
+  }
+}
 
 const sameMatrix = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => {
   for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false;
@@ -86,12 +158,8 @@ class TemporalEffect3D implements PostEffect3D {
   readonly #params = new Float32Array(TEMPORAL_PARAMS_FLOATS_3D);
   readonly #inverse = new Float64Array(16);
   readonly #reproject = new Float64Array(16);
-  #layouts: { device: GPUDevice; resolve: GPUBindGroupLayout; sharpen: GPUBindGroupLayout } | undefined;
-  readonly #resolveTargets = [
-    { view: undefined as unknown as GPUTextureView, loadOp: 'clear' as const, storeOp: 'store' as const },
-    { view: undefined as unknown as GPUTextureView, loadOp: 'clear' as const, storeOp: 'store' as const }
-  ];
-  readonly #resolvePass: GPURenderPassDescriptor = { colorAttachments: this.#resolveTargets };
+  readonly #opaque = new TemporalKind(false);
+  readonly #seeThrough = new TemporalKind(true);
 
   active({ temporal }: PostProcessSettings3D): boolean {
     if (temporal !== undefined && !(temporal instanceof TemporalAA3D))
@@ -112,7 +180,9 @@ class TemporalEffect3D implements PostEffect3D {
     view.resets = resets;
     view.parallel = parallel;
     view.now.set(camera.viewProjectionMatrix);
-    view.phase++;
+    // Over another view's picture the samples lie where that one's do.
+    const under = frame.under && this.#views.get(frame.under);
+    view.phase = under ? under.phase : view.phase + 1;
     temporalJitter3D(view.shift, view.phase, temporalPhases3D(width, frame.outputWidth));
     jitter[0] = (2 * view.shift[0]!) / width;
     jitter[1] = (-2 * view.shift[1]!) / height;
@@ -163,54 +233,24 @@ class TemporalEffect3D implements PostEffect3D {
     p[42] = -0.75;
     p[43] = 1.08;
   }
-  #layoutsOf(device: GPUDevice): { resolve: GPUBindGroupLayout; sharpen: GPUBindGroupLayout } {
-    if (this.#layouts?.device !== device)
-      this.#layouts = {
-        device,
-        resolve: device.createBindGroupLayout({
-          entries: [
-            { binding: 0, visibility: FRAGMENT, buffer: {} },
-            { binding: 1, visibility: FRAGMENT, texture: {} },
-            { binding: 2, visibility: FRAGMENT, texture: { sampleType: 'depth' } },
-            { binding: 3, visibility: FRAGMENT, texture: { sampleType: 'unfilterable-float' } },
-            { binding: 4, visibility: FRAGMENT, texture: {} },
-            { binding: 5, visibility: FRAGMENT, texture: { sampleType: 'uint' } },
-            { binding: 6, visibility: FRAGMENT, sampler: {} },
-            { binding: 7, visibility: FRAGMENT, sampler: { type: 'non-filtering' } }
-          ]
-        }),
-        sharpen: device.createBindGroupLayout({
-          entries: [
-            { binding: 0, visibility: FRAGMENT, buffer: {} },
-            { binding: 1, visibility: FRAGMENT, texture: { sampleType: 'unfilterable-float' } }
-          ]
-        })
-      };
-    return this.#layouts!;
-  }
-  warm({ device, format, pipeline }: PostWarmup3D): void {
-    const { resolve, sharpen } = this.#layoutsOf(device);
-    pipeline('resolve', TEMPORAL_RESOLVE_WGSL_3D, resolve, TARGETS);
-    pipeline('sharpen', TEMPORAL_SHARPEN_WGSL_3D, sharpen, format);
+  warm({ device, format, seeThrough, pipeline }: PostWarmup3D): void {
+    const kind = seeThrough ? this.#seeThrough : this.#opaque,
+      { resolve, sharpen } = kind.layouts(device);
+    pipeline('resolve' + kind.suffix, kind.resolveWgsl, resolve, kind.formats);
+    pipeline('sharpen' + kind.suffix, kind.sharpenWgsl, sharpen, format);
   }
   record(context: PostContext3D): void {
     const view = this.#views.get(context.view);
     if (!view) return;
     const { outputWidth: width, outputHeight: height } = context,
-      { resolve, sharpen } = this.#layoutsOf(context.device),
+      kind = context.seeThrough ? this.#seeThrough : this.#opaque,
+      { resolve, sharpen } = kind.layouts(context.device),
       color = context.history('color', width, height, HISTORY),
-      memory = context.history('memory', width, height, MEMORY);
-    this.#fill(view, context, view.recorded && color.valid && memory.valid);
-    const params = context.uniform('params', this.#params);
-    this.#resolveTargets[0]!.view = color.write;
-    this.#resolveTargets[1]!.view = memory.write;
-    // The recorder may have asked this descriptor for timestamps in an earlier frame.
-    delete this.#resolvePass.timestampWrites;
-    const pass = context.beginPass('temporal/resolve', this.#resolvePass, width, height);
-    pass.setPipeline(context.pipeline('resolve', TEMPORAL_RESOLVE_WGSL_3D, resolve, TARGETS));
-    pass.setBindGroup(
-      0,
-      context.group('resolve', resolve, [
+      memory = context.history('memory', width, height, MEMORY),
+      alpha = kind.alpha ? context.history('alpha', width, height, ALPHA) : undefined;
+    this.#fill(view, context, view.recorded && color.valid && memory.valid && alpha?.valid !== false);
+    const params = context.uniform('params', this.#params),
+      gathers: PostResource3D[] = [
         params,
         context.color,
         context.depth,
@@ -219,14 +259,22 @@ class TemporalEffect3D implements PostEffect3D {
         memory.read,
         context.linear,
         context.nearest
-      ])
-    );
+      ],
+      sharpens: PostResource3D[] = [params, color.write];
+    if (alpha) {
+      gathers.push(alpha.read);
+      sharpens.push(alpha.write);
+    }
+    const into = kind.into(color.write, memory.write, alpha?.write),
+      pass = context.beginPass('temporal/resolve', into, width, height);
+    pass.setPipeline(context.pipeline('resolve' + kind.suffix, kind.resolveWgsl, resolve, kind.formats));
+    pass.setBindGroup(0, context.group('resolve' + kind.suffix, resolve, gathers));
     pass.draw(3);
     context.endPass(pass);
     context.fullscreen(
       'temporal/sharpen',
-      context.pipeline('sharpen', TEMPORAL_SHARPEN_WGSL_3D, sharpen, context.format),
-      context.group('sharpen', sharpen, [params, color.write]),
+      context.pipeline('sharpen' + kind.suffix, kind.sharpenWgsl, sharpen, context.format),
+      context.group('sharpen' + kind.suffix, sharpen, sharpens),
       context.write(),
       width,
       height
@@ -238,10 +286,11 @@ class TemporalEffect3D implements PostEffect3D {
     this.#views.delete(view);
   }
   forgetDevice(): void {
-    this.#layouts = undefined;
+    this.#opaque.forgetDevice();
+    this.#seeThrough.forgetDevice();
   }
   dispose(): void {
-    this.#layouts = undefined;
+    this.forgetDevice();
     this.#views = new WeakMap();
   }
 }
