@@ -616,7 +616,7 @@ test('TA21 a scene drawn over another without clearing is one picture with it', 
       if (last) {
         assert.equal(read(under), written(last.under), 'each goes on from its own last picture');
         assert.equal(read(over), written(last.over));
-        if (from === camera) assert.deepEqual(over.params.slice(0, 16), steps, 'and from its own last place');
+        assert.deepEqual(over.params.slice(0, 16), steps, 'the sky goes along with the camera that saw it');
       }
       last = { under, over };
       seen.add(shift(under).join());
