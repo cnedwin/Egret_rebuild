@@ -142,6 +142,12 @@ export class IndirectLight3D {
   updates = 0;
   /** @internal */
   changedAt = 0;
+  /** Counts probes lit, and says whether some have still to follow the last change of the sky or a sun. @internal */
+  lit = 0;
+  /** @internal */
+  get following(): boolean {
+    return this.#left > 0;
+  }
   /** Goes up when volumes come, go or are baked again, which makes reflection pictures out of date. @internal */
   arrangement = 0;
   /** The volumes' table as it lies at the start of the buffer. @internal */
@@ -300,6 +306,7 @@ export class IndirectLight3D {
       runs[run + 1] = this.#probe;
       runs[run + 2] = count;
       budget -= count;
+      this.lit += count;
       this.#left -= count;
       this.#probe += count;
       if (this.#probe >= volume.probeCount) {

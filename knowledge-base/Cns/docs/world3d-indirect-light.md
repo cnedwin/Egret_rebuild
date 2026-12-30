@@ -47,7 +47,7 @@ await bakeInBackground3D(startLightProbeBake3D(house, scene, { suns: sunPath }))
 
 `ReflectionProbe3D` 从盒子中央或 `position` 给房间拍照，再按墙的位置校正，窗户就倒映在它真正的地方。`min` 和 `max` 放在墙的内侧。列表里最多 16 个。盒子重叠时先用 `priority` 高的，再用小的；`fade` 是一个让位给下一个的距离。
 
-渲染器每帧画一张照片的一面，或者 `light.facesPerFrame` 面，画完就停。一张照片有六面。它会跟着探针周围的光变亮变暗，但内容不变：家具挪动后，或者太阳走得够远时，调用 `probe.touch()`。`light.picturesLeft` 是还缺几张。`layerMask` 决定照片里不出现什么。
+渲染器每帧画一张照片的一面，或者 `light.facesPerFrame` 面，画完就停。一张照片有六面。它会跟着探针周围的光变亮变暗，但内容不变：家具挪动后，或者太阳走得够远时，调用 `probe.touch()`。每个光照探针都跟上太阳以后才开始拍，拍完之前显示旧的；不要每帧都调，隔的时间要比拍一张长。`light.picturesLeft` 是还缺几张。`layerMask` 决定照片里不出现什么。
 
 `light.pictureSize` 是一面的边长，默认 128，这时一张占 1 MB；每翻一倍，占用变成四倍。
 

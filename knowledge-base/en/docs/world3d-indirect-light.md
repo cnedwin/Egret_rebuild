@@ -47,7 +47,7 @@ The sky must be readable. `light.skyKnown` is `false` when the environment is a 
 
 A `ReflectionProbe3D` takes a picture of its room from the middle of its box, or from `position`, and bends it to the walls, so that a window is reflected where it stands. Put `min` and `max` on the inner faces of the walls. Up to 16 may be in the list. Where boxes overlap, the higher `priority` goes first, then the smaller box; `fade` is the distance over which one gives way to the next.
 
-The renderer draws one side of one picture in a frame, or `light.facesPerFrame`, and then rests. A picture has six sides. It grows brighter or darker with the light around the probe, but keeps its content: call `probe.touch()` after furniture has moved or when the sun has gone on far enough to matter. `light.picturesLeft` tells how many are missing. `layerMask` leaves things out of the picture.
+The renderer draws one side of one picture in a frame, or `light.facesPerFrame`, and then rests. A picture has six sides. It grows brighter or darker with the light around the probe, but keeps its content: call `probe.touch()` after furniture has moved or when the sun has gone on far enough to matter. The new picture is begun once every light probe has followed the sun, and the old one shows until it is whole; touch it less often than that takes, not every frame. `light.picturesLeft` tells how many are missing. `layerMask` leaves things out of the picture.
 
 `light.pictureSize` is the edge of a side, 128 by default. A picture then takes 1 MB, and four times as much for each doubling.
 

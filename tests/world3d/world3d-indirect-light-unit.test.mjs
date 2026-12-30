@@ -267,6 +267,7 @@ test('UNIT IL07 two renderers of one scene each have all of its light and pictur
   held(two);
   sun.setPosition(-3, 1, 2).lookAt(0, 0, 0);
   for (let i = 0; i < 12; i++) for (const own of [one, two]) assert.deepEqual(held(own), volume.records);
+  light.probesPerFrame = 4096;
   for (const { settle } of [one, two]) assert.ok(settle(scene, camera) < 10);
 });
 
@@ -401,6 +402,35 @@ test('UNIT IL12 a picture half taken is finished with all its sides when room is
   const before = took.length;
   look(frame(scene, camera));
   assert.equal(took.length, before + 1);
+  assert.equal(renderer.info.features.indirectLight, 'active');
+});
+
+test('UNIT IL13 a picture asked for as the sun moves on waits for the light probes, but not for the sun to rest', async t => {
+  const { renderer, frame, settle } = await open(t),
+    { scene, camera, light, sun } = stage(),
+    [probe] = light.reflectionProbes,
+    rounds = Math.ceil(light.probeCount / 7);
+  assert.ok(rounds >= 5);
+  settle(scene, camera);
+  light.probesPerFrame = 7;
+  // The sun jumps and the picture is asked for at once.
+  sun.setPosition(-3, 1, 2).lookAt(0, 0, 0);
+  probe.touch();
+  let waited = 0;
+  while (sides(frame(scene, camera)).length === 0) waited++;
+  assert.ok(waited >= rounds, `${waited} of ${rounds} frames`);
+  settle(scene, camera);
+  // It never stands still.
+  let hour = 0;
+  const shine = () => sun.setPosition(-3 + (hour += 0.1), 1, 2).lookAt(0, 0, 0);
+  shine();
+  probe.touch();
+  waited = 0;
+  while (sides(frame(scene, camera)).length === 0) {
+    shine();
+    assert.ok(++waited < rounds + 4);
+  }
+  assert.ok(waited >= rounds, `${waited} of ${rounds} frames`);
   assert.equal(renderer.info.features.indirectLight, 'active');
 });
 
