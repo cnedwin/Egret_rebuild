@@ -252,6 +252,21 @@ test('painted shade stays dark without light, a face map gives way overhead and 
   }
 });
 
+test('the second highlight of lifelike hair is as strong as that of a real strand, that of painted hair as it is told', async t => {
+  const recording = recordingDevice(t),
+    renderer = await webgpu.createWebGPURenderer3D({ canvas: recording.canvas, device: recording.device });
+  t.after(() => renderer.dispose());
+  const hair = kinds.characterHair(),
+    { scene, camera } = stage(hair);
+  renderer.render(scene, camera);
+  const { code } = recording.take().draws.find(draw => draw.pass.colors.length > 0).pipeline,
+    [, lifelike, painted] = code.match(/let twice = [^;]* \* mix\(([\d.]+), ([\d.]+), style\);/);
+  // A clear cylinder of index 1.55 sends 0.056 of the light on it back that way, traced over its width. With 0.3 dark
+  // hair turned blond when the light came from behind the eye.
+  assert.ok(Math.abs(hair.get('secondary') * Number(lifelike) - 0.056) < 0.01);
+  assert.equal(Number(painted), 1);
+});
+
 test('light through skin, hair and silk is seen past the near side by several taps of the shadow map', async t => {
   const recording = recordingDevice(t),
     renderer = await webgpu.createWebGPURenderer3D({ canvas: recording.canvas, device: recording.device });

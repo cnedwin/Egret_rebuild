@@ -468,7 +468,9 @@ fn egretNoise(at: vec2f) -> f32 { return fract(52.9829189 * fract(dot(at, vec2f(
     let body = egretTone(vec3f(egretWrap(side, 0.2) * mix(seen, max(lightVisible, far), 1.0 - smoothstep(-0.05, 0.25, side))), vec3f($shadowEdge));
     // What one path takes the next does not have.
     let stay = 1.0 - min(gloss, vec3f(1.0));
-    let twice = $secondary;
+    // A strand sends a twentieth of its light through itself twice, a fifth of the 0.3 there is to start with. More
+    // turns dark hair blond with the light behind the eye. The painted band is as strong as it says.
+    let twice = $secondary * mix(0.2, 1.0, style);
     let tint = max(s.albedo, vec3f(0.0001));
     var lit = gloss * $highlightColor * mirror * PI * front
         + stay * (twice * min(sqrt(tint) * $secondaryColor, vec3f(1.0)) * inner * PI * front

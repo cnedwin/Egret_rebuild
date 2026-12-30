@@ -98,7 +98,7 @@ function headNormal([x, y, z], plain, e = 0.0004) {
 }
 
 /** How high the hair begins at a place on the head: across the forehead, down the temples, round the ears. */
-const hairline = (x, z) => {
+export const hairline = (x, z) => {
   const around = Math.abs(Math.atan2(x, z + 0.012));
   return 0.071 - 0.002 * Math.cos(around * 9) - 0.055 * step(0.45, 1.3, around) - 0.07 * step(1.45, 2.1, around);
 };

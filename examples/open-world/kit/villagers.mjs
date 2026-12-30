@@ -3,7 +3,7 @@
 // them, hair in cards and eyes, each part in the material made for it.
 import { giveAllShapes } from '../face/shapes.mjs';
 import { giveFace } from '../film/head.mjs';
-import { createEye, createEyeMap, createHair, createHairMaps } from './person.mjs';
+import { createEye, createEyeMap, createHair, createHairMaps, hairline } from './person.mjs';
 
 const COATS = [
   [0.2, 0.02, 0.03],
@@ -16,7 +16,9 @@ const COATS = [
 /** The middle of the head and of the left eye in the space of the face, as film/head.mjs has them. */
 const MIDDLE = [0, 1.7, 0.012],
   EYE = [0.0315, 0.004, 0.0708],
-  EYE_SIZE = 0.0122 / 0.0125;
+  EYE_SIZE = 0.0122 / 0.0125,
+  FLESH = [0.62, 0.36, 0.25],
+  HAIR = [0.045, 0.028, 0.02];
 /** Speech, a smile that is stronger on one side, and a look about: 32 shapes. */
 const SPEECH = {
   jawOpen: 0.3,
@@ -57,6 +59,14 @@ const LOOK = {
   eyeBlinkRight: 0.08
 };
 
+/** Under the hair the scalp takes its colour, so that no skin shows between the cards. */
+function paintScalp(geometry) {
+  const places = geometry.getAttribute('position').data,
+    colors = geometry.getAttribute('color').data;
+  for (let i = 0; i < places.length; i += 3)
+    if (places[i + 1] - MIDDLE[1] > hairline(places[i] - MIDDLE[0], places[i + 2] - MIDDLE[2]) + 0.004)
+      for (let c = 0; c < 3; c++) colors[i + c] = HAIR[c] / FLESH[c];
+}
 /** Makes `count` people and adds them to the scene, each with `object`, `figure`, `faces`, `materials` and `update`. */
 export function addVillagers(lab, W, count) {
   const picture = (image, colorSpace) => new W.Texture3D(image, { colorSpace, anisotropy: 8 }),
@@ -66,7 +76,7 @@ export function addVillagers(lab, W, count) {
       return geometry;
     };
   const strands = Object.fromEntries(
-      Object.entries(createHairMaps(lab.seeded(7))).map(([name, image]) => [
+      Object.entries(createHairMaps(lab.seeded(7), { color: HAIR })).map(([name, image]) => [
         name,
         picture(image, name === 'map' ? 'srgb' : 'linear')
       ])
@@ -85,22 +95,24 @@ export function addVillagers(lab, W, count) {
         mesh.geometry = faceGeometries[at];
         mesh.syncMorphWeights();
       });
-    else faceGeometries = giveAllShapes(W, face).map(mesh => mesh.geometry);
+    else {
+      faceGeometries = giveAllShapes(W, face).map(mesh => mesh.geometry);
+      paintScalp(faceGeometries[0]);
+    }
     const faces = [...face.children],
       [skinMesh, drawnEyes, , mouth] = faces;
     mouth.receiveShadow = false;
     drawnEyes.visible = false;
     for (const mesh of faces) mesh.maxMorphInfluences = 32;
 
-    const flesh = [0.62, 0.36, 0.25];
     const skin = W.createSkinMaterial3D({
-        color: flesh,
+        color: FLESH,
         vertexColors: true,
         roughness: 0.48,
         thickness: 0.04,
         curvature: 12
       }),
-      body = W.createSkinMaterial3D({ color: flesh, roughness: 0.52, thickness: 0.014, curvature: 60 }),
+      body = W.createSkinMaterial3D({ color: FLESH, roughness: 0.52, thickness: 0.014, curvature: 60 }),
       coat = W.createSilkMaterial3D({
         normalMap: meshes.coat.material.normalMap,
         color: COATS[i % 6],

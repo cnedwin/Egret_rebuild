@@ -56,7 +56,7 @@ Light spreads `scatterDistance` metres under the surface, red the farthest, whic
 
 ## Hair
 
-Hair is made of cards with strands on them, cut by the alpha of `map`. The strands run along v of the texture coordinates, or as `directionMap` says. **Give the geometry tangents**, or the triangles show in the highlights. There are two highlights, one white and one in the colour of the hair, and light from behind makes the rim glow.
+Hair is made of cards with strands on them, cut by the alpha of `map`. The strands run along v of the texture coordinates, or as `directionMap` says. **Give the geometry tangents**, or the triangles show in the highlights. There are two highlights, one white and one in the colour of the hair, whose strength is `secondary`: the 0.3 it starts with is that of real strands. Light from behind makes the rim glow.
 
 `strandMap` breaks up the highlights: red moves them from strand to strand, 0.5 leaving them, and green is how open a strand lies. `flatten` lights the whole head as one ball, which hides the cards; it needs a `createCharacterHead3D`.
 

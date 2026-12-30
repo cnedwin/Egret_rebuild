@@ -70,7 +70,7 @@ export interface HairMaterialOptions3D extends StandardMaterialOptions3D, Styliz
   /** Strength and colour of the first highlight, which light makes off the strands. */
   readonly highlight?: number;
   readonly highlightColor?: ColorInput3D;
-  /** The second highlight, in the colour of the hair times this one. */
+  /** The second highlight, in the colour of the hair times `secondaryColor`: 0.3 is as in life, 0 leaves it out. */
   readonly secondary?: number;
   readonly secondaryColor?: ColorInput3D;
   readonly secondaryRoughness?: number;
