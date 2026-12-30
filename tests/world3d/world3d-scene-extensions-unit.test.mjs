@@ -314,3 +314,52 @@ test('UNIT CX08 pipelines made ahead are those the extended draws use', async t 
   assert.ok(colorDraws(drawn.draws).some(draw => draw.pipeline.code.includes('customTexture0')));
   assert.ok(drawn.draws.filter(draw => draw.pipeline.code.includes(SHADOWED.depth)).length === 2);
 });
+
+test('UNIT CX09 soft surfaces take the depth of a material that cuts itself, unless the two passes cut it apart', async t => {
+  const { renderer, frame } = await open(t),
+    { scene, camera, material, mesh } = stage(),
+    pane = new w.Mesh3D(mesh.geometry, w.createStandardMaterial3D({ alphaMode: 'blend' })).setPosition(0, 0, 2),
+    map = new w.Texture3D({ data: new Uint8Array(4), width: 1, height: 1 });
+  pane.material.softness = 1;
+  scene.addChild(pane);
+  renderer.shadowsEnabled = false;
+  Object.assign(renderer.postProcess, { enabled: true, bloom: false, fxaa: false, msaa: false });
+  // The renderer's own threshold, so that one box will do.
+  renderer.sceneDepthPlan.minTriangles = 0;
+  /** `shared` where the depth of the scene serves as it is, `mended` where the box is drawn into a copy of it. */
+  const how = () => {
+    const { passes } = frame(scene, camera),
+      depths = passes.filter(pass => pass.descriptor.depthStencilAttachment);
+    if (depths.some(pass => pass.descriptor.depthStencilAttachment.depthReadOnly)) return 'shared';
+    return depths.find(pass => !pass.colors.length)?.draws.length === 2 ? 'mended' : 'drawn';
+  };
+  const cut = wgsl => {
+    material.extension = createMaterialExtension3D(define({ wgsl }));
+    return how();
+  };
+  const byAlpha = 'if (base.a < 0.5) { discard; }',
+    dims = 'base = vec4f(base.rgb, base.a * 0.5);';
+  assert.equal(cut(SHADOWED), 'shared');
+  assert.equal(cut({ depth: byAlpha }), 'shared');
+  assert.equal(cut({ depth: 'if (base.r < 0.5) { discard; }' }), 'mended');
+  assert.equal(cut({ base: dims, depth: byAlpha }), 'mended');
+  // What never looks at the alpha may do with it as it likes.
+  assert.equal(cut({ base: dims, depth: SHADOWED.depth }), 'shared');
+  // The extra pass has the map of a cut-out only.
+  material.map = map;
+  assert.equal(cut({ depth: byAlpha }), 'mended');
+  assert.equal(cut(SHADOWED), 'shared');
+  material.alphaMode = 'mask';
+  assert.equal(cut({ depth: byAlpha }), 'shared');
+  assert.equal(cut({ base: dims }), 'mended');
+  // Nor has it the colors of instances.
+  scene.removeChild(mesh);
+  const crowd = new w.InstancedMesh3D(mesh.geometry, material, 1, 4);
+  scene.addChild(crowd);
+  material.map = undefined;
+  material.alphaMode = 'opaque';
+  assert.equal(cut({ depth: byAlpha }), 'shared');
+  crowd.setColorAt(0, 1, 1, 1, 0.25);
+  assert.equal(cut({ depth: byAlpha }), 'mended');
+  assert.equal(cut(SHADOWED), 'shared');
+});

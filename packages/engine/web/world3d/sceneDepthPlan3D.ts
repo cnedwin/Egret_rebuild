@@ -6,8 +6,9 @@
 // written are put after the point where the depth is taken, and drawn into the copy where that pass has them.
 import { drawnInstances3D } from '../../rendering/world3d/AnimationTexture3D.js';
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
+import { MASS_RANGE_STRIDE_3D } from '../../rendering/world3d/massCull3D.js';
 import type { ShaderExtension3D } from '../../rendering/world3d/MaterialExtension3D.js';
-import type { InstancedMesh3D } from '../../rendering/world3d/Mesh3D.js';
+import type { InstancedMesh3D, Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import type { RenderItem3D, RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import { drawsAfterPost3D } from './frame3D.js';
 import { writesSceneDepth3D } from './pipelinePreparation3D.js';
@@ -55,7 +56,8 @@ export class SceneDepthPlan3D {
     this.late = this.patched = false;
     this.saved = 0;
     roles.length = opaque.length;
-    let line = false;
+    let line = false,
+      order = 0;
     for (let i = 0; i < opaque.length; i++) {
       const item = opaque[i]!,
         { material } = item,
@@ -67,15 +69,16 @@ export class SceneDepthPlan3D {
         if (extra) role = PATCH_3D;
       } else if (material.softness > 0 || (writes && (!extra || !alike(item)))) {
         role = extra ? LATE_3D | PATCH_3D : LATE_3D;
+        if (!this.late) order = item.order ?? item.mesh.renderOrder;
         this.late = true;
         // Lines often lie in the very plane of a surface, where the later of the two shows.
         line ||= item.geometry.topology !== 'triangles';
         // Without a depth of its own, what it covers depends on what was drawn before it.
         if (!writes) return;
       } else {
-        if (this.late && (!writes || line)) return;
-        if (extra)
-          this.saved += (item.count / 3) * (item.mesh.isInstanced ? drawnInstances3D(item.mesh as InstancedMesh3D) : 1);
+        // So does a surface that the application asks to have drawn over another in its own plane.
+        if (this.late && (!writes || line || (item.order ?? item.mesh.renderOrder) > order)) return;
+        if (extra) this.saved += (item.count / 3) * copies(item);
       }
       if (role & PATCH_3D) this.patched = true;
       roles[i] = role;
@@ -93,24 +96,66 @@ export class SceneDepthPlan3D {
   }
 }
 
+/** How many times a draw shows its triangles. */
+function copies({ mesh, mass, massPart }: RenderItem3D): number {
+  if (!mass) return mesh.isInstanced ? drawnInstances3D(mesh as InstancedMesh3D) : 1;
+  let rows = 0;
+  for (let i = mass.starts[massPart!]!; i < mass.starts[massPart! + 1]!; i++)
+    rows += mass.ranges[i * MASS_RANGE_STRIDE_3D + 4]!;
+  return rows;
+}
+
 /** Whether an item covers the same pixels in the scene as in the extra pass, its hooks and extensions aside. */
 export function coversAlike3D({ mesh, material }: RenderItem3D): boolean {
   if (!mesh.isInstanced) return true;
   // Depth passes leave particles where they started, and do without the colors of instances, whose alpha cuts too.
-  return !(
-    mesh instanceof GpuParticles3D ||
-    (material.alphaMode === 'mask' &&
-      (mesh as InstancedMesh3D).instanceColors !== undefined &&
-      (mesh as InstancedMesh3D).instanceColorSize === 4)
-  );
+  return !(mesh instanceof GpuParticles3D || (material.alphaMode === 'mask' && instanceAlpha(mesh)));
+}
+function instanceAlpha(mesh: Mesh3D): boolean {
+  const { instanceColors, instanceColorSize } = mesh as InstancedMesh3D;
+  return instanceColors !== undefined && instanceColorSize === 4;
 }
 
-const alphaKept = new WeakMap<ShaderExtension3D, boolean>();
-/** Whether the `base` slot of an extension, which only the scene runs, leaves alone the alpha that decides a cut. */
-export function keepsAlpha3D(extension: ShaderExtension3D): boolean {
-  const text = extension.wgsl.base;
-  if (text === undefined) return true;
-  let kept = alphaKept.get(extension);
-  if (kept === undefined) alphaKept.set(extension, (kept = !/\bbase\b(?!\s*\.\s*(?:rgb|xyz|[rgbxyz])\b)/.test(text)));
-  return kept;
+/** What an extension does with `base`, whose alpha may decide which pixels a surface covers. */
+interface BaseUse3D {
+  /** Its `base` slot, which only the scene runs, may change that alpha. */
+  readonly changes: boolean;
+  /** Its `depth` slot looks at it, */
+  readonly tests: boolean;
+  /** or at the color, of which the extra pass has less. */
+  readonly colors: boolean;
+}
+const baseUses = new WeakMap<ShaderExtension3D, BaseUse3D>();
+function baseUse(extension: ShaderExtension3D): BaseUse3D {
+  let use = baseUses.get(extension);
+  if (!use) {
+    const { base = '', depth = '' } = extension.wgsl;
+    use = {
+      changes: /\bbase\b(?!\s*\.\s*(?:rgb|xyz|[rgbxyz])\b)/.test(base),
+      tests: /\bbase\b/.test(depth),
+      colors: /\bbase\b(?!\s*\.\s*[aw]\b)/.test(depth)
+    };
+    baseUses.set(extension, use);
+  }
+  return use;
+}
+/** Whether an extension of the material and the `added` ones of the scene cut an item alike in both passes. */
+export function extensionsCutAlike3D(
+  { mesh, material }: RenderItem3D,
+  added: readonly { readonly extension?: ShaderExtension3D }[]
+): boolean {
+  const program = material.extension?.program;
+  let tests = false,
+    changes = false;
+  for (let i = -1; i < added.length; i++) {
+    const extension = i < 0 ? program : added[i]!.extension;
+    if (!extension) continue;
+    const use = baseUse(extension);
+    if (use.colors) return false;
+    tests ||= use.tests;
+    changes ||= use.changes;
+  }
+  // The extra pass leaves out the map of a surface without a cutoff, and the colors of instances.
+  if (tests && ((material.map && material.alphaMode !== 'mask') || instanceAlpha(mesh))) return false;
+  return !(changes && (tests || material.alphaMode === 'mask'));
 }

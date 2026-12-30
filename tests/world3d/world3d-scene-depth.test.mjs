@@ -14,6 +14,11 @@ const box = w.createBoxGeometry3D();
 const mesh = (material, z = 0, geometry = box) => new w.Mesh3D(geometry, material).setPosition(0, 0, z);
 const lit = (fields = {}) => Object.assign(w.createStandardMaterial3D(), fields);
 const seeThrough = (fields = {}) => Object.assign(w.createStandardMaterial3D({ alphaMode: 'blend' }), fields);
+const HOLES = w.createCustomShader3D({
+  key: 'holes',
+  wgsl: 'fn customFragment(color: vec4f, worldPosition: vec3f, normal: vec3f, uv: vec2f) -> vec4f { if (uv.x > 0.5) { discard; } return color; }',
+  glsl: 'vec4 customFragment(vec4 color, vec3 worldPosition, vec3 normal, vec2 uv) { if (uv.x > 0.5) discard; return color; }'
+});
 const lines = () =>
   Object.assign(new w.Geometry3D(), { topology: 'lines' }).setAttribute(
     'position',
@@ -117,6 +122,26 @@ test('both renderers keep the extra pass for few triangles', async t => {
   }
 });
 
+test('both renderers count every instance of a mass that the camera sees', async t => {
+  for (const [name, count, taken] of [
+    ['webgpu', 10000, false],
+    ['webgpu', 20000, true],
+    ['webgl2', 20000, false],
+    ['webgl2', 200000, true]
+  ]) {
+    const { frame, scene, camera, renderer } = name === 'webgpu' ? await gpuStage(t, null) : glStage(t, null);
+    const crowd = w.createMassInstances3D({ levels: [{ geometry: box, material: lit() }], capacity: count });
+    for (let i = 0; i < count; i++) crowd.setInstance(i, [0, 0, 0]);
+    scene.addChild(crowd);
+    assert.equal(frame().words[0] !== 'depth', taken, `${name} with ${count * 12} triangles in one mass`);
+    // What the camera does not see is no saving.
+    camera.setPosition(0, 0, 8).lookAt(0, 0, 60);
+    scene.addChild(mesh(seeThrough({ softness: 1 }), 12));
+    frame();
+    assert.equal(renderer.sceneDepthPlan.source, 'draw', `${name}, looking away`);
+  }
+});
+
 test('WebGPU draws what has another depth after the depth is taken', async t => {
   const { frame, scene, wall } = await gpuStage(t);
   const sign = mesh(lit({ billboard: true }), 1);
@@ -127,10 +152,7 @@ test('WebGPU draws what has another depth after the depth is taken', async t => 
   assert.deepEqual(seen.passes.map(drawn), [1, 1, 2]);
   // One with a depth in the extra pass that its hook cuts holes in is drawn into the copy as well.
   sign.material.billboard = false;
-  sign.material.shader = w.createCustomShader3D({
-    key: 'holes',
-    wgsl: 'fn customFragment(color: vec4f, worldPosition: vec3f, normal: vec3f, uv: vec2f) -> vec4f { if (uv.x > 0.5) { discard; } return color; }'
-  });
+  sign.material.shader = HOLES;
   seen = frame();
   assert.deepEqual(seen.passes.map(drawn), [1, 2, 2]);
   // The scene has no trace of what waits for the post chain.
@@ -171,6 +193,18 @@ test('an order that would change keeps the extra pass', async t => {
   scene.addChild(last);
   assert.deepEqual(frame().words, ['depth', 'scene']);
   wire.renderOrder = 2;
+  assert.deepEqual(frame().words, ['scene', 'copy', 'again']);
+  // So does a surface laid over another in its own plane, which the application puts after it.
+  scene.removeChild(wire);
+  scene.removeChild(last);
+  const pierced = lit({ shader: HOLES }),
+    under = mesh(pierced, 1),
+    cover = mesh(lit(), 1);
+  cover.renderOrder = 1;
+  scene.addChild(under);
+  scene.addChild(cover);
+  assert.deepEqual(frame().words, ['depth', 'scene']);
+  cover.renderOrder = -1;
   assert.deepEqual(frame().words, ['scene', 'copy', 'again']);
 });
 
@@ -259,10 +293,7 @@ test('WebGL2 copies the depth of the scene between its solid and its soft surfac
   scene.addChild(sign);
   assert.deepEqual(frame().words, ['scene', 'copy', 'scene', 'soft']);
   sign.material.billboard = false;
-  sign.material.shader = w.createCustomShader3D({
-    key: 'holes',
-    glsl: 'vec4 customFragment(vec4 color, vec3 worldPosition, vec3 normal, vec2 uv) { if (uv.x > 0.5) discard; return color; }'
-  });
+  sign.material.shader = HOLES;
   assert.deepEqual(frame().words, ['scene', 'copy', 'depth', 'scene', 'soft']);
 });
 
