@@ -150,7 +150,11 @@ export function massSources3D(sources: ShaderSources3D, fading: boolean, imposto
       '\n    vec4 world = model * vec4(position, 1.0);\n',
       '    world = vec4(egretImpostorCorner(model, position.xy), 1.0);\n'
     );
-    vertex = put(vertex, '\n    vUv1 = aUv1;\n', '    vNormal = model[1].xyz;\n    vImpostorAcross = vec4(model[0].xyz, determinant(mat3(model)));\n');
+    vertex = put(
+      vertex,
+      '\n    vUv1 = aUv1;\n',
+      '    vNormal = model[1].xyz;\n    vImpostorAcross = vec4(model[0].xyz, determinant(mat3(model)));\n'
+    );
     // The slopes of the picture's place are asked for before any pixel is given up.
     fragment = put(
       fragment,
