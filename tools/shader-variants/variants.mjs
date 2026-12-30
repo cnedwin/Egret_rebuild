@@ -19,6 +19,7 @@ import { completeRow, coveringDesign, createSpace, flag } from './design.mjs';
 import {
   extendedLayout,
   extensionRows,
+  massPrograms,
   outputTargets,
   textureHooks,
   textureMaterials,
@@ -1017,6 +1018,21 @@ export function enumerateShaderVariants(generators) {
       { pass: kind, defines: program.defines },
       program.vertex,
       program.fragment
+    );
+  }
+
+  // A mass of instances: the program of an instanced draw, made to read rows of its own.
+  for (const { id, material, kind, flags, fading, impostor } of massPrograms(g.world3d)) {
+    const row = Object.fromEntries([...flags, 'instancing', 'instanceColor'].map(name => [name, true])),
+      program = glslProgram(row, g, material),
+      { vertex, fragment } = g.materialWebGL2.massSources3D(program, fading, impostor);
+    addProgram(
+      'world3d-material',
+      'material/mass-' + id,
+      'mass: ' + id,
+      { pass: kind, fading, impostor, defines: program.defines },
+      vertex,
+      fragment
     );
   }
 

@@ -96,6 +96,9 @@ export type {
   FrameReport3D,
   FrameTrace3D
 } from './frameTrace3D.js';
+
+export { bakeImpostor3D } from './impostorBake3D.js';
+export type { BakedImpostor3D, ImpostorBakeOptions3D } from './impostorBake3D.js';
 export { loadStreamedTexture3D } from './loaders3D.js';
 export type { TextureStreamingInfo3D, TextureStreamingSettings3D } from './textureStreaming3D.js';
 export { POST_PASS_LIMITS_3D, createPostPass3D, postPassFromCustom3D } from './postPass3D.js';

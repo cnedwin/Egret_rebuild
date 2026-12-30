@@ -81,6 +81,31 @@ export function extensionMaterials(world3d) {
  * and `adds`: extensions, customTextures, outputs, manyMorphs and, where the pass has attachments the draw leaves
  * alone, passOutputs.
  */
+/** The material of an impostor, which carries the extension that draws its pictures. */
+const impostorMaterial = world3d => {
+  const data = { width: 4, height: 4, data: new Uint8Array(64) };
+  return world3d.createImpostor3D({
+    grid: 2,
+    center: [0, 0, 0],
+    radius: 1,
+    roughness: 1,
+    color: data,
+    normalDepth: data
+  }).material;
+};
+/** What the draws of a mass of instances never have: it places its instances by itself, and they are solid and still. */
+const NOT_IN_MASS = [
+  'instancing',
+  'instanceColor',
+  'skinning',
+  'skinInstancing',
+  'morph',
+  'gpuParticles',
+  'billboard',
+  'screenSpace',
+  'alphaBlend'
+];
+
 export function extensionRows({ wgsl3D, world3d }) {
   const rows = [],
     add = (id, flags, adds, maximal = false) => rows.push({ id, flags, adds, maximal });
@@ -122,6 +147,26 @@ export function extensionRows({ wgsl3D, world3d }) {
     if (capabilities.length > 0)
       each('material-' + id + '-scene', material.shading, [material.extension.program, ...capabilities], flags);
   }
+  // Masses of instances: whole and fading, with a vertex hook and without, plain and cut out.
+  const still = Object.fromEntries(NOT_IN_MASS.map(name => [name, false]));
+  wgsl3D.MASS_SHADERS_3D.forEach((extension, index) => {
+    const vertexHook = index >= 2;
+    for (const shading of vertexHook ? ['standard', 'unlit'] : [...LIT, 'unlit', 'matcap'])
+      for (const alphaMask of [false, true])
+        each(
+          extension.key + '-' + shading + (alphaMask ? '-mask' : ''),
+          shading,
+          [extension, ...(LIT.includes(shading) ? capabilities : [])],
+          { ...still, vertexHook, alphaMask, map: alphaMask }
+        );
+    if (!vertexHook)
+      each(
+        extension.key + '-impostor',
+        'standard',
+        [extension, impostorMaterial(world3d).extension.program, ...capabilities],
+        { ...still, vertexHook, alphaMask: false, doubleSided: true, normalMap: false, map: false }
+      );
+  });
   for (const [name, customTextures] of Object.entries(TEXTURE_SETS))
     for (const shading of ['standard', 'unlit']) {
       const flags = {
@@ -259,6 +304,33 @@ export function extendedLayout(features, shared) {
       [...draw, ...buffers.map((_, index) => ({ binding: 2 + index, visibility: VERTEX, buffer: storage }))]
     ]
   };
+}
+
+/** The programs of masses of instances on WebGL2: the material, the flags of its draws, and what is made of them. */
+export function massPrograms(world3d) {
+  const color = ['normal', 'uv', 'toneMapped'],
+    maximal = [...color, 'tangent', 'color', 'receiveShadow', 'environment', 'fog'],
+    depth = ['depthOnly', 'normal', 'uv'],
+    impostor = impostorMaterial(world3d);
+  const materials = ['standard', 'lambert', 'phong', 'toon', 'unlit', 'matcap'].flatMap(shading =>
+    ['opaque', 'mask'].map(alphaMode => ({
+      id: shading + '-' + alphaMode,
+      material: new world3d.Material3D(shading, { alphaMode })
+    }))
+  );
+  return [...materials, { id: 'impostor', material: impostor, impostor: true }].flatMap(
+    ({ id, material, impostor = false }) =>
+      Object.entries({ color, maximal, depth }).flatMap(([kind, flags]) =>
+        [false, true].map(fading => ({
+          id: id + (fading ? '-fading' : '') + '-' + kind,
+          material,
+          kind,
+          flags,
+          fading,
+          impostor
+        }))
+      )
+  );
 }
 
 /** Materials whose custom shader reads textures, for the WebGL2 programs. */

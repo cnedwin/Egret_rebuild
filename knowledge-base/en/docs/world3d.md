@@ -127,6 +127,8 @@ camera.layerMask &= ~SHADOW_ONLY
 
 Twelve figures of 120,000 triangles each were given casters of 24,000 on an Apple M4 Pro at 2560 × 1440. A frame went from 8.99 to 4.37 million triangles. With ambient occlusion it took 5.6 instead of 6.6 ms on WebGPU and 9.4 instead of 9.5 ms on WebGL2, and without it 5.2 instead of 5.5 ms and 6.7 instead of 7.4 ms. The pictures differed by 0.1 of 255 levels on average.
 
+Trees, rocks and other still things in great numbers choose the model that casts by themselves: see [masses of instances](world3d-mass-instances.md).
+
 ### Soft ground contacts
 
 For a crowd on a phone, add `new ContactShadows3D(capacity, color)` to the scene once. It draws all visible contacts as soft ellipses in one transparent instanced draw, including when shadow maps are off. Each lies on a single plane. Supply the point and upward normal of the ground under the actor, in batch space. Skip a missing receiver, for example over a cliff. The batch has no light or terrain queries of its own.

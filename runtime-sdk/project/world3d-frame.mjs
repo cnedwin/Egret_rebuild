@@ -13,7 +13,7 @@ import {encodeWorldUvTransforms} from './world3d-uv-transform.mjs';
 import {encodeWorldBillboards} from './world3d-billboard.mjs';
 import {encodeWorldWater} from './world3d-water.mjs';
 import {encodeThinTransmissionPlan} from './world3d-thin-transmission.mjs';
-import { InstancedMesh3D, RenderList3D } from '@egret/engine/world3d';
+import { InstancedMesh3D, MassInstances3D, RenderList3D } from '@egret/engine/world3d';
 
 import { planWorldLighting, encodeTiledLightLane } from './world3d-lighting.mjs';
 import { encodeWorldFx, WORLD_FX_MAX_BYTES } from './world3d-custom-fragment.mjs';
@@ -469,6 +469,8 @@ export function createWorldProjectEncoder({ portableSkin = false, allowStreaming
     instances?.validateScene(scene);
     setDetailTier3D(list,tier);
     list.build(scene, camera);
+    if (list.opaque.some(item => item.mass) || list.shadowCasters.some(mesh => mesh instanceof MassInstances3D))
+      reject('a mass of instances; createPlainMass3D() stands ordinary instances in for one');
     if (instances) {
       // RenderList3D can retain a zero-sized group because an empty sphere
       // bypasses frustum culling. No main or shadow draw owns such a group.

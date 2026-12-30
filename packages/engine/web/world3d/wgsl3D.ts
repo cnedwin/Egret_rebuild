@@ -10,6 +10,9 @@ import { INDIRECT_LIGHT_EXTENSION_3D } from './probeShader3D.js';
 import { SCENE_OUTPUTS_3D } from './sceneOutputs3D.js';
 import { extensionDeclarations3D, extensionKey3D, hasSlot3D, needs3D, slot3D } from './shaderExtensions3D.js';
 
+/** The extensions that draw masses of instances. */
+export { MASS_SHADERS_3D } from '../../rendering/world3d/massShader3D.js';
+
 export interface ShaderFeatures3D {
   readonly shading: 'unlit' | 'lambert' | 'phong' | 'standard' | 'toon' | 'matcap';
   readonly depthOnly: boolean;

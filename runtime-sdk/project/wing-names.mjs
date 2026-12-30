@@ -33,6 +33,7 @@ const ABSENT_3D = [
   ['captureCubeTexture3D Atmosphere3D createAtmosphere3D createPostPass3D postPassFromCustom3D POST_PASS_LIMITS_3D', ...RENDERER],
   ['bakeInBackground3D pictureAlbedo3D', 'they bake between the frames of a page and read pictures through a canvas',
     'startLightProbeBake3D() bakes in steps of its own, though a native game draws the plain light of the sky'],
+  ['bakeImpostor3D', 'a native world draws no impostors', 'leave the impostor out of createMassInstances3D(): its coarsest model stands in the distance'],
   ['loadCubeTexture3D loadStreamedTexture3D registerWorld3DAssets GLTF_ASSET_3D SCENE_ASSET_3D TEXTURE_ASSET_3D CUBE_TEXTURE_ASSET_3D',
     'the browser downloads what they name', 'loadTexture3D() and loadGltfFromUrl3D() read the package'],
   ['createCanvasFont3D createScreenMarkers3D createNativeScreenMarkers3D createOverlayScreenMarkers3D', 'a page draws these words', 'the text and the sprites of the game are drawn over the world'],
