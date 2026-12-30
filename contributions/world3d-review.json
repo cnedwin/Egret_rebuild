@@ -15,6 +15,16 @@
       "path": "tests/world3d/world3d-consumer-types.test.mjs",
       "originRole": "First-party test that compiles the strict World3D consumer; AI-assisted; Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-prepare-both.test.mjs",
+      "originRole": "First-party tests of preparing a World3D scene on WebGL2; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-prepare-both.json",
+      "originRole": "First-party changelog entry of preparing World3D scenes on every renderer; AI-assisted; Apache-2.0.",
+      "criticalComment": false
     }
   ],
   "documents": []

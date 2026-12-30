@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "noEmit": true, "composite": false, "declaration": false, "declarationMap": false },
+  "compilerOptions": { "noEmit": true, "lib": ["ES2022", "DOM", "DOM.Iterable"], "composite": false, "declaration": false, "declarationMap": false },
   "include": ["world3d-open-world.ts"]
 }

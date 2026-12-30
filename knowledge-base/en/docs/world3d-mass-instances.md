@@ -25,7 +25,7 @@ const forest = createMassInstances3D({
 places.forEach(({ position, rotation, scale }, index) => forest.setInstance(index, position, rotation, scale));
 forest.receiveShadow = true;
 scene.addChild(forest);
-await renderer.preparePipelines(scene, camera); // on a loading screen, WebGPU
+await renderer.preparePipelines(scene, camera); // on a loading screen
 ```
 
 - **Places.** `setInstance(index, position, rotation, scale, tint)` takes a quaternion, one number for the size, and three linear shares from 0 to 1 that the colour is multiplied by. A mass holds up to 1,048,576 places of 32 bytes each.
@@ -100,7 +100,7 @@ Other programs ran on the machine, so compare the rows and do not take them for 
 
 ## On other backends
 
-- **WebGL2** draws the same picture. There, one run of instances takes a few more calls, as WebGL2 has no first instance in a draw. Link the programs early with `preparePrograms([{ mesh: forest, material }])`: one request covers all levels.
+- **WebGL2** draws the same picture. There, one run of instances takes a few more calls, as WebGL2 has no first instance in a draw. To link the programs of this mass alone, call `preparePrograms([{ mesh: forest, material }])`: one request covers all levels.
 - **Native games** draw ordinary instances of the models instead: what the camera sees, the nearest 4,096 of each level, without dithering, and the coarsest model where the pictures would be. The player says `mass-as-plain-instances` once. `createPlainMass3D(mass)` does this for any other host that draws no masses: call its `update(camera)` and add its `meshes` where the mass stands.
 - An own renderer pass that asks for movement, such as anti-aliasing over time, gets it on WebGPU: a mass writes how far its node and the camera have moved. An instance that `setInstance` moves is simply elsewhere in the next frame. The dither keeps its pattern on the screen, which such a pass smooths.
 

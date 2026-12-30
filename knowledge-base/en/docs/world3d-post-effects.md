@@ -28,7 +28,7 @@ post.motionBlur.enabled = false; // skipped until it is true again
 
 The same names are in `@egret/engine/webgl2/world3d`, so a game sets them once. `renderer.info.features` tells of each one whether the last frame was drawn with it: `active` or `unavailable`. A frame is drawn without what is not there.
 
-Settings may be changed in any frame. Switching them builds no renderer. On WebGPU, `await renderer.preparePipelines(scene, camera)` with an effect on and once more with it off compiles what both states draw with ahead of time.
+Settings may be changed in any frame. Switching them builds no renderer. On WebGPU, `await renderer.preparePipelines(scene, camera)` with an effect on and once more with it off compiles what both states draw with ahead of time. On WebGL2 the same calls link the programs of the scene, and an effect's own programs link in its first frame.
 
 ## Reflections from the picture
 

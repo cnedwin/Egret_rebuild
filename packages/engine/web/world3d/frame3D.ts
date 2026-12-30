@@ -131,6 +131,17 @@ export interface Renderer3D extends Disposable {
   autoClear: boolean;
   /** Draw to the canvas, or into `target`. Returns false when the device is lost. */
   render(scene: Scene3D, camera: Camera3D, target?: RenderTarget3D): boolean;
+  /**
+   * Make ready while a loading screen shows what the scene's first frame would otherwise wait for: WebGPU's pipelines,
+   * WebGL2's programs. Nothing is drawn or uploaded. `settings` are the post settings to prepare for, those in use
+   * unless given. False says that this device, or a native player, prepared nothing; the game goes on as well.
+   */
+  preparePipelines(
+    scene: Scene3D,
+    camera: Camera3D,
+    target?: RenderTarget3D,
+    settings?: PostProcessSettings3D
+  ): Promise<boolean>;
   setSize(width: number, height: number, pixelRatio?: number): void;
   resizeToDisplaySize(pixelRatio?: number): boolean;
   /** True when textures in this compressed format can be used on this device, in `colorSpace` or else in both. */

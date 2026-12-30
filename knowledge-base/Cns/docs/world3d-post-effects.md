@@ -28,7 +28,7 @@ post.motionBlur.enabled = false; // 先跳过，改回 true 再画
 
 `@egret/engine/webgl2/world3d` 里有同样的名字，游戏只写一遍。`renderer.info.features` 会说明上一帧有没有画上每一项：`active` 或 `unavailable`。没有的那一项会被略过，画面照常画出。
 
-设置在任何一帧都能改。开关不会重建渲染器。在 WebGPU 上，开着时调用一次 `await renderer.preparePipelines(scene, camera)`，关掉再调用一次，两种状态要用的着色器就都提前编译好了。
+设置在任何一帧都能改。开关不会重建渲染器。在 WebGPU 上，开着时调用一次 `await renderer.preparePipelines(scene, camera)`，关掉再调用一次，两种状态要用的着色器就都提前编译好了。在 WebGL2 上，同样的调用提前备好场景的程序，效果自己的程序在它的第一帧备好。
 
 ## 从画面里取反射
 
