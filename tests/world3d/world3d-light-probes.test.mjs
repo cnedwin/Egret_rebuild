@@ -4,16 +4,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  AnimationTexture3D,
+  Attribute3D,
+  BatchedMesh3D,
   HdrCubeTexture3D,
+  HeightField3D,
   IndirectLight3D,
   LIGHT_PROBES3D_LIMITS,
   Light3D,
   LightProbeVolume3D,
+  Lod3D,
   Mesh3D,
+  Object3D,
   Scene3D,
+  ScreenLayer3D,
   SkyLight3D,
+  Terrain3D,
   World3DError,
   createBoxGeometry3D,
+  createMassInstances3D,
+  createPerspectiveCamera3D,
+  createSkinnedInstancedMesh3D,
   createStandardMaterial3D,
   startLightProbeBake3D
 } from '@egret/engine/world3d';
@@ -101,6 +112,57 @@ test('a closed room stays dark however the grid falls, up to its edges and corne
   }
 });
 
+test('no light comes through walls a tenth of the spacing thick, nor along the corners of a house set across the grid', () => {
+  const sky = new SkyLight3D().addAmbient(1, 1, 1),
+    size = [4, 3, 4];
+  for (const [thick, yaw, offsets, most] of [
+    // Here a probe stands right beside a wall.
+    [0.1, 0, [0.95], 0],
+    [0.2, 0, [0.15], 0],
+    [0.4, 0.5, [0.05, 0.3, 0.55, 0.8], 0.004]
+  ]) {
+    const scene = new Scene3D(),
+      house = new Scene3D(),
+      turn = new Object3D(),
+      t = thick;
+    // Six slabs around a room of 4 by 3 by 4 metres, with no way in.
+    block(house, [-2 - t, -t, -2 - t], [2 + t, 0, 2 + t]);
+    block(house, [-2 - t, 3, -2 - t], [2 + t, 3 + t, 2 + t]);
+    block(house, [-2 - t, 0, -2 - t], [-2, 3, 2 + t]);
+    block(house, [2, 0, -2 - t], [2 + t, 3, 2 + t]);
+    block(house, [-2, 0, -2 - t], [2, 3, -2]);
+    block(house, [-2, 0, 2], [2, 3, 2 + t]);
+    for (const slab of [...house.children]) turn.addChild(slab);
+    turn.setRotation(0, yaw, 0);
+    scene.addChild(turn);
+    let bright = 0,
+      count = 0;
+    for (const off of offsets) {
+      const box = { min: [-3 - off, -0.7 - off, -3 - off], max: [3.6, 3.9, 3.6], spacing: 1 },
+        volume = bake(scene, box, { rays: 64 });
+      volume.relight(sky, []);
+      for (let axis = 0; axis < 3; axis++)
+        for (const far of [0, 1])
+          for (let i = 0.5; i < 24; i++)
+            for (let j = 0.5; j < 24; j++) {
+              const at = [0, 0, 0],
+                normal = [0, 0, 0];
+              at[axis] = far ? size[axis] - 1e-3 : 1e-3;
+              normal[axis] = far ? -1 : 1;
+              const [b, c] = [0, 1, 2].filter(a => a !== axis);
+              at[b] = (size[b] * i) / 24;
+              at[c] = (size[c] * j) / 24;
+              const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)],
+                around = ([x, y, z]) => [cos * x + sin * z, y, cos * z - sin * x];
+              if (green(volume, around([at[0] - 2, at[1], at[2] - 2]), around(normal), sky) > 0.1) bright++;
+              count++;
+            }
+    }
+    // Outside, the same surfaces gather 1.
+    assert.ok(bright / count <= most, `walls of ${thick} at ${yaw}: ${bright} of ${count} places are lit`);
+  }
+});
+
 test('open ground gathers the whole sky and nothing twice', () => {
   const scene = new Scene3D();
   block(scene, [-60, -1, -60], [60, 0, 60], 0x000000);
@@ -140,6 +202,109 @@ test('a coloured wall in the sun colours what stands before it, and follows the 
   volume.relight(overcast, []);
   volume.sample(out, [-0.9, 1.5, 0], [-1, 0, 0], overcast);
   assert.ok(out[0] > out[1] + 0.15, `wall under a grey sky: ${out}`);
+});
+
+test('a sun that sinks below the horizon takes its light along, unless it was baked for down there', () => {
+  const scene = new Scene3D(),
+    out = [0, 0, 0],
+    dark = new SkyLight3D(),
+    toward = degrees => ({
+      direction: [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180), 0],
+      color: [2, 2, 2]
+    });
+  block(scene, [-2, -3, -4], [-1.6, 3, 4], 0xffffff);
+  const lit = (volume, degrees) => {
+    volume.relight(dark, [toward(degrees)]);
+    volume.sample(out, [-0.9, 0.5, 0], [-1, 0, 0], dark);
+    return out[1];
+  };
+  const usual = bake(scene, { min: [-3, -1, -3], max: [3, 2, 3] }),
+    level = lit(usual, 0);
+  assert.ok(level > 0.3, `at the horizon: ${level}`);
+  let before = level;
+  for (let degrees = -0.25; degrees >= -8; degrees -= 0.25) {
+    const now = lit(usual, degrees);
+    assert.ok(now <= before + 1e-6 && before - now < level * 0.08, `at ${degrees}: ${before}, then ${now}`);
+    before = now;
+  }
+  for (const degrees of [-8, -20, -45]) assert.equal(lit(usual, degrees), 0, `at ${degrees}`);
+  // An island in the air can be lit from below: bake for it.
+  const island = bake(scene, { min: [-3, -1, -3], max: [3, 2, 3] }, { suns: [toward(-30).direction] });
+  assert.ok(lit(island, -30) > level / 2);
+});
+
+test('of an object with levels of detail the finest is baked, whichever a camera saw last', () => {
+  const scene = new Scene3D(),
+    lod = new Lod3D(),
+    wall = () =>
+      new Mesh3D(
+        createBoxGeometry3D({ width: 0.4, height: 6, depth: 8 }),
+        createStandardMaterial3D({ color: 0xff0000 })
+      );
+  lod.addLevel(wall(), 0);
+  lod.addLevel(new Mesh3D(createBoxGeometry3D({ width: 3, height: 3, depth: 3 }), createStandardMaterial3D()), 20);
+  lod.addLevel(new Object3D(), 60);
+  lod.setPosition(-1.8, 0, 0);
+  scene.addChild(lod);
+  const saw = distance => {
+      if (distance !== undefined) lod.select(distance, 0, 0);
+      const shown = lod.levels.map(level => level.object.visible),
+        bytes = bake(scene, { min: [-3, 0, -3], max: [3, 2, 3], spacing: 2 }, { rays: 32 }).toBytes();
+      assert.deepEqual(
+        lod.levels.map(level => level.object.visible),
+        shown,
+        'the bake leaves the levels alone'
+      );
+      return bytes;
+    },
+    near = saw(0);
+  for (const distance of [30, 100]) assert.deepEqual(saw(distance), near, `last seen from ${distance}`);
+});
+
+test('a batch and a terrain are baked as they show from close by before anything was drawn, and what is no surface is not', () => {
+  const around = { min: [-3, 0, -3], max: [3, 2, 3], spacing: 2 },
+    material = createStandardMaterial3D({ color: 0xffaa66 }),
+    shape = createBoxGeometry3D({ width: 0.4, height: 6, depth: 8 }),
+    baked = (...objects) => {
+      const scene = new Scene3D();
+      for (const object of objects) scene.addChild(object);
+      return bake(scene, around, { rays: 32 }).toBytes();
+    };
+  const plain = new Mesh3D(shape, material),
+    batch = new BatchedMesh3D(material);
+  batch.addGeometry(shape);
+  const wanted = baked(plain);
+  assert.notDeepEqual(wanted, baked());
+  assert.deepEqual(baked(batch), wanted);
+
+  const heights = Float32Array.from({ length: 33 * 33 }, (_, i) => Math.sin(i % 33) * Math.cos(Math.floor(i / 33))),
+    ground = () =>
+      new Terrain3D(new HeightField3D({ width: 16, depth: 16, columns: 33, rows: 33, heights }), material, {
+        chunkCells: 16
+      }),
+    [far, near] = [ground(), ground()],
+    levels = far.chunkLevels;
+  near.update(createPerspectiveCamera3D());
+  assert.deepEqual(near.chunkLevels, [0, 0, 0, 0]);
+  assert.ok(levels.every(level => level > 0));
+  assert.deepEqual(baked(far), baked(near));
+  assert.deepEqual(far.chunkLevels, levels, 'the bake leaves the levels alone');
+
+  // A backdrop drawn over the screen, and a crowd posed by the graphics card.
+  const backdrop = new ScreenLayer3D({ width: 2, height: 2, data: new Uint8Array(16) }, { order: 'underlay' }),
+    body = createBoxGeometry3D({ width: 0.4, height: 6, depth: 8 }),
+    { count } = body.getAttribute('position'),
+    // Two frames of one bone, a clip in the second.
+    poses = new AnimationTexture3D(1, 1, new Float32Array(64), [{ name: 'rest', start: 1, frames: 1, duration: 0 }]);
+  body.setAttribute('joints', new Attribute3D(new Uint16Array(count * 4), 4));
+  body.setAttribute('weights', new Attribute3D(new Float32Array(count * 4).fill(0.25), 4));
+  const crowd = createSkinnedInstancedMesh3D(body, material, poses, 1);
+  crowd.setTransformAt(0, [0, 0, 0]);
+  assert.deepEqual(baked(plain, backdrop), wanted);
+  assert.deepEqual(baked(crowd), baked());
+  const forest = createMassInstances3D({ capacity: 1, levels: [{ geometry: shape, material, distance: 100 }] });
+  forest.setInstance(0, [50, 0, 0]);
+  assert.deepEqual(baked(forest), baked());
 });
 
 test('walking through a doorway darkens the light in small steps', () => {
@@ -300,6 +465,67 @@ test('a scene has its probes follow sky and sun a slice at a time, and rests whe
   indirect.update(scene, lights);
   assert.equal(lit(), 100);
   assert.notDeepEqual(volume.records, still);
+});
+
+test('the light follows a dim sky under a sun in steps too small to see', () => {
+  const scene = room(true),
+    volume = bake(scene, { min: [-3.4, 0, -2.4], max: [3.4, 3.4, 4], spacing: 1 }, { rays: 32 }),
+    indirect = new IndirectLight3D(),
+    sun = new Light3D('directional', { intensity: 0.0004 }),
+    lights = distant({ directionalLights: [sun] });
+  indirect.volumes.push(volume);
+  sun.setRotation(-1, 0.4, 0);
+  sun.updateWorldMatrices();
+  let before;
+  // Dusk: the sky loses a hundredth of its light a picture.
+  for (let sky = 0.05; sky > 0.001; sky *= 0.99) {
+    lights.ambient = [sky, sky, sky];
+    indirect.update(scene, lights);
+    // Light that came back from surfaces, at a probe in the room.
+    const now = volume.records.slice(4, 8).reduce((sum, value) => sum + Math.abs(value), 0);
+    if (before) assert.ok(before / now < 1.015, `at ${sky}: ${before}, then ${now}`);
+    before = now;
+  }
+});
+
+test('settings that are no numbers slow the light down and never stop it', () => {
+  const scene = room(true),
+    volume = bake(scene, { min: [-3.4, 0, -2.4], max: [3.4, 3.4, 4], spacing: 2 }, { rays: 32 }),
+    indirect = new IndirectLight3D(),
+    lights = distant({ ambient: [0.5, 0.5, 0.5] });
+  indirect.volumes.push(volume);
+  for (const value of [NaN, -5, undefined, 0]) {
+    indirect.probesPerFrame = value;
+    lights.ambient = lights.ambient.map(light => light * 1.5);
+    const before = volume.records.slice();
+    for (let i = 0; i < volume.probeCount; i++) indirect.update(scene, lights);
+    assert.notDeepEqual(volume.records, before, `probesPerFrame ${value}`);
+    assert.equal(indirect.settled, true);
+  }
+  for (const [weight, share] of [
+    [NaN, 0],
+    [-1, 0],
+    [7, 1],
+    [0.5, 0.5]
+  ]) {
+    volume.weight = weight;
+    assert.equal(volume.sample([0, 0, 0], [0, 1, 0], [0, 1, 0], indirect.sky), share, `weight ${weight}`);
+  }
+});
+
+test('a volume that was disposed of lights nothing, as a reflection probe', () => {
+  const scene = room(true),
+    volume = bake(scene, { min: [-3.4, 0, -2.4], max: [3.4, 3.4, 4], spacing: 2 }, { rays: 32 }),
+    indirect = new IndirectLight3D(),
+    lights = distant({ ambient: [0.5, 0.5, 0.5] });
+  indirect.volumes.push(volume);
+  indirect.update(scene, lights);
+  assert.equal(indirect.table[11], 1);
+  const dim = indirect.brightnessAt([0, 1, 0]);
+  volume.dispose();
+  indirect.update(scene, lights);
+  assert.equal(indirect.table[11], 0);
+  assert.ok(indirect.brightnessAt([0, 1, 0]) > dim, 'the open sky is back');
 });
 
 test('a scene takes the sky from its environment when it can read it', () => {

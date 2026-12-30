@@ -175,7 +175,7 @@ export class IndirectLightPass3D implements SceneExtension3D {
     if (!own || own.takenAt === own.frame) return;
     own.takenAt = own.frame;
     const { captures } = own;
-    for (let side = Math.max(Math.floor(light.facesPerFrame), 1); side > 0; side--) {
+    for (let side = Math.max(Math.floor(light.facesPerFrame) || 1, 1); side > 0; side--) {
       const turn = captures.next(light);
       if (!turn) return;
       const { probe, slot, face } = turn,

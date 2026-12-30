@@ -7,6 +7,7 @@ import {
   BORROWED_TRUST_3D,
   LEAST_SHARE_3D,
   LEAST_BOUNCE_3D,
+  LEAST_TRUST_3D,
   LIGHT_PROBES3D_LIMITS,
   REACH_BELOW,
   REACH_STEPS
@@ -73,17 +74,20 @@ fn probesAround(position: vec3f, normal: vec3f) -> ProbeLight {
             let packed = u32(max(reach, 0.0));
             let sides = vec3f(f32(packed & 255u), f32((packed >> 8u) & 255u), f32((packed >> 16u) & 255u));
             let shares = mix(1.0 - part, part, corner);
-            let open = 1.0 - smoothstep(vec3f(0.0), vec3f(1.0), (1.0 - shares - sides / ${number(REACH_STEPS)} + ${number(REACH_BELOW)}) / turn.w);
+            let past = max((1.0 - shares - sides / ${number(REACH_STEPS)} + ${number(REACH_BELOW)}) / turn.w, vec3f(0.0));
+            let open = 1.0 - smoothstep(vec3f(0.0), vec3f(1.0), past);
             let clear = open.x * open.y * open.z;
+            let hidden = 1.0 / (1.0 + dot(past, past));
             let back = index / scale.xyz - place;
             let toward = dot(back, facing) / max(length(back), turn.z) * 0.5 + 0.5;
-            let trust = select(max(clear * clear * clear * (toward * toward + 0.05), 0.0001), ${number(BORROWED_TRUST_3D)}, reach < 0.0);
+            let least = ${number(LEAST_TRUST_3D)} * hidden * hidden * hidden * hidden;
+            let trust = select(max(clear * clear * clear * (toward * toward + 0.05), least), ${number(BORROWED_TRUST_3D)}, reach < 0.0);
             let weight = shares.x * shares.y * shares.z * trust;
             total += weight;
             records[near] = record;
             weights[near] = weight;
         }
-        if (total < 1e-9) { continue; }
+        if (total <= 0.0) { continue; }
         // About half of the probes lie behind the surface: their light is not even read. What the others lose keeps
         // the light without a step where one comes to count.
         var kept = 0.0;

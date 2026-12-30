@@ -332,7 +332,8 @@ export class PostChainWebGPU3D {
     plan: PostPlan3D,
     settings: PostProcessSettings3D,
     outputFormat: GPUTextureFormat,
-    msaa: boolean
+    msaa: boolean,
+    probes: boolean
   ): Promise<void> {
     const jobs: Promise<unknown>[] = [],
       make = (name: keyof typeof SHADERS | keyof typeof HOOKED, format = HDR, additive = false): void => {
@@ -377,10 +378,17 @@ export class PostChainWebGPU3D {
       if (display && !fxaa && !isPostPass3D(plan.display[plan.display.length - 1]!)) make('copy', outputFormat);
       for (const steps of [plan.scene, plan.hdr, plan.composite])
         for (const step of steps)
-          if (!isPostPass3D(step) || !step.custom) graph.warm(step, settings, plan, [graph.format], jobs);
-      if (plan.temporal) graph.warm(plan.temporal, settings, plan, [graph.format], jobs);
+          if (!isPostPass3D(step) || !step.custom) graph.warm(step, settings, plan, [graph.format], jobs, probes);
+      if (plan.temporal) graph.warm(plan.temporal, settings, plan, [graph.format], jobs, probes);
       plan.display.forEach((step, i) =>
-        graph.warm(step, settings, plan, [i === plan.display.length - 1 && !fxaa ? outputFormat : graph.format], jobs)
+        graph.warm(
+          step,
+          settings,
+          plan,
+          [i === plan.display.length - 1 && !fxaa ? outputFormat : graph.format],
+          jobs,
+          probes
+        )
       );
     }
     const exposure = plan.partAt('exposure')?.composite,

@@ -146,6 +146,18 @@ test('a picture counts only once it was taken, comes in over a few frames and fo
   assert.equal(take().length, 1);
 });
 
+test('a brightness or fade that is no number leaves finite numbers for the shader', () => {
+  const probe = new ReflectionProbe3D({ min: [0, 0, 0], max: [1, 1, 1] }),
+    table = new Float32Array(16);
+  for (const value of [NaN, -3, -Infinity, undefined, Infinity]) {
+    probe.fade = value;
+    probe.intensity = value === Infinity ? 1 : value;
+    probe.writeTable(table, 0, 0, 1, 2);
+    assert.ok(table.every(Number.isFinite), `${value}: ${table}`);
+    assert.ok(table[7] > 0 && table[14] >= 0, `${value}: ${table}`);
+  }
+});
+
 test('pictures keep their places while probes come and go, and new ones are taken before stale ones', () => {
   const { light, captures, frame, take, row } = lone(yard, east);
   frame();

@@ -188,6 +188,14 @@ test('the sun can be cut from the picture, and numbers past half floats are held
   assert.ok(values({}).every(value => Number.isFinite(value) && value <= 65504));
 });
 
+test('a pixel that is no number, or less than none, is taken as black and spoils nothing around it', () => {
+  const plain = panorama(32, 16, (x, y) => (x === 4 && y < 2 ? [0, 0, 0] : [1, 1, 1])),
+    spoilt = panorama(32, 16, (x, y) => (x === 4 && y < 2 ? [NaN, -5, -Infinity] : [1, 1, 1])),
+    [cube, wanted] = [spoilt, plain].map(image => createHdrCubeTexture3D(image, { size: 32 }));
+  assert.deepEqual(cube.levels, wanted.levels);
+  assert.deepEqual(cube.light.coefficients, wanted.light.coefficients);
+});
+
 test('tools that read a cube as 8 bits find a small copy', () => {
   const cube = createHdrCubeTexture3D(sky, { size: 128 });
   const small = cube.eightBit;

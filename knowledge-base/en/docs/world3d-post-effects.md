@@ -32,7 +32,7 @@ Settings may be changed in any frame. Switching them builds no renderer. On WebG
 
 ## Reflections from the picture
 
-`createScreenReflections3D` follows the reflected ray of each smooth surface through the depth of the picture, at half its width and height, and takes the color it meets. That color replaces the reflection of the environment there; where nothing is found, the environment's stays.
+`createScreenReflections3D` follows the reflected ray of each smooth surface through the depth of the picture, at half its width and height, and takes the color it meets. That color replaces the reflection of the environment there; where nothing is found, the environment's stays. In a scene with [indirect light](world3d-indirect-light.md) it is the reflection from the probes that is replaced or stays.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
