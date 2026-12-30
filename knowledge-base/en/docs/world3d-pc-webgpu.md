@@ -97,6 +97,8 @@ Up to eight classic Blob workers can run at once. Use `postMessage` with typed a
 
 ## Turn the camera with the mouse
 
+Read `document.hasFocus()` at startup and listen for `focus` and `blur` on the window. A visible window can open in the background. `canvas.focus()` only selects the input target. Headless scripts start focused, so check foreground behavior in a real window.
+
 In a focused window, call `await canvas.requestPointerLock()` on a press. Handle rejection and `pointerlockerror`, including in headless runs. While `document.pointerLockElement === canvas`, use `movementX` and `movementY` from one stream of move events. The host combines relative motion between deliveries. Listen for `pointerlockchange` on `document`. Losing focus, Escape or `document.exitPointerLock()` releases the pointer. After Escape, wait for a new press.
 
 ## Switch the window to full screen

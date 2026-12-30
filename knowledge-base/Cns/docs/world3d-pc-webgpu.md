@@ -97,6 +97,8 @@ async function openNavigation() {
 
 ## 用鼠标转动相机
 
+启动时先读 `document.hasFocus()`，随后监听窗口的 `focus` 和 `blur`。窗口可见时也可能在后台，`canvas.focus()` 只能选择输入目标。无头脚本从有焦点的状态开始，不能用它验证真实窗口是否在前台。
+
 窗口有焦点时，在按下鼠标时调用 `await canvas.requestPointerLock()`，处理请求被拒和 `pointerlockerror`，无头运行也会失败。仅当 `document.pointerLockElement === canvas` 时，从一种移动事件读取 `movementX` 和 `movementY`。宿主会累加两次派发之间的相对位移。在 `document` 上监听 `pointerlockchange`。窗口失焦、按 Escape 或调用 `document.exitPointerLock()` 都会解除锁定。按 Escape 后要等下一次按下鼠标才能重新锁定。
 
 ## 切换全屏

@@ -32,6 +32,7 @@ egret-desktop --scene packed --headless --frames 60 --fixed-step --screenshot fr
 - **Navigation.** Bundle `serveNavigation3D(self)` as a classic script. Give its Blob URL to `new Worker(url)`, revoke the URL and use `createTiledNavMesh3D({ port: worker })`. Update each frame while waiting for tiles. End with `mesh.dispose()` and `worker.terminate()`. No modules or worker fetch.
 - **SkinUi.** After World3D starts, unlock the pointer. Use one transparent WebGPU `play` with `fit:'expand'`, no canvas or parent, then `createSkinUi(game)` and `ui.input`. Dispose before reopening.
 - **Labels.** Keep WebGPU on the main canvas. Use `new OffscreenCanvas(256, 64)` with a 2D context for `measureText` and `fillText`. Use installed px fonts and solid fills. Limit each side to 4096 and the area to 1,048,576 pixels. Blend straight RGBA edges or fill the background first.
+- **Focus.** Check `document.hasFocus()` at startup and track window `focus` and `blur`. A visible window can start in the background. Headless scripts start focused.
 - **Input.** Focus the main canvas, then call `canvas.setTextInput({x,y,width,height})` in CSS pixels. Preview composition, insert `event.data` once on `input` and stop with `canvas.setTextInput(null)`. Reopen after blur.
 - **Mouse.** Handle rejection of `canvas.requestPointerLock()`. Read `movementX` and `movementY` while locked.
 - **Full screen.** In a focused window use `await canvas.requestFullscreen()`. Escape exits and releases the pointer. `windowPresents` counts calls to present.

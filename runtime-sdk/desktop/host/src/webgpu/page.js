@@ -449,7 +449,7 @@
     send(element, new FocusEvent('focus', {relatedTarget: before}));
     send(element, new FocusEvent('focusin', {relatedTarget: before, bubbles: true}));
   }
-  let hidden = false, focused = true, locked = false, escaped = false;
+  let hidden = false, focused = native.initialFocus ?? true, locked = false, escaped = false;
   // The main window is the one canvas. Report the mode the window manager
   // actually chose, including a change made outside the game.
   let fullscreen = false, switching = null, escaping = false;

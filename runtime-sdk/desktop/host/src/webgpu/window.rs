@@ -205,7 +205,7 @@ pub fn run_window(options: Options, scene: SceneFile, process_start: Instant) ->
         options, scene, process_start, interval: paced, next_frame: Instant::now(), window: None, gpu: None, surface: None, config: None,
         presenter: None, session: None, ready: false, mouse: pointer::Mouse::default(), lock: Rc::default(), notch: pointer::notch(), keys_down: Vec::new(),
         method: typing::Method::default(), caret: None,
-        modifiers: ModifiersState::empty(), pads, focused: true, occluded: false, minimized: false, paused: false, closing: None, reveal: None,
+        modifiers: ModifiersState::empty(), pads, focused: false, occluded: false, minimized: false, paused: false, closing: None, reveal: None,
         proxy: event_loop.create_proxy(), measure, failure: None, ended: false,
     };
     if let Err(error) = event_loop.run_app(&mut app) {
@@ -550,11 +550,16 @@ impl App {
         let (size, ratio) = self.size().unwrap_or(((1280.0, 720.0), 1.0));
         let gpu = self.gpu.insert(gpu);
         self.surface = surface;
-        let mut session = Session::open(&self.options, &self.scene, gpu, size, ratio)?;
+        // A window opened in the background may never receive an initial
+        // Focused(false). Give the host and the scene the same snapshot.
+        let mut session = Session::open(&self.options, &self.scene, gpu, size, ratio, |runtime| {
+            self.focused = window.has_focus();
+            runtime.with_global(|scope, _| {
+                scope.set_slot(PageWindow(window, self.lock.clone()));
+            });
+            self.focused
+        })?;
         session.page.window_presents = Some(Presents::default());
-        session.runtime.with_global(|scope, _| {
-            scope.set_slot(PageWindow(window, self.lock.clone()));
-        });
         let proxy = self.proxy.clone();
         session.page.set_waker(Box::new(move || {
             let _ = proxy.send_event(());

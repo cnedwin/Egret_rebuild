@@ -54,14 +54,18 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn open(options: &Options, scene: &SceneFile, gpu: &gpu::Gpu, size: (f64, f64), density: f64) -> Result<Self, String> {
+    /// Attach the real window and read its focus before any scene code runs.
+    /// A headless session has no window and accepts scripted input from the start.
+    pub fn open(options: &Options, scene: &SceneFile, gpu: &gpu::Gpu, size: (f64, f64), density: f64,
+        attach: impl FnOnce(&mut js::Runtime) -> bool) -> Result<Self, String> {
         let mut runtime = crate::open_runtime(options, 2.0, false, None)?;
         // Arm the same mixer as the 2D player before a scene can start its first voice.
         if let Some(path) = options.audio_out.as_deref() {
             runtime.state.borrow_mut().audio.capture_to(path);
         }
         let search = options.search.as_deref().or(scene.search.as_deref()).unwrap_or("");
-        let page = Page::install(&mut runtime, gpu, options.power, size, density, search)?;
+        let focused = attach(&mut runtime);
+        let page = Page::install(&mut runtime, gpu, options.power, size, density, search, focused)?;
         crate::run_scene(options, &mut runtime)?;
         Ok(Self { runtime, page, costs: Costs::default() })
     }
@@ -133,7 +137,7 @@ pub fn run_headless(options: Options, scene: SceneFile, process_start: Instant) 
     eprintln!("egret: {:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
     let size = scene.size.unwrap_or((960, 540));
     let started = Instant::now();
-    let mut session = match Session::open(&options, &scene, &gpu, (size.0 as f64, size.1 as f64), options.scale) {
+    let mut session = match Session::open(&options, &scene, &gpu, (size.0 as f64, size.1 as f64), options.scale, |_| true) {
         Ok(session) => session,
         Err(error) => {
             crate::finish(&options, crate::report(&options, Some(&gpu), None, &measure, None, None, Some(&error)));

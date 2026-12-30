@@ -660,7 +660,7 @@ impl Page {
     /// in points of the screen and `density` the pixels of a point.
     /// `search` is what a page has after the `?` of its address.
     pub fn install(runtime: &mut js::Runtime, gpu: &gpu::Gpu, power: wgpu::PowerPreference, size: (f64, f64), density: f64,
-        search: &str) -> Result<Self, String> {
+        search: &str, focused: bool) -> Result<Self, String> {
         let state: Shared = Rc::new(RefCell::new(WebGpu {
             instance: gpu.instance.clone(), power, software: gpu.software,
             counts_nanoseconds: gpu.queue.get_timestamp_period() == 1.0, opened: Some(gpu.adapter.clone()),
@@ -746,7 +746,8 @@ impl Page {
             let search = text_of(scope, &search);
             let processors = std::thread::available_parallelism().map_or(1, |count| count.get());
             let processors = v8::Number::new(scope, processors as f64).into();
-            for (name, value) in [("platform", platform), ("search", search), ("processors", processors)] {
+            let focus = v8::Boolean::new(scope, focused).into();
+            for (name, value) in [("platform", platform), ("search", search), ("processors", processors), ("initialFocus", focus)] {
                 let key = v8::String::new(scope, name).unwrap();
                 native.set(scope, key.into(), value);
             }

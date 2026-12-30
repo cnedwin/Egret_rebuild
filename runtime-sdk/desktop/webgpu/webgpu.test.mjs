@@ -26,7 +26,7 @@ function tables() {
 }
 
 /** A page with a stand-in host. `calls` holds what crossed, as [name, ...arguments]; `events` is what the host tells next. */
-function open({assets = {}, range, bootstrap, pointerLock, fullscreen, textInput, density = 1, registry} = {}) {
+function open({assets = {}, range, bootstrap, pointerLock, fullscreen, textInput, density = 1, registry, initialFocus} = {}) {
   const calls = [], events = [], said = [], failures = [];
   let number = 0;
   const words = new ArrayBuffer(4096), note = (name, answer) => (...given) => {
@@ -38,7 +38,7 @@ function open({assets = {}, range, bootstrap, pointerLock, fullscreen, textInput
   const next = () => ++number;
   // The page knows only the buffers of its own realm.
   const bytes = text => context.Uint8Array.from(new TextEncoder().encode(text)).buffer;
-  const native = {tables: tables(), platform: 'MacIntel', search: '?word=%E7%99%BD', processors: 8,
+  const native = {initialFocus, tables: tables(), platform: 'MacIntel', search: '?word=%E7%99%BD', processors: 8,
     stream: () => words, events: () => events.length ? events.splice(0) : undefined, utf8Encode: bytes,
     utf8Decode: (data, fatal) => new TextDecoder('utf-8', {fatal, ignoreBOM: true}).decode(data),
     readAsset: note('readAsset', (name, ticket, header) => name in assets
@@ -367,6 +367,31 @@ test('WG03-fullscreen waits for the compositor and rejects unsupported windows, 
   host.resize(1600, 900, 1);
   await entered;
   assert.equal(document.fullscreenElement, canvas);
+});
+
+test('WG03-start a background window has no focus before its first scene or focus event', async () => {
+  const requests = [], events = [];
+  const {page} = open({initialFocus: false, pointerLock: on => { requests.push(on); return true; }, textInput() {}});
+  const {document, EgretPage: host} = page, canvas = document.querySelector('canvas');
+  assert.equal(document.hasFocus(), false);
+  assert.equal(document.hidden, false, 'a visible window may be in the background');
+  page.addEventListener('focus', () => events.push('focus'));
+  page.addEventListener('blur', () => events.push('blur'));
+  canvas.focus();
+  await assert.rejects(canvas.requestPointerLock(), {name: 'NotAllowedError'});
+  assert.throws(() => canvas.setTextInput({x: 1, y: 2, width: 1, height: 10}), {name: 'InvalidStateError'});
+  assert.deepEqual(requests, []);
+  host.focused(false);
+  assert.deepEqual(events, []);
+  host.focused(true);
+  assert.equal(document.hasFocus(), true);
+  await canvas.requestPointerLock();
+  host.focused(false);
+  assert.deepEqual(requests, [true, false]);
+  assert.deepEqual(events, ['focus', 'blur']);
+  assert.equal(document.pointerLockElement, null);
+  assert.equal(open({initialFocus: true}).page.document.hasFocus(), true);
+  assert.equal(open().page.document.hasFocus(), true, 'headless scripts still receive input');
 });
 
 test('WG03-lock a camera gets relative motion once, only while the focused window holds the pointer', async () => {
