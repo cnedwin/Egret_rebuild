@@ -14,6 +14,7 @@ import {
   SkyLight3D,
   World3DError,
   createBoxGeometry3D,
+  createMassInstances3D,
   createStandardMaterial3D,
   startLightProbeBake3D
 } from '@egret/engine/world3d';
@@ -114,6 +115,31 @@ test('open ground gathers the whole sky and nothing twice', () => {
   for (let c = 0; c < 3; c++) assert.ok(Math.abs(out[c] - wanted[c]) < 0.08 * wanted[c], `${out} ${wanted}`);
   // The ground is black, so what faces it gets next to nothing.
   assert.ok(green(volume, [0.3, 0.6, 0.2], [0, -1, 0], sky) < 0.1);
+});
+
+test('a mass of instances stays out of a bake, and does not stand in it once where its node is', () => {
+  const lit = mass => {
+      const scene = new Scene3D();
+      block(scene, [-60, -1, -60], [60, 0, 60], 0x000000);
+      if (mass) scene.addChild(mass);
+      const volume = bake(scene, { min: [-3, 0, -3], max: [3, 2, 3], spacing: 1 }),
+        sky = new SkyLight3D().addHemisphere([0.4, 0.6, 1], [0.1, 0.1, 0.1]);
+      volume.relight(sky, [DOWN_LIGHT]);
+      return green(volume, [0.3, 0, 0.2], [0, 1, 0], sky);
+    },
+    mass = createMassInstances3D({
+      capacity: 1,
+      levels: [
+        {
+          geometry: createBoxGeometry3D({ width: 8, height: 0.5, depth: 8 }),
+          material: createStandardMaterial3D({ color: 0x000000 })
+        }
+      ]
+    });
+  mass.setPosition(0, 3, 0);
+  // The one instance is far away; a slab over the probes would take most of their sky.
+  mass.setInstance(0, [500, 0, 500]);
+  assert.equal(lit(mass), lit());
 });
 
 test('a coloured wall in the sun colours what stands before it, and follows the sun without a new bake', () => {

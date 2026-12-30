@@ -4,6 +4,7 @@
 import { World3DError } from './core3D.js';
 import type { Material3D } from './Material3D.js';
 import { mat4Determinant, mat4Multiply, srgbToLinear } from './math3D.js';
+import { MassInstances3D } from './MassInstances3D.js';
 import { InstancedMesh3D, Mesh3D, activeInstances3D } from './Mesh3D.js';
 import type { Object3D } from './Object3D.js';
 import { isTexturePixels3D, type Texture3D } from './Texture3D.js';
@@ -23,8 +24,8 @@ export interface BakeSceneOptions3D {
   readonly layerMask?: number;
   /**
    * Return false to leave a mesh out: doors, furniture that moves, thin leaves, and props smaller than the distance
-   * between probes, on which a probe that falls inside one draws an edge. Skinned and see-through meshes are always
-   * left out.
+   * between probes, on which a probe that falls inside one draws an edge. Skinned and see-through meshes and masses
+   * of instances are always left out.
    */
   readonly filter?: (mesh: Mesh3D) => boolean;
   /**
@@ -232,6 +233,7 @@ export function* gatherBakeGeometry3D(
     if (
       object instanceof Mesh3D &&
       object.skeleton === undefined &&
+      !(object instanceof MassInstances3D) &&
       (object.layers & mask) !== 0 &&
       object.geometry.topology === 'triangles' &&
       object.geometry.getAttribute('position') &&
