@@ -62,11 +62,15 @@ In the example below, four cascades reach 260 units. WebGPU at 2560 × 1440 on a
 
 | Casting | Triangles in shadow maps | Median frame |
 | --- | --- | --- |
-| As shown in the picture | 18.8 million | 31.6 ms |
-| Leaves within 25 units, solid lumps beyond | 5.0 million | 10.8 ms |
-| No shadows | 0 | 6.4 ms |
+| As shown in the picture | 19.0 million | 25.5 ms |
+| `shadowLevelBias: 1` | 6.3 million | 16.5 ms |
+| `shadowLevelBias: 2` | 3.0 million | 11.5 ms |
+| Leaves within 25 units, solid lumps beyond | 5.1 million | 9.7 ms |
+| No shadows | 0 | 5.8 ms |
 
 Cut-out leaves cost a shadow map more than their number of triangles says. With the coarsest leaves in place of lumps from 25 to 50 units, the frame took 16.2 instead of 10.4 ms for 0.7 million more triangles. The lumps show in the light on a crown: past 25 units its shaded core looks smoother.
+
+Turning shadows off does not always save time, as leaves in the light cost more than leaves in the shade. Deep in the same wood, with leaves all over the screen, a frame took 13.7 ms with shadows and 16.6 ms without.
 
 Where a separate low mesh casts for an object that is no mass of instances, as [simpler models for shadows](world3d.md#simpler-models-for-shadows) describes, three things are easily missed. Reflection probes and mirror cameras see every layer unless their `layerMask` leaves the bit out as well. The casting mesh answers rays until `pickable` is false. And past its `cullDistance` it casts no more, as it is not drawn.
 
@@ -85,9 +89,10 @@ The example draws 200,000 trees and nine houses on four square kilometres. About
 
 | | WebGPU, 2560 × 1440 | WebGL2, 2560 × 1440 | WebGPU, 1920 × 1080 | WebGL2, 1920 × 1080 |
 | --- | --- | --- | --- | --- |
-| Everything on | 10.9 / 12.8 | 13.1 / 14.7 | 8.8 / 11.3 | 11.3 / 14.0 |
-| Without shadows, camera still | 6.4 / 8.9 | 6.1 / 8.5 | 3.7 / 6.3 | 3.8 / 6.3 |
-| The trees as `InstancedMesh3D` of the coarsest model | 183.1 / 187.4 | 205.6 / 251.9 | | |
+| Everything on | 9.5 / 11.5 | 12.8 / 14.2 | 7.9 / 10.7 | 10.6 / 12.8 |
+| Without shadows | 6.4 / 8.1 | 6.8 / 9.4 | 3.7 / 6.2 | 3.5 / 6.1 |
+| Without trees | 0.9 / 2.3 | 1.5 / 2.9 | 1.0 / 2.1 | 1.5 / 2.7 |
+| The trees as `InstancedMesh3D` of the coarsest model | 191.8 / 229.1 | 189.7 / 192.8 | 182.0 / 185.7 | 186.1 / 188.5 |
 
 Other programs ran on the machine, so compare the rows and do not take them for a promise. `render()` took 1.1 ms of the CPU on WebGPU and 0.8 ms on WebGL2 while walking, and 0.3 ms while standing still.
 
