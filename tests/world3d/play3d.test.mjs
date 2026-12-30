@@ -422,6 +422,28 @@ test('P3D13 a look the world could not be shown by is refused, and the message s
   }
 });
 
+test('UI density on play3d selects screen pixels unless a ratio or whole scaling was requested', async () => {
+  for (const [input, ratio] of [
+    [{}, 'screen'],
+    [{ wholeScale: true }, undefined],
+    [{ pixelRatio: 1 }, 1],
+    [{ pixelRatio: 1.5 }, 1.5]
+  ]) {
+    const stop = new Error('end before opening a 3D surface');
+    await assert.rejects(
+      createPlay3DSession(
+        input,
+        async options => {
+          assert.equal(options.pixelRatio, ratio);
+          throw stop;
+        },
+        () => assert.fail()
+      ),
+      error => error === stop
+    );
+  }
+});
+
 // UNIT: Play time can stop or run at a different rate from the renderer's independent clock.
 for (const withView of [true, false]) {
   test(`Play weather advances only on the game clock ${withView ? 'with a World3D view' : 'on a custom surface'}`, async t => {

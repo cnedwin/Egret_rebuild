@@ -270,6 +270,8 @@ The interactive browser fixture `node tests/world3d/world3d-marker-interaction-b
 
 ## The engine's 2D interface over the scene
 
+Browser `createWorld3DOverlay` rounds up the displayed pixels per stage unit at startup within a budget of about 5.5 million canvas pixels. Stretch uses the greater axis scale. A planned stage accounts for its actual size and `uiScale`. An explicit `pixelRatio` wins. Give the canvas a measurable size before startup. The initial budget allows for a turn of the screen. Resizing updates placement and layout while keeping that density. Scene quality, input and stage coordinates keep their existing rules.
+
 ```js
 import { createWorld3DApp, createWorld3DOverlay } from '@egret/engine/webgl2/world3d';
 import { Sprite } from '@egret/engine';

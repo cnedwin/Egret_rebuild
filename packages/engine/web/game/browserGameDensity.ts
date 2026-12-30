@@ -2,7 +2,7 @@
 // How many pixels a game draws for a unit of its stage: as many as the screen shows, when it asks for them, and in words;
 // and how many whole ones its canvas has.
 import { planScreen } from '../screen.js';
-import type { ScreenFit, ScreenSize } from '../screen.js';
+import type { ScreenFit, ScreenSize, ScreenUiScale } from '../screen.js';
 import { createGameOrientation } from './browserGameOrientation.js';
 import { sizeInside } from './browserGameScreen.js';
 
@@ -13,13 +13,34 @@ import { sizeInside } from './browserGameScreen.js';
 const MOST_PIXELS = 5.5e6;
 
 /** Pixels for a unit of a stage of this size, where a unit covers `shown` pixels of the screen. */
-function pixelsForUnit({ width, height }: ScreenSize, shown: number): number {
+function pixelsForUnit({ width, height }: ScreenSize, shown: number, turned?: ScreenSize): number {
   // What is over a whole number only by the arithmetic does not count.
   let rows = Math.floor(Math.min(Math.ceil(shown - 1e-6), Math.sqrt(MOST_PIXELS / (width * height))) * height);
+  // An overlay may have a much wider stage after rotation, while its host keeps its initial ratio.
+  if (turned !== undefined) {
+    const limit = Math.sqrt(MOST_PIXELS / (turned.width * turned.height));
+    // Round both dimensions down before converting to the initial stage's whole rows.
+    const across = Math.floor(turned.width * limit) / turned.width;
+    const down = Math.floor(turned.height * limit) / turned.height;
+    rows = Math.min(rows, Math.max(1, Math.floor(Math.min(across, down) * height)));
+  }
   // A canvas has whole pixels. One that the stage covers by half or less would show as a line along its edge.
   const bare = (units: number): boolean => Math.ceil(units * (rows / height)) - units * (rows / height) >= 0.5;
   while (rows > 1 && (bare(width) || bare(height))) rows--;
   return rows / height;
+}
+
+/** A fixed stage on a canvas sized by the page. Either axis may be stretched. */
+export function displayedDensity(stage: ScreenSize, box: ScreenSize, deviceRatio: number): number | undefined {
+  if (
+    !(box.width > 0 && box.height > 0) ||
+    !Number.isSafeInteger(stage.width) ||
+    !Number.isSafeInteger(stage.height) ||
+    !(stage.width > 0 && stage.height > 0)
+  )
+    return undefined;
+  const scale = Math.max(box.width / stage.width, box.height / stage.height);
+  return pixelsForUnit(stage, scale * (deviceRatio > 0 && Number.isFinite(deviceRatio) ? deviceRatio : 1));
 }
 
 /**
@@ -58,6 +79,9 @@ export interface GameSharpness {
   /** The element the canvas fills. */
   readonly holder: HTMLElement;
   readonly fit: ScreenFit;
+  /** Bounds on the scale of an overlay's planned stage, when set. */
+  readonly uiScale?: ScreenUiScale;
+  readonly reserveTurn?: boolean;
   readonly design: ScreenSize;
   /** The design in an element that is taller than it is wide, when the game has one. */
   readonly portrait: ScreenSize | undefined;
@@ -79,6 +103,16 @@ export function screenDensity(game: GameSharpness): number | undefined {
     box = { width: inside.width || projected.width, height: inside.height || projected.height };
   if (!(box.width > 0 && box.height > 0)) return undefined;
   const room = createGameOrientation(canvas, orientation, shape)?.stand(box)?.room ?? box,
-    stage = planScreen({ box: room, design, fit, ...(portrait === undefined ? {} : { portrait }) });
-  return pixelsForUnit(stage, stage.scale * deviceRatio);
+    layout = (box: ScreenSize) =>
+      planScreen({
+        box,
+        design,
+        fit,
+        ...(portrait === undefined ? {} : { portrait }),
+        ...(game.uiScale === undefined ? {} : { uiScale: game.uiScale })
+      });
+  const stage = layout(room);
+  const turned =
+    game.reserveTurn && room.width !== room.height ? layout({ width: room.height, height: room.width }) : undefined;
+  return pixelsForUnit(stage, stage.scale * deviceRatio, turned);
 }

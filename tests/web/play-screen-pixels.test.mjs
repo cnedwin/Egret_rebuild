@@ -5,11 +5,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { play } from '@egret/engine/play';
+import { play3dAttached } from '@egret/engine/webgl2/world3d';
 import { glPorts } from '../fixtures/gl-shared-rendering.mjs';
 import { laidOutPage } from '../helpers/laid-out-page.mjs';
 
 /** The size of the canvas of a game on a page, in pixels, and of its stage, in units. */
-async function drawn({ look, ratio = 1, seen, ...options }) {
+async function drawn({ look, ratio = 1, seen, attached = false, intrinsic, ...options }) {
   const { canvas: own = false, ...asked } = options,
     page = laidOutPage({ ports: glPorts({ workingEncoding: 0x2601 }), ...look, empty: !own }),
     globals = {
@@ -22,7 +23,9 @@ async function drawn({ look, ratio = 1, seen, ...options }) {
   for (const [name, value] of Object.entries(globals))
     Object.defineProperty(globalThis, name, { configurable: true, value });
   try {
-    const game = await play({
+    if (intrinsic) [page.canvas.width, page.canvas.height] = intrinsic;
+    const start = attached ? async input => (await play3dAttached({ ...input, world() {} })).game : play;
+    const game = await start({
       backend: 'webgl2',
       audio: false,
       ...(own ? { canvas: page.canvas } : { parent: page.holder }),
@@ -47,6 +50,39 @@ async function drawn({ look, ratio = 1, seen, ...options }) {
 const LANDSCAPE = { width: 1280, height: 720, fit: 'fixedHeight', orientation: 'landscape' },
   PORTRAIT = { width: 720, height: 1280, fit: 'fixedWidth', orientation: 'portrait' },
   sharp = { pixelRatio: 'screen' };
+
+test('UI density for attached 3D follows the displayed stage and leaves explicit ratios and regular Play alone', async () => {
+  const look = { width: 960, height: 540 },
+    design = { width: 480, height: 270 },
+    game = { look, ...design, attached: true };
+  const stage = [480, 270];
+  assert.deepEqual(await drawn(game), { pixels: [960, 540], stage });
+  const own = { ...game, canvas: true, look: { ...look, forces: true } };
+  assert.deepEqual(await drawn(own), { pixels: [960, 540], stage });
+  assert.deepEqual(await drawn({ ...own, pixelRatio: 1 }), { pixels: stage, stage });
+  assert.deepEqual(await drawn({ ...game, ratio: 1.5 }), { pixels: [1440, 810], stage });
+  assert.deepEqual(await drawn({ ...game, pixelRatio: 1.5 }), { pixels: [720, 405], stage });
+  assert.deepEqual(await drawn({ ...game, wholeScale: true }), { pixels: stage, stage });
+  assert.deepEqual(await drawn({ look, ...design }), { pixels: stage, stage });
+  const large = await drawn({ ...game, ratio: 4 });
+  assert.ok(large.pixels[0] > 960 && large.pixels[0] * large.pixels[1] <= 5500000);
+});
+
+test('UI density leaves an intrinsically sized canvas stable and reserves room for the stage after rotation', async () => {
+  const fixed = { width: 480, height: 270, attached: true };
+  assert.deepEqual(
+    await drawn({ ...fixed, look: { width: 960, height: 540 }, canvas: true, intrinsic: [960, 540], ratio: 2 }),
+    { pixels: [960, 540], stage: [480, 270] }
+  );
+  const look = { width: 430, height: 932 };
+  const seen = (_parent, browser, page) => {
+    page.resize(look.height, look.width);
+    assert.equal(browser.frame.width, 585);
+    assert.ok(browser.drawFrame(browser.frame));
+    assert.ok(page.canvas.width * page.canvas.height <= 5500000);
+  };
+  await drawn({ ...fixed, look, ratio: 3, fit: 'fixedHeight', seen });
+});
 
 test('SP01 with the screen, a unit has as many pixels as it covers there, rounded up', async () => {
   for (const [game, width, height, ratio, stage, pixels] of [

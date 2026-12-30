@@ -270,6 +270,8 @@ const hovered = marks.hitTest(stageX, stageY);
 
 ## 引擎的 2D 界面叠在场景上
 
+网页里的 `createWorld3DOverlay` 在启动时按界面实际显示尺寸与设备像素比选取清晰度，向上取整，画布约以 550 万像素为限。拉伸时取两个方向较大的倍率，扩展舞台时按实际舞台与 `uiScale` 计算。显式 `pixelRatio` 优先。启动时需能量出宽高，自动预算会考虑横竖屏互换。之后改窗口只更新布局，倍率保持不变。三维画质、输入和舞台坐标保持原有规则。
+
 ```js
 import { createWorld3DApp, createWorld3DOverlay } from '@egret/engine/webgl2/world3d';
 import { Sprite } from '@egret/engine';
