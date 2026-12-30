@@ -94,6 +94,8 @@ function advance(dt) {
 `waterPreset3D(kind)` returns a fresh set of options for `creek`, `river`, `lake`, `coast` or `ocean`. Override the dimensions for the scene. The first two describe rectangular water. Use `createRiver3D` for changing widths or a bend.
 
 ```js
+import { createWater3D, waterPreset3D } from '@egret/engine/world3d';
+
 const sea = createWater3D({ ...waterPreset3D('ocean'), windDirection: [1, -0.017455] });
 sea.turnWind([1, 0], 2);
 sea.update(1);

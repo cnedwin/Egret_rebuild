@@ -609,7 +609,7 @@ For a large world, [navigation in tiles](world3d-navigation-tiles.md) builds the
 
 `field.createShape()` returns the full-detail triangles as a `mesh` collision shape for a static body, so spheres, capsules, boxes, hulls, character controllers and physics rays all meet the same ground. Boxes and hulls now also collide with a mesh when a corner has passed through it within one step and when a ridge of the mesh pokes in between their corners.
 
-For separate grid densities, current, foam and wind, see [Water, rivers and boat wakes](world3d-water.md).
+For separate grid densities, current, foam and wind, see [Water, rivers and boat wakes](world3d-water.md). Place [rocks on the bank](world3d-rocks.md) and [bake indirect light](world3d-baking.md) for static surfaces. On a compatible Windows player, try [live water reflections and soft sun shadows](world3d-live-rays.md).
 
 `createWater3D({width, depth, segments, color, amplitude, wavelength, speed, direction, steepness, rippleStrength, clarity, thickness, reflectionSize})` is a horizontal surface with four summed waves that move its vertices and its shading normal, plus fine ripples that fade with distance. What lies under it is seen bent through it by the same refraction glass uses; the sky reflects from the scene's environment map. Call `water.update(deltaSeconds)` every frame, and `water.renderReflection(renderer, scene, camera)` before the main render for a true mirror image of the scene. `water.heightAt(x, z)` evaluates the same waves on the CPU for floating objects. `createWaterMaterial3D` gives the material alone for your own geometry.
 

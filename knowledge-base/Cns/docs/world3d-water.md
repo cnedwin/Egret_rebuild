@@ -94,6 +94,8 @@ function advance(dt) {
 `waterPreset3D(kind)` 为溪流、江河、湖泊、近海和远洋分别返回一份新配置。依次传入 `creek`、`river`、`lake`、`coast` 或 `ocean`，再按场景调整尺寸。前两个预设也使用矩形水面。河宽变化或有弯道时用 `createRiver3D`。
 
 ```js
+import { createWater3D, waterPreset3D } from '@egret/engine/world3d';
+
 const sea = createWater3D({ ...waterPreset3D('ocean'), windDirection: [1, -0.017455] });
 sea.turnWind([1, 0], 2);
 sea.update(1);

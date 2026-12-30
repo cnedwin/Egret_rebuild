@@ -608,7 +608,7 @@ worker.onmessage = ({ data }) => world.createBody({ type: 'static', shape: { typ
 
 `field.createShape()` 把完整细节的三角形作为 `mesh` 碰撞形状返回，用于静态刚体，于是球、胶囊、盒子、凸包、角色控制器和物理射线面对的是同一片地面。盒子和凸包与网格的碰撞同时得到加强：一步之内角已经穿过表面，或者网格的棱脊从两个角之间顶入，现在都会产生接触。
 
-分轴网格、河流、泡沫和转风见[水面、河流与船舶航迹](world3d-water.md)。
+分轴网格、河流、泡沫和转风见[水面、河流与船舶航迹](world3d-water.md)。可沿岸[布置岩石](world3d-rocks.md)，再为静态表面[烘焙间接光](world3d-baking.md)。在支持的 Windows 播放器上，还可尝试[实时水面倒影与太阳软阴影](world3d-live-rays.md)。
 
 `createWater3D({width, depth, segments, color, amplitude, wavelength, speed, direction, steepness, rippleStrength, clarity, thickness, reflectionSize})` 是一块水平水面：四组叠加的波浪移动顶点和着色法线，另有随距离减弱的细小涟漪。水下的景物通过与玻璃相同的折射被弯折后看到；天空的反射来自场景的环境贴图。每帧调用 `water.update(deltaSeconds)`；在主画面之前调用 `water.renderReflection(renderer, scene, camera)`，可得到场景的真实镜像。`water.heightAt(x, z)` 在 CPU 上计算同一组波浪，供漂浮物使用。`createWaterMaterial3D` 只返回材质，可用于自己的几何体。
 

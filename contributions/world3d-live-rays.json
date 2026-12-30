@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "examples/open-world/live-cove.mjs",
+      "originRole": "First-party world3d-live-rays sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/LiveRays3D.ts",
+      "originRole": "First-party world3d-live-rays implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/RayBudget3D.ts",
+      "originRole": "First-party world3d-live-rays implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/live_rays.js",
+      "originRole": "First-party world3d-live-rays implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/live_rays.rs",
+      "originRole": "First-party world3d-live-rays implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/ray-query/live/README.md",
+      "originRole": "First-party world3d-live-rays documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/ray-query/live/README.zh-CN.md",
+      "originRole": "First-party world3d-live-rays documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/ray-query/live/build.mjs",
+      "originRole": "First-party world3d-live-rays implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/ray-query/live/live.cpp",
+      "originRole": "First-party world3d-live-rays implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/ray-query/live/live.h",
+      "originRole": "First-party world3d-live-rays implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/ray-query/live/live.hlsl",
+      "originRole": "First-party world3d-live-rays implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/ray-query/live/verify.cpp",
+      "originRole": "First-party world3d-live-rays implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/live-rays-3d.test.mjs",
+      "originRole": "First-party world3d-live-rays regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/ray-budget-3d.test.mjs",
+      "originRole": "First-party world3d-live-rays regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "guide/cards/world3d/world3d-live-rays.txt",
+      "originRole": "First-party world3d-live-rays documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-live-rays.json",
+      "originRole": "First-party world3d-live-rays documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-live-rays.md",
+      "originRole": "First-party world3d-live-rays documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-live-rays.md",
+      "originRole": "First-party world3d-live-rays documentation, developed with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-live-rays.md",
+      "zh": "knowledge-base/Cns/docs/world3d-live-rays.md"
+    },
+    {
+      "en": "runtime-sdk/desktop/ray-query/live/README.md",
+      "zh": "runtime-sdk/desktop/ray-query/live/README.zh-CN.md"
+    }
+  ]
+}
