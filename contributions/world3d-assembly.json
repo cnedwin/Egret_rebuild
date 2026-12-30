@@ -182,6 +182,16 @@
       "path": "tests/world3d/atelier-proportions.test.mjs",
       "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-layers.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-textures.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": [
