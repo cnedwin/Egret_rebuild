@@ -122,6 +122,26 @@ test('both renderers keep the extra pass for few triangles', async t => {
   }
 });
 
+test('both renderers count every instance of a mass that the camera sees', async t => {
+  for (const [name, count, taken] of [
+    ['webgpu', 10000, false],
+    ['webgpu', 20000, true],
+    ['webgl2', 20000, false],
+    ['webgl2', 200000, true]
+  ]) {
+    const { frame, scene, camera, renderer } = name === 'webgpu' ? await gpuStage(t, null) : glStage(t, null);
+    const crowd = w.createMassInstances3D({ levels: [{ geometry: box, material: lit() }], capacity: count });
+    for (let i = 0; i < count; i++) crowd.setInstance(i, [0, 0, 0]);
+    scene.addChild(crowd);
+    assert.equal(frame().words[0] !== 'depth', taken, `${name} with ${count * 12} triangles in one mass`);
+    // What the camera does not see is no saving.
+    camera.setPosition(0, 0, 8).lookAt(0, 0, 60);
+    scene.addChild(mesh(seeThrough({ softness: 1 }), 12));
+    frame();
+    assert.equal(renderer.sceneDepthPlan.source, 'draw', `${name}, looking away`);
+  }
+});
+
 test('WebGPU draws what has another depth after the depth is taken', async t => {
   const { frame, scene, wall } = await gpuStage(t);
   const sign = mesh(lit({ billboard: true }), 1);

@@ -6,6 +6,7 @@
 // written are put after the point where the depth is taken, and drawn into the copy where that pass has them.
 import { drawnInstances3D } from '../../rendering/world3d/AnimationTexture3D.js';
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
+import { MASS_RANGE_STRIDE_3D } from '../../rendering/world3d/massCull3D.js';
 import type { ShaderExtension3D } from '../../rendering/world3d/MaterialExtension3D.js';
 import type { InstancedMesh3D, Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import type { RenderItem3D, RenderList3D } from '../../rendering/world3d/RenderList3D.js';
@@ -77,8 +78,7 @@ export class SceneDepthPlan3D {
       } else {
         // So does a surface that the application asks to have drawn over another in its own plane.
         if (this.late && (!writes || line || (item.order ?? item.mesh.renderOrder) > order)) return;
-        if (extra)
-          this.saved += (item.count / 3) * (item.mesh.isInstanced ? drawnInstances3D(item.mesh as InstancedMesh3D) : 1);
+        if (extra) this.saved += (item.count / 3) * copies(item);
       }
       if (role & PATCH_3D) this.patched = true;
       roles[i] = role;
@@ -94,6 +94,15 @@ export class SceneDepthPlan3D {
     }
     this.source = copy ? 'copy' : 'share';
   }
+}
+
+/** How many times a draw shows its triangles. */
+function copies({ mesh, mass, massPart }: RenderItem3D): number {
+  if (!mass) return mesh.isInstanced ? drawnInstances3D(mesh as InstancedMesh3D) : 1;
+  let rows = 0;
+  for (let i = mass.starts[massPart!]!; i < mass.starts[massPart! + 1]!; i++)
+    rows += mass.ranges[i * MASS_RANGE_STRIDE_3D + 4]!;
+  return rows;
 }
 
 /** Whether an item covers the same pixels in the scene as in the extra pass, its hooks and extensions aside. */
