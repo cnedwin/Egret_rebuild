@@ -77,7 +77,7 @@ A mistake is refused with the track, the key and the reason: `cutscene tracks[0]
 
 Every picture is computed from the time and from what the camera, actors and objects were when the cutscene took them, never from the picture before. A jump therefore shows exactly what playing up to that moment shows. This includes the shake, the blinking and particles from `createParticleEffect3D`, which simulates in fixed steps of 1/60 second. Your own effects must follow the same rule: `show(seconds)` is given the time since the cue began, which may be earlier than the last one.
 
-If the track continues past the end of a clip, a looping clip samples its first pose at each exact loop boundary. Set `loop: false` to hold the last pose instead.
+If the track continues past the end of a clip, a looping clip samples its first pose at each exact loop boundary. Set `loop: false` to hold the last pose instead. A clip that plays to the end of the cutscene, and ends a cycle there, ends in its last pose either way.
 
 ## Which events happen
 
