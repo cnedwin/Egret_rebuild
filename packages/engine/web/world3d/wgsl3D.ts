@@ -73,6 +73,7 @@ export interface ShaderFeatures3D {
   readonly customWgsl?: string;
   readonly customVertexWgsl?: string;
   readonly customNormalWgsl?: string;
+  readonly normalRoughness?: boolean;
   /** Standard material with a mirror image read at the pixel's place on screen. */
   readonly reflectionMap?: boolean;
   readonly reflectionMask?: boolean;
@@ -927,12 +928,14 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     }`
         : ''
     }
-    ${f.customNormalWgsl !== undefined ? 'n = normalize(customNormal(n, input.worldPosition, ' + (f.uv ? hookRows(f, 'customNormal') : 'vec2f(0.0)') + '));' : ''}
+    ${f.normalRoughness
+      ? 'let normalResult = customNormal(n, input.worldPosition, ' + (f.uv ? hookRows(f, 'customNormal') : 'vec2f(0.0)') + ');\n    n = normalize(normalResult.xyz);'
+      : f.customNormalWgsl !== undefined ? 'n = normalize(customNormal(n, input.worldPosition, ' + (f.uv ? hookRows(f, 'customNormal') : 'vec2f(0.0)') + '));' : ''}
     ${slot3D(f, 'normal')}s.normal = n;
     s.view = normalize(frame.cameraPosition.xyz - input.worldPosition);
     s.albedo = base.rgb;
     s.metallic = material.surface.x;
-    s.roughness = material.surface.y;
+    s.roughness = material.surface.y${f.normalRoughness ? ' * normalResult.w' : ''};
     ${f.metallicRoughnessMap ? 's.metallic *= mrSample.b; s.roughness *= mrSample.g;' : ''}
     s.roughness = clamp(s.roughness, 0.045, 1.0);
     s.f0 = mix(vec3f(0.04), s.albedo, s.metallic);

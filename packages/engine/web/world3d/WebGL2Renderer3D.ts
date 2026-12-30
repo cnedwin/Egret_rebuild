@@ -1963,7 +1963,10 @@ export class WebGL2Renderer3D implements Renderer3D {
         : material.shader?.glslNormal;
     if (custom !== undefined) defines.push('CUSTOM_FRAGMENT');
     if (customVertex !== undefined) defines.push('CUSTOM_VERTEX');
-    if (customNormal !== undefined) defines.push('CUSTOM_NORMAL');
+    if (customNormal !== undefined) {
+      defines.push('CUSTOM_NORMAL');
+      if (material.shader?.normalRoughness) defines.push('NORMAL_ROUGHNESS');
+    }
     // The vertex hook is given these places already; only a hook that runs for the pixels needs them carried on.
     if (material.shader?.objectSpace === true && (custom !== undefined || customNormal !== undefined))
       defines.push('OBJECT_SPACE');

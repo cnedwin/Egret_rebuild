@@ -2871,7 +2871,11 @@ export class WebGPURenderer3D implements Renderer3D {
         ? { customKey: material.shader.key, customVertexWgsl: material.shader.wgslVertex }
         : {}),
       ...(lit && material.shader?.wgslNormal !== undefined
-        ? { customKey: material.shader.key, customNormalWgsl: material.shader.wgslNormal }
+        ? {
+            customKey: material.shader.key,
+            customNormalWgsl: material.shader.wgslNormal,
+            ...(material.shader.normalRoughness ? { normalRoughness: true } : {})
+          }
         : {}),
       // The vertex hook is given these places already; only a hook that runs for the pixels needs them carried on.
       ...(material.shader?.objectSpace === true &&

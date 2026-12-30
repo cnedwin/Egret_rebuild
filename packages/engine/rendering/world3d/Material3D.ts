@@ -61,6 +61,8 @@ export interface CustomShader3D {
   readonly glslNormal?: string;
   readonly mslNormal?: string;
   readonly wgslNormal?: string;
+  /** When true, customNormal in GLSL and WGSL returns a vec4. Its w multiplies roughness before clamping. */
+  readonly normalRoughness?: boolean;
   /** The fragment and normal hooks read the geometry's own coordinates, as described above. */
   readonly objectSpace?: boolean;
   /** Four vec4 parameters, written by the application (time, colors, thresholds). */
@@ -103,6 +105,8 @@ export function createCustomShader3D(input: {
   readonly glslNormal?: string;
   readonly mslNormal?: string;
   readonly wgslNormal?: string;
+  /** When true, customNormal in GLSL and WGSL returns a vec4. Its w multiplies roughness before clamping. */
+  readonly normalRoughness?: boolean;
   readonly objectSpace?: boolean;
   readonly uniforms?: ArrayLike<number>;
   readonly textures?: readonly (Texture3D | TextureArray3D)[];
@@ -121,6 +125,9 @@ export function createCustomShader3D(input: {
     input.wgslNormal === undefined
   )
     throw new World3DError('WORLD3D_INPUT_INVALID', 'shader source');
+  if (input.normalRoughness !== undefined && (typeof input.normalRoughness !== 'boolean' ||
+      (input.normalRoughness && input.glslNormal === undefined && input.wgslNormal === undefined)))
+    throw new World3DError('WORLD3D_INPUT_INVALID', 'shader normalRoughness');
   if (input.objectSpace !== undefined && typeof input.objectSpace !== 'boolean')
     throw new World3DError('WORLD3D_INPUT_INVALID', 'shader objectSpace');
   const textures = input.textures === undefined ? [] : input.textures;
@@ -150,6 +157,7 @@ export function createCustomShader3D(input: {
     ...(input.wgslVertex === undefined ? {} : { wgslVertex: input.wgslVertex }),
     ...(input.glslNormal === undefined ? {} : { glslNormal: input.glslNormal }),
     ...(input.wgslNormal === undefined ? {} : { wgslNormal: input.wgslNormal }),
+    ...(input.normalRoughness === true ? { normalRoughness: true } : {}),
     ...(input.objectSpace === true ? { objectSpace: true } : {}),
     ...(textures.length === 0 ? {} : { textures: Object.seal([...textures]) as (Texture3D | TextureArray3D)[] }),
     uniforms

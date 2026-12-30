@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2293 个导出，其中 90 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2308 个导出，其中 90 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -496,6 +496,9 @@
 | `createRagdoll3D` | 函数 | Makes a ragdoll of physics bodies that a skeleton follows. |
 | `createRingGeometry3D` | 函数 | Flat ring in the XY plane, facing +Z. |
 | `createRiver3D` | 函数 | Make a curved river with shared two-phase surface ripples and camera-independent shoreline foam. |
+| `createRockGeometry3D` | 函数 | A closed rock centred on its bounding box, with maximum radius one. |
+| `createRockMaterial3D` | 函数 | Create one standard material to share across several prototypes. |
+| `createRockPlan3D` | 函数 | Scatter independently of residency. |
 | `createRootMotion3D` | 函数 | Take travel and turning off a mixer's root bone, for the game to move the character by. |
 | `createRope3D` | 函数 | Makes a rope of points that hangs and swings. |
 | `createScreenLayer3D` | 函数 | Makes a picture drawn over the whole screen, above or below the scene. |
@@ -613,6 +616,7 @@
 | `FatLine3D` | 类 | A polyline drawn as a ribbon of triangles that turns to face the camera, so it can be wider than the one pixel that plain lines allow. |
 | `FatLineOptions3D` | 接口 | A thick line to make: its width, whether that width is in screen pixels, its color and whether it closes. |
 | `findGridPath3D` | 函数 | Shortest path on a grid of cells, for tile maps. |
+| `fitRock3D` | 函数 | Four slope samples and five seating samples. |
 | `Fog3D` | 类型 | Fog that fades a scene into a color by distance from the camera. |
 | `FollowCamera3D` | 类 | Third-person camera: orbits a target at a distance, and moves closer when a wall would hide the target, easing back out afterwards. |
 | `FollowCameraOptions3D` | 接口 | How a follow camera keeps behind its target: its distance and height, its angles, and what it keeps clear of. |
@@ -853,6 +857,17 @@
 | `RiverOptions3D` | 接口 | One non-crossing river with a flat surface. |
 | `RiverPoint3D` | 接口 | A centreline point in world metres, ordered upstream to downstream. |
 | `RiverSample3D` | 接口 | The steady flow and water surface in world units. |
+| `RockFit3D` | 接口 | Centre in metres and unit quaternion in XYZW order, ready for a mesh or instance. |
+| `RockFitOptions3D` | 接口 | Fit a centred model to a height field. |
+| `RockGeometryOptions3D` | 接口 | Shape of a shared prototype. |
+| `RockKind3D` | 类型 | Column joints, eroded beds, stream-rounded pebbles or fractured crystalline rock. |
+| `RockMaterialOptions3D` | 接口 | A UV-free mineral surface over linear vertex and instance colours. |
+| `RockPlan3D` | 接口 | Query in metres. |
+| `RockPlanOptions3D` | 接口 | The sampler must be deterministic throughout the neighbour ring and the footprints beyond the query. |
+| `RockPoint3D` | 接口 | One accepted anchor. |
+| `RockRule3D` | 接口 | One rock family. |
+| `RockSample3D` | 类型 | Integer centimetres and density per thousand, with optional integer surface channels. |
+| `RockTerrainUnavailable3D` | 类 | A missing neighbour or support invalidates the query. |
 | `RootMotion3D` | 类 | The travel and turn of a character's clips, taken off its root bone. |
 | `RootMotionOptions3D` | 接口 | The bone that carries the travel, and what is taken from it. |
 | `RootMotionParts3D` | 接口 | Which parts of a clip's root move the character. |

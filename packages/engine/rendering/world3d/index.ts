@@ -401,6 +401,20 @@ export type {
   GroveSample3D,
   GroveSpecies3D
 } from './GrovePlan3D.js';
+export { createRockGeometry3D, type RockGeometryOptions3D, type RockKind3D } from './RockGeometry3D.js';
+export { createRockMaterial3D, type RockMaterialOptions3D } from './RockMaterial3D.js';
+export {
+  createRockPlan3D,
+  fitRock3D,
+  RockTerrainUnavailable3D,
+  type RockFit3D,
+  type RockFitOptions3D,
+  type RockPlan3D,
+  type RockPlanOptions3D,
+  type RockPoint3D,
+  type RockRule3D,
+  type RockSample3D
+} from './RockPlan3D.js';
 export { createGroveInstances3D } from './GroveInstances3D.js';
 export type { GroveInstances3D, GroveInstancesOptions3D, GroveModel3D } from './GroveInstances3D.js';
 export { MassInstances3D, createMassInstances3D } from './MassInstances3D.js';

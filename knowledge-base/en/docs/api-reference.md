@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2293 exports; 90 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2308 exports; 90 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -496,6 +496,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createRagdoll3D` | function | Makes a ragdoll of physics bodies that a skeleton follows. |
 | `createRingGeometry3D` | function | Flat ring in the XY plane, facing +Z. |
 | `createRiver3D` | function | Make a curved river with shared two-phase surface ripples and camera-independent shoreline foam. |
+| `createRockGeometry3D` | function | A closed rock centred on its bounding box, with maximum radius one. |
+| `createRockMaterial3D` | function | Create one standard material to share across several prototypes. |
+| `createRockPlan3D` | function | Scatter independently of residency. |
 | `createRootMotion3D` | function | Take travel and turning off a mixer's root bone, for the game to move the character by. |
 | `createRope3D` | function | Makes a rope of points that hangs and swings. |
 | `createScreenLayer3D` | function | Makes a picture drawn over the whole screen, above or below the scene. |
@@ -613,6 +616,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `FatLine3D` | class | A polyline drawn as a ribbon of triangles that turns to face the camera, so it can be wider than the one pixel that plain lines allow. |
 | `FatLineOptions3D` | interface | A thick line to make: its width, whether that width is in screen pixels, its color and whether it closes. |
 | `findGridPath3D` | function | Shortest path on a grid of cells, for tile maps. |
+| `fitRock3D` | function | Four slope samples and five seating samples. |
 | `Fog3D` | type | Fog that fades a scene into a color by distance from the camera. |
 | `FollowCamera3D` | class | Third-person camera: orbits a target at a distance, and moves closer when a wall would hide the target, easing back out afterwards. |
 | `FollowCameraOptions3D` | interface | How a follow camera keeps behind its target: its distance and height, its angles, and what it keeps clear of. |
@@ -853,6 +857,17 @@ For which entry to import from, see [What to import](entry-points.md).
 | `RiverOptions3D` | interface | One non-crossing river with a flat surface. |
 | `RiverPoint3D` | interface | A centreline point in world metres, ordered upstream to downstream. |
 | `RiverSample3D` | interface | The steady flow and water surface in world units. |
+| `RockFit3D` | interface | Centre in metres and unit quaternion in XYZW order, ready for a mesh or instance. |
+| `RockFitOptions3D` | interface | Fit a centred model to a height field. |
+| `RockGeometryOptions3D` | interface | Shape of a shared prototype. |
+| `RockKind3D` | type | Column joints, eroded beds, stream-rounded pebbles or fractured crystalline rock. |
+| `RockMaterialOptions3D` | interface | A UV-free mineral surface over linear vertex and instance colours. |
+| `RockPlan3D` | interface | Query in metres. |
+| `RockPlanOptions3D` | interface | The sampler must be deterministic throughout the neighbour ring and the footprints beyond the query. |
+| `RockPoint3D` | interface | One accepted anchor. |
+| `RockRule3D` | interface | One rock family. |
+| `RockSample3D` | type | Integer centimetres and density per thousand, with optional integer surface channels. |
+| `RockTerrainUnavailable3D` | class | A missing neighbour or support invalidates the query. |
 | `RootMotion3D` | class | The travel and turn of a character's clips, taken off its root bone. |
 | `RootMotionOptions3D` | interface | The bone that carries the travel, and what is taken from it. |
 | `RootMotionParts3D` | interface | Which parts of a clip's root move the character. |

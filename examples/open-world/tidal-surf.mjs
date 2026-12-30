@@ -48,7 +48,11 @@ ${head} {
     ${f} run = sqrt(9.81 / k) * time;
     ${v} here = worldPosition.xz;
     ${f} gap = max(0.0, sceneDistance - surfaceDistance);
-    ${f} nearShore = 1.0 - smoothstep(0.0, 0.85, gap);
+    // The depth behind a pixel jumps at a submerged rock silhouette. Anchor the
+    // breaking zone to the beach slope and reserve screen depth for contact foam.
+    ${f} shoreZ = 6.0 + 0.52 * sin(0.33 * here.x) + 0.33 * sin(0.16 * here.x);
+    ${f} depth = max(0.0, 0.18 * (shoreZ - here.y));
+    ${f} nearShore = 1.0 - smoothstep(0.0, 0.46, depth);
     ${v} backwash = here + ${p}(0.16 * sin(time), 0.32 * sin(k * here.y - time * 2.2) - time * 0.24);
     ${v4} chop = ${read('backwash * 0.105')};
     ${v} bend = ${p}(chop.r - 0.5, sin(here.x * 1.3 + here.y * 0.7 - time) * 0.14);
@@ -61,7 +65,7 @@ ${head} {
     ${f} ridge = smoothstep(-0.15, 0.82, waveHeight / max(0.001, wave.y) + 0.55 * (chop.r - 0.5));
     ${f} steep = 1.0 - smoothstep(0.045, 0.16, abs(age + 0.02 * (lace.a - 0.5)));
     ${f} runout = smoothstep(-0.085, 0.025, age) * (1.0 - smoothstep(0.07, 0.43, age + 0.14 * (chop.r - 0.5)));
-    ${f} shoal = 1.0 - smoothstep(3.0, 6.8, gap);
+    ${f} shoal = 1.0 - smoothstep(1.31, 2.9, depth);
     ${f} churn = smoothstep(0.22, 0.63, 0.31 * chop.r + 0.42 * torn.g + 0.36 * lace.a);
     ${f} bubbles = (1.0 - smoothstep(0.08, 0.36, lace.b)) * (0.4 + 0.6 * torn.g);
     ${f} rim = (1.0 - smoothstep(0.02, 0.18 + 0.22 * chop.r, gap)) * (0.38 + 0.62 * churn);
@@ -69,7 +73,7 @@ ${head} {
     ${f} film = runout * (0.78 * bubbles + 0.28 * churn) + nearShore * 0.31 * bubbles;
     ${f} foam = clamp(rim + shoal * (breaking + film) * switches.y, 0.0, 1.0);
     ${f} web = (1.0 - smoothstep(0.02, 0.17, lace.b)) * (1.0 - smoothstep(0.05, 0.65, torn.b));
-    ${f} skim = 1.0 - smoothstep(0.0, 3.6, gap);
+    ${f} skim = 1.0 - smoothstep(0.0, 1.47, depth);
     ${rgb} tint = mix(${q}(0.008, 0.072, 0.11), ${q}(0.045, 0.34, 0.30), skim);
     ${rgb} clearWater = color.rgb * 0.58 + tint * (0.38 + 0.24 * ridge) + ${q}(0.13, 0.21, 0.17) * (web * skim);
     ${rgb} white = mix(${q}(0.58, 0.84, 0.91), ${q}(1.55, 1.72, 1.69), churn * 0.63 + ridge * 0.37);
@@ -86,13 +90,12 @@ export default {
     { key: 'near', label: 'Rock pool / 近看水底', on: false },
     { key: 'high', label: 'Above / 俯看浪线', on: false }
   ],
-  setup(lab) {
+  setup(lab, sun = [-0.56, 0.72, -0.4]) {
     const W = lab.world3d;
-    const sun = [-0.56, 0.72, -0.4];
     lab.kit.addSky({ sun, size: 128, intensity: 0.58, hdr: true });
-    lab.kit.addSun({ direction: sun, intensity: 2.25, shadow: false });
+    const sunLight = lab.kit.addSun({ direction: sun, intensity: 2.25, shadow: false });
     lab.scene.fog = { kind: 'exponential', color: [0.54, 0.73, 0.81], density: 0.012 };
-    addShore(lab);
+    const shore = addShore(lab);
     const sea = W.createWater3D({
       width: 100, depth: 104, segmentsX: 320, segmentsZ: 448, filterWaves: true,
       direction: [0, 1], steepness: 0.74, wavelength: 4.3, amplitude: 0.165, speed: 0.63,
@@ -125,5 +128,6 @@ export default {
       sea.time = time;
       u[0] = sea.time;
     });
+    return { sea, shore, sunLight };
   }
 };

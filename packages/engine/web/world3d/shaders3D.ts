@@ -699,13 +699,19 @@ void main() {
     #else
     Surface s;
     s.normal = surfaceNormal();
-    #ifdef CUSTOM_NORMAL
+    #ifdef NORMAL_ROUGHNESS
+    vec4 normalResult = customNormal(s.normal, vWorldPosition, vUv);
+    s.normal = normalize(normalResult.xyz);
+    #elif defined(CUSTOM_NORMAL)
     s.normal = normalize(customNormal(s.normal, vWorldPosition, vUv));
     #endif
     s.view = normalize(uCameraPosition.xyz - vWorldPosition);
     s.albedo = base.rgb;
     s.metallic = uSurface.x;
     s.roughness = uSurface.y;
+    #ifdef NORMAL_ROUGHNESS
+    s.roughness *= normalResult.w;
+    #endif
     #ifdef USE_MR_MAP
     vec4 mr = texture(uMetallicRoughnessMap, vUv);
     s.metallic *= mr.b;
