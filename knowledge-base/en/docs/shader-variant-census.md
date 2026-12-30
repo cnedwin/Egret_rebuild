@@ -25,7 +25,7 @@ Both read the same enumeration, made from the engine's own generators.
 
 The 26 keywords and 146 reserved words are copied into the tool from sections 16.1 and 16.2 of the [WGSL specification](https://www.w3.org/TR/WGSL/#reserved-words), W3C Candidate Recommendation Draft of 28 November 2026. The lint is not a compiler: a module it passes must still compile on a device.
 
-`tests/rendering/shader-variant-lint.test.mjs` lints every enumerated WGSL module. The test also restores the historical spread shader by renaming `sampleOrigin` back to `from`, and requires the lint to refuse it. It also checks that every World3D material pipeline the census enumerates reads at most 8 vertex buffers and 16 attributes, WebGPU's default limits, and gives each input of its vertex stage once. It runs in about a second.
+`tests/rendering/shader-variant-lint.test.mjs` lints every enumerated WGSL module. The test also restores the historical spread shader by renaming `sampleOrigin` back to `from`, and requires the lint to refuse it. It also checks that every World3D material pipeline the census enumerates reads at most 8 vertex buffers and 16 attributes, WebGPU's default limits, and gives each input of its vertex stage once. It checks as well how extensions are put into a shader: their order, slots, keys and bind group layouts. It runs in about a second.
 
 ## Which variants are enumerated
 
@@ -113,6 +113,21 @@ The census ran on Windows 11 with Edge 159.0.4402.72, Playwright 1.65.0 and Node
 Two flags leave out one side of a surface that only some instances or bones of a draw mirror. In WGSL five more say which slots of a material hold a render target, beside the one for the base map. The clauses set the first two only on one-sided instanced or skinned draws outside shadow maps, and each of the others only where the draw reads its slot.
 
 The census ran on Windows 11 with Edge 159.0.4402.72, Playwright 1.63.0 and Node 26.7.0, on the computer of the run above. All 199 WGSL modules compiled with their 287 pipelines, all 164 GLSL programs compiled, linked and drew, and the lint found nothing.
+
+## Extended draws, 2026-12-30
+
+A World3D draw can now carry more than the flags of its material: a material that extends the shader, a capability of the scene, textures of a custom shader, attachments beside the color, the rows of a mass of instances, or more than eight morph targets. The two covering designs still enumerate the flags of an ordinary draw and gained one factor, a normal map of two channels. `tools/shader-variants/extensions.mjs` lists what can be added. Each row is an ordinary draw with such additions, once with few flags and once with every flag that the clauses admit beside them:
+
+- every slot of the shader at once, filled by two extensions of the census, for each shading;
+- each material of the engine that extends the shader, alone and with the capabilities of a scene;
+- four textures read in every hook: pictures, arrays, and both;
+- every choice of attachments, and every way the last frame may have placed a vertex, with a vertex hook and without;
+- masses of instances, whole and fading, opaque and cut out, and their impostors;
+- meshes that blend up to 32 morph targets.
+
+The passes of `postProcess.passes`, temporal anti-aliasing, reflections, motion blur, exposure and color tables compile as the engine builds them.
+
+On 2026-12-30 all 542 WGSL modules with their 698 pipelines and all 254 GLSL programs compiled in headless Edge 159.0.4402.72 on an Apple M4 Pro without an error, and the lint found nothing. The 199 WGSL and 164 GLSL sources of the run above are among them, letter for letter. The headed census of the browser gate has not been run on Windows with the new variants.
 
 ## What the census does not cover
 
