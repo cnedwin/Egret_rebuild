@@ -374,7 +374,7 @@ test('UNIT SV13 what a scene pass writes beside its color is the last thing a sh
   assert.match(code(1), /-> SceneOutput/);
   assert.match(
     code(1),
-    /written\.surface = vec4f\(folded \* 0\.5 \+ 0\.5, s\.roughness, \(2\.0 \+ s\.metallic\) \/ 3\.0\);/
+    /written\.surface = vec4f\(folded \* 0\.5 \+ 0\.5, \(floor\(clamp\(s\.roughness,.*\) \/ 1023\.0, \(2\.0 \+ s\.metallic\) \/ 3\.0\);/
   );
   assert.doesNotMatch(code(1), /written\.velocity/);
   assert.match(code(2), /written\.velocity/);
