@@ -682,7 +682,10 @@ class GltfReader {
     this.dracoDecoded.add(packed.bufferView);
   }
   private geometry(primitive: Json, targetNames: readonly string[] | undefined): Geometry3D {
-    const key = JSON.stringify([primitive.attributes, primitive.indices, primitive.mode, primitive.targets]);
+    // A face binds by name. Meshes may share every accessor but name the same deltas differently.
+    const targets: Json[] | undefined = Array.isArray(primitive.targets) ? primitive.targets : undefined;
+    const names = targets?.map((_, i) => targetNames?.[i] ?? 'target_' + i);
+    const key = JSON.stringify([primitive.attributes, primitive.indices, primitive.mode, primitive.targets, names]);
     const cached = this.geometryCache.get(key);
     if (cached) return cached;
     const attributes: Json = primitive.attributes ?? fail('primitive attributes');
@@ -757,11 +760,11 @@ class GltfReader {
       indices = toIndexArray3D(out, vertexCount);
     }
     if (indices) geometry.setIndex(indices);
-    if (Array.isArray(primitive.targets) && primitive.targets.length) {
+    if (targets?.length && names) {
       geometry.setMorphTargets(
-        primitive.targets.map(
-          (target: Json, i: number): MorphTarget3D => ({
-            name: targetNames?.[i] ?? 'target_' + i,
+        targets.map(
+          (target, i): MorphTarget3D => ({
+            name: names[i]!,
             ...(target.POSITION !== undefined ? { position: this.floats(target.POSITION) } : {}),
             ...(target.NORMAL !== undefined ? { normal: this.floats(target.NORMAL) } : {})
           })

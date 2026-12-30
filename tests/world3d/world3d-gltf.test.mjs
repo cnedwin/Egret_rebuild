@@ -3,7 +3,14 @@
 // assembled in memory.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AnimationMixer3D, Mesh3D, World3DError, exportGlb3D, loadGltf3D } from '@egret/engine/world3d';
+import {
+  AnimationMixer3D,
+  Mesh3D,
+  World3DError,
+  createFacePlayer3D,
+  exportGlb3D,
+  loadGltf3D
+} from '@egret/engine/world3d';
 import { loadGltfFromUrl3D } from '@egret/engine/webgl2/world3d';
 
 const near = (actual, expected, epsilon = 1e-5) => {
@@ -54,88 +61,93 @@ function createAsset(mutate = json => json) {
     F
   );
   const image = view(new Uint8Array([137, 80, 78, 71]));
-  const json = mutate({
-    asset: { version: '2.0' },
-    scene: 0,
-    scenes: [{ name: 'main', nodes: [0] }],
-    extensionsUsed: ['KHR_texture_transform', 'KHR_lights_punctual', 'KHR_materials_emissive_strength'],
-    extensions: {
-      KHR_lights_punctual: {
-        lights: [
-          {
-            type: 'spot',
-            color: [1, 0.5, 0.25],
-            intensity: 3,
-            range: 9,
-            spot: { outerConeAngle: 0.6, innerConeAngle: 0.3 }
-          }
-        ]
-      }
-    },
-    nodes: [
-      { name: 'root', translation: [1, 0, 0], children: [1, 2, 4, 5] },
-      { name: 'panel', mesh: 0, skin: 0 },
-      { name: 'hip', children: [3] },
-      { name: 'knee', translation: [0, 1, 0] },
-      { name: 'eye', camera: 0, rotation: [0, 0.7071068, 0, 0.7071068] },
-      { name: 'lamp', extensions: { KHR_lights_punctual: { light: 0 } } }
-    ],
-    cameras: [{ type: 'perspective', perspective: { yfov: 1, aspectRatio: 2, znear: 0.5, zfar: 40 } }],
-    meshes: [
-      {
-        name: 'quad',
-        extras: { targetNames: ['bulge'] },
-        weights: [0.25],
-        primitives: [
-          {
-            attributes: { POSITION: position, NORMAL: normal, TEXCOORD_0: uv, JOINTS_0: joints, WEIGHTS_0: weights },
-            indices,
-            material: 0,
-            targets: [{ POSITION: morph }]
-          }
-        ]
-      }
-    ],
-    skins: [{ joints: [2, 3], inverseBindMatrices: inverseBind }],
-    materials: [
-      {
-        name: 'paint',
-        doubleSided: true,
-        alphaMode: 'MASK',
-        alphaCutoff: 0.3,
-        emissiveFactor: [1, 1, 0],
-        extensions: { KHR_materials_emissive_strength: { emissiveStrength: 4 } },
-        pbrMetallicRoughness: {
-          baseColorFactor: [0.5, 0.25, 1, 0.8],
-          metallicFactor: 0.1,
-          roughnessFactor: 0.7,
-          baseColorTexture: {
-            index: 0,
-            extensions: { KHR_texture_transform: { offset: [0.5, 0.25], scale: [2, 3], rotation: 0.1 } }
+  const json = mutate(
+    {
+      asset: { version: '2.0' },
+      scene: 0,
+      scenes: [{ name: 'main', nodes: [0] }],
+      extensionsUsed: ['KHR_texture_transform', 'KHR_lights_punctual', 'KHR_materials_emissive_strength'],
+      extensions: {
+        KHR_lights_punctual: {
+          lights: [
+            {
+              type: 'spot',
+              color: [1, 0.5, 0.25],
+              intensity: 3,
+              range: 9,
+              spot: { outerConeAngle: 0.6, innerConeAngle: 0.3 }
+            }
+          ]
+        }
+      },
+      nodes: [
+        { name: 'root', translation: [1, 0, 0], children: [1, 2, 4, 5] },
+        { name: 'panel', mesh: 0, skin: 0 },
+        { name: 'hip', children: [3] },
+        { name: 'knee', translation: [0, 1, 0] },
+        { name: 'eye', camera: 0, rotation: [0, 0.7071068, 0, 0.7071068] },
+        { name: 'lamp', extensions: { KHR_lights_punctual: { light: 0 } } }
+      ],
+      cameras: [{ type: 'perspective', perspective: { yfov: 1, aspectRatio: 2, znear: 0.5, zfar: 40 } }],
+      meshes: [
+        {
+          name: 'quad',
+          extras: { targetNames: ['bulge'] },
+          weights: [0.25],
+          primitives: [
+            {
+              attributes: { POSITION: position, NORMAL: normal, TEXCOORD_0: uv, JOINTS_0: joints, WEIGHTS_0: weights },
+              indices,
+              material: 0,
+              targets: [{ POSITION: morph }]
+            }
+          ]
+        }
+      ],
+      skins: [{ joints: [2, 3], inverseBindMatrices: inverseBind }],
+      materials: [
+        {
+          name: 'paint',
+          doubleSided: true,
+          alphaMode: 'MASK',
+          alphaCutoff: 0.3,
+          emissiveFactor: [1, 1, 0],
+          extensions: { KHR_materials_emissive_strength: { emissiveStrength: 4 } },
+          pbrMetallicRoughness: {
+            baseColorFactor: [0.5, 0.25, 1, 0.8],
+            metallicFactor: 0.1,
+            roughnessFactor: 0.7,
+            baseColorTexture: {
+              index: 0,
+              extensions: { KHR_texture_transform: { offset: [0.5, 0.25], scale: [2, 3], rotation: 0.1 } }
+            }
           }
         }
-      }
-    ],
-    textures: [{ source: 0, sampler: 0 }],
-    images: [{ bufferView: image, mimeType: 'image/png' }],
-    samplers: [{ magFilter: 9728, minFilter: 9729, wrapS: 33071, wrapT: 33648 }],
-    animations: [
-      {
-        name: 'rise',
-        channels: [
-          { sampler: 0, target: { node: 3, path: 'translation' } },
-          { sampler: 1, target: { node: 1, path: 'weights' } }
-        ],
-        samplers: [
-          { input: times, output: translations, interpolation: 'LINEAR' },
-          { input: times, output: morphWeights }
-        ]
-      }
-    ],
-    accessors,
-    bufferViews,
-    buffers: [{ byteLength: offset }]
-  });
+      ],
+      textures: [{ source: 0, sampler: 0 }],
+      images: [{ bufferView: image, mimeType: 'image/png' }],
+      samplers: [{ magFilter: 9728, minFilter: 9729, wrapS: 33071, wrapT: 33648 }],
+      animations: [
+        {
+          name: 'rise',
+          channels: [
+            { sampler: 0, target: { node: 3, path: 'translation' } },
+            { sampler: 1, target: { node: 1, path: 'weights' } }
+          ],
+          samplers: [
+            { input: times, output: translations, interpolation: 'LINEAR' },
+            { input: times, output: morphWeights }
+          ]
+        }
+      ],
+      accessors,
+      bufferViews,
+      buffers: [{ byteLength: offset }]
+    },
+    accessor
+  );
+  // A fixture may append accessors while constructing a second set of joint influences.
+  json.buffers[0].byteLength = offset;
   const text = Buffer.from(JSON.stringify(json), 'utf8'),
     jsonChunk = Buffer.alloc(Math.ceil(text.length / 4) * 4, 0x20);
   text.copy(jsonChunk);
@@ -235,6 +247,89 @@ test('W3G02 skins bind to joints and animations drive nodes and morph weights by
   skeleton.update(3);
   near(skeleton.boneMatrices.subarray(28, 31), [1, 0.5, 0], 1e-5);
   assert.ok(mesh.worldBoundingSphere[3] > 0);
+});
+
+test('W3G16 shared morph accessors keep distinct face names and share identical target layouts', async () => {
+  const bytes = createAsset(json => {
+    const source = json.meshes[0];
+    delete source.primitives[0].material;
+    const names = ['jawOpen', 'eyeBlinkLeft', 'jawOpen', undefined, 'target_0'];
+    json.meshes = names.map(name => ({ ...source, extras: name ? { targetNames: [name] } : {} }));
+    json.nodes = names.map((_, mesh) => ({ mesh }));
+    json.scenes = [{ nodes: json.nodes.map(node => node.mesh) }];
+    delete json.skins;
+    delete json.animations;
+    return json;
+  });
+  const asset = await loadGltf3D(bytes);
+  try {
+    const parts = asset.scene.children;
+    assert.deepEqual(
+      parts.map(m => m.geometry.morphTargets[0].name),
+      ['jawOpen', 'eyeBlinkLeft', 'jawOpen', 'target_0', 'target_0']
+    );
+    assert.equal(parts[0].geometry, parts[2].geometry);
+    assert.equal(parts[3].geometry, parts[4].geometry);
+    assert.equal(asset.geometries.length, 3);
+    const face = createFacePlayer3D(asset.scene, { idle: false });
+    face.layer('pose').set({ jawOpen: 1 });
+    face.show();
+    near(
+      parts.slice(0, 3).map(m => m.morphWeights[0]),
+      [1, 0, 1]
+    );
+    face.layer('pose').set({ eyeBlinkLeft: 1 });
+    face.show();
+    near(
+      parts.slice(0, 3).map(m => m.morphWeights[0]),
+      [0, 1, 0]
+    );
+  } finally {
+    asset.dispose();
+  }
+});
+
+test('W3G17 URL loading honors strict four-influence checks without changing the default', async () => {
+  const url = 'https://assets.invalid/skin.glb';
+  for (const kind of ['four', 'eight', 'missing-joints', 'missing-weights']) {
+    const bytes = createAsset((json, accessor) => {
+      const primitive = json.meshes[0].primitives[0];
+      delete primitive.material;
+      const attributes = primitive.attributes;
+      if (kind === 'missing-joints') delete attributes.JOINTS_0;
+      if (kind === 'missing-weights') delete attributes.WEIGHTS_0;
+      if (kind === 'eight') {
+        // Eight distinct joints sharing each vertex equally, in two sets of four.
+        const joints = Array.from({ length: 8 }, (_, i) => json.nodes.push({ name: 'joint' + i }) - 1);
+        json.nodes[0].children.push(joints[0]);
+        json.nodes[joints[0]].children = joints.slice(1);
+        json.skins = [{ joints }];
+        for (let i = 0; i < 2; i++) {
+          const indices = Uint8Array.from({ length: 16 }, (_, n) => i * 4 + (n % 4));
+          attributes['JOINTS_' + i] = accessor(indices, 'VEC4', 5121);
+          attributes['WEIGHTS_' + i] = accessor(new Float32Array(16).fill(0.125), 'VEC4', 5126);
+        }
+      }
+      return json;
+    });
+    for (const load of [
+      options => loadGltf3D(bytes, options),
+      options => loadGltfFromUrl3D(url, { bytes, ...options })
+    ]) {
+      const asset = await load();
+      try {
+        const mesh = asset.scene.getObjectByName('panel');
+        assert.equal(!!mesh.skeleton, kind === 'four' || kind === 'eight');
+        if (kind === 'eight')
+          near(mesh.geometry.getAttribute('weights').data.slice(0, 4), [0.125, 0.125, 0.125, 0.125]);
+      } finally {
+        asset.dispose();
+      }
+      const strict = load({ strictFourInfluences: true });
+      if (kind === 'four') (await strict).dispose();
+      else await assert.rejects(strict, code('WORLD3D_GLTF_UNSUPPORTED'), kind);
+    }
+  }
 });
 
 test('W3G03 malformed or unsupported assets are refused without leaking resources', async () => {

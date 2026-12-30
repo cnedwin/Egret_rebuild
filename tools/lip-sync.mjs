@@ -16,7 +16,10 @@
 // From a WAV it finds, by signal processing, how far the mouth is open, whether the lips are rounded or spread, and
 // when they are shut (tools/lip-sync/analyze.mjs). From a table of times it knows more: which sounds close the lips or
 // touch the teeth. A table is JSON, [{ "start": 0, "end": 0.2, "sound": "AA1" }] or with "text" and words or pinyin
-// in place of "sound", or lines of `start end label`.
+// in place of "sound", or lines of `start end label`. An empty text label rests. Han characters use one Mandarin
+// reading apiece from the offline mandarin.txt table (Unicode 17.0.0 kMandarin). Unknown letters keep a neutral
+// open-close motion. For a name or another reading, override the entire entry with space-separated syllables,
+// e.g. { "start": 0, "end": 0.5, "text": "银行", "pinyin": "yin2 hang2" }. Use sound entries for precise timing.
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { analyzeSpeech, mouthFrames } from './lip-sync/analyze.mjs';

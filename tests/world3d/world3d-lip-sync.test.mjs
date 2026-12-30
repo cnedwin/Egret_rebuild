@@ -241,3 +241,114 @@ test('W3LIP06 sounds that follow closer than a millisecond still make a track a 
   }
   parseCutscene3D({ format: 'egret-cutscene', version: 1, duration: 5, tracks: [track] });
 });
+
+test('W3LIP07 Mandarin letters and Han syllables put the lips in the same places', () => {
+  assert.deepEqual(posesOfText('妈'), ['closed', 'open']);
+  assert.deepEqual(posesOfText('帕'), ['closed', 'open']);
+  assert.deepEqual(posesOfText('啊'), ['open']);
+  assert.deepEqual(posesOfText('鱼'), ['tight']);
+  for (const [words, reading] of [
+    ['你好，白鹭！', 'ni3 hao3，bai2 lu4！'],
+    ['春风又绿江南岸', 'chun1 feng1 you4 lü4 jiang1 nan2 an4'],
+    ['月光照在山上', 'yue4 guang1 zhao4 zai4 shan1 shang4'],
+    ['媽媽愛吃魚', 'ma1 ma1 ai4 chi1 yu2'],
+    ['西安', 'xi1 an1'],
+    ['可爱', 'ke3 ai4'],
+    ['𡻤', 'ma'],
+    ['你好VR，鱼see妈', 'ni3 hao3 VR，yu2 see ma1']
+  ])
+    assert.deepEqual(posesOfText(words), posesOfText(reading), words);
+  // A character without a reading and a non-Han script keep their old neutral motion.
+  assert.deepEqual(posesOfText('\u{323af}あ'), ['mid', 'narrow', 'mid', 'narrow']);
+});
+
+test('W3LIP08 normalize Mandarin ü within syllables without changing English v or phoneme labels', () => {
+  for (const word of ['nv3', 'nü3', 'nǚ', 'nu:3', 'LV4', 'lü', 'lu:', 'lü4', 'lǜ'])
+    assert.deepEqual(posesOfText(word), ['narrow', 'tight'], word);
+  assert.deepEqual(posesOfText('女 绿 略'), posesOfText('nv3 lu:4 lve4'));
+  assert.deepEqual(posesOfText('very live love move'), [
+    'teeth',
+    'mid',
+    'narrowRound',
+    'wide',
+    'narrow',
+    'wide',
+    'teeth',
+    'mid',
+    'narrow',
+    'round',
+    'teeth',
+    'mid',
+    'closed',
+    'round',
+    'teeth',
+    'mid'
+  ]);
+  assert.deepEqual(posesOfText('invest envy'), [
+    'wide',
+    'narrow',
+    'teeth',
+    'mid',
+    'narrow',
+    'narrow',
+    'mid',
+    'narrow',
+    'teeth',
+    'wide'
+  ]);
+  assert.deepEqual(posesOfSound('V'), ['teeth']);
+  assert.deepEqual(posesOfSound('sil'), ['rest']);
+});
+
+test('W3LIP09 explicit Mandarin readings win over defaults without shifting a cue, pause or close', () => {
+  const options = { face: 'hero', lead: 0, at: 1.5 };
+  const line = text => [
+    { start: 0, end: 0.4, text: '妈' },
+    { start: 0.4, end: 0.9, sound: 'SIL' },
+    { start: 0.9, end: 1.5, ...text },
+    { start: 1.5, end: 1.9, text: '鱼' }
+  ];
+  const spoken = trackFromTiming(line({ text: '银行', pinyin: 'yin2 hang2' }), options);
+  assert.deepEqual(spoken, trackFromTiming(line({ text: 'yin2 hang2' }), options));
+  assert.notDeepEqual(spoken, trackFromTiming(line({ text: '银行', pinyin: 'yin2 xing2' }), options));
+  const { times, shapes } = spoken.curves;
+  const has = (from, to, predicate) => times.some((time, i) => time >= from && time < to && predicate(i));
+  assert.equal(times[0], 1.5);
+  assert.ok(has(1.5, 1.7, i => shapes.mouthPressLeft[i] > 0.3 && shapes.jawOpen[i] === 0));
+  assert.ok(has(1.9, 2.4, i => Object.values(shapes).every(values => values[i] === 0)));
+  assert.ok(has(3, 3.4, i => shapes.mouthPucker[i] > 0.7));
+  assert.ok(times.every((time, i) => i === 0 || time > times[i - 1]));
+  assert.ok(Object.values(shapes).every(values => values.at(-1) === 0));
+  parseCutscene3D({ format: 'egret-cutscene', version: 1, duration: 4, tracks: [spoken] });
+  for (const bad of [
+    { text: '行', pinyin: '' },
+    { text: '行', pinyin: 42 },
+    { sound: 'M', pinyin: 'ma' }
+  ])
+    assert.throws(() => trackFromTiming(line(bad), options), /entry 2.*pinyin/);
+});
+
+test('W3LIP10 a blank text label rests between vowels, including at the command line', () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'lip-'));
+  try {
+    const labels = path.join(folder, 'speech.txt');
+    const json = path.join(folder, 'speech.json');
+    fs.writeFileSync(labels, '0 0.3 啊\n0.3 1.7  \n1.7 2 啊\n');
+    const options = { face: 'hero', lead: 0 };
+    const line = [
+      { start: 0, end: 0.3, text: 'a1' },
+      { start: 0.3, end: 1.7, sound: 'SIL' },
+      { start: 1.7, end: 2, text: 'a1' }
+    ];
+    const run = (...args) =>
+      JSON.parse(execFileSync(process.execPath, [TOOL, '--face', 'hero', '--lead', '0', ...args]));
+    const expected = trackFromTiming(line, options);
+    assert.deepEqual(run('--text', labels), expected);
+    fs.writeFileSync(json, JSON.stringify([line[0], { start: 0.3, end: 1.7, text: '  ' }, line[2]]));
+    assert.deepEqual(run(json), expected);
+    fs.writeFileSync(json, JSON.stringify([{ start: 0, end: 1, text: '行', pinyin: 'hang2' }]));
+    assert.deepEqual(run(json), trackFromTiming([{ start: 0, end: 1, text: 'hang2' }], options));
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+});
