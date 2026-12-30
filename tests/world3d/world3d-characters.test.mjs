@@ -46,6 +46,8 @@ test('parameters out of range or of another kind are refused by name', () => {
   assert.throws(() => createSkinMaterial3D({ stylization: 1.2 }), /stylization goes from 0 to 1/);
   assert.throws(() => createSilkMaterial3D({ sheen: NaN }), code);
   assert.throws(() => createSilkMaterial3D().set('sheenRoughness', 0.1), /0\.2 to 1/);
+  for (const value of [NaN, -5, 1e9, Infinity])
+    assert.throws(() => createSkinMaterial3D().set('contourColor', value), /contourColor goes from 0x000000/);
   assert.throws(() => createHairMaterial3D().set('sheen', 1), /has no "sheen"/);
   assert.throws(() => createHairMaterial3D().setMap('threadMap', picture()), /no map "threadMap"/);
   assert.throws(() => createSkinMaterial3D({ faceShadowMap: 'face.png' }), /faceShadowMap must be a Texture3D/);
@@ -234,7 +236,7 @@ test('hair is cut in shadows, spread over samples where a pass has them, and gra
   }
 });
 
-test('the painted shade leaves a spot without light dark, and the map of a face gives way to a light overhead', async t => {
+test('painted shade stays dark without light, a face map gives way overhead and a bright sheen takes no light away', async t => {
   const recording = recordingDevice(t),
     renderer = await webgpu.createWebGPURenderer3D({ canvas: recording.canvas, device: recording.device });
   t.after(() => renderer.dispose());
@@ -243,6 +245,8 @@ test('the painted shade leaves a spot without light dark, and the map of a face 
     renderer.render(scene, camera);
     const { code } = recording.take().draws.find(draw => draw.pass.colors.length > 0).pipeline;
     assert.match(code, /smoothstep\(max\(middle - half, vec3f\(0\.0\)\), middle \+ half, light\)/);
+    // A sheen brighter than white hides the cloth beneath and takes nothing more away.
+    if (name === 'characterSilk') assert.equal(code.match(/max\(1\.0 - egretVeil \* [^;]*, 0\.0\);/g)?.length, 2);
     if (name === 'characterSkin')
       assert.match(code, /mix\(light, painted, egretFace\.b \* smoothstep\([^;]*length\(level\)\)\)/);
   }
