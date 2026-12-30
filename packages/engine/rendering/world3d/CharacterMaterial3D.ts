@@ -322,9 +322,13 @@ export function createSilkMaterial3D(options: SilkMaterialOptions3D = {}): Chara
   return new CharacterMaterial3D('silk', { roughness: 0.42, ...options });
 }
 
+/** A material of any kind. One of a known kind is not a `CharacterMaterial3D` of all kinds: it takes fewer names. */
+type SomeCharacterMaterial3D =
+  | CharacterMaterial3D
+  | { [K in CharacterKind3D]: CharacterMaterial3D<K> }[CharacterKind3D];
 export interface CharacterHeadOptions3D {
   /** Those of the head: its skin, hair and eyes. Clothes need none of it. */
-  readonly materials: readonly CharacterMaterial3D[];
+  readonly materials: readonly SomeCharacterMaterial3D[];
   /** The middle of the head in the object's own space, the origin unless given. */
   readonly center?: readonly [number, number, number];
   /** The way the face looks, in the object's own space: [0, 0, 1] unless given. */
@@ -341,7 +345,7 @@ export class CharacterHead3D {
   readonly center: Float32Array;
   readonly forward: Float32Array;
   readonly up: Float32Array;
-  readonly materials: CharacterMaterial3D[];
+  readonly materials: SomeCharacterMaterial3D[];
   constructor(
     /** The head's bone or mesh. */
     object: Object3D,
