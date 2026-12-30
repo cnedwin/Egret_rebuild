@@ -7,7 +7,9 @@
 import { World3DError, requireFinite3D } from '../../rendering/world3d/core3D.js';
 import { FX_FRAME_3D, FxPass3D } from './fullscreenFx3D.js';
 import type { PostContext3D, PostEffect3D, PostResource3D } from './postEffects3D.js';
+import { FRAME_EXT_STRUCT_WGSL_3D } from './frameExt3D.js';
 import { POST_NEEDS_3D } from './postPass3D.js';
+import { INDIRECT_LIGHT_WGSL_3D } from './probeShader3D.js';
 
 /** Screen-space reflections to make. */
 export interface ScreenReflectionsOptions3D {
@@ -330,9 +332,9 @@ export const REFLECTION_SMOOTH_WGSL_3D =
     return sum * smoothstep(0.1, 0.5, known);
 }`;
 
-/** Full size. Puts the reflection found in the place of the one the material drew. */
-export const REFLECTION_RESOLVE_WGSL_3D =
+const resolveSource = (declare: string, taken: string): string =>
   PARAMS +
+  declare +
   /* wgsl */ `
 @group(0) @binding(1) var sceneTexture: texture_2d<f32>;
 @group(0) @binding(2) var depthTexture: texture_depth_2d;
@@ -378,8 +380,9 @@ fn environmentAt(ray: vec3f, roughness: f32) -> vec3f {
     let clip = clipOf(input.position.xy, depth);
     let view = viewRay(clip);
     let nv = max(-dot(normal, view), 0.0);
-    let environment = environmentAt(reflect(view, normal), surface.b);
-    let metal = clamp(surface.a * 3.0 - 2.0, 0.0, 1.0);
+    let reflected = reflect(view, normal);
+    var environment = environmentAt(reflected, surface.b);
+    ${taken}    let metal = clamp(surface.a * 3.0 - 2.0, 0.0, 1.0);
     // The same estimate of the environment's share that the material uses.
     let r = surface.b * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.04, -0.04);
     let a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
@@ -398,6 +401,23 @@ fn environmentAt(ray: vec3f, roughness: f32) -> vec3f {
     let rest = max(scene.rgb - environment * found.a * share * clear, vec3f(0.0));
     return vec4f(rest + found.rgb * share * clear, scene.a);
 }`;
+/** Full size. Puts the reflection found in the place of the one the material drew. */
+export const REFLECTION_RESOLVE_WGSL_3D = resolveSource('', '');
+/** The same in a scene with an IndirectLight3D, whose surfaces reflect its probes and not the open sky alone. */
+export const REFLECTION_RESOLVE_PROBES_WGSL_3D = resolveSource(
+  FRAME_EXT_STRUCT_WGSL_3D +
+    /* wgsl */ `
+@group(0) @binding(7) var<uniform> frameExt: FrameExt;
+@group(0) @binding(8) var<storage, read> probeData: array<vec4f>;
+@group(0) @binding(9) var reflectionProbes: texture_cube_array<f32>;
+` +
+    INDIRECT_LIGHT_WGSL_3D.declareColor,
+  /* wgsl */ `let world = params.inverseViewProjection * clip;
+    let place = world.xyz / world.w;
+    probeHere = probesAround(place, normal);
+    environment = probePictures(place, normal, reflected, surface.b, probeReflection(probeHere, reflected, environment));
+    `
+);
 
 export function writeReflectionParams3D(
   out: Float32Array,
@@ -468,6 +488,13 @@ export function makeScreenReflections3D(): PostEffect3D {
       ['uniform', 'texture', 'depth', 'texture', 'texture', 'cube', 'sampler'],
       PICTURE
     );
+  const resolveProbes = new FxPass3D(
+    'resolve-probes',
+    'reflect',
+    REFLECTION_RESOLVE_PROBES_WGSL_3D,
+    [...resolve.bindings, 'uniform', 'storage', 'cubes'],
+    PICTURE
+  );
   const passes = [depthFirst, depthNext, blur, trace, smooth, resolve],
     depthGroups = Array.from({ length: DEPTH_LEVELS }, (_, i) => 'depth' + i),
     blurGroups = Array.from({ length: COLOR_LEVELS }, (_, i) => 'blur' + i),
@@ -486,6 +513,7 @@ export function makeScreenReflections3D(): PostEffect3D {
     needs: () => POST_NEEDS_3D.depth | POST_NEEDS_3D.normal,
     warm(maker) {
       for (const pass of passes) pass.warm(maker);
+      if (maker.indirect) resolveProbes.warm(maker);
     },
     record(c) {
       const settings = asked(c.settings.reflections);
@@ -539,11 +567,14 @@ export function makeScreenReflections3D(): PostEffect3D {
       list[4] = smoothed;
       list[5] = c.environment.cube;
       list[6] = c.environment.sampler;
-      resolve.draw(c, c.write(), width, height, list);
+      const { probes } = c.environment;
+      if (probes) list.push(c.frameBuffer, probes.data, probes.pictures);
+      (probes ? resolveProbes : resolve).draw(c, c.write(), width, height, list);
       list.length = 0;
     },
     forgetDevice() {
       for (const pass of passes) pass.forget();
+      resolveProbes.forget();
       sampler = undefined;
     },
     dispose() {}

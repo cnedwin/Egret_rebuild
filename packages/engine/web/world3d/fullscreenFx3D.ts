@@ -5,13 +5,15 @@ import { FRAME_EXT_OFFSETS_3D } from './frameExt3D.js';
 import type { PostContext3D, PostResource3D, PostWarmup3D } from './postEffects3D.js';
 
 /** What a binding of an effect's shader is. `load` is a texture read texel by texel, which no filter is asked for. */
-export type FxBinding3D = 'uniform' | 'texture' | 'load' | 'depth' | 'cube' | 'sampler';
+export type FxBinding3D = 'uniform' | 'storage' | 'texture' | 'load' | 'depth' | 'cube' | 'cubes' | 'sampler';
 const ENTRIES: Readonly<Record<FxBinding3D, Omit<GPUBindGroupLayoutEntry, 'binding' | 'visibility'>>> = {
   uniform: { buffer: {} },
+  storage: { buffer: { type: 'read-only-storage' } },
   texture: { texture: {} },
   load: { texture: { sampleType: 'unfilterable-float' } },
   depth: { texture: { sampleType: 'depth' } },
   cube: { texture: { viewDimension: 'cube' } },
+  cubes: { texture: { viewDimension: 'cube-array' } },
   sampler: { sampler: {} }
 };
 const FRAGMENT = 0x2;

@@ -36,8 +36,8 @@ export const FRAME_EXT_OFFSETS_3D = Object.freeze({
   spare: 140
 } as const);
 
-/** Declares `frameExt` and the other bindings a view's extended group has besides the default ones. */
-export const FRAME_EXT_WGSL_3D = /* wgsl */ `
+/** The type of `frameExt`. */
+export const FRAME_EXT_STRUCT_WGSL_3D = /* wgsl */ `
 struct FrameExt {
     viewProjection: mat4x4f,           // without jitter, as the next two
     previousViewProjection: mat4x4f,
@@ -51,7 +51,9 @@ struct FrameExt {
     skyIrradiance: array<vec4f, 9>,
     probeGrid: array<vec4f, 8>,
     spare: array<vec4f, 5>,
-}
+}`;
+/** Declares `frameExt` and the other bindings a view's extended group has besides the default ones. */
+export const FRAME_EXT_WGSL_3D = /* wgsl */ `${FRAME_EXT_STRUCT_WGSL_3D}
 @group(0) @binding(9) var<uniform> frameExt: FrameExt;
 `;
 /** What a color module has besides; a depth pass does not bind them. */

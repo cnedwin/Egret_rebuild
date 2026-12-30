@@ -5,6 +5,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  IndirectLight3D,
+  ReflectionProbe3D,
   RenderTarget3D,
   createOrthographicCamera3D,
   createPerspectiveCamera3D,
@@ -22,6 +24,7 @@ import {
   createScreenReflections3D,
   createWebGPURenderer3D
 } from '@egret/engine/webgpu/world3d';
+import { lintWgsl } from '../../tools/shader-variants/wgsl-lint.mjs';
 import { boxScene, glRecorder, gpuRecorder, labelOf } from '../fixtures/world3d-post-recording.mjs';
 
 const table = () => createColorLut3D({ size: 2, data: new Float32Array(24) });
@@ -530,4 +533,33 @@ test('PC22 a reach and a thickness without end are still numbers on the way to t
   const blocks = writes.map(([, data]) => data).filter(data => data instanceof Float32Array);
   assert.ok(blocks.some(data => data.includes(1e9)));
   for (const data of blocks) assert.ok(data.every(Number.isFinite));
+});
+
+test('PC23 reflections take back what the probes of a scene gave a surface, not the open sky it does not see', async t => {
+  const { frame, post, scene, camera, renderer, device, counts } = await webgpu(t);
+  const made = [],
+    { createRenderPipeline } = device;
+  device.createRenderPipeline = descriptor => {
+    if (/reflections\/resolve/.test(descriptor.label)) made.push(descriptor.fragment.module.code);
+    return Object.assign(createRenderPipeline(descriptor), { getBindGroupLayout: () => ({}) });
+  };
+  post.reflections = createScreenReflections3D();
+  frame();
+  assert.equal(made.length, 1);
+  assert.doesNotMatch(made[0], /reflectionProbes|probeData/, 'a scene without probes keeps its shader');
+  scene.indirectLight = new IndirectLight3D();
+  frame();
+  assert.equal(made.length, 1, 'an empty light has nothing to take back');
+  scene.indirectLight.reflectionProbes.push(new ReflectionProbe3D({ min: [-2, -2, -2], max: [2, 2, 2] }));
+  for (let i = 0; i < 12; i++) frame();
+  assert.equal(made.length, 2);
+  assert.match(made[1], /environment = probePictures\(/);
+  assert.deepEqual(lintWgsl(made[1]), []);
+  const before = { ...counts };
+  for (let i = 0; i < 6; i++) frame();
+  assert.deepEqual(counts, before);
+  await renderer.preparePipelines(scene, camera);
+  scene.indirectLight = undefined;
+  frame();
+  assert.equal(made.length, 2);
 });
