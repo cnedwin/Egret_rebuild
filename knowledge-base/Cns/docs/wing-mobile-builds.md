@@ -221,6 +221,7 @@ Wing 1.8.1 的原生适配层包含以下替代效果。已有的原生宿主可
 | `multiply-as-normal`<br>`hard-particle-edges`<br>`geometric-depth-offset` | 使用普通混合，粒子与表面相交处为硬边，贴花只靠距离与表面分开。 |
 | `unified-tone-mapping`<br>`custom-shader-base-material` | 所有表面都应用色调映射。未注册的着色器只留下基础材质。 |
 | `engine-shader-base-material` | 皮肤、头发、眼睛、丝绸和多层地面只在 WebGPU 里有自己的着色。这里画的是它们底下的标准材质；地面贴的是代替各层的那张图。 |
+| `temporal-as-single-frames` | `postProcess.temporal` 不累积画面：每一帧各自显示。要平滑边缘，打开 `postProcess.fxaa`。 |
 | `normalized-material`<br>`normalized-roughness`<br>`normalized-vertex-color`<br>`normalized-instance-color`<br>`normalized-light`<br>`normalized-shadow`<br>`normalized-scene`<br>`normalized-post-settings` | 超出支持范围的数值取最近的可用值。 |
 | `image-left-out`<br>`second-uv-image-left-out`<br>`image-without-uv-left-out` | 表面不带该图像：图像已释放或没有可读像素、使用第二套纹理坐标，或几何体没有纹理坐标。 |
 | `image-limit`<br>`texture-mip-budget`<br>`linear-color-to-srgb` | 一个场景容纳 95 张图像，使用环境图时为 89 张。超出后先去掉遮蔽和粗糙度贴图，最后才去掉底色贴图。大图会缩小，线性颜色图会转换。 |

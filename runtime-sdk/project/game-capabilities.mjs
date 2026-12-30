@@ -155,7 +155,7 @@ export function analyzeGameCapabilities({
         (importer === 'workspace/runtime-sdk/project/native-play3d-session.mjs' &&
           ['play.js','gestures.js','screen.js','skin.js','gamepad.js','kit.js','loop.js',
             ...['BrowserPlay3D','FollowControls3D','OrbitControls3D','TransformControls3D','app3D','frameTrace3D','post3D','regionStream3D',
-              'postExposure3D','postLut3D','postMotionBlur3D','postReflections3D']
+              'postExposure3D','postLut3D','postMotionBlur3D','postReflections3D','temporal3D']
               .map(name=>'world3d/'+name+'.js')].some(name=>resolved==='workspace/packages/engine/dist/web/'+name));
       if (!adapterInternal && isBrowserOnly(specifier,resolved)) {
         unsupportedImportCount++;

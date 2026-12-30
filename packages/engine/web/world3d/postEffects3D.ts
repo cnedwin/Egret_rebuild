@@ -11,6 +11,7 @@ import { makeAutoExposure3D } from './postExposure3D.js';
 import { makeColorGrade3D } from './postLut3D.js';
 import { makeMotionBlur3D } from './postMotionBlur3D.js';
 import { makeScreenReflections3D } from './postReflections3D.js';
+import { createTemporalEffect3D } from './temporalEffect3D.js';
 import type { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 
 /**
@@ -245,6 +246,7 @@ export interface PostContext3D {
 
 /** One line for each effect; a renderer makes its own of each. */
 export const POST_EFFECTS_3D: (() => PostEffect3D)[] = [
+  createTemporalEffect3D,
   makeScreenReflections3D,
   makeMotionBlur3D,
   makeAutoExposure3D,

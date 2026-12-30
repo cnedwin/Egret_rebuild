@@ -9,6 +9,7 @@ import { MANY_MORPH_INFLUENCES_3D } from './manyMorphs3D.js';
 import { INDIRECT_LIGHT_EXTENSION_3D } from './probeShader3D.js';
 import { SCENE_OUTPUTS_3D } from './sceneOutputs3D.js';
 import { extensionDeclarations3D, extensionKey3D, hasSlot3D, needs3D, slot3D } from './shaderExtensions3D.js';
+import { countsPreviousRows3D, lastCustomVertex3D, previousDeclarations3D, previousPlace3D } from './velocity3D.js';
 
 /** The extensions that draw masses of instances. */
 export { MASS_SHADERS_3D } from '../../rendering/world3d/massShader3D.js';
@@ -92,7 +93,11 @@ export interface ShaderFeatures3D {
   readonly customTextures?: number;
   /** What the module writes besides the color, as SCENE_OUTPUTS_3D bits. Velocity comes with its extension. */
   readonly outputs?: number;
+  /** The material's maps are read `frame.fogParams.w` levels off, for a picture gathered from several frames. */
+  readonly mipBias?: boolean;
 }
+/** Whether the draw writes how far it moved, for which its vertex stage places every vertex twice. */
+const writesVelocity = (f: ShaderFeatures3D): boolean => ((f.outputs ?? 0) & SCENE_OUTPUTS_3D.velocity) !== 0;
 
 export const MAX_MORPH_INFLUENCES_WGSL_3D = 8;
 /** Bytes of the per-draw Object uniform block; also its dynamic-offset stride. */
@@ -285,7 +290,8 @@ function vertexSource(f: ShaderFeatures3D): string {
     let vertexColor = ${f.vertexColor ? 'input.color' : 'vec4f(1.0)'};
     let vertexTangent = ${f.tangent ? 'input.tangent' : 'vec4f(1.0, 0.0, 0.0, 1.0)'};
     `;
-  if (needs3D(f, 'instance')) inputs.push('@builtin(instance_index) instanceIndex: u32');
+  if (needs3D(f, 'instance') || (writesVelocity(f) && countsPreviousRows3D(f)))
+    inputs.push('@builtin(instance_index) instanceIndex: u32');
   return /* wgsl */ `
 struct VertexInput {
     ${inputs.join(',\n    ')},
@@ -360,7 +366,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     }`
           : ''
     }
-    ${vertexInputs}${slot3D(f, 'vertexLocal')}var model = object.model;
+    ${f.morph && writesVelocity(f) ? 'let morphed = position - input.position;\n    ' : ''}${vertexInputs}${slot3D(f, 'vertexLocal')}var model = object.model;
     var normalMatrix = mat3x3f(object.normal0.xyz, object.normal1.xyz, object.normal2.xyz);
     ${
       f.skinning
@@ -475,7 +481,7 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
     normalMatrix = transpose(mat3x3f(frame.view[0].xyz, frame.view[1].xyz, frame.view[2].xyz));`
         : ''
     }
-    ${previousPlace(f)}${slot3D(f, 'vertexWorld')}var output: VertexOutput;
+    ${writesVelocity(f) ? previousPlace3D(f) : ''}${slot3D(f, 'vertexWorld')}var output: VertexOutput;
     var clip = frame.viewProjection * world;
     ${f.screenSpace ? '// Positions are already in normalized device coordinates; depth is remapped below.\n    clip = vec4f(position.xy, -1.0, 1.0);' : ''}
     // Matrices follow OpenGL clip conventions; WebGPU depth spans [0, 1].
@@ -515,21 +521,6 @@ fn vertexMain(input: VertexInput) -> VertexOutput {
 `;
 }
 
-/**
- * Where the vertex was in the last frame, for draws that write it: placed by the last matrix, through the same hook.
- * Instances and skins start from where they are, and an extension that knows better says so.
- */
-function previousPlace(f: ShaderFeatures3D): string {
-  if (!((f.outputs ?? 0) & SCENE_OUTPUTS_3D.velocity)) return '';
-  if (f.instancing || f.skinning || f.billboard) return 'previousWorld = world;\n    ';
-  return `previousWorld = object.bind * vec4f(position, 1.0);
-    ${
-      f.customVertexWgsl === undefined
-        ? ''
-        : `previousWorld = vec4f(customVertex(previousWorld.xyz, position, normal, ${f.uv ? 'input.uv' : 'vec2f(0.0)'}, ${f.vertexColor ? 'input.color' : 'vec4f(1.0)'}), 1.0);
-    `
-    }`;
-}
 /** What a color module gives back: its color, or that with what the pass wants to know of the surface. */
 function outputsSource(f: ShaderFeatures3D): string {
   const outputs = f.outputs ?? 0,
@@ -639,6 +630,11 @@ fn fragmentMain(input: VertexOutput${oneSide ? ', @builtin(front_facing) frontFa
 }
 `;
   }
+  /** One of the material's own maps, read at coordinates. */
+  const read = (map: string, at: string): string =>
+    f.mipBias
+      ? `textureSampleBias(${map}Texture, ${map}Sampler, ${at}, frame.fogParams.w)`
+      : `textureSample(${map}Texture, ${map}Sampler, ${at})`;
   const shade =
     f.shading === 'lambert'
       ? 'return s.albedo * radiance * nl;'
@@ -808,13 +804,13 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     ${
       f.map && f.mapFromTarget
         ? /* wgsl */ `
-    let mapColor = textureSample(mapTexture, mapSampler, ${rows(true, 'input.uv')});
+    let mapColor = ${read('map', rows(true, 'input.uv'))};
     // Target pixels carry alpha-weighted RGB. Material shading uses straight color.
     var straightColor = vec3f(0.0);
     if (mapColor.a > 0.0) { straightColor = mapColor.rgb / mapColor.a; }
     base *= vec4f(straightColor, mapColor.a);`
         : f.map
-          ? 'base *= textureSample(mapTexture, mapSampler, input.uv);'
+          ? `base *= ${read('map', 'input.uv')};`
           : ''
     }
     ${
@@ -822,11 +818,11 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
         ? /* wgsl */ `
     {
         // Ground layers, each weighted by its channel of the weight map.
-        var share = textureSample(lightTexture, lightSampler, ${rows(f.lightFromTarget, 'input.uv')});
+        var share = ${read('light', rows(f.lightFromTarget, 'input.uv'))};
         let total = share.r + share.g + share.b + share.a;
         if (total > 0.0001) { share = share / total; } else { share = vec4f(1.0, 0.0, 0.0, 0.0); }
-        base = vec4f(base.rgb * (textureSample(mapTexture, mapSampler, ${rows(f.mapFromTarget, 'input.uv * material.splat.x')}).rgb * share.r + textureSample(emissiveTexture, emissiveSampler, ${rows(f.emissiveFromTarget, 'input.uv * material.splat.y')}).rgb * share.g
-            + textureSample(occlusionTexture, occlusionSampler, ${rows(f.occlusionFromTarget, 'input.uv * material.splat.z')}).rgb * share.b + textureSample(metallicRoughnessTexture, metallicRoughnessSampler, ${rows(f.metallicRoughnessFromTarget, 'input.uv * material.splat.w')}).rgb * share.a), base.a);
+        base = vec4f(base.rgb * (${read('map', rows(f.mapFromTarget, 'input.uv * material.splat.x'))}.rgb * share.r + ${read('emissive', rows(f.emissiveFromTarget, 'input.uv * material.splat.y'))}.rgb * share.g
+            + ${read('occlusion', rows(f.occlusionFromTarget, 'input.uv * material.splat.z'))}.rgb * share.b + ${read('metallicRoughness', rows(f.metallicRoughnessFromTarget, 'input.uv * material.splat.w'))}.rgb * share.a), base.a);
     }`
         : ''
     }
@@ -843,11 +839,11 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     }`
         : ''
     }
-    ${slot3D(f, 'base')}${f.normalMap ? 'let normalSample = textureSample(normalTexture, normalSampler, ' + rows(f.normalFromTarget, 'input.uv') + ').xyz;' : ''}
-    ${f.metallicRoughnessMap ? 'let mrSample = textureSample(metallicRoughnessTexture, metallicRoughnessSampler, ' + rows(f.metallicRoughnessFromTarget, 'input.uv') + ');' : ''}
-    ${f.occlusionMap ? 'let occlusionSample = textureSample(occlusionTexture, occlusionSampler, ' + rows(f.occlusionFromTarget, f.occlusionUv1 ? 'input.uv1' : 'input.uv') + ').r;' : ''}
-    ${f.lightMap ? 'let lightSample = textureSample(lightTexture, lightSampler, ' + rows(f.lightFromTarget, f.lightUv1 ? 'input.uv1' : 'input.uv') + ').rgb;' : ''}
-    ${f.emissiveMap ? 'let emissiveSample = textureSample(emissiveTexture, emissiveSampler, ' + rows(f.emissiveFromTarget, f.emissiveUv1 ? 'input.uv1' : 'input.uv') + ').rgb;' : ''}
+    ${slot3D(f, 'base')}${f.normalMap ? 'let normalSample = ' + read('normal', rows(f.normalFromTarget, 'input.uv')) + '.xyz;' : ''}
+    ${f.metallicRoughnessMap ? 'let mrSample = ' + read('metallicRoughness', rows(f.metallicRoughnessFromTarget, 'input.uv')) + ';' : ''}
+    ${f.occlusionMap ? 'let occlusionSample = ' + read('occlusion', rows(f.occlusionFromTarget, f.occlusionUv1 ? 'input.uv1' : 'input.uv')) + '.r;' : ''}
+    ${f.lightMap ? 'let lightSample = ' + read('light', rows(f.lightFromTarget, f.lightUv1 ? 'input.uv1' : 'input.uv')) + '.rgb;' : ''}
+    ${f.emissiveMap ? 'let emissiveSample = ' + read('emissive', rows(f.emissiveFromTarget, f.emissiveUv1 ? 'input.uv1' : 'input.uv')) + '.rgb;' : ''}
     ${
       f.shading === 'matcap'
         ? /* wgsl */ `
@@ -1118,6 +1114,8 @@ export function buildMaterialWgsl3D(features: ShaderFeatures3D): string {
     (features.objectSpace ? OBJECT_SPACE : '') +
     (features.customVertexWgsl ?? '') +
     '\n' +
+    (writesVelocity(features) ? previousDeclarations3D(features) : '') +
+    lastCustomVertex3D(features) +
     vertexSource(features) +
     (features.customWgsl ?? '') +
     '\n' +
