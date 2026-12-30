@@ -240,6 +240,24 @@ test('the camera sees the model levels and impostor, never the optional shadow p
   }
 });
 
+test('a shadow threshold beyond the casting cutoff still selects the near mesh up to the cutoff', () => {
+  const asset = model();
+  for (const impostor of [undefined, asset.impostor]) {
+    for (const shadowFrom of [25, 30, 35]) {
+      const [mass] = w.createGroveInstances3D({
+        points: [point('tree', -2000)],
+        models: new Map([['a', { ...asset, impostor }]]),
+        fade: 0,
+        shadowFrom,
+        shadowDistance: 25
+      }).masses;
+      assert.deepEqual(mass.shadowDistances, [shadowFrom, shadowFrom]);
+      assert.equal(mass.levels[2].geometry, asset.shadow.geometry);
+      assert.equal(mass.shadowDistance, 25);
+    }
+  }
+});
+
 test('two live groups share every level until the last owner releases them', () => {
   const scene = new w.Scene3D(),
     asset = model();

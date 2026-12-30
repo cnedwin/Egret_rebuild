@@ -50,7 +50,7 @@ stream.pump({ maxStarts: 1, maxCommits: 1, budgetMs: 2 });
 
 - 向 `createGroveInstances3D` 传入模型表。默认按 `kind` 选模型，也可用 `modelKey` 区分年龄或其他变体。模型包含网格级别 `levels`，可选投影专用的几何与材质 `shadow`、远景替身 `impostor`。设置 `shadowFrom` 后，从近景模型切换到仅供投影的简化模型，`shadowDistance` 限制投影距离。省略 `shadowFrom` 则保留原有的阴影分级。所有档位合计最多八个。
 - 实例组借用模型，自行维护实例槽位。射线命中后用 `group.idAt(hit.object, hit.instanceId)` 取回稳定编号。用 `group.setVisible(id, false)` 隐藏一株，同时由游戏更新隐藏集合。请勿把槽位号写入存档。卸载时摘下根节点，最后一组退出后关闭分块流，由资源持有者释放材质、几何和替身。
-- `focus` 使用稳定的区域编号。多块场景要按编号分别准备数据。将取消信号传给异步生产者。`invalidate(id)` 请求更新，旧实例在同步 `attach` 成功前继续可用。挂载失败应保留旧实例并抛出错误，再次 `invalidate` 可重试。`discard` 释放未被接收的数据，`detach` 释放已挂载的实例。
+- `focus` 使用稳定的区域编号。多块场景要按编号分别准备数据。将取消信号传给异步生产者。`invalidate(id)` 请求更新，旧实例在同步 `attach` 成功前继续可用。挂载失败时，`attach` 应保留旧实例并抛出错误。队列通过 `onError` 和 `stats()` 报告失败，`pump()` 不再向外抛出这个错误。再次 `invalidate` 可重试。准备任务默认在 30 秒后超时，推进队列或收到结果时才检查。`discard` 释放未被接收的数据，`detach` 释放已挂载的实例。
 - `maxPending` 限制正在准备和等待挂载的总数。`maxStarts` 与 `maxCommits` 分别限制每次调度的启动和挂载尝试次数。时间预算在回调之间检查，不能中断已开始的同步构建。忽略取消信号的外部线程仍可能运行。需要按字节预留内存时请直接使用 `createRegionStream3D`。请分开测量生成、传输、挂载、上传和绘制成本。
 
 ## 一片森林

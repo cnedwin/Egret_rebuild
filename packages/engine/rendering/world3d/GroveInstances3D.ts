@@ -94,11 +94,8 @@ function makeMass(key: string, count: number, options: GroveInstancesOptions3D):
       throw new World3DError('WORLD3D_DISPOSED', 'grove impostor');
   }
   let shadowDistances: number[] | undefined;
-  if (
-    shadow &&
-    shadowFrom !== undefined &&
-    shadowFrom < Math.min(shadowDistance ?? Infinity, impostor ? Infinity : end)
-  ) {
+  // The first mesh casts until the requested switch even when the casting range ends sooner.
+  if (shadow && shadowFrom !== undefined && shadowDistance !== 0) {
     meshLevel(shadow);
     shadowDistances = new Array<number>(levels.length).fill(shadowFrom);
     // Equal ends leave no camera band for this mesh, even when the last mesh is unbounded.

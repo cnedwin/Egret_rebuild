@@ -5,8 +5,8 @@ applies: [world3d]
 triggers: [createGrovePlan3D, createGroveInstances3D, createRegionHandoff3D, GroveTerrainUnavailable3D, "procedural grove", "stable plant IDs", "植被落点", "地块交接", "未加载区域查询"]
 local: []
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-mass-instances.md, line: 1, commit: ee34f48a3ce8c9afd1f7c51fa06c65a18e2c744b, pin: ee34f48a3ce8c9afd1f7c51fa06c65a18e2c744b }
-engine: ee34f48a3ce8c9afd1f7c51fa06c65a18e2c744b
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-mass-instances.md, line: 7, commit: 27e213b71c0e0d56c53b8ee746e42ed0f2a4407f, pin: 27e213b71c0e0d56c53b8ee746e42ed0f2a4407f }
+engine: 27e213b71c0e0d56c53b8ee746e42ed0f2a4407f
 ---
 
 # Plan a grove before loading a region
