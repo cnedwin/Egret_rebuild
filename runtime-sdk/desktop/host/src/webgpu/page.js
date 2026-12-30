@@ -274,7 +274,19 @@
       if (this !== canvas) missing('WebGPU on a canvas other than that of the page');
       return this.#context ??= native.contextFor(this);
     }
-    requestPointerLock() { return Promise.reject(new DOMException('This host does not lock the mouse', 'NotSupportedError')); }
+    requestFullscreen() { return changeFullscreen(this, true); }
+    async requestPointerLock() {
+      if (this === canvas && locked) return;
+      const allowed = this === canvas && focused && !hidden && !escaped;
+      const grabbed = allowed && native.pointerLock?.(true);
+      if (!grabbed) {
+        send(document, new Event('pointerlockerror'));
+        if (grabbed === undefined) throw new DOMException('Pointer lock needs a window', 'NotSupportedError');
+        throw new DOMException('The window did not grant pointer lock', 'NotAllowedError');
+      }
+      locked = true;
+      send(document, new Event('pointerlockchange'));
+    }
   }
   const side = (value, fallback) => {
     const number = Math.trunc(Number(value));
@@ -293,13 +305,56 @@
     send(element, new FocusEvent('focus', {relatedTarget: before}));
     send(element, new FocusEvent('focusin', {relatedTarget: before, bubbles: true}));
   }
-  let hidden = false, focused = true;
+  let hidden = false, focused = true, locked = false, escaped = false;
+  // The main window is the one canvas. Report the mode the window manager
+  // actually chose, including a change made outside the game.
+  let fullscreen = false, switching = null, escaping = false;
+  function readFullscreen() {
+    const now = native.fullscreen?.() === true;
+    if (now !== fullscreen) {
+      fullscreen = now;
+      send(canvas, new Event('fullscreenchange', {bubbles: true}));
+    }
+    return now;
+  }
+  async function changeFullscreen(target, enter) {
+    const deny = (message, name) => {
+      send(target === canvas ? canvas : document, new Event('fullscreenerror', {bubbles: true}));
+      throw new DOMException(message, name);
+    };
+    if (enter && (target !== canvas || hidden || !focused || escaping))
+      deny('Only the focused window can enter fullscreen', 'NotAllowedError');
+    if (switching?.enter === enter) return switching.done;
+    if (!switching && fullscreen === enter) return;
+    const accepted = native.fullscreen?.(enter);
+    if (accepted === undefined) deny('Fullscreen needs a window', 'NotSupportedError');
+    if (!accepted) deny('The window refused fullscreen', 'NotAllowedError');
+    const request = {enter};
+    switching = request;
+    // Wayland, for example, reports the new mode only after a configure.
+    // Poll just during the transition, not once per animation frame.
+    request.done = (async () => {
+      try {
+        for (let attempt = 0; switching === request; attempt++) {
+          if (readFullscreen() === enter) return;
+          if (attempt >= 100) deny('The window did not change its mode', 'TimeoutError');
+          await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        throw new DOMException('Fullscreen request superseded', 'AbortError');
+      } finally {
+        if (switching === request) switching = null;
+      }
+    })();
+    return request.done;
+  }
   class Document extends Node {
     body = new HTMLElement('body');
     title = '';
     readyState = 'complete';
-    pointerLockElement = null;
-    fullscreenElement = null;
+    get pointerLockElement() { return locked ? canvas : null; }
+    get fullscreenElement() { return fullscreen ? canvas : null; }
+    get fullscreenEnabled() { return native.fullscreen?.() !== undefined; }
+    exitFullscreen() { return changeFullscreen(canvas, false); }
     get documentElement() { return this.body; }
     get defaultView() { return window; }
     get activeElement() { return active; }
@@ -307,7 +362,13 @@
     get visibilityState() { return hidden ? 'hidden' : 'visible'; }
     get baseURI() { return location.href; }
     hasFocus() { return focused; }
-    exitPointerLock() {}
+    exitPointerLock() {
+      if (!locked) return;
+      native.pointerLock(false);
+      locked = false;
+      resetMovement = true;
+      send(document, new Event('pointerlockchange'));
+    }
     createElement(name) {
       const tag = String(name).toLowerCase();
       if (tag === 'canvas') return new HTMLCanvasElement(tag);
@@ -536,9 +597,52 @@
     async text() { return native.utf8Decode(this.#bytes, false); }
     slice(start = 0, end = this.size, type = '') { return new Blob([this.#bytes.slice(start, end)], {type}); }
   }
+  // Only self-contained, classic Blob scripts run on the desktop worker.
+  // Read the source now, so revoking the URL after construction is safe.
+  const workers = new Map();
+  const MessageEvent = eventClass('MessageEvent', Event, {data: null});
+  class Worker extends EventTarget {
+    #id;
+    onmessage = null;
+    onerror = null;
+    constructor(url, {type = 'classic'} = {}) {
+      super();
+      const blob = objects.get(String(url));
+      if (!(blob instanceof Blob) || type !== 'classic') missing('Worker without a classic Blob script');
+      const source = native.utf8Decode(blob.bytes(), false);
+      this.#id = ++sequence;
+      native.startWorker(this.#id, source);
+      workers.set(this.#id, this);
+    }
+    postMessage(data, options = []) {
+      if (!this.#id) return;
+      const transfers = Array.isArray(options) ? options : options.transfer ?? [];
+      native.postWorker(this.#id, data, transfers);
+    }
+    terminate() {
+      if (!this.#id) return;
+      workers.delete(this.#id);
+      native.stopWorker(this.#id);
+      this.#id = 0;
+    }
+  }
+  native.workerEvent = (id, ok, value) => {
+    const worker = workers.get(id);
+    if (!worker) return;
+    if (ok) send(worker, new MessageEvent('message', {data: value}));
+    else {
+      worker.terminate();
+      send(worker, new ErrorEvent('error', {message: value, error: Error(value), cancelable: true}));
+    }
+  };
+  // The desktop bootstrap provides AbortController. The streamed texture loader also checks instanceof AbortSignal.
+  if (typeof AbortSignal === 'undefined') define('AbortSignal', new AbortController().signal.constructor);
   class Headers {
     #values = new Map();
-    constructor(init = {}) { for (const [name, value] of typeof init[Symbol.iterator] === 'function' ? init : Object.entries(init)) this.#values.set(name.toLowerCase(), String(value)); }
+    constructor(init = {}) { for (const [name, value] of typeof init[Symbol.iterator] === 'function' ? init : Object.entries(init)) this.append(name, value); }
+    set(name, value) { this.#values.set(String(name).toLowerCase(), String(value)); }
+    append(name, value) { this.set(name, this.has(name) ? this.get(name) + ', ' + value : value); }
+    delete(name) { this.#values.delete(String(name).toLowerCase()); }
     get(name) { return this.#values.get(String(name).toLowerCase()) ?? null; }
     has(name) { return this.#values.has(String(name).toLowerCase()); }
     [Symbol.iterator]() { return this.#values[Symbol.iterator](); }
@@ -590,7 +694,7 @@
   const TYPES = {png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', json: 'application/json', gltf: 'model/gltf+json',
     glb: 'model/gltf-binary', bin: 'application/octet-stream', txt: 'text/plain', ktx2: 'image/ktx2', wasm: 'application/wasm', hdr: 'image/vnd.radiance'};
   /** Reads a file that the scene packs, a `data:` address or a Blob. There is no network here. */
-  async function fetch(input, {method = 'GET', signal} = {}) {
+  async function fetch(input, {method = input?.method ?? 'GET', signal = input?.signal, headers = input?.headers} = {}) {
     signal?.throwIfAborted();
     const address = new URL(input?.url ?? input, location.href), {href, protocol} = address;
     if (String(method).toUpperCase() !== 'GET') throw TypeError(`fetch only reads here, not ${method}`);
@@ -606,15 +710,30 @@
     }
     if (address.origin !== location.origin) throw TypeError(`Failed to fetch ${href}: this host reads only the files that the scene packs`);
     const name = decoded(address.pathname.slice(1));
-    const read = native.wait(ticket => native.readAsset(name, ticket), {refuse: message => message === 'NotFoundError' ? null : TypeError(message)});
-    const stopped = signal && new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}));
+    const range = headers === undefined ? null : new Headers(headers).get('range');
+    const read = native.wait(ticket => range === null ? native.readAsset(name, ticket) : native.readAsset(name, ticket, range),
+      {refuse: message => message === 'NotFoundError' ? null : TypeError(message)});
+    let abort;
+    const stopped = signal && new Promise((_, reject) => {
+      abort = () => reject(signal.reason);
+      signal.addEventListener('abort', abort, {once: true});
+    });
     try {
-      const bytes = await (stopped ? Promise.race([read, stopped]) : read);
+      const result = await (stopped ? Promise.race([read, stopped]) : read);
+      signal?.throwIfAborted();
       const type = TYPES[name.slice(name.lastIndexOf('.') + 1).toLowerCase()] ?? 'application/octet-stream';
-      return answerWith(bytes, {url: href, headers: {'content-type': type, 'content-length': bytes.byteLength}});
+      if (range === null) return answerWith(result, {url: href, headers: {'content-type': type, 'content-length': result.byteLength}});
+      // Only the requested bytes crossed from the host. A single satisfiable range is never empty.
+      const [size, start, bytes] = result, count = bytes.byteLength;
+      return answerWith(bytes, {url: href, status: count ? 206 : 416, statusText: count ? 'Partial Content' : 'Range Not Satisfiable',
+        headers: {'accept-ranges': 'bytes', 'content-type': type, 'content-length': count,
+          'content-range': count ? `bytes ${start}-${start + count - 1}/${size}` : `bytes */${size}`}});
     } catch (error) {
+      signal?.throwIfAborted();
       if (error !== null) throw error;
       return new Response(null, {url: href, status: 404, statusText: 'Not Found'});
+    } finally {
+      if (abort) signal.removeEventListener('abort', abort);
     }
   }
 
@@ -673,7 +792,7 @@
   /** The pointers that are down, and the elements that hold on to one. */
   const pressed = new Set(), captures = new Map();
   const MOUSE = 1;
-  let last = null, clicked = false;
+  let last = null, clicked = false, mouseButtons = 0, resetMovement = false;
   const held = bits => ({shiftKey: (bits & 1) !== 0, ctrlKey: (bits & 2) !== 0, altKey: (bits & 4) !== 0, metaKey: (bits & 8) !== 0});
   /** A place in the window, as a page gives one: in points. */
   function placeOf(x, y, width, height) {
@@ -695,9 +814,13 @@
 
   const scene = {
     /** The mouse. A button beside one that is down already is a move with that button, as in a page. */
-    pointer(kind, x, y, width, height, button, buttons, bits) {
-      const place = placeOf(x, y, width, height), pressure = buttons ? 0.5 : 0;
-      const movement = last ? {movementX: place.clientX - last.clientX, movementY: place.clientY - last.clientY} : {};
+    pointer(kind, x, y, width, height, button, buttons, bits, relative) {
+      if (locked && !relative && (kind === 'move' || kind === 'leave')) return false;
+      if (kind === 'down') escaped = escaping = false;
+      mouseButtons = buttons;
+      const place = locked ? last ?? placeOf(1, 1, 2, 2) : placeOf(x, y, width, height), pressure = buttons ? 0.5 : 0;
+      const movement = relative ?? (last && !locked && !resetMovement ? {movementX: place.clientX - last.clientX, movementY: place.clientY - last.clientY} : {});
+      if (kind === 'move') resetMovement = false;
       const init = {...place, ...movement, ...held(bits), pointerId: MOUSE, pointerType: 'mouse', isPrimary: true, button, buttons, pressure};
       if (kind === 'leave' || kind === 'cancel') {
         last = null;
@@ -720,6 +843,10 @@
       if (kind === 'up' && button === 2) heard += pointer('contextmenu', init)[0];
       return heard > 0;
     },
+    /** Raw motion is relative already. Keep the cursor still and do not scale a camera turn by the display density. */
+    motion(movementX, movementY, bits) {
+      return locked && scene.pointer('move', 0, 0, 1, 1, -1, mouseButtons, bits, {movementX, movementY});
+    },
     wheel(x, y, width, height, deltaX, deltaY, bits) {
       const scale = size.width / width;
       return send(canvas, new WheelEvent('wheel', {...placeOf(x, y, width, height), ...held(bits), deltaX: deltaX * scale, deltaY: deltaY * scale,
@@ -737,6 +864,13 @@
     cancelTouches() { for (const pointerId of [...pressed]) pointer('pointercancel', {pointerId, pointerType: pointerId === MOUSE ? 'mouse' : 'touch'}); },
     /** Whether the game took the key, which is when it prevented what a page does with it. */
     keyEvent(phase, sample) {
+      if (phase === 'down') escaping = sample.code === 'Escape';
+      if (phase === 'down' && escaping && (fullscreen || switching)) document.exitFullscreen().catch(() => {});
+      if (phase === 'down' && escaping && locked) {
+        // The game cannot immediately take the pointer back. Wait for a fresh click.
+        escaped = true;
+        document.exitPointerLock();
+      }
       const event = new KeyboardEvent(`key${phase}`, {...sample, location: /^(Shift|Control|Alt|Meta)(Left|Right)$/.exec(sample.code)?.[2] === 'Right' ? 2 : /^(Shift|Control|Alt|Meta)Left$/.test(sample.code) ? 1 : /^Numpad/.test(sample.code) ? 3 : 0,
         bubbles: true, cancelable: true, composed: true, view: window});
       send(active, event);
@@ -747,15 +881,25 @@
     async close() {
       send(window, new Event('beforeunload', {cancelable: true}));
       show(true);
+      if (fullscreen || switching) await document.exitFullscreen().catch(() => {});
       send(window, new Event('pagehide'));
       frames.clear();
       await page.running?.dispose?.();
       return null;
     }
   };
+  // A minimized window with no size cannot report the position of the final cancellation.
+  function releaseInput() {
+    document.exitPointerLock();
+    scene.cancelTouches();
+    mouseButtons = 0;
+    clicked = false;
+    last = null;
+  }
   function show(away) {
     if (hidden === away) return;
     hidden = away;
+    if (away) releaseInput();
     send(document, new Event('visibilitychange', {bubbles: true}));
   }
 
@@ -765,6 +909,7 @@
     /** What the scene's `start` gave, with its `dispose`. */
     running: null,
     resize(width, height, density) {
+      readFullscreen();
       if (width === size.width && height === size.height && density === size.density) return;
       size = {width, height, density};
       for (const query of queries) query.deref()?.review();
@@ -774,6 +919,8 @@
     focused(has) {
       if (focused === has) return;
       focused = has;
+      if (!has) releaseInput();
+      readFullscreen();
       send(window, new FocusEvent(has ? 'focus' : 'blur'));
     },
     turn: () => native.settle(),
@@ -799,7 +946,7 @@
     maxTouchPoints: 0, onLine: false};
   for (const [name, value] of Object.entries({Event, EventTarget, CustomEvent, ErrorEvent, UIEvent, FocusEvent, MouseEvent, PointerEvent, WheelEvent,
     KeyboardEvent, MediaQueryListEvent, MediaQueryList, ResizeObserver, Window, Node, Element, HTMLElement, HTMLCanvasElement, Document,
-    CSSStyleDeclaration, URL, URLSearchParams, Blob, Headers, Response, TextDecoder, TextEncoder, ImageBitmap,
+    CSSStyleDeclaration, URL, URLSearchParams, Blob, Headers, Response, TextDecoder, TextEncoder, ImageBitmap, Worker, MessageEvent,
     fetch, createImageBitmap, requestAnimationFrame, cancelAnimationFrame, setInterval, clearInterval: clearTimer, clearTimeout: clearTimer, reportError: report,
     matchMedia: query => new MediaQueryList(query), getComputedStyle: element => element.style,
     window, self: window, document, navigator, location, EgretDesktopScene: scene, EgretPage: page})) define(name, value);

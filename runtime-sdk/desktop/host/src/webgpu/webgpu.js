@@ -66,7 +66,7 @@
   // ---- Native objects ----------------------------------------------------------
 
   const BUFFER = 0, TEXTURE = 1, VIEW = 2, SAMPLER = 3, GROUP_LAYOUT = 4, PIPELINE_LAYOUT = 5, GROUP = 6, MODULE = 7, PIPELINE = 8,
-    QUERY_SET = 9, ENCODER = 10, COMMANDS = 11, PASS = 12;
+    QUERY_SET = 9, ENCODER = 10, COMMANDS = 11, PASS = 12, ADAPTER = 13;
   // A native object goes once no script holds the object with its number.
   // Words of a pass may still name it, so those run first.
   const registry = new FinalizationRegistry(held => {
@@ -879,6 +879,7 @@
       this.features = featuresOf(native.adapterFeatures(id));
       this.limits = new GPUSupportedLimits(KEY, native.adapterLimits(id));
       this.info = new GPUAdapterInfo(KEY, native.adapterInfo(id));
+      keep(this, ADAPTER, id);
     }
     static { adapterId = adapter => adapter.#id; }
     async requestDevice(descriptor = {}) {
@@ -978,6 +979,10 @@
         const waiter = waiting.get(number);
         waiting.delete(number);
         waiter?.settle(outcome, value);
+        continue;
+      }
+      if (kind === 3) {
+        native.workerEvent(number, outcome, value);
         continue;
       }
       const device = devices.get(number);

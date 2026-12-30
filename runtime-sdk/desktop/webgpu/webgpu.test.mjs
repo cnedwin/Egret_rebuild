@@ -24,7 +24,7 @@ function tables() {
 }
 
 /** A page with a stand-in host. `calls` holds what crossed, as [name, ...arguments]; `events` is what the host tells next. */
-function open({assets = {}, density = 1} = {}) {
+function open({assets = {}, range, bootstrap, pointerLock, fullscreen, density = 1, registry} = {}) {
   const calls = [], events = [], said = [], failures = [];
   let number = 0;
   const words = new ArrayBuffer(4096), note = (name, answer) => (...given) => {
@@ -39,7 +39,8 @@ function open({assets = {}, density = 1} = {}) {
   const native = {tables: tables(), platform: 'MacIntel', search: '?word=%E7%99%BD', processors: 8,
     stream: () => words, events: () => events.length ? events.splice(0) : undefined, utf8Encode: bytes,
     utf8Decode: (data, fatal) => new TextDecoder('utf-8', {fatal, ignoreBOM: true}).decode(data),
-    readAsset: (name, ticket) => name in assets ? settle(ticket, true, bytes(assets[name])) : settle(ticket, false, 'NotFoundError'),
+    readAsset: note('readAsset', (name, ticket, header) => name in assets
+      ? settle(ticket, true, header == null ? bytes(assets[name]) : range(header)) : settle(ticket, false, 'NotFoundError')),
     replay: (pass, count) => { calls.push(['replay', pass, [...new Uint32Array(words, 0, count)]]); },
     adapter: () => 0, adapterFeatures: () => ['timestamp-query'], adapterLimits: () => ['maxTextureDimension2D', '16384'],
     adapterInfo: () => ['vendor', 'card', 'Metal', 'false'], device: () => 0, deviceFeatures: () => [], deviceLimits: () => ['maxTextureDimension2D', '8192']};
@@ -54,6 +55,15 @@ function open({assets = {}, density = 1} = {}) {
   const context = vm.createContext({EgretWebGPUHost: native, DOMException, performance: {now: () => performance.now()}, queueMicrotask, setTimeout, clearTimeout,
     AbortController, AbortSignal, console: {info() {}, warn: text => said.push(text), error: text => said.push(text)},
     EgretDesktop: {languages: () => 'zh-CN,en', setCursor() {}, fail: text => failures.push(text)}});
+  if (pointerLock) native.pointerLock = pointerLock;
+  if (fullscreen) native.fullscreen = fullscreen;
+  if (registry) context.FinalizationRegistry = registry;
+  if (bootstrap) {
+    delete context.AbortController;
+    delete context.AbortSignal;
+    context.EgretNativePlayer = {now: () => performance.now()};
+    vm.runInContext(bootstrap, context, {filename: 'bootstrap.js'});
+  }
   context.Uint8Array = vm.runInContext('Uint8Array', context);
   vm.runInContext(PAGE, context, {filename: 'page.js'});
   vm.runInContext(WEBGPU, context, {filename: 'webgpu.js'});
@@ -103,6 +113,59 @@ test('WG02 files of the scene come through fetch, and nothing from elsewhere', a
   } finally { clearInterval(beat); }
 });
 
+test('WG02-range a packed KTX2 mip crosses the host boundary on its own, with the file length', async () => {
+  const total = 4096 * 4096, offset = total - 4;
+  const bootstrap = await readFile(path.join(root, 'runtime-sdk/android/player/v8/project-bootstrap.js'), 'utf8');
+  const {page, calls} = open({bootstrap, assets: {'level 1.ktx2': 'whole'}, range: header => {
+    if (header === `bytes=${offset}-${total - 1}`) return [total, offset, new Uint8Array([0, 127, 128, 255]).buffer];
+    if (header === 'bytes=0-0') return [total, 0, new Uint8Array([171]).buffer];
+    return [total, 0, new ArrayBuffer(0)];
+  }});
+  const beat = setInterval(() => page.EgretPage.turn(), 1);
+  try {
+    const url = 'level%201.ktx2?lod=0#image', range = `bytes=${offset}-${total - 1}`;
+    const mip = await page.fetch(url, {headers: {rAnGe: range}});
+    assert.equal(mip.status, 206);
+    assert.equal(mip.ok, true);
+    assert.equal(mip.headers.get('Content-Type'), 'image/ktx2');
+    assert.equal(mip.headers.get('Content-Range'), `bytes ${offset}-${total - 1}/${total}`);
+    assert.equal(mip.headers.get('Content-Length'), '4');
+    assert.equal(mip.headers.get('Accept-Ranges'), 'bytes');
+    assert.equal(mip.clone().status, 206);
+    assert.deepEqual([...await mip.bytes()], [0, 127, 128, 255]);
+    assert.deepEqual([calls.at(-1)[1], calls.at(-1)[3]], ['level 1.ktx2', range]);
+    const headers = new page.Headers();
+    headers.set('Range', 'bytes=0-0');
+    assert.deepEqual([...await (await page.fetch(url, {headers})).bytes()], [171]);
+    const bad = await page.fetch(url, {headers: [['Range', `bytes=${total}-`]]});
+    assert.equal(bad.status, 416);
+    assert.equal(bad.ok, false);
+    assert.equal(bad.headers.get('Content-Range'), `bytes */${total}`);
+    assert.equal(bad.headers.get('Content-Length'), '0');
+    assert.equal((await bad.arrayBuffer()).byteLength, 0);
+    const missing = await page.fetch('absent.ktx2', {headers});
+    assert.equal(missing.status, 404);
+    assert.equal(missing.headers.has('Content-Range'), false);
+    const full = await page.fetch(url);
+    assert.equal(full.status, 200);
+    assert.equal(full.headers.has('Content-Range'), false);
+    assert.equal(await full.text(), 'whole');
+    const at = calls.length;
+    await assert.rejects(page.fetch('https://outside.invalid/level.ktx2', {headers}), /only the files/);
+    await assert.rejects(page.fetch(url, {headers, method: 'POST'}), /only reads/);
+    const before = new page.AbortController();
+    assert.ok(before.signal instanceof page.AbortSignal, 'loadStreamedTexture3D checks the signal before it calls fetch');
+    before.abort();
+    await assert.rejects(page.fetch(url, {headers, signal: before.signal}), {name: 'AbortError'});
+    assert.equal(calls.length, at);
+    const during = new page.AbortController();
+    const pending = page.fetch(url, {headers, signal: during.signal});
+    during.abort(new Error('cancel mip'));
+    await assert.rejects(pending, /cancel mip/);
+    assert.deepEqual([...await (await page.fetch(url, {headers})).bytes()], [171], 'a late reply cannot satisfy the next ticket');
+  } finally { clearInterval(beat); }
+});
+
 test('WG03 a press goes from the canvas to the window, is captured, and a key says whether it was taken', () => {
   const {page} = open(), canvas = page.document.querySelector('canvas'), heard = [];
   for (const [target, name] of [[canvas, 'canvas'], [page.document, 'document'], [page, 'window']])
@@ -119,6 +182,149 @@ test('WG03 a press goes from the canvas to the window, is captured, and a key sa
   assert.equal(scene.keyEvent('down', key), false);
   page.addEventListener('keydown', event => event.preventDefault());
   assert.equal(scene.keyEvent('down', key), true);
+});
+
+test('WG03-fullscreen the main canvas follows window state while F and L remain game keys', async () => {
+  const requests = [], changes = [], locks = [];
+  let active = false;
+  const {page} = open({fullscreen(on) {
+    if (on === undefined) return active;
+    requests.push(on);
+    active = on;
+    return true;
+  }, pointerLock(on) { locks.push(on); return true; }});
+  const {document, EgretDesktopScene: scene, EgretPage: host} = page, canvas = document.querySelector('canvas');
+  const key = code => scene.keyEvent('down', {code});
+  let result;
+  page.addEventListener('keydown', e => {
+    if (e.code === 'KeyF') result = document.fullscreenElement ? document.exitFullscreen() : canvas.requestFullscreen();
+    else if (e.code === 'KeyL') result = document.pointerLockElement ? document.exitPointerLock() : canvas.requestPointerLock();
+    else if (e.code !== 'Escape') return;
+    e.preventDefault();
+  });
+  document.addEventListener('fullscreenchange', e => changes.push([e.target === canvas, document.fullscreenElement === canvas]));
+  assert.equal(document.fullscreenEnabled, true);
+  assert.equal(key('KeyF'), true);
+  await result;
+  await canvas.requestFullscreen();
+  assert.equal(document.fullscreenElement, canvas);
+  assert.equal(key('KeyL'), true);
+  await result;
+  host.focused(false);
+  assert.equal(document.pointerLockElement, null);
+  assert.equal(document.fullscreenElement, canvas, 'a blur does not invent a window mode change');
+  host.focused(true);
+  assert.equal(document.pointerLockElement, null);
+  key('KeyL');
+  await result;
+  assert.equal(key('Escape'), true);
+  assert.equal(document.pointerLockElement, null);
+  assert.equal(document.fullscreenElement, null);
+  assert.deepEqual(locks, [true, false, true, false]);
+  host.focused(false);
+  await assert.rejects(canvas.requestFullscreen(), {name: 'NotAllowedError'});
+  host.focused(true);
+  scene.pause();
+  await assert.rejects(canvas.requestFullscreen(), {name: 'NotAllowedError'});
+  scene.resume();
+  key('KeyF');
+  await result;
+  key('KeyF');
+  await result;
+  assert.deepEqual(requests, [true, false, true, false]);
+  await canvas.requestFullscreen();
+  active = false;
+  host.resize(700, 400, 1);
+  assert.equal(document.fullscreenElement, null, 'the window manager took the window out of fullscreen');
+  await canvas.requestFullscreen();
+  await scene.close();
+  assert.equal(active, false);
+  assert.deepEqual(requests, [true, false, true, false, true, true, false]);
+  assert.deepEqual(changes, Array.from({length: 8}, (_, index) => [true, index % 2 === 0]));
+});
+
+test('WG03-fullscreen waits for the compositor and rejects unsupported windows, detached canvases and refusals', async () => {
+  for (const fullscreen of [undefined, () => false]) {
+    const {page: {document}} = open({fullscreen});
+    let errors = 0;
+    document.addEventListener('fullscreenerror', () => errors++);
+    assert.equal(document.fullscreenEnabled, !!fullscreen);
+    await assert.rejects(document.querySelector('canvas').requestFullscreen(), {name: fullscreen ? 'NotAllowedError' : 'NotSupportedError'});
+    assert.equal(document.fullscreenElement, null);
+    assert.equal(errors, 1);
+  }
+  let active = false;
+  const {page: {document, EgretPage: host}} = open({fullscreen: on => on === undefined ? active : true});
+  await assert.rejects(document.createElement('canvas').requestFullscreen(), {name: 'NotAllowedError'});
+  const canvas = document.querySelector('canvas');
+  const entered = canvas.requestFullscreen();
+  assert.equal(document.fullscreenElement, null);
+  active = true;
+  host.resize(1600, 900, 1);
+  await entered;
+  assert.equal(document.fullscreenElement, canvas);
+});
+
+test('WG03-lock a camera gets relative motion once, only while the focused window holds the pointer', async () => {
+  const requests = [], changes = [], errors = [], moves = [], raw = [];
+  const {page} = open({pointerLock: on => { requests.push(on); return true; }});
+  const {document, EgretDesktopScene: scene, EgretPage: host} = page, canvas = document.querySelector('canvas');
+  document.addEventListener('pointerlockchange', () => changes.push(document.pointerLockElement === canvas));
+  document.addEventListener('pointerlockerror', () => errors.push('denied'));
+  document.addEventListener('pointermove', e => moves.push([e.clientX, e.clientY, e.movementX, e.movementY, e.buttons]));
+  page.addEventListener('mousemove', e => raw.push([e.movementX, e.movementY]));
+  scene.pointer('move', 80, 120, 1280, 720, -1, 0, 0);
+  scene.pointer('down', 80, 120, 1280, 720, 0, 1, 0);
+  await canvas.requestPointerLock({unadjustedMovement: true});
+  await canvas.requestPointerLock();
+  assert.equal(document.pointerLockElement, canvas);
+  scene.pointer('move', 900, 100, 1280, 720, -1, 1, 0);
+  scene.motion(11, -4.5, 0);
+  assert.deepEqual(moves, [[40, 60, 0, 0, 0], [40, 60, 11, -4.5, 1]]);
+  assert.deepEqual(raw, [[0, 0], [11, -4.5]]);
+  scene.pointer('up', 200, 120, 1280, 720, 0, 0, 0);
+  scene.keyEvent('down', {code: 'Escape', key: 'Escape'});
+  assert.equal(document.pointerLockElement, null);
+  document.exitPointerLock();
+  scene.motion(80, 80, 0);
+  assert.equal(moves.length, 2);
+  await assert.rejects(canvas.requestPointerLock(), {name: 'NotAllowedError'});
+  scene.pointer('move', 400, 100, 1280, 720, -1, 0, 0);
+  assert.deepEqual(moves.at(-1), [200, 50, 0, 0, 0], 'no jump after unlock');
+  scene.pointer('down', 400, 100, 1280, 720, 0, 1, 0);
+  await canvas.requestPointerLock();
+  const lost = [];
+  canvas.addEventListener('pointercancel', () => lost.push('cancel'));
+  page.addEventListener('blur', () => lost.push(document.pointerLockElement));
+  host.focused(false);
+  host.focused(false);
+  assert.deepEqual(lost, ['cancel', null], 'blur releases a held button once even without a final pointer position');
+  assert.equal(document.hasFocus(), false);
+  await assert.rejects(canvas.requestPointerLock(), {name: 'NotAllowedError'});
+  host.focused(true);
+  assert.equal(document.pointerLockElement, null);
+  await canvas.requestPointerLock();
+  scene.pause();
+  await assert.rejects(canvas.requestPointerLock(), {name: 'NotAllowedError'});
+  scene.resume();
+  await canvas.requestPointerLock();
+  document.exitPointerLock();
+  await canvas.requestPointerLock();
+  await scene.close();
+  assert.deepEqual(requests, [true, false, true, false, true, false, true, false, true, false]);
+  assert.deepEqual(changes, requests);
+  assert.equal(errors.length, 3);
+});
+
+test('WG03-denied headless and refused cursor grabs never claim a pointer lock', async () => {
+  for (const pointerLock of [undefined, () => false]) {
+    const {page: {document}} = open({pointerLock});
+    let errors = 0;
+    document.addEventListener('pointerlockerror', () => errors++);
+    await assert.rejects(document.querySelector('canvas').requestPointerLock(), {name: pointerLock ? 'NotAllowedError' : 'NotSupportedError'});
+    assert.equal(document.pointerLockElement, null);
+    assert.equal(errors, 1);
+  }
 });
 
 test('WG04 a frame runs the callbacks asked for before it, and an error in one ends the scene with its words', () => {
@@ -267,6 +473,28 @@ test('WG09 errors reach the device, and a lost device settles what waited for it
   await assert.rejects(mapping);
   await done;
   assert.equal(host.page.EgretPage.waiting(), false);
+});
+
+test('WG09a the adapter stays usable across loss until its own wrapper is collected', async () => {
+  const held = new WeakMap();
+  class Registry {
+    constructor(clean) { this.clean = clean; }
+    register(object, value) { held.set(object, () => this.clean(value)); }
+    unregister(object) { return held.delete(object); }
+  }
+  const {page, events, calls} = open({registry: Registry});
+  const adapter = await page.navigator.gpu.requestAdapter();
+  const first = await adapter.requestDevice();
+  first.destroy();
+  events.push(2, 0, 'destroyed', 'gone');
+  page.EgretPage.turn();
+  assert.equal((await first.lost).reason, 'destroyed');
+  assert.ok(await adapter.requestDevice());
+  assert.deepEqual(names(calls), ['destroyDevice']);
+  // Deliver the registry callback deterministically, without scheduling a real GC.
+  assert.ok(held.has(adapter));
+  held.get(adapter)();
+  assert.deepEqual(calls.at(-1), ['release', 13, 0]);
 });
 
 test('WG10 the texture of a canvas ends with its frame', async () => {

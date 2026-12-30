@@ -47,6 +47,7 @@ node runtime-sdk/desktop/package.mjs --scene packed --host egret-desktop --notic
 | `"renderer": "webgpu"` | `desktop-scene.json` | Give the script WebGPU. `webgpu/prepare.mjs` writes it. |
 | `--renderer webgpu` | command line | The same for a scene that does not say so. `auto` is the default. |
 | `"search"`, `--search "?name=value"` | both | What the scene reads from `location.search`. The command line wins. |
+| `--audio-out mix.wav` | command line, headless | Record the native mixer for each frame. |
 | `--lose-device FRAME` | command line, headless | Take the GPU device away before that frame, to test recovery. |
 
 ## What the script has
@@ -57,11 +58,72 @@ node runtime-sdk/desktop/package.mjs --scene packed --host egret-desktop --notic
 
 A call that is missing throws `NotSupportedError` and names itself. Nothing is skipped silently. A lost device settles its open promises, and `WebGPURenderer3D.restoreDevice()` draws on with a new one.
 
+## Read part of a packed file
+
+Inside `start`, try `const r = await fetch('tiles.bin', { headers: { Range: 'bytes=0-79' } })`. For a file of at least 80 bytes under `--assets`, expect `r.status === 206` and `r.headers.get('Content-Range')` equal to `bytes 0-79/` followed by the file size. Only that slice crosses into the script. Read it with `await r.arrayBuffer()`.
+
+The host accepts a single byte range, including `bytes=80-` and `bytes=-4`. The end clips at EOF. An invalid, empty or multiple range returns 416, a missing file 404 and a successful read without `Range` 200. There is no network access. Aborting the request stops the script waiting but may leave a disk read in progress.
+
+## Run navigation in a worker
+
+Bundle an entry that imports `serveNavigation3D` from `@egret/engine/world3d` and calls `serveNavigation3D(self)`. Put the single classic script (IIFE) in `--assets` as `navigation.js`. A module URL from a browser example cannot be used directly.
+
+```js
+import { createTiledNavMesh3D } from '@egret/engine/world3d';
+
+async function openNavigation() {
+  const response = await fetch('navigation.js');
+  if (!response.ok) throw new Error('Cannot load navigation.js');
+  const url = URL.createObjectURL(new Blob([await response.text()], { type: 'text/javascript' }));
+  let worker;
+  try {
+    worker = new Worker(url);
+    const mesh = createTiledNavMesh3D({ port: worker });
+    return { mesh, dispose() { mesh.dispose(); worker.terminate(); } };
+  } catch (error) {
+    worker?.terminate();
+    throw error;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+```
+
+Call `await openNavigation()` in `start`. Add the ground, set the focus with `mesh.update(focus)` and schedule `mesh.whenLoaded().then(() => mesh.requestPath(a, b))`. Keep updating the mesh each animation frame while both promises are pending. An early request can give a partial route. In a fixed-step run, a tight timer loop can time out before the worker replies. Check `mesh.stats.mode === 'worker'` after the path completes to catch fallback to the main thread.
+
+Call the returned object's `dispose()` when the scene ends. The mesh does not terminate its worker.
+
+Up to eight classic Blob workers can run at once. Use `postMessage` with typed arrays. A successful transfer detaches the sender's `ArrayBuffer`. Workers have no page, GPU, `fetch` or `importScripts`.
+
+## Turn the camera with the mouse
+
+In a focused window, call `await canvas.requestPointerLock()` on a press. Handle rejection and `pointerlockerror`, including in headless runs. While `document.pointerLockElement === canvas`, use `movementX` and `movementY` from one stream of move events. The host combines relative motion between deliveries. Listen for `pointerlockchange` on `document`. Losing focus, Escape or `document.exitPointerLock()` releases the pointer. After Escape, wait for a new press.
+
+## Switch the window to full screen
+
+Check `document.fullscreenEnabled`. In a focused, visible window, `await canvas.requestFullscreen()` makes the main canvas borderless on the current monitor. Listen for `fullscreenchange` and check `document.fullscreenElement === canvas`. Handle a rejected request and `fullscreenerror`. A headless run cannot enter full screen.
+
+Use `await document.exitFullscreen()` to leave. Escape exits full screen and releases the pointer. Losing focus releases the pointer but the window manager decides the window mode. Bind any other shortcuts in the game.
+
+## Check window presentation and sound
+
+Only a windowed report includes `webgpu.windowPresents`. It counts `queue.present` calls (`calls`), first presentations after a canvas update (`fresh`), repeats (`repeats`) and calls before startup completes (`beforeReady`). A new or cleared canvas texture, a render pass, a write or a copy to it counts as an update even if the pixels look identical. A failed surface acquisition adds no call.
+
+`recent` keeps up to 256 entries with the call number (`call`), loop frame (`frame`), frame of the last canvas update (`sourceFrame`) and repeat flag (`repeated`). Frames before the scene is ready have a null frame number. These counters cannot tell when the GPU finished or the monitor displayed a frame.
+
+For a WAV file under `--assets`, the desktop script can call `EgretDesktop.audioPlay('signal.wav', 0, 0, true, 1, 0)` to loop it. A positive return value identifies the voice. In a window the host pauses audio while the game is minimized or reported occluded.
+
+```text
+egret-desktop --scene packed --headless --fixed-step --frames 60 --audio-out mix.wav --report mix.json
+```
+
+The host records one frame interval of the game's native mix per frame, up to 20 minutes, as 48 kHz stereo 16-bit PCM. At 60 frames per second the command records one second. In the report check `audio.output` for `capture`, then `audio.capture.frames`, `audibleFrames` and `truncated`.
+
 ## Limits
 
 - No compute, storage textures, indirect draws, render bundles, occlusion queries or stencil operations: the engine does not use them yet. `mapAsync` reads and does not write.
-- No 2D canvas context, HTML elements, sound, pointer lock, full screen, Workers or text input. Text and menus have to be drawn with World3D.
-- Pictures are PNG or JPEG with sides up to 4096. KTX2 files that need a transcoder do not load, because transcoders run in a Worker.
+- No 2D canvas context, HTML elements, browser Web Audio, text input or IME. Text and menus have to be drawn with World3D.
+- Pictures are PNG or JPEG with sides up to 4096. The KTX2 Basis transcoder needs `importScripts` and `fetch` in its worker, so these files still require conversion before packing.
 - Only the D3D12, Vulkan and Metal tiers. The GL tier refuses such a scene.
 - `play3d` draws with WebGL2, so Play games keep the built-in renderer.
 - Modules cannot use `await` outside a function; put it in `start`.
@@ -97,4 +159,17 @@ The draws of a pass cross from the script to the host in one block of words, so 
 
 Of the 921,600 pixels of the courtyard, 54 differ, by at most 5 of 255. With shadows, post chain, fog, people and things switched off, none do. With only the shadows off, the largest difference is 1. The likely cause is that the two sides translate WGSL with different compilers, naga and Tint, which can round differently; this was inferred, not traced to an instruction.
 
-D3D12, Vulkan, a window with a person at it, and a Windows graphics card were not run.
+The table covers Metal. On Windows, the earlier headless test passed one device loss on D3D12 and Vulkan but failed at 80. D3D12 ran out of memory requesting another device. Vulkan private memory grew from 1179 to 1493 MiB.
+
+After the host began retiring views and textures on device loss, a debug build ran the same 40-frame recovery check on an NVIDIA GeForce RTX 5090 Laptop GPU (621.47). Each loss count was tested in a separate process. The table gives its final private memory. The increase must stay below 128 MiB.
+
+| Backend | 1 loss | 80 losses | Change |
+| --- | --- | --- | --- |
+| D3D12 | 1726.6 MiB | 1578.1 MiB | −148.5 MiB |
+| Vulkan | 1279.2 MiB | 1193.5 MiB | −85.7 MiB |
+
+Both passed. On each backend the two screenshots matched byte for byte, live resource counts matched and no device was still draining. This check does not measure peak memory. Run `verify.mjs` with `--backends dx12,vulkan` for the full Windows suite.
+
+In a separate 12-frame headless test, both backends returned 206 for a 64 MiB slice of a generated file. Every byte matched. An out-of-range request returned 416. The worker sent 16 tiles and a complete path. This test did not decode or draw a 4K texture.
+
+At 60 frames per second, each backend recorded 60 frames of a single tone and 60 frames of silence. The one-second WAV files for each case matched byte for byte across backends. Pointer lock and full screen were checked with a stand-in window. Test physical input, display and speaker playback separately in an interactive window.

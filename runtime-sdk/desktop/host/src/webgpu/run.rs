@@ -56,6 +56,10 @@ pub struct Session {
 impl Session {
     pub fn open(options: &Options, scene: &SceneFile, gpu: &gpu::Gpu, size: (f64, f64), density: f64) -> Result<Self, String> {
         let mut runtime = crate::open_runtime(options, 2.0, false, None)?;
+        // Arm the same mixer as the 2D player before a scene can start its first voice.
+        if let Some(path) = options.audio_out.as_deref() {
+            runtime.state.borrow_mut().audio.capture_to(path);
+        }
         let search = options.search.as_deref().or(scene.search.as_deref()).unwrap_or("");
         let page = Page::install(&mut runtime, gpu, options.power, size, density, search)?;
         crate::run_scene(options, &mut runtime)?;
@@ -117,7 +121,6 @@ impl Session {
 
 pub fn run_headless(options: Options, scene: SceneFile, process_start: Instant) -> i32 {
     let mut measure = Measure::default();
-    let interval = Duration::from_secs_f64(1.0 / scene.frame_rate);
     let started = Instant::now();
     let mut gpu = match gpu::open(options.backend, options.software, options.compiler, options.power, None) {
         Ok((gpu, _)) => gpu,
@@ -138,7 +141,7 @@ pub fn run_headless(options: Options, scene: SceneFile, process_start: Instant) 
         }
     };
     measure.phases.push(("runtime", gpu::elapsed_ms(started)));
-    let failure = frames(&options, &mut session, &mut gpu, &mut measure, size, interval, process_start).err();
+    let failure = frames(&options, &mut session, &mut gpu, &mut measure, size, scene.frame_rate, process_start).err();
     measure.webgpu = Some(session.describe());
     let stage = session.page.shown_size();
     let text = crate::report(&options, Some(&gpu), Some(&mut session.runtime), &measure, Some(size), stage, failure.as_deref());
@@ -146,8 +149,9 @@ pub fn run_headless(options: Options, scene: SceneFile, process_start: Instant) 
     if failure.is_some() { 1 } else { 0 }
 }
 
-fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure: &mut Measure, size: (u32, u32), interval: Duration,
+fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure: &mut Measure, size: (u32, u32), frame_rate: f64,
     process_start: Instant) -> Result<(), String> {
+    let interval = Duration::from_secs_f64(1.0 / frame_rate);
     let since_start = || process_start.elapsed().as_secs_f64() * 1000.0;
     let started = Instant::now();
     while session.load(interval.as_secs_f64() * 1000.0)?.is_none() {
@@ -197,6 +201,8 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
             eprintln!("egret: frame {index} takes the GPU device away");
             session.page.lose_devices();
         }
+        // Loading turns do not advance the recording. Keep fractional samples across frame boundaries.
+        session.runtime.state.borrow_mut().audio.advance(1.0 / frame_rate);
         let frame_start = Instant::now();
         if let Some(last) = measure.last_frame.replace(frame_start) {
             measure.interval.push(crate::ms(frame_start - last));
@@ -218,7 +224,7 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
         let (width, height, pixels) = session.page.picture()?;
         crate::write_png(path, width, height, &pixels)?;
     }
-    Ok(())
+    session.runtime.state.borrow_mut().audio.finish()
 }
 
 /// What the command line has the player do in this frame.

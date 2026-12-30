@@ -4,13 +4,140 @@
 use super::canvas::Presenter;
 use super::run::{tell_key, Session};
 use crate::{gpu, icon, js, pads, pointer, Measure, Options, SceneFile};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, WindowEvent};
+use winit::event::{DeviceEvent, DeviceId, ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{ModifiersState, PhysicalKey};
-use winit::window::{CursorIcon, Window, WindowId};
+use winit::window::{CursorGrabMode, CursorIcon, Fullscreen, Window, WindowId};
+
+/// The page keeps the pointer in one place. While the system holds it,
+/// only raw device deltas turn the camera. Combine them between deliveries.
+#[derive(Default)]
+struct MouseLock {
+    active: Cell<bool>,
+    motion: Cell<(f64, f64)>,
+}
+
+impl MouseLock {
+    fn moved(&self, by: (f64, f64)) {
+        if self.active.get() && by.0.is_finite() && by.1.is_finite() {
+            let (x, y) = self.motion.get();
+            self.motion.set((x + by.0, y + by.1));
+        }
+    }
+
+    fn change(&self, active: bool) {
+        self.active.set(active);
+        self.motion.take();
+    }
+
+    fn release(&self, window: &Window, visible: bool) {
+        if self.active.get() {
+            self.change(false);
+            let _ = window.set_cursor_grab(CursorGrabMode::None);
+            window.set_cursor_visible(visible);
+        }
+    }
+}
+
+/// Only a window session installs this slot. A headless page cannot grab the mouse or change a window.
+struct PageWindow(Arc<Window>, Rc<MouseLock>);
+
+// Do not change the monitor's video mode. Leaving is allowed even if
+// focus moved elsewhere while the compositor was switching the window.
+fn change_fullscreen(enter: bool, focused: bool, visible: Option<bool>, apply: impl FnOnce(Option<Fullscreen>)) -> bool {
+    if enter && (!focused || visible == Some(false)) {
+        return false;
+    }
+    apply(enter.then_some(Fullscreen::Borderless(None)));
+    true
+}
+
+/// With no argument read the window's state. A compositor may apply a request later.
+pub(super) fn call_fullscreen(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let Some(PageWindow(window, _)) = scope.get_slot::<PageWindow>() else { return };
+    if args.length() == 0 {
+        return rv.set_bool(window.fullscreen().is_some());
+    }
+    rv.set_bool(change_fullscreen(args.get(0).is_true(), window.has_focus(), window.is_visible(), |mode| window.set_fullscreen(mode)));
+}
+
+pub(super) fn call_pointer_lock(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let Some(PageWindow(window, lock)) = scope.get_slot::<PageWindow>() else { return };
+    if !args.get(0).is_true() {
+        let host = scope.get_slot::<Rc<RefCell<js::HostState>>>().expect("host state");
+        lock.release(window, host.borrow().cursor.as_deref() != Some("none"));
+    } else if !lock.active.get() {
+        // Some systems (notably X11) offer confinement only. Raw motion still
+        // comes from the device there, even at the edge of the window.
+        if !window.has_focus() || window.is_visible() == Some(false)
+            || window.set_cursor_grab(CursorGrabMode::Locked)
+                .or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined)).is_err()
+        {
+            return rv.set_bool(false);
+        }
+        window.set_cursor_visible(false);
+        lock.change(true);
+    }
+    rv.set_bool(true);
+}
+
+/// Calls to queue.present, not GPU completion or monitor scanout. Retain a
+/// bounded tail of frame numbers, even for a game that never stops.
+#[derive(Default)]
+pub(super) struct Presents {
+    calls: u64,
+    fresh: u64,
+    before_ready: u64,
+    seen: Option<u64>,
+    source: Option<u32>,
+    changed: bool,
+    recent: std::collections::VecDeque<Presentation>,
+}
+
+struct Presentation {
+    call: u64,
+    frame: Option<u32>,
+    source: Option<u32>,
+    repeated: bool,
+}
+
+impl Presents {
+    /// Note the source before acquiring the surface. If acquisition fails,
+    /// a later present can still show this frame for the first time.
+    fn observe(&mut self, revision: u64, frame: Option<u32>) {
+        if self.seen != Some(revision) {
+            self.seen = Some(revision);
+            self.source = frame;
+            self.changed = true;
+        }
+    }
+
+    fn presented(&mut self, frame: Option<u32>) {
+        self.calls += 1;
+        self.before_ready += u64::from(frame.is_none());
+        let repeated = !std::mem::take(&mut self.changed);
+        self.fresh += u64::from(!repeated);
+        if self.recent.len() == 256 {
+            self.recent.pop_front();
+        }
+        self.recent.push_back(Presentation { call: self.calls, frame, source: self.source, repeated });
+    }
+
+    pub(super) fn json(&self) -> String {
+        let number = |value: Option<u32>| value.map_or_else(|| "null".to_string(), |n| n.to_string());
+        let recent = self.recent.iter().map(|entry| format!(
+            r#"{{"call":{},"frame":{},"sourceFrame":{},"repeated":{}}}"#,
+            entry.call, number(entry.frame), number(entry.source), entry.repeated
+        )).collect::<Vec<_>>().join(",");
+        format!(r#"{{"calls":{},"fresh":{},"repeats":{},"beforeReady":{},"recent":[{}]}}"#,
+            self.calls, self.fresh, self.calls - self.fresh, self.before_ready, recent)
+    }
+}
 
 struct App {
     options: Options,
@@ -29,6 +156,7 @@ struct App {
     session: Option<Session>,
     ready: bool,
     mouse: pointer::Mouse,
+    lock: Rc<MouseLock>,
     notch: (f64, f64),
     keys_down: Vec<String>,
     modifiers: ModifiersState,
@@ -61,7 +189,7 @@ pub fn run_window(options: Options, scene: SceneFile, process_start: Instant) ->
     let paced = scene.frame_rate_set.then(|| Duration::from_secs_f64(1.0 / scene.frame_rate));
     let mut app = App {
         options, scene, process_start, interval: paced, next_frame: Instant::now(), window: None, gpu: None, surface: None, config: None,
-        presenter: None, session: None, ready: false, mouse: pointer::Mouse::default(), notch: pointer::notch(), keys_down: Vec::new(),
+        presenter: None, session: None, ready: false, mouse: pointer::Mouse::default(), lock: Rc::default(), notch: pointer::notch(), keys_down: Vec::new(),
         modifiers: ModifiersState::empty(), pads, focused: true, occluded: false, minimized: false, paused: false, closing: None, reveal: None,
         proxy: event_loop.create_proxy(), measure, failure: None, ended: false,
     };
@@ -94,6 +222,9 @@ impl App {
         event_loop.exit();
         if std::mem::replace(&mut self.ended, true) {
             return;
+        }
+        if let Some(window) = self.window.as_ref() {
+            self.lock.release(window, true);
         }
         self.measure.webgpu = self.session.as_ref().map(Session::describe);
         let shown = self.session.as_ref().and_then(|session| session.page.shown_size());
@@ -135,6 +266,15 @@ impl App {
 
     /// Where the mouse went and how far its wheel turned since the last time.
     fn flush_mouse(&mut self) {
+        let (x, y) = self.lock.motion.take();
+        if x != 0.0 || y != 0.0 {
+            if let Some(session) = self.session.as_mut() {
+                let args = [js::Arg::Number(x), js::Arg::Number(y), js::Arg::Number(pointer::held(self.modifiers) as f64)];
+                let heard = session.runtime.call_bool("EgretDesktopScene", "motion", &args).unwrap_or(false);
+                self.measure.mouse_sent += 1;
+                self.measure.mouse_heard += u32::from(heard);
+            }
+        }
         let moved = self.mouse.take_move();
         self.tell_mouse(moved);
         let Some((at, by)) = self.mouse.take_turn() else { return };
@@ -150,6 +290,9 @@ impl App {
         // saw go down. Only a key the scene holds is released.
         if (down && synthetic) || (!down && held.is_none()) || !self.ready || self.paused {
             return;
+        }
+        if down && code == "Escape" {
+            self.unlock();
         }
         self.flush_mouse();
         match (down, held) {
@@ -169,8 +312,17 @@ impl App {
         self.measure.keys_taken += u32::from(taken);
     }
 
+    // Free the system cursor even when the page can no longer reply.
+    fn unlock(&self) {
+        if let Some(window) = self.window.as_ref() {
+            let visible = self.session.as_ref().is_none_or(|session| session.runtime.state.borrow().cursor.as_deref() != Some("none"));
+            self.lock.release(window, visible);
+        }
+    }
+
     /// A window that loses focus never hears the releases of the keys held.
     fn release_input(&mut self) {
+        self.unlock();
         self.flush_mouse();
         let cancelled = self.mouse.cancel();
         self.tell_mouse(cancelled);
@@ -208,6 +360,7 @@ impl App {
         let Some(session) = self.session.as_mut() else { return };
         if session.runtime.call_void("EgretDesktopScene", if hidden { "pause" } else { "resume" }, &[]).is_ok() {
             self.paused = hidden;
+            session.runtime.state.borrow().audio.set_active(!hidden);
             self.pads.changed = true;
             self.next_frame = Instant::now();
         }
@@ -218,7 +371,7 @@ impl App {
         let mut state = session.runtime.state.borrow_mut();
         if std::mem::take(&mut state.cursor_asked) {
             let name = state.cursor.as_deref().unwrap_or("auto");
-            window.set_cursor_visible(name != "none");
+            window.set_cursor_visible(!self.lock.active.get() && name != "none");
             window.set_cursor(name.parse::<CursorIcon>().unwrap_or_default());
         }
     }
@@ -228,11 +381,14 @@ impl App {
     /// window took nothing, and so did not hold the loop to its display.
     fn present(&mut self) -> Result<bool, String> {
         let (Some(window), Some(gpu), Some(surface), Some(session)) =
-            (self.window.as_ref(), self.gpu.as_mut(), self.surface.as_ref(), self.session.as_ref()) else { return Ok(false) };
+            (self.window.as_ref(), self.gpu.as_mut(), self.surface.as_ref(), self.session.as_mut()) else { return Ok(false) };
         session.page.take_over(gpu);
         if !session.page.is_drawn() {
             return Ok(false);
         }
+        let frame = self.ready.then(|| self.measure.frames + 1);
+        let revision = session.page.state.borrow().window_image.revision;
+        session.page.window_presents.as_mut().expect("window session").observe(revision, frame);
         let size = window.inner_size();
         let other = self.presenter.as_ref().is_none_or(|(device, _)| *device != gpu.device);
         if self.config.is_none() || other {
@@ -265,6 +421,7 @@ impl App {
         }
         gpu.queue.submit([encoder.finish()]);
         gpu.queue.present(texture);
+        session.page.window_presents.as_mut().expect("window session").presented(frame);
         self.measure.window = Some(((size.width, size.height), gpu::Viewport::whole((size.width, size.height))));
         Ok(true)
     }
@@ -328,7 +485,11 @@ impl App {
         let (size, ratio) = self.size().unwrap_or(((1280.0, 720.0), 1.0));
         let gpu = self.gpu.insert(gpu);
         self.surface = surface;
-        let session = Session::open(&self.options, &self.scene, gpu, size, ratio)?;
+        let mut session = Session::open(&self.options, &self.scene, gpu, size, ratio)?;
+        session.page.window_presents = Some(Presents::default());
+        session.runtime.with_global(|scope, _| {
+            scope.set_slot(PageWindow(window, self.lock.clone()));
+        });
         let proxy = self.proxy.clone();
         session.page.set_waker(Box::new(move || {
             let _ = proxy.send_event(());
@@ -386,12 +547,26 @@ impl ApplicationHandler for App {
         }
     }
 
+    fn device_event(&mut self, _event_loop: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
+        if self.focused && !self.paused && !self.ended && self.closing.is_none() {
+            if let DeviceEvent::MouseMotion { delta } = event {
+                self.lock.moved(delta);
+            }
+        }
+    }
+
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         if self.ended {
             return;
         }
+        if self.lock.active.get() && matches!(event, WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. }) {
+            if let Some(place) = self.place() {
+                self.mouse.anchor((place.width * 0.5, place.height * 0.5));
+            }
+        }
         match event {
             WindowEvent::CloseRequested => {
+                self.unlock();
                 let Some(session) = self.session.as_mut().filter(|_| self.closing.is_none()) else { return self.end(event_loop) };
                 self.closing = Some(Instant::now());
                 let script = "EgretDesktopScene.close().then(x=>EgretDesktop.closed(x),e=>EgretDesktop.fail(String(e)))";
@@ -409,6 +584,7 @@ impl ApplicationHandler for App {
                 self.flush_mouse();
                 self.modifiers = modifiers.state();
             }
+            WindowEvent::CursorMoved { .. } | WindowEvent::CursorLeft { .. } if self.lock.active.get() => {}
             WindowEvent::CursorMoved { position, .. } => {
                 // The wheel turned where the mouse was.
                 if self.mouse.is_turned() {
@@ -462,5 +638,68 @@ impl ApplicationHandler for App {
         if let Err(error) = self.step(event_loop) {
             self.fail(event_loop, error);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{change_fullscreen, Fullscreen, MouseLock, Presents};
+
+    #[test]
+    fn present_counts_exclude_skips_and_keep_the_source_across_a_missed_surface() {
+        let mut log = Presents::default();
+        log.observe(1, None);
+        log.presented(None);
+        log.observe(1, Some(1));
+        log.presented(Some(1));
+        log.observe(2, Some(2));
+        // No present on the second game frame.
+        log.observe(2, Some(3));
+        log.presented(Some(3));
+        let report = crate::json::parse(&log.json()).unwrap();
+        let counts = ["calls", "fresh", "repeats", "beforeReady"].map(|key| report.get(key).unwrap().as_f64().unwrap() as u32);
+        assert_eq!(counts, [3, 2, 1, 1]);
+        let tail = report.get("recent").unwrap().as_array().unwrap();
+        assert_eq!(tail[0].get("frame"), Some(&crate::json::Value::Null));
+        assert_eq!(tail[1].get("repeated").unwrap().as_bool(), Some(true));
+        assert_eq!(tail[2].get("frame").unwrap().as_f64(), Some(3.0));
+        assert_eq!(tail[2].get("sourceFrame").unwrap().as_f64(), Some(2.0));
+        for frame in 4..=400 {
+            log.observe(2, Some(frame));
+            log.presented(Some(frame));
+        }
+        assert_eq!((log.calls, log.fresh, log.recent.len()), (400, 2, 256));
+        assert_eq!(log.recent.front().unwrap().call, 145);
+        assert_eq!(log.recent.back().unwrap().source, Some(2));
+    }
+
+    #[test]
+    fn fullscreen_stays_on_the_current_monitor_and_exit_never_needs_focus() {
+        for (focused, visible) in [(false, Some(true)), (true, Some(false))] {
+            assert!(!change_fullscreen(true, focused, visible, |_| panic!("background entry")));
+        }
+        assert!(change_fullscreen(true, true, None, |mode| assert!(matches!(mode, Some(Fullscreen::Borderless(None))))));
+        assert!(change_fullscreen(false, false, Some(false), |mode| assert!(mode.is_none())));
+    }
+
+    #[test]
+    fn only_locked_device_motion_reaches_the_next_frame() {
+        let mut mouse = crate::pointer::Mouse::default();
+        mouse.anchor((320.0, 180.0));
+        assert!(mouse.take_move().is_none());
+        assert!(mouse.press(winit::event::MouseButton::Left, true).is_some());
+        let lock = MouseLock::default();
+        lock.moved((10.0, 5.0));
+        assert_eq!(lock.motion.take(), (0.0, 0.0));
+        lock.change(true);
+        lock.moved((2.5, -1.0));
+        lock.moved((1.0, 2.25));
+        lock.moved((f64::NAN, 0.0));
+        assert_eq!(lock.motion.take(), (3.5, 1.25));
+        assert_eq!(lock.motion.take(), (0.0, 0.0));
+        lock.moved((50.0, 30.0));
+        lock.change(false);
+        lock.change(true);
+        assert_eq!(lock.motion.take(), (0.0, 0.0));
     }
 }

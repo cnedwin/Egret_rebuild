@@ -47,6 +47,7 @@ node runtime-sdk/desktop/package.mjs --scene packed --host egret-desktop --notic
 | `"renderer": "webgpu"` | `desktop-scene.json` | 给脚本提供 WebGPU，由 `webgpu/prepare.mjs` 写入。 |
 | `--renderer webgpu` | 命令行 | 对没有写明的场景也这样做。默认是 `auto`。 |
 | `"search"`、`--search "?name=value"` | 两处都可以 | 场景从 `location.search` 读到的内容，以命令行为准。 |
+| `--audio-out mix.wav` | 命令行，仅无头 | 逐帧录制原生混音。 |
 | `--lose-device FRAME` | 命令行，仅无头 | 在该帧之前拿走 GPU 设备，用来测试恢复。 |
 
 ## 脚本能用什么
@@ -57,11 +58,72 @@ node runtime-sdk/desktop/package.mjs --scene packed --host egret-desktop --notic
 
 没有实现的调用会抛出 `NotSupportedError` 并写明名字，不会悄悄跳过。设备丢失时，还没完成的 Promise 都会有结果，`WebGPURenderer3D.restoreDevice()` 可以换新设备继续画。
 
+## 按段读取打包文件
+
+在 `start` 里调用 `const r = await fetch('tiles.bin', { headers: { Range: 'bytes=0-79' } })`。如果 `--assets` 下的文件至少有 80 字节，应收到 `r.status === 206`，且 `r.headers.get('Content-Range')` 为 `bytes 0-79/` 后接文件总字节数。宿主只把这一段交给脚本，用 `await r.arrayBuffer()` 读取。
+
+每次只能请求一个字节范围，也支持 `bytes=80-` 和 `bytes=-4`。结束位置超出文件时截到末尾。范围无效、没有可读字节或一次请求多段返回 416，文件不存在返回 404，未传 `Range` 时成功读取返回 200。宿主不联网。中止请求会停止脚本等待，磁盘读取可能仍在进行。
+
+## 在 Worker 中运行导航
+
+入口从 `@egret/engine/world3d` 导入 `serveNavigation3D`，调用 `serveNavigation3D(self)`。把入口和依赖打成一个经典脚本（IIFE），以 `navigation.js` 放到 `--assets` 下。浏览器示例里的模块地址不能直接使用。
+
+```js
+import { createTiledNavMesh3D } from '@egret/engine/world3d';
+
+async function openNavigation() {
+  const response = await fetch('navigation.js');
+  if (!response.ok) throw new Error('Cannot load navigation.js');
+  const url = URL.createObjectURL(new Blob([await response.text()], { type: 'text/javascript' }));
+  let worker;
+  try {
+    worker = new Worker(url);
+    const mesh = createTiledNavMesh3D({ port: worker });
+    return { mesh, dispose() { mesh.dispose(); worker.terminate(); } };
+  } catch (error) {
+    worker?.terminate();
+    throw error;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+```
+
+在 `start` 里调用 `await openNavigation()`。添加地形后，先用 `mesh.update(focus)` 设置关注位置，再通过 `mesh.whenLoaded().then(() => mesh.requestPath(a, b))` 发起寻路。等待加载和寻路期间，每个动画帧都要继续更新网格。过早请求可能只得到部分路径。固定步长下，用短间隔定时器紧密轮询可能在 Worker 应答前就超时。寻路完成后检查 `mesh.stats.mode === 'worker'`，确认没有退回主线程。
+
+退出场景时调用返回对象的 `dispose()`。释放导航网格不会自动终止 Worker。
+
+最多同时运行八个使用 Blob 的经典 Worker。可以用 `postMessage` 传递类型化数组。转移 `ArrayBuffer` 成功后，发送方的缓冲区会分离。Worker 里没有页面、GPU、`fetch` 和 `importScripts`。
+
+## 用鼠标转动相机
+
+窗口有焦点时，在按下鼠标时调用 `await canvas.requestPointerLock()`，处理请求被拒和 `pointerlockerror`，无头运行也会失败。仅当 `document.pointerLockElement === canvas` 时，从一种移动事件读取 `movementX` 和 `movementY`。宿主会累加两次派发之间的相对位移。在 `document` 上监听 `pointerlockchange`。窗口失焦、按 Escape 或调用 `document.exitPointerLock()` 都会解除锁定。按 Escape 后要等下一次按下鼠标才能重新锁定。
+
+## 切换全屏
+
+先检查 `document.fullscreenEnabled`。窗口可见且有焦点时，`await canvas.requestFullscreen()` 会让主画布在当前显示器上进入无边框全屏。在 `fullscreenchange` 事件中检查 `document.fullscreenElement === canvas`，同时处理请求被拒和 `fullscreenerror`。无头运行不能进入全屏。
+
+调用 `await document.exitFullscreen()` 退出。按 Escape 会退出全屏并解除指针锁定。失焦时解除指针锁定，窗口模式由系统决定。其他快捷键由游戏绑定。
+
+## 检查窗口呈现和声音
+
+仅窗口模式的报告包含 `webgpu.windowPresents`。它统计 `queue.present` 调用总数（`calls`）、画布更新后首次呈现次数（`fresh`）、重复呈现次数（`repeats`）和就绪前调用次数（`beforeReady`）。更换或清空画布纹理，或向当前画布纹理渲染、写入或复制数据，即使像素相同也算更新。获取窗口表面失败时不计呈现。
+
+`recent` 最多保留最近 256 次调用的编号（`call`）、循环帧（`frame`）、最近一次画布更新对应的帧（`sourceFrame`）和是否重复（`repeated`）。场景就绪前的帧号为 `null`。这些计数无法确定 GPU 完成或显示器实际显示的时刻。
+
+把 WAV 文件放到 `--assets` 下，在桌面脚本中调用 `EgretDesktop.audioPlay('signal.wav', 0, 0, true, 1, 0)` 即可循环播放。返回的正数是这一路声音的编号。窗口最小化或系统报告窗口被遮挡时，宿主暂停声音。
+
+```text
+egret-desktop --scene packed --headless --fixed-step --frames 60 --audio-out mix.wav --report mix.json
+```
+
+宿主每帧录制一个帧间隔的游戏原生混音，最多 20 分钟，格式为 48 kHz、双声道、16 位 PCM。场景每秒 60 帧时，上述命令录制 1 秒。在报告中确认 `audio.output` 为 `capture`，再检查 `audio.capture` 的 `frames`、`audibleFrames` 和 `truncated`。
+
 ## 限制
 
 - 没有计算着色器、存储纹理、间接绘制、渲染包、遮挡查询和模板操作，引擎目前不用它们。`mapAsync` 只能读，不能写。
-- 没有 2D 画布上下文、HTML 元素、声音、指针锁定、全屏、Worker 和文字输入。文字和菜单需要用 World3D 画。
-- 图片支持 PNG 和 JPEG，边长不超过 4096。需要转码的 KTX2 文件无法加载，因为转码器运行在 Worker 里。
+- 没有 2D 画布上下文、HTML 元素、浏览器 Web Audio、文字输入和输入法。文字和菜单需要用 World3D 画。
+- 图片支持 PNG 和 JPEG，边长不超过 4096。KTX2 的 Basis 转码器需要在 Worker 里调用 `importScripts` 和 `fetch`，这类文件仍需在打包前转换。
 - 只支持 D3D12、Vulkan 和 Metal，GL 层会拒绝这样的场景。
 - `play3d` 用 WebGL2 绘制，所以 Play 游戏仍用宿主自带的渲染器。
 - 模块里不能在函数外使用 `await`，请放进 `start`。
@@ -97,4 +159,17 @@ node runtime-sdk/desktop/webgpu/compare.mjs --host <egret-desktop> --scene packe
 
 庭院画面共 921,600 个像素，其中 54 个不同，最大相差 5（满值 255）。关掉阴影、后期、雾、人物和物体后，没有一个像素不同。只关掉阴影时，最大相差 1。原因很可能是两边用不同的编译器（naga 和 Tint）翻译 WGSL，舍入会有出入；这是推断，没有追到具体指令。
 
-没有运行过 D3D12、Vulkan、有人操作的窗口，以及 Windows 显卡。
+上表只涵盖 Metal。改进资源回收前，Windows 无头测试中 D3D12 和 Vulkan 都通过了单次设备丢失恢复，都未通过连续丢失 80 次的检查。D3D12 再申请设备时报内存不足。Vulkan 的进程私有内存从 1179 增至 1493 MiB。
+
+宿主改为在设备丢失时释放相关视图和纹理后，在 NVIDIA GeForce RTX 5090 Laptop GPU（621.47）上用调试版复跑同一项 40 帧恢复检查。两种丢失次数分别运行，各自记录进程结束前的私有内存，要求增量小于 128 MiB。
+
+| 后端 | 丢失 1 次 | 丢失 80 次 | 变化 |
+| --- | --- | --- | --- |
+| D3D12 | 1726.6 MiB | 1578.1 MiB | −148.5 MiB |
+| Vulkan | 1279.2 MiB | 1193.5 MiB | −85.7 MiB |
+
+两后端均通过。各后端两次截图逐字节一致，存活资源计数一致，没有仍在等待队列完成的设备。这一项不衡量内存峰值。运行 Windows 全套检查时给 `verify.mjs` 加上 `--backends dx12,vulkan`。
+
+另一次 12 帧无头测试中，两后端都从自制文件读取了 64 MiB 的单段数据，收到 206 并逐字节核对一致。越界请求返回 416。Worker 发回 16 个瓦片和一条完整路径。这次测试未解码或绘制 4K 纹理。
+
+每秒 60 帧时，两后端各录制了 60 帧单频信号和 60 帧静音，生成的两组 1 秒 WAV 文件分别逐字节一致。指针锁定和全屏使用模拟窗口验证。实物输入设备、显示器和扬声器播放仍需在交互窗口里另测。

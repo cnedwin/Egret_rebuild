@@ -4,6 +4,27 @@
 use super::{answer, numbers, tables, whole, Reply, Texture, WebGpu};
 use v8::{FunctionCallbackArguments as Args, PinScope, ReturnValue};
 
+/// Changes to the window's canvas, not to off-screen targets. Each replacement
+/// has a new number so a late submission to the old texture cannot update it.
+#[derive(Default)]
+pub(super) struct WindowImage {
+    allocation: u64,
+    pub(super) revision: u64,
+}
+
+impl WindowImage {
+    fn replace(&mut self) {
+        self.allocation += 1;
+        self.revision += 1;
+    }
+
+    pub(super) fn submitted(&mut self, allocation: u64) {
+        if allocation != 0 && allocation == self.allocation {
+            self.revision += 1;
+        }
+    }
+}
+
 pub struct Shown {
     pub texture: wgpu::Texture,
     view: wgpu::TextureView,
@@ -75,6 +96,9 @@ pub fn call_texture(scope: &mut PinScope, args: Args, rv: ReturnValue) {
                     view_formats: &formats, texture_binding_view_dimension: None,
                 });
                 let view = texture.create_view(&Default::default());
+                if id == 0 {
+                    gpu.window_image.replace();
+                }
                 Shown { texture, view }
             }
         };
@@ -82,11 +106,18 @@ pub fn call_texture(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         let entry = canvas(gpu, id)?;
         entry.shown = Some(shown);
         entry.stale = true;
-        Ok(Reply::Id(gpu.textures.insert(Texture { texture, canvas: Some(id as u32) })))
+        Ok(Reply::Id(gpu.textures.insert(Texture { device, texture, canvas: Some(id as u32) })))
     });
 }
 
 impl WebGpu {
+    pub(super) fn window_target(&self, texture: &wgpu::Texture) -> u64 {
+        match self.canvases.first().and_then(|canvas| canvas.shown.as_ref()) {
+            Some(shown) if &shown.texture == texture => self.window_image.allocation,
+            _ => 0,
+        }
+    }
+
     /// Whether what a pass is about to draw into still has the frame before.
     /// After this it has not: the pass clears it or draws over all of it.
     pub fn start_canvas(&mut self, id: u32) -> bool {
@@ -110,16 +141,19 @@ impl WebGpu {
             ..Default::default()
         });
         entry.queue.submit([encoder.finish()]);
+        if id == 0 {
+            self.window_image.submitted(self.window_image.allocation);
+        }
     }
 
     /// The picture of the page's canvas as rows of RGBA.
     pub fn picture(&self) -> Result<(u32, u32, Vec<u8>), String> {
         let (device, queue) = self.shown_device().ok_or("nothing was drawn: the scene has not configured its canvas for WebGPU. Scenes that webgpu/prepare.mjs packs do so")?;
-        let shown = self.canvases.first().and_then(|canvas| canvas.shown.as_ref()).ok_or("the game has not drawn on its canvas")?;
-        // The host cannot copy from a device that is gone.
+        // A retired device no longer holds the picture. Keep the reason for the caller.
         if self.canvases[0].device.is_some_and(|device| self.devices[device as usize].is_lost()) {
             return Err("the GPU device was lost, and the scene has not drawn with another since".into());
         }
+        let shown = self.canvases.first().and_then(|canvas| canvas.shown.as_ref()).ok_or("the game has not drawn on its canvas")?;
         let swap = match shown.texture.format().remove_srgb_suffix() {
             wgpu::TextureFormat::Rgba8Unorm => false,
             wgpu::TextureFormat::Bgra8Unorm => true,
@@ -211,5 +245,25 @@ impl Presenter {
             pass.set_bind_group(0, group, &[]);
             pass.draw(0..3, 0..1);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::WindowImage;
+
+    #[test]
+    fn only_submissions_to_the_current_window_image_advance_it() {
+        let mut image = WindowImage::default();
+        image.replace();
+        let old = image.allocation;
+        image.submitted(old);
+        assert_eq!(image.revision, 2);
+        image.replace();
+        image.submitted(old);
+        image.submitted(0);
+        assert_eq!(image.revision, 3);
+        image.submitted(image.allocation);
+        assert_eq!(image.revision, 4);
     }
 }

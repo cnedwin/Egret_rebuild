@@ -22,13 +22,12 @@ pub fn call_adapter(scope: &mut PinScope, _args: Args, rv: ReturnValue) {
             })).ok().filter(|adapter| gpu.software || adapter.get_info().device_type != wgpu::DeviceType::Cpu)
         });
         let Some(adapter) = adapter else { return Ok(Reply::Null) };
-        gpu.adapters.push(adapter);
-        Ok(Reply::Id((gpu.adapters.len() - 1) as u32))
+        Ok(Reply::Id(gpu.adapters.insert(adapter)))
     });
 }
 
 fn adapter(gpu: &WebGpu, id: i64) -> Result<&wgpu::Adapter, String> {
-    usize::try_from(id).ok().and_then(|id| gpu.adapters.get(id)).ok_or_else(|| "no such GPUAdapter".to_string())
+    u32::try_from(id).ok().and_then(|id| gpu.adapters.get(id)).ok_or_else(|| "no such GPUAdapter".to_string())
 }
 
 fn features(have: wgpu::Features) -> Reply {
@@ -127,7 +126,7 @@ pub fn call_destroy_device(scope: &mut PinScope, args: Args, rv: ReturnValue) {
     answer(scope, rv, |scope, gpu| {
         let entry = gpu.device(whole(scope, args.get(0)))?;
         entry.device.destroy();
-        // wgpu tells of it at the next poll, which a lost device never has.
+        // Notify the script now. The last nonblocking poll happens during retirement.
         if let Some(inbox) = (!entry.lost.swap(true, Ordering::AcqRel)).then_some(&gpu.inbox) {
             let device = whole(scope, args.get(0)) as u32;
             inbox.push(Event::Lost { device, reason: "destroyed", message: "Device was destroyed.".into() });
@@ -247,7 +246,8 @@ pub fn call_texture(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         let spec = numbers(scope, args.get(1));
         let [width, height, layers, levels, samples, dimension, format, usage] = spec[..8] else { return Err("texture".into()) };
         let formats: Result<Vec<_>, _> = spec[8..].iter().map(|index| tables::at(tables::FORMATS, *index as i64, "format")).collect();
-        let texture = gpu.device(whole(scope, args.get(0)))?.device.create_texture(&wgpu::TextureDescriptor {
+        let device = whole(scope, args.get(0));
+        let texture = gpu.device(device)?.device.create_texture(&wgpu::TextureDescriptor {
             label: name.as_deref(),
             size: wgpu::Extent3d { width: width as u32, height: height as u32, depth_or_array_layers: layers as u32 },
             mip_level_count: levels as u32, sample_count: samples as u32,
@@ -255,13 +255,17 @@ pub fn call_texture(scope: &mut PinScope, args: Args, rv: ReturnValue) {
             format: tables::at(tables::FORMATS, format as i64, "format")?, usage: tables::texture_usage(usage as u32)?,
             view_formats: &formats?, texture_binding_view_dimension: None,
         });
-        Ok(Reply::Id(gpu.textures.insert(Texture { texture, canvas: None })))
+        Ok(Reply::Id(gpu.textures.insert(Texture { device: device as u32, texture, canvas: None })))
     });
 }
 
 pub fn call_destroy_texture(scope: &mut PinScope, args: Args, rv: ReturnValue) {
     answer(scope, rv, |scope, gpu| {
-        let texture = gpu.textures.find(whole(scope, args.get(0)), "GPUTexture")?;
+        let id = whole(scope, args.get(0));
+        if gpu.textures.retired(id) {
+            return Ok(Reply::Nothing);
+        }
+        let texture = gpu.textures.find(id, "GPUTexture")?;
         texture.texture.destroy();
         // The next frame of a canvas then needs another.
         if let Some(canvas) = texture.canvas {
@@ -286,9 +290,9 @@ pub fn call_view(scope: &mut PinScope, args: Args, rv: ReturnValue) {
             base_mip_level: level as u32, mip_level_count: count(levels), base_array_layer: layer as u32, array_layer_count: count(layers),
             ..Default::default()
         });
-        let canvas = source.canvas;
+        let (device, canvas) = (source.device, source.canvas);
         scope.adjust_amount_of_external_allocated_memory(SMALL);
-        Ok(Reply::Id(gpu.views.insert(View { view, canvas })))
+        Ok(Reply::Id(gpu.views.insert(View { device, view, canvas })))
     });
 }
 

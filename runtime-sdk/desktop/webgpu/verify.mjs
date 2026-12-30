@@ -65,8 +65,13 @@ const same = (one, two) => one.width === two.width && one.height === two.height 
 
 for (const backend of values.backends.split(',').filter(Boolean)) {
   check(backend, 'answers and input', () => {
-    const {report, log, picture} = run(backend, 'check', scenes.check, ['--frames', '60', '--tap', '10:320:180', '--mouse', '20:down:100:50', '--mouse', '22:up:100:50',
+    const wave = path.join(out, backend + '-check.wav');
+    const {report, log, picture} = run(backend, 'check', scenes.check, ['--audio-out', wave, '--frames', '60', '--tap', '10:320:180', '--mouse', '20:down:100:50', '--mouse', '22:up:100:50',
       '--wheel', '24:100:50:0:120', '--key', '30:down:KeyW', '--key', '31:up:KeyW', '--pad', '34:a=1', '--resize', '40:800:450']);
+    const recording = readFileSync(wave);
+    expect(recording.toString('ascii', 0, 4) === 'RIFF' && recording.toString('ascii', 8, 12) === 'WAVE' &&
+      recording.readUInt16LE(22) === 2 && recording.readUInt32LE(24) === 48000 && recording.readUInt16LE(34) === 16 &&
+      recording.readUInt32LE(40) === 48000 * 4 && recording.length === 44 + 48000 * 4, 'Expected one second of stereo PCM');
     const lines = log.split('\n').map(line => /^\[js\] (check|heard): (.*)$/.exec(line)?.slice(1).join(' ')).filter(Boolean);
     for (const wanted of ['adapter', 'buffers', 'scopes', 'shaders', 'drawing', 'pictures', 'canvas', 'absent', 'page', 'loss', 'app'])
       expect(lines.includes(`check ${wanted}`), `No answer from the check ${wanted}`);

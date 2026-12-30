@@ -69,10 +69,12 @@ pub fn call_write_texture(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         gpu.touch(target[0]);
         let queue = &gpu.device(whole(scope, args.get(0)))?.queue;
         let place = place(gpu, &target)?;
+        let window_image = gpu.window_target(place.texture);
         let written = with_data(args.get(2), 0, -1, |bytes| {
             queue.write_texture(place, bytes, layout(spec[0], spec[1], spec[2]), extent(&spec[3..]));
             bytes.len() as u64
         })?;
+        gpu.window_image.submitted(window_image);
         gpu.work.written += written;
         gpu.work.write_ms += elapsed_ms(started);
         Ok(Reply::Nothing)
@@ -90,6 +92,7 @@ pub fn call_write_picture(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         gpu.touch(target[0]);
         let queue = &gpu.device(whole(scope, args.get(0)))?.queue;
         let place = place(gpu, &target)?;
+        let window_image = gpu.window_target(place.texture);
         let swap = match place.texture.format().remove_srgb_suffix() {
             wgpu::TextureFormat::Rgba8Unorm => false,
             wgpu::TextureFormat::Bgra8Unorm => true,
@@ -114,6 +117,7 @@ pub fn call_write_picture(scope: &mut PinScope, args: Args, rv: ReturnValue) {
             }
             (row * down as usize) as u64
         })?;
+        gpu.window_image.submitted(window_image);
         gpu.work.written += written;
         gpu.work.write_ms += elapsed_ms(started);
         Ok(Reply::Nothing)
@@ -124,8 +128,15 @@ pub fn call_submit(scope: &mut PinScope, args: Args, rv: ReturnValue) {
     answer(scope, rv, |scope, gpu| {
         let started = Instant::now();
         let ids = numbers(scope, args.get(1));
-        let commands: Vec<_> = ids.iter().filter_map(|id| gpu.commands.take(*id as i64)).collect();
+        // Finishing a command buffer is not submitting it. Only a write to the
+        // newest allocation can be a change to the picture in the window.
+        let mut window_image = 0;
+        let commands: Vec<_> = ids.iter().filter_map(|id| gpu.commands.take(*id as i64)).map(|(commands, target)| {
+            window_image = window_image.max(target);
+            commands
+        }).collect();
         gpu.device(whole(scope, args.get(0)))?.queue.submit(commands);
+        gpu.window_image.submitted(window_image);
         gpu.work.submits += 1;
         gpu.work.submit_ms += elapsed_ms(started);
         Ok(Reply::Nothing)
@@ -154,7 +165,7 @@ pub fn call_encoder(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         let name = label(scope, args.get(1));
         let device = whole(scope, args.get(0));
         let encoder = gpu.device(device)?.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: name.as_deref() });
-        Ok(Reply::Id(gpu.encoders.insert(Encoder { encoder: encoder.into() })))
+        Ok(Reply::Id(gpu.encoders.insert(Encoder { encoder: encoder.into(), window_image: 0.into() })))
     });
 }
 
@@ -164,7 +175,7 @@ pub fn call_finish(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         let encoder = gpu.encoders.take(whole(scope, args.get(0))).ok_or("the GPUCommandEncoder was finished")?;
         let commands = encoder.encoder.into_inner().finish();
         gpu.work.submit_ms += elapsed_ms(started);
-        Ok(Reply::Id(gpu.commands.insert(commands)))
+        Ok(Reply::Id(gpu.commands.insert((commands, encoder.window_image.get()))))
     });
 }
 
@@ -175,7 +186,13 @@ pub fn call_copy_texture(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         gpu.touch(spec[0]);
         gpu.touch(spec[6]);
         let (source, target) = (place(gpu, &spec[..6])?, place(gpu, &spec[6..12])?);
-        encoder_of(gpu, whole(scope, args.get(0)), |encoder| encoder.copy_texture_to_texture(source, target, extent(&spec[12..])))
+        let encoder = gpu.encoders.find(whole(scope, args.get(0)), "GPUCommandEncoder")?;
+        let window_image = gpu.window_target(target.texture);
+        encoder.encoder.borrow_mut().copy_texture_to_texture(source, target, extent(&spec[12..]));
+        if window_image != 0 {
+            encoder.window_image.set(window_image);
+        }
+        Ok(Reply::Nothing)
     });
 }
 
@@ -230,9 +247,15 @@ pub fn call_begin_pass(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         let name = label(scope, args.get(4));
         // The picture of a canvas starts a frame empty, though its texture is
         // the one of the frame before.
+        let mut window_image = 0;
         for color in colors.chunks_exact_mut(8) {
             for (at, resolved) in [(0, false), (1, true)] {
-                let canvas = if color[at] < 0.0 { None } else { gpu.views.find(color[at] as i64, "GPUTextureView")?.canvas };
+                if color[at] < 0.0 { continue; }
+                let view = gpu.views.find(color[at] as i64, "GPUTextureView")?;
+                let canvas = view.canvas;
+                if canvas == Some(0) && (resolved || color[3] != 0.0) {
+                    window_image = window_image.max(gpu.window_target(view.view.texture()));
+                }
                 if canvas.is_some_and(|canvas| gpu.start_canvas(canvas)) && !resolved && color[2] == 0.0 {
                     color[2] = 1.0;
                     color[4..].fill(0.0);
@@ -273,10 +296,14 @@ pub fn call_begin_pass(scope: &mut PinScope, args: Args, rv: ReturnValue) {
             }),
             _ => None,
         };
-        let pass = gpu.encoders.find(id, "GPUCommandEncoder")?.encoder.borrow_mut().begin_render_pass(&wgpu::RenderPassDescriptor {
+        let encoder = gpu.encoders.find(id, "GPUCommandEncoder")?;
+        let pass = encoder.encoder.borrow_mut().begin_render_pass(&wgpu::RenderPassDescriptor {
             label: name.as_deref(), color_attachments: &attachments, depth_stencil_attachment, timestamp_writes,
             occlusion_query_set: None, multiview_mask: None,
         }).forget_lifetime();
+        if window_image != 0 {
+            encoder.window_image.set(window_image);
+        }
         gpu.work.passes += 1;
         gpu.work.pass_ms += elapsed_ms(started);
         Ok(Reply::Id(gpu.passes.insert(pass)))
