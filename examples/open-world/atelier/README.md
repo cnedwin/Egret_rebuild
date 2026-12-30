@@ -43,6 +43,32 @@ The seed and nonnegative index identify a cast member independently of generatio
 | Height | `shape.height` in metres, 1.48–2.08, excluding hair, shoes and ornaments |
 | Body multipliers | `shoulders` 0.82–1.22, `chest` 0.80–1.28, `waist` 0.76–1.30, `hips` 0.82–1.22, `legs` 0.90–1.10, `build` 0.80–1.25 |
 
+## Keep an authored build
+
+For a named role, choose one of the four adult studies before generating details. In `identity.mjs`, use `castFromStudy(seed, index, 3, { height: 1.84 })` to keep study 3's head, shoulders, chest, waist and hips together. Only the face controls vary with the seed and index. Set any explicit body edits in the last argument. Keep the result for all distances, outfits and workers. Replacing just the id on an unrestricted `castIdentity` result retains the old random measurements.
+
+Save the resolved recipe with `writeIdentity` and keep the game key separate. Loaded saves and the two-argument `castIdentity` are unchanged. Check the silhouette without the cape first, then with the final clothing in a deep bow. A costume can change how the same body reads.
+
+## Choose texture dimensions
+
+Add `?pot` to the offline player or use `?gl2&pot` for WebGL2. The built-in sample loader accepts independent options.
+
+```js
+const loader = createActorLoader(W, { worker, powerOfTwo: true, prepareBody: true })
+```
+
+Both flags default to false. The first chooses each sampling grid before generating pixels. The second moves body preparation to the supplied worker. The distant stand-in uses neither. Original dimensions, recipes and image bytes remain the default. Values below are square edge lengths in pixels.
+
+| Map | play default | play optional | hero default | hero optional |
+| --- | ---: | ---: | ---: | ---: |
+| Thickness / face shadow | 48 / 72 | 64 / 64 | 128 / 192 | 128 / 256 |
+| Metallic and roughness / weave | 192 | 128 | 512 | 512 |
+| Threads / strands | 288 / 192 | 256 / 256 | 768 / 512 | 512 / 512 |
+| Sparkle / eye | 96 / 192 | 128 / 256 | 256 / 512 | 256 / 512 |
+| Pigment / outer coat | 384 / 768 | 512 / 512 | 1024 / 768 | 1024 / 1024 |
+
+Custom workers should forward both flags to `preparePortrait(recipe, quality, { powerOfTwo, prepareBody })`. If you also weave the coat in advance, pass the same atlas edge to `weave(palette, size)` and `tailor(W, source, fullness, size)`. Both use the same rounded boundaries and two-pixel insets. A missing or mismatched requested texture profile fails the load and keeps the visible actor. Normal mip generation already works at the original dimensions. This option does not stream textures. Check close-up detail and memory on target devices, especially the larger hero coat.
+
 ## Check body shape and movement
 
 Use `studyIdentity(0)` through `studyIdentity(3)` for the four adult studies. Calling `makeIdentity({ id })` uses the character's default height and unit body multipliers. The female studies measure 7.5–7.75 heads and the male studies 7.75–8 heads. Measure from the crown to the chin, excluding buns and ornaments. The skull, eyes, ears, expression targets and hair scale uniformly. The lower neck joins the collar. The scale factor stays between 0.95 and 1.09 so extreme height settings can fall outside the study range.
@@ -87,6 +113,8 @@ export function spawn(scene, recipe, worker) {
 ```
 
 - [stream.mjs](stream.mjs) shows a 64-bone `far` stand-in on the first load. It has its own simple head and gait. Subsequent detailed loads keep the visible actor while [prepare.mjs](prepare.mjs) generates head geometry, five facial morphs and image data. Each worker request transfers its buffers, then terminates. The scene thread builds the rig and creates render resources. `hero` and `play` share 160 body bones. The play quality also samples a coarser surface grid. `play` lowers portrait texture resolution.
+- When the game can prefetch, use `createActorLoader(W, { worker, prepareBody: true })` to build the body mesh, indices, joints and skin weights in the sample worker. In a custom worker, use `const job = preparePortrait(recipe, quality, { prepareBody: true })` and transfer all buffers once with `self.postMessage({ job }, buffers(job))`. Do not reuse the detached buffers. Cancellation and replacement stop the previous worker. The option defaults to off. Without a worker or when receiving an older job, the scene thread still builds the body.
+- The body adds about 2 MiB to the transfer. The scene thread still binds the skeleton, creates render resources and handles outfit changes. Brocade generation remains separate. Measure main-thread stalls and request-to-visible time separately. The latter may increase.
 - `load` resolves to true when the request takes effect and false when superseded or cancelled. Preparation errors reject the active request. On a detail change, reapply the game transform, motion and equipment to the new object. No distance policy runs automatically.
 - On a detailed actor, await `a.outfit(true)` to equip the coat and `a.outfit(false)` to remove it. This keeps the skeleton. Use `a.ornaments(false)` to hide accessories and `a.head.style(0.35)` to adjust stylization. `a.actions.set` accepts `idle`, `walk`, `run`, `bow`, `slash`, `work` or `spear`. The game moves the actor using its own motor and `a.actions.speed`. The spear uses a second-hand IK target. `handGap` measures wrist-to-target distance in world units while equipped.
 - [speech.mjs](speech.mjs) accepts one JSON face track from `node tools/lip-sync.mjs line.json --face actor --out mouth.json`. Sample at absolute cutscene seconds, including any track offset. Speech overrides the jaw, rounding and smile channels. Set `a.options.speech = null` to restore the expression. The 2.4-second sample contains timed mouth movement only. The game supplies narration audio and its clock.

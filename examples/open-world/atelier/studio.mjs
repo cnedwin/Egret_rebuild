@@ -72,7 +72,7 @@ const lamps = [
   [-0.31, 0.74, 1, 0.72, 0.55, 0.32, 0.62, 0.17],
   [0.65, 0.51, 1.16, 1.18, 0.126, 0.344, 1.5, 0.1]
 ];
-export async function createStudio(canvas, { gl = false, worker } = {}) {
+export async function createStudio(canvas, { gl = false, worker, powerOfTwo = false } = {}) {
   const options = { canvas, toneMapping: 'aces', exposure: 0.52, antialias: true, shadowAtlasSize: 2048 };
   let renderer,
     backend = 'WebGPU';
@@ -129,7 +129,7 @@ export async function createStudio(canvas, { gl = false, worker } = {}) {
       )
       .setRotation(-Math.PI / 2, 0, 0)
       .setPosition(0, -0.002, 0);
-  const loader = createActorLoader(kit, { worker });
+  const loader = createActorLoader(kit, { worker, powerOfTwo });
   const settings = {
     yaw: -32,
     pitch: 0,

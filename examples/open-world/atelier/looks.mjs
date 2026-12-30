@@ -50,15 +50,52 @@ function flecks(x, y, scale) {
     yy = fract(y / scale) - 0.2 - 0.6 * hash(i - 725, j);
   return k * B(xx, 0.03 + 0.071 * k) * B(yy, 0.12 - 0.037 * k);
 }
-export function patterns(p, scale = 1) {
-  const image = (n, fn) => field(Math.max(16, Math.round(n * scale)), fn);
+// Set the sampling grid before generating pixels. Preserve facial detail without
+// rounding every surface up or resampling an already allocated map.
+const grids = {
+  play: {
+    thicknessMap: 64,
+    faceShadowMap: 64,
+    metallicRoughnessMap: 128,
+    threads: 256,
+    strandMap: 256,
+    weave: 128,
+    sparkle: 128,
+    eyeMap: 256,
+    pigment: 512
+  },
+  hero: {
+    thicknessMap: 128,
+    faceShadowMap: 256,
+    metallicRoughnessMap: 512,
+    threads: 512,
+    strandMap: 512,
+    weave: 512,
+    sparkle: 256,
+    eyeMap: 512,
+    pigment: 1024
+  }
+};
+export function checkPortraitMaps(job) {
+  if (job.powerOfTwo === undefined || job.powerOfTwo === false) return;
+  if (job.powerOfTwo !== true || !Object.hasOwn(grids, job.quality))
+    throw new TypeError('Invalid portrait texture profile');
+  for (const [key, n] of Object.entries(grids[job.quality])) {
+    const map = job.images?.[key];
+    if (map?.width !== n || map.height !== n || !(map.data instanceof Uint8Array) || map.data.length !== 4 * n * n)
+      throw new TypeError('Mismatched portrait texture: ' + key);
+  }
+}
+
+export function patterns(p, scale = 1, profile) {
+  const image = (key, n, fn) => field(profile ? grids[profile][key] : Math.max(16, Math.round(n * scale)), fn);
   const portrait = (u, v) => [(u - 0.5) * 240, (v - 0.5) * 260];
-  const thicknessMap = image(128, (u, v) => {
+  const thicknessMap = image('thicknessMap', 128, (u, v) => {
     const [x, y] = portrait(u, v);
     const nasal = B(Math.abs(x) - 8, 8) * B(y + 23, 11);
     return [0.98 - 0.84 * nasal, 0.087 + 0.32 * nasal + 0.4 * B(x, 9) * B(y + 15, 12), 0];
   });
-  const faceShadowMap = image(192, (u, v) => {
+  const faceShadowMap = image('faceShadowMap', 192, (u, v) => {
     const [x, y] = portrait(u, v);
     const angle = side =>
       0.53 +
@@ -68,7 +105,7 @@ export function patterns(p, scale = 1) {
       0.14 * B(Math.abs(x) - 30, 18) * B(y, 10);
     return [angle(1), angle(-1), cap((87 - Math.abs(x)) / 36) * cap((88 - Math.abs(y)) / 41)];
   });
-  const metallicRoughnessMap = image(512, (u, v) => {
+  const metallicRoughnessMap = image('metallicRoughnessMap', 512, (u, v) => {
     const [x, y] = portrait(u, v);
     const wet = B(x, 16) * B(y - p.lipY + 2, 5.4);
     return [
@@ -82,7 +119,7 @@ export function patterns(p, scale = 1) {
       0
     ];
   });
-  const threads = image(768, (u, v) => {
+  const threads = image('threads', 768, (u, v) => {
     const arc = u * 92 + 0.44 * Math.sin(v * 4.31) + 0.21 * Math.sin(v * 13 + 6 * u);
     const long = hash(Math.floor(arc), 8),
       hue = hash(Math.floor(arc * 3.13), 76);
@@ -90,18 +127,18 @@ export function patterns(p, scale = 1) {
       0.38 + 0.3 * long + 0.26 * hue + 0.085 * Math.sin(arc * 4.84 + v * 6.52) + 0.28 * B(long - 0.74, 0.039);
     return [wide, wide * 0.975, wide * 0.956];
   });
-  const strandMap = image(512, (u, v) => {
+  const strandMap = image('strandMap', 512, (u, v) => {
     const t = u * 257 + Math.sin(v * 8) * 0.34;
     return [0.5 + 0.29 * Math.sin(t * 1.69) + 0.14 * Math.sin(t * 0.78), 0.77 + 0.15 * Math.sin(t * 2.48), 1];
   });
-  const weave = image(512, (u, v) => {
+  const weave = image('weave', 512, (u, v) => {
     const q =
       0.971 +
       0.021 * Math.sin(u * 1226 + v * 17) * Math.sin(v * 628) +
       0.012 * (hash(Math.floor(u * 512), Math.floor(v * 512)) - 0.5);
     return [q, q, q];
   });
-  const sparkle = image(256, (u, v) => {
+  const sparkle = image('sparkle', 256, (u, v) => {
     const x = u - 0.5,
       y = v - 0.5;
     const q =
@@ -111,7 +148,7 @@ export function patterns(p, scale = 1) {
       0.046 * B(x + 0.015, 0.057) * B(y + 0.092, 0.021);
     return [q * 0.88, q * 0.95, q];
   });
-  const eyeMap = image(512, (u, v) => {
+  const eyeMap = image('eyeMap', 512, (u, v) => {
     const x = u - 0.5,
       y = v - 0.5,
       R = (Math.hypot(x, y) * 36) / p.iris,
@@ -138,7 +175,7 @@ export function patterns(p, scale = 1) {
     );
   });
   // Paint characteristic landmarks in head coordinates; the map is rebuilt from strokes, not stored pixels.
-  const pigment = image(1024, (u, v) => {
+  const pigment = image('pigment', 1024, (u, v) => {
     const [x, y] = portrait(u, v),
       cheek = B(Math.abs(x) - 39, 21) * B(y + 20, 15);
     const age = p.id === 3,

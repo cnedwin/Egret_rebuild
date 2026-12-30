@@ -15,6 +15,7 @@ async function open() {
     url = URL.createObjectURL(new Blob([ATELIER_WORKER], { type: 'text/javascript' }));
   const studio = await createStudio(canvas, {
     gl: location.search.includes('gl2'),
+    powerOfTwo: new URLSearchParams(location.search).has('pot'),
     worker: url ? () => new Worker(url) : undefined
   });
   const { settings: s, loader } = studio;

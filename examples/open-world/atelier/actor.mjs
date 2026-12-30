@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // A playable rig assembled exclusively with the public World3D API. The scene,
 // clock, worker factory, placement and any narration audio belong to the caller.
-import { createFigure } from '../kit/figure.mjs';
+import { atelierRig, createFigure } from '../kit/figure.mjs';
 import { tailor, weave } from '../wardrobe.mjs';
 import { design } from './sculpt.mjs';
 import { makeIdentity, shapeFace } from './identity.mjs';
 import { createActions } from './actions.mjs';
 import { addTrim } from './trim.mjs';
-import { wardrobe } from './looks.mjs';
+import { checkPortraitMaps, wardrobe } from './looks.mjs';
 import { motion } from './motion.mjs';
 import { createActorStream } from './stream.mjs';
 
@@ -53,16 +53,15 @@ function retire(W, object) {
   }
 }
 const jacket = [0x336561, 0x832234, 0x36596b, 0x33292f];
-function rig(W, recipe, detailed) {
+function rig(W, recipe, detailed, prepared) {
   const { id, shape } = recipe;
   return createFigure(
     W,
     { cloth: {} },
     {
       shape,
-      headless: detailed,
-      triangles: detailed ? 42000 : 6800,
-      bones: detailed ? 160 : 64,
+      ...(detailed ? atelierRig : { headless: false, triangles: 6800, bones: 64 }),
+      prepared,
       skin: design(id).skin,
       coat: jacket[id],
       boots: 0x362430,
@@ -224,8 +223,10 @@ function portrait(W, figure, job) {
 }
 
 export async function assembleActor(W, job) {
+  checkPortraitMaps(job);
+  const atlasSize = job.powerOfTwo ? (job.quality === 'hero' ? 1024 : 512) : 768;
   const recipe = makeIdentity(job.recipe),
-    figure = rig(W, recipe, true);
+    figure = rig(W, recipe, true, job.body);
   const { object, meshes, skeleton } = figure;
   const dress = W.createCharacterAssembly3D(object, skeleton);
   const base = meshes.coat;
@@ -274,10 +275,10 @@ export async function assembleActor(W, job) {
         [0x344d69, 0x172b3a, 0x668990, 0xdac696],
         [0x372630, 0x1f1a26, 0x802c2c, 0xc39465]
       ];
-      pattern = weave(palette[recipe.id]);
+      pattern = weave(palette[recipe.id], atlasSize);
     }
     const map = new W.Texture3D(pattern, { colorSpace: 'srgb', wrapS: 'clamp', wrapT: 'clamp', anisotropy: 4 });
-    const geometry = tailor(W, base.geometry, 0.32);
+    const geometry = tailor(W, base.geometry, 0.32, atlasSize);
     const material = W.createSilkMaterial3D({
       map,
       side: 'double',
@@ -336,6 +337,12 @@ export async function assembleActor(W, job) {
   };
 }
 
-export function createActorLoader(W, { worker } = {}) {
-  return createActorStream({ worker, preview: recipe => proxy(W, recipe), assemble: job => assembleActor(W, job) });
+export function createActorLoader(W, { worker, prepareBody = false, powerOfTwo = false } = {}) {
+  return createActorStream({
+    worker,
+    prepareBody,
+    powerOfTwo,
+    preview: recipe => proxy(W, recipe),
+    assemble: job => assembleActor(W, job)
+  });
 }

@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-31",
+  "en": {
+    "title": "Choose character texture sizes and prepare body meshes in a worker",
+    "body": "The [character atelier](docs/world3d-assembly.md) can generate power-of-two maps and prepare skin weights and body geometry in a worker. Both options default to off. Named roles can keep a matching head and build while facial details vary. Shoulder panels and belts follow the costume during a bow."
+  },
+  "zh": {
+    "title": "角色工坊可选二次幂贴图和后台生成身体",
+    "body": "[角色工坊](docs/world3d-assembly.md) 可按用途生成二次幂贴图，并在工作线程准备身体网格与蒙皮权重。两项默认关闭。具名角色可在保留头身原型的同时变化五官。改进行礼时的肩披和腰封贴合。"
+  },
+  "guide": [
+    "world3d-assembly"
+  ]
+}

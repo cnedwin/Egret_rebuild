@@ -10,10 +10,116 @@ import { createWebGL2Renderer3D } from '@egret/engine/webgl2/world3d';
 import { createWebGPURenderer3D } from '@egret/engine/webgpu/world3d';
 import { recordingGL, recordingGPU } from '../fixtures/world3d-recording.mjs';
 import { createKit } from '../../examples/open-world/kit/kit.mjs';
-import sample from '../../examples/open-world/wardrobe.mjs';
+import { createFigure } from '../../examples/open-world/kit/figure.mjs';
+import sample, { tailor, weave } from '../../examples/open-world/wardrobe.mjs';
 
 const position = (node, offset = [0, 0, 0]) => W.vec3TransformMat4([0, 0, 0], offset, node.matrixWorld);
 const distance = (p, q) => Math.hypot(...p.map((value, i) => value - q[i]));
+
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+
+test('the original 768 cloth and coat coordinates remain byte-identical', () => {
+  const palette = [0x772237, 0x3c1a2a, 0x9e3d43, 0xe2b26d];
+  // Pinned before adding resolution choices, for both the gallery and the character atelier.
+  assert.equal(digest(weave().data), '01aef2cbad5d29f10ea8dfe2b3638986854396e616932a6a5624b7af7a270a46');
+  assert.equal(digest(weave(palette).data), '86a062f9f7edce4840dfe2b6e347a5b9dd4fb44bf0e107a126f0075c9af63d14');
+  const source = createFigure(W, { cloth: {} }, { triangles: 2000 }).meshes.coat.geometry;
+  for (const size of [undefined, 768]) {
+    const geometry = tailor(W, source, 1, size);
+    assert.equal(
+      digest(geometry.getAttribute('uv').data),
+      '474ee1732377e4b08d1587d3a6ee05ad7b29141b6f6e4259aa4106345a97992a'
+    );
+    geometry.dispose();
+  }
+});
+
+test('unsupported cloth sizes fail before reading the palette or constructing geometry', () => {
+  const palette = {
+    get 0() {
+      assert.fail('read palette');
+    }
+  };
+  for (const size of [0, -512, 1, 256, 512.5, 767, 769, 2048, NaN, Infinity, null, '768', [768]]) {
+    assert.throws(() => weave(palette, size), RangeError);
+    assert.throws(() => tailor(null, null, 1, size), RangeError);
+  }
+});
+
+test('native cloth rows and fitted UVs share padded boundaries and keep the coat skin', async () => {
+  const { object, skeleton, meshes } = createFigure(W, { cloth: {} }, { triangles: 2000 });
+  const base = meshes.coat;
+  const source = base.geometry;
+  const original = source.getAttribute('uv').data.slice();
+  const positions = source.getAttribute('position').data.slice();
+  const wardrobe = W.createCharacterAssembly3D(object, skeleton);
+  try {
+    await wardrobe.equip('base', { node: base.removeFromParent(), skin: true, bindMatrix: base.bindMatrix });
+    for (const [size, rows] of [
+      [512, [0, 171, 341, 512]],
+      [768, [0, 256, 512, 768]],
+      [1024, [0, 341, 683, 1024]]
+    ]) {
+      const palette = [0x304050, 0x604050, 0x904050, 0xc04050];
+      const { width, height, data } = weave(palette, size);
+      assert.equal(width, size);
+      assert.equal(height, size);
+      assert.equal(data.byteLength, 4 * size * size);
+      // At the centre each panel starts on plain silk and ends in a ribbon. Check the actual texel centres.
+      for (let i = 0; i < 3; i++) {
+        const panelHeight = rows[i + 1] - rows[i];
+        for (const y of [rows[i], rows[i + 1] - 1]) {
+          const x = size / 2;
+          const u = (x + 0.5) / size,
+            v = (y - rows[i] + 0.5) / panelHeight;
+          const twill = Math.sin(2 * Math.PI * (u * 48 + v * 12)) * Math.sin(2 * Math.PI * (u * 48 - v * 12));
+          const thread = Math.sin((x + y) * 2.1) * 3 + twill * 2;
+          const offset = (y * size + x) * 4;
+          assert.equal(data[offset], Math.trunc((y === rows[i] ? 0x30 : 0x90) + thread));
+          assert.equal(data[offset + 3], 255);
+        }
+      }
+      // The skirt has a vertical ribbon at the slit. It must stop exactly where the cuffs start.
+      const border = y => data[y * size * 4] - data[y * size * 4 + 1];
+      assert.equal(border(rows[1]), 0x90 - 0x40);
+      assert.equal(border(rows[2]), 0x30 - 0x40);
+      const geometry = tailor(W, source, 0.32, size);
+      const node = new W.Mesh3D(geometry, base.material);
+      await wardrobe.equip('silk', {
+        node,
+        skin: true,
+        bindMatrix: base.bindMatrix,
+        hide: ['base'],
+        release: () => geometry.dispose()
+      });
+      assert.equal(base.visible, false);
+      assert.equal(node.skeleton, skeleton);
+      assert.deepEqual(node.bindMatrix, base.bindMatrix);
+      assert.equal(geometry.index.data, source.index.data);
+      for (const key of ['joints', 'weights']) assert.equal(geometry.getAttribute(key), source.getAttribute(key));
+      const uv = geometry.getAttribute('uv').data;
+      const left = Math.fround(2 / size),
+        right = Math.fround((size - 2) / size);
+      let panel = 0;
+      for (let i = 0; i < original.length; i += 2) {
+        if (i && original[i + 1] < original[i - 1]) panel++;
+        const strip = Math.min(2, panel);
+        const start = rows[strip],
+          end = rows[strip + 1];
+        assert.ok(uv[i] >= left && uv[i] <= right);
+        if (original[i] === 0) assert.equal(uv[i], left);
+        if (i + 2 === original.length || original[i + 2] === 0) assert.equal(uv[i], right);
+        assert.equal(uv[i + 1], Math.fround((start + 2 + original[i + 1] * 0.5 * (end - start - 4)) / size));
+      }
+      assert.equal(panel, 3);
+      assert.deepEqual(source.getAttribute('uv').data, original);
+      assert.deepEqual(source.getAttribute('position').data, positions);
+    }
+  } finally {
+    wardrobe.dispose();
+  }
+  assert.equal(source.isDisposed, false);
+});
 
 function makeLab(renderer, world3d = W) {
   const scene = new W.Scene3D();
@@ -124,7 +230,12 @@ async function generate() {
         if (map instanceof W.Texture3D) addPixels(map.source);
       }
     });
-    const cloth = lab.wardrobe.get('coat').material.map.source.data;
+    const coat = lab.wardrobe.get('coat');
+    assert.equal(
+      digest(coat.geometry.getAttribute('uv').data),
+      '92b08989dc85f883a41530f02b707243880cd87f711873b70fb012374e31d6a3'
+    );
+    const cloth = coat.material.map.source.data;
     assert.ok(pixels.has(cloth) && cloth.byteLength > 0);
     assert.ok(
       cloth.some((channel, i) => channel !== cloth[i % 4]),

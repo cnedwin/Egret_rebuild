@@ -4,7 +4,16 @@ import { preparePortrait } from './prepare.mjs';
 
 // Stage off-scene while the current actor keeps playing. A stale or failed job
 // cannot publish a partial outfit. One worker per active request, no orphan jobs.
-export function createActorStream({ produce = preparePortrait, assemble, worker, preview }) {
+export function createActorStream({
+  produce = preparePortrait,
+  assemble,
+  worker,
+  prepareBody = false,
+  powerOfTwo = false,
+  preview
+}) {
+  if (typeof powerOfTwo !== 'boolean' || typeof prepareBody !== 'boolean')
+    throw new TypeError('Expected boolean powerOfTwo and prepareBody options');
   let serial = 0,
     active,
     lastReleaseError,
@@ -20,7 +29,10 @@ export function createActorStream({ produce = preparePortrait, assemble, worker,
   function run(recipe, quality) {
     if (!worker) {
       const ticket = serial;
-      return Promise.resolve().then(() => (ticket === serial ? produce(recipe, quality) : null));
+      return Promise.resolve().then(() => {
+        if (ticket !== serial) return null;
+        return powerOfTwo ? produce(recipe, quality, { powerOfTwo }) : produce(recipe, quality);
+      });
     }
     return new Promise((resolve, reject) => {
       const w = worker();
@@ -30,7 +42,11 @@ export function createActorStream({ produce = preparePortrait, assemble, worker,
         done = true;
         stop = undefined;
         w.onmessage = w.onerror = w.onmessageerror = null;
-        w.terminate();
+        try {
+          w.terminate();
+        } catch (failure) {
+          lastReleaseError = failure;
+        }
         if (error) reject(error);
         else resolve(value);
       }
@@ -39,7 +55,12 @@ export function createActorStream({ produce = preparePortrait, assemble, worker,
       w.onerror = e => finish(null, Error(e.message || 'Portrait worker failed'));
       w.onmessageerror = () => finish(null, Error('Portrait transfer failed'));
       try {
-        w.postMessage({ recipe, quality });
+        w.postMessage({
+          recipe,
+          quality,
+          ...(prepareBody ? { prepareBody } : {}),
+          ...(powerOfTwo ? { powerOfTwo } : {})
+        });
       } catch (error) {
         finish(null, error);
       }
@@ -77,7 +98,12 @@ export function createActorStream({ produce = preparePortrait, assemble, worker,
       if (quality === 'far') return true;
       const job = await run(recipe, quality);
       if (ticket !== serial) return false;
-      if (!job?.recipe || job.quality !== quality || writeIdentity(job.recipe) !== writeIdentity(recipe))
+      if (
+        !job?.recipe ||
+        job.quality !== quality ||
+        (job.powerOfTwo ?? false) !== powerOfTwo ||
+        writeIdentity(job.recipe) !== writeIdentity(recipe)
+      )
         throw Error('Mismatched portrait job');
       const next = await assemble(job);
       if (ticket !== serial) {
