@@ -54,8 +54,8 @@ export function extensionMaterials(_world3d) {
 
 /**
  * Each row: `id`; `flags`, what is known of the ordinary draw; `maximal`, whether every other flag it admits is set;
- * and `adds`: extensions, customTextures, outputs and, where the pass has attachments the draw leaves alone,
- * passOutputs.
+ * and `adds`: extensions, customTextures, outputs, manyMorphs and, where the pass has attachments the draw leaves
+ * alone, passOutputs.
  */
 export function extensionRows({ wgsl3D, world3d }) {
   const rows = [],
@@ -128,13 +128,29 @@ export function extensionRows({ wgsl3D, world3d }) {
   for (const shading of ['unlit', 'matcap'])
     for (const outputs of [2, 4, 6, 12])
       add('outputs-' + shading + '-' + outputs, { shading, pass: 'hdr' }, { outputs }, true);
+  // A mesh that asked to blend more than eight morph targets at once.
+  for (const pass of ['canvas', 'hdr-msaa', 'depth', 'scene-depth'])
+    for (const maximal of [false, true])
+      add(
+        'morphs-' + pass + (maximal ? '-maximal' : ''),
+        { shading: 'standard', pass, morph: true, morphNormals: maximal, skinning: maximal, skinInstancing: false },
+        { manyMorphs: true },
+        maximal
+      );
+  add(
+    'morphs-added',
+    { shading: 'standard', pass: 'hdr', morph: true, skinInstancing: false },
+    { manyMorphs: true, extensions: [own, scene], outputs: 3 },
+    true
+  );
   // A surface seen through leaves both attachments as they are.
   add('outputs-seen-through', { shading: 'standard', pass: 'hdr', alphaBlend: true }, { outputs: 0, passOutputs: 3 });
   return rows;
 }
 
 /** The features of an ordinary draw with what a row adds, completed as WebGPURenderer3D.features() completes them. */
-export function withAdditions(wgsl3D, features, { extensions = [], customTextures = 0, outputs = 0 }, geometry) {
+export function withAdditions(wgsl3D, features, adds, geometry) {
+  const { extensions = [], customTextures = 0, outputs = 0, manyMorphs = false } = adds;
   const parts = features.depthOnly ? extensions.filter(wgsl3D.reachesDepth3D) : [...extensions];
   if ((outputs & 2) !== 0) parts.push(wgsl3D.VELOCITY_EXTENSION_3D);
   const composed = wgsl3D.composeExtensions3D(parts, customTextures),
@@ -144,6 +160,7 @@ export function withAdditions(wgsl3D, features, { extensions = [], customTexture
     ...(composed ? { extensions: composed } : {}),
     ...(customTextures > 0 ? { customTextures } : {}),
     ...(outputs !== 0 ? { outputs } : {}),
+    ...(manyMorphs ? { manyMorphs } : {}),
     ...(geometry && asks('normal') ? { normal: true } : {}),
     ...(geometry && asks('uv') ? { uv: true } : {}),
     ...(geometry && asks('tangent') ? { tangent: true } : {})
@@ -163,9 +180,9 @@ export function outputTargets(features, passOutputs) {
 
 /** The bind group layouts of a draw as ExtensionBindings3D makes them, with a name; `shared` are the ordinary ones. */
 export function extendedLayout(features, shared) {
-  const { depthOnly, extensions, customTextures = 0 } = features,
+  const { depthOnly, extensions, customTextures = 0, manyMorphs = false } = features,
     names = depthOnly ? 'world3d-depth' : 'world3d-color';
-  if (!extensions && customTextures === 0) return { name: names };
+  if (!extensions && customTextures === 0 && !manyMorphs) return { name: names };
   const [frame, material, object, draw] = shared[names];
   const storage = { type: 'read-only-storage' },
     both = VERTEX | FRAGMENT;
@@ -181,7 +198,8 @@ export function extendedLayout(features, shared) {
       (own?.uniforms ? ' params' : '') +
       kinds.map(kind => ' ' + kind).join('') +
       (customTextures ? ' own:' + customTextures : '') +
-      (buffers.length ? ' draw:' + buffers.length : ''),
+      (buffers.length ? ' draw:' + buffers.length : '') +
+      (manyMorphs ? ' wide' : ''),
     groups: [
       [
         ...frame,
@@ -206,7 +224,8 @@ export function extendedLayout(features, shared) {
         ...(kinds.length ? [{ binding: 20, visibility: both, sampler: {} }] : []),
         ...(pictures ? [{ binding: 21, visibility: both, sampler: {} }] : [])
       ],
-      object,
+      // Many morph targets take two of the slots a draw has in the buffer of the objects.
+      manyMorphs ? object.map(entry => ({ ...entry, buffer: { ...entry.buffer, minBindingSize: 512 } })) : object,
       [...draw, ...buffers.map((_, index) => ({ binding: 2 + index, visibility: VERTEX, buffer: storage }))]
     ]
   };

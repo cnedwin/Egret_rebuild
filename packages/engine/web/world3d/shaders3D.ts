@@ -4,6 +4,7 @@
 // so every material variant shares the same attribute and uniform contract.
 import { INSTANCE_NORMAL_3D } from '../../rendering/world3d/shaderMath3D.js';
 import { TURN_GLSL_3D } from '../../rendering/world3d/turn3D.js';
+import { MANY_MORPH_INFLUENCES_3D } from './manyMorphs3D.js';
 
 /** Fixed vertex attribute locations shared by every program and vertex array. */
 export const ATTRIBUTE_LOCATIONS_3D = Object.freeze({
@@ -968,6 +969,12 @@ const MAPPED_NORMAL = 'vec3 mapped = texture(uNormalMap, vUv).xyz * 2.0 - 1.0;';
 /** A map of two channels stores the slopes; the third direction follows from their length, before they are scaled. */
 const THIRD_DIRECTION = '\n    mapped.z = sqrt(max(1.0 - dot(mapped.xy, mapped.xy), 0.0));';
 
+// The vertex source of a mesh that blends many morph targets: the same with longer lists of influences.
+const VERTEX_SOURCE_MANY_MORPHS = VERTEX_SOURCE.replace(
+  /(uMorph(?:Indices|Weights))\[\d+\];/g,
+  (_, name: string) => name + '[' + MANY_MORPH_INFLUENCES_3D + '];'
+);
+
 /** Specialize the material shader pair with a list of preprocessor symbols. */
 export function buildMaterialShader3D(
   defines: readonly string[],
@@ -979,8 +986,9 @@ export function buildMaterialShader3D(
     '#version 300 es\nprecision highp float;\nprecision highp int;\n' +
     defines.map(name => '#define ' + name + '\n').join('');
   const twoChannel = defines.includes('NORMAL_TWO_CHANNEL');
+  const vertexSource = defines.includes('MANY_MORPHS') ? VERTEX_SOURCE_MANY_MORPHS : VERTEX_SOURCE;
   const sources = {
-    vertex: header + VERTEX_SOURCE.replace('/*CUSTOM_VERTEX*/', () => customVertex),
+    vertex: header + vertexSource.replace('/*CUSTOM_VERTEX*/', () => customVertex),
     fragment:
       header +
       (twoChannel ? FRAGMENT_SOURCE.replace(MAPPED_NORMAL, line => line + THIRD_DIRECTION) : FRAGMENT_SOURCE)

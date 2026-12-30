@@ -36,7 +36,8 @@ export const MATERIAL_VARIANT_WEBGL2_3D = Object.freeze({
   alphaToCoverage: 33554432,
   discardFar: 67108864,
   discardNear: 134217728,
-  normalTwoChannel: 268435456
+  normalTwoChannel: 268435456,
+  manyMorphs: 536870912
 } as const);
 const CUSTOM_TEXTURE_NAMES = ['customTexture0', 'customTexture1', 'customTexture2', 'customTexture3'] as const;
 /** The declarations of a custom shader's own textures, which go before its hooks in either stage. */
@@ -77,6 +78,7 @@ export function buildMaterialDefinesWebGL23D(material: Material3D, variant: numb
   if (has(MATERIAL_VARIANT_WEBGL2_3D.morph)) defines.push('USE_MORPH');
   if (has(MATERIAL_VARIANT_WEBGL2_3D.morphNormals) && (!depthOnly || material.shader?.glslVertex !== undefined))
     defines.push('USE_MORPH_NORMALS');
+  if (has(MATERIAL_VARIANT_WEBGL2_3D.manyMorphs)) defines.push('MANY_MORPHS');
   if (has(MATERIAL_VARIANT_WEBGL2_3D.instancing)) defines.push('USE_INSTANCING');
   if (has(MATERIAL_VARIANT_WEBGL2_3D.skinInstancing)) defines.push('USE_SKIN_INSTANCING');
   if (has(MATERIAL_VARIANT_WEBGL2_3D.gpuParticles) && !depthOnly) defines.push('GPU_PARTICLES');

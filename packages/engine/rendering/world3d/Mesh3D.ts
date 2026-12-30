@@ -5,6 +5,7 @@ import { World3DError, requireCount3D, shareResource3D } from './core3D.js';
 import { composeAt3D } from './composeAt3D.js';
 import { Geometry3D } from './Geometry3D.js';
 import { Material3D, createSpriteMaterial3D } from './Material3D.js';
+import { DEFAULT_MORPH_INFLUENCES_3D, askManyMorphs3D } from './morphInfluences3D.js';
 import type { SpriteMaterialOptions3D } from './Material3D.js';
 import {
   box3Empty,
@@ -20,8 +21,13 @@ import { Object3D, afterClone3D, cloneSubtree3D } from './Object3D.js';
 import { createQuadGeometry3D } from './primitives3D.js';
 import { turnOf3D } from './turn3D.js';
 
-/** The most bones, instances and materials a mesh has. */
-export const MESH3D_LIMITS = Object.freeze({ maxBones: 1024, maxInstances: 1048576, maxMaterials: 64 } as const);
+/** The most bones, instances and materials a mesh has, and the most morph targets it may ask to blend at once. */
+export const MESH3D_LIMITS = Object.freeze({
+  maxBones: 1024,
+  maxInstances: 1048576,
+  maxMaterials: 64,
+  maxMorphInfluences: 32
+} as const);
 
 /** A bone of a skeleton. */
 export class Bone3D extends Object3D {
@@ -114,6 +120,7 @@ export class Mesh3D extends Object3D {
   material: Material3D | Material3D[];
   /** Weight per geometry morph target; resized automatically to the target count. */
   morphWeights: Float32Array = new Float32Array(0);
+  #maxMorphInfluences: number = DEFAULT_MORPH_INFLUENCES_3D;
   skeleton: Skeleton3D | undefined;
   /** Mesh-space to skeleton-space matrix captured at bind time. */
   readonly bindMatrix = mat4Identity(new Float32Array(16)) as Float32Array;
@@ -162,6 +169,29 @@ export class Mesh3D extends Object3D {
   /** Material for a geometry group index, falling back to the first slot. */
   materialAt(index: number): Material3D {
     return Array.isArray(this.material) ? (this.material[index] ?? this.material[0]!) : this.material;
+  }
+  /**
+   * How many morph targets this mesh blends at once: a whole number from 8, the default, to 32. While more targets than
+   * that have a weight, the largest weights are drawn and the rest are left out. Above 8 a mesh with more than 8
+   * targets is drawn by a shader of its own, chosen by this number and never by how many targets move, so set it when
+   * the model is loaded; `preparePipelines` then has the shader ready. Targets at 0 cost nothing.
+   */
+  get maxMorphInfluences(): number {
+    return this.#maxMorphInfluences;
+  }
+  set maxMorphInfluences(value: number) {
+    if (!Number.isInteger(value) || value < DEFAULT_MORPH_INFLUENCES_3D || value > MESH3D_LIMITS.maxMorphInfluences)
+      throw new World3DError(
+        'WORLD3D_INPUT_INVALID',
+        'maxMorphInfluences is ' +
+          String(value) +
+          '; it must be a whole number from ' +
+          DEFAULT_MORPH_INFLUENCES_3D +
+          ' to ' +
+          MESH3D_LIMITS.maxMorphInfluences
+      );
+    if (value > DEFAULT_MORPH_INFLUENCES_3D) askManyMorphs3D();
+    this.#maxMorphInfluences = value;
   }
   /** Keep the weight array the same length as the geometry's morph target list. */
   syncMorphWeights(): void {
@@ -222,6 +252,7 @@ export class Mesh3D extends Object3D {
   protected override copyFrom(source: this): void {
     super.copyFrom(source);
     this.morphWeights = source.morphWeights.slice();
+    this.#maxMorphInfluences = source.maxMorphInfluences;
     const skeleton = (this.skeleton = source.skeleton);
     this.bindMatrix.set(source.bindMatrix);
     // Skinned vertices follow the bones, not this node: bones copied in the same clone must drive the copy.
