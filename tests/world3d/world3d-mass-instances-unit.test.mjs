@@ -430,7 +430,8 @@ test('MI13 UNIT the grain between two levels is another each frame under tempora
   const text = /fn egretMassHidden[^]*?\n}/.exec(MASS_SHADERS_3D[1].wgsl.declare)[0],
     turn = /let turn = select\(0\.0, ([\d.]+) \* \(frameExt\.time\.z % ([\d.]+)\), moving\);/.exec(text);
   assert.ok(turn, 'the number of the frame moves the grain');
-  assert.match(text, /let moving = any\(frameExt\.jitter != vec4f\(0\.0\)\) && all\(other < /);
+  // The shift of the last frame is there as well, and says nothing about this one.
+  assert.match(text, /let moving = any\(frameExt\.jitter\.xy != vec2f\(0\.0\)\) && all\(other < /);
   assert.match(text, /floor\(pixel\) \+ turn/);
   // Over the frames the picture is gathered from, every pixel gives up about the share of them that it should.
   const fract = x => x - Math.floor(x);

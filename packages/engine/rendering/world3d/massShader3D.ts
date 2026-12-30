@@ -37,7 +37,7 @@ fn egretMassPlace(index: u32) -> mat4x4f {
 const FADE = /* wgsl */ `
 fn egretMassHidden(pixel: vec2f, fade: f32) -> bool {
     let other = abs(frame.viewProjection[3].zw - frameExt.viewProjection[3].zw) + abs(frame.viewProjection[2].zw - frameExt.viewProjection[2].zw);
-    let moving = any(frameExt.jitter != vec4f(0.0)) && all(other < vec2f(0.0001));
+    let moving = any(frameExt.jitter.xy != vec2f(0.0)) && all(other < vec2f(0.0001));
     let turn = select(0.0, 5.588238 * (frameExt.time.z % 64.0), moving);
     let share = fract(52.9829189 * fract(dot(floor(pixel) + turn, vec2f(0.06711056, 0.00583715))));
     if (fade > 0.0) { return share < fade; }
