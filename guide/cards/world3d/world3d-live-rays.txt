@@ -1,0 +1,20 @@
+---
+id: world3d-live-rays
+title: Trace water and sun shadows within a frame budget
+applies: [world3d]
+triggers: [createLiveRays3D, createRayBudget3D, "live DXR", "实时光追", "软阴影"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/world3d/LiveRays3D.ts, line: 105, commit: fb2463a6f94a8422c5bb06cc8f169ffabfe86988, pin: fb2463a6f94a8422c5bb06cc8f169ffabfe86988 }
+engine: fb2463a6f94a8422c5bb06cc8f169ffabfe86988
+---
+
+# Trace water and sun shadows within a frame budget
+
+Use createLiveRays3D(scene, options) on the optional Windows desktop DX12 host. Supply LiveRayOptions3D with a monotonic now in milliseconds, the first directional sun, a standard water material and distinct opaque receivers. Pass globalThis.EgretDesktop?.liveRays as the optional LiveRayHost3D. Exclude water and moving objects from the static snapshot. Keep raster shadows as the fallback and avoid sharing a receiver material with excluded geometry.
+
+During loading call LiveRays3D.warmup(camera, draw) with a pure render callback. After preparation succeeds, it draws raster first and then the selected effects if the update succeeds. Keep simulation time fixed. Call update(camera, view) before each render. LiveRayView3D selects reflections, shadows and the water level. Use invalidate() when static geometry changes and dispose() when leaving. Check LiveRayStats3D for the actual tier, samples, active effects and bridge time. A missing GPU timestamp is null.
+
+Use createRayBudget3D with RayBudgetOptions3D to test the policy independently. RayBudget3D.record consumes a completed cost in milliseconds. Two consecutive windows of 60 measurements over budget at P95 lower the RayTier3D by one step. Unavailable hardware or failure retains raster. The policy neither upgrades mid-scene nor guarantees a frame rate.
+
+Build the engine, then use node runtime-sdk/desktop/webgpu/prepare.mjs --entry examples/open-world/live-cove.mjs --esbuild <esbuild-dir> --width 1600 --height 1000 --out <new-dir>. Run the desktop player with --backend dx12 --scene <new-dir>. Keys 1–4 isolate raster, water, sun and both. Compare a fixed view before timing motion. See knowledge-base/en/docs/world3d-live-rays.md for the build and limits.

@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2281 个导出，其中 89 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2326 个导出，其中 90 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -364,6 +364,8 @@
 | `BakeAnimationOptions3D` | 接口 | How many frames a second clips are baked at. |
 | `bakeAnimationTexture3D` | 函数 | Sample clips into an animation texture. |
 | `BakedClip3D` | 接口 | One clip baked into an animation texture: its name, first frame, frame count and length. |
+| `BakeHit3D` | 接口 | What a ray met; `BakeGeometry3D.trace` writes it. |
+| `bakeLightMap3D` | 函数 | Bake visible sky and diffuse interreflection on the triangle fronts of one static mesh. |
 | `BakeProgress3D` | 接口 | How far a task has come: the share done of the stage it is in, 0 to 1. |
 | `BakeSceneOptions3D` | 接口 | Which of a scene's meshes stop and return light in a bake. |
 | `BakeTask3D` | 类 | Work that runs a few milliseconds at a time. |
@@ -383,6 +385,7 @@
 | `Camera3D` | 类 | A camera: its projection, and calls that turn screen points into rays and world points into screen points. |
 | `CameraHelper3D` | 类 | Outline of a camera's view volume. |
 | `CapsuleGeometryOptions3D` | 接口 | A capsule to make: its radius, height and segments. |
+| `captureRayScene3D` | 函数 | Gather the same static geometry used by probe baking for offline CPU and native ray queries. |
 | `cascadeSplits3D` | 函数 | View-space far distance of each cascade, blending uniform and logarithmic spacing. |
 | `CatmullRomCurve3D` | 类 | Smooth curve through every control point. |
 | `CatmullRomKind3D` | 类型 | How a Catmull-Rom curve is parameterized between its points. |
@@ -471,8 +474,10 @@
 | `createLambertMaterial3D` | 函数 | Diffuse-only lighting; the cheapest lit model. |
 | `createLatheGeometry3D` | 函数 | Revolve a profile of [x, y] points (x is the distance from the Y axis) around Y. |
 | `createLightHelper3D` | 函数 | Makes lines that show where a light is and where it shines. |
+| `createLightMapGeometry3D` | 函数 | Make an independently owned static mesh with a new second UV set. |
 | `createLimbIK3D` | 函数 | A two-link reach for the limb that ends in `end`: a hand below a forearm and an upper arm, or a foot. |
 | `createLineMaterial3D` | 函数 | Unlit line or point material; pair it with a 'lines', 'line-strip' or 'points' geometry. |
+| `createLiveRays3D` | 函数 | Enable opt-in desktop reflections and sun shadows. |
 | `createLookAt3D` | 函数 | A look that turns the joints of the rig under `root` towards its `target`. |
 | `createMassInstances3D` | 函数 | Makes a mass of still instances, such as a forest: place each with `setInstance`, and only what the camera sees is drawn, near ones in full and far ones coarser. |
 | `createMatcapMaterial3D` | 函数 | Lighting baked into a sphere image: the surface color is looked up by the view-space normal, so no lights are needed. |
@@ -494,7 +499,12 @@
 | `createPoseStack3D` | 函数 | Runs pose steps in order after a mixer or a state machine. |
 | `createQuadGeometry3D` | 函数 | Unit quad in XY used by sprites: corners at +-0.5, facing +Z. |
 | `createRagdoll3D` | 函数 | Makes a ragdoll of physics bodies that a skeleton follows. |
+| `createRayBudget3D` | 函数 | Start at most at high for 12 GiB or more, medium for 8 GiB or more, otherwise low. |
 | `createRingGeometry3D` | 函数 | Flat ring in the XY plane, facing +Z. |
+| `createRiver3D` | 函数 | Make a curved river with shared two-phase surface ripples and camera-independent shoreline foam. |
+| `createRockGeometry3D` | 函数 | A closed rock centred on its bounding box, with maximum radius one. |
+| `createRockMaterial3D` | 函数 | Create one standard material to share across several prototypes. |
+| `createRockPlan3D` | 函数 | Scatter independently of residency. |
 | `createRootMotion3D` | 函数 | Take travel and turning off a mixer's root bone, for the game to move the character by. |
 | `createRope3D` | 函数 | Makes a rope of points that hangs and swings. |
 | `createScreenLayer3D` | 函数 | Makes a picture drawn over the whole screen, above or below the scene. |
@@ -535,6 +545,7 @@
 | `createUnlitMaterial3D` | 函数 | Constant color, unaffected by lights. |
 | `createVehicle3D` | 函数 | Makes a vehicle of wheels on raycast suspension under a chassis body. |
 | `createVolumetricFog3D` | 函数 | Makes fog that light shines through. |
+| `createWake3D` | 函数 | Make a world-space wake to add directly to a scene. |
 | `createWater3D` | 函数 | Makes a water surface with waves, reflections and foam. |
 | `createWaterMaterial3D` | 函数 | The material Water3D uses, for a water surface on your own geometry: a standard material that refracts, with the wave hooks attached. |
 | `createWeather3D` | 函数 | Makes the weather of a scene; dry and still unless told otherwise. |
@@ -611,6 +622,7 @@
 | `FatLine3D` | 类 | A polyline drawn as a ribbon of triangles that turns to face the camera, so it can be wider than the one pixel that plain lines allow. |
 | `FatLineOptions3D` | 接口 | A thick line to make: its width, whether that width is in screen pixels, its color and whether it closes. |
 | `findGridPath3D` | 函数 | Shortest path on a grid of cells, for tile maps. |
+| `fitRock3D` | 函数 | Four slope samples and five seating samples. |
 | `Fog3D` | 类型 | Fog that fades a scene into a color by distance from the camera. |
 | `FollowCamera3D` | 类 | Third-person camera: orbits a target at a distance, and moves closer when a wall would hide the target, easing back out afterwards. |
 | `FollowCameraOptions3D` | 接口 | How a follow camera keeps behind its target: its distance and height, its angles, and what it keeps clear of. |
@@ -690,6 +702,9 @@
 | `LIGHT3D_LIMITS` | 值 | The most directional, point, tiled point and spot lights a scene lights, and the most shadows. |
 | `LIGHT_PROBES3D_LIMITS` | 值 | The most probes a volume holds, and the most volumes a scene uses at once. |
 | `LightHelper3D` | 类 | Shows where a light is and where it points: a ray for directional, a cone for spot, a range sphere for point lights. |
+| `LightMapBakeOptions3D` | 接口 | Static triangle receiver. |
+| `LightMapBakeResult3D` | 接口 | A linear RGBA16F light map, ready to assign to a lit material and owned by the caller. |
+| `LightMapUvOptions3D` | 接口 | Unwrap a static triangle mesh for one square light map. |
 | `LightOptions3D` | 接口 | A light to make: its color and intensity, and whether it casts shadows. |
 | `LightProbeBakeOptions3D` | 接口 | How probes are baked. |
 | `LightProbeVolume3D` | 类 | A box of light probes, `min` to `max` with its fade. |
@@ -702,6 +717,11 @@
 | `linearToSrgb` | 函数 | Turns a linear color value into an sRGB one. |
 | `LineCurve3D` | 类 | A straight line between two points, as a curve. |
 | `LineHelper3D` | 类 | Shared base: a line mesh whose vertices are rewritten by update(). |
+| `LiveRayHost3D` | 接口 | The optional EgretDesktop.liveRays bridge. |
+| `LiveRayOptions3D` | 接口 | Select receivers explicitly. |
+| `LiveRays3D` | 接口 | Owns one native static snapshot and one display texture. |
+| `LiveRayStats3D` | 接口 | Live statistics. |
+| `LiveRayView3D` | 接口 | Change effects between views without rebuilding the static acceleration structure. |
 | `loadGltf3D` | 函数 | Parse a glTF 2.0 asset from .glb bytes, .gltf JSON bytes or an already parsed JSON object. |
 | `Lod3D` | 类 | Shows exactly one child depending on the distance to the camera. |
 | `LookAt3D` | 类 | A character's look. |
@@ -818,12 +838,16 @@
 | `RagdollJoint3D` | 接口 | How a ragdoll part is joined to its parent: the joint's kind, axis and limits. |
 | `RagdollOptions3D` | 接口 | A ragdoll to make: its layers, friction, bounce and damping. |
 | `RagdollPart3D` | 接口 | One part of a ragdoll: its bone, shape and mass, its offset, its parent and its joint. |
+| `RayBudget3D` | 接口 | A one-way budget for one effect. |
+| `RayBudgetOptions3D` | 接口 | Initial limits and the time allowed for the ray work alone. |
 | `Raycaster3D` | 类 | Casts rays through a scene, from a point or from the camera through a screen point. |
 | `RaycastHit3D` | 接口 | What a ray hit: how far, where, the object, its face, its texture coordinate and its instance. |
 | `RaycastOptions3D` | 接口 | How a ray is cast: its near and far distances, its layers, and whether only the first hit is wanted. |
 | `rayIntersectBox` | 函数 | Slab test; returns the entry distance (0 when the origin is inside) or -1. |
 | `rayIntersectSphere` | 函数 | Distance along the ray to the sphere, or -1 when it misses. |
 | `rayIntersectTriangle` | 函数 | Moller-Trumbore. |
+| `RayScene3D` | 接口 | A frozen scene for offline ray queries. |
+| `RayTier3D` | 类型 | Highest to lowest ray workload. |
 | `REFLECTION_PROBES3D_LIMITS` | 值 | The most reflection probes a scene uses at once. |
 | `ReflectionProbe3D` | 类 | One reflection probe. |
 | `ReflectionProbeOptions3D` | 接口 | A place to take a picture of the surroundings from, and the box it stands for. |
@@ -846,6 +870,22 @@
 | `RigidBody3D` | 类 | A body in a physics world: its kind, shape and mass, its material and layers, and calls that move and push it. |
 | `RigidBodyOptions3D` | 接口 | A body to add: its kind, shape and mass, where it is, its material and damping, its layers, and the node it moves. |
 | `RingGeometryOptions3D` | 接口 | A ring to make: its inner and outer radius, segments and arc. |
+| `River3D` | 接口 | Attach the root without transforming it. |
+| `RiverObstacle3D` | 接口 | A fixed circular obstruction in world metres. |
+| `RiverOptions3D` | 接口 | One non-crossing river with a flat surface. |
+| `RiverPoint3D` | 接口 | A centreline point in world metres, ordered upstream to downstream. |
+| `RiverSample3D` | 接口 | The steady flow and water surface in world units. |
+| `RockFit3D` | 接口 | Centre in metres and unit quaternion in XYZW order, ready for a mesh or instance. |
+| `RockFitOptions3D` | 接口 | Fit a centred model to a height field. |
+| `RockGeometryOptions3D` | 接口 | Shape of a shared prototype. |
+| `RockKind3D` | 类型 | Column joints, eroded beds, stream-rounded pebbles or fractured crystalline rock. |
+| `RockMaterialOptions3D` | 接口 | A UV-free mineral surface over linear vertex and instance colours. |
+| `RockPlan3D` | 接口 | Query in metres. |
+| `RockPlanOptions3D` | 接口 | The sampler must be deterministic throughout the neighbour ring and the footprints beyond the query. |
+| `RockPoint3D` | 接口 | One accepted anchor. |
+| `RockRule3D` | 接口 | One rock family. |
+| `RockSample3D` | 类型 | Integer centimetres and density per thousand, with optional integer surface channels. |
+| `RockTerrainUnavailable3D` | 类 | A missing neighbour or support invalidates the query. |
 | `RootMotion3D` | 类 | The travel and turn of a character's clips, taken off its root bone. |
 | `RootMotionOptions3D` | 接口 | The bone that carries the travel, and what is taken from it. |
 | `RootMotionParts3D` | 接口 | Which parts of a clip's root move the character. |
@@ -1017,8 +1057,13 @@
 | `ViewportPoint3D` | 接口 | Where a world point falls in a viewport, for labels, markers and pointers drawn over the picture. |
 | `VolumetricFog3D` | 类 | Add one to the scene's root and keep `receiveShadow` on. |
 | `VolumetricFogOptions3D` | 接口 | Volumetric fog to make: its color and density, its height and falloff, its distance, and how much the sun and lights shine through it. |
+| `Wake3D` | 类 | Add this mesh to the scene root at identity. |
+| `WakeContact3D` | 接口 | One hull's contact with water at the end of a step. |
+| `WakeOptions3D` | 接口 | A bounded history of bow waves and circular ripples. |
 | `Water3D` | 类 | A horizontal water surface. |
 | `WaterOptions3D` | 接口 | Water to make: its size and detail, its waves and ripples, its colors and clarity, its reflections, foam and caustics. |
+| `WaterPreset3D` | 类型 |  |
+| `waterPreset3D` | 函数 | Starting points in metres. |
 | `Weather3D` | 类 | The weather of a scene; set `scene.weather` to it and change its fields at any time. |
 | `WeatherOptions3D` | 接口 | The weather to start with. |
 | `Wheel3D` | 接口 | A wheel of a vehicle: its suspension and grip, and whether it touches the ground. |

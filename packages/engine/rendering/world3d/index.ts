@@ -311,6 +311,16 @@ export {
   type ReflectionRenderer3D,
   type WaterOptions3D
 } from './Water3D.js';
+export { waterPreset3D, type WaterPreset3D } from './WaterWind3D.js';
+export {
+  createRiver3D,
+  type River3D,
+  type RiverPoint3D,
+  type RiverObstacle3D,
+  type RiverOptions3D,
+  type RiverSample3D
+} from './River3D.js';
+export { Wake3D, createWake3D, type WakeOptions3D, type WakeContact3D } from './Wake3D.js';
 export {
   AnimationTexture3D,
   SkinnedInstancedMesh3D,
@@ -391,6 +401,20 @@ export type {
   GroveSample3D,
   GroveSpecies3D
 } from './GrovePlan3D.js';
+export { createRockGeometry3D, type RockGeometryOptions3D, type RockKind3D } from './RockGeometry3D.js';
+export { createRockMaterial3D, type RockMaterialOptions3D } from './RockMaterial3D.js';
+export {
+  createRockPlan3D,
+  fitRock3D,
+  RockTerrainUnavailable3D,
+  type RockFit3D,
+  type RockFitOptions3D,
+  type RockPlan3D,
+  type RockPlanOptions3D,
+  type RockPoint3D,
+  type RockRule3D,
+  type RockSample3D
+} from './RockPlan3D.js';
 export { createGroveInstances3D } from './GroveInstances3D.js';
 export type { GroveInstances3D, GroveInstancesOptions3D, GroveModel3D } from './GroveInstances3D.js';
 export { MassInstances3D, createMassInstances3D } from './MassInstances3D.js';
@@ -537,7 +561,25 @@ export type {
 
 // Indirect light: half-float environments, light probes and reflection probes.
 export { BakeTask3D, type BakeProgress3D } from './BakeTask3D.js';
-export { BAKE3D_LIMITS, type BakeSceneOptions3D } from './BakeGeometry3D.js';
+export {
+  createLiveRays3D,
+  createRayBudget3D,
+  type RayTier3D,
+  type RayBudget3D,
+  type RayBudgetOptions3D,
+  type LiveRayOptions3D,
+  type LiveRayHost3D,
+  type LiveRayView3D,
+  type LiveRayStats3D,
+  type LiveRays3D
+} from './LiveRays3D.js';
+export {
+  BAKE3D_LIMITS,
+  captureRayScene3D,
+  type BakeSceneOptions3D,
+  type BakeHit3D,
+  type RayScene3D
+} from './BakeGeometry3D.js';
 export { HdrCubeTexture3D, createHdrCubeTexture3D, startHdrCubeTexture3D } from './EnvironmentMap3D.js';
 export type { HdrCubeLevel3D, HdrCubeOptions3D } from './EnvironmentMap3D.js';
 export { SkyLight3D } from './SkyLight3D.js';
@@ -549,3 +591,5 @@ export {
   type ReflectionProbeOptions3D
 } from './ReflectionProbe3D.js';
 export { IndirectLight3D } from './IndirectLight3D.js';
+export { createLightMapGeometry3D, type LightMapUvOptions3D } from './LightMapUv3D.js';
+export { bakeLightMap3D, type LightMapBakeOptions3D, type LightMapBakeResult3D } from './LightMapBake3D.js';

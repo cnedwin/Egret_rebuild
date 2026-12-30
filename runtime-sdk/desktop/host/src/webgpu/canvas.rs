@@ -110,6 +110,8 @@ pub fn call_configure(scope: &mut PinScope, args: Args, rv: ReturnValue) {
             numbers(scope, args.get(4)).iter().map(|index| tables::at(tables::FORMATS, *index as i64, "format")).collect();
         let next = Canvas { device: Some(device as u32), setting: Some((format, usage)), view_formats: formats?, shown: None, stale: false };
         configure(&mut gpu.canvases, &mut gpu.window_image, whole(scope, args.get(0)), next)?;
+        #[cfg(egret_live_rays)]
+        gpu.live_rays.keep_device(gpu.canvases[0].device);
         Ok(Reply::Nothing)
     });
 }
@@ -117,6 +119,8 @@ pub fn call_configure(scope: &mut PinScope, args: Args, rv: ReturnValue) {
 pub fn call_unconfigure(scope: &mut PinScope, args: Args, rv: ReturnValue) {
     answer(scope, rv, |scope, gpu| {
         configure(&mut gpu.canvases, &mut gpu.window_image, whole(scope, args.get(0)), Canvas::default())?;
+        #[cfg(egret_live_rays)]
+        gpu.live_rays.keep_device(gpu.canvases[0].device);
         Ok(Reply::Nothing)
     });
 }

@@ -4,6 +4,7 @@
 // wave formula runs in both shading languages and on the CPU, so objects can
 // float on what the player sees.
 import { World3DError, requireCount3D, requireFinite3D, requirePositive3D } from './core3D.js';
+import { GLSL_WIND, WGSL_WIND, windAngle } from './WaterWind3D.js';
 import { Lod3D, terrainLodHooks3D } from './helpers3D.js';
 import { Light3D } from './Light3D.js';
 import { type DetailTier3D, detailTier3D, reflectionObservers3D } from './detail3D.js';
@@ -644,7 +645,7 @@ export class PlanarReflection3D {
 const WAVE_TURN = [0, 0.63, -0.94, 1.71],
   WAVE_LENGTH = [1, 0.62, 0.37, 0.23],
   WAVE_HEIGHT = [1, 0.55, 0.3, 0.16];
-const GLSL_WAVES = /* glsl */ `
+const glslWaves = (filtered: boolean) => /* glsl */ `
 const float WATER_TURN[4] = float[4](0.0, 0.63, -0.94, 1.71);
 const float WATER_LENGTH[4] = float[4](1.0, 0.62, 0.37, 0.23);
 const float WATER_HEIGHT[4] = float[4](1.0, 0.55, 0.3, 0.16);
@@ -658,15 +659,15 @@ vec3 waterWaves(vec2 p, out vec2 slope) {
         float angle = heading + WATER_TURN[i], wavelength = a.z * WATER_LENGTH[i], k = 6.2831853 / wavelength, height = a.y * WATER_HEIGHT[i];
         vec2 d = vec2(cos(angle), sin(angle));
         float phase = k * dot(d, p) - sqrt(9.81 * k) * a.w * a.x;
-        moved.y += height * sin(phase);
+        ${filtered ? 'height *= 1.0 - smoothstep(0.25, 0.5, max(abs(d.x) * uCustom[2].z, abs(d.y) * uCustom[2].w) / wavelength);\n        ' : ''}moved.y += height * sin(phase);
         moved.xz -= d * (b.z * height * cos(phase));
         slope += d * (height * k * cos(phase));
     }
     return moved;
 }
 `;
-const GLSL_VERTEX =
-  GLSL_WAVES +
+const glslVertex = (filtered: boolean) =>
+  glslWaves(filtered) +
   /* glsl */ `
 vec3 customVertex(vec3 worldPosition, vec3 localPosition, vec3 normal, vec2 uv, vec4 color) {
     vec2 slope;
@@ -674,8 +675,10 @@ vec3 customVertex(vec3 worldPosition, vec3 localPosition, vec3 normal, vec2 uv, 
     return worldPosition + vec3(moved.x, moved.y, moved.z);
 }
 `;
-const GLSL_NORMAL =
-  GLSL_WAVES +
+const GLSL_VERTEX = /* @__PURE__ */ glslVertex(false);
+const GLSL_FILTERED_VERTEX = /* @__PURE__ */ glslVertex(true);
+const glslNormal = () =>
+  glslWaves(false) +
   /* glsl */ `
 vec3 customNormal(vec3 normal, vec3 worldPosition, vec2 uv) {
     vec2 slope;
@@ -691,7 +694,8 @@ vec3 customNormal(vec3 normal, vec3 worldPosition, vec2 uv) {
     return vec3(-slope.x, 1.0, -slope.y);
 }
 `;
-const WGSL_VERTEX = /* wgsl */ `
+const GLSL_NORMAL = /* @__PURE__ */ glslNormal();
+const wgslVertex = (filtered: boolean) => /* wgsl */ `
 struct WaterWaves { moved: vec3f, slope: vec2f }
 fn waterWaves(p: vec2f) -> WaterWaves {
     var turn = array<f32, 4>(0.0, 0.63, -0.94, 1.71);
@@ -709,8 +713,8 @@ fn waterWaves(p: vec2f) -> WaterWaves {
         let height = a.y * heights[i];
         let d = vec2f(cos(angle), sin(angle));
         let phase = k * dot(d, p) - sqrt(9.81 * k) * a.w * a.x;
-        out.moved.y += height * sin(phase);
-        let pull = d * (b.z * height * cos(phase));
+        ${filtered ? 'let weight = 1.0 - smoothstep(0.25, 0.5, max(abs(d.x) * material.custom[2].z, abs(d.y) * material.custom[2].w) / (a.z * lengths[i]));\n        ' : ''}out.moved.y += height * sin(phase)${filtered ? ' * weight' : ''};
+        let pull = d * (b.z * height * cos(phase)${filtered ? ' * weight' : ''});
         out.moved.x -= pull.x;
         out.moved.z -= pull.y;
         out.slope += d * (height * k * cos(phase));
@@ -721,6 +725,8 @@ fn customVertex(worldPosition: vec3f, localPosition: vec3f, normal: vec3f, uv: v
     return worldPosition + waterWaves(worldPosition.xz).moved;
 }
 `;
+const WGSL_VERTEX = /* @__PURE__ */ wgslVertex(false);
+const WGSL_FILTERED_VERTEX = /* @__PURE__ */ wgslVertex(true);
 const WGSL_NORMAL = /* wgsl */ `
 fn customNormal(normal: vec3f, worldPosition: vec3f, uv: vec2f) -> vec3f {
     var slope = waterWaves(worldPosition.xz).slope;
@@ -738,7 +744,7 @@ fn customNormal(normal: vec3f, worldPosition: vec3f, uv: vec2f) -> vec3f {
 }
 `;
 
-const GLSL_FRAGMENT = /* glsl */ `
+const glslFragment = (wind: boolean) => /* glsl */ `
 vec4 customFragment(vec4 color, vec3 worldPosition, vec3 normal, vec2 uv) {
     vec4 a = uCustom[0], look = uCustom[3];
     float gap = sceneDistance - surfaceDistance;
@@ -748,7 +754,7 @@ vec4 customFragment(vec4 color, vec3 worldPosition, vec3 normal, vec2 uv) {
     // Foam: a band along the shore, broken up by two crossing ripples that drift.
     float edge = 1.0 - smoothstep(0.0, max(look.x, 0.0001), gap);
     float broken = 0.5 + 0.5 * sin(dot(worldPosition.xz, vec2(1.7, 2.3)) * 2.0 + clock * 1.5) * sin(dot(worldPosition.xz, vec2(-2.1, 1.3)) * 1.6 - clock);
-    float foam = smoothstep(0.35, 0.8, edge * (0.6 + 0.8 * broken)) * look.y;
+    float foam = smoothstep(0.35, 0.8, edge * (0.6 + 0.8 * broken)) * ${wind ? '(look.x > 0.0 ? 1.0 : 0.0)' : 'look.y'};
     // Caustics: light gathered by the waves, drawn on the bottom where it is seen through shallow water.
     vec3 ray = normalize(worldPosition - uCameraPosition.xyz);
     float facing = max(dot(ray, -vec3(uView[0].z, uView[1].z, uView[2].z)), 0.05);
@@ -759,7 +765,7 @@ vec4 customFragment(vec4 color, vec3 worldPosition, vec3 normal, vec2 uv) {
     return vec4(mix(lit, vec3(0.92), foam), 1.0 - foam);
 }
 `;
-const WGSL_FRAGMENT = /* wgsl */ `
+const wgslFragment = (wind: boolean) => /* wgsl */ `
 fn customFragment(color: vec4f, worldPosition: vec3f, normal: vec3f, uv: vec2f) -> vec4f {
     let a = material.custom[0];
     let look = material.custom[3];
@@ -770,7 +776,7 @@ fn customFragment(color: vec4f, worldPosition: vec3f, normal: vec3f, uv: vec2f) 
     // Foam: a band along the shore, broken up by two crossing ripples that drift.
     let edge = 1.0 - smoothstep(0.0, max(look.x, 0.0001), gap);
     let broken = 0.5 + 0.5 * sin(dot(worldPosition.xz, vec2f(1.7, 2.3)) * 2.0 + clock * 1.5) * sin(dot(worldPosition.xz, vec2f(-2.1, 1.3)) * 1.6 - clock);
-    let foam = smoothstep(0.35, 0.8, edge * (0.6 + 0.8 * broken)) * look.y;
+    let foam = smoothstep(0.35, 0.8, edge * (0.6 + 0.8 * broken)) * ${wind ? 'select(0.0, 1.0, look.x > 0.0)' : 'look.y'};
     // Caustics: light gathered by the waves, drawn on the bottom where it is seen through shallow water.
     let ray = normalize(worldPosition - frame.cameraPosition.xyz);
     let facing = max(dot(ray, -vec3f(frame.view[0].z, frame.view[1].z, frame.view[2].z)), 0.05);
@@ -782,11 +788,21 @@ fn customFragment(color: vec4f, worldPosition: vec3f, normal: vec3f, uv: vec2f) 
 }
 `;
 
+const GLSL_FRAGMENT = /* @__PURE__ */ glslFragment(false);
+const WGSL_FRAGMENT = /* @__PURE__ */ wgslFragment(false);
+const WIND_GLSL_FRAGMENT = /* @__PURE__ */ glslFragment(true);
+const WIND_WGSL_FRAGMENT = /* @__PURE__ */ wgslFragment(true);
+const windNormal = () => glslWaves(false) + GLSL_WIND;
+const WIND_GLSL_NORMAL = /* @__PURE__ */ windNormal();
+
 /** True only for the unmodified first-party water shader source. The native
  * renderer uses a separate typed path; a matching key by itself has no authority. */
 export function isBuiltinWaterMaterial3D(material: Material3D): boolean {
   const shader = material.shader;
   return (
+    !material.reflectionMask &&
+    !material.reflectionBlur &&
+    !material.refractionDepthTest &&
     shader !== undefined &&
     shader.key === 'world3d-water' &&
     shader.glslVertex === GLSL_VERTEX &&
@@ -805,6 +821,17 @@ export interface WaterOptions3D {
   readonly depth?: number;
   /** Grid cells per side; waves need vertices to move. Default 96. */
   readonly segments?: number;
+  /** Cells on each axis, from 1 to 1024. Each omitted axis uses segments. */
+  readonly segmentsX?: number;
+  readonly segmentsZ?: number;
+  /** Filter vertex waves by spacing on a unit-scale grid. Defaults on for per-axis grids only. */
+  readonly filterWaves?: boolean;
+  /** Attenuate the planar reflection under foam. Off by default. */
+  readonly reflectionMask?: boolean;
+  /** Soften the planar reflection according to roughness. Off by default. */
+  readonly reflectionBlur?: boolean;
+  /** Reject offset refraction taps that would sample a foreground object. Off by default. */
+  readonly refractionDepthTest?: boolean;
   /** Tint of the water, 0xRRGGBB. */
   readonly color?: number;
   /** Height of the largest wave above and below the rest level. Default 0.15. */
@@ -815,6 +842,8 @@ export interface WaterOptions3D {
   readonly speed?: number;
   /** Direction the main wave travels in, as [x, z]. */
   readonly direction?: readonly [number, number];
+  /** Optional short wind waves in the shading normal. Swell direction and heights remain independent. */
+  readonly windDirection?: readonly [number, number];
   /** 0 gives rounded swells, 1 pulls crests into sharper peaks. Default 0.5. */
   readonly steepness?: number;
   /** Strength of the fine surface ripples. Default 0.12. */
@@ -838,6 +867,109 @@ export interface WaterOptions3D {
   readonly caustics?: number;
 }
 
+// A power of two is unnecessary. Both axes must respect the existing per-edge budget.
+function waterGrid(options: WaterOptions3D) {
+  const width = requirePositive3D(options.width ?? 100, 'width'),
+    depth = requirePositive3D(options.depth ?? 100, 'depth'),
+    segments = requireCount3D(options.segments ?? 96, 'segments', 1024),
+    columns = requireCount3D(options.segmentsX ?? segments, 'segmentsX', 1024),
+    rows = requireCount3D(options.segmentsZ ?? segments, 'segmentsZ', 1024);
+  if (!segments || !columns || !rows) throw new World3DError('WORLD3D_INPUT_INVALID', 'segments');
+  return { width, depth, columns, rows };
+}
+
+function filtersGrid(options: WaterOptions3D): boolean {
+  return options.filterWaves ?? (options.segmentsX !== undefined || options.segmentsZ !== undefined);
+}
+
+// The projected step in either direction limits the wave. Fade geometry from four
+// samples per period to zero at two. The fragment normal keeps the continuous slope.
+function gridVertex(u: Float32Array, x: number, z: number, out: Float64Array, at: number): void {
+  const heading = Math.atan2(u[5]!, u[4]!);
+  let px = x,
+    pz = z,
+    height = 0;
+  for (let i = 0; i < 4; i++) {
+    const angle = heading + WAVE_TURN[i]!,
+      dx = Math.cos(angle),
+      dz = Math.sin(angle),
+      length = u[2]! * WAVE_LENGTH[i]!,
+      step = Math.max(Math.abs(dx) * u[10]!, Math.abs(dz) * u[11]!),
+      t = Math.min(1, Math.max(0, (4 * step) / length - 1));
+    if (t === 1) continue;
+    const amplitude = u[1]! * WAVE_HEIGHT[i]! * (1 - t * t * (3 - 2 * t)),
+      k = (2 * Math.PI) / length,
+      phase = k * (dx * x + dz * z) - Math.sqrt(9.81 * k) * u[3]! * u[0]!,
+      pull = u[6]! * amplitude * Math.cos(phase);
+    px -= dx * pull;
+    pz -= dz * pull;
+    height += amplitude * Math.sin(phase);
+  }
+  out[at] = px;
+  out[at + 1] = height;
+  out[at + 2] = pz;
+}
+
+class WaterGridSampler {
+  readonly vertices = new Float64Array(9);
+  constructor(readonly grid: ReturnType<typeof waterGrid>) {}
+
+  // Walk the projected triangles near the requested point instead of reading
+  // the mesh back from the GPU. Bounded even when extreme steepness folds a cell.
+  height(u: Float32Array, centerX: number, centerZ: number, x: number, z: number): number {
+    const { width, depth, rows, columns } = this.grid,
+      v = this.vertices;
+    // Sum of relative band heights bounds the maximum sideways displacement.
+    const maySkipCells = Math.abs(u[1]! * u[6]!) * 2.01 > 4 * Math.min(u[10]!, u[11]!);
+    const gx = ((x - centerX) / width + 0.5) * columns,
+      gz = ((z - centerZ) / depth + 0.5) * rows;
+    let ix = Math.max(0, Math.min(columns - 1, Math.floor(gx))),
+      iz = Math.max(0, Math.min(rows - 1, Math.floor(gz))),
+      far = gx - ix + (gz - iz) > 1;
+    for (let pass = 0; pass < 16; pass++) {
+      const ox = far ? ix + 1 : ix,
+        oz = far ? iz + 1 : iz,
+        sign = far ? -1 : 1,
+        ax = centerX + Math.fround((ox / columns - 0.5) * width),
+        az = centerZ + Math.fround((oz / rows - 0.5) * depth);
+      gridVertex(u, ax, az, v, 0);
+      gridVertex(u, centerX + Math.fround(((ox + sign) / columns - 0.5) * width), az, v, 3);
+      gridVertex(u, ax, centerZ + Math.fround(((oz + sign) / rows - 0.5) * depth), v, 6);
+      const bx = v[3]! - v[0]!,
+        bz = v[5]! - v[2]!,
+        cx = v[6]! - v[0]!,
+        cz = v[8]! - v[2]!,
+        det = bx * cz - bz * cx;
+      if (Math.abs(det) < 1e-15) break;
+      const b = ((x - v[0]!) * cz - (z - v[2]!) * cx) / det,
+        c = ((z - v[2]!) * bx - (x - v[0]!) * bz) / det;
+      if (b >= -1e-7 && c >= -1e-7 && b + c <= 1.0000001) return v[1]! * (1 - b - c) + v[4]! * b + v[7]! * c;
+      // A resolved swell can move across many narrow cells. Take a bounded
+      // number of longer steps, then walk adjacent faces to avoid oscillation.
+      if (maySkipCells && pass < 4 && Math.max(Math.abs(b), Math.abs(c)) > 1.5) {
+        const nextX = ox + sign * b,
+          nextZ = oz + sign * c;
+        ix = Math.max(0, Math.min(columns - 1, Math.floor(nextX)));
+        iz = Math.max(0, Math.min(rows - 1, Math.floor(nextZ)));
+        far = nextX - ix + (nextZ - iz) > 1;
+        continue;
+      }
+      // Cross the edge opposite the most negative barycentric weight. The
+      // intersection with an extended steep plane can skip the right cell.
+      const a = 1 - b - c;
+      if (b < a && b <= c) ix -= sign;
+      else if (c < a) iz -= sign;
+      far = !far;
+      ix = Math.max(0, Math.min(columns - 1, ix));
+      iz = Math.max(0, Math.min(rows - 1, iz));
+    }
+    // Outside the finite grid there is no visible triangle. Continue the
+    // filtered wave field, as the original analytic query did at the boundary.
+    gridVertex(u, x, z, v, 0);
+    return v[1]!;
+  }
+}
+
 interface UnderwaterFogOverride3D {
   readonly scene: Scene3D;
   readonly previous: Scene3D['fog'];
@@ -856,30 +988,32 @@ const underwaterFogOwners = new WeakMap<Scene3D, UnderwaterFogOverride3D>();
 export class Water3D extends Mesh3D {
   readonly reflection: PlanarReflection3D | undefined;
   readonly #uniforms: Float32Array;
+  #clock = 0;
+  #wind: { from: number; delta: number; start: number; duration: number } | undefined;
+  readonly #sampler: WaterGridSampler | undefined;
   readonly #plane = [0, 1, 0, 0];
   #fogOverride: UnderwaterFogOverride3D | undefined;
 
   constructor(options: WaterOptions3D = {}) {
-    const width = requirePositive3D(options.width ?? 100, 'width'),
-      depth = requirePositive3D(options.depth ?? 100, 'depth'),
-      segments = requireCount3D(options.segments ?? 96, 'segments', 1024);
-    if (segments < 1) throw new World3DError('WORLD3D_INPUT_INVALID', 'segments');
-    const side = segments + 1,
-      positions = new Float32Array(side * side * 3),
-      normals = new Float32Array(side * side * 3),
-      uvs = new Float32Array(side * side * 2),
-      indices = new Uint32Array(segments * segments * 6);
-    for (let iz = 0, at = 0; iz < side; iz++) {
+    const grid = waterGrid(options),
+      { width, depth, columns, rows } = grid,
+      side = columns + 1,
+      vertices = side * (rows + 1),
+      positions = new Float32Array(vertices * 3),
+      normals = new Float32Array(vertices * 3),
+      uvs = new Float32Array(vertices * 2),
+      indices = vertices > 65535 ? new Uint32Array(columns * rows * 6) : new Uint16Array(columns * rows * 6);
+    for (let iz = 0, at = 0; iz <= rows; iz++) {
       for (let ix = 0; ix < side; ix++, at++) {
-        positions[at * 3] = (ix / segments - 0.5) * width;
-        positions[at * 3 + 2] = (iz / segments - 0.5) * depth;
+        positions[at * 3] = (ix / columns - 0.5) * width;
+        positions[at * 3 + 2] = (iz / rows - 0.5) * depth;
         normals[at * 3 + 1] = 1;
-        uvs[at * 2] = ix / segments;
-        uvs[at * 2 + 1] = iz / segments;
+        uvs[at * 2] = ix / columns;
+        uvs[at * 2 + 1] = iz / rows;
       }
     }
-    for (let iz = 0, at = 0; iz < segments; iz++) {
-      for (let ix = 0; ix < segments; ix++) {
+    for (let iz = 0, at = 0; iz < rows; iz++) {
+      for (let ix = 0; ix < columns; ix++) {
         const a = iz * side + ix,
           b = a + 1,
           d = a + side,
@@ -896,12 +1030,14 @@ export class Water3D extends Mesh3D {
     geometry.setAttribute('position', new Attribute3D(positions, 3));
     geometry.setAttribute('normal', new Attribute3D(normals, 3));
     geometry.setAttribute('uv', new Attribute3D(uvs, 2));
-    geometry.setIndex(side * side > 65535 ? indices : Uint16Array.from(indices));
+    geometry.setIndex(indices);
     const material = createWaterMaterial3D(options);
     super(geometry, material);
     this.name = 'water';
     this.castShadow = false;
     this.#uniforms = material.shader!.uniforms;
+    if (options.windDirection) this.#wind = { from: windAngle(options.windDirection), delta: 0, start: 0, duration: 0 };
+    this.#sampler = filtersGrid(options) ? new WaterGridSampler(grid) : undefined;
     const size = requireCount3D(options.reflectionSize ?? 512, 'reflectionSize', TEXTURE3D_LIMITS.maxEdge);
     if (size > 0) {
       this.reflection = new PlanarReflection3D({ width: size, height: size });
@@ -910,10 +1046,33 @@ export class Water3D extends Mesh3D {
   }
   /** Seconds the waves have been running; set it to keep several clients in step. */
   get time(): number {
-    return this.#uniforms[0]!;
+    const seconds = this.#uniforms[0]!;
+    // A game may also seek by writing the public uniform directly.
+    return (this.#wind || this.#sampler) && Math.fround(this.#clock) === seconds ? this.#clock : seconds;
   }
   set time(value: number) {
     this.#uniforms[0] = requireFinite3D(value, 'time');
+    this.#clock = value;
+    if (this.#wind) this.#sampleWind();
+  }
+  /** Turn short waves along the shortest arc in simulation seconds. Supply windDirection at construction. */
+  turnWind(direction: readonly [number, number], seconds: number): void {
+    if (!this.#wind || requireFinite3D(seconds, 'wind transition') < 0)
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'windDirection and non-negative seconds required');
+    const from = Math.atan2(this.#uniforms[13]!, this.#uniforms[9]!),
+      delta = windAngle(direction) - from;
+    this.#wind.from = from;
+    this.#wind.delta = Math.atan2(Math.sin(delta), Math.cos(delta));
+    this.#wind.duration = seconds;
+    this.#wind.start = this.time;
+    this.#sampleWind();
+  }
+  #sampleWind(): void {
+    const wind = this.#wind!;
+    const k = wind.duration > 0 ? Math.min(1, Math.max(0, (this.time - wind.start) / wind.duration)) : 1;
+    const angle = wind.from + wind.delta * k * k * (3 - 2 * k);
+    this.#uniforms[9] = Math.cos(angle);
+    this.#uniforms[13] = Math.sin(angle);
   }
   get amplitude(): number {
     return this.#uniforms[1]!;
@@ -923,17 +1082,25 @@ export class Water3D extends Mesh3D {
   }
   /** Advance the waves by a time step in seconds. */
   update(deltaSeconds: number): void {
-    this.#uniforms[0] = this.#uniforms[0]! + requireFinite3D(deltaSeconds, 'deltaSeconds');
+    const dt = requireFinite3D(deltaSeconds, 'deltaSeconds');
+    // Quantize only when uploading, never when accumulating a long-running wind transition.
+    if (this.#wind || this.#sampler) this.time = this.time + dt;
+    else this.#uniforms[0] = this.#uniforms[0]! + dt;
   }
-  /**
-   * World height of the surface at a world point now, for floating objects.
-   * It ignores the sideways pull of steep waves, so it is exact at steepness 0
-   * and close otherwise.
-   */
+  /** World height at a world point. The legacy analytic surface ignores sideways pull. */
   heightAt(x: number, z: number): number {
+    return this.#sampleHeight(x, z, this.matrixWorld[13]!);
+  }
+  /** Height relative to still water. Filtered grids sample displaced triangles at unit scale. */
+  waveHeightAt(x: number, z: number): number {
+    return this.#sampleHeight(x, z, 0);
+  }
+  // Keep the legacy world query's order of addition at nonzero elevations.
+  #sampleHeight(x: number, z: number, height: number): number {
+    if (this.#sampler)
+      return height + this.#sampler.height(this.#uniforms, this.matrixWorld[12]!, this.matrixWorld[14]!, x, z);
     const u = this.#uniforms,
       heading = Math.atan2(u[5]!, u[4]!);
-    let height = this.matrixWorld[13]!;
     for (let i = 0; i < 4; i++) {
       const angle = heading + WAVE_TURN[i]!,
         k = (Math.PI * 2) / (u[2]! * WAVE_LENGTH[i]!);
@@ -1033,6 +1200,12 @@ export function createWaterMaterial3D(options: WaterOptions3D = {}): Material3D 
     roughness: options.roughness ?? 0.06,
     metallic: 0
   });
+  const grid = filtersGrid(options) ? waterGrid(options) : undefined;
+  const wind = options.windDirection === undefined ? undefined : windAngle(options.windDirection);
+  const key = grid ? 'world3d-water-grid' : 'world3d-water';
+  material.reflectionMask = options.reflectionMask ?? false;
+  material.reflectionBlur = options.reflectionBlur ?? false;
+  material.refractionDepthTest = options.refractionDepthTest ?? false;
   material.transmission = clarity;
   material.ior = 1.33;
   material.thickness = requireFinite3D(options.thickness ?? 0.5, 'thickness');
@@ -1051,13 +1224,13 @@ export function createWaterMaterial3D(options: WaterOptions3D = {}): Material3D 
   // The underside is drawn too, for a camera below the surface.
   material.side = 'double';
   material.shader = createCustomShader3D({
-    key: 'world3d-water',
-    glslVertex: GLSL_VERTEX,
-    wgslVertex: WGSL_VERTEX,
-    glslNormal: GLSL_NORMAL,
-    wgslNormal: WGSL_NORMAL,
-    glsl: GLSL_FRAGMENT,
-    wgsl: WGSL_FRAGMENT,
+    key: wind === undefined ? key : key + '-wind',
+    glslVertex: grid ? GLSL_FILTERED_VERTEX : GLSL_VERTEX,
+    wgslVertex: grid ? WGSL_FILTERED_VERTEX : WGSL_VERTEX,
+    glslNormal: wind === undefined ? GLSL_NORMAL : WIND_GLSL_NORMAL,
+    wgslNormal: wind === undefined ? WGSL_NORMAL : WGSL_WIND,
+    glsl: wind === undefined ? GLSL_FRAGMENT : WIND_GLSL_FRAGMENT,
+    wgsl: wind === undefined ? WGSL_FRAGMENT : WIND_WGSL_FRAGMENT,
     uniforms: [
       0,
       amplitude,
@@ -1068,11 +1241,11 @@ export function createWaterMaterial3D(options: WaterOptions3D = {}): Material3D 
       steepness,
       ripple,
       rippleLength,
-      0.03,
-      0,
-      0,
+      wind === undefined ? 0.03 : Math.cos(wind),
+      grid ? grid.width / grid.columns : 0,
+      grid ? grid.depth / grid.rows : 0,
       foamWidth,
-      foamWidth > 0 ? 1 : 0,
+      wind === undefined ? (foamWidth > 0 ? 1 : 0) : Math.sin(wind),
       caustics,
       depthFade * 0.5
     ]

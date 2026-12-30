@@ -20,6 +20,7 @@ import {
   setDetailTier3D
 } from '../../rendering/world3d/detail3D.js';
 import type { Attribute3D, Geometry3D } from '../../rendering/world3d/Geometry3D.js';
+import { liveBinding3D, LiveRayTexture3D } from '../../rendering/world3d/LiveRays3D.js';
 import type { Light3D } from '../../rendering/world3d/Light3D.js';
 import {
   customTextureCount3D,
@@ -765,6 +766,7 @@ export class WebGPURenderer3D implements Renderer3D {
   #skyGroup: { group: GPUBindGroup; key: string } | undefined;
   #skyLayout: GPUBindGroupLayout | undefined;
   /** The render target the frame being drawn goes into, if any. */
+  #rayCamera: Camera3D | undefined;
   #drawing: RenderTarget3D | undefined;
   #serial = 0;
   #shadowCount = 0;
@@ -1287,6 +1289,12 @@ export class WebGPURenderer3D implements Renderer3D {
   ): TextureGpu {
     let entry = this.#textures.get(texture);
     if (entry && entry.version === texture.version) return entry;
+    // A live image has fixed dimensions, format and sampler for its lifetime. Its view never changes.
+    if (entry && texture instanceof LiveRayTexture3D) {
+      this.uploadSource(entry.texture, texture.source, 0, false);
+      entry.version = texture.version;
+      return entry;
+    }
     const { texture: gpu, view } = this.#memory.prepare(create);
     const previous = entry?.texture;
     if (entry) {
@@ -2592,7 +2600,9 @@ export class WebGPURenderer3D implements Renderer3D {
     const entries: GPUBindGroupEntry[] = [{ binding: 0, resource: { buffer: entry.buffer } }];
     let key = '';
     const adaptive = detailMaterial3D(material, this.#list);
+    const live = liveBinding3D(material, this.#rayCamera, this.#list.directionalLights[0]);
     materialSlots3D(material).forEach((texture, i) => {
+      if (i === 6 && live) texture = live.texture;
       const gpu = texture && !texture.isDisposed ? this.texture2d(texture, adaptive) : undefined;
       entries.push(
         { binding: 1 + i * 2, resource: gpu?.view ?? this.#white },
@@ -2805,6 +2815,12 @@ export class WebGPURenderer3D implements Renderer3D {
     // A fragment hook that discards cuts the same holes into shadow and depth images, so it runs there too.
     const depthHook = depthOnly && hookDiscards3D(material.shader?.wgsl);
     const targets = targetSlots3D(material);
+    const live =
+      !prepared && lit ? liveBinding3D(material, this.#rayCamera, this.#list.directionalLights[0]) : undefined;
+    const reflectionMap = lit && material.shading === 'standard' && material.reflectionMap !== undefined,
+      softDepth = !depthOnly && material.softness > 0 && (prepared?.soft ?? this.#softDepth),
+      transmission =
+        !depthOnly && (prepared?.grab ?? this.#grabbed) && material.shading === 'standard' && material.transmission > 0;
     const built: ShaderFeatures3D = {
       shading: material.shading,
       depthOnly,
@@ -2827,7 +2843,7 @@ export class WebGPURenderer3D implements Renderer3D {
       skinInstancing: instanced && !skinning && mesh instanceof SkinnedInstancedMesh3D && gpu.skin !== undefined,
       splat: !depthOnly && uv && material.splat !== undefined,
       gpuParticles: instanced && !depthOnly && mesh instanceof GpuParticles3D,
-      softDepth: !depthOnly && material.softness > 0 && (prepared?.soft ?? this.#softDepth),
+      softDepth,
       instancing: instanced,
       instanceColor: instanced && !depthOnly && (mesh as InstancedMesh3D).instanceColors !== undefined,
       billboard: material.billboard && !material.screenSpace,
@@ -2843,8 +2859,8 @@ export class WebGPURenderer3D implements Renderer3D {
       emissiveUv1: emissiveUv1 && !baked,
       lightMap,
       lightUv1: lightUv1 && !baked,
-      transmission:
-        !depthOnly && (prepared?.grab ?? this.#grabbed) && material.shading === 'standard' && material.transmission > 0,
+      transmission,
+      ...(transmission && softDepth && material.refractionDepthTest ? { refractionDepthTest: true } : {}),
       emissiveMap:
         !depthOnly && (uv || emissiveUv1) && material.emissiveMap !== undefined && material.shading !== 'matcap',
       alphaMask: material.alphaMode === 'mask',
@@ -2867,7 +2883,11 @@ export class WebGPURenderer3D implements Renderer3D {
         ? { customKey: material.shader.key, customVertexWgsl: material.shader.wgslVertex }
         : {}),
       ...(lit && material.shader?.wgslNormal !== undefined
-        ? { customKey: material.shader.key, customNormalWgsl: material.shader.wgslNormal }
+        ? {
+            customKey: material.shader.key,
+            customNormalWgsl: material.shader.wgslNormal,
+            ...(material.shader.normalRoughness ? { normalRoughness: true } : {})
+          }
         : {}),
       // The vertex hook is given these places already; only a hook that runs for the pixels needs them carried on.
       ...(material.shader?.objectSpace === true &&
@@ -2875,7 +2895,13 @@ export class WebGPURenderer3D implements Renderer3D {
         (lit && material.shader.wgslNormal !== undefined))
         ? { objectSpace: true }
         : {}),
-      reflectionMap: lit && material.shading === 'standard' && material.reflectionMap !== undefined,
+      reflectionMap,
+      ...(live?.kind === 'shadow' && mesh.receiveShadow ? { rayShadow: true } : {}),
+      ...(live?.kind === 'water' ? { rayWater: true } : {}),
+      ...(reflectionMap && material.reflectionMask && material.shader?.wgsl !== undefined
+        ? { reflectionMask: true }
+        : {}),
+      ...(reflectionMap && material.reflectionBlur ? { reflectionBlur: true } : {}),
       toneMapped: !depthOnly && tone !== 'none' && material.toneMapped,
       linearOutput: kind === 'target' || kind === 'hdr' || kind === 'hdr-msaa',
       // Only what reads a map of its own is made again.
@@ -3337,6 +3363,15 @@ export class WebGPURenderer3D implements Renderer3D {
     let byGeometry = cache.variants.get(place);
     if (!byGeometry) cache.variants.set(place, (byGeometry = new Map()));
     let variant = byGeometry.get(variantKey);
+    // The 53-bit variant key is full. A secondary view must never reuse a main-view ray program.
+    if (variant && !variant.features.depthOnly) {
+      const binding = liveBinding3D(material, this.#rayCamera, this.#list.directionalLights[0]);
+      if (
+        !!variant.features.rayWater !== (binding?.kind === 'water') ||
+        !!variant.features.rayShadow !== (binding?.kind === 'shadow' && mesh.receiveShadow)
+      )
+        variant = undefined;
+    }
     // The selected primitive and strip index format can change independently of attribute layout.
     const strip = stripIndexFormat(geometry, gpu);
     if (
@@ -3982,6 +4017,7 @@ export class WebGPURenderer3D implements Renderer3D {
     this.beginView(scene, camera, target, reflection !== undefined, outlineMask);
     list.build(scene, camera, reflection, drawShadows);
     const mainView = !reflection && (!target || target === this.#post?.scene);
+    this.#rayCamera = mainView ? camera : undefined;
     this.#residency.begin(list, mainView);
     // A picture gathered from several frames shows the detail of its own size, whatever that of the scene is.
     const shownHeight = this.#selection.mipBias ? this.#chainOutput.height : (target?.height ?? this.canvas.height);
@@ -4439,6 +4475,7 @@ export class WebGPURenderer3D implements Renderer3D {
     device.queue.submit([encoder.finish()]);
     this.#metrics.submitted(encoder);
 
+    this.#rayCamera = undefined;
     this.#drawing = undefined;
     this.prune(list.frame);
     info.programs = this.#pipelines.size;

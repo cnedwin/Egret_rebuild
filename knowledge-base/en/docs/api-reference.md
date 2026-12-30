@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2281 exports; 89 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2326 exports; 90 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -364,6 +364,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `BakeAnimationOptions3D` | interface | How many frames a second clips are baked at. |
 | `bakeAnimationTexture3D` | function | Sample clips into an animation texture. |
 | `BakedClip3D` | interface | One clip baked into an animation texture: its name, first frame, frame count and length. |
+| `BakeHit3D` | interface | What a ray met; `BakeGeometry3D.trace` writes it. |
+| `bakeLightMap3D` | function | Bake visible sky and diffuse interreflection on the triangle fronts of one static mesh. |
 | `BakeProgress3D` | interface | How far a task has come: the share done of the stage it is in, 0 to 1. |
 | `BakeSceneOptions3D` | interface | Which of a scene's meshes stop and return light in a bake. |
 | `BakeTask3D` | class | Work that runs a few milliseconds at a time. |
@@ -383,6 +385,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `Camera3D` | class | A camera: its projection, and calls that turn screen points into rays and world points into screen points. |
 | `CameraHelper3D` | class | Outline of a camera's view volume. |
 | `CapsuleGeometryOptions3D` | interface | A capsule to make: its radius, height and segments. |
+| `captureRayScene3D` | function | Gather the same static geometry used by probe baking for offline CPU and native ray queries. |
 | `cascadeSplits3D` | function | View-space far distance of each cascade, blending uniform and logarithmic spacing. |
 | `CatmullRomCurve3D` | class | Smooth curve through every control point. |
 | `CatmullRomKind3D` | type | How a Catmull-Rom curve is parameterized between its points. |
@@ -471,8 +474,10 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createLambertMaterial3D` | function | Diffuse-only lighting; the cheapest lit model. |
 | `createLatheGeometry3D` | function | Revolve a profile of [x, y] points (x is the distance from the Y axis) around Y. |
 | `createLightHelper3D` | function | Makes lines that show where a light is and where it shines. |
+| `createLightMapGeometry3D` | function | Make an independently owned static mesh with a new second UV set. |
 | `createLimbIK3D` | function | A two-link reach for the limb that ends in `end`: a hand below a forearm and an upper arm, or a foot. |
 | `createLineMaterial3D` | function | Unlit line or point material; pair it with a 'lines', 'line-strip' or 'points' geometry. |
+| `createLiveRays3D` | function | Enable opt-in desktop reflections and sun shadows. |
 | `createLookAt3D` | function | A look that turns the joints of the rig under `root` towards its `target`. |
 | `createMassInstances3D` | function | Makes a mass of still instances, such as a forest: place each with `setInstance`, and only what the camera sees is drawn, near ones in full and far ones coarser. |
 | `createMatcapMaterial3D` | function | Lighting baked into a sphere image: the surface color is looked up by the view-space normal, so no lights are needed. |
@@ -494,7 +499,12 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createPoseStack3D` | function | Runs pose steps in order after a mixer or a state machine. |
 | `createQuadGeometry3D` | function | Unit quad in XY used by sprites: corners at +-0.5, facing +Z. |
 | `createRagdoll3D` | function | Makes a ragdoll of physics bodies that a skeleton follows. |
+| `createRayBudget3D` | function | Start at most at high for 12 GiB or more, medium for 8 GiB or more, otherwise low. |
 | `createRingGeometry3D` | function | Flat ring in the XY plane, facing +Z. |
+| `createRiver3D` | function | Make a curved river with shared two-phase surface ripples and camera-independent shoreline foam. |
+| `createRockGeometry3D` | function | A closed rock centred on its bounding box, with maximum radius one. |
+| `createRockMaterial3D` | function | Create one standard material to share across several prototypes. |
+| `createRockPlan3D` | function | Scatter independently of residency. |
 | `createRootMotion3D` | function | Take travel and turning off a mixer's root bone, for the game to move the character by. |
 | `createRope3D` | function | Makes a rope of points that hangs and swings. |
 | `createScreenLayer3D` | function | Makes a picture drawn over the whole screen, above or below the scene. |
@@ -535,6 +545,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createUnlitMaterial3D` | function | Constant color, unaffected by lights. |
 | `createVehicle3D` | function | Makes a vehicle of wheels on raycast suspension under a chassis body. |
 | `createVolumetricFog3D` | function | Makes fog that light shines through. |
+| `createWake3D` | function | Make a world-space wake to add directly to a scene. |
 | `createWater3D` | function | Makes a water surface with waves, reflections and foam. |
 | `createWaterMaterial3D` | function | The material Water3D uses, for a water surface on your own geometry: a standard material that refracts, with the wave hooks attached. |
 | `createWeather3D` | function | Makes the weather of a scene; dry and still unless told otherwise. |
@@ -611,6 +622,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `FatLine3D` | class | A polyline drawn as a ribbon of triangles that turns to face the camera, so it can be wider than the one pixel that plain lines allow. |
 | `FatLineOptions3D` | interface | A thick line to make: its width, whether that width is in screen pixels, its color and whether it closes. |
 | `findGridPath3D` | function | Shortest path on a grid of cells, for tile maps. |
+| `fitRock3D` | function | Four slope samples and five seating samples. |
 | `Fog3D` | type | Fog that fades a scene into a color by distance from the camera. |
 | `FollowCamera3D` | class | Third-person camera: orbits a target at a distance, and moves closer when a wall would hide the target, easing back out afterwards. |
 | `FollowCameraOptions3D` | interface | How a follow camera keeps behind its target: its distance and height, its angles, and what it keeps clear of. |
@@ -690,6 +702,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `LIGHT3D_LIMITS` | value | The most directional, point, tiled point and spot lights a scene lights, and the most shadows. |
 | `LIGHT_PROBES3D_LIMITS` | value | The most probes a volume holds, and the most volumes a scene uses at once. |
 | `LightHelper3D` | class | Shows where a light is and where it points: a ray for directional, a cone for spot, a range sphere for point lights. |
+| `LightMapBakeOptions3D` | interface | Static triangle receiver. |
+| `LightMapBakeResult3D` | interface | A linear RGBA16F light map, ready to assign to a lit material and owned by the caller. |
+| `LightMapUvOptions3D` | interface | Unwrap a static triangle mesh for one square light map. |
 | `LightOptions3D` | interface | A light to make: its color and intensity, and whether it casts shadows. |
 | `LightProbeBakeOptions3D` | interface | How probes are baked. |
 | `LightProbeVolume3D` | class | A box of light probes, `min` to `max` with its fade. |
@@ -702,6 +717,11 @@ For which entry to import from, see [What to import](entry-points.md).
 | `linearToSrgb` | function | Turns a linear color value into an sRGB one. |
 | `LineCurve3D` | class | A straight line between two points, as a curve. |
 | `LineHelper3D` | class | Shared base: a line mesh whose vertices are rewritten by update(). |
+| `LiveRayHost3D` | interface | The optional EgretDesktop.liveRays bridge. |
+| `LiveRayOptions3D` | interface | Select receivers explicitly. |
+| `LiveRays3D` | interface | Owns one native static snapshot and one display texture. |
+| `LiveRayStats3D` | interface | Live statistics. |
+| `LiveRayView3D` | interface | Change effects between views without rebuilding the static acceleration structure. |
 | `loadGltf3D` | function | Parse a glTF 2.0 asset from .glb bytes, .gltf JSON bytes or an already parsed JSON object. |
 | `Lod3D` | class | Shows exactly one child depending on the distance to the camera. |
 | `LookAt3D` | class | A character's look. |
@@ -818,12 +838,16 @@ For which entry to import from, see [What to import](entry-points.md).
 | `RagdollJoint3D` | interface | How a ragdoll part is joined to its parent: the joint's kind, axis and limits. |
 | `RagdollOptions3D` | interface | A ragdoll to make: its layers, friction, bounce and damping. |
 | `RagdollPart3D` | interface | One part of a ragdoll: its bone, shape and mass, its offset, its parent and its joint. |
+| `RayBudget3D` | interface | A one-way budget for one effect. |
+| `RayBudgetOptions3D` | interface | Initial limits and the time allowed for the ray work alone. |
 | `Raycaster3D` | class | Casts rays through a scene, from a point or from the camera through a screen point. |
 | `RaycastHit3D` | interface | What a ray hit: how far, where, the object, its face, its texture coordinate and its instance. |
 | `RaycastOptions3D` | interface | How a ray is cast: its near and far distances, its layers, and whether only the first hit is wanted. |
 | `rayIntersectBox` | function | Slab test; returns the entry distance (0 when the origin is inside) or -1. |
 | `rayIntersectSphere` | function | Distance along the ray to the sphere, or -1 when it misses. |
 | `rayIntersectTriangle` | function | Moller-Trumbore. |
+| `RayScene3D` | interface | A frozen scene for offline ray queries. |
+| `RayTier3D` | type | Highest to lowest ray workload. |
 | `REFLECTION_PROBES3D_LIMITS` | value | The most reflection probes a scene uses at once. |
 | `ReflectionProbe3D` | class | One reflection probe. |
 | `ReflectionProbeOptions3D` | interface | A place to take a picture of the surroundings from, and the box it stands for. |
@@ -846,6 +870,22 @@ For which entry to import from, see [What to import](entry-points.md).
 | `RigidBody3D` | class | A body in a physics world: its kind, shape and mass, its material and layers, and calls that move and push it. |
 | `RigidBodyOptions3D` | interface | A body to add: its kind, shape and mass, where it is, its material and damping, its layers, and the node it moves. |
 | `RingGeometryOptions3D` | interface | A ring to make: its inner and outer radius, segments and arc. |
+| `River3D` | interface | Attach the root without transforming it. |
+| `RiverObstacle3D` | interface | A fixed circular obstruction in world metres. |
+| `RiverOptions3D` | interface | One non-crossing river with a flat surface. |
+| `RiverPoint3D` | interface | A centreline point in world metres, ordered upstream to downstream. |
+| `RiverSample3D` | interface | The steady flow and water surface in world units. |
+| `RockFit3D` | interface | Centre in metres and unit quaternion in XYZW order, ready for a mesh or instance. |
+| `RockFitOptions3D` | interface | Fit a centred model to a height field. |
+| `RockGeometryOptions3D` | interface | Shape of a shared prototype. |
+| `RockKind3D` | type | Column joints, eroded beds, stream-rounded pebbles or fractured crystalline rock. |
+| `RockMaterialOptions3D` | interface | A UV-free mineral surface over linear vertex and instance colours. |
+| `RockPlan3D` | interface | Query in metres. |
+| `RockPlanOptions3D` | interface | The sampler must be deterministic throughout the neighbour ring and the footprints beyond the query. |
+| `RockPoint3D` | interface | One accepted anchor. |
+| `RockRule3D` | interface | One rock family. |
+| `RockSample3D` | type | Integer centimetres and density per thousand, with optional integer surface channels. |
+| `RockTerrainUnavailable3D` | class | A missing neighbour or support invalidates the query. |
 | `RootMotion3D` | class | The travel and turn of a character's clips, taken off its root bone. |
 | `RootMotionOptions3D` | interface | The bone that carries the travel, and what is taken from it. |
 | `RootMotionParts3D` | interface | Which parts of a clip's root move the character. |
@@ -1017,8 +1057,13 @@ For which entry to import from, see [What to import](entry-points.md).
 | `ViewportPoint3D` | interface | Where a world point falls in a viewport, for labels, markers and pointers drawn over the picture. |
 | `VolumetricFog3D` | class | Add one to the scene's root and keep `receiveShadow` on. |
 | `VolumetricFogOptions3D` | interface | Volumetric fog to make: its color and density, its height and falloff, its distance, and how much the sun and lights shine through it. |
+| `Wake3D` | class | Add this mesh to the scene root at identity. |
+| `WakeContact3D` | interface | One hull's contact with water at the end of a step. |
+| `WakeOptions3D` | interface | A bounded history of bow waves and circular ripples. |
 | `Water3D` | class | A horizontal water surface. |
 | `WaterOptions3D` | interface | Water to make: its size and detail, its waves and ripples, its colors and clarity, its reflections, foam and caustics. |
+| `WaterPreset3D` | type |  |
+| `waterPreset3D` | function | Starting points in metres. |
 | `Weather3D` | class | The weather of a scene; set `scene.weather` to it and change its fields at any time. |
 | `WeatherOptions3D` | interface | The weather to start with. |
 | `Wheel3D` | interface | A wheel of a vehicle: its suspension and grip, and whether it touches the ground. |

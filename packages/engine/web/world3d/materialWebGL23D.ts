@@ -140,9 +140,16 @@ export function buildMaterialDefinesWebGL23D(material: Material3D, variant: numb
     if (has(MATERIAL_VARIANT_WEBGL2_3D.fog) && material.fog) defines.push('USE_FOG');
     if (has(MATERIAL_VARIANT_WEBGL2_3D.toneMapped) && material.toneMapped) defines.push('TONE_MAPPED');
     if (has(MATERIAL_VARIANT_WEBGL2_3D.linearOutput)) defines.push('LINEAR_OUTPUT');
-    if (has(MATERIAL_VARIANT_WEBGL2_3D.transmission) && material.shading === 'standard')
+    if (has(MATERIAL_VARIANT_WEBGL2_3D.transmission) && material.shading === 'standard') {
       defines.push('USE_TRANSMISSION');
-    if (material.reflectionMap && material.shading === 'standard') defines.push('USE_REFLECTION_MAP');
+      if (material.refractionDepthTest && has(MATERIAL_VARIANT_WEBGL2_3D.softDepth))
+        defines.push('REFRACTION_DEPTH_TEST');
+    }
+    if (material.reflectionMap && material.shading === 'standard') {
+      defines.push('USE_REFLECTION_MAP');
+      if (material.reflectionMask && material.shader?.glsl !== undefined) defines.push('REFLECTION_MASK');
+      if (material.reflectionBlur) defines.push('REFLECTION_BLUR');
+    }
   }
   return defines;
 }

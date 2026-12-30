@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/WaterWind3D.ts",
+      "originRole": "First-party water presets and short directional waves, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/River3D.ts",
+      "originRole": "First-party river channel geometry, resource lifetime and current queries, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/RiverFlow3D.ts",
+      "originRole": "First-party river flow sampling, obstacle interaction and chunk boundaries, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/Wake3D.ts",
+      "originRole": "First-party bounded boat wake history and ripple meshes, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/river-bend.mjs",
+      "originRole": "First-party river bend and current demonstration, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/harbor-wake.mjs",
+      "originRole": "First-party pilot launch and wake demonstration, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/wind-sea.mjs",
+      "originRole": "First-party wind and swell demonstration, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/river-3d.test.mjs",
+      "originRole": "First-party river flow and mesh tests, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/wake-3d.test.mjs",
+      "originRole": "First-party boat wake and ripple tests, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-water-optics-scene.mjs",
+      "originRole": "First-party procedural refraction fixture, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-water-optics.test.mjs",
+      "originRole": "First-party dual renderer water optics tests, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-water-sampling.test.mjs",
+      "originRole": "First-party water grid and projected height tests, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-wind-sea.test.mjs",
+      "originRole": "First-party swell and wind direction tests, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/water-fft-kernels.mjs",
+      "originRole": "First-party standalone frequency-domain water test shaders, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/water-fft-math.mjs",
+      "originRole": "First-party numerical Fourier reference for water samples, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/water-fft-probe.mjs",
+      "originRole": "First-party isolated WebGPU spectral water experiment, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/water-fft-reference.test.mjs",
+      "originRole": "First-party FFT math and GPU command recording tests, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "guide/cards/world3d/world3d-water.txt",
+      "originRole": "First-party offline water usage guidance, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-water.json",
+      "originRole": "First-party bilingual water change note, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-water.md",
+      "originRole": "First-party English guide to water geometry, river flow, boat wakes and wind, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-water.md",
+      "originRole": "First-party Chinese guide to water geometry, river flow, boat wakes and wind, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "examples/open-world/kit/tidal-shore.mjs",
+      "originRole": "First-party shallow seabed and coast fixture, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/tidal-surf.mjs",
+      "originRole": "First-party interactive surf and water transmission comparison, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-tidal-surf.test.mjs",
+      "originRole": "First-party regression tests for the tidal surf example, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-water.md",
+      "zh": "knowledge-base/Cns/docs/world3d-water.md"
+    }
+  ]
+}

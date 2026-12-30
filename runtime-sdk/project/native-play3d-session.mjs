@@ -24,3 +24,4 @@ export { MotionBlur3D, createMotionBlur3D } from '../../packages/engine/dist/web
 export { ScreenReflections3D, createScreenReflections3D } from '../../packages/engine/dist/web/world3d/postReflections3D.js';
 export { TemporalAA3D, createTemporalAA3D } from '../../packages/engine/dist/web/world3d/temporal3D.js';
 export { createRegionStream3D } from '../../packages/engine/dist/web/world3d/regionStream3D.js';
+export { createRegionHandoff3D } from '../../packages/engine/dist/web/world3d/regionHandoff3D.js';

@@ -1102,7 +1102,11 @@
       if (fullscreen || switching) await document.exitFullscreen().catch(() => {});
       send(window, new Event('pagehide'));
       frames.clear();
-      await page.running?.dispose?.();
+      try {
+        await page.running?.dispose?.();
+      } finally {
+        native.liveClose?.();
+      }
       return null;
     }
   };

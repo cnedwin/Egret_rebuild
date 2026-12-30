@@ -1,0 +1,23 @@
+---
+id: world3d-rocks
+title: Seat rocks on sloping ground and reuse their shapes
+applies: [world3d]
+triggers: [createRockGeometry3D, createRockMaterial3D, createRockPlan3D, fitRock3D, RockTerrainUnavailable3D, normalRoughness, "boulders", "岩石", "碎石", "河滩"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/world3d/RockGeometry3D.ts, line: 85, commit: f2d9c7ca09c5e9595819992f4d0e902c848e1e2f, pin: f2d9c7ca09c5e9595819992f4d0e902c848e1e2f }
+engine: f2d9c7ca09c5e9595819992f4d0e902c848e1e2f
+---
+
+# Seat rocks on sloping ground and reuse their shapes
+
+Choose a few seeds per RockKind3D. Use RockGeometryOptions3D for the shape and RockMaterialOptions3D for mineral layers and wet edges. Reuse the results with instances. A material with `CustomShader3D.normalRoughness` enabled uses the fourth component of customNormal to scale roughness. Compare the wet edge in both renderers.
+
+```js
+import { createRockGeometry3D, createRockMaterial3D, fitRock3D } from '@egret/engine/world3d';
+const geometry = createRockGeometry3D({ kind: 'basalt', seed: 17, detail: 2 });
+const material = createRockMaterial3D({ color: 0x918579 });
+const fit = fitRock3D({ x: 2, z: 3, size: [2, 1, 1.4], heightAt: (x, z) => x * 0.12 });
+```
+
+RockFitOptions3D takes full dimensions in metres. RockFit3D returns position and rotation. For many stones use createRockPlan3D with RockPlanOptions3D, RockRule3D and RockSample3D. A RockPlan3D returns stable RockPoint3D anchors. Treat null as excluded ground. Defer on RockTerrainUnavailable3D until missing ground arrives. Check silhouettes across detail changes and contact at cliffs. Compare both modes of examples/open-world/rock-cove.mjs.

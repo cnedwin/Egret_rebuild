@@ -447,3 +447,35 @@ test('UNIT SV16 the census compiles the end of screen reflections with and witho
   for (const name of ['resolve', 'resolve-probes'])
     assert.equal(ids.filter(id => id === 'post/reflections/' + name).length, 1, name);
 });
+
+test('UNIT SV17 rock profiles use a four-component normal in both colour passes and leave depth and old hooks alone', () => {
+  const row = (list, profile, pass) => {
+    const id = 'material/profile-' + profile + '-' + pass;
+    const variant = list.find(v => v.id === id || v.also.includes(id));
+    assert.ok(variant, id);
+    return variant;
+  };
+  for (const pass of ['color', 'maximal']) {
+    const wgsl = row(variants.webgpu, 'rock', pass);
+    assert.match(wgsl.flags.featureKey, /\bnormalRoughness\b/);
+    assert.match(wgsl.code, /fn customNormal\([^\n]*\) -> vec4f/);
+    assert.match(wgsl.code, /n = normalize\(normalResult\.xyz\)/);
+    assert.match(wgsl.code, /s\.roughness = material\.surface\.y \* normalResult\.w/);
+    const glsl = row(variants.webgl2, 'rock', pass);
+    assert.ok(glsl.flags.defines.includes('CUSTOM_NORMAL'));
+    assert.ok(glsl.flags.defines.includes('NORMAL_ROUGHNESS'));
+    assert.match(glsl.fragment, /vec4 customNormal\(/);
+    assert.match(glsl.fragment, /s\.roughness \*= normalResult\.w/);
+    if (pass === 'color') {
+      // A rock prototype carries vertex colours and has no texture coordinates.
+      assert.match(wgsl.flags.featureKey, /\bvertexColor\b/);
+      assert.doesNotMatch(wgsl.flags.featureKey, /\buv\b/);
+      assert.ok(glsl.flags.defines.includes('USE_VERTEX_COLOR'));
+    }
+  }
+  const depth = row(variants.webgl2, 'rock', 'depth');
+  assert.doesNotMatch(depth.fragment, /#define (?:CUSTOM_NORMAL|NORMAL_ROUGHNESS)\b/);
+  const old = 'surface-stone-object';
+  assert.doesNotMatch(row(variants.webgpu, old, 'color').flags.featureKey, /\bnormalRoughness\b/);
+  assert.ok(!row(variants.webgl2, old, 'color').flags.defines.includes('NORMAL_ROUGHNESS'));
+});

@@ -73,8 +73,14 @@ export interface ShaderFeatures3D {
   readonly customWgsl?: string;
   readonly customVertexWgsl?: string;
   readonly customNormalWgsl?: string;
+  readonly normalRoughness?: boolean;
   /** Standard material with a mirror image read at the pixel's place on screen. */
+  readonly rayWater?: boolean;
+  readonly rayShadow?: boolean;
   readonly reflectionMap?: boolean;
+  readonly reflectionMask?: boolean;
+  readonly reflectionBlur?: boolean;
+  readonly refractionDepthTest?: boolean;
   /** Instances posed from a table of baked bone matrices. */
   readonly skinInstancing?: boolean;
   /** Instance slots hold particle parameters and the vertex stage moves the particles. */
@@ -800,6 +806,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     let dpy = dpdy(input.worldPosition);
     let duvx = dpdx(input.uv);
     let duvy = dpdy(input.uv);
+    ${f.refractionDepthTest && f.softDepth && f.transmission ? 'let refractionSlope = vec2f(dpdx(input.clip.z), dpdy(input.clip.z));' : ''}
     var base = material.color * input.color;
     ${
       f.map && f.mapFromTarget
@@ -923,12 +930,22 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     }`
         : ''
     }
-    ${f.customNormalWgsl !== undefined ? 'n = normalize(customNormal(n, input.worldPosition, ' + (f.uv ? hookRows(f, 'customNormal') : 'vec2f(0.0)') + '));' : ''}
+    ${
+      f.normalRoughness
+        ? 'let normalResult = customNormal(n, input.worldPosition, ' +
+          (f.uv ? hookRows(f, 'customNormal') : 'vec2f(0.0)') +
+          ');\n    n = normalize(normalResult.xyz);'
+        : f.customNormalWgsl !== undefined
+          ? 'n = normalize(customNormal(n, input.worldPosition, ' +
+            (f.uv ? hookRows(f, 'customNormal') : 'vec2f(0.0)') +
+            '));'
+          : ''
+    }
     ${slot3D(f, 'normal')}s.normal = n;
     s.view = normalize(frame.cameraPosition.xyz - input.worldPosition);
     s.albedo = base.rgb;
     s.metallic = material.surface.x;
-    s.roughness = material.surface.y;
+    s.roughness = material.surface.y${f.normalRoughness ? ' * normalResult.w' : ''};
     ${f.metallicRoughnessMap ? 's.metallic *= mrSample.b; s.roughness *= mrSample.g;' : ''}
     s.roughness = clamp(s.roughness, 0.045, 1.0);
     s.f0 = mix(vec3f(0.04), s.albedo, s.metallic);
@@ -953,7 +970,25 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
             let turn = f32(i) * 2.399963;
             let reach = sqrt((f32(i) + 0.5) / 12.0) * spread;
             // The stored image is top row first, so an upward step is a downward one in it.
-            passed += textureSampleLevel(sceneColor, sceneColorSampler, clamp(at + vec2f(cos(turn), -sin(turn)) * reach, vec2f(0.0), vec2f(1.0)), 0.0).rgb;
+            ${
+              f.refractionDepthTest && f.softDepth
+                ? /* wgsl */ `// Check all four texels of the bilinear footprint against this surface, in device depth.
+            let tap = clamp(at + vec2f(cos(turn), -sin(turn)) * reach, vec2f(0.0), vec2f(1.0));
+            let size = vec2i(textureDimensions(sceneDepthMap));
+            let corner = vec2i(floor(tap * vec2f(size) - vec2f(0.5)));
+            let lo = max(corner, vec2i(0));
+            let hi = min(corner + vec2i(1), size - vec2i(1));
+            // Positions and slopes are both top-down. Project the current triangle's depth to each texel centre.
+            // Beyond this triangle the plane is an estimate. Never use it beyond the near or far clip planes.
+            let depthDelta = (vec4f(vec4i(lo, hi)) + vec4f(0.5) - input.clip.xyxy) * refractionSlope.xyxy;
+            let waterDepths = input.clip.zzzz + depthDelta.xxzz + depthDelta.ywyw;
+            let tapDepths = vec4f(textureLoad(sceneDepthMap, lo, 0), textureLoad(sceneDepthMap, vec2i(lo.x, hi.y), 0),
+                textureLoad(sceneDepthMap, vec2i(hi.x, lo.y), 0), textureLoad(sceneDepthMap, hi, 0));
+            let blockedTap = any(tapDepths < waterDepths) || any(waterDepths < vec4f(0.0)) || any(waterDepths > vec4f(1.0));
+            if (blockedTap) { passed += textureLoad(sceneColor, vec2i(input.clip.xy), 0).rgb; }
+            else { passed += textureSampleLevel(sceneColor, sceneColorSampler, tap, 0.0).rgb; }`
+                : 'passed += textureSampleLevel(sceneColor, sceneColorSampler, clamp(at + vec2f(cos(turn), -sin(turn)) * reach, vec2f(0.0), vec2f(1.0)), 0.0).rgb;'
+            }
         }
         passed /= 12.0;
     }
@@ -964,7 +999,9 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     if (material.attenuation.w > 0.0) { tint *= pow(max(material.attenuation.rgb, vec3f(0.0001)), vec3f(travelled / material.attenuation.w)); }
     s.albedo *= 1.0 - through;
     var clear = 1.0;`
-        : ''
+        : f.rayWater
+          ? 'var clear = 1.0;'
+          : ''
     }
     ${
       f.reflectionMap
@@ -974,7 +1011,18 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     let mirrorAt = frame.viewProjection * vec4f(input.worldPosition, 1.0);
     let mirrorNdc = mirrorAt.xy / max(mirrorAt.w, 0.0001);
     let mirrorUv = vec2f(0.5 - mirrorNdc.x * 0.5, 0.5 - mirrorNdc.y * 0.5) + vec2f(s.normal.x, -s.normal.z) * material.sprite.z;
-    let mirrored = textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv, vec2f(0.002), vec2f(0.998)), 0.0).rgb
+    ${
+      f.reflectionBlur
+        ? /* wgsl */ `let mirrorStep = vec2f(2.0 * s.roughness) / vec2f(textureDimensions(reflectionTexture));
+    let across = vec2f(mirrorStep.x, 0.0);
+    let along = vec2f(0.0, mirrorStep.y);
+    let mirrored = (textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv, vec2f(0.002), vec2f(0.998)), 0.0).rgb * 2.0
+        + textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv + across, vec2f(0.002), vec2f(0.998)), 0.0).rgb
+        + textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv - across, vec2f(0.002), vec2f(0.998)), 0.0).rgb
+        + textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv + along, vec2f(0.002), vec2f(0.998)), 0.0).rgb
+        + textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv - along, vec2f(0.002), vec2f(0.998)), 0.0).rgb) / 6.0`
+        : 'let mirrored = textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv, vec2f(0.002), vec2f(0.998)), 0.0).rgb'
+    }
         * (s.f0 + (1.0 - s.f0) * pow(1.0 - clamp(dot(s.normal, s.view), 0.0, 1.0), 5.0)) * material.sprite.w;`
         : ''
     }
@@ -1004,6 +1052,16 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     }`
         : ''
     }
+    ${
+      f.rayShadow
+        ? /* wgsl */ `
+    let rayClip = frame.viewProjection * vec4f(input.worldPosition, 1.0);
+    let rayUv = vec2f(0.5) + rayClip.xy / max(rayClip.w, 0.0001) * vec2f(0.5, -0.5);
+    // Alpha zero is a miss. Do not turn a miss into full sun at the edge of the ray budget.
+    let sunTaps = textureGather(3, reflectionTexture, reflectionSampler, rayUv);
+    let sunMix = fract(rayUv * vec2f(textureDimensions(reflectionTexture)) - vec2f(0.5));`
+        : ''
+    }
     let directionalCount = i32(frame.lightCounts.x);
     let pointCount = i32(frame.lightCounts.y);
     let spotCount = i32(frame.lightCounts.z);
@@ -1014,6 +1072,14 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
             ? `if (frame.directionalDirection[i].w >= 0.0) {
             if (f32(i) == frame.cascadeInfo.x) { visible = cascadedShadowFactor(i32(frame.directionalDirection[i].w), input.worldPosition, s.normal); }
             else { visible = shadowFactor(i32(frame.directionalDirection[i].w), input.worldPosition, s.normal); }
+        }`
+            : ''
+        }
+        ${
+          f.rayShadow
+            ? `if (i == 0) {
+            let taps = select(vec4f(visible), clamp((sunTaps * 255.0 - 1.0) / 254.0, vec4f(0.0), vec4f(1.0)), sunTaps > vec4f(0.0));
+            visible = mix(mix(taps.w, taps.z, sunMix.x), mix(taps.x, taps.y, sunMix.x), sunMix.y);
         }`
             : ''
         }
@@ -1080,9 +1146,33 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
         var fog = smoothstep(frame.fogParams.y, frame.fogParams.z, dist);
         if (frame.fogParams.x > 1.5) { fog = 1.0 - exp(-frame.fogParams.y * frame.fogParams.y * dist * dist); }
         color = mix(color, frame.fogColor.rgb, clamp(fog, 0.0, 1.0));
-        ${f.transmission ? 'clear = 1.0 - clamp(fog, 0.0, 1.0);' : ''}
+        ${f.transmission || f.rayWater ? 'clear = 1.0 - clamp(fog, 0.0, 1.0);' : ''}
         ${f.reflectionMap ? 'mirrorClear = 1.0 - clamp(fog, 0.0, 1.0);' : ''}
     }`
+        : ''
+    }
+    ${
+      f.rayWater
+        ? /* wgsl */ `
+    // The reflected eye already uses the main camera's horizontal orientation. Zero RGB means a miss.
+    let plane = frame.viewProjection * vec4f(input.worldPosition, 1.0);
+    let uvRay = vec2f(0.5) + plane.xy / max(0.0001, plane.w) * vec2f(0.5, -0.5)
+        + vec2f(s.normal.x, -s.normal.z) * material.sprite.z;
+    // All hits have a nonzero red byte. Filter coverage separately from radiance, including black rock.
+    let rayAt = clamp(uvRay, vec2f(0.0), vec2f(1.0));
+    let rayRgb = textureSampleLevel(reflectionTexture, reflectionSampler, rayAt, 0.0).rgb;
+    let mask = sign(textureGather(0, reflectionTexture, reflectionSampler, rayAt));
+    let frac = fract(rayAt * vec2f(textureDimensions(reflectionTexture)) - vec2f(0.5));
+    let coverage = mix(mix(mask.w, mask.z, frac.x), mix(mask.x, mask.y, frac.x), frac.y);
+    let reflectedRay = min(vec3f(1.0), rayRgb / max(coverage, 0.0001));
+    let edge = min(uvRay, 1.0 - uvRay);
+    let hit = coverage * smoothstep(0.0, 0.03, min(edge.x, edge.y));
+    let grazing = 1.0 - clamp(dot(s.normal, s.view), 0.0, 1.0);
+    let specularRay = min(0.94, (0.045 + 0.955 * pow(grazing, 5.0)) * material.sprite.w);
+    let cover = hit * specularRay * (1.0 - s.roughness * s.roughness)
+        * ${f.customWgsl !== undefined ? 'clamp(customized.a, 0.0, 1.0)' : '1.0'} * clear;
+    color = mix(color, reflectedRay, cover);
+    ${f.transmission ? 'through *= 1.0 - cover;' : ''}`
         : ''
     }
     ${f.toneMapped ? 'color = toneMap(color);' : ''}
@@ -1094,6 +1184,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     color += passed * tint * through * clear;`
         : ''
     }
+    ${f.reflectionMap && f.reflectionMask && f.customWgsl !== undefined ? 'mirrorClear *= clamp(customized.a, 0.0, 1.0);' : ''}
     ${f.reflectionMap ? 'color += mirrored * mirrorClear;' : ''}
     ${f.linearOutput ? 'color = max(color, vec3f(0.0));' : 'color = encodeSrgb(color);'}
     ${f.premultipliedAlpha ? 'color *= base.a;' : ''}

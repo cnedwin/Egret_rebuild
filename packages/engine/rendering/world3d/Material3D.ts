@@ -61,6 +61,8 @@ export interface CustomShader3D {
   readonly glslNormal?: string;
   readonly mslNormal?: string;
   readonly wgslNormal?: string;
+  /** When true, customNormal in GLSL and WGSL returns a vec4. Its w multiplies roughness before clamping. */
+  readonly normalRoughness?: boolean;
   /** The fragment and normal hooks read the geometry's own coordinates, as described above. */
   readonly objectSpace?: boolean;
   /** Four vec4 parameters, written by the application (time, colors, thresholds). */
@@ -103,6 +105,8 @@ export function createCustomShader3D(input: {
   readonly glslNormal?: string;
   readonly mslNormal?: string;
   readonly wgslNormal?: string;
+  /** When true, customNormal in GLSL and WGSL returns a vec4. Its w multiplies roughness before clamping. */
+  readonly normalRoughness?: boolean;
   readonly objectSpace?: boolean;
   readonly uniforms?: ArrayLike<number>;
   readonly textures?: readonly (Texture3D | TextureArray3D)[];
@@ -121,6 +125,12 @@ export function createCustomShader3D(input: {
     input.wgslNormal === undefined
   )
     throw new World3DError('WORLD3D_INPUT_INVALID', 'shader source');
+  if (
+    input.normalRoughness !== undefined &&
+    (typeof input.normalRoughness !== 'boolean' ||
+      (input.normalRoughness && input.glslNormal === undefined && input.wgslNormal === undefined))
+  )
+    throw new World3DError('WORLD3D_INPUT_INVALID', 'shader normalRoughness');
   if (input.objectSpace !== undefined && typeof input.objectSpace !== 'boolean')
     throw new World3DError('WORLD3D_INPUT_INVALID', 'shader objectSpace');
   const textures = input.textures === undefined ? [] : input.textures;
@@ -150,6 +160,7 @@ export function createCustomShader3D(input: {
     ...(input.wgslVertex === undefined ? {} : { wgslVertex: input.wgslVertex }),
     ...(input.glslNormal === undefined ? {} : { glslNormal: input.glslNormal }),
     ...(input.wgslNormal === undefined ? {} : { wgslNormal: input.wgslNormal }),
+    ...(input.normalRoughness === true ? { normalRoughness: true } : {}),
     ...(input.objectSpace === true ? { objectSpace: true } : {}),
     ...(textures.length === 0 ? {} : { textures: Object.seal([...textures]) as (Texture3D | TextureArray3D)[] }),
     uniforms
@@ -304,6 +315,39 @@ export class Material3D extends Resource3D {
   reflectionStrength = 1;
   /** How far the surface normal pushes the mirror image sideways, as a share of the screen. */
   reflectionDistortion = 0.02;
+  // These opt-in shader choices share one field. Invalidate both renderers' per-material variants only on a change.
+  #optics = 0;
+  #setOptic(bit: number, enabled: boolean): void {
+    const next = enabled ? this.#optics | bit : this.#optics & ~bit;
+    if (next !== this.#optics) {
+      this.#optics = next;
+      this.touch();
+    }
+  }
+  /** On a standard material, multiply the planar reflection by the fragment hook's alpha. Off by default. */
+  get reflectionMask(): boolean {
+    return (this.#optics & 1) !== 0;
+  }
+  set reflectionMask(enabled: boolean) {
+    this.#setOptic(1, enabled);
+  }
+  /** Soften a standard material's planar reflection with five samples spread by roughness. Off by default. */
+  get reflectionBlur(): boolean {
+    return (this.#optics & 2) !== 0;
+  }
+  set reflectionBlur(enabled: boolean) {
+    this.#setOptic(2, enabled);
+  }
+  /**
+   * For transmission with scene depth (positive softness), fall back to the unshifted pixel when refraction
+   * would bring nearer geometry in front of the surface into view. Off by default.
+   */
+  get refractionDepthTest(): boolean {
+    return (this.#optics & 4) !== 0;
+  }
+  set refractionDepthTest(enabled: boolean) {
+    this.#setOptic(4, enabled);
+  }
   /**
    * For blended materials such as particles and haze: the distance over which
    * the surface fades out where it comes close to the solid geometry behind
@@ -405,6 +449,7 @@ export class Material3D extends Resource3D {
   /** Independent copy sharing texture references. */
   clone(): Material3D {
     const copy = new Material3D(this.shading);
+    copy.#optics = this.#optics;
     const skip = new Set(['id', 'shading', 'color', 'emissive', 'specular', 'sheenColor', 'attenuationColor']);
     for (const key of Object.keys(this) as (keyof Material3D)[]) {
       if (!skip.has(key)) (copy as unknown as Record<string, unknown>)[key] = this[key];

@@ -351,7 +351,13 @@ export function wgslFeatures(row, hooks = { fragment: undefined, vertex: undefin
     ...((!depthOnly || depthHook) && fragment !== undefined ? { customKey: key, customWgsl: fragment } : {}),
     ...(depthHook ? { depthHook: true } : {}),
     ...(vertex !== undefined ? { customKey: key, customVertexWgsl: vertex } : {}),
-    ...(normal !== undefined && lit(row.shading) && !depthOnly ? { customKey: key, customNormalWgsl: normal } : {}),
+    ...(normal !== undefined && lit(row.shading) && !depthOnly
+      ? {
+          customKey: key,
+          customNormalWgsl: normal,
+          ...(hooks.normalRoughness ? { normalRoughness: true } : {})
+        }
+      : {}),
     ...(row.objectSpace ? { objectSpace: true } : {}),
     reflectionMap: row.reflectionMap,
     toneMapped: row.toneMapped,
@@ -601,7 +607,10 @@ export function glslProgram(row, generators, material) {
     customNormal = depthOnly || !lit(material.shading) ? undefined : shader?.glslNormal;
   if (custom !== undefined) defines.push('CUSTOM_FRAGMENT');
   if (customVertex !== undefined) defines.push('CUSTOM_VERTEX');
-  if (customNormal !== undefined) defines.push('CUSTOM_NORMAL');
+  if (customNormal !== undefined) {
+    defines.push('CUSTOM_NORMAL');
+    if (shader.normalRoughness) defines.push('NORMAL_ROUGHNESS');
+  }
   if (shader?.objectSpace === true && (custom ?? customNormal) !== undefined) defines.push('OBJECT_SPACE');
   // The hooks find the shader's own textures declared before the first of them in each stage.
   const pictures = (custom ?? customVertex ?? customNormal) === undefined ? 0 : (row.customTextures ?? 0),
@@ -874,7 +883,7 @@ export function enumerateShaderVariants(generators) {
     );
   });
 
-  // Materials the engine makes with shader hooks: water, volumetric fog, the procedural surfaces and jelly.
+  // Materials the engine makes with shader hooks: water, volumetric fog, procedural surfaces, jelly and rocks.
   for (const profile of hookProfiles(g.world3d)) {
     const m = profile.material,
       shader = m.shader;
@@ -922,9 +931,17 @@ export function enumerateShaderVariants(generators) {
       ...(m.fog ? [] : ['fog']),
       ...(m.toneMapped ? [] : ['toneMapped'])
     ];
-    const hooks = { fragment: shader?.wgsl, vertex: shader?.wgslVertex, normal: shader?.wgslNormal, key: shader?.key };
+    const hooks = {
+      fragment: shader?.wgsl,
+      vertex: shader?.wgslVertex,
+      normal: shader?.wgslNormal,
+      normalRoughness: shader?.normalRoughness,
+      key: shader?.key
+    };
+    // The ordinary pass matches the prototype. The maximal pass still exercises a mesh with UVs and tangents.
+    const color = profile.vertexColorsOnly ? { ...base, uv: false, vertexColor: true } : base;
     const rows = [
-      ['color', completeRow(wgslSpace, { ...base, pass: 'canvas' })],
+      ['color', completeRow(wgslSpace, { ...color, pass: 'canvas' })],
       ['maximal', completeRow(wgslSpace, { ...base, pass: 'hdr-msaa' }, { maximal: true, fixed })],
       ...(base.vertexHook || fragmentHook === 'discard'
         ? [
@@ -950,7 +967,7 @@ export function enumerateShaderVariants(generators) {
     const V = g.materialWebGL2.MATERIAL_VARIANT_WEBGL2_3D;
     const frame = V.fog | V.toneMapped | (m.softness > 0 ? V.softDepth : 0) | (m.transmission > 0 ? V.transmission : 0);
     for (const [kind, variant] of [
-      ['color', V.normal | V.uv | frame],
+      ['color', V.normal | (profile.vertexColorsOnly ? V.color : V.uv) | frame],
       [
         'maximal',
         V.normal |
@@ -1566,6 +1583,7 @@ export function hookProfiles(world3d) {
       { id: 'surface-' + surface, material: world3d.createSurfaceMaterial3D({ surface }) },
       { id: 'surface-' + surface + '-object', material: world3d.createSurfaceMaterial3D({ surface, space: 'object' }) }
     ]),
-    { id: 'jelly', material: jelly }
+    { id: 'jelly', material: jelly },
+    { id: 'rock', material: world3d.createRockMaterial3D({ waterLevel: 0 }), vertexColorsOnly: true }
   ];
 }

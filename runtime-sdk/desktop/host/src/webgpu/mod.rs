@@ -12,6 +12,8 @@ mod asset_range;
 mod canvas;
 mod encode;
 mod jobs;
+#[cfg(egret_live_rays)]
+mod live_rays;
 mod resources;
 mod run;
 mod tables;
@@ -210,6 +212,8 @@ struct Encoder {
 }
 
 pub struct WebGpu {
+    #[cfg(egret_live_rays)]
+    live_rays: live_rays::State,
     instance: wgpu::Instance,
     power: wgpu::PowerPreference,
     software: bool,
@@ -300,6 +304,8 @@ impl WebGpu {
     /// stays, for calls that have to do nothing, but a device holds some MiB
     /// and a queue of the driver, so all lost ones share the first.
     fn retire(&mut self, id: u32) -> i64 {
+        #[cfg(egret_live_rays)]
+        self.live_rays.retire(id);
         let Some(entry) = self.devices.get_mut(id as usize) else { return 0 };
         entry.scopes.iter_mut().rev().for_each(resources::Scope::close);
         if Self::still_busy(&entry.device) {
@@ -323,6 +329,8 @@ impl WebGpu {
 
     /// Takes every device away, as a driver does that stopped.
     fn lose_devices(&mut self) {
+        #[cfg(egret_live_rays)]
+        self.live_rays.keep_device(None);
         for entry in &self.devices {
             if !entry.is_lost() {
                 entry.device.set_device_lost_callback(|_, _| {});
@@ -351,6 +359,8 @@ impl WebGpu {
 
 /// What a call into the host answers with.
 enum Reply {
+    #[cfg(egret_live_rays)]
+    GpuMs(f64),
     Nothing,
     Null,
     Id(u32),
@@ -382,6 +392,8 @@ fn answer(scope: &mut v8::PinScope, mut rv: v8::ReturnValue, work: impl FnOnce(&
         Ok(Reply::Nothing) => {}
         Ok(Reply::Null) => rv.set_null(),
         Ok(Reply::Id(id)) => rv.set_uint32(id),
+        #[cfg(egret_live_rays)]
+        Ok(Reply::GpuMs(ms)) => rv.set_double(ms),
         Ok(Reply::Texts(texts)) => {
             let values: Vec<v8::Local<v8::Value>> = texts.iter().map(|text| text_of(scope, text)).collect();
             rv.set(v8::Array::new_with_elements(scope, &values).into());
@@ -662,6 +674,8 @@ impl Page {
     pub fn install(runtime: &mut js::Runtime, gpu: &gpu::Gpu, power: wgpu::PowerPreference, size: (f64, f64), density: f64,
         search: &str, focused: bool) -> Result<Self, String> {
         let state: Shared = Rc::new(RefCell::new(WebGpu {
+            #[cfg(egret_live_rays)]
+            live_rays: live_rays::State::new(&gpu.device),
             instance: gpu.instance.clone(), power, software: gpu.software,
             counts_nanoseconds: gpu.queue.get_timestamp_period() == 1.0, opened: Some(gpu.adapter.clone()),
             adapters: Slab::new(), draining: Vec::new(), devices: Vec::new(), gone: None, buffers: Slab::new(), textures: Slab::new(), views: Slab::new(),
@@ -686,6 +700,11 @@ impl Page {
                     native.set(scope, key.into(), function.into());
                 })*};
             }
+            #[cfg(egret_live_rays)]
+            install!(
+                "liveProbe" => live_rays::probe, "liveOpen" => live_rays::open,
+                "liveFrame" => live_rays::frame, "liveClose" => live_rays::close,
+            );
             install!(
                 "pointerLock" => window::call_pointer_lock, "fullscreen" => window::call_fullscreen,
                 "events" => call_events, "readAsset" => call_read_asset, "decodePicture" => call_decode_picture,
@@ -756,6 +775,8 @@ impl Page {
         });
         runtime.run_script("page.js", PAGE)?;
         runtime.run_script("canvas2d.js", include_str!("canvas2d.js"))?;
+        #[cfg(egret_live_rays)]
+        runtime.run_script("live_rays.js", include_str!("live_rays.js"))?;
         runtime.run_script("webgpu.js", WEBGPU)?;
         let page = Self { state, window_presents: None };
         page.resize(runtime, size, density)?;

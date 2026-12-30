@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "examples/open-world/kit/baked-court.mjs",
+      "originRole": "First-party world3d-baking sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/stone-court.mjs",
+      "originRole": "First-party world3d-baking sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/LightMapBake3D.ts",
+      "originRole": "First-party world3d-baking implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/LightMapUv3D.ts",
+      "originRole": "First-party world3d-baking implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/ray-query/README.md",
+      "originRole": "First-party world3d-baking documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/ray-query/README.zh-CN.md",
+      "originRole": "First-party world3d-baking documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "runtime-sdk/desktop/ray-query/build.mjs",
+      "originRole": "First-party world3d-baking implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/ray-query/query.cpp",
+      "originRole": "First-party world3d-baking implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/ray-query/query.hlsl",
+      "originRole": "First-party world3d-baking implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/ray-query/verify.mjs",
+      "originRole": "First-party world3d-baking implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/light-map-bake-3d.test.mjs",
+      "originRole": "First-party world3d-baking regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/light-map-court.test.mjs",
+      "originRole": "First-party world3d-baking regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/light-map-uv-3d.test.mjs",
+      "originRole": "First-party world3d-baking regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/ray-scene-3d.test.mjs",
+      "originRole": "First-party world3d-baking regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/bake-world3d.mjs",
+      "originRole": "First-party world3d-baking implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/lib/world3d-rays.mjs",
+      "originRole": "First-party world3d-baking implementation, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "guide/cards/world3d/world3d-baking.txt",
+      "originRole": "First-party world3d-baking documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-baking.json",
+      "originRole": "First-party world3d-baking documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-baking.md",
+      "originRole": "First-party world3d-baking documentation, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-baking.md",
+      "originRole": "First-party world3d-baking documentation, developed with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-baking.md",
+      "zh": "knowledge-base/Cns/docs/world3d-baking.md"
+    },
+    {
+      "en": "runtime-sdk/desktop/ray-query/README.md",
+      "zh": "runtime-sdk/desktop/ray-query/README.zh-CN.md"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "Control live water reflections and sun shadows on desktop",
+    "body": "Try the optional Windows DX12 path and compare the same cove with raster rendering. See [live rays](docs/world3d-live-rays.md)."
+  },
+  "zh": {
+    "title": "在桌面端控制实时水面倒影与太阳软阴影",
+    "body": "可在 Windows DX12 宿主选择开启，并在同一林岸场景与光栅画面比较。详见[实时光追](docs/world3d-live-rays.md)。"
+  },
+  "guide": [
+    "world3d-live-rays"
+  ]
+}
