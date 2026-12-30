@@ -638,7 +638,7 @@ WebGL2 上，将 `reflection.createPass(camera, hidden)` 作为 `preparePrograms
 
 `createGpuParticles3D({count, lifetime, speed, direction, spread, gravity, drag, startSize, endScale, rotation, spin, startColor, endColor, startOpacity, endOpacity, fadeIn, fadeOut, shape, loop, duration, map, blending, softness})` 在顶点阶段计算粒子运动。每个粒子的起点、出生时间、速度、寿命、大小和旋转只写入一次；每帧只有时间在变，由 `update(deltaSeconds)` 设置。循环发射器是一股在时间 0 就已稳定运行的粒子流；`loop: false` 是一次爆发，可用 `isFinished` 查询结束、用 `restart()` 重放。大约一百万个粒子以内都是一次绘制，CPU 每帧不做任何逐粒子工作。代价是运动必须符合公式：发射、重力和阻力。启用 `floor` 后使用无阻力的弹道运动，`bounce` 控制粒子与水平地面发生的一次反弹。粒子已接触地面且向下运动时可以立即反弹。局部空间的剔除包围体涵盖反弹前后的两段弹道。`space: 'world'` 让粒子在发射器移走后留在发射时的位置；如果粒子使用自己的几何体和材质，此时它按场景的坐标轴摆放，与发射器的旋转和镜像无关，`sorted: true` 让远处的粒子先画，适合透明混合的烟雾；这两项各需要 CPU 遍历一遍粒子，分别发生在每次更新时和每次绘制前。可在运行时切换 `sorted`。关闭排序会恢复实例编号顺序，`positionAt()` 和 `respawn()` 始终使用相同的粒子编号。需要与场景几何体碰撞，或受变化的力牵引的粒子仍应使用 `ParticleEmitter3D`。
 
-`material.softness` 让混合材质在接近其后方实体几何的那段距离内逐渐淡出，而不是留下一条生硬的交线：软粒子、薄雾、光锥都用得上。两种粒子发射器都接受这个参数。只要有可见的混合材质需要它，渲染器就把不透明三角形的深度绘制到与输出同样大小的纹理中。这次额外的深度绘制采用相机视图的面剔除规则和材质的多边形偏移。
+`material.softness` 让混合材质在接近其后方实体几何的那段距离内逐渐淡出，而不是留下一条生硬的交线：软粒子、薄雾、光锥都用得上。两种粒子发射器都接受这个参数。只要有可见的混合材质需要它，渲染器就把不透明三角形的深度绘制到与输出同样大小的纹理中。这次额外的深度绘制采用相机视图的面剔除规则和材质的多边形偏移。后处理链绘制场景时，若没有开多重采样、视口和裁剪面，而不透明三角形又很多（WebGPU 约 20 万，WebGL2 约 200 万），就直接取用场景自己画不透明物体时留下的深度，画面不变。
 
 `createVolumetricFog3D({color, density, height, falloff, distance, anisotropy, sunStrength, ambientStrength, lightStrength})` 是受光照的雾。把它加到场景根节点下：每次绘制前它会自己移到相机前方，每个像素的视线分 24 步走到其后方的实体场景。每一步的雾都会散射到达那里的光：平行光通过各自的阴影贴图（包括级联），因此无论太阳是否在画面内，空气中都会出现光柱和影柱；聚光灯带有光锥和阴影；另有点光源和环境光。它不需要后处理。它是取代而不是叠加 `scene.fog`，点光源不会在雾中投下阴影，密度没有噪声和局部体积，开销是每个像素 24 步、每步读取所有光源。
 

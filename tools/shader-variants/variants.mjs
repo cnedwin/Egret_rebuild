@@ -1070,15 +1070,21 @@ export function enumerateShaderVariants(generators) {
     post.POST_COPY_WGSL_3D,
     outputs.map(format => postPipeline(format))
   );
-  addModule('world3d-post', 'post/depth-copy', 'whole', { pass: 'depth-copy' }, post.POST_DEPTH_COPY_WGSL_3D, [
-    {
+  // Into a depth attachment of the chain, and into the image soft surfaces read.
+  addModule(
+    'world3d-post',
+    'post/depth-copy',
+    'whole',
+    { pass: 'depth-copy' },
+    post.POST_DEPTH_COPY_WGSL_3D,
+    ['depth24plus', 'depth32float'].map(format => ({
       layout: 'world3d-post-depth',
       vertex: { entryPoint: 'vertexMain' },
       fragment: { entryPoint: 'fragmentMain', targets: [] },
       primitive: { topology: 'triangle-list' },
-      depthStencil: { format: 'depth24plus', depthWriteEnabled: true, depthCompare: 'always' }
-    }
-  ]);
+      depthStencil: { format, depthWriteEnabled: true, depthCompare: 'always' }
+    }))
+  );
   addModule(
     'world3d-post',
     'post/pass',
