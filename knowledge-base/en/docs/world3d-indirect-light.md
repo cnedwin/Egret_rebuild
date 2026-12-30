@@ -59,7 +59,7 @@ The renderer draws one side of one picture in a frame, or `light.facesPerFrame`,
 
 ## What it costs
 
-The probes are read in the fragment shader of every lit surface, so the cost follows the number of pixels. On an Apple M4 Pro, the example's red room at 1920 × 1080 takes about 0.5 milliseconds of graphics time with the plain ambient light, 1.0 with probes and 1.1 with reflection probes too; at 2560 × 1440 it is 0.95, 1.8 and 2.0. Drawing with a smaller `postProcess.renderScale` saves the most. `probesPerFrame` and `facesPerFrame` spread the work of a change over more frames; neither changes a picture at rest.
+The probes are read in the fragment shader of every lit surface, so the cost follows the number of pixels. On an Apple M4 Pro, the example's red room at 1920 × 1080 takes about 0.5 milliseconds of graphics time with the plain ambient light, 1.0 with probes and 1.1 with reflection probes too; at 2560 × 1440 it is 0.95, 1.8 and 2.0. A laptop's RTX 5090 held to 55 of its 175 watts takes 0.5 there without the probes and 2.5 with both kinds. Drawing with a smaller `postProcess.renderScale` saves the most. `probesPerFrame` and `facesPerFrame` spread the work of a change over more frames; neither changes a picture at rest.
 
 The volume above has 3,105 probes, and its bake is 0.75 seconds of work on an Apple M4 Pro, or 4.0 seconds with 1,024 rays. Lighting 4,096 probes anew takes 0.4 milliseconds there. The first picture lights up to 32,768 probes at once.
 

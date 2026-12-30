@@ -167,6 +167,9 @@ function shot() {
   });
 }
 
+const samePasses = (one, two) =>
+  one.length === two.length &&
+  one.every((pass, i) => ['view', 'kind', 'width', 'height'].every(key => pass[key] === two[i][key]));
 function gpuOf(metrics) {
   if (metrics.passes.length === 0) return { status: 'unavailable' };
   let sum = 0,
@@ -217,6 +220,7 @@ function measure({ frames = 60, warm = 8, gpuFrames = 12 } = {}) {
     const gpu = [],
       span = [],
       alone = [];
+    // The passes of the last frame. `gpu` of each holds its times in all the frames before it that drew the same ones.
     let passes = [],
       totals = { triangles: renderer.info.triangles, drawCalls: renderer.info.drawCalls },
       gpuStatus = 'disabled';
@@ -239,6 +243,7 @@ function measure({ frames = 60, warm = 8, gpuFrames = 12 } = {}) {
         gpu.push(result.sum);
         if (result.span !== undefined) span.push(result.span);
       }
+      const earlier = passes;
       passes = metrics.passes.map(pass => ({
         view: pass.view,
         kind: pass.stage ?? pass.kind,
@@ -246,8 +251,9 @@ function measure({ frames = 60, warm = 8, gpuFrames = 12 } = {}) {
         height: pass.height,
         drawCalls: pass.drawCalls,
         triangles: pass.triangles,
-        gpu: pass.gpuTime.status === 'ready' ? pass.gpuTime.milliseconds : null
+        gpu: pass.gpuTime.status === 'ready' ? [pass.gpuTime.milliseconds] : []
       }));
+      if (samePasses(earlier, passes)) passes.forEach((pass, i) => pass.gpu.unshift(...earlier[i].gpu));
     }
     if (gpu.length > 0) gpuStatus = 'ready';
     if (wasRunning) loop();
