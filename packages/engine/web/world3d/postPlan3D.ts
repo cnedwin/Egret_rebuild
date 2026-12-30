@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Which post passes and effects a frame runs, in which order and at which size. Both backends ask it before they draw
 // the scene, since the answer says what the scene pass has to write. A frame allocates nothing here.
+import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import type { FeatureReport3D } from './featureReport3D.js';
 import type { PostProcessSettings3D } from './post3D.js';
@@ -81,9 +82,24 @@ export class PostPlan3D {
   readonly refused = new Map<string, string>();
   readonly effects: readonly PostEffect3D[] = POST_EFFECTS_3D.map(make => make());
 
-  constructor(private readonly language: 'wgsl' | 'glsl') {}
+  /** Whether the context draws into floats. Said by the backend before `update`. */
+  floatTargets = true;
 
-  update(settings: PostProcessSettings3D, width: number, height: number, report: FeatureReport3D): void {
+  constructor(private readonly language: 'wgsl' | 'glsl') {}
+  /** WebGL2 draws only what stands in the composite, and of that what has a side for it. */
+  private draws(effect: PostEffect3D): boolean {
+    if (this.language === 'wgsl') return true;
+    const part = effect.composite?.webgl2;
+    return part !== undefined && (this.floatTargets || !part.floats);
+  }
+
+  update(
+    settings: PostProcessSettings3D,
+    width: number,
+    height: number,
+    report: FeatureReport3D,
+    camera?: Camera3D
+  ): void {
     const passes = settings.passes ?? [];
     if (!Array.isArray(passes)) throw new World3DError('WORLD3D_INPUT_INVALID', 'postProcess.passes must be an array');
     const asked = renderScale3D(settings);
@@ -95,9 +111,9 @@ export class PostPlan3D {
     report.begin();
     for (const effect of this.effects) {
       if (!effect.active(settings)) continue;
-      // The engine's effects are drawn by the WebGPU chain; this backend goes without.
       if (
-        this.language !== 'wgsl' ||
+        !this.draws(effect) ||
+        (camera && effect.fits?.(camera) === false) ||
         (effect.stage === 'temporal' && this.temporal) ||
         (effect.stage === 'composite' && this.partAt(effect.composite!.place))
       ) {

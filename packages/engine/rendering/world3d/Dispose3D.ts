@@ -4,6 +4,7 @@
 import { AnimationTexture3D, SkinnedInstancedMesh3D } from './AnimationTexture3D.js';
 import { World3DError, isSharedResource3D } from './core3D.js';
 import { Geometry3D } from './Geometry3D.js';
+import { MassInstances3D } from './MassInstances3D.js';
 import { Material3D } from './Material3D.js';
 import { Mesh3D } from './Mesh3D.js';
 import { Object3D, Scene3D } from './Object3D.js';
@@ -73,6 +74,12 @@ function addNode(node: Object3D, into: Uses): void {
     into.geometries.add(node.geometry);
     for (const material of Array.isArray(node.material) ? node.material : [node.material]) addMaterial(material, into);
     if (node instanceof SkinnedInstancedMesh3D) into.animations.add(node.animations);
+    if (node instanceof MassInstances3D)
+      for (const { geometry, material, impostor } of node.levels) {
+        into.geometries.add(impostor?.geometry ?? geometry!);
+        const materials = impostor?.material ?? material!;
+        for (const each of Array.isArray(materials) ? materials : [materials]) addMaterial(each, into);
+      }
   }
   if (node instanceof Scene3D) {
     addTexture(node.background, into);
@@ -84,8 +91,8 @@ function addNode(node: Object3D, into: Uses): void {
 /**
  * Dispose the geometries, materials and textures a scene or subtree owns, then take it out of its parent.
  *
- * The subtree owns what its nodes use (a mesh's geometry and materials, the textures those materials hold, and a
- * scene's background, environment and override material) unless something outside it uses the same resource: a node
+ * The subtree owns what its nodes use (a mesh's geometry and materials, those of every level of a mass of instances
+ * with its impostor, the textures those materials hold, and a scene's background, environment and override material) unless something outside it uses the same resource: a node
  * elsewhere in the scene graph `root` belongs to (everything under its topmost ancestor), or anything named in `keep`.
  * Shared resources stay as they are. The engine cannot see what is held outside every scene graph, such as a model a
  * game clones from or a material kept in a variable: name those in `keep`. Render-target textures stay with their

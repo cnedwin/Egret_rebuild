@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/Impostor3D.ts",
+      "originRole": "First-party World3D impostor: the pictures of a model and how they are laid out; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/MassInstances3D.ts",
+      "originRole": "First-party World3D masses of still instances with levels of detail; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/massCull3D.ts",
+      "originRole": "First-party World3D sorting and culling of masses of instances; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/massPlain3D.ts",
+      "originRole": "First-party World3D ordinary instanced meshes in the place of a mass of instances; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/massShader3D.ts",
+      "originRole": "First-party World3D WGSL that places the instances of a mass and draws impostors; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/impostorBake3D.ts",
+      "originRole": "First-party World3D baking of a model into the pictures of an impostor; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/massRows3D.ts",
+      "originRole": "First-party World3D WebGPU buffers for the rows of masses of instances; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/massWebGL23D.ts",
+      "originRole": "First-party World3D WebGL2 streams and GLSL for masses of instances and impostors; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/forest.mjs",
+      "originRole": "First-party World3D example of a forest on four square kilometres; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/building.mjs",
+      "originRole": "First-party World3D example building made in code, with levels of detail; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/trees.mjs",
+      "originRole": "First-party World3D example trees made in code, with levels of detail; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-mass-assets.test.mjs",
+      "originRole": "First-party World3D test of the trees and the building of the examples; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-mass-instances-unit.test.mjs",
+      "originRole": "First-party World3D unit test of culling, rows and impostor pictures; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-mass-renderers.test.mjs",
+      "originRole": "First-party World3D test of what both renderers draw of masses of instances; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-mass-scene.test.mjs",
+      "originRole": "First-party World3D test of masses of instances in the rest of a scene; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-mass-instances.json",
+      "originRole": "First-party changelog entry for World3D masses of instances; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/world3d-mass-instances.txt",
+      "originRole": "First-party topic card on World3D masses of instances and impostors; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-mass-instances.md",
+      "originRole": "First-party English guide to World3D masses of instances and impostors; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-mass-instances.md",
+      "originRole": "First-party Chinese guide to World3D masses of instances and impostors; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-mass-instances.md",
+      "zh": "knowledge-base/Cns/docs/world3d-mass-instances.md"
+    }
+  ]
+}

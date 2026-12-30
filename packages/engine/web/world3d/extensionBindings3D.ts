@@ -170,7 +170,7 @@ export class ExtensionBindings3D {
     }
     return layout;
   }
-  /** The layout of a pipeline; `shared` are the renderer's default ones. */
+  /** The layout of a pipeline; `shared` are the renderer's default ones, with a wide object where `wide` says so. */
   pipeline(
     shared: {
       readonly frame: GPUBindGroupLayout;
@@ -181,9 +181,17 @@ export class ExtensionBindings3D {
     depth: boolean,
     extended: boolean,
     material: MaterialBindings3D | undefined,
-    buffers: number
+    buffers: number,
+    wide = false
   ): GPUPipelineLayout {
-    const key = (depth ? 'depth' : 'color') + (extended ? '+' : '') + '/' + (material?.key ?? '') + '/' + buffers;
+    const key =
+      (depth ? 'depth' : 'color') +
+      (extended ? '+' : '') +
+      (wide ? ' wide' : '') +
+      '/' +
+      (material?.key ?? '') +
+      '/' +
+      buffers;
     let layout = this.#layouts.get(key);
     if (!layout) {
       layout = this.#device.createPipelineLayout({
@@ -199,24 +207,21 @@ export class ExtensionBindings3D {
     }
     return layout;
   }
-  /** Take what the extensions active in a view give it. */
-  gather(extensions: readonly SceneExtension3D[]): void {
-    let storage: GPUBuffer | undefined, previous: GPUBuffer | undefined, cubes: GPUTextureView | undefined;
+  /** Take what the extensions active in a view give it, and the last frame's data where the view reads that. */
+  gather(extensions: readonly SceneExtension3D[], previous: GPUBuffer = this.#zeros): void {
+    let storage: GPUBuffer | undefined, cubes: GPUTextureView | undefined;
     for (const extension of extensions) {
       const own = extension.storage?.(),
-        ownCubes = extension.cubeArray?.(),
-        ownPrevious = extension.previous?.();
-      if ((own && storage) || (ownCubes && cubes) || (ownPrevious && previous))
+        ownCubes = extension.cubeArray?.();
+      if ((own && storage) || (ownCubes && cubes))
         throw new World3DError(
           'WORLD3D_INPUT_INVALID',
           'scene extension "' + extension.key + '" gives a binding another active one gives already'
         );
       storage ??= own;
       cubes ??= ownCubes;
-      previous ??= ownPrevious;
     }
     storage ??= this.#zeros;
-    previous ??= this.#zeros;
     cubes ??= this.#noProbes;
     if (storage === this.#storage && previous === this.#previous && cubes === this.#cubes) return;
     this.#storage = storage;

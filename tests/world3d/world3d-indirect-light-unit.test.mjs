@@ -1,0 +1,389 @@
+// SPDX-License-Identifier: Apache-2.0
+// UNIT: what the WebGPU renderer does each frame for a scene with an IndirectLight3D, on a device that keeps what it
+// is asked: which draws read the probes, what is uploaded, when a side of a reflection picture is drawn and with what
+// settings, and what is made again or released. Everything drawn is public; two offsets come from the built helper.
+// Pixels need a real browser.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as w from '@egret/engine/world3d';
+import * as webgl2 from '@egret/engine/webgl2/world3d';
+import * as webgpu from '@egret/engine/webgpu/world3d';
+import { FRAME_EXT_OFFSETS_3D } from '../../packages/engine/dist/web/world3d/frameExt3D.js';
+import { recordingDevice } from '../fixtures/world3d-device-recording.mjs';
+import { recordingGL } from '../fixtures/world3d-recording.mjs';
+
+const PROBE_FLOATS = 24,
+  RECORDS = 8 * 16 + 16 * 16;
+/** A lit corner: a floor, a wall and a ball, baked with few rays. */
+function stage({ probes = 1, volumes = 1 } = {}) {
+  const scene = new w.Scene3D(),
+    camera = w.createPerspectiveCamera3D({ fov: 60, aspect: 2, near: 0.1, far: 50 }),
+    sun = w.createDirectionalLight3D({ intensity: 3 }),
+    box = (min, max, material) => {
+      const mesh = new w.Mesh3D(
+        w.createBoxGeometry3D({ width: max[0] - min[0], height: max[1] - min[1], depth: max[2] - min[2] }),
+        material ?? w.createStandardMaterial3D({ color: 0xcc6644 })
+      );
+      mesh.setPosition(...min.map((value, a) => (value + max[a]) / 2));
+      scene.addChild(mesh);
+      return mesh;
+    };
+  const floor = box([-3, -0.2, -3], [3, 0, 3]);
+  box([-3, 0, -3], [3, 3, -2.8]);
+  camera.setPosition(0, 1.5, 5).lookAt(0, 1, 0);
+  sun.setPosition(1, 3, 2).lookAt(0, 0, 0);
+  scene.addChild(sun);
+  scene.addChild(w.createAmbientLight3D({ intensity: 0.4 }));
+  const light = new w.IndirectLight3D();
+  for (let i = 0; i < volumes; i++) {
+    const volume = new w.LightProbeVolume3D({ min: [-3, 0, -3], max: [3, 2, 3], spacing: 2 });
+    w.startLightProbeBake3D(volume, scene, { rays: 32 }).finish();
+    light.volumes.push(volume);
+  }
+  for (let i = 0; i < probes; i++)
+    light.reflectionProbes.push(new w.ReflectionProbe3D({ min: [-3 + i, 0, -2.8], max: [3, 3, 3] }));
+  scene.indirectLight = light;
+  return { scene, camera, light, sun, floor, box };
+}
+async function open(t, options = {}) {
+  const recording = recordingDevice(t),
+    renderer = await webgpu.createWebGPURenderer3D({ canvas: recording.canvas, device: recording.device, ...options });
+  t.after(() => renderer.dispose());
+  const frame = (scene, ...cameras) => {
+    recording.take();
+    for (const camera of cameras) renderer.render(scene, camera);
+    return recording.take();
+  };
+  /** Draw until every picture is there; gives how many frames that took. */
+  const settle = (scene, camera) => {
+    let frames = 0;
+    do {
+      renderer.render(scene, camera);
+      frames++;
+    } while (scene.indirectLight.picturesLeft > 0 && frames < 200);
+    return frames;
+  };
+  return { recording, renderer, frame, settle };
+}
+const isColor = draw => draw.pass.colors.length > 0,
+  /** Draws of the scene into the canvas, and those into a side of a picture. */
+  onCanvas = ({ draws }, { current }) =>
+    draws.filter(
+      ({ pass: { colors } }) => colors.length > 0 && (colors[0].resolveTarget ?? colors[0].view).texture === current
+    ),
+  isSide = draw => isColor(draw) && draw.groups.length > 1 && draw.pass.colors[0].view.texture.format === 'rgba16float',
+  sides = ({ passes }) => passes.filter(pass => pass.draws.some(isSide)),
+  usesProbes = draw => draw.pipeline.code.includes('probesAround'),
+  gridOf = (recording, draw) => {
+    const { probeGrid } = FRAME_EXT_OFFSETS_3D;
+    return [...new Float32Array(recording.bound(draw, 0, 9).data).subarray(probeGrid, probeGrid + 4)];
+  };
+
+test('UNIT IL01 surfaces read the probes of their scene, and a scene without any is drawn as it always was', async t => {
+  const { recording, renderer, frame } = await open(t),
+    { scene, camera, light } = stage({ probes: 0 }),
+    volume = light.volumes[0];
+  scene.indirectLight = undefined;
+  const before = onCanvas(frame(scene, camera), recording);
+  assert.ok(before.length === 2 && !before.some(usesProbes));
+  assert.deepEqual(recording.bindings(before[0], 0), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+  scene.indirectLight = light;
+  const shown = onCanvas(frame(scene, camera), recording);
+  assert.ok(shown.length === 2 && shown.every(usesProbes));
+  assert.deepEqual(renderer.info.features, { indirectLight: 'active' });
+  const data = new Float32Array(recording.bound(shown[0], 0, 10).data);
+  assert.equal(data.length, RECORDS + volume.probeCount * PROBE_FLOATS);
+  assert.deepEqual(data.subarray(8, 12), Float32Array.of(...volume.counts, 1), 'there from the first picture');
+  assert.deepEqual(data.subarray(RECORDS), volume.records);
+  assert.ok(volume.records.some((value, i) => i % PROBE_FLOATS === 4 && value > 0));
+  assert.deepEqual(gridOf(recording, shown[0]).slice(0, 2), [1, 0]);
+  // Out of the scene again, the old pipelines draw on.
+  scene.indirectLight = undefined;
+  const after = frame(scene, camera);
+  assert.deepEqual([after.pipelines.length, renderer.info.features], [0, {}]);
+  assert.deepEqual(
+    onCanvas(after, recording).map(draw => draw.pipeline),
+    before.map(draw => draw.pipeline)
+  );
+});
+
+test('UNIT IL02 switching it makes nothing, reports nothing and leaves the surfaces to the ambient light', async t => {
+  const { recording, renderer, frame, settle } = await open(t),
+    { scene, camera, light } = stage();
+  settle(scene, camera);
+  for (const on of [false, true, false, true]) {
+    light.enabled = on;
+    const drawn = frame(scene, camera);
+    assert.deepEqual([drawn.pipelines.length, drawn.textures.length, drawn.buffers.length], [0, 0, 0]);
+    const [draw] = onCanvas(drawn, recording);
+    assert.ok(usesProbes(draw));
+    assert.deepEqual(gridOf(recording, draw).slice(0, 2), on ? [1, 1] : [0, 0]);
+    assert.deepEqual(renderer.info.features, on ? { indirectLight: 'active' } : {});
+    assert.equal(sides(drawn).length, 0, 'the pictures are kept');
+  }
+});
+
+test('UNIT IL03 a quiet scene uploads no probe, and a turned sun those it reached', async t => {
+  const { recording, frame } = await open(t),
+    { scene, camera, light, sun } = stage({ probes: 0 }),
+    [volume] = light.volumes;
+  const uploaded = ({ writes }) =>
+    writes
+      .filter(write => write.buffer?.label === 'light probes' && write.offset >= RECORDS * 4)
+      .reduce((sum, write) => sum + write.data.byteLength / 4 / PROBE_FLOATS, 0);
+  assert.equal(uploaded(frame(scene, camera)), volume.probeCount);
+  assert.equal(uploaded(frame(scene, camera)), 0);
+  light.probesPerFrame = 7;
+  sun.setPosition(-3, 1, 2).lookAt(0, 0, 0);
+  assert.equal(uploaded(frame(scene, camera)), 7);
+  let sum = 7,
+    draw;
+  for (let i = 0; i < 40; i++) {
+    const drawn = frame(scene, camera);
+    sum += uploaded(drawn);
+    [draw] = onCanvas(drawn, recording);
+  }
+  assert.equal(sum, volume.probeCount);
+  assert.deepEqual(new Float32Array(recording.bound(draw, 0, 10).data).subarray(RECORDS), volume.records);
+});
+
+test('UNIT IL04 a picture is taken a side a frame, as plain light, without the pictures there are', async t => {
+  const { recording, renderer, frame } = await open(t),
+    { scene, camera, light, box } = stage({ probes: 2 }),
+    kept = box([-1, 1, 0], [0, 2, 1]);
+  kept.layers = 2;
+  for (const probe of light.reflectionProbes) probe.layerMask = 1;
+  camera.layerMask = 3;
+  Object.assign(renderer, { exposure: 3, toneMapping: 'aces', autoClear: false, viewport: [0, 0, 0.5, 1] });
+  assert.equal(sides(frame(scene, camera)).length, 0, 'the first frame lights the probes');
+  assert.equal(light.picturesLeft, 2);
+  const eyes = new Set();
+  for (let i = 0; i < 12; i++) {
+    recording.take();
+    renderer.render(scene, camera);
+    const drawn = recording.take(),
+      [side, ...others] = sides(drawn);
+    assert.equal(others.length, 0);
+    const { colors, draws } = side,
+      frameBlocks = drawn.writes.filter(write => write.buffer === recording.bound(draws[0], 0, 0)),
+      extBlocks = drawn.writes.filter(write => write.buffer === recording.bound(draws[0], 0, 9)),
+      { probeGrid } = FRAME_EXT_OFFSETS_3D;
+    assert.deepEqual([colors[0].view.texture.width, colors[0].loadOp], [128, 'clear']);
+    // The side's block goes out first, then that of the picture the player sees.
+    assert.deepEqual(
+      extBlocks.map(write => [...new Float32Array(write.data).subarray(probeGrid, probeGrid + 2)]),
+      [
+        [1, 0],
+        [1, 2]
+      ]
+    );
+    assert.deepEqual([draws.length, onCanvas(drawn, recording).length], [2, 3], 'a layer is left out of it');
+    eyes.add(new Float32Array(frameBlocks[0].data).subarray(0, 16).join());
+    assert.deepEqual([renderer.exposure, renderer.toneMapping, renderer.autoClear], [3, 'aces', false]);
+    assert.deepEqual(renderer.viewport, [0, 0, 0.5, 1]);
+  }
+  assert.equal(eyes.size, 12, 'six ways from two places');
+  assert.equal(sides(frame(scene, camera)).length, 0);
+  assert.equal(light.picturesLeft, 0);
+  // What moves in the room is told by touch(); a loading screen can have it all at once.
+  light.facesPerFrame = 12;
+  light.reflectionProbes[1].touch();
+  const { length } = [...sides(frame(scene, camera)), ...sides(frame(scene, camera))];
+  assert.deepEqual([length, light.picturesLeft], [6, 0]);
+  // Another volume makes the pictures old, and they wait until it has its light.
+  const volume = new w.LightProbeVolume3D({ min: [-1, 0, -1], max: [1, 2, 1], spacing: 1 });
+  w.startLightProbeBake3D(volume, scene, { rays: 32 }).finish();
+  light.volumes.push(volume);
+  light.probesPerFrame = Math.ceil(light.probeCount / 4);
+  const taken = [];
+  for (let i = 0; i < 7; i++) taken.push(sides(frame(scene, camera)).length);
+  assert.deepEqual(taken, [0, 0, 0, 0, 12, 0, 0]);
+});
+
+test('UNIT IL05 several views of a frame light it once and take one side', async t => {
+  const { frame, renderer } = await open(t),
+    { scene, camera, light } = stage(),
+    second = w.createPerspectiveCamera3D({ fov: 50, aspect: 1, near: 0.1, far: 50 }),
+    target = new w.RenderTarget3D(32, 32);
+  second.setPosition(2, 2, 4).lookAt(0, 0, 0);
+  frame(scene, camera, second);
+  let updates = light.updates;
+  assert.equal(updates, 1);
+  for (let i = 0; i < 3; i++) {
+    assert.equal(sides(frame(scene, camera, second)).length, 1);
+    assert.equal(light.updates, ++updates);
+  }
+  // With a target of the game's own between them, and post-processing over the last.
+  renderer.postProcess.enabled = true;
+  assert.equal(renderer.render(scene, second, target), true);
+  renderer.render(scene, camera);
+  assert.equal(light.updates, updates + 1);
+  target.dispose();
+  // The camera of the pictures is none of the game's, however often it draws in a frame.
+  light.facesPerFrame = 6;
+  light.reflectionProbes[0].touch();
+  updates = light.updates;
+  for (let i = 1; i < 4; i++) {
+    frame(scene, camera);
+    assert.equal(light.updates, updates + i);
+  }
+  assert.equal(light.picturesLeft, 0);
+});
+
+test('UNIT IL06 another device gets everything again, and the old one is not asked', async t => {
+  const { recording, renderer, settle, frame } = await open(t),
+    { scene, camera, light } = stage();
+  settle(scene, camera);
+  frame(scene, camera);
+  recording.lose();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(renderer.isDeviceLost, true);
+  assert.equal(renderer.render(scene, camera), false);
+  const next = recordingDevice(t);
+  await renderer.restoreDevice(next.device);
+  next.take();
+  recording.take();
+  renderer.render(scene, camera);
+  const drawn = next.take(),
+    [draw] = drawn.draws.filter(usesProbes);
+  assert.deepEqual(new Float32Array(next.bound(draw, 0, 10).data).subarray(RECORDS), light.volumes[0].records);
+  assert.equal(light.picturesLeft, 1);
+  assert.equal(settle(scene, camera), 6);
+  assert.equal(recording.take().writes.length, 0);
+});
+
+test('UNIT IL07 two renderers of one scene each have all of its light and pictures of their own', async t => {
+  const one = await open(t),
+    two = await open(t),
+    { scene, camera, light, sun } = stage(),
+    [volume] = light.volumes;
+  light.probesPerFrame = 5;
+  const held = ({ recording, frame }) => {
+    const [draw] = onCanvas(frame(scene, camera), recording);
+    return new Float32Array(recording.bound(draw, 0, 10).data).slice(RECORDS);
+  };
+  held(one);
+  held(two);
+  sun.setPosition(-3, 1, 2).lookAt(0, 0, 0);
+  for (let i = 0; i < 12; i++) for (const own of [one, two]) assert.deepEqual(held(own), volume.records);
+  for (const { settle } of [one, two]) assert.ok(settle(scene, camera) < 10);
+});
+
+test('UNIT IL08 its memory stays level while it is used and comes back when its scene has done without it', async t => {
+  const { recording, renderer, settle, frame } = await open(t),
+    { scene, camera, light } = stage({ probes: 1 });
+  scene.indirectLight = undefined;
+  renderer.render(scene, camera);
+  const bare = recording.live.size;
+  scene.indirectLight = light;
+  settle(scene, camera);
+  for (let i = 0; i < 3; i++) renderer.render(scene, camera);
+  const full = recording.live.size,
+    bytes = renderer.memory.usedBytes;
+  assert.ok(bytes > 0);
+  assert.ok(full > bare);
+  for (let i = 0; i < 60; i++) {
+    if (i % 10 === 5) light.reflectionProbes[0].touch();
+    if (i % 10 === 7) light.enabled = !light.enabled;
+    renderer.render(scene, camera);
+  }
+  light.enabled = true;
+  settle(scene, camera);
+  assert.equal(recording.live.size, full);
+  assert.equal(renderer.memory.usedBytes, bytes);
+  // More probes than there was room for: the pictures move to a larger array, and are not taken again.
+  for (let i = 0; i < 5; i++)
+    light.reflectionProbes.push(new w.ReflectionProbe3D({ min: [-1, 0, -1], max: [1, 1 + i, 1] }));
+  renderer.render(scene, camera);
+  assert.equal(light.picturesLeft, 5);
+  settle(scene, camera);
+  assert.equal(recording.live.size, full);
+  light.pictureSize = 64;
+  settle(scene, camera);
+  const [draw] = onCanvas(frame(scene, camera), recording);
+  assert.equal(recording.bound(draw, 0, 11).texture.width, 64);
+  assert.equal(recording.live.size, full);
+  scene.indirectLight = undefined;
+  for (let i = 0; i < 1900; i++) renderer.render(scene, camera);
+  // The extended group and its stand-ins stay with the renderer.
+  assert.ok(recording.live.size < full - 3, `${recording.live.size} of ${full}`);
+  assert.ok(![...recording.live].some(({ label }) => label === 'light probes'));
+  scene.indirectLight = light;
+  settle(scene, camera);
+  renderer.dispose();
+  assert.equal(recording.live.size, 0);
+});
+
+test('UNIT IL09 pipelines prepared ahead serve the first frames, the sides of pictures among them', async t => {
+  const { renderer, recording, frame } = await open(t),
+    { scene, camera, light } = stage();
+  assert.equal(await renderer.preparePipelines(scene, camera), true);
+  const own = pipeline => pipeline.descriptor.label?.startsWith('reflection picture') === true;
+  recording.take();
+  let made = [];
+  for (let i = 0; i < 8; i++) made.push(...frame(scene, camera).pipelines);
+  assert.equal(light.picturesLeft, 0);
+  assert.deepEqual(
+    made.filter(pipeline => !own(pipeline)).map(({ descriptor }) => descriptor.label),
+    []
+  );
+  assert.equal(made.length, 3, 'what blurs a picture');
+});
+
+test('UNIT IL10 light maps and unlit surfaces keep their own light, and empty light draws like none', async t => {
+  const { recording, frame, renderer } = await open(t),
+    { scene, camera, light, box } = stage({ probes: 0 }),
+    mapped = w.createStandardMaterial3D();
+  mapped.lightMap = w.createSolidTexture3D(200, 200, 200);
+  box([-1, 0, 0], [0, 1, 1], mapped);
+  box([0.5, 0, 0], [1, 1, 1], w.createUnlitMaterial3D({ color: 0x00ff00 }));
+  assert.equal(onCanvas(frame(scene, camera), recording).filter(usesProbes).length, 2);
+  light.volumes.length = 0;
+  const [draw] = onCanvas(frame(scene, camera), recording).filter(usesProbes);
+  assert.deepEqual(gridOf(recording, draw).slice(0, 2), [0, 0]);
+  assert.deepEqual(renderer.info.features, {});
+});
+
+test('UNIT IL11 WebGL2 draws the plain ambient light and says so', t => {
+  const recording = recordingGL(),
+    renderer = webgl2.createWebGL2Renderer3D({ canvas: recording.canvas }),
+    { scene, camera, light } = stage();
+  t.after(() => renderer.dispose());
+  scene.indirectLight = undefined;
+  renderer.render(scene, camera);
+  const plain = recording.take().draws.map(draw => draw.source);
+  scene.indirectLight = light;
+  renderer.render(scene, camera);
+  assert.deepEqual(renderer.info.features, { indirectLight: 'unavailable' });
+  assert.deepEqual(
+    recording.take().draws.map(draw => draw.source),
+    plain
+  );
+  light.enabled = false;
+  renderer.render(scene, camera);
+  assert.deepEqual(renderer.info.features, {});
+  assert.equal(light.updates, 0);
+});
+
+test('a saved scene says that it leaves its indirect light out', () => {
+  const { scene } = stage();
+  assert.deepEqual(w.serializeScene3D(scene).skipped, ['indirectLight']);
+});
+
+test('UNIT a captured cube holds the light itself, without the exposure of the view, on WebGPU', async t => {
+  const { recording, renderer } = await open(t, { exposure: 4 }),
+    { scene } = stage();
+  scene.indirectLight = undefined;
+  scene.background = new w.CubeTexture3D(
+    Array.from({ length: 6 }, () => ({ width: 1, height: 1, data: new Uint8Array([128, 128, 128, 255]) }))
+  );
+  // This device reads nothing back, so the capture ends after its first side.
+  await assert.rejects(webgpu.captureCubeTexture3D(renderer, scene, [0, 1, 0], { size: 4 }));
+  // The sky's block: a matrix, then its intensity, whether light stays linear, the exposure and the tone curve.
+  const skies = recording.take().writes.filter(({ data }) => data?.byteLength === 80);
+  assert.equal(skies.length, 1);
+  const [{ data }] = skies;
+  assert.equal(new Float32Array(data)[18], 1);
+  assert.equal(renderer.exposure, 4);
+});

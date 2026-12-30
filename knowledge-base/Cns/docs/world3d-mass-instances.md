@@ -1,0 +1,115 @@
+# World3D 里的几十万棵树：海量物件与替身图
+
+[English](../../en/docs/world3d-mass-instances.md) | 简体中文
+
+`createMassInstances3D` 在 [World3D](world3d.md) 里画同一个模型的许许多多份、站着不动的拷贝：森林里的树、石头、栅栏、房子。每一份按自己的距离来画：近的用完整模型，远一些的用更粗的模型，最远的用一张平面图，是 `bakeImpostor3D` 事先从四面八方给模型拍下来的。只画看得见的部分，每张影子图也各自剔除。没有用到它的场景，画法和以前一样。
+
+## 一片森林
+
+```js
+import { Mesh3D, createImpostor3D, createMassInstances3D } from '@egret/engine/world3d';
+import { bakeImpostor3D } from '@egret/engine/webgpu/world3d'; // also in '@egret/engine/webgl2/world3d'
+
+const model = new Mesh3D(near, [bark, leaves]);
+const impostor = createImpostor3D(await bakeImpostor3D(renderer, model));
+
+const forest = createMassInstances3D({
+  capacity: 200000,
+  levels: [
+    { geometry: near, material: [bark, leaves], distance: 40 },
+    { geometry: middle, material: [bark, leaves], distance: 100 },
+    { geometry: far, material: [bark, leaves], distance: 190 },
+    { impostor } // from 190 units to the horizon
+  ]
+});
+places.forEach(({ position, rotation, scale }, index) => forest.setInstance(index, position, rotation, scale));
+forest.receiveShadow = true;
+scene.addChild(forest);
+await renderer.preparePipelines(scene, camera); // on a loading screen, WebGPU
+```
+
+- **摆放。** `setInstance(index, position, rotation, scale, tint)` 的旋转是四元数，大小是一个数，染色是三个 0 到 1 的线性份额，会和材质颜色相乘。一片最多 1,048,576 个位置，每个 32 字节。
+- **级别。** 一到八级，最近的在前。每级有几何体和材质，也可以给几何体的每个分组各配一个材质。各级模型由你提供，[模型工具](world3d-offline-lod.md)能从一个文件做出几级。材质只能不透明或按透明度裁切（`alphaMode: 'mask'`），不能半透明。
+- **改动。** `setInstance` 可以挪动已经放好的一份，`setVisible(index, false)` 可以藏起一份，比如被砍倒的树。两帧之间改 64 份以内，每份只上传 32 字节；再多就整片重传。新放一些，或把许多份挪得很远，会把全部重新排一遍：找个等一下也没关系的时候调 `build()`。200,000 份在 Apple M4 Pro 上约 10 毫秒，一百万份按比例更久。
+- **开关。** `visible`、`castShadow`、`receiveShadow`、`fade`、`distanceScale` 和下面的影子距离随时能改，什么都不用重建。
+- **射线。** `Raycaster3D` 用最近一级的模型去碰每一份，`instanceId` 就是你给的编号。没人会点的东西，把 `pickable` 设成 `false`。
+
+`fade` 是每级距离里拿来抖动过渡到下一级的份额：默认 0.1，0 是立刻切换。两级各占互补的像素，所以不是半透明，也没有哪个像素漏画或画两次。
+
+## 用更简单的模型投影
+
+一棵树落在几级影子里，影子图就把它画几遍，所以影子很快就比画面还贵。替身图从不投影，由最粗的模型代它投。还有三个字段可以管得更细，每一片各有自己的一份：
+
+| 字段 | 意思 |
+| --- | --- |
+| `shadowDistances` | 除最后一级外，每级模型投影到多远，可以和它显示到多远不同。三级模型时，`[25, 25]` 是 25 以内用第一级投影，再远用第三级 |
+| `shadowLevelBias` | 比画面粗几级 |
+| `shadowDistance` | 离相机超过这个距离就没有影子，之前会抖动着淡掉 |
+
+一级的结束距离和前一级相同时，它不会出现在画面里。可以在那里放一个实心模型，树叶的位置只用几团粗块，专门给影子图用：
+
+```js
+levels: [
+  { geometry: near, material, distance: 40 },
+  { geometry: far, material, distance: 190 },
+  { geometry: lumps, material: plain, distance: 190 }, // for shadow maps alone
+  { impostor }
+],
+shadowDistances: [25, 25]
+```
+
+下面的例子有四级影子，覆盖 260 个单位。在 Apple M4 Pro 上用 WebGPU 画 2560 × 1440，镜头不动：
+
+| 怎样投影 | 影子图里的三角形 | 整帧中位 |
+| --- | --- | --- |
+| 和画面用同样的模型 | 1900 万 | 25.5 ms |
+| `shadowLevelBias: 1` | 630 万 | 16.5 ms |
+| `shadowLevelBias: 2` | 300 万 | 11.5 ms |
+| 25 个单位内用枝叶，再远用实心团块 | 510 万 | 9.7 ms |
+| 不投影 | 0 | 5.8 ms |
+
+镂空的树叶在影子图里比三角形数看上去更贵。把 25 到 50 个单位之间的团块换成最粗的枝叶，只多了 70 万个三角形，一帧却从 10.4 ms 变成 16.2 ms。用团块的代价在树冠的明暗上：25 个单位以外，树冠中间背光的部分会平滑一些。
+
+关掉影子不一定省时间，因为受光的树叶比背光的树叶更费。同一片树林的深处，枝叶铺满屏幕时，有影子一帧 13.7 ms，没有影子反而 16.6 ms。
+
+不是成片实例的物体，可以另用一个低面数的网格替它投影，见[用较简单的模型投影](world3d.md#用较简单的模型投影)。这时有三件事容易漏掉：反射探针和倒影镜头默认看得见所有图层，它们的 `layerMask` 也要去掉那一位；投影用的网格会被射线碰到，要把 `pickable` 设成 false；超出 `cullDistance` 之后它既不画，也不再投影。
+
+## 替身图
+
+`bakeImpostor3D(renderer, model, options)` 从上半球的 `grid` × `grid` 个方向给模型拍照，默认 8 × 8，存成两张边长 `grid` × `tile` 的图：一张是颜色和遮盖，一张是法线和高度。拍一个模型约半秒。图就是普通的字节：可以存成 PNG，以后直接交给 `createImpostor3D`，不必每次启动都重拍。
+
+- 图里有法线和高度，所以场景的光、影子和雾落在它上面，和落在模型上一样。
+- `tile` 要配得上切换处模型在屏幕上的大小。7 个单位高的树，在 170 个单位外、竖向 1440 行、视角 50 度时约占 63 个像素；`tile: 128` 给大一倍的树留了余地。再近，图就显得软：把切换距离推远，或拍 256 的。
+- 颜色来自 `color`、`map` 和顶点色，法线来自几何体。法线贴图、自定义着色、金属和自发光不会进图里。带骨骼的、变形的、半透明的和实例化的模型会被拒绝，并说明原因。
+- 从下往上看时，替身图显示的是地平线方向的那一张。
+
+## 花多少时间
+
+例子在四平方公里上画 200,000 棵树和九座房子，约 58,000 份在画面里，25,000 份在影子图里。下表是 Apple M4 Pro 上相邻两帧之间的毫秒数，中位 / 95%，镜头在走，按画布大小绘制，没有后期：
+
+| | WebGPU，2560 × 1440 | WebGL2，2560 × 1440 | WebGPU，1920 × 1080 | WebGL2，1920 × 1080 |
+| --- | --- | --- | --- | --- |
+| 全部打开 | 9.5 / 11.5 | 12.8 / 14.2 | 7.9 / 10.7 | 10.6 / 12.8 |
+| 不投影 | 6.4 / 8.1 | 6.8 / 9.4 | 3.7 / 6.2 | 3.5 / 6.1 |
+| 不画树 | 0.9 / 2.3 | 1.5 / 2.9 | 1.0 / 2.1 | 1.5 / 2.7 |
+| 树改用最粗模型的 `InstancedMesh3D` | 191.8 / 229.1 | 189.7 / 192.8 | 182.0 / 185.7 | 186.1 / 188.5 |
+
+当时机器上还有别的程序在跑，所以只适合上下比较，不要当成保证。镜头在走时，`render()` 在 WebGPU 上占用 CPU 1.1 ms，WebGL2 上 0.8 ms；站着不动时都是 0.3 ms。
+
+`mass.stats` 说明最后一幅画面和它的影子图画了多少份、用了多少次绘制。它们在画面里时，`renderer.info.features` 里的 `mass` 和 `impostor` 是 `active`。
+
+## 其他后端
+
+- **WebGL2** 画出一样的画面。WebGL2 的绘制没有“从第几份开始”，所以每一段多几次调用。想提前编译着色程序，用 `preparePrograms([{ mesh: forest, material }])`，一条请求包括所有级别。
+- **原生游戏**改画模型的普通实例：相机看得见的部分，每级最近的 4,096 份，没有抖动过渡，原来画替身图的远处用最粗的模型。播放器会说一次 `mass-as-plain-instances`。别的不会画海量物件的宿主可以用 `createPlainMass3D(mass)` 做同样的事：调它的 `update(camera)`，再把它的 `meshes` 放到这片物件所在的位置。
+- 需要运动信息的渲染环节，例如随时间累积的抗锯齿，在 WebGPU 上拿得到：一片物件会写出它的节点和相机动了多少。被 `setInstance` 挪动的一份，下一帧直接出现在别处。抖动的花纹固定在屏幕上，这样的环节会把它抹平。
+
+## 限制
+
+- 单独一份没有自己的动作和骨骼；会动的用 `InstancedMesh3D` 或 `SkinnedInstancedMesh3D`。材质的顶点钩子，比如风，会在每一份自己的位置上各跑一遍。
+- 三个轴共用一个大小，这样法线和影子的尺寸才对。最远一级是替身图时，整片的节点也要三个轴放大得一样多：节点拉长或压扁，模型会跟着变，替身图不会。
+- 位置和大小最大到 1e12；32 位数放不下的，`setInstance` 会拒绝。
+- `overrideMaterial` 只画模型，本来画替身图的地方用最粗的模型。
+- 导航、物理和导出 `.glb` 不包括它。场景文件把它列在 `skipped` 里。
+
+例子[森林](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/open-world/forest.mjs)在四平方公里上种了 200,000 棵树，每个部分都有开关，和[开放世界的例子](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/open-world/README.md)一起运行。

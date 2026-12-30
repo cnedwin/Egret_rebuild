@@ -9,6 +9,7 @@ import { Light3D } from './Light3D.js';
 import { type DetailTier3D, detailTier3D, reflectionObservers3D } from './detail3D.js';
 import { Camera3D } from './Camera3D.js';
 import { Attribute3D, Geometry3D } from './Geometry3D.js';
+import { MassInstances3D } from './MassInstances3D.js';
 import { Material3D, createCustomShader3D, createStandardMaterial3D } from './Material3D.js';
 import { Mesh3D } from './Mesh3D.js';
 import { type Object3D, type Scene3D, transformPending3D } from './Object3D.js';
@@ -210,6 +211,7 @@ class ReflectionGuard3D {
           'videoWidth' in material.map.source ||
           'getContext' in material.map.source)) ||
       node.isInstanced ||
+      node instanceof MassInstances3D ||
       node.skeleton ||
       geometry.morphTargets.length ||
       (node.beforeRender && node.beforeRender !== terrainLodHooks3D.get(node))

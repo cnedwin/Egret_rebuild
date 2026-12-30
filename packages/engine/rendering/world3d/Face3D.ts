@@ -4,7 +4,7 @@
 // What a face shows is a function of its layers and its time alone, so a cutscene may jump to any moment.
 import { World3DError, requireFinite3D } from './core3D.js';
 import { hash3D, smooth3D } from './cutsceneCurves3D.js';
-import { Mesh3D } from './Mesh3D.js';
+import { MESH3D_LIMITS, Mesh3D } from './Mesh3D.js';
 import type { Object3D } from './Object3D.js';
 
 /** The names of the 52 face shapes, in the order `FaceLayer3D.values` holds them. Left and right are the character's. */
@@ -68,8 +68,8 @@ export type FaceShape3D = (typeof FACE_SHAPES_3D)[number];
 export type FacePose3D = { readonly [shape in FaceShape3D]?: number };
 
 /**
- * `maxInfluences`: how many morph targets of one mesh the renderers blend at once; they leave out the weakest beyond
- * that. `maxLayers`: the layers of one face.
+ * `maxInfluences`: how many morph targets of one mesh the renderers blend at once unless the mesh sets
+ * `maxMorphInfluences`; they leave out the weakest beyond that. `maxLayers`: the layers of one face.
  */
 export const FACE3D_LIMITS = Object.freeze({ maxInfluences: 8, maxLayers: 16 } as const);
 
@@ -173,7 +173,7 @@ function plainName(name: string): string {
 }
 const unsided = (name: string): string => name.replace(/(Left|Right)$/, '');
 
-const ranked = new Float64Array(FACE3D_LIMITS.maxInfluences + 1);
+const ranked = new Float64Array(MESH3D_LIMITS.maxMorphInfluences + 1);
 const clampUnit = (value: number): number => (value > 0 ? (value < 1 ? value : 1) : 0);
 
 /**
@@ -306,9 +306,9 @@ export class FacePlayer3D {
     return this.#mixed[indexOf.get(shape) ?? -1] ?? 0;
   }
   /**
-   * Targets left out of the last frame, on the mesh that lost most. The renderers blend the
-   * `FACE3D_LIMITS.maxInfluences` strongest targets of a mesh; the face fades out the weaker ones before they are cut,
-   * so nothing pops. Split a face into more meshes, such as brows, lids and mouth, to show more at once.
+   * Targets left out of the last frame, on the mesh that lost most. The renderers blend the strongest targets of a
+   * mesh, as many as its `maxMorphInfluences`, 8 unless set; the face fades out the weaker ones before they are cut,
+   * so nothing pops. Set it to 32 on the meshes of a face that speaks and smiles at once.
    */
   get leftOut(): number {
     return this.#lost;
@@ -355,7 +355,7 @@ export class FacePlayer3D {
     weights.fill(0);
     for (let i = 0; i < shapes.length; i++) weights[targets[i]!]! += mixed[shapes[i]!]! * shares[i]!;
     // Targets the application moves itself, such as a build or a scar, keep their places among the strongest.
-    let room: number = FACE3D_LIMITS.maxInfluences,
+    let room: number = mesh.maxMorphInfluences,
       active = 0;
     for (let i = 0; i < out.length; i++) if (ours[i] === 0 && out[i] !== 0) room--;
     room = Math.max(0, room);
