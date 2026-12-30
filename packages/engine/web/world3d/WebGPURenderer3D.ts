@@ -25,6 +25,7 @@ import {
   customTextureCount3D,
   customTextures3D,
   isCustomArray3D,
+  type CustomShader3D,
   type Material3D
 } from '../../rendering/world3d/Material3D.js';
 import { linearToSrgb, mat4Invert } from '../../rendering/world3d/math3D.js';
@@ -104,7 +105,7 @@ import { postEnvironment3D } from './postEffects3D.js';
 import type { MutablePostFrame3D } from './postEffects3D.js';
 import { PostPlan3D, sceneOutputsOf3D } from './postPlan3D.js';
 import { RenderFeatureRunner3D } from './renderFeatures3D.js';
-import { coversAlike3D, keepsAlpha3D, LATE_3D, PATCH_3D, SceneDepthPlan3D } from './sceneDepthPlan3D.js';
+import { coversAlike3D, extensionsCutAlike3D, LATE_3D, PATCH_3D, SceneDepthPlan3D } from './sceneDepthPlan3D.js';
 import type { Renderer3D, Renderer3DInfo, ToneMapping3D } from './frame3D.js';
 import {
   DEPTH_RESOLVE_WGSL_3D,
@@ -637,6 +638,10 @@ export class WebGPURenderer3D implements Renderer3D {
   #softDepth = false;
   /** Where that image comes from. */
   private readonly sceneDepthPlan = new SceneDepthPlan3D('webgpu');
+  readonly #hookCuts = new WeakMap<
+    CustomShader3D,
+    { readonly wgsl: string | undefined; readonly wgslNormal: string | undefined; readonly cuts: boolean }
+  >();
   /** Copies the scene's depth into that image. */
   #depthCopy:
     | {
@@ -3464,21 +3469,25 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#metrics.end(pass, true);
     this.resetPassState();
   }
+  /** Whether a hook of a shader cuts holes. Asked of every item of a frame, so the sources are searched only once. */
+  private hookCuts(shader: CustomShader3D): boolean {
+    const { wgsl, wgslNormal } = shader;
+    let known = this.#hookCuts.get(shader);
+    if (!known || known.wgsl !== wgsl || known.wgslNormal !== wgslNormal)
+      this.#hookCuts.set(
+        shader,
+        (known = { wgsl, wgslNormal, cuts: hookDiscards3D(wgsl) || hookDiscards3D(wgslNormal) })
+      );
+    return known.cuts;
+  }
   /** Whether the scene gives an item the depth the pass before it would: see SceneDepthPlan3D. */
   private readonly drawsItsDepth = (item: RenderItem3D): boolean => {
-    if (!coversAlike3D(item)) return false;
-    const { shader, extension, alphaMode } = item.material;
-    if (shader && (hookDiscards3D(shader.wgsl) || hookDiscards3D(shader.wgslNormal))) return false;
-    const program = extension?.program,
-      { extensions } = this.#selection;
-    let cuts = alphaMode === 'mask' || program?.wgsl.depth !== undefined,
-      kept = program === undefined || keepsAlpha3D(program);
-    for (const { extension: added } of extensions) {
-      if (!added) continue;
-      cuts ||= added.wgsl.depth !== undefined;
-      kept &&= keepsAlpha3D(added);
-    }
-    return kept || !cuts;
+    const { shader } = item.material;
+    if (!coversAlike3D(item) || (shader && this.hookCuts(shader))) return false;
+    return (
+      (!item.material.extension && this.#selection.extensions.length === 0) ||
+      extensionsCutAlike3D(item, this.#selection.extensions)
+    );
   };
   /**
    * Take the depth of what the scene has drawn so far for its soft surfaces, and add what the scene leaves out or
