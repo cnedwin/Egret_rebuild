@@ -22,4 +22,5 @@ export { AutoExposure3D, createAutoExposure3D } from '../../packages/engine/dist
 export { COLOR_LUT_LIMITS_3D, ColorGrade3D, ColorLut3D, bakeColorLut3D, createColorGrade3D, createColorLut3D, parseCubeLut3D } from '../../packages/engine/dist/web/world3d/postLut3D.js';
 export { MotionBlur3D, createMotionBlur3D } from '../../packages/engine/dist/web/world3d/postMotionBlur3D.js';
 export { ScreenReflections3D, createScreenReflections3D } from '../../packages/engine/dist/web/world3d/postReflections3D.js';
+export { TemporalAA3D, createTemporalAA3D } from '../../packages/engine/dist/web/world3d/temporal3D.js';
 export { createRegionStream3D } from '../../packages/engine/dist/web/world3d/regionStream3D.js';

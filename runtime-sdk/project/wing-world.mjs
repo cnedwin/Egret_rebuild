@@ -56,6 +56,8 @@ const SCREEN_EFFECTS = ['reflections','autoExposure','lut','motionBlur'];
 function postSettings(renderer, automaticBloom, report) {
   const p = renderer.postProcess;
   for (const name of SCREEN_EFFECTS) if (p[name]?.enabled) report('screen-effect-left-out');
+  // The browser gathers frames in buffers of its own. Here each frame is shown by itself.
+  if (p.temporal?.enabled) report('temporal-as-single-frames');
   const limit = (value,low,high,fallback) => {
     const result = clamp(value,low,high,fallback);
     if (result !== value) report('normalized-post-settings');

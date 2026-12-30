@@ -122,3 +122,5 @@ export {
   parseCubeLut3D
 } from './postLut3D.js';
 export type { ColorGradeOptions3D, ColorLutOptions3D } from './postLut3D.js';
+export { createTemporalAA3D } from './temporal3D.js';
+export type { TemporalAA3D, TemporalAAOptions3D } from './temporal3D.js';
