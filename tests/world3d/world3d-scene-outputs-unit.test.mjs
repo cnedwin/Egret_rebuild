@@ -84,6 +84,45 @@ test('UNIT OX01 a pass has the attachments asked for, and the one it always had 
   assert.ok(!recording.live.has(movement));
 });
 
+test('UNIT OX09 a surface tells how much of its surroundings it shows, and reflections take back no more', async t => {
+  const { renderer, add, frame, ask } = await open(t);
+  add(w.createStandardMaterial3D({}));
+  ask(NORMAL);
+  const [draw] = frame().pass.draws,
+    packed = /written\.surface = vec4f\([^;]*?0\.5 \+ 0\.5, (.*), \(2\.0 \+ s\.metallic\)/.exec(draw.pipeline.code)[1],
+    { floor } = Math,
+    clamp = (value, low, high) => Math.min(Math.max(value, low), high),
+    store = Function('floor', 'clamp', 's', 'occlusion', 'material', 'return ' + packed).bind(null, floor, clamp),
+    /** As the attachment keeps it, in ten bits. */
+    kept = (roughness, occlusion, intensity) =>
+      Math.round(store({ roughness }, occlusion, { params: { y: intensity } }) * 1023) / 1023;
+  renderer.postProcess.passes = [];
+  renderer.postProcess.reflections = webgpu.createScreenReflections3D();
+  const resolve = frame()
+      .passes.flatMap(pass => pass.draws)
+      .map(({ pipeline }) => pipeline.code)
+      .find(code => code.includes('let share = mix(vec3f(0.04)')),
+    shown = Function(
+      'surface',
+      'return ' + /let drawn = environment \* f32\(u32\((.*?)\) & 15u\) \/ 15\.0;/.exec(resolve)[1]
+    );
+  for (const roughness of [0, 0.08, 0.31, 0.6, 1])
+    for (const [occlusion, intensity, share] of [
+      [1, 1, 1],
+      [1, 0, 0],
+      [0, 1, 0],
+      [0.5, 0.8, 0.4],
+      [1, 3, 1]
+    ]) {
+      const b = kept(roughness, occlusion, intensity);
+      assert.ok(Math.abs(b - roughness) < 1 / 64, `roughness ${roughness}: ${b}`);
+      assert.ok(Math.abs((floor(shown({ b })) & 15) / 15 - share) < 1 / 29, `${occlusion} × ${intensity}`);
+    }
+  // Both what is taken back and the colour of a metal go by the part that was drawn.
+  assert.match(resolve, /scene\.rgb - drawn \* found\.a/);
+  assert.match(resolve, /scene\.rgb \/ max\(drawn,/);
+});
+
 test('UNIT OX02 only the scene pass of the chain writes them', async t => {
   const { renderer, add, frame, ask } = await open(t);
   add(w.createStandardMaterial3D({}));

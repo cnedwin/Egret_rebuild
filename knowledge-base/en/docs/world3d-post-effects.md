@@ -43,6 +43,10 @@ Settings may be changed in any frame. Switching them builds no renderer. On WebG
 
 Only what is in the picture can be reflected: nothing behind the camera, beyond the picture's edge or behind something else. Reflections fade towards those places. They need a perspective camera and materials lit by the scene; with an orthographic camera `features.reflections` says `unavailable` and the picture is as without them. [water](world3d.md) draws its own reflections and gets none here, nor does glass that writes depth.
 
+Smoke, soft particles and other transparent things that write no depth are not seen by this effect: the reflection of a smooth floor behind them is drawn over them, as strong as if they were not there. Keep thick smoke away from wet ground and mirrors, or lower `intensity` while it covers them.
+
+A material with a lower `environmentIntensity`, or dark in its `occlusionMap`, gives back only the part of the environment's reflection it drew, in steps of 1/15; what is found in the picture it shows whole. It has its share in the same number as `sceneRoughness`, which is right to within 1/64.
+
 ## Automatic exposure
 
 `createAutoExposure3D` measures the average brightness of the picture on a logarithmic scale and multiplies it so that a middle grey comes out as one. Bloom and the tone curve then work with the result, and `renderer.exposure` still multiplies on top.

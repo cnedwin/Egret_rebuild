@@ -540,7 +540,7 @@ function outputValue(f: ShaderFeatures3D, color: string): string {
       outputs & SCENE_OUTPUTS_3D.normal
         ? `var folded = s.normal.xy / (abs(s.normal.x) + abs(s.normal.y) + abs(s.normal.z));
     if (s.normal.z < 0.0) { folded = (1.0 - abs(folded.yx)) * select(vec2f(-1.0), vec2f(1.0), folded >= vec2f(0.0)); }
-    written.surface = vec4f(folded * 0.5 + 0.5, ${f.shading === 'standard' ? 's.roughness, (2.0 + s.metallic) / 3.0' : '1.0, 2.0 / 3.0'});
+    written.surface = vec4f(folded * 0.5 + 0.5, ${f.shading === 'standard' ? `(floor(clamp(s.roughness, 0.0, 1.0) * 63.9375) * 16.0 + ${f.reflectionMap ? '15.0' : 'floor(clamp(occlusion * material.params.y, 0.0, 1.0) * 15.0 + 0.5)'}) / 1023.0, (2.0 + s.metallic) / 3.0` : '1.0, 2.0 / 3.0'});
     `
         : outputs & SCENE_OUTPUTS_3D.noNormal
           ? 'written.surface = vec4f(0.0);\n    '

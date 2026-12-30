@@ -383,13 +383,15 @@ fn environmentAt(ray: vec3f, roughness: f32) -> vec3f {
     let view = viewRay(clip);
     let nv = max(-dot(normal, view), 0.0);
     let environment = environmentAt(reflect(view, normal), surface.b);
+    // A material may show less of its surroundings than there is, by its occlusion and environmentIntensity.
+    let drawn = environment * f32(u32(surface.b * 1023.0 + 0.5) & 15u) / 15.0;
     let metal = clamp(surface.a * 3.0 - 2.0, 0.0, 1.0);
     // The same estimate of the environment's share that the material uses.
     let r = surface.b * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.04, -0.04);
     let a004 = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
     let scaleBias = vec2f(-1.04, 1.04) * a004 + r.zw;
     // A metal shows little but its reflection, so its color is the scene's over the environment's.
-    let tint = clamp((scene.rgb / max(environment, vec3f(1e-3)) - scaleBias.y) / max(scaleBias.x, 1e-3), vec3f(0.0), vec3f(1.0));
+    let tint = clamp((scene.rgb / max(drawn, vec3f(1e-3)) - scaleBias.y) / max(scaleBias.x, 1e-3), vec3f(0.0), vec3f(1.0));
     let share = mix(vec3f(0.04), tint, metal) * scaleBias.x + scaleBias.y;
     var clear = 1.0;
     if (params.fog.x > 0.5) {
@@ -397,9 +399,8 @@ fn environmentAt(ray: vec3f, roughness: f32) -> vec3f {
         clear = 1.0 - smoothstep(params.fog.y, params.fog.z, far);
         if (params.fog.x > 1.5) { clear = exp(-params.fog.y * params.fog.y * far * far); }
     }
-    // A material may take less of the environment than the scene has. Then there is less to take back, and what was
-    // found is shown all the same.
-    let rest = max(scene.rgb - environment * found.a * share * clear, vec3f(0.0));
+    // What was found is shown whole, also by a material that shows little of its surroundings.
+    let rest = max(scene.rgb - drawn * found.a * share * clear, vec3f(0.0));
     return vec4f(rest + found.rgb * share * clear, scene.a);
 }`)();
 /**
