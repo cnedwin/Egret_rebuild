@@ -33,6 +33,8 @@ temporal.reset(); // the next frame starts a new picture
 
 Call `reset()` at every cut: a new shot, a teleport, a door into another place. Without it the last shot shows through for a few frames. A second camera needs no call, because every pair of camera and output has a history of its own. For the same reason keep one camera object for one view; a camera made anew each frame never gathers anything. After a pause of many frames, a new canvas size or a lost device the picture starts anew by itself.
 
+What is taken away while the camera rests needs no call either. It is gone in the next frame, but for a faint outline about a pixel wide and its shadow, which fade over about a second. In four of the examples, drawn at 67%, a ball that filled 3% to 8% of the picture was taken away: 1% to 5% of the difference it had made was left after one frame, and 0.2% to 1% after eighteen.
+
 ## How sharp
 
 `sharpness`, 0 to 1, is how much the finished picture is sharpened, 0.5 at first. Set it at any time. A still picture at 0.67 comes close to one with 4x multisampling at full size. While the camera moves it is softer, because each frame brings fewer samples than the picture has pixels. When that shows, raise `sharpness`, up to 1. A sharpened pixel stays between the colors around it, so no bright rim appears, and `sharpness` can bring back only part of what is missing. `renderScale` brings back more.

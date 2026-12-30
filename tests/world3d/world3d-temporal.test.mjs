@@ -665,3 +665,32 @@ test('TA23 what is out of focus is blurred in each frame before the frames are g
   temporal.enabled = false;
   assert.deepEqual(blur(frame()).size, [120, 60], 'without it as before: over the finished size');
 });
+
+test('TA24 what is taken away takes its frames along, and what only comes and goes does not', async t => {
+  const { scene, add, frame } = await open(t),
+    target = new w.RenderTarget3D(64, 32),
+    seen = new Set();
+  add(w.createBoxGeometry3D());
+  for (const background of [[0.1, 0.2, 0.3], undefined]) {
+    scene.background = background;
+    // One line of the shader read as a function: how much of what was gathered stays. It knows things by their
+    // nearness, which is one over their distance.
+    const { code } = frame(target).resolve.draws[0].pipeline,
+      line = /covered \*= (1\.0 - resting [^;]*);/.exec(code)?.[1],
+      smoothstep = (low, high, value) => {
+        const at = Math.min(1, Math.max(0, (value - low) / (high - low)));
+        return at * at * (3 - 2 * at);
+      },
+      names = ['resting', 'thinBefore', 'slope', 'nearBefore', 'expected'],
+      formula = new Function('smoothstep', ...names, `return ${line};`),
+      stays = (before, now, { resting = 1, thin = 0, slope = 0 } = {}) =>
+        formula(smoothstep, resting, thin, slope, 1 / before, 1 / now);
+    seen.add(code);
+    assert.equal(stays(4, 10), 0, 'a thing 4 m away is gone, and what lies 10 m away starts anew');
+    assert.equal(stays(10, 4), 1, 'a thing that comes is left to the other tests');
+    assert.equal(stays(4, 10, { thin: 1 }), 1, 'a wire this frame has missed');
+    assert.equal(stays(4, 10, { resting: 0 }), 1, 'the picture moves here');
+    assert.equal(stays(4, 4.4, { slope: 0.025 }), 1, 'a floor seen at a flat angle, sampled a little further off');
+  }
+  assert.equal(seen.size, 2, 'with a background and without one');
+});

@@ -205,6 +205,7 @@ ${['vec2f(0.0)', 'vec2f(-1.0, 0.0)', 'vec2f(1.0, 0.0)', 'vec2f(0.0, -1.0)', 'vec
     let previousUv = uv - motion;
     let motionPixels = motion * temporal.shown.xy;
     let speed = length(motionPixels);
+    let resting = 1.0 - smoothstep(0.02, 0.3, speed);
     // What lies behind an edge. When it passes by, the edge must not keep its color.
     var passing = 0.0;
     if (edge > 0.0) {
@@ -244,6 +245,11 @@ ${['vec2f(0.0)', 'vec2f(-1.0, 0.0)', 'vec2f(1.0, 0.0)', 'vec2f(0.0, -1.0)', 'vec
         let expected = select(nearest / max(moved.z, 1.0e-4), nearest, temporal.inverseDepth.z > 0.5);
         let apart = length(unpackMotion(memory.x & 0xffffu) - motionPixels);
         covered = 1.0 - smoothstep(0.02, 0.06, abs(nearBefore / expected - 1.0)) * smoothstep(0.75, 2.0, apart);
+        // Where nothing moves, what stood nearer and was no thin thing does not come and go: it was taken away. The shift
+        // alone changes the nearest distance by no more than the slope of the surface, and an edge has no slope.
+        let thinBefore = f32((memory.y >> 8u) & 255u) / 255.0;
+        let slope = (abs(around.y - around.x) + abs(around.w - around.z)) * (1.0 - edge);
+        covered *= 1.0 - resting * (1.0 - thinBefore) * smoothstep(0.02, 0.06, (nearBefore - slope) / expected - 1.0);
         // The brightness around the pixel hardly depends on the shift, less so than the colors do on themselves. When it
         // moves all the same, the light changed or something passed, and what was gathered shows the past.
         let levelBefore = unpackLevel(memory.y >> 24u);
@@ -253,7 +259,7 @@ ${['vec2f(0.0)', 'vec2f(-1.0, 0.0)', 'vec2f(1.0, 0.0)', 'vec2f(0.0, -1.0)', 'vec
         level = mix(levelBefore, level, max(0.3, changed));
         covered *= 1.0 - changed;
         let fade = 1.0 / temporal.limits.z;
-        thin = max(edge, (f32((memory.y >> 8u) & 255u) / 255.0 - fade * 0.5) * covered);
+        thin = max(edge, (thinBefore - fade * 0.5) * covered);
         sure = (f32(memory.y & 255u) / 255.0) * covered;
     }
 
@@ -261,7 +267,6 @@ ${['vec2f(0.0)', 'vec2f(-1.0, 0.0)', 'vec2f(1.0, 0.0)', 'vec2f(0.0, -1.0)', 'vec
     let ready = saturate(history.a * covered / temporal.kernel.w);
     let weight = mix(weights.y, weights.x, ready);
     let current = mix(wideSum, narrowSum, ready) / max(weight, 1.0e-6);
-    let resting = 1.0 - smoothstep(0.02, 0.3, speed);
     let reach = deviation * mix(1.0, 1.5, resting);
     let boxLow = max(low, mean - reach);
     let boxHigh = min(high, mean + reach);
