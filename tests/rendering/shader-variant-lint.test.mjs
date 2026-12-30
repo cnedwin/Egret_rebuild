@@ -441,3 +441,9 @@ test('UNIT SV15 the shaders of masses read their own rows on both backends, and 
     code: 'WORLD3D_SHADER_FAILED'
   });
 });
+
+test('UNIT SV16 the census compiles the end of screen reflections with and without the light probes of a scene', () => {
+  const ids = variants.webgpu.map(variant => variant.id);
+  for (const name of ['resolve', 'resolve-probes'])
+    assert.equal(ids.filter(id => id === 'post/reflections/' + name).length, 1, name);
+});
