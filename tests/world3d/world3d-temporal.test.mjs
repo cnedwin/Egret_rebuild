@@ -148,7 +148,7 @@ const moved = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
 test('TA05 createTemporalAA3D checks its numbers, and the setting takes nothing else', async t => {
   assert.equal(createTemporalAA3D().sharpness, 0.5);
   assert.equal(createTemporalAA3D({ sharpness: 0 }).sharpness, 0);
-  for (const sharpness of [-0.1, 1.1, Number.NaN, '1x'])
+  for (const sharpness of [-0.1, 1.1, Number.NaN, '1x', '1', null])
     assert.throws(() => createTemporalAA3D({ sharpness }), { code: 'WORLD3D_INPUT_INVALID', message: /from 0 to 1/ });
   const { postProcess, frame, add } = await open(t);
   add(w.createBoxGeometry3D());

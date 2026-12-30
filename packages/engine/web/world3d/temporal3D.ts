@@ -26,7 +26,7 @@ export class TemporalAA3D {
     return this.#sharpness;
   }
   set sharpness(value: number) {
-    if (!(value >= 0 && value <= 1))
+    if (typeof value !== 'number' || !(value >= 0 && value <= 1))
       throw new World3DError('WORLD3D_INPUT_INVALID', 'temporal sharpness is a number from 0 to 1');
     this.#sharpness = value;
   }

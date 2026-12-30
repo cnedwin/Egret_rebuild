@@ -75,7 +75,7 @@ A hook gets its last numbers without any change to its source: the renderer runs
 
 - While frames are gathered the scene is not multisampled. `info.features.msaa` is `unavailable` if you ask for both.
 - Materials with `toneMapped = false` are drawn after the whole chain, so signs and markers are neither gathered nor softened. Where something stands in front of them, that edge has the pixels of the scene.
-- Small, fast sparks turn into short smears. `toneMapped = false` on their material keeps them crisp.
+- Small, fast sparks turn into short smears. `toneMapped = false` on their material keeps them crisp, and shows their color as it is given, without exposure or tone mapping.
 - Depth of field blurs each frame before it is gathered, so thin things in front of a blurred distance stay steady.
 - A scene without a background keeps its transparency, in a render target and on a canvas made with `alpha: true`.
 - A second scene drawn over the first with `autoClear = false`, as a hand with a tool, is gathered with it. Leave its `background` undefined. Its camera may be the same or another.

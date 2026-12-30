@@ -75,7 +75,7 @@ temporal.reset(); // the next frame starts a new picture
 
 - 累积画面时，场景不做多重采样。两样都要求时，`info.features.msaa` 是 `unavailable`。
 - `toneMapped = false` 的材质在整条后期之后绘制，所以牌子和标记既不参与累积，也不会变软。有东西挡在前面时，遮挡的边是场景像素的粗细。
-- 又小又快的火星会拖成短短的一抹。给它的材质设上 `toneMapped = false`，就能保持清楚。
+- 又小又快的火星会拖成短短的一抹。给它的材质设上 `toneMapped = false`，就能保持清楚；颜色会照原样显示，不再经过曝光和色调映射。
 - 景深先把每一帧虚化，再参与累积，所以虚化的远景前面的细东西不会闪。
 - 没有背景的场景保留透明，画到渲染目标或用 `alpha: true` 创建的画布都一样。
 - 用 `autoClear = false` 叠在上面的第二个场景（比如拿着工具的手）会一起累积。它的 `background` 要留空，相机可以是同一个，也可以另用一个。
