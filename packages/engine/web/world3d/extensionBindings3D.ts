@@ -245,6 +245,13 @@ export class ExtensionBindings3D {
       entries
     }));
   }
+  /** `probeData` and `reflectionProbes` of the view last drawn. */
+  get storage(): GPUBuffer {
+    return this.#storage;
+  }
+  get cubes(): GPUTextureView {
+    return this.#cubes;
+  }
   /** Stands in for draw data nobody has. */
   get zeros(): GPUBuffer {
     return this.#zeros;

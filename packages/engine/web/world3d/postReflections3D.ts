@@ -5,9 +5,11 @@
 // do. Rays are not random, so the picture is still when the scene is, and needs no history. Where a ray finds nothing
 // the surface keeps the reflection its material already drew, and the two are blended, never cut.
 import { World3DError, requireFinite3D } from '../../rendering/world3d/core3D.js';
+import { FRAME_EXT_WGSL_3D } from './frameExt3D.js';
 import { FX_FRAME_3D, FxPass3D } from './fullscreenFx3D.js';
 import type { PostContext3D, PostEffect3D, PostResource3D } from './postEffects3D.js';
 import { POST_NEEDS_3D } from './postPass3D.js';
+import { INDIRECT_LIGHT_WGSL_3D } from './probeShader3D.js';
 
 /** Screen-space reflections to make. */
 export interface ScreenReflectionsOptions3D {
@@ -398,6 +400,23 @@ fn environmentAt(ray: vec3f, roughness: f32) -> vec3f {
     let rest = max(scene.rgb - environment * found.a * share * clear, vec3f(0.0));
     return vec4f(rest + found.rgb * share * clear, scene.a);
 }`;
+/**
+ * The same in a scene with an IndirectLight3D, whose surfaces reflect the probes around them. Taking back the open
+ * sky from a room that never showed it would leave the floor black under what was found.
+ */
+export const REFLECTION_RESOLVE_PROBES_WGSL_3D =
+  FRAME_EXT_WGSL_3D.replace('@binding(9)', '@binding(7)') +
+  /* wgsl */ `@group(0) @binding(8) var<storage, read> probeData: array<vec4f>;
+@group(0) @binding(9) var reflectionProbes: texture_cube_array<f32>;
+` +
+  INDIRECT_LIGHT_WGSL_3D.declareColor +
+  REFLECTION_RESOLVE_WGSL_3D.replace(
+    'let environment = environmentAt(reflect(view, normal), surface.b);',
+    `let ray = reflect(view, normal);
+    let point = params.inverseViewProjection * clip;
+    let place = point.xyz / point.w;
+    let environment = probePictures(place, normal, ray, surface.b, probeReflection(probesAround(place, normal), ray, environmentAt(ray, surface.b)));`
+  );
 
 export function writeReflectionParams3D(
   out: Float32Array,
@@ -467,8 +486,15 @@ export function makeScreenReflections3D(): PostEffect3D {
       REFLECTION_RESOLVE_WGSL_3D,
       ['uniform', 'texture', 'depth', 'texture', 'texture', 'cube', 'sampler'],
       PICTURE
+    ),
+    resolveProbes = new FxPass3D(
+      'resolve-probes',
+      'reflect',
+      REFLECTION_RESOLVE_PROBES_WGSL_3D,
+      [...resolve.bindings, 'uniform', 'storage', 'cubes'],
+      PICTURE
     );
-  const passes = [depthFirst, depthNext, blur, trace, smooth, resolve],
+  const passes = [depthFirst, depthNext, blur, trace, smooth],
     depthGroups = Array.from({ length: DEPTH_LEVELS }, (_, i) => 'depth' + i),
     blurGroups = Array.from({ length: COLOR_LEVELS }, (_, i) => 'blur' + i),
     params = new Float32Array(REFLECTION_PARAMS_FLOATS_3D),
@@ -486,6 +512,7 @@ export function makeScreenReflections3D(): PostEffect3D {
     needs: () => POST_NEEDS_3D.depth | POST_NEEDS_3D.normal,
     warm(maker) {
       for (const pass of passes) pass.warm(maker);
+      (maker.probes ? resolveProbes : resolve).warm(maker);
     },
     record(c) {
       const settings = asked(c.settings.reflections);
@@ -539,11 +566,13 @@ export function makeScreenReflections3D(): PostEffect3D {
       list[4] = smoothed;
       list[5] = c.environment.cube;
       list[6] = c.environment.sampler;
-      resolve.draw(c, c.write(), width, height, list);
+      const { probes } = c.environment;
+      if (probes) list.push(c.frameBuffer, probes.data, probes.pictures);
+      (probes ? resolveProbes : resolve).draw(c, c.write(), width, height, list);
       list.length = 0;
     },
     forgetDevice() {
-      for (const pass of passes) pass.forget();
+      for (const pass of [...passes, resolve, resolveProbes]) pass.forget();
       sampler = undefined;
     },
     dispose() {}

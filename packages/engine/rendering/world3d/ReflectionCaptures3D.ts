@@ -21,6 +21,9 @@ interface Picture {
   version: number;
   arrangement: number;
   brightness: number;
+  /** The version of the probe that was last asked for, and how many probes had been lit by then. */
+  asked: number;
+  askedAt: number;
   /** How bright it is there now, and the update of the light that was worked out at. */
   current: number;
   currentAt: number;
@@ -72,6 +75,10 @@ export class ReflectionCaptures3D {
       const probe = ordered[i]!,
         picture = this.#pictures.get(probe)!;
       if (this.stale(probe, picture, light)) left++;
+      if (picture.asked !== probe.version) {
+        picture.asked = probe.version;
+        picture.askedAt = light.lit;
+      }
       if (picture.ready) picture.shown = Math.min(picture.shown + 1 / APPEAR_FRAMES_3D, 1);
       if (picture.currentAt !== light.changedAt) {
         picture.current = light.brightnessAt(probe.position);
@@ -104,6 +111,8 @@ export class ReflectionCaptures3D {
         version: -1,
         arrangement: -1,
         brightness: 0,
+        asked: -1,
+        askedAt: 0,
         current: 0,
         currentAt: -1
       });
@@ -126,6 +135,10 @@ export class ReflectionCaptures3D {
       for (const probe of this.#ordered) {
         const picture = this.#pictures.get(probe)!;
         if (!this.stale(probe, picture, light) || (chosen && picture.ready)) continue;
+        // Asked for because the sun went on, it waits until each light probe was lit once since. Under a sun that
+        // never rests that is after one round.
+        if (picture.asked !== probe.version || (light.following && light.lit - picture.askedAt < light.probeCount))
+          continue;
         chosen = probe;
         if (!picture.ready) break;
       }
