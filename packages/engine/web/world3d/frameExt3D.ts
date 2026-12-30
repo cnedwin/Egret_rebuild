@@ -55,7 +55,7 @@ struct FrameExt {
 @group(0) @binding(9) var<uniform> frameExt: FrameExt;
 `;
 /** What a color module has besides; a depth pass does not bind them. */
-export const FRAME_EXT_COLOR_WGSL_3D = /* wgsl */ `@group(0) @binding(10) var<storage, read> probeData: array<vec4f>;
+export const FRAME_EXT_COLOR_WGSL_3D = /* wgsl */ `@group(0) @binding(10) var<storage, read> probeData: array<vec4u>;
 @group(0) @binding(11) var reflectionProbes: texture_cube_array<f32>;
 @group(0) @binding(12) var<storage, read> previousData: array<vec4f>;
 `;

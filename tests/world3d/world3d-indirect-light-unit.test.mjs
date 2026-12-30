@@ -12,8 +12,43 @@ import { FRAME_EXT_OFFSETS_3D } from '../../packages/engine/dist/web/world3d/fra
 import { recordingDevice } from '../fixtures/world3d-device-recording.mjs';
 import { recordingGL } from '../fixtures/world3d-recording.mjs';
 
+/** Numbers a probe has in a volume's records; words of 32 bits before the probes on the card, and that one takes there. */
 const PROBE_FLOATS = 24,
-  RECORDS = 8 * 16 + 16 * 16;
+  RECORDS = 8 * 16 + 16 * 16,
+  PROBE_WORDS = 16;
+const fromHalf = half => {
+  const power = (half >> 10) & 31,
+    part = (half & 1023) / 1024;
+  return (half & 0x8000 ? -1 : 1) * (power ? 2 ** (power - 15) * (1 + part) : 2 ** -14 * part);
+};
+/**
+ * Hold what the card has of a volume against its records: the light of its probes, each number as near as a half float
+ * comes, and then for each cell what the eight probes at its corners see of it.
+ */
+function assertHeld(recording, draw, volume, start = RECORDS) {
+  const words = new Uint32Array(recording.bound(draw, 0, 10).data),
+    { records, probeCount } = volume,
+    [nx, ny, nz] = volume.counts;
+  for (let i = 0; i < probeCount * 16; i++) {
+    const word = words[start + (i >> 1)],
+      got = fromHalf(i & 1 ? word >>> 16 : word & 0xffff),
+      want = records[(i >> 4) * PROBE_FLOATS + (i & 15)];
+    if (Math.abs(got - want) > Math.max(Math.abs(want) / 2048, 2 ** -25))
+      assert.fail(`light ${i & 15} of probe ${i >> 4} is ${got}, not ${want}`);
+  }
+  for (let z = 0; z < nz - 1; z++)
+    for (let y = 0; y < ny - 1; y++)
+      for (let x = 0; x < nx - 1; x++)
+        for (let near = 0; near < 8; near++) {
+          const cell = (z * ny + y) * nx + x,
+            probe = cell + (near & 1) + ((near >> 1) & 1) * nx + (near >> 2) * nx * ny,
+            // Seen from a probe, the cell lies across from the probe's own corner of it.
+            reach = records[probe * PROBE_FLOATS + 16 + 7 - near],
+            got = words[start + (probeCount + cell) * (PROBE_WORDS / 2) + near];
+          if (got !== (reach < 0 ? 0xffffffff : reach))
+            assert.fail(`corner ${near} of cell ${cell} is ${got}, not ${reach}`);
+        }
+}
 /** A lit corner: a floor, a wall and a ball, baked with few rays. */
 function stage({ probes = 1, volumes = 1 } = {}) {
   const scene = new w.Scene3D(),
@@ -92,9 +127,9 @@ test('UNIT IL01 surfaces read the probes of their scene, and a scene without any
   assert.ok(shown.length === 2 && shown.every(usesProbes));
   assert.deepEqual(renderer.info.features, { indirectLight: 'active' });
   const data = new Float32Array(recording.bound(shown[0], 0, 10).data);
-  assert.equal(data.length, RECORDS + volume.probeCount * PROBE_FLOATS);
+  assert.equal(data.length, RECORDS + volume.probeCount * PROBE_WORDS);
   assert.deepEqual(data.subarray(8, 12), Float32Array.of(...volume.counts, 1), 'there from the first picture');
-  assert.deepEqual(data.subarray(RECORDS), volume.records);
+  assertHeld(recording, shown[0], volume);
   assert.ok(volume.records.some((value, i) => i % PROBE_FLOATS === 4 && value > 0));
   assert.deepEqual(gridOf(recording, shown[0]).slice(0, 2), [1, 0]);
   // Out of the scene again, the old pipelines draw on.
@@ -129,8 +164,11 @@ test('UNIT IL03 a quiet scene uploads no probe, and a turned sun those it reache
     [volume] = light.volumes;
   const uploaded = ({ writes }) =>
     writes
-      .filter(write => write.buffer?.label === 'light probes' && write.offset >= RECORDS * 4)
-      .reduce((sum, write) => sum + write.data.byteLength / 4 / PROBE_FLOATS, 0);
+      .filter(({ buffer, offset }) => {
+        const probe = (offset / 4 - RECORDS) / (PROBE_WORDS / 2);
+        return buffer?.label === 'light probes' && probe >= 0 && probe < volume.probeCount;
+      })
+      .reduce((sum, write) => sum + write.data.byteLength / 4 / (PROBE_WORDS / 2), 0);
   assert.equal(uploaded(frame(scene, camera)), volume.probeCount);
   assert.equal(uploaded(frame(scene, camera)), 0);
   light.probesPerFrame = 7;
@@ -144,7 +182,7 @@ test('UNIT IL03 a quiet scene uploads no probe, and a turned sun those it reache
     [draw] = onCanvas(drawn, recording);
   }
   assert.equal(sum, volume.probeCount);
-  assert.deepEqual(new Float32Array(recording.bound(draw, 0, 10).data).subarray(RECORDS), volume.records);
+  assertHeld(recording, draw, volume);
 });
 
 test('UNIT IL04 a picture is taken a side a frame, as plain light, without the pictures there are', async t => {
@@ -247,7 +285,7 @@ test('UNIT IL06 another device gets everything again, and the old one is not ask
   renderer.render(scene, camera);
   const drawn = next.take(),
     [draw] = drawn.draws.filter(usesProbes);
-  assert.deepEqual(new Float32Array(next.bound(draw, 0, 10).data).subarray(RECORDS), light.volumes[0].records);
+  assertHeld(next, draw, light.volumes[0]);
   assert.equal(light.picturesLeft, 1);
   assert.equal(settle(scene, camera), 6);
   assert.equal(recording.take().writes.length, 0);
@@ -259,14 +297,14 @@ test('UNIT IL07 two renderers of one scene each have all of its light and pictur
     { scene, camera, light, sun } = stage(),
     [volume] = light.volumes;
   light.probesPerFrame = 5;
-  const held = ({ recording, frame }) => {
+  const holds = ({ recording, frame }) => {
     const [draw] = onCanvas(frame(scene, camera), recording);
-    return new Float32Array(recording.bound(draw, 0, 10).data).slice(RECORDS);
+    assertHeld(recording, draw, volume);
   };
-  held(one);
-  held(two);
+  holds(one);
+  holds(two);
   sun.setPosition(-3, 1, 2).lookAt(0, 0, 0);
-  for (let i = 0; i < 12; i++) for (const own of [one, two]) assert.deepEqual(held(own), volume.records);
+  for (let i = 0; i < 12; i++) for (const own of [one, two]) holds(own);
   light.probesPerFrame = 4096;
   for (const { settle } of [one, two]) assert.ok(settle(scene, camera) < 10);
 });
@@ -460,6 +498,36 @@ test('UNIT IL14 screen reflections take back what the probes let a surface show,
   assert.deepEqual([off.pipelines.length, resolve(off)[0].pipeline === lit.pipeline, grid()], [0, true, [0, 0]]);
   scene.indirectLight = undefined;
   assert.ok(!usesProbes(resolve(frame(scene, camera))[0]));
+});
+
+test('UNIT IL15 each volume has its own light and cells on the card, however many probes it holds', async t => {
+  const { recording, frame } = await open(t),
+    { scene, camera, light, sun, box } = stage({ probes: 0, volumes: 2 }),
+    large = new w.LightProbeVolume3D({ min: [-3, 0, -3], max: [3, 2, 3], spacing: 0.5 });
+  // Probes in the middle of this block see nothing: they borrow their light.
+  box([-1.2, 0, -1.2], [1.2, 1.6, 1.2]);
+  w.startLightProbeBake3D(large, scene, { rays: 32 }).finish();
+  assert.ok(large.probeCount > 1024 && large.records.includes(-1));
+  light.volumes.splice(1, 0, large);
+  const holds = () => {
+    const [draw] = onCanvas(frame(scene, camera), recording);
+    let start = RECORDS;
+    for (const volume of light.volumes) {
+      assertHeld(recording, draw, volume, start);
+      start += volume.probeCount * PROBE_WORDS;
+    }
+    assert.equal(recording.bound(draw, 0, 10).data.byteLength, start * 4);
+  };
+  holds();
+  // A slice of each frame's own reaches over the ends of volumes and over more probes than are packed at a time.
+  light.probesPerFrame = 1100;
+  sun.setPosition(-3, 1, 2).lookAt(0, 0, 0);
+  for (let i = 0; i < 4; i++) holds();
+  // Fewer volumes than there is room for: the others move up.
+  light.volumes.shift();
+  const [draw] = onCanvas(frame(scene, camera), recording);
+  assertHeld(recording, draw, large);
+  assertHeld(recording, draw, light.volumes[1], RECORDS + large.probeCount * PROBE_WORDS);
 });
 
 test('a saved scene says that it leaves its indirect light out', () => {

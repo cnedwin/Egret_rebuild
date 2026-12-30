@@ -65,7 +65,7 @@ The volume above has 3,105 probes, and its bake is 0.75 seconds of work on an Ap
 
 ## Limits
 
-- Up to 8 volumes and 262,144 probes in a scene. A probe takes 96 bytes on the graphics card, and about 550 in main memory with the 15 suns of a bake without `suns`; `volume.byteLength` tells.
+- Up to 8 volumes and 262,144 probes in a scene. A probe takes 64 bytes on the graphics card, and about 550 in main memory with the 15 suns of a bake without `suns`; `volume.byteLength` tells.
 - Light comes through a wall thinner than about a tenth of the spacing, or thinner than 0.4 of it where the wall runs across the grid; there it shows first along the corners of the room. Turn the volume with `yaw`, thicken the wall in a stand-in mesh for the bake, or space the probes closer.
 - A probe holds light in broad strokes. Small patches of sunlight do not show at their exact place in what they send back, and a wall close to a brightly lit block can come out too bright over one spacing. Space the probes closer there; for contact shadows use ambient occlusion.
 - Surfaces with a light map or without shading keep their own light. `material.environmentIntensity` still scales the sky's part and all reflections.

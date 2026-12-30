@@ -409,7 +409,7 @@ fn environmentAt(ray: vec3f, roughness: f32) -> vec3f {
  */
 export const REFLECTION_RESOLVE_PROBES_WGSL_3D = /* @__PURE__ */ (() =>
   FRAME_EXT_WGSL_3D.replace('@binding(9)', '@binding(7)') +
-  /* wgsl */ `@group(0) @binding(8) var<storage, read> probeData: array<vec4f>;
+  /* wgsl */ `@group(0) @binding(8) var<storage, read> probeData: array<vec4u>;
 @group(0) @binding(9) var reflectionProbes: texture_cube_array<f32>;
 ` +
   INDIRECT_LIGHT_WGSL_3D.declareColor +

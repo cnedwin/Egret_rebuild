@@ -19,7 +19,7 @@ import type { SkyLight3D } from './SkyLight3D.js';
 export const LIGHT_PROBES3D_LIMITS = Object.freeze({ maxProbes: 262144, maxVolumes: 8 } as const);
 
 /**
- * Numbers a probe takes in `records`, which is also how it lies on the graphics card: 96 bytes in six groups of four.
+ * Numbers a probe takes in `records`, in six groups of four. The graphics card gets them packed into 64 bytes.
  *
  * - 0: the share of the sky it sees, as a mean and a slope along x, y and z.
  * - 1 to 3: red, green and blue of the light that surfaces around it send back now, each as a mean and a slope.
@@ -183,7 +183,7 @@ export class LightProbeVolume3D extends Resource3D {
   get baked(): boolean {
     return this.#transfer !== undefined;
   }
-  /** Bytes held in memory; the graphics card holds 96 a probe. */
+  /** Bytes held in memory; the graphics card holds 64 a probe. */
   get byteLength(): number {
     return this.records.byteLength + (this.#transfer?.byteLength ?? 0);
   }

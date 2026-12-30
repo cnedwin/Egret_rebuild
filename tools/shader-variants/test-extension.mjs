@@ -91,8 +91,8 @@ export const TEST_SCENE_EXTENSION = Object.freeze({
 let wet = clamp(frameExt.weather.x * (1.0 - input.censusHeight), 0.0, 1.0);
 s.albedo *= 1.0 - 0.5 * wet;
 s.roughness = mix(s.roughness, 0.1, wet);`,
-    irradiance: 'irradiance += probeData[0].rgb;',
+    irradiance: 'irradiance += bitcast<vec4f>(probeData[0]).rgb;',
     prefiltered:
-      'reflectedLight += textureSampleLevel(reflectionProbes, environmentSampler, reflected, 0, 0.0).rgb * probeData[0].w;'
+      'reflectedLight += textureSampleLevel(reflectionProbes, environmentSampler, reflected, 0, 0.0).rgb * bitcast<f32>(probeData[0].w);'
   }
 });

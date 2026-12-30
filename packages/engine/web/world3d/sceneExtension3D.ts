@@ -61,7 +61,7 @@ export interface SceneExtension3D {
   before?(scene: Scene3D, draw: DrawOwnView3D): void;
   /** A camera and a target like those `before` draws with, if it will, to compile pipelines for ahead of time. */
   ownView?(scene: Scene3D): { readonly camera: Camera3D; readonly target: RenderTarget3D } | undefined;
-  /** `probeData` in WGSL: read-only storage of vec4f, for fragments. One active extension may give it. */
+  /** `probeData` in WGSL: read-only storage of vec4u, for fragments. One active extension may give it. */
   storage?(): GPUBuffer | undefined;
   /** `reflectionProbes` in WGSL: a view of dimension cube-array. One active extension may give it. */
   cubeArray?(): GPUTextureView | undefined;
