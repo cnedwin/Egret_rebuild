@@ -656,7 +656,8 @@ export class PostGraphWebGPU3D implements PostContext3D {
     settings: PostProcessSettings3D,
     plan: PostPlan3D,
     formats: readonly GPUTextureFormat[],
-    jobs: Promise<unknown>[]
+    jobs: Promise<unknown>[],
+    probes: boolean
   ): void {
     if (isPostPass3D(step)) {
       this.#plan = plan;
@@ -680,6 +681,7 @@ export class PostGraphWebGPU3D implements PostContext3D {
     step.warm?.({
       device: this.device,
       settings,
+      probes,
       format: this.format,
       pipeline: (name, source, layout, format, blend) => {
         if (pipelines.has(name)) return;

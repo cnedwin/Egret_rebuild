@@ -434,6 +434,34 @@ test('UNIT IL13 a picture asked for as the sun moves on waits for the light prob
   assert.equal(renderer.info.features.indirectLight, 'active');
 });
 
+test('UNIT IL14 screen reflections take back what the probes let a surface show, not the open sky', async t => {
+  const { recording, renderer, frame, settle } = await open(t, { antialias: false }),
+    { scene, camera, light } = stage(),
+    resolve = ({ draws }) =>
+      draws.filter(draw => draw.pipeline.code?.includes('sampler;') && draw.pipeline.code.includes('var reflections')),
+    surface = ({ draws }) => draws.find(draw => usesProbes(draw) && draw.groups.length > 1);
+  Object.assign(renderer.postProcess, { enabled: true, bloom: false, reflections: webgpu.createScreenReflections3D() });
+  await renderer.preparePipelines(scene, camera);
+  assert.equal(frame(scene, camera).pipelines.length, 0, 'made ahead');
+  settle(scene, camera);
+  const drawn = frame(scene, camera),
+    [lit, ...more] = resolve(drawn);
+  assert.ok(lit && more.length === 0);
+  assert.match(lit.pipeline.code, /probePictures[(]place, normal, ray, surface[.]b, probeReflection[(]probesAround/);
+  // It reads the probes and the pictures the surfaces were drawn with.
+  assert.equal(recording.bound(lit, 0, 8), recording.bound(surface(drawn), 0, 10));
+  assert.equal(recording.bound(lit, 0, 9), recording.bound(surface(drawn), 0, 11));
+  const { probeGrid } = FRAME_EXT_OFFSETS_3D,
+    grid = () => [...new Float32Array(recording.bound(lit, 0, 7).data).subarray(probeGrid, probeGrid + 2)];
+  assert.deepEqual(grid(), [1, 1]);
+  // Switched off, the same program counts none of them.
+  light.enabled = false;
+  const off = frame(scene, camera);
+  assert.deepEqual([off.pipelines.length, resolve(off)[0].pipeline === lit.pipeline, grid()], [0, true, [0, 0]]);
+  scene.indirectLight = undefined;
+  assert.ok(!usesProbes(resolve(frame(scene, camera))[0]));
+});
+
 test('a saved scene says that it leaves its indirect light out', () => {
   const { scene } = stage();
   assert.deepEqual(w.serializeScene3D(scene).skipped, ['indirectLight']);
