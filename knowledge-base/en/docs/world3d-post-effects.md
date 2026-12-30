@@ -41,11 +41,11 @@ Settings may be changed in any frame. Switching them builds no renderer. On WebG
 | `maxDistance` | 60 | How far a ray looks, in world units |
 | `thickness` | 0.4 | How deep things are taken to be behind their visible side |
 
-Only what is in the picture can be reflected: nothing behind the camera, beyond the picture's edge or behind something else. Reflections fade towards those places. They need a perspective camera and materials lit by the scene; with an orthographic camera `features.reflections` says `unavailable` and the picture is as without them. [water](world3d.md) draws its own reflections and gets none here, nor does glass that writes depth.
+Only what is in the picture can be reflected: nothing behind the camera, beyond the picture's edge or behind something else. Reflections fade towards those places. They need a perspective camera and materials lit by the scene; with an orthographic camera `features.reflections` says `unavailable` and the picture is as without them. [water](world3d.md) draws its own reflections and gets none here, nor does glass that writes depth. Surfaces with a light map take nothing from the probes of an indirect light and may come out a little dark.
 
 ## Automatic exposure
 
-`createAutoExposure3D` measures the average brightness of the picture on a logarithmic scale and multiplies it so that a middle grey comes out as one. Bloom and the tone curve then work with the result, and `renderer.exposure` still multiplies on top.
+`createAutoExposure3D` measures the average brightness of the picture on a logarithmic scale and multiplies it so that a middle grey comes out as one. Bloom and the tone curve then work with the result, and `postProcess.brightness` still multiplies on top. `renderer.exposure` counts only while `postProcess` is off.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -98,11 +98,11 @@ Median time of a whole frame of `examples/open-world/reflections.mjs` in millise
 
 | What is on | WebGPU 1920×1080 | WebGPU 2560×1440 | WebGL2 1920×1080 | WebGL2 2560×1440 |
 | --- | --- | --- | --- | --- |
-| None of the four | 1.1 | 1.5 | 2.4 | 3.9 |
-| Reflections | 1.8 | 2.9 | none | none |
-| Automatic exposure | 1.1 | 1.5 | 2.5 | 4.7 |
-| Color table | 1.0 | 1.4 | 2.4 | 3.8 |
-| These three | 2.1 | 2.9 | 2.6 | 4.6 |
-| Motion blur alone | 1.4 | 2.6 | none | none |
+| None of the four | 1.0 | 1.5 | 2.6 | 4.9 |
+| Reflections | 2.0 | 2.9 | none | none |
+| Automatic exposure | 1.0 | 1.5 | 2.7 | 5.1 |
+| Color table | 1.0 | 1.6 | 2.6 | 5.0 |
+| These three | 2.2 | 3.2 | 2.7 | 5.1 |
+| Motion blur alone | 1.4 | 2.7 | none | none |
 
-Other work ran on the machine, and one setting varied by up to 0.8 between rounds; the table gives the middle of three. Discrete GPUs, Windows, phones and other browsers were not measured. The examples `reflections`, `exposure`, `motion-blur` and `outline` of `examples/open-world` show each effect with a switch.
+Other work ran on the machine, and one setting varied by up to 1.3 between rounds; the table gives the middle of six rounds on WebGPU and of three on WebGL2. Discrete GPUs, Windows, phones and other browsers were not measured. The examples `reflections`, `exposure`, `motion-blur` and `outline` of `examples/open-world` show each effect with a switch.

@@ -1124,29 +1124,35 @@ export function enumerateShaderVariants(generators) {
     post.postPassWgsl3D(TEST_HOOKS.wgsl.postPassData, true),
     outputs.map(format => ({ ...postPipeline(format), layout: 'world3d-post-pass-data' }))
   );
-  // What each effect of the chain asks for when it is warmed up: every program it draws with.
-  const effects = post.POST_EFFECTS_3D.map(make => make());
+  // Every program an effect of the chain draws with: what it asks for when it is warmed up, in a scene without an
+  // indirect light and in one with it.
+  const effects = post.POST_EFFECTS_3D.map(make => make()),
+    asked = new Set();
   for (const effect of effects)
-    effect.warm?.({
-      device: { createBindGroupLayout: descriptor => descriptor, createSampler: () => ({}) },
-      settings: g.world3d.createPostProcessSettings3D?.() ?? {},
-      format: 'rgba16float',
-      pipeline(name, source, layout, format, blend) {
-        const id = 'post/' + effect.key + '/' + name;
-        layouts[id] = [layout.entries];
-        addModule('world3d-post', id, 'whole', { pass: id }, post.POST_VERTEX_WGSL_3D + source, [
-          {
-            layout: id,
-            vertex: { entryPoint: 'vertexMain' },
-            fragment: {
-              entryPoint: 'fragmentMain',
-              targets: [format].flat().map(format => ({ format, ...(blend ? { blend } : {}) }))
-            },
-            primitive: { topology: 'triangle-list' }
-          }
-        ]);
-      }
-    });
+    for (const probes of [false, true])
+      effect.warm?.({
+        device: { createBindGroupLayout: descriptor => descriptor, createSampler: () => ({}) },
+        settings: g.world3d.createPostProcessSettings3D?.() ?? {},
+        format: 'rgba16float',
+        probes,
+        pipeline(name, source, layout, format, blend) {
+          const id = 'post/' + effect.key + '/' + name;
+          if (asked.has(id)) return;
+          asked.add(id);
+          layouts[id] = [layout.entries];
+          addModule('world3d-post', id, 'whole', { pass: id }, post.POST_VERTEX_WGSL_3D + source, [
+            {
+              layout: id,
+              vertex: { entryPoint: 'vertexMain' },
+              fragment: {
+                entryPoint: 'fragmentMain',
+                targets: [format].flat().map(format => ({ format, ...(blend ? { blend } : {}) }))
+              },
+              primitive: { topology: 'triangle-list' }
+            }
+          ]);
+        }
+      });
   // What effects put into the last pass, alone and together; bloom reads the exposure as well.
   const partAt = place => effects.map(effect => effect.composite).find(part => part?.place === place);
   const partSets = [

@@ -113,7 +113,7 @@ import type { PostExtras3D } from './postWebGPU3D.js';
 import { PostParts3D, PostViews3D } from './postFrame3D.js';
 import type { PostPart3D, PostViewState3D } from './postFrame3D.js';
 import { postEnvironment3D } from './postEffects3D.js';
-import type { MutablePostFrame3D } from './postEffects3D.js';
+import type { MutablePostFrame3D, PostEnvironment3D } from './postEffects3D.js';
 import { PostPlan3D, sceneOutputsOf3D } from './postPlan3D.js';
 import { RenderFeatureRunner3D } from './renderFeatures3D.js';
 import { coversAlike3D, extensionsCutAlike3D, LATE_3D, PATCH_3D, SceneDepthPlan3D } from './sceneDepthPlan3D.js';
@@ -705,6 +705,7 @@ export class WebGPURenderer3D implements Renderer3D {
   /** Where the storage buffers that extensions name for a draw come from. */
   private readonly drawData = new Map(this.sceneExtensions.flatMap(({ drawData = {} }) => Object.entries(drawData)));
   #extended: ExtensionBindings3D | undefined;
+  #probes: PostEnvironment3D['probes'];
   /** What the scene of a post-processed picture writes beside its color: SCENE_OUTPUTS_3D bits its effects need. */
   private sceneOutputs = 0;
   /** Where in a pixel that scene is sampled, in clip space. The effect that gathers the samples sets it each frame. */
@@ -927,7 +928,7 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#depthFrames.length = 0;
     this.#skins = new WeakMap();
     this.forgetVariants();
-    this.#extended = undefined;
+    this.#extended = this.#probes = undefined;
     for (const extension of this.sceneExtensions) extension.forgetDevice();
     this.#post = undefined;
     this.#plan.forgetDevice();
@@ -2243,6 +2244,17 @@ export class WebGPURenderer3D implements Renderer3D {
         this.#extensionReport.set(extension.key, 'active');
     }
     this.extended().gather(extensions, previous);
+  }
+  /**
+   * What the surfaces of the scene just drawn took the light of its IndirectLight3D from, for effects that replace what
+   * they reflected. A light that is switched off is bound as well, and counts no probe.
+   */
+  private probesOf(scene: Scene3D): PostEnvironment3D['probes'] {
+    const bindings = this.#extended;
+    if (!bindings || !scene.indirectLight) return undefined;
+    const last = this.#probes;
+    if (last?.data.buffer === bindings.storage && last.pictures === bindings.cubes) return last;
+    return (this.#probes = { data: { buffer: bindings.storage }, pictures: bindings.cubes });
   }
   /** What holds the last frame's data of a view that writes its movement: large enough before anything binds it. */
   private previousBuffer(): GPUBuffer | undefined {
@@ -4609,10 +4621,7 @@ export class WebGPURenderer3D implements Renderer3D {
       environment.sampler = cube?.sampler ?? this.#defaultSampler;
       environment.lastMip = cube?.maxMip ?? 0;
       environment.intensity = cube ? scene.environmentIntensity : 0;
-      environment.probes =
-        scene.indirectLight && this.#extended
-          ? { data: { buffer: this.#extended.storage }, pictures: this.#extended.cubes }
-          : undefined;
+      environment.probes = this.probesOf(scene);
     }
     const encoder = this.device.createCommandEncoder();
     if (multisample)
@@ -4862,7 +4871,7 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#memory.destroy(this.#previousBuffer);
     this.#previousBuffer = undefined;
     this.#extended?.dispose();
-    this.#extended = undefined;
+    this.#extended = this.#probes = undefined;
     this.#view = undefined;
     this.#history = undefined;
     this.#histories.clear();

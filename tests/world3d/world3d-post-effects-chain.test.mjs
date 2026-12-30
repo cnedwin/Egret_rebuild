@@ -5,6 +5,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  IndirectLight3D,
+  LightProbeVolume3D,
   RenderTarget3D,
   createOrthographicCamera3D,
   createPerspectiveCamera3D,
@@ -530,4 +532,23 @@ test('PC22 a reach and a thickness without end are still numbers on the way to t
   const blocks = writes.map(([, data]) => data).filter(data => data instanceof Float32Array);
   assert.ok(blocks.some(data => data.includes(1e9)));
   for (const data of blocks) assert.ok(data.every(Number.isFinite));
+});
+
+test('PC23 in a scene with an indirect light a reflection takes the place of the one its probes gave', async t => {
+  const { frame, post, scene, counts } = await webgpu(t);
+  post.reflections = createScreenReflections3D();
+  const resolved = () => frame().find(label => label.startsWith('post/reflections/resolve'));
+  assert.equal(resolved(), 'post/reflections/resolve');
+  const light = (scene.indirectLight = new IndirectLight3D());
+  light.volumes.push(new LightProbeVolume3D({ min: [-2, -2, -2], max: [2, 2, 2], spacing: 1 }));
+  assert.equal(resolved(), 'post/reflections/resolve-probes');
+  for (let i = 0; i < 4; i++) frame();
+  const before = { ...counts };
+  for (let i = 0; i < 4; i++) frame();
+  assert.deepEqual(counts, before);
+  // Switched off, the light keeps the program, which then counts none of its probes.
+  light.enabled = false;
+  assert.equal(resolved(), 'post/reflections/resolve-probes');
+  scene.indirectLight = undefined;
+  assert.equal(resolved(), 'post/reflections/resolve');
 });
