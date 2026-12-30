@@ -121,6 +121,21 @@ egret-desktop --scene packed --headless --fixed-step --frames 60 --audio-out mix
 
 宿主每帧录制一个帧间隔的游戏原生混音，最多 20 分钟，格式为 48 kHz、双声道、16 位 PCM。场景每秒 60 帧时，上述命令录制 1 秒。在报告中确认 `audio.output` 为 `capture`，再检查 `audio.capture` 的 `frames`、`audibleFrames` 和 `truncated`。
 
+## 控制开发版播放器
+
+自动回放输入、检查帧和采集画面时，请使用可信源码目录和配套的开发版宿主。在仓库根目录执行 `node runtime-sdk/desktop/control.mjs --host <player> --scene <prepared-dir> --out <new-dir> --fixed-step --audio`。输出目录须为场景外的新目录。`node Wing/bin/egret-wing.mjs player` 接受相同的参数和命令。播放器完成第 1 帧后暂停，每行发送一个 JSON 对象。
+
+```jsonl
+{"op":"input","action":"tap","value":"200:120"}
+{"op":"advance","frames":4}
+{"op":"screenshot"}
+{"op":"check","expect":{"frame":5}}
+{"op":"inspect"}
+{"op":"stop"}
+```
+
+如需显示窗口，将 `--fixed-step --audio` 替换为 `--mode window`。可见的后台窗口可以接收输入，无人值守建议使用无头模式。`record` 和 `endRecord` 生成 AVI 和 PNG，无头混音单独保存为 WAV。检查 `ok`、截断标记和退出码。无法取得的计数为 null，暂停和采集开销会影响运行速度。实际送显时间与扬声器输出需另验。
+
 ## 在 World3D 上显示 Play 界面
 
 等主画布的 WebGPU 渲染器创建成功，再调用 `const menu = await showMenu(onContinue)`。窗口里同时可以有一层透明 Play 界面。它借用世界的设备，界面静止时仍能保留上一次提交的画面。宿主在呈现和截图时合成两层，不需要把界面画回场景。

@@ -121,6 +121,21 @@ egret-desktop --scene packed --headless --fixed-step --frames 60 --audio-out mix
 
 The host records one frame interval of the game's native mix per frame, up to 20 minutes, as 48 kHz stereo 16-bit PCM. At 60 frames per second the command records one second. In the report check `audio.output` for `capture`, then `audio.capture.frames`, `audibleFrames` and `truncated`.
 
+## Control a development player
+
+For automated input, frame checks and captures, use the matching development host from a trusted source checkout. At the repository root run `node runtime-sdk/desktop/control.mjs --host <player> --scene <prepared-dir> --out <new-dir> --fixed-step --audio`. Choose a fresh output directory outside the scene. The same commands work with `node Wing/bin/egret-wing.mjs player`. The player starts paused after frame 1. Send one JSON object per line.
+
+```jsonl
+{"op":"input","action":"tap","value":"200:120"}
+{"op":"advance","frames":4}
+{"op":"screenshot"}
+{"op":"check","expect":{"frame":5}}
+{"op":"inspect"}
+{"op":"stop"}
+```
+
+For a visible window replace `--fixed-step --audio` with `--mode window`. A visible background window can receive input. Prefer headless for unattended runs. `record` and `endRecord` produce an AVI and PNGs. The headless mix is a separate WAV. Check `ok`, truncation and the exit status. Missing counters are null. Measured speed includes pauses and capture costs. Verify display timing and physical audio separately.
+
 ## Display Play controls over World3D
 
 Wait for the main WebGPU renderer to finish starting, then call `const menu = await showMenu(onContinue)`. One transparent Play layer shares the world's device. Each layer keeps its latest submitted picture. The host composites the two for presentation and screenshots without writing into the world.

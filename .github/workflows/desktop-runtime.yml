@@ -65,7 +65,8 @@ jobs:
         env:
           EGRET_PLAYER_ESBUILD: ${{ runner.temp }}/bundler/node_modules/esbuild
         run: |
-          node --test runtime-sdk/desktop/scene.test.mjs runtime-sdk/desktop/gamepads.test.mjs runtime-sdk/desktop/package.test.mjs \
+          node --test runtime-sdk/desktop/control.test.mjs runtime-sdk/desktop/control-video.test.mjs \
+            runtime-sdk/desktop/scene.test.mjs runtime-sdk/desktop/gamepads.test.mjs runtime-sdk/desktop/package.test.mjs \
             runtime-sdk/desktop/steam.test.mjs runtime-sdk/desktop/release.test.mjs runtime-sdk/desktop/webgpu/webgpu.test.mjs
       - name: Fetch and check the pinned V8 static library
         run: |
