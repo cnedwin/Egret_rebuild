@@ -31,7 +31,8 @@ function cutTo(shot) {
 - Softer than 4x multisampling while the camera moves? Raise `TemporalAA3D.sharpness`, up to 1; `renderScale` brings back more.
 - It takes the place of `msaa` and `fxaa`, which rest while it runs. `TemporalAA3D.enabled = false` or `temporal = undefined` stops it.
 - Followed: camera, nodes, bones, morph targets, instances, crowds, and vertex hooks that take the time from `uniforms`. Billboards and GPU particles follow the camera alone, and glass takes the movement behind it.
-- Signs with `toneMapped = false` are drawn after it and stay sharp.
+- Signs and sparks whose material has `toneMapped = false` are drawn after it and stay sharp.
+- Cloth and ropes are followed by their node alone. A second scene over the first (`autoClear = false`) needs an undefined `background`.
 - A render target that is drawn once: set `enabled = false` around that call.
 - For a switch without a stall, call `preparePipelines` once for each state, with the settings of that state as its fourth argument.
 - WebGL2 draws without it: `info.features.temporal` is `unavailable`, and `msaa` and `renderScale` still work.

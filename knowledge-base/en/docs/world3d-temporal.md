@@ -65,6 +65,7 @@ To find a pixel's place in the last frame, the scene pass writes how far each su
 | `InstancedMesh3D`, also with bones, morph targets or a crowd's baked clips | Yes, from the second change of the instances on |
 | A vertex hook of `createCustomShader3D` that reads its time from `uniforms` | Yes |
 | A vertex hook that reads its time from a texture | Its last numbers are known, the last content of the texture is not |
+| Vertices the program itself writes each frame, as those of cloth and ropes | By their node alone |
 | Billboards and GPU particles | By the camera alone |
 | Glass, smoke and other surfaces that are seen through | By what stands behind them |
 
@@ -73,7 +74,12 @@ A hook gets its last numbers without any change to its source: the renderer runs
 ## Beside other settings
 
 - While frames are gathered the scene is not multisampled. `info.features.msaa` is `unavailable` if you ask for both.
-- Materials with `toneMapped = false` are drawn after the whole chain, so signs and markers are neither gathered nor softened.
+- Materials with `toneMapped = false` are drawn after the whole chain, so signs and markers are neither gathered nor softened. Where something stands in front of them, that edge has the pixels of the scene.
+- Small, fast sparks turn into short smears. `toneMapped = false` on their material keeps them crisp.
+- Depth of field blurs each frame before it is gathered, so thin things in front of a blurred distance stay steady.
+- A scene without a background keeps its transparency, in a render target and on a canvas made with `alpha: true`.
+- A second scene drawn over the first with `autoClear = false`, as a hand with a tool, is gathered with it. Leave its `background` undefined. Its camera may be the same or another.
+- A picture from `createScreenLayer3D` behind the scene stays in place while the camera moves, and is drawn at the size of the scene. One over the scene is not touched.
 - Passes of your own run where they ran: `scene` before the frames are gathered, `hdr` and `display` after it.
 - `renderer.viewport` works: each view of a split screen gathers its own frames.
 - A render target is gathered like the canvas while the chain is on. For a target that is drawn once, set `temporal.enabled = false` around that call, because a single shifted frame has no smooth edges.
