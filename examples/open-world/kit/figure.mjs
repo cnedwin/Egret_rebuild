@@ -656,6 +656,14 @@ function checkBody(body, shape, triangles, count, headless) {
       bounds.push(n);
       let at = 0;
       for (let panel = 0; panel < 4; panel++) {
+        // tailor() normalizes U by the repeat count within this panel.
+        // Reject a collapsed row here instead of waiting for a costume change.
+        const first = bounds[panel],
+          end = bounds[panel + 1];
+        if (uv[first * 2] !== 0 || uv[(end - 1) * 2] <= 0) invalid();
+        for (let i = first; i < end; i++) {
+          if (uv[2 * i] < 0 || uv[2 * i] > uv[(end - 1) * 2] || uv[2 * i + 1] < 0 || uv[2 * i + 1] > 2) invalid();
+        }
         const start = at;
         while (at < idx.length && idx[at] < bounds[panel + 1]) {
           if (idx[at] < bounds[panel]) invalid();

@@ -426,6 +426,10 @@ test('bad body data cannot retire a live actor and worker bodies require explici
     b => (b.parts.boots.weights[0] = NaN),
     b => (b.parts.boots.normals[0] = Infinity),
     b => b.parts.coat.uvs.fill(0),
+    b => {
+      const uv = b.parts.coat.uvs;
+      for (let i = 0; i < uv.length; i += 2) uv[i] = 0;
+    },
     b => (b.parts.coat.indices[2] = b.parts.coat.positions.length / 3 - 1),
     b => (b.parts.trousers.indices[0] = 0xffffffff)
   ]) {

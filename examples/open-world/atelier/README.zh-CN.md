@@ -47,7 +47,7 @@ const recipe = readIdentity(save.get(key));
 
 具名角色先选整套成年原型。调用 `identity.mjs` 中的 `castFromStudy(seed, index, 3, { height: 1.84 })`，保留原型 3 的头型、肩宽、胸围、腰围与髋宽，只按种子和序号改变五官参数。需要手调的身体尺寸放在最后一个参数里。远近模型、换装和后台加载都使用同一份配方。如果只替换 `castIdentity` 随机结果的编号，就会留下原来的随机身材。
 
-用 `writeIdentity` 保存完整配方，游戏角色键另存。已有存档与双参数 `castIdentity` 行为保持不变。先脱下披风检查轮廓，再穿上整套衣服做深鞠躬。相同体型也会因服装剪裁显出不同轮廓。
+用 `writeIdentity` 保存完整配方，游戏角色键另存。已有存档与双参数 `castIdentity` 行为保持不变。先关闭织锦外袍与配饰检查轮廓，再穿上整套衣服做深鞠躬。相同体型也会因服装剪裁显出不同轮廓。
 
 ## 选择贴图尺寸
 
@@ -67,7 +67,7 @@ const loader = createActorLoader(W, { worker, powerOfTwo: true, prepareBody: tru
 | 闪点 / 眼睛 | 96 / 192 | 128 / 256 | 256 / 512 | 256 / 512 |
 | 肤色 / 织锦外袍 | 384 / 768 | 512 / 512 | 1024 / 768 | 1024 / 1024 |
 
-自定义工作线程应把两个开关传给 `preparePortrait(recipe, quality, { powerOfTwo, prepareBody })`。若提前织锦，给 `weave(palette, size)` 和 `tailor(W, source, fullness, size)` 传同一个外袍边长。两者共用取整后的裁片边界，每边内缩两个像素。请求了二次幂但回包缺少标记或尺寸不符时，加载失败并保留当前角色。原有尺寸已支持常规多级纹理。本选项不负责流式加载。请在目标设备上复核近景细节与内存，尤其要留意 hero 的外袍变大。
+自定义工作线程应把两个开关传给 `preparePortrait(recipe, quality, { powerOfTwo, prepareBody })`。若提前织锦，给 `weave(palette, size)` 和 `tailor(W, source, fullness, size)` 传同一个外袍边长。两者共用取整后的裁片边界，由 `tailor` 将贴图坐标每边内缩两个像素。请求了二次幂但回包缺少标记或尺寸不符时，加载失败并保留当前角色。原有尺寸已支持常规多级纹理。本选项不负责流式加载。请在目标设备上复核近景细节与内存，尤其要留意 hero 的外袍变大。
 
 ## 核对体型和动作
 

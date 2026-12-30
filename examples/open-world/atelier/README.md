@@ -47,7 +47,7 @@ The seed and nonnegative index identify a cast member independently of generatio
 
 For a named role, choose one of the four adult studies before generating details. In `identity.mjs`, use `castFromStudy(seed, index, 3, { height: 1.84 })` to keep study 3's head, shoulders, chest, waist and hips together. Only the face controls vary with the seed and index. Set any explicit body edits in the last argument. Keep the result for all distances, outfits and workers. Replacing just the id on an unrestricted `castIdentity` result retains the old random measurements.
 
-Save the resolved recipe with `writeIdentity` and keep the game key separate. Loaded saves and the two-argument `castIdentity` are unchanged. Check the silhouette without the cape first, then with the final clothing in a deep bow. A costume can change how the same body reads.
+Save the resolved recipe with `writeIdentity` and keep the game key separate. Loaded saves and the two-argument `castIdentity` are unchanged. Check the silhouette without the brocade coat and ornaments first, then with the final clothing in a deep bow. A costume can change how the same body reads.
 
 ## Choose texture dimensions
 
@@ -67,7 +67,7 @@ Both flags default to false. The first chooses each sampling grid before generat
 | Sparkle / eye | 96 / 192 | 128 / 256 | 256 / 512 | 256 / 512 |
 | Pigment / outer coat | 384 / 768 | 512 / 512 | 1024 / 768 | 1024 / 1024 |
 
-Custom workers should forward both flags to `preparePortrait(recipe, quality, { powerOfTwo, prepareBody })`. If you also weave the coat in advance, pass the same atlas edge to `weave(palette, size)` and `tailor(W, source, fullness, size)`. Both use the same rounded boundaries and two-pixel insets. A missing or mismatched requested texture profile fails the load and keeps the visible actor. Normal mip generation already works at the original dimensions. This option does not stream textures. Check close-up detail and memory on target devices, especially the larger hero coat.
+Custom workers should forward both flags to `preparePortrait(recipe, quality, { powerOfTwo, prepareBody })`. If you also weave the coat in advance, pass the same atlas edge to `weave(palette, size)` and `tailor(W, source, fullness, size)`. Both use the same rounded boundaries. `tailor` insets the UVs by two pixels on each side. A missing or mismatched requested texture profile fails the load and keeps the visible actor. Normal mip generation already works at the original dimensions. This option does not stream textures. Check close-up detail and memory on target devices, especially the larger hero coat.
 
 ## Check body shape and movement
 
