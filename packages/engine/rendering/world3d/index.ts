@@ -563,13 +563,16 @@ export type {
 export { BakeTask3D, type BakeProgress3D } from './BakeTask3D.js';
 export {
   createLiveRays3D,
+  createRayBudget3D,
+  type RayTier3D,
+  type RayBudget3D,
+  type RayBudgetOptions3D,
   type LiveRayOptions3D,
   type LiveRayHost3D,
   type LiveRayView3D,
   type LiveRayStats3D,
   type LiveRays3D
 } from './LiveRays3D.js';
-export { createRayBudget3D, type RayTier3D, type RayBudget3D, type RayBudgetOptions3D } from './RayBudget3D.js';
 export {
   BAKE3D_LIMITS,
   captureRayScene3D,

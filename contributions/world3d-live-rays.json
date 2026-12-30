@@ -12,11 +12,6 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/rendering/world3d/RayBudget3D.ts",
-      "originRole": "First-party world3d-live-rays implementation, developed with AI assistance under Apache-2.0.",
-      "criticalComment": true
-    },
-    {
       "path": "runtime-sdk/desktop/host/src/webgpu/live_rays.js",
       "originRole": "First-party world3d-live-rays implementation, developed with AI assistance under Apache-2.0.",
       "criticalComment": true

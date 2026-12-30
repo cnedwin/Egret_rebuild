@@ -17,11 +17,6 @@
       "criticalComment": true
     },
     {
-      "path": "packages/engine/rendering/world3d/RiverMaterial3D.ts",
-      "originRole": "First-party river material for the two browser renderers, developed with AI assistance under Apache-2.0.",
-      "criticalComment": true
-    },
-    {
       "path": "packages/engine/rendering/world3d/Wake3D.ts",
       "originRole": "First-party bounded boat wake history and ripple meshes, developed with AI assistance under Apache-2.0.",
       "criticalComment": true
