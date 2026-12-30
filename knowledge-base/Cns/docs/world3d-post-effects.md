@@ -41,11 +41,11 @@ post.motionBlur.enabled = false; // 先跳过，改回 true 再画
 | `maxDistance` | 60 | 光线最远找多远，世界单位 |
 | `thickness` | 0.4 | 物体在可见的那一面后面算多厚 |
 
-只有画面里有的东西才能被反射：相机背后、画面边缘以外、被挡住的都没有。反射靠近这些地方时会淡出。它需要透视相机和受场景光照的材质；用正交相机时 `features.reflections` 写 `unavailable`，画面和没开时一样。[水面](world3d.md)自己画倒影，不经过这里，写深度的玻璃也不经过。
+只有画面里有的东西才能被反射：相机背后、画面边缘以外、被挡住的都没有。反射靠近这些地方时会淡出。它需要透视相机和受场景光照的材质；用正交相机时 `features.reflections` 写 `unavailable`，画面和没开时一样。[水面](world3d.md)自己画倒影，不经过这里，写深度的玻璃也不经过。场景有 `indirectLight` 时，找到的颜色替换探针给的反射；带光照贴图的表面不用探针，那里可能略暗。
 
 ## 自动曝光
 
-`createAutoExposure3D` 用对数刻度测画面的平均亮度，再乘一个倍数，让中灰显示成中灰。泛光和色调映射都用乘过的画面，`renderer.exposure` 仍然再乘一次。
+`createAutoExposure3D` 用对数刻度测画面的平均亮度，再乘一个倍数，让中灰显示成中灰。泛光和色调映射都用乘过的画面，`postProcess.brightness` 仍然再乘一次。`renderer.exposure` 只在 `postProcess` 关着时起作用。
 
 | 选项 | 默认 | 含义 |
 | --- | --- | --- |

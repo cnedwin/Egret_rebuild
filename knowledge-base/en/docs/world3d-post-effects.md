@@ -41,11 +41,11 @@ Settings may be changed in any frame. Switching them builds no renderer. On WebG
 | `maxDistance` | 60 | How far a ray looks, in world units |
 | `thickness` | 0.4 | How deep things are taken to be behind their visible side |
 
-Only what is in the picture can be reflected: nothing behind the camera, beyond the picture's edge or behind something else. Reflections fade towards those places. They need a perspective camera and materials lit by the scene; with an orthographic camera `features.reflections` says `unavailable` and the picture is as without them. [water](world3d.md) draws its own reflections and gets none here, nor does glass that writes depth.
+Only what is in the picture can be reflected: nothing behind the camera, beyond the picture's edge or behind something else. Reflections fade towards those places. They need a perspective camera and materials lit by the scene; with an orthographic camera `features.reflections` says `unavailable` and the picture is as without them. [water](world3d.md) draws its own reflections and gets none here, nor does glass that writes depth. In a scene with `indirectLight` what is found replaces the reflection its probes gave. Surfaces with a light map take nothing from the probes and may come out a little dark.
 
 ## Automatic exposure
 
-`createAutoExposure3D` measures the average brightness of the picture on a logarithmic scale and multiplies it so that a middle grey comes out as one. Bloom and the tone curve then work with the result, and `renderer.exposure` still multiplies on top.
+`createAutoExposure3D` measures the average brightness of the picture on a logarithmic scale and multiplies it so that a middle grey comes out as one. Bloom and the tone curve then work with the result, and `postProcess.brightness` still multiplies on top. `renderer.exposure` counts only while `postProcess` is off.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
