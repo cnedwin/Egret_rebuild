@@ -31,22 +31,21 @@ egret-desktop --scene packed --headless --frames 60 --fixed-step --screenshot fr
 - **Files.** A single `Range: 'bytes=0-79'` under `--assets` gives 206 and `Content-Range`. Invalid or multiple ranges give 416. No network.
 - **Navigation.** Bundle `serveNavigation3D(self)` as a classic script. Give its Blob URL to `new Worker(url)`, revoke the URL and use `createTiledNavMesh3D({ port: worker })`. Update each frame while waiting for tiles. End with `mesh.dispose()` and `worker.terminate()`. No modules or worker fetch.
 - **SkinUi.** After World3D starts, unlock the pointer. Use one transparent WebGPU `play` with `fit:'expand'`, no canvas or parent, then `createSkinUi(game)` and `ui.input`. Dispose before reopening.
-- **Labels.** Keep WebGPU on the main canvas. Use `new OffscreenCanvas(256, 64)` with a 2D context for `measureText` and `fillText`. Use installed px fonts and solid fills. Limit each side to 4096 and the area to 1,048,576 pixels. Blend straight RGBA edges or fill the background first.
-- **Focus.** Check `document.hasFocus()` at startup and track window `focus` and `blur`. A visible window can start in the background. Headless scripts start focused.
+- **Labels.** Keep WebGPU on the main canvas. For `measureText` and `fillText` use a 2D `new OffscreenCanvas(256, 64)` with installed px fonts and solid fills. Max 4096 per side and 1,048,576 pixels total. Blend straight RGBA or prefill the background.
+- **Focus.** Read `document.hasFocus()` on startup and track `focus` and `blur`. Visible windows may start unfocused. Headless starts focused.
 - **Input.** Focus the main canvas, then call `canvas.setTextInput({x,y,width,height})` in CSS pixels. Preview composition, insert `event.data` once on `input` and stop with `canvas.setTextInput(null)`. Reopen after blur.
 - **Mouse.** Handle rejection of `canvas.requestPointerLock()`. Read `movementX` and `movementY` while locked.
 - **Full screen.** In a focused window use `await canvas.requestFullscreen()`. Escape exits and releases the pointer. `windowPresents` counts calls to present.
 - **Audio.** Add `--audio-out mix.wav` headless for 48 kHz stereo PCM.
 - **Startup.** Read `--search` via `location.search`. Prepare pipelines while loading.
 - **Recovery.** Test `renderer.restoreDevice()` with `--lose-device 20`.
-
-- See `desktop-player-control` for CLI automation.
+- **CLI.** See `desktop-player-control`.
 
 ## Limits
 
 - Set `backend: 'webgpu'` to avoid `WORLD3D_CONTEXT_UNAVAILABLE: webgl2`. Keep `await` inside functions.
 - No HTML forms, full Canvas 2D, Web Audio or Basis transcoding. PNG/JPEG up to 4096 per side.
 
-Compare the host and browser with `runtime-sdk/desktop/webgpu/compare.mjs` and fixed inputs. Windows D3D12 and Vulkan passed 80 losses headless (RTX 5090 Laptop). Check physical input and playback separately.
+Use `runtime-sdk/desktop/webgpu/compare.mjs` for fixed inputs. RTX 5090 Laptop passed 80 headless losses on Windows D3D12 and Vulkan. Test hardware input and playback separately.
 
 桌面透明 Play 可叠加 SkinUi 控件。中文输入已回放，系统候选窗待实测。
