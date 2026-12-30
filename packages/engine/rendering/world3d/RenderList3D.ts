@@ -21,7 +21,8 @@ import type { Geometry3D } from './Geometry3D.js';
 import { Lod3D, ScreenLayer3D, chooseLod3D, terrainLodHooks3D } from './helpers3D.js';
 import { LIGHT3D_LIMITS, Light3D } from './Light3D.js';
 import type { MassView3D } from './massCull3D.js';
-import { MassInstances3D, eachMassDraw3D, massSource3D } from './MassInstances3D.js';
+import type { MassInstances3D } from './MassInstances3D.js';
+import { eachMassDraw3D, isMass3D, massSource3D } from './massSource3D.js';
 import type { Material3D } from './Material3D.js';
 import { frustumIntersectsSphere } from './math3D.js';
 import { InstancedMesh3D, Mesh3D } from './Mesh3D.js';
@@ -693,7 +694,7 @@ export class RenderList3D {
     return view;
   }
   private addMesh(mesh: Mesh3D, camera: Camera3D, layerMask: number, subject: boolean): void {
-    if (mesh instanceof MassInstances3D) return this.addMass(mesh, camera, layerMask);
+    if (isMass3D(mesh)) return this.addMass(mesh, camera, layerMask);
     // Meshes that build their geometry on demand (batches, camera-facing lines) do it here.
     const prepare = mesh.beforeRender;
     const shape = prepare ? this.prepareMesh(mesh, camera, prepare, subject) : mesh;

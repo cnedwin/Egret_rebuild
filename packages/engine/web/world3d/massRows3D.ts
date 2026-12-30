@@ -3,7 +3,7 @@
 // change; those a view picked one by one are written again for each view, right before the commands that read them are
 // handed in.
 import { MASS_ROW_BYTES_3D, MASS_ROW_WORDS_3D } from '../../rendering/world3d/massCull3D.js';
-import { massSource3D } from '../../rendering/world3d/MassInstances3D.js';
+import { massSource3D } from '../../rendering/world3d/massSource3D.js';
 import type { MassInstances3D } from '../../rendering/world3d/MassInstances3D.js';
 import type { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 

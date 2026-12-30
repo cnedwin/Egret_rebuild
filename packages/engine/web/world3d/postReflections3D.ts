@@ -6,6 +6,7 @@
 // the surface keeps the reflection its material already drew, and the two are blended, never cut.
 import { World3DError, requireFinite3D } from '../../rendering/world3d/core3D.js';
 import { FX_FRAME_3D, FxPass3D } from './fullscreenFx3D.js';
+import { offerPostEffect3D } from './postEffects3D.js';
 import type { PostContext3D, PostEffect3D, PostResource3D } from './postEffects3D.js';
 import { POST_NEEDS_3D } from './postPass3D.js';
 
@@ -39,6 +40,7 @@ export class ScreenReflections3D {
   #maxDistance = 60;
   #thickness = 0.4;
   constructor(options: ScreenReflectionsOptions3D = {}) {
+    offerPostEffect3D('reflections', makeScreenReflections3D);
     if (options.intensity !== undefined) this.intensity = options.intensity;
     if (options.maxRoughness !== undefined) this.maxRoughness = options.maxRoughness;
     if (options.maxDistance !== undefined) this.maxDistance = options.maxDistance;
@@ -148,7 +150,7 @@ fn tap(uv: vec2f) -> vec3f { return min(textureSampleLevel(source, linearSampler
  * Half size. rgb: the reflection times how sure it is; a: how sure, 0 where something hid the way, and -1 where the
  * ray left the picture with nothing in between, or was not looked for.
  */
-export const REFLECTION_TRACE_WGSL_3D =
+export const REFLECTION_TRACE_WGSL_3D = /* @__PURE__ */ (() =>
   PARAMS +
   /* wgsl */ `
 @group(0) @binding(1) var depthTexture: texture_depth_2d;
@@ -280,10 +282,10 @@ fn sceneAt(uv: vec2f, radius: f32) -> vec3f {
     let there = distanceOf(hit.z);
     let radius = surface.b * surface.b * travelled * params.lens.x / max(there, 0.01);
     return vec4f(sceneAt(uv, radius) * sure, sure);
-}`;
+}`)();
 
 /** Half size. Smooths each reflection with its neighbours on the same surface and softens the edge of what was hidden. */
-export const REFLECTION_SMOOTH_WGSL_3D =
+export const REFLECTION_SMOOTH_WGSL_3D = /* @__PURE__ */ (() =>
   PARAMS +
   /* wgsl */ `
 @group(0) @binding(1) var traced: texture_2d<f32>;
@@ -328,10 +330,10 @@ export const REFLECTION_SMOOTH_WGSL_3D =
         sum += full * clamp(1.0 - sum.a / max(full.a, 0.0001), 0.0, 1.0) * smoothstep(0.15, 0.5, known);
     }
     return sum * smoothstep(0.1, 0.5, known);
-}`;
+}`)();
 
 /** Full size. Puts the reflection found in the place of the one the material drew. */
-export const REFLECTION_RESOLVE_WGSL_3D =
+export const REFLECTION_RESOLVE_WGSL_3D = /* @__PURE__ */ (() =>
   PARAMS +
   /* wgsl */ `
 @group(0) @binding(1) var sceneTexture: texture_2d<f32>;
@@ -397,7 +399,7 @@ fn environmentAt(ray: vec3f, roughness: f32) -> vec3f {
     // found is shown all the same.
     let rest = max(scene.rgb - environment * found.a * share * clear, vec3f(0.0));
     return vec4f(rest + found.rgb * share * clear, scene.a);
-}`;
+}`)();
 
 export function writeReflectionParams3D(
   out: Float32Array,

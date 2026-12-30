@@ -4,6 +4,7 @@
 // them can be faded into each other. The file format is Adobe's Cube LUT Specification 1.0 (2013).
 import { Resource3D, World3DError, requireFinite3D } from '../../rendering/world3d/core3D.js';
 import type { Program3D } from './gpuResources3D.js';
+import { offerPostEffect3D } from './postEffects3D.js';
 import type { PostEffect3D, PostResource3D } from './postEffects3D.js';
 import type { PostPartContextWebGL23D, PostPartWebGL23D } from './postPartWebGL23D.js';
 import type { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
@@ -47,6 +48,8 @@ export class ColorLut3D extends Resource3D {
   readonly domainMax: Float32Array;
   constructor(options: ColorLutOptions3D) {
     super();
+    // Here and not in ColorGrade3D, which cannot be without a table: a bare table in `postProcess.lut` is then told apart.
+    offerPostEffect3D('lut', makeColorGrade3D);
     const size = (this.size = checkSize(options?.size)),
       count = size * size * size * 3;
     if (options.data?.length !== count)

@@ -5,7 +5,7 @@ import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import type { FeatureReport3D } from './featureReport3D.js';
 import type { PostProcessSettings3D } from './post3D.js';
-import { POST_EFFECTS_3D } from './postEffects3D.js';
+import { PostEffectSet3D } from './postEffects3D.js';
 import type { PostCompositePart3D, PostEffect3D, PostFrame3D } from './postEffects3D.js';
 import { POST_NEEDS_3D, PostPassNode3D } from './postPass3D.js';
 import { SCENE_OUTPUTS_3D } from './sceneOutputs3D.js';
@@ -38,19 +38,20 @@ export function setDynamicScale3D(settings: PostProcessSettings3D, scale: number
 
 /** What the app asks of the settings: is there something only the chain draws, and does the scene's size vary in it. */
 export class PostDemand3D {
-  readonly #effects = POST_EFFECTS_3D.map(make => make());
+  readonly #effects = new PostEffectSet3D();
   /** True when a pass, an effect or renderScale needs the chain, whatever the preset says. */
   needsChain(settings: PostProcessSettings3D): boolean {
     if ((settings.renderScale ?? 1) !== 1) return true;
     for (const pass of settings.passes ?? []) if (pass.enabled) return true;
-    for (const effect of this.#effects) if (effect.active(settings)) return true;
+    for (const effect of this.#effects.for(settings)) if (effect.active(settings)) return true;
     return false;
   }
   /** True when dynamic resolution changes the scene's size and leaves the canvas alone. */
   scalesInside(settings: PostProcessSettings3D): boolean {
     if (!settings.enabled) return false;
     if ((settings.renderScale ?? 1) !== 1) return true;
-    for (const effect of this.#effects) if (effect.stage === 'temporal' && effect.active(settings)) return true;
+    for (const effect of this.#effects.for(settings))
+      if (effect.stage === 'temporal' && effect.active(settings)) return true;
     return false;
   }
 }
@@ -80,7 +81,7 @@ export class PostPlan3D {
   settlesCustom = false;
   /** Shaders that did not compile, by pass key. A pass that comes with another source is tried again. */
   readonly refused = new Map<string, string>();
-  readonly effects: readonly PostEffect3D[] = POST_EFFECTS_3D.map(make => make());
+  readonly #effects = new PostEffectSet3D();
 
   /** Whether the context draws into floats. Said by the backend before `update`. */
   floatTargets = true;
@@ -109,7 +110,7 @@ export class PostPlan3D {
     this.temporal = undefined;
     this.needs = 0;
     report.begin();
-    for (const effect of this.effects) {
+    for (const effect of this.#effects.for(settings)) {
       if (!effect.active(settings)) continue;
       if (
         !this.draws(effect) ||
@@ -187,14 +188,14 @@ export class PostPlan3D {
     return this.#running;
   }
   forgetView(view: object): void {
-    for (const effect of this.effects) effect.forgetView?.(view);
+    for (const effect of this.#effects.list) effect.forgetView?.(view);
   }
   forgetDevice(): void {
     this.refused.clear();
-    for (const effect of this.effects) effect.forgetDevice();
+    for (const effect of this.#effects.list) effect.forgetDevice();
   }
   dispose(): void {
-    for (const effect of this.effects) effect.dispose();
+    for (const effect of this.#effects.list) effect.dispose();
   }
 }
 

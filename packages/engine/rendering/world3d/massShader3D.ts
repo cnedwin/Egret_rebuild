@@ -79,13 +79,10 @@ function massShader(fading: boolean, hook: boolean): ShaderExtension3D {
 }
 /** The name the storage of the rows goes by. */
 export const MASS_ROWS_3D = 'massRows';
+const massShaders = (): readonly ShaderExtension3D[] =>
+  Object.freeze([massShader(false, false), massShader(true, false), massShader(false, true), massShader(true, true)]);
 /** Places the instances of a mass. By 1 for instances between two levels, and 2 for a material with a vertex hook. */
-export const MASS_SHADERS_3D: readonly ShaderExtension3D[] = Object.freeze([
-  massShader(false, false),
-  massShader(true, false),
-  massShader(false, true),
-  massShader(true, true)
-]);
+export const MASS_SHADERS_3D: readonly ShaderExtension3D[] = /* @__PURE__ */ massShaders();
 
 /**
  * The impostor. Lengths are in radii of the model's sphere and directions in the model's own space, so that turning
@@ -205,21 +202,23 @@ const READ = /* wgsl */ `
     impostorCell = input.impostorCell;
     egretImpostorRead(impostorDx, impostorDy);
 `;
-/** An impostor on the quad of `Impostor3D.geometry`, placed by one of the pieces above. */
-export const IMPOSTOR_SHADER_3D: ShaderExtension3D = defineShaderExtension3D({
-  key: 'impostor',
-  order: -50,
-  wgsl: {
-    declare: IMPOSTOR,
-    varyings:
-      '    @location(11) impostorAt: vec3f,\n    @location(12) @interpolate(flat) impostorEye: vec4f,\n    @location(13) @interpolate(flat) impostorCell: vec4f,',
-    // The quad turned to the viewer, moved since the last frame as far as the node has moved the instance.
-    vertexWorld: /* wgsl */ `
+/** Its key, by which WebGL2 knows a material with it: the program itself comes along with the impostor only. */
+export const IMPOSTOR_SHADER_KEY_3D = 'impostor';
+const impostorShader = (): ShaderExtension3D =>
+  defineShaderExtension3D({
+    key: IMPOSTOR_SHADER_KEY_3D,
+    order: -50,
+    wgsl: {
+      declare: IMPOSTOR,
+      varyings:
+        '    @location(11) impostorAt: vec3f,\n    @location(12) @interpolate(flat) impostorEye: vec4f,\n    @location(13) @interpolate(flat) impostorCell: vec4f,',
+      // The quad turned to the viewer, moved since the last frame as far as the node has moved the instance.
+      vertexWorld: /* wgsl */ `
     let impostorMoved = previousWorld.xyz - world.xyz;
     world = vec4f(egretImpostorCorner(model, position.xy), 1.0);
     if (writesVelocity) { previousWorld = vec4f(world.xyz + impostorMoved, 1.0); }
 `,
-    vertexOutput: /* wgsl */ `
+      vertexOutput: /* wgsl */ `
     output.impostorAt = impostorAt;
     output.impostorEye = impostorEye;
     output.impostorCell = impostorCell;
@@ -227,17 +226,17 @@ export const IMPOSTOR_SHADER_3D: ShaderExtension3D = defineShaderExtension3D({
     output.tangent = vec4f(model[0].xyz, determinant(mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz)));
     output.normal = model[1].xyz;
 `,
-    base: READ + '    base = vec4f(base.rgb * impostorColor.rgb, base.a);\n',
-    depth: READ + '    if (impostorColor.a < extensionParams[1].z) { discard; }\n',
-    normal: /* wgsl */ `
+      base: READ + '    base = vec4f(base.rgb * impostorColor.rgb, base.a);\n',
+      depth: READ + '    if (impostorColor.a < extensionParams[1].z) { discard; }\n',
+      normal: /* wgsl */ `
     let impostorX = normalize(input.tangent.xyz);
     let impostorY = normalize(input.normal);
     let impostorZ = cross(impostorX, impostorY) * sign(input.tangent.w);
     n = normalize(impostorX * impostorNormal.x + impostorY * impostorNormal.y + impostorZ * impostorNormal.z);
 `,
-    // The quad stands in the middle of the model, where the model's own shadow is. A light that seems hidden is asked
-    // for again where the surface in the picture lies.
-    shade: /* wgsl */ `
+      // The quad stands in the middle of the model, where the model's own shadow is. A light that seems hidden is asked
+      // for again where the surface in the picture lies.
+      shade: /* wgsl */ `
     var visible = lightVisible;
     if (visible < 1.0) {
         for (var i = 0; i < i32(frame.lightCounts.x); i++) {
@@ -251,11 +250,13 @@ export const IMPOSTOR_SHADER_3D: ShaderExtension3D = defineShaderExtension3D({
     }
     return shadeDefault(s, l, radiance) * visible;
 `,
-    surface: '    impostorPlace = input.worldPosition + s.view * impostorHeight * input.impostorEye.w;\n'
-  },
-  textures: [
-    { name: 'impostorColors', kind: '2d' },
-    { name: 'impostorNormals', kind: '2d' }
-  ],
-  uniforms: 8
-});
+      surface: '    impostorPlace = input.worldPosition + s.view * impostorHeight * input.impostorEye.w;\n'
+    },
+    textures: [
+      { name: 'impostorColors', kind: '2d' },
+      { name: 'impostorNormals', kind: '2d' }
+    ],
+    uniforms: 8
+  });
+/** An impostor on the quad of `Impostor3D.geometry`, placed by one of the pieces above. */
+export const IMPOSTOR_SHADER_3D: ShaderExtension3D = /* @__PURE__ */ impostorShader();

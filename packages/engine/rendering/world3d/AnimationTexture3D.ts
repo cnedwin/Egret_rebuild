@@ -297,7 +297,6 @@ export interface InstanceBlendOptions3D {
   readonly sync?: boolean;
 }
 
-const readCrowdPoses = Symbol('crowdPoses3D');
 /** The poses of a crowd before any instance is left out, and which instance stands in each drawn row. */
 export interface CrowdPoses3D {
   /** 12 floats for each instance. */
@@ -310,7 +309,7 @@ export interface CrowdPoses3D {
  * asks: from then on the crowd notes the order of its rows.
  */
 export function crowdPoses3D(mesh: SkinnedInstancedMesh3D): CrowdPoses3D | undefined {
-  return mesh[readCrowdPoses]();
+  return mesh['readPoses']();
 }
 
 const FLOATS = 12; // per instance: two frames and a blend for each of two clips, and a bone rotation
@@ -663,7 +662,7 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
     return copy;
   }
   /** @internal */
-  [readCrowdPoses](): CrowdPoses3D | undefined {
+  private readPoses(): CrowdPoses3D | undefined {
     const known = this.#order !== undefined || !this.#compacting;
     this.#order ??= new Uint32Array(this.capacity);
     const poses = (this.#poses ??= { animation: this.#animation, order: undefined });

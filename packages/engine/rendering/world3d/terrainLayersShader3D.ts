@@ -299,23 +299,25 @@ var<private> layeredGround: EgretGround;
 `;
 }
 
-/** What layered ground adds to the shader of a standard material. One text serves any number of layers. */
-export const TERRAIN_LAYERS_PROGRAM_3D: ShaderExtension3D = defineShaderExtension3D({
-  key: 'terrainLayers',
-  uniforms: (AT.layers + 16) * 4,
-  textures: [
-    { name: 'groundColors', kind: '2d-array' },
-    { name: 'groundSurfaces', kind: '2d-array' },
-    { name: 'groundWeights', kind: '2d-array' }
-  ],
-  needs: ['normal', 'uv'],
-  wgsl: {
-    declareColor: groundWgsl(),
-    // The picture in `map` stands in for the layers where they are not drawn; here they take its place.
-    base: `layeredGround = egretGround(input.worldPosition, input.uv, normalize(input.normal), dpx, dpy, duvx, duvy, frameExt.weather.xy);
+const terrainLayersProgram = (): ShaderExtension3D =>
+  defineShaderExtension3D({
+    key: 'terrainLayers',
+    uniforms: (AT.layers + 16) * 4,
+    textures: [
+      { name: 'groundColors', kind: '2d-array' },
+      { name: 'groundSurfaces', kind: '2d-array' },
+      { name: 'groundWeights', kind: '2d-array' }
+    ],
+    needs: ['normal', 'uv'],
+    wgsl: {
+      declareColor: groundWgsl(),
+      // The picture in `map` stands in for the layers where they are not drawn; here they take its place.
+      base: `layeredGround = egretGround(input.worldPosition, input.uv, normalize(input.normal), dpx, dpy, duvx, duvy, frameExt.weather.xy);
         base = vec4f(layeredGround.albedo * material.color.rgb, base.a);`,
-    normal: 'n = layeredGround.normal;',
-    surface: `s.roughness = clamp(layeredGround.roughness * material.surface.y, 0.045, 1.0);
+      normal: 'n = layeredGround.normal;',
+      surface: `s.roughness = clamp(layeredGround.roughness * material.surface.y, 0.045, 1.0);
         occlusion *= layeredGround.occlusion;`
-  }
-});
+    }
+  });
+/** What layered ground adds to the shader of a standard material. One text serves any number of layers. */
+export const TERRAIN_LAYERS_PROGRAM_3D: ShaderExtension3D = /* @__PURE__ */ terrainLayersProgram();

@@ -15,7 +15,7 @@ import {
   vec3TransformMat4
 } from './math3D.js';
 import type { Geometry3D } from './Geometry3D.js';
-import { MassInstances3D, massSource3D } from './MassInstances3D.js';
+import { isMass3D, massSource3D } from './massSource3D.js';
 import { InstancedMesh3D, Mesh3D, activeInstances3D } from './Mesh3D.js';
 import type { Object3D } from './Object3D.js';
 
@@ -98,7 +98,7 @@ export class Raycaster3D {
         mat4Multiply(instanceWorld, mesh.matrixWorld, mesh.instanceMatrices.subarray(i * 16, i * 16 + 16));
         this.intersectTriangles(mesh, instanceWorld, i, near, far, firstOnly, hits);
       }
-    } else if (mesh instanceof MassInstances3D) {
+    } else if (isMass3D(mesh)) {
       if (!mat4Invert(inverse, mesh.matrixWorld)) return;
       vec3TransformMat4(localOrigin, this.origin, inverse);
       vec3TransformDirection(localDirection, this.direction, inverse);

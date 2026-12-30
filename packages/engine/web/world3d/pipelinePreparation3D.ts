@@ -4,7 +4,8 @@
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { Lod3D } from '../../rendering/world3d/helpers3D.js';
 import type { Light3D } from '../../rendering/world3d/Light3D.js';
-import { MassInstances3D, massSource3D } from '../../rendering/world3d/MassInstances3D.js';
+import type { MassInstances3D } from '../../rendering/world3d/MassInstances3D.js';
+import { isMass3D, massSource3D } from '../../rendering/world3d/massSource3D.js';
 import type { Material3D } from '../../rendering/world3d/Material3D.js';
 import type { Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import type { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
@@ -125,7 +126,7 @@ export function* preparationDraws3D(
       const source = node as Light3D;
       if (source.castShadow && source.intensity > 0 && ['directional', 'spot', 'point'].includes(source.lightType))
         light = true;
-    } else if (node instanceof MassInstances3D) yield* addMass(node, mirrored);
+    } else if (isMass3D(node)) yield* addMass(node, mirrored);
     else if (node.kind === 'mesh') {
       const mesh = node as Mesh3D,
         geometry = mesh.geometry;

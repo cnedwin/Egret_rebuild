@@ -1123,6 +1123,12 @@ export function enumerateShaderVariants(generators) {
     outputs.map(format => ({ ...postPipeline(format), layout: 'world3d-post-pass-data' }))
   );
   // What each effect of the chain asks for when it is warmed up: every program it draws with.
+  // An effect is known once a game has made its settings.
+  g.atmosphere.createTemporalAA3D();
+  g.atmosphere.createScreenReflections3D();
+  g.atmosphere.createMotionBlur3D();
+  g.atmosphere.createAutoExposure3D();
+  g.atmosphere.createColorLut3D({ size: 2, data: new Float32Array(24) });
   const effects = post.POST_EFFECTS_3D.map(make => make());
   for (const effect of effects)
     effect.warm?.({

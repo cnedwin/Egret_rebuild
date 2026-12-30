@@ -22,9 +22,14 @@ import {
   packMassTint3D
 } from './massCull3D.js';
 import type { MassBlocks3D } from './massCull3D.js';
+import { MASS_SHADERS_3D } from './massShader3D.js';
+import { keepMassSource3D } from './massSource3D.js';
+import type { MassSource3D } from './massSource3D.js';
 import { Material3D } from './Material3D.js';
 import { mat4Identity, mat4Invert, sphereFromBox, sphereTransform } from './math3D.js';
 import { MESH3D_LIMITS, Mesh3D } from './Mesh3D.js';
+
+export { eachMassDraw3D, massSource3D, mostMassDraws3D } from './massSource3D.js';
 
 /** One level of detail of a mass of instances, nearest first. */
 export interface MassLevel3D {
@@ -83,78 +88,6 @@ const EDIT_LIMIT = 64;
 const FARTHEST = 1e12;
 const scratchPlanes = new Float64Array(24);
 
-/** What a renderer asks of a mass of instances. Kept out of the public class. */
-export interface MassSource3D {
-  /** What each level is drawn with: its model, or the quad and the material of its impostor. */
-  readonly parts: readonly MassPart3D[];
-  readonly picked: MassPicked3D;
-  /** Rows that are uploaded once; read it after collecting, as sorting replaces it. */
-  readonly rows: Uint32Array;
-  /** Increases with every change to `rows`. */
-  readonly rowsVersion: number;
-  /**
-   * Starts the views of one picture and of its shadow maps. `detail` above 1 brings the coarser levels nearer, as a
-   * lower quality tier does; `solid` puts the coarsest model where the impostor would be. `camera` is the matrix that
-   * places it. False when the node is scaled to nothing, and nothing of it can be drawn.
-   */
-  begin(camera: ArrayLike<number>, detail: number, solid: boolean): boolean;
-  /**
-   * What one view draws. Slot 0 is the picture, the slots after it are its shadow maps. The matrix has OpenGL clip
-   * conventions. The view belongs to the slot and is filled anew by the next call for it.
-   */
-  collect(slot: number, viewProjection: ArrayLike<number>): MassView3D;
-  /** The view a slot was filled with last. */
-  view(slot: number): MassView3D;
-  /** Name the instances whose sphere a ray in the space of the node meets, and the matrix that places each in it. */
-  cast(
-    origin: ArrayLike<number>,
-    direction: ArrayLike<number>,
-    visit: (index: number, place: ArrayLike<number>) => void
-  ): void;
-  /** The size of the largest instance placed so far. */
-  readonly largest: number;
-  /** Rows changed since `version`, written to `out`; -1 when all of them must be uploaded. */
-  edits(version: number, out: Uint32Array): number;
-}
-export let massSource3D: (mesh: MassInstances3D) => MassSource3D;
-/** One level of detail as a renderer draws it. */
-export interface MassPart3D {
-  readonly geometry: Geometry3D;
-  readonly material: Material3D | Material3D[];
-  readonly impostor: boolean;
-  /** False for a level that ends where the one before it does: shadow maps alone show it. */
-  readonly pictured: boolean;
-}
-/** Name every draw of a view: each level with instances in it, once whole and once fading, for each of its materials. */
-export function eachMassDraw3D(
-  mesh: MassInstances3D,
-  view: MassView3D,
-  visit: (geometry: Geometry3D, material: Material3D, start: number, count: number, part: number) => void
-): void {
-  const { parts } = massSource3D(mesh),
-    { starts } = view;
-  for (let part = 0; part < parts.length * 2; part++) {
-    if (starts[part] === starts[part + 1]) continue;
-    const { geometry, material } = parts[part >> 1]!,
-      { groups } = geometry;
-    if (geometry.isDisposed || geometry.drawCount === 0) continue;
-    if (!Array.isArray(material) || groups.length === 0)
-      visit(geometry, Array.isArray(material) ? material[0]! : material, 0, geometry.drawCount, part);
-    else
-      for (let i = 0; i < groups.length; i++) {
-        const { materialIndex, start, count } = groups[i]!;
-        visit(geometry, material[materialIndex] ?? material[0]!, start, count, part);
-      }
-  }
-}
-/** The most draws one view of a mass takes. */
-export function mostMassDraws3D(mesh: MassInstances3D): number {
-  let most = 0;
-  for (const { geometry, material } of massSource3D(mesh).parts)
-    most += 2 * (Array.isArray(material) ? Math.max(geometry.groups.length, 1) : 1);
-  return most;
-}
-
 /** Very many still copies of one model, drawn by distance: near ones in full, far ones coarser, then as pictures. */
 export class MassInstances3D extends Mesh3D {
   readonly levels: readonly MassLevel3D[];
@@ -192,10 +125,6 @@ export class MassInstances3D extends Mesh3D {
   #sphereRevision = -1;
   readonly #stats = { blocks: 0, visible: 0, ranges: 0, shadowVisible: 0, shadowRanges: 0, rowsWritten: 0 };
   readonly #source: MassSource3D;
-
-  static {
-    massSource3D = mesh => mesh.#source;
-  }
 
   constructor(options: MassInstancesOptions3D) {
     if (!options || typeof options !== 'object') throw invalid('mass instances options');
@@ -287,8 +216,10 @@ export class MassInstances3D extends Mesh3D {
       get largest() {
         return self.#largest;
       },
-      edits: (version, out) => self.#editsSince(version, out)
+      edits: (version, out) => self.#editsSince(version, out),
+      shaders: MASS_SHADERS_3D
     };
+    keepMassSource3D(this, this.#source);
   }
 
   /** Share of each level's distance over which it dithers into the next, 0 to 0.5; 0 switches at once. */

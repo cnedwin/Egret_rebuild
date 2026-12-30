@@ -15,8 +15,9 @@ import { SkinnedInstancedMesh3D, drawnInstances3D } from '../../rendering/world3
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import { MASS_RANGE_STRIDE_3D } from '../../rendering/world3d/massCull3D.js';
 import type { MassView3D } from '../../rendering/world3d/massCull3D.js';
-import { MassInstances3D, eachMassDraw3D, massSource3D } from '../../rendering/world3d/MassInstances3D.js';
-import { IMPOSTOR_SHADER_3D } from '../../rendering/world3d/massShader3D.js';
+import type { MassInstances3D } from '../../rendering/world3d/MassInstances3D.js';
+import { eachMassDraw3D, isMass3D, massSource3D } from '../../rendering/world3d/massSource3D.js';
+import { IMPOSTOR_SHADER_KEY_3D } from '../../rendering/world3d/massShader3D.js';
 import type { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
 import { NO_TURN3D, tangentsTurn3D } from '../../rendering/world3d/tangentSide3D.js';
 import type { TangentTurn3D } from '../../rendering/world3d/tangentSide3D.js';
@@ -163,7 +164,7 @@ function massRequests3D<T extends WebGL2ProgramVariant3D | WebGL2PlainProgramVar
   request: T
 ): (T & { readonly level?: Geometry3D })[] {
   const { mesh, material, pass } = request;
-  if (!(mesh instanceof MassInstances3D)) return [request];
+  if (!isMass3D(mesh)) return [request];
   const levels = massSource3D(mesh).parts.filter(part => !(pass === 'shadow' && part.impostor)),
     asked = levels.flatMap(({ geometry: level, material: own }) =>
       (Array.isArray(own) ? own : [own]).map(material => ({ ...request, material, level }))
@@ -522,7 +523,7 @@ export class WebGL2Renderer3D implements Renderer3D {
           : V.depthOnly;
       const morphs = geometry.morphTargets;
       const morphAttributes = !morphs.length ? 0 : morphs.some(morph => morph.normal) ? 2 : 1;
-      const mass = mesh instanceof MassInstances3D;
+      const mass = isMass3D(mesh);
       let variant = this.meshProgramVariant(
         mesh,
         geometry,
@@ -1820,7 +1821,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     const geometry = mesh.geometry,
       item = this.depthItem,
       groups = geometry.groups;
-    if (mesh instanceof MassInstances3D) return this.drawMassDepth(mesh, slot);
+    if (isMass3D(mesh)) return this.drawMassDepth(mesh, slot);
     if (geometry.topology !== 'triangles') return;
     item.mesh = mesh;
     item.geometry = geometry;
@@ -1900,7 +1901,7 @@ export class WebGL2Renderer3D implements Renderer3D {
     if ((variant & V.mass) !== 0) {
       const { key, sources } = this.programRequest(material, variant & ~(V.mass | V.massFading), depthHook),
         fading = (variant & V.massFading) !== 0,
-        impostor = material.extension?.program === IMPOSTOR_SHADER_3D;
+        impostor = material.extension?.program.key === IMPOSTOR_SHADER_KEY_3D;
       return {
         key: 'MASS' + (fading ? '_FADING ' : ' ') + (impostor ? 'IMPOSTOR ' : '') + key,
         sources: () => massSources3D(sources(), fading, impostor)
@@ -2120,7 +2121,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       depthOnly &&
       material.alphaMode === 'opaque' &&
       material.shader === undefined &&
-      material.extension?.program !== IMPOSTOR_SHADER_3D
+      material.extension?.program.key !== IMPOSTOR_SHADER_KEY_3D
         ? this.#plainDepth
         : material;
     // Baked instances are drawn without the tangents of their geometry, which may turn the relief of the normal map.

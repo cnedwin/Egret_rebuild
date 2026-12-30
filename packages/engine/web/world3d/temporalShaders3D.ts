@@ -27,7 +27,7 @@ struct Temporal {
  * sure it is that something thinner than a drawn pixel lives here: such a thing is missed by most shifted frames, and
  * without the memory the history would be cut back to what is behind it every time.
  */
-export const TEMPORAL_RESOLVE_WGSL_3D = /* wgsl */ `
+export const TEMPORAL_RESOLVE_WGSL_3D = /* @__PURE__ */ (() => /* wgsl */ `
 ${PARAMS}
 @group(0) @binding(1) var sceneColor: texture_2d<f32>;
 @group(0) @binding(2) var sceneDepth: texture_depth_2d;
@@ -277,13 +277,13 @@ ${['vec2f(0.0)', 'vec2f(-1.0, 0.0)', 'vec2f(1.0, 0.0)', 'vec2f(0.0, -1.0)', 'vec
     result.memory = vec2u((packNearness(nearest) << 16u) | packMotion(motionPixels),
         (packLevel(level) << 24u) | (packLevel(unrest) << 16u) | (u32(saturate(thin) * 255.0 + 0.5) << 8u) | u32(saturate(sure) * 255.0 + 0.5));
     return result;
-}`;
+}`)();
 
 /**
  * Sharpens the gathered picture and gives the colors their range back. Each pixel moves away from its four neighbours,
  * but never past the brightest and darkest of them, so an edge gets no halo.
  */
-export const TEMPORAL_SHARPEN_WGSL_3D = /* wgsl */ `
+export const TEMPORAL_SHARPEN_WGSL_3D = /* @__PURE__ */ (() => /* wgsl */ `
 ${PARAMS}
 @group(0) @binding(1) var gathered: texture_2d<f32>;
 @fragment
@@ -307,4 +307,4 @@ fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {
     }
     let top = min(max(color.r, max(color.g, color.b)), 0.999);
     return vec4f(color / (1.0 - top), 1.0);
-}`;
+}`)();

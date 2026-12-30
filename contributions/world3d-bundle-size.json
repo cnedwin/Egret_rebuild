@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/massSource3D.ts",
+      "originRole": "First-party view of a mass of instances for World3D render lists and renderers, apart from its class; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-bundle.test.mjs",
+      "originRole": "First-party tests of what small World3D games load; AI-assisted; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-bundle-size.json",
+      "originRole": "First-party changelog entry of World3D bundle sizes; AI-assisted; Apache-2.0.",
+      "criticalComment": false
+    }
+  ],
+  "documents": []
+}

@@ -5,7 +5,7 @@ import type { Camera3D } from './Camera3D.js';
 import type { Geometry3D } from './Geometry3D.js';
 import { GpuParticles3D } from './GpuParticles3D.js';
 import type { MassInstances3D } from './MassInstances3D.js';
-import { massSource3D } from './MassInstances3D.js';
+import { massSource3D } from './massSource3D.js';
 import { InstancedMesh3D, activeInstances3D } from './Mesh3D.js';
 import type { RenderItem3D } from './RenderList3D.js';
 
