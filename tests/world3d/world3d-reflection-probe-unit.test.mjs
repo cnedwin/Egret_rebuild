@@ -202,6 +202,13 @@ test('the materials of a person tint and keep the light of the probes, and not t
   }
 });
 
+test('hair tells screen reflections of a rough surface, once its own light is done', () => {
+  const { wgsl } = characterProgram3D('hair', []);
+  assert.match(wgsl.lit, /egretInk[^]*s\.roughness = 1\.0;\s*$/);
+  for (const kind of ['skin', 'eye', 'silk'])
+    assert.doesNotMatch(characterProgram3D(kind, []).wgsl.lit, /s\.roughness/);
+});
+
 test('boxes that cannot be are refused', () => {
   assert.throws(() => new ReflectionProbe3D({ min: [0, 0, 0], max: [1, 0, 1] }), World3DError);
   assert.throws(() => new ReflectionProbe3D({ min: [0, 0, 0], max: [1, 1, 1], fade: 0 }), World3DError);
