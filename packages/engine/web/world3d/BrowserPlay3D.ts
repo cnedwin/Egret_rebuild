@@ -8,7 +8,7 @@ import { EgretError } from '@egret/runtime';
 import type { DisplayObject, Scope } from '@egret/runtime';
 import { play } from '../play.js';
 import type { PlayGame, PlayOptions } from '../play.js';
-import { playPressOrigin, playSetupReady } from '../play/BrowserPlay.js';
+import { createPlaySession, playPressOrigin, playSetupReady } from '../play/BrowserPlay.js';
 import { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
 import { Mesh3D } from '../../rendering/world3d/Mesh3D.js';
 import type { Geometry3D } from '../../rendering/world3d/Geometry3D.js';
@@ -603,6 +603,7 @@ export interface Play3DGame
 /**
  * A small 3D game to start: its setup and update, and the options of a 2D play game but two. It takes no `frameRate`, for
  * its world is drawn in every frame of the display, and no `orientation`.
+ * Its interface starts at screen density within the frame budget unless given a ratio or `wholeScale`.
  */
 export interface Play3DOptions
   extends Omit<
@@ -613,7 +614,9 @@ export interface Play3DOptions
   readonly update?: (seconds: number, game: Play3DGame) => void;
 }
 
-/** A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. It takes no `orientation`. */
+/** A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. It takes no `orientation`.
+ * The interface follows its displayed size at startup unless given a numeric ratio or `wholeScale`.
+ */
 export interface Play3DAttachedOptions extends Omit<PlayOptions, 'transparent' | 'orientation' | 'passThroughTo'> {
   /**
    * After optional Play setup, returns the borrowed world to draw. It may load art asynchronously before becoming
@@ -630,6 +633,9 @@ export interface Play3DAttachedSession {
   /** Replace or detach the borrowed world without restarting Play or its native interface. */
   setWorld(world: World3DViewOptions | undefined): World3DView | undefined;
 }
+
+// The density is fixed for the lifetime of the 2D host. Reserve enough space for the other orientation too.
+const startInterface: typeof play = options => createPlaySession(options, undefined, true);
 
 // This companion owns the view subscription only. A renderer may be reused after its old view retires, but
 // one cannot be attached to two live companion sessions; the caller must also stop any independently run loop.
@@ -702,8 +708,9 @@ export async function play3dAttached(options: Play3DAttachedOptions): Promise<Pl
     attachedRenderers.set(renderer, next);
     return next;
   };
-  const game = await play({
+  const game = await startInterface({
     ...flatOptions,
+    ...(flatOptions.pixelRatio === undefined && !flatOptions.wholeScale ? { pixelRatio: 'screen' } : {}),
     transparent: true,
     async setup(given) {
       ready = false;
@@ -909,7 +916,7 @@ const noFrameRate = (): EgretError =>
 
 /** Starts a 3D game in the page. See the guide `play3d.md`. */
 export function play3d(options: Play3DOptions): Promise<Play3DGame> {
-  return createPlay3DSession(options, play, browserSurface);
+  return createPlay3DSession(options, startInterface, browserSurface);
 }
 
 /** Internal host entry. The flat session owns input and UI; the surface presents the original scene. */
@@ -1620,6 +1627,7 @@ export async function createPlay3DSession(
 
   const flat = await startFlat({
     ...options,
+    ...(options.pixelRatio === undefined && !options.wholeScale ? { pixelRatio: 'screen' } : {}),
     // The interface is drawn by WebGL2 unless WebGPU is asked for, as the overlay of a World3D app is.
     backend: options.backend ?? 'webgl2',
     transparent: true,

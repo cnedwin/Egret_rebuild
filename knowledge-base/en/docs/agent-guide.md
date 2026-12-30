@@ -165,6 +165,7 @@ An agent's training can predate the engine a game uses, and it then writes calls
   - text or textures made in `update` every frame;
   - workarounds for faults the copy has fixed;
   - `localStorage` written without care for a private window;
+  - relative browser module URLs that rely on an inferred extension or directory index (`native-module-url`),
   - engine notes the copy has resolved.
 
   Each finding gives the file and line, what to do and the card to read. It exits 1 on an error, and with `--strict` on a warning too. When it was written, the 23 games of the games repository, all of which run, gave no error.

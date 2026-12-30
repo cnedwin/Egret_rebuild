@@ -54,6 +54,18 @@ function summary(values) {
   return { median: round(at(0.5)), p95: round(at(0.95)), samples: sorted.length };
 }
 
+/** The passes of the last turn, each with the median of its GPU time in all the turns that drew the same ones. */
+function passesOf(rows) {
+  const drawn = ({ passes }) =>
+      JSON.stringify(passes.map(({ view, kind, width, height }) => [view, kind, width, height])),
+    last = rows.at(-1),
+    alike = rows.filter(row => drawn(row) === drawn(last));
+  return last.passes.map((pass, i) => ({
+    ...pass,
+    gpu: summary(alike.flatMap(row => row.passes[i].gpu))?.median ?? null
+  }));
+}
+
 /** What each switch of the scene is in a set. */
 function switches(set, toggles) {
   if (set === 'default') return Object.fromEntries(toggles.map(toggle => [toggle.key, toggle.on === true]));
@@ -172,7 +184,8 @@ async function run(options) {
           render: all('render'),
           // From the start of render() until the GPU was done, with one frame at a time in flight.
           alone: all('alone'),
-          // The GPU's own clock, from the first pass to the last. None when the passes ran over one another.
+          // The GPU's own clock, from the first pass to the last, with one frame at a time in flight. The wait for the
+          // CPU between a mirror and the view after it is in it. None when the passes ran over one another.
           gpu: all('gpu'),
           // The passes' own times added up. Where passes overlap this counts time twice: compare it between sets only.
           gpuPasses: all('gpuPasses'),
@@ -181,7 +194,7 @@ async function run(options) {
           frameByTurn: rows.map(row => summary(row.interval).median),
           triangles: last.triangles,
           drawCalls: last.drawCalls,
-          passes: last.passes,
+          passes: passesOf(rows),
           notes: last.notes
         });
       }

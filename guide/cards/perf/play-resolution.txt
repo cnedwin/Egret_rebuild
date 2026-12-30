@@ -1,8 +1,8 @@
 ---
 id: play-resolution
 title: Draw play at fewer pixels than its stage, or as sharp as the screen, with pixelRatio
-applies: [play]
-triggers: [play, "resolution", "pixel ratio", "large stage slow", "1280x720 slow", "full screen canvas slow", "frame time", "software rendering", "降低分辨率", "画布太大", "帧时间", "全屏画布卡", "blurry in a large window", "blurry text", "sharp text", "窗口大了发糊", "文字发糊", "画面不清晰", pixelRatio]
+applies: [play, play3d]
+triggers: [play, "resolution", "pixel ratio", "large stage slow", "1280x720 slow", "full screen canvas slow", "frame time", "software rendering", "降低分辨率", "画布太大", "帧时间", "全屏画布卡", "blurry in a large window", "blurry text", "sharp text", "窗口大了发糊", "文字发糊", "画面不清晰", "3D 文字锯齿", "blurry HUD", pixelRatio]
 local: [root, host]
 evidence:
   - { repo: cnedwin/PortedGamesEgret, path: TaiwanMahjong/src/main.mjs, line: 107, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
@@ -27,7 +27,9 @@ Rules:
 
 - Lower `pixelRatio` before cutting what the game draws, and keep text large enough to read at the lower ratio: words drawn at 0.75 are softer.
 - Do not scale `game.world` or a root sprite to fake a smaller stage any more; the old workaround moved every play-drawn effect off its place.
-- The default follows `devicePixelRatio` up to 2. At a default of 2, choosing 1 draws a quarter as many pixels. `wholeScale` requires a ratio of 1.
-- The default does not follow the window: a 1280 × 720 stage that fills a 1920 × 1080 window at a device ratio of 1 is drawn at 1280 × 720 and enlarged, which is blurry. Engine 7.5.0 and later take `pixelRatio: 'screen'`, which draws as many pixels as a unit covers on the screen when the game begins, rounded up, as Egret 5 does. Measure it on a large screen, where it draws several times as many pixels.
+- In 2D play the default follows `devicePixelRatio` up to 2. At a default of 2, choosing 1 draws a quarter as many pixels. `wholeScale` requires a ratio of 1.
+- The 2D default does not follow the window. A 1280 × 720 stage that fills a 1920 × 1080 window at a device ratio of 1 is drawn at 1280 × 720 and enlarged, which is blurry. Engine 7.5.0 and later take `pixelRatio: 'screen'`, which draws as many pixels as a unit covers on the screen when the game begins, rounded up, as Egret 5 does. Measure it on a large screen, where it draws several times as many pixels.
+
+Browser `play3d`, `play3dAttached` and `createWorld3DOverlay` fit UI density to the visible surface at startup within about 5.5 million canvas pixels. Set CSS size first. Numeric `pixelRatio` wins. Compare text, hit targets, atlas pages and frame time with the same 3D quality. Resize keeps that ratio. 三维界面文字有锯齿时，先查启动尺寸和手动倍率。
 
 Learnt from Taiwan Sixteen-Tile Mahjong (ENGINE-NOTES 3); `pixelRatio` came with engine `e7184a8`.

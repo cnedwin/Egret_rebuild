@@ -6,6 +6,7 @@
 // below, so the scene can still be orbited, aimed at and picked.
 import { EgretError } from '@egret/runtime';
 import { createBrowserGame } from '../game.js';
+import { displayedDensity, screenDensity } from '../game/browserGameDensity.js';
 import type {
   BrowserGame,
   BrowserGameBackend,
@@ -27,7 +28,7 @@ export interface World3DOverlayOptions {
   readonly height: number;
   /** The 2D backend; WebGL2 by default, so the 3D renderer keeps WebGPU for itself where it uses it. */
   readonly backend?: 'auto' | BrowserGameBackend;
-  /** Canvas pixels per unit of the canvas width; the device's ratio, at most 2, by default. */
+  /** Canvas pixels per stage unit. Defaults to screen density at startup within the frame budget. */
   readonly pixelRatio?: number;
   /** Retain static UI frames in on-demand mode while clocks, input and updates keep running. Continuous by default. */
   readonly renderMode?: BrowserGameRenderMode;
@@ -196,9 +197,28 @@ export async function createWorld3DOverlay(
   const win = doc.defaultView ?? (globalThis as unknown as Window);
   win.addEventListener('resize', place);
 
+  // Only the overlay gets more pixels. A stretched stage needs the larger of its two displayed scales.
+  const automaticDensity = (): number | undefined => {
+    const ratio = Number(win.devicePixelRatio ?? globalThis.devicePixelRatio),
+      deviceRatio = ratio > 0 && Number.isFinite(ratio) ? ratio : 1;
+    if (holder === undefined) return displayedDensity(options, placed, deviceRatio);
+    return screenDensity({
+      canvas: overlay,
+      holder,
+      fit: fit as ScreenFit,
+      design: { width: options.width, height: options.height },
+      portrait: options.portrait,
+      orientation: 'any',
+      shape: options,
+      deviceRatio,
+      reserveTurn: true,
+      ...(options.uiScale === undefined ? {} : { uiScale: options.uiScale })
+    });
+  };
   const placedAt = performance.now();
   let game: BrowserGame;
   try {
+    const pixelRatio = options.pixelRatio ?? automaticDensity();
     game = await createBrowserGame({
       canvas: overlay,
       width: options.width,
@@ -219,7 +239,7 @@ export async function createWorld3DOverlay(
       ...(options.portrait === undefined ? {} : { portrait: options.portrait }),
       ...(options.insets === undefined ? {} : { insets: options.insets }),
       ...(options.blendSpace === undefined ? {} : { blendSpace: options.blendSpace }),
-      ...(options.pixelRatio === undefined ? {} : { pixelRatio: options.pixelRatio }),
+      ...(pixelRatio === undefined ? {} : { pixelRatio }),
       ...(options.update ? { update: options.update } : {}),
       ...(options.onError ? { onError: options.onError } : {}),
       ...(options.onWarning ? { onWarning: options.onWarning } : {})

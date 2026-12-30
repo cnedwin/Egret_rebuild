@@ -235,6 +235,12 @@ node tools/vendor-game.mjs ../MyGame @egret/engine @egret/engine/webgl2/world3d 
 
 有两种情况，工具会在写入任何内容之前拒绝运行：它将要写入的路径上已有一个并非由它写入的文件，例如在一个不是由它创建的 `vendor/` 文件夹里，游戏自己的 `importmap.json`；或者 `vendor/egret-copy.json` 无法读取，因为损坏的记录绝不会被当作不存在。`--dry-run` 列出一次运行将要新建、替换、移除和保留的文件，不写入任何内容。在有记录之前生成的拷贝，通过其 `SOURCE.md` 的第一行识别，并且只认领早期版本工具写过的路径；对于 `SOURCE.md` 已被删除的这类拷贝，`--claim-legacy` 做同样的认领。`node vendor/egret.mjs new` 只复制记录中列出的文件，因此新游戏不会带上第一个游戏自己的文件。
 
+### 用同一份引擎做类型检查
+
+在上面的复制命令后加 `--types`，即可生成 `vendor/types/` 下的声明和 `vendor/tsconfig.egret.json`。默认不复制这两项。在游戏的 `tsconfig.json` 中设置 `"extends": "./vendor/tsconfig.egret.json"`，使用 NodeNext 或 Bundler 模块解析。浏览器运行时仍使用导入映射。用游戏自己的 TypeScript 编译器运行 `tsc --noEmit`。
+
+子配置的 `compilerOptions.paths` 会整表覆盖继承的映射。已有别名时，请把生成的条目合入自己的映射，按配置文件所在目录调整相对路径。若设置了 `baseUrl`，以它为准。工具会保留游戏的 `tsconfig.json`。每次刷新时都要写上 `--types` 和所需的全部入口。省略该选项会移除生成的声明和配置，游戏中也要移除相应引用。
+
 ## 错误
 
 | 错误码 | 含义 |

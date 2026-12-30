@@ -829,6 +829,44 @@ test('W3CUT17 numbers a picture cannot be made of, and stage parts of the wrong 
   wrong({ faces: { hero: node('hero') } }, '"hero"', 'createFacePlayer3D');
 });
 
+test('W3CUT19 a clip that ends with its cutscene ends in its last pose, however many cycles it played', () => {
+  // Key times are 32-bit floats: seven tenths of a second come out a little less, and two cycles end before 1.4.
+  for (const [seconds, cycles, more] of [
+    [1, 1, {}],
+    [1, 3, {}],
+    [0.7, 2, {}],
+    [1.1, 2, {}],
+    [1, 2, { offset: 1 }],
+    [1, 2, { speed: 2 }],
+    [1, 2, { loop: false }]
+  ]) {
+    const { hero, options } = stage(),
+      kneel = createAnimationClip3D({
+        name: 'kneel',
+        tracks: [{ targetName: 'hero', path: 'position', times: [0, seconds], values: [0, 1, 0, 0, 0.4, 0] }]
+      }),
+      duration = seconds * cycles,
+      player = createCutscenePlayer3D(
+        film([{ type: 'animation', actor: 'hero', clips: [{ clip: 'kneel', time: 0, duration, ...more }] }], {
+          duration
+        }),
+        { ...options, actors: { hero: { root: hero, clips: [kneel] } }, holdAtEnd: true }
+      ),
+      told = `${cycles} times ${seconds} s, ${JSON.stringify(more)}`;
+    player.play();
+    if (more.loop !== false) {
+      player.update(duration * 0.75);
+      assert.ok(hero.position[1] > 0.41, told);
+    }
+    player.update(duration);
+    assert.equal(player.state, 'paused', told);
+    near([...hero.position], [0, 0.4, 0], 1e-4);
+    player.seek(duration);
+    near([...hero.position], [0, 0.4, 0], 1e-4);
+    player.stop();
+  }
+});
+
 test('W3CUT18 the code of the guide plays the JSON of the guide', () => {
   for (const language of ['en', 'Cns']) {
     const guide = fs.readFileSync(

@@ -148,6 +148,8 @@ const turnA = new Float64Array(4),
   turnB = new Float64Array(4);
 /** The time in the clip being read. Handed on here because a fraction passed to a call is an object made for it. */
 const clipTime = new Float64Array(1);
+/** Seconds into a cycle that count as the end of the one before it, on the last frame of a cutscene. */
+const END_SLACK = 1e-4;
 /** `sampleAnimationTrack3D` makes two views for every turn it reads; this one reads linear turns without. */
 function sampleTrack(bound: PoseTrack, out: Float32Array): void {
   const { track, hint } = bound,
@@ -240,7 +242,12 @@ class ActorPose {
         weight = spanWeight3D(clip, time) * clip.weight;
       if (weight <= 0) continue;
       let at = clip.offset + (time - clip.start) * clip.speed;
-      if (at >= length) at = clip.loop && length > 0 ? at % length : length;
+      if (at >= length) {
+        at = clip.loop && length > 0 ? at % length : length;
+        // The last frame of a cutscene shows how a clip ends. If a cycle ends there too, to within what 32-bit key
+        // times leave over, that is its last pose, not the first one of a cycle that never plays.
+        if (time >= clip.end && at < END_SLACK) at = length;
+      }
       clipTime[0] = at;
       for (let i = 0; i < tracks.length; i++) {
         const bound = tracks[i]!,

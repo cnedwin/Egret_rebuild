@@ -235,6 +235,12 @@ Running it again refreshes the copy and takes away files no entry needs any more
 
 The tool refuses before it writes anything in two cases: a path it would write holds a file it never wrote, such as an `importmap.json` of the game's own in a `vendor/` folder the tool did not make; or `vendor/egret-copy.json` cannot be read, since a damaged record is never taken for a missing one. `--dry-run` prints what a run would create, replace, remove and keep, and writes nothing. A copy made before the record is recognised by the first line of its `SOURCE.md`, and only the paths that earlier versions of the tool wrote are claimed; `--claim-legacy` makes the same claim for such a copy whose `SOURCE.md` was removed. `node vendor/egret.mjs new` copies only the files the record lists, so a new game starts without the first game's own files.
 
+### Use the same build for type checking
+
+Add `--types` to the copy command to include declarations under `vendor/types/` and write `vendor/tsconfig.egret.json`. The default copy omits both. In the game, set `"extends": "./vendor/tsconfig.egret.json"` in `tsconfig.json`. Use NodeNext or Bundler module resolution. Keep the browser import map for runtime loading. Run `tsc --noEmit` with the game's TypeScript compiler.
+
+A local `compilerOptions.paths` replaces the inherited table. If you already use aliases, merge the generated entries into your own table and adjust the paths relative to your configuration or its `baseUrl` if set. The tool leaves your `tsconfig.json` alone. Repeat `--types` and all required entries on refresh. Omitting the flag removes generated types, so remove any reference to that configuration too.
+
 ## Errors
 
 | Code | Meaning |

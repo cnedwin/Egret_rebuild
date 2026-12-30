@@ -2,7 +2,7 @@
 id: vendor-engine
 title: Copy a pinned engine build into a game folder
 applies: [engine, world3d, web]
-triggers: ["vendor", "vendor-game.mjs", "SOURCE.md", "engine pin", "update the engine", "refresh engine", "import map", "node-register.mjs", "game without npm", "static page no build", "复制引擎", "更新引擎", "引擎版本", "vendor/egret.mjs", "guide in the game", "leave the guide out"]
+triggers: ["vendor", "vendor-game.mjs", "SOURCE.md", "engine pin", "update the engine", "refresh engine", "import map", "node-register.mjs", "game without npm", "static page no build", "复制引擎", "更新引擎", "引擎版本", "vendor/egret.mjs", "guide in the game", "leave the guide out", "--types", "tsconfig.egret.json", "类型声明"]
 local: []
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/game-kit.md, line: 207, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
@@ -30,6 +30,8 @@ It copies only the JavaScript those entries import, the licences, and writes:
 | `vendor/node-register.mjs` | `node --import ./vendor/node-register.mjs --test` runs rules under the page's names |
 | `vendor/SOURCE.md` | commit and entries; keep it, it is the pin |
 | `vendor/egret.mjs` | the guide for an agent in the game: `guide <question>`, `card <id>`, `list`, `explain <CODE>`; the cards are under `vendor/egret/` |
+
+For offline TypeScript, append `--types` on each copy, then extend `./vendor/tsconfig.egret.json` from the game's `tsconfig.json`. This adds `vendor/types/`. Keep the import map. If you set `paths` locally, merge the entries with adjusted paths. Omitting `--types` on refresh removes generated type files.
 
 Rules:
 
