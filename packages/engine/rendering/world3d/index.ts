@@ -311,6 +311,16 @@ export {
   type ReflectionRenderer3D,
   type WaterOptions3D
 } from './Water3D.js';
+export { waterPreset3D, type WaterPreset3D } from './WaterWind3D.js';
+export {
+  createRiver3D,
+  type River3D,
+  type RiverPoint3D,
+  type RiverObstacle3D,
+  type RiverOptions3D,
+  type RiverSample3D
+} from './River3D.js';
+export { Wake3D, createWake3D, type WakeOptions3D, type WakeContact3D } from './Wake3D.js';
 export {
   AnimationTexture3D,
   SkinnedInstancedMesh3D,

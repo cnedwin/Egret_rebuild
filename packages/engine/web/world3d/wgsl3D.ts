@@ -75,6 +75,9 @@ export interface ShaderFeatures3D {
   readonly customNormalWgsl?: string;
   /** Standard material with a mirror image read at the pixel's place on screen. */
   readonly reflectionMap?: boolean;
+  readonly reflectionMask?: boolean;
+  readonly reflectionBlur?: boolean;
+  readonly refractionDepthTest?: boolean;
   /** Instances posed from a table of baked bone matrices. */
   readonly skinInstancing?: boolean;
   /** Instance slots hold particle parameters and the vertex stage moves the particles. */
@@ -800,6 +803,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     let dpy = dpdy(input.worldPosition);
     let duvx = dpdx(input.uv);
     let duvy = dpdy(input.uv);
+    ${f.refractionDepthTest && f.softDepth && f.transmission ? 'let refractionSlope = vec2f(dpdx(input.clip.z), dpdy(input.clip.z));' : ''}
     var base = material.color * input.color;
     ${
       f.map && f.mapFromTarget
@@ -953,7 +957,23 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
             let turn = f32(i) * 2.399963;
             let reach = sqrt((f32(i) + 0.5) / 12.0) * spread;
             // The stored image is top row first, so an upward step is a downward one in it.
-            passed += textureSampleLevel(sceneColor, sceneColorSampler, clamp(at + vec2f(cos(turn), -sin(turn)) * reach, vec2f(0.0), vec2f(1.0)), 0.0).rgb;
+            ${f.refractionDepthTest && f.softDepth
+              ? /* wgsl */ `// Check all four texels of the bilinear footprint against this surface, in device depth.
+            let tap = clamp(at + vec2f(cos(turn), -sin(turn)) * reach, vec2f(0.0), vec2f(1.0));
+            let size = vec2i(textureDimensions(sceneDepthMap));
+            let corner = vec2i(floor(tap * vec2f(size) - vec2f(0.5)));
+            let lo = max(corner, vec2i(0));
+            let hi = min(corner + vec2i(1), size - vec2i(1));
+            // Positions and slopes are both top-down. Project the current triangle's depth to each texel centre.
+            // Beyond this triangle the plane is an estimate. Never use it beyond the near or far clip planes.
+            let depthDelta = (vec4f(vec4i(lo, hi)) + vec4f(0.5) - input.clip.xyxy) * refractionSlope.xyxy;
+            let waterDepths = input.clip.zzzz + depthDelta.xxzz + depthDelta.ywyw;
+            let tapDepths = vec4f(textureLoad(sceneDepthMap, lo, 0), textureLoad(sceneDepthMap, vec2i(lo.x, hi.y), 0),
+                textureLoad(sceneDepthMap, vec2i(hi.x, lo.y), 0), textureLoad(sceneDepthMap, hi, 0));
+            let blockedTap = any(tapDepths < waterDepths) || any(waterDepths < vec4f(0.0)) || any(waterDepths > vec4f(1.0));
+            if (blockedTap) { passed += textureLoad(sceneColor, vec2i(input.clip.xy), 0).rgb; }
+            else { passed += textureSampleLevel(sceneColor, sceneColorSampler, tap, 0.0).rgb; }`
+              : 'passed += textureSampleLevel(sceneColor, sceneColorSampler, clamp(at + vec2f(cos(turn), -sin(turn)) * reach, vec2f(0.0), vec2f(1.0)), 0.0).rgb;'}
         }
         passed /= 12.0;
     }
@@ -974,7 +994,16 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     let mirrorAt = frame.viewProjection * vec4f(input.worldPosition, 1.0);
     let mirrorNdc = mirrorAt.xy / max(mirrorAt.w, 0.0001);
     let mirrorUv = vec2f(0.5 - mirrorNdc.x * 0.5, 0.5 - mirrorNdc.y * 0.5) + vec2f(s.normal.x, -s.normal.z) * material.sprite.z;
-    let mirrored = textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv, vec2f(0.002), vec2f(0.998)), 0.0).rgb
+    ${f.reflectionBlur
+      ? /* wgsl */ `let mirrorStep = vec2f(2.0 * s.roughness) / vec2f(textureDimensions(reflectionTexture));
+    let across = vec2f(mirrorStep.x, 0.0);
+    let along = vec2f(0.0, mirrorStep.y);
+    let mirrored = (textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv, vec2f(0.002), vec2f(0.998)), 0.0).rgb * 2.0
+        + textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv + across, vec2f(0.002), vec2f(0.998)), 0.0).rgb
+        + textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv - across, vec2f(0.002), vec2f(0.998)), 0.0).rgb
+        + textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv + along, vec2f(0.002), vec2f(0.998)), 0.0).rgb
+        + textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv - along, vec2f(0.002), vec2f(0.998)), 0.0).rgb) / 6.0`
+      : 'let mirrored = textureSampleLevel(reflectionTexture, reflectionSampler, clamp(mirrorUv, vec2f(0.002), vec2f(0.998)), 0.0).rgb'}
         * (s.f0 + (1.0 - s.f0) * pow(1.0 - clamp(dot(s.normal, s.view), 0.0, 1.0), 5.0)) * material.sprite.w;`
         : ''
     }
@@ -1094,6 +1123,7 @@ fn fragmentMain(input: VertexOutput, @builtin(front_facing) frontFacing: bool) -
     color += passed * tint * through * clear;`
         : ''
     }
+    ${f.reflectionMap && f.reflectionMask && f.customWgsl !== undefined ? 'mirrorClear *= clamp(customized.a, 0.0, 1.0);' : ''}
     ${f.reflectionMap ? 'color += mirrored * mirrorClear;' : ''}
     ${f.linearOutput ? 'color = max(color, vec3f(0.0));' : 'color = encodeSrgb(color);'}
     ${f.premultipliedAlpha ? 'color *= base.a;' : ''}

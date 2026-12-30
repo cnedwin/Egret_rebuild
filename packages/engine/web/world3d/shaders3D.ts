@@ -623,6 +623,10 @@ vec3 encodeSrgb(vec3 color) {
 #endif
 
 void main() {
+    #ifdef REFRACTION_DEPTH_TEST
+    // Take derivatives before discards. Window depth is affine over a triangle, including in perspective.
+    vec2 refractionSlope = vec2(dFdx(gl_FragCoord.z), dFdy(gl_FragCoord.z));
+    #endif
     // Some instances or bones mirror and some do not, so no culling fits them all: the side not shown is left out here.
     #if defined(DISCARD_FAR)
     if (gl_FrontFacing == (vTangent.w > 32.0)) discard;
@@ -731,7 +735,25 @@ void main() {
         float spread = s.roughness * s.roughness * 0.25 / max(here.w, 1.0);
         for (int i = 0; i < 12; i++) {
             float turn = float(i) * 2.399963, reach = sqrt((float(i) + 0.5) / 12.0) * spread;
+            #ifdef REFRACTION_DEPTH_TEST
+            // Test all four texels touched by the linear sampler. A check at just the centre leaks foreground edges.
+            vec2 tap = clamp(at + vec2(cos(turn), sin(turn)) * reach, vec2(0.0), vec2(1.0));
+            ivec2 size = textureSize(uSceneDepth, 0);
+            ivec2 corner = ivec2(floor(tap * vec2(size) - 0.5));
+            ivec2 lo = max(corner, ivec2(0)), hi = min(corner + 1, size - 1);
+            // Project to each texel centre in the bottom-up framebuffer, in the same order as the depth reads.
+            // Beyond this triangle the plane is an estimate. Never use it beyond the near or far clip planes.
+            vec4 depthDelta = (vec4(lo, hi) + 0.5 - gl_FragCoord.xyxy) * refractionSlope.xyxy;
+            vec4 waterDepths = gl_FragCoord.zzzz + depthDelta.xxzz + depthDelta.ywyw;
+            vec4 tapDepths = vec4(texelFetch(uSceneDepth, lo, 0).r, texelFetch(uSceneDepth, ivec2(lo.x, hi.y), 0).r,
+                texelFetch(uSceneDepth, ivec2(hi.x, lo.y), 0).r, texelFetch(uSceneDepth, hi, 0).r);
+            bool blockedTap = any(lessThan(tapDepths, waterDepths)) || any(lessThan(waterDepths, vec4(0.0)))
+                || any(greaterThan(waterDepths, vec4(1.0)));
+            if (blockedTap) passed += texelFetch(uSceneColor, ivec2(gl_FragCoord.xy), 0).rgb;
+            else passed += textureLod(uSceneColor, tap, 0.0).rgb;
+            #else
             passed += texture(uSceneColor, clamp(at + vec2(cos(turn), sin(turn)) * reach, vec2(0.0), vec2(1.0))).rgb;
+            #endif
         }
         passed /= 12.0;
     }
@@ -755,7 +777,17 @@ void main() {
         vec2 where = at.xy / max(at.w, 0.0001) * 0.5 + 0.5;
         where = vec2(1.0 - where.x, where.y) + s.normal.xz * uReflection.y;
         float facing = clamp(dot(s.normal, s.view), 0.0, 1.0);
-        mirrored = texture(uReflectionMap, clamp(where, vec2(0.002), vec2(0.998))).rgb * (s.f0 + (1.0 - s.f0) * pow(1.0 - facing, 5.0)) * uReflection.x;
+        vec3 mirrorColor = texture(uReflectionMap, clamp(where, vec2(0.002), vec2(0.998))).rgb;
+        #ifdef REFLECTION_BLUR
+        vec2 mirrorStep = (2.0 * s.roughness) / vec2(textureSize(uReflectionMap, 0));
+        vec2 across = vec2(mirrorStep.x, 0.0), along = vec2(0.0, mirrorStep.y);
+        mirrorColor = (mirrorColor * 2.0
+            + texture(uReflectionMap, clamp(where + across, vec2(0.002), vec2(0.998))).rgb
+            + texture(uReflectionMap, clamp(where - across, vec2(0.002), vec2(0.998))).rgb
+            + texture(uReflectionMap, clamp(where + along, vec2(0.002), vec2(0.998))).rgb
+            + texture(uReflectionMap, clamp(where - along, vec2(0.002), vec2(0.998))).rgb) / 6.0;
+        #endif
+        mirrored = mirrorColor * (s.f0 + (1.0 - s.f0) * pow(1.0 - facing, 5.0)) * uReflection.x;
     }
     #endif
     // Indirect light: ambient, hemisphere and optional environment map.
@@ -888,6 +920,9 @@ void main() {
     #endif
     #ifdef USE_REFLECTION_MAP
     // The mirror image is display-ready too.
+    #if defined(REFLECTION_MASK) && defined(CUSTOM_FRAGMENT)
+    mirrorClear *= clamp(customized.a, 0.0, 1.0);
+    #endif
     color += mirrored * mirrorClear;
     #endif
     #ifdef LINEAR_OUTPUT
