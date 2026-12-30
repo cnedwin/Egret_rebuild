@@ -96,6 +96,7 @@ On WebGL2 a ground seen close by looks better with the four repeating layers of 
 
 - `TERRAIN_LAYERS3D_LIMITS`: sixteen layers, and weight maps of up to 4096 texels a side.
 - The ground must stay where it is: pictures are projected by world position. A terrain that moves slides under them. Numbers of 32 bits place them: 9 km from the origin of the world nothing shows, at 46 km ground at your feet begins to look blocky, and at 92 km it does so clearly.
+- Bumps on near grass and sunlit cliffs glitter a little while the camera moves. [Temporal anti-aliasing](world3d-temporal.md) steadies them; a smaller `normalScale` helps too.
 - `material.color` tints all layers. Vertex colours do not reach them.
 - The pictures of the layers are texture arrays and are held entirely; `loadStreamedTexture3D` does not load arrays.
 - Painting weights later does not change the small picture of the other backends.
