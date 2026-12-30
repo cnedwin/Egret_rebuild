@@ -35,6 +35,21 @@
       "criticalComment": true
     },
     {
+      "path": "examples/open-world/together.mjs",
+      "originRole": "First-party scene of a village in a valley with every ability of a realistic open world at once and a switch for each; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/valley.mjs",
+      "originRole": "First-party valley ground, forest, shrubs and swaying grass made in code for the open world examples; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/villagers.mjs",
+      "originRole": "First-party people with skin, hair, eyes, silk, 256 bones and speaking faces for the open world examples; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "tools/open-world-lab.mjs",
       "originRole": "First-party opt-in tool that takes pictures and timings of an open world example in a headless browser for each set of switches; independently authored with AI assistance; Apache-2.0.",
       "criticalComment": true

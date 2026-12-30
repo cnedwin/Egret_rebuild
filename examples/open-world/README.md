@@ -10,6 +10,7 @@ Scenes for large, realistic open worlds. Everything in them is made in code, and
 | --- | --- |
 | `figures` | Twelve people of 160 bones between houses, under every kind of shadow: the yardstick for a frame |
 | `courtyard` | Most of the renderer in one place, to compare two hosts |
+| `together` | A village in a valley after rain with every ability at once, a switch for each |
 | `characters` | Skin, hair, eyes and silk, from lifelike to painted |
 | `faces` | A face with 52 shapes that blends 32 at once |
 | `motion` | Root motion, layers, hands, looking and springs of one walker |
