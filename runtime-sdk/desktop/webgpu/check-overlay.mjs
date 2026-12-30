@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// A static world and two successive Play games must coexist on one GPUDevice.
+// A static world and successive Play games must coexist on one GPUDevice.
 // At the end the picture is either the world alone or the latest UI over it.
 import {play} from '@egret/engine/play';
 import {createSkinUi} from '@egret/engine/web/skin';
@@ -33,6 +33,18 @@ export async function start(canvas) {
     }
   });
 
+  // A half-size design fills this 400 x 240 window at density two, unless a game asks for one.
+  for (const [options, width, height] of [[{}, 400, 240], [{pixelRatio: 1}, 200, 120]]) {
+    const first = await play({width: 200, height: 120, transparent: true, fit: 'expand', backend: 'webgpu',
+      audio: false, ...options, setup() {}});
+    try {
+      first.browser.drawFrame(first.browser.frame);
+      require(first.canvas.width === width && first.canvas.height === height,
+        `Expected UI width ${width}, got ${first.canvas.width} x ${first.canvas.height}`);
+    } finally {
+      await first.dispose();
+    }
+  }
   const first = await open();
   await first.dispose();
   require(context.getConfiguration()?.device === device, 'Closing UI took the world device');

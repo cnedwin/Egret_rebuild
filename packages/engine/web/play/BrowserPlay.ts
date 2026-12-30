@@ -1167,7 +1167,7 @@ export async function createPlaySession(
     );
   };
   const playDensity =
-    options.pixelRatio !== 'screen' && !(world3dInterface && options.pixelRatio === undefined)
+    options.pixelRatio !== 'screen' && !(nativeLayer && options.pixelRatio === undefined)
       ? (options.pixelRatio ?? usualDensity)
       : ((sizeFrom &&
           screenDensity({
