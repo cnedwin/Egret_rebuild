@@ -517,3 +517,18 @@ export type {
   TerrainWeights3D,
   TerrainWeightsOptions3D
 } from './TerrainLayers3D.js';
+
+// Indirect light: half-float environments, light probes and reflection probes.
+export { BakeTask3D, type BakeProgress3D } from './BakeTask3D.js';
+export { BAKE3D_LIMITS, type BakeSceneOptions3D } from './BakeGeometry3D.js';
+export { HdrCubeTexture3D, createHdrCubeTexture3D, startHdrCubeTexture3D } from './EnvironmentMap3D.js';
+export type { HdrCubeLevel3D, HdrCubeOptions3D } from './EnvironmentMap3D.js';
+export { SkyLight3D } from './SkyLight3D.js';
+export { LIGHT_PROBES3D_LIMITS, LightProbeVolume3D, startLightProbeBake3D } from './LightProbes3D.js';
+export type { LightProbeBakeOptions3D, LightProbeVolumeOptions3D, ProbeSun3D } from './LightProbes3D.js';
+export {
+  REFLECTION_PROBES3D_LIMITS,
+  ReflectionProbe3D,
+  type ReflectionProbeOptions3D
+} from './ReflectionProbe3D.js';
+export { IndirectLight3D } from './IndirectLight3D.js';

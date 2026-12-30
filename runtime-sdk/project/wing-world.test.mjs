@@ -6,12 +6,12 @@ import {readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 import test from 'node:test';
 import {
-  AnimationTexture3D, Attribute3D, Geometry3D, GpuParticles3D, HeightField3D, InstancedMesh3D, Lod3D, Mesh3D, Object3D, RenderTarget3D, Scene3D,
+  AnimationTexture3D, Attribute3D, Geometry3D, GpuParticles3D, HeightField3D, IndirectLight3D, InstancedMesh3D, LightProbeVolume3D, Lod3D, Mesh3D, Object3D, RenderTarget3D, Scene3D,
   Skeleton3D, SkinnedInstancedMesh3D, Texture3D, createAmbientLight3D, createBatchedMesh3D, createBoxGeometry3D, createCustomShader3D, createDirectionalLight3D, createFatLine3D,
-  createEyeMaterial3D, createGlassMaterial3D, createGradientCubeTexture3D, createGridHelper3D, createHairMaterial3D, createLambertMaterial3D,
-  createMatcapMaterial3D, createPerspectiveCamera3D, createPlaneGeometry3D, createPointLight3D, createScreenLayer3D, createSilkMaterial3D,
-  createSkinMaterial3D, createSphereGeometry3D, createSprite3D, createStandardMaterial3D, createTerrain3D, createTerrainLayersMaterial3D,
-  createTextureArray3D, createToonMaterial3D, createTrail3D, createUnlitMaterial3D, createWater3D
+  createEyeMaterial3D, createGlassMaterial3D, createGradientCubeTexture3D, createGridHelper3D, createHairMaterial3D, createHdrCubeTexture3D,
+  createLambertMaterial3D, createMatcapMaterial3D, createPerspectiveCamera3D, createPlaneGeometry3D, createPointLight3D, createScreenLayer3D,
+  createSilkMaterial3D, createSkinMaterial3D, createSphereGeometry3D, createSprite3D, createStandardMaterial3D, createTerrain3D,
+  createTerrainLayersMaterial3D, createTextureArray3D, createToonMaterial3D, createTrail3D, createUnlitMaterial3D, createWater3D
 } from '@egret/engine/world3d';
 
 const routes = new Map([
@@ -1208,6 +1208,33 @@ test('a person keeps the colors and maps of the standard materials beneath skin,
 
 // Source check across the hosts. Even two normalized directions can have a dot product one float above 1.
 // Then a fifth power with a negative base can leave a lit pixel non-finite.
+test('a scene with light probes and a sky of more than eight bits draws with the plain light of that sky',async()=>{
+  const width = 16, height = 8, data = new Float32Array(width*height*3).fill(.25);
+  // A sun in the picture, far brighter than white.
+  data.fill(400,(2*width+3)*3,(2*width+5)*3);
+  const sky = createHdrCubeTexture3D({width,height,data},{size:16});
+  const game = await open(scene=>{
+    scene.addChild(new Mesh3D(box(),standard()));
+    scene.environment=scene.background=sky;
+    const light = scene.indirectLight = new IndirectLight3D();
+    light.volumes.push(new LightProbeVolume3D({min:[-1,-1,-1],max:[1,1,1],spacing:1}));
+  });
+  assert.equal(game.frame().length,1);
+  assert.deepEqual([...game.reports].sort(),['bright-sky-in-eight-bits','light-probes-as-ambient']);
+  assert.ok(game.scene.environment===sky && game.scene.background===sky,'the game keeps its own sky');
+  assert.equal(game.frame().length,1);
+  assert.equal(game.reports.length,2);
+
+  const off = await open(scene=>{
+    scene.addChild(new Mesh3D(box(),standard()));
+    const light = scene.indirectLight = new IndirectLight3D();
+    light.volumes.push(new LightProbeVolume3D({min:[-1,-1,-1],max:[1,1,1],spacing:1}));
+    light.enabled=false;
+  });
+  assert.equal(off.frame().length,1);
+  assert.deepEqual(off.reports,[]);
+});
+
 test('native direct light, water, thin glass and reflections bound the Fresnel cosine',()=>{
   for (const file of ['../desktop/host/src/shaders/world.wgsl','../native/src/world_standard.frag','../ios/app/World.metal']) {
     const source = readFileSync(new URL(file,import.meta.url),'utf8').replace(/\s/g,'').replace(/(\d\.0)f\b/g,'$1');

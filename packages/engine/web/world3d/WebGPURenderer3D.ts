@@ -122,7 +122,12 @@ import { FeatureReport3D } from './featureReport3D.js';
 import { manyMorphs3D } from './manyMorphs3D.js';
 import { WideObjects3D, wideCasterSlots3D, wideSlots3D } from './wideObjects3D.js';
 import { FrameExtWriter3D, ViewHistory3D } from './frameExt3D.js';
-import { SCENE_EXTENSIONS_3D, type SceneExtension3D, type SceneView3D } from './sceneExtension3D.js';
+import {
+  SCENE_EXTENSIONS_3D,
+  type DrawOwnView3D,
+  type SceneExtension3D,
+  type SceneView3D
+} from './sceneExtension3D.js';
 import {
   SCENE_OUTPUTS_3D,
   SCENE_OUTPUT_TARGETS_3D,
@@ -2131,6 +2136,7 @@ export class WebGPURenderer3D implements Renderer3D {
     view.scene = scene;
     view.camera = camera;
     view.main = !reflection && !outlineMask && output === undefined;
+    view.lights = this.#list;
     // Kept from the first view on that has a use for it, whether or not the next ones do.
     this.#history =
       !reflection &&
@@ -2161,7 +2167,8 @@ export class WebGPURenderer3D implements Renderer3D {
     }
     for (const extension of extensions) {
       extension.prepare?.(this.#view!);
-      if (this.#view!.main) this.#extensionReport.set(extension.key, 'active');
+      if (this.#view!.main && extension.adds?.(this.#view!.scene) !== false)
+        this.#extensionReport.set(extension.key, 'active');
     }
     this.extended().gather(extensions);
   }
@@ -2584,6 +2591,12 @@ export class WebGPURenderer3D implements Renderer3D {
       throw new World3DError('WORLD3D_SHADER_FAILED', 'post chain', cause);
     }
     check();
+    // Views that an extension draws of its own have a half-float target, and none of the settings.
+    for (const extension of this.sceneExtensions) {
+      const own = extension.ownView?.(scene);
+      if (own && (post || output !== 'hdr' || own.camera !== camera))
+        await this.preparePipelines(scene, own.camera, own.target, { ...settings, enabled: false });
+    }
     return true;
   }
 
@@ -3582,8 +3595,26 @@ export class WebGPURenderer3D implements Renderer3D {
   render(scene: Scene3D, camera: Camera3D, target?: RenderTarget3D): boolean {
     // The mask and HDR scene belong to the outer view. Count its CPU time only once.
     if (this.#inPost) return this.renderView(scene, camera, target);
+    if (!this.#lost && !this.#disposed)
+      for (const extension of this.sceneExtensions) extension.before?.(scene, this.drawOwnView);
     return this.renderMeasuredView(scene, camera, target);
   }
+  /** A view that an extension draws for itself. `#inPost` keeps it from the chain, and from asking for more of them. */
+  private readonly drawOwnView: DrawOwnView3D = (scene, camera, target) => {
+    const { viewport, autoClear, exposure } = this;
+    this.#inPost = true;
+    this.viewport = undefined;
+    this.autoClear = true;
+    this.exposure = 1;
+    try {
+      return this.renderMeasuredView(scene, camera, target) ? this.target(target).colorView : undefined;
+    } finally {
+      this.#inPost = false;
+      this.viewport = viewport;
+      this.autoClear = autoClear;
+      this.exposure = exposure;
+    }
+  };
 
   private renderMeasuredView(
     scene: Scene3D,

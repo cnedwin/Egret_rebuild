@@ -349,6 +349,7 @@ export default async function (player) {
 - A 3D shader of your own can read [textures and texture arrays, and the weather of the scene](guide/cards/world3d/shader-textures.txt). For fog, outlines or another effect over the whole picture, add [full-screen passes](guide/cards/world3d/post-passes.txt); they also cover drawing the scene smaller than the canvas.
 - For people seen from near by, lifelike or painted, there are [materials for skin, hair, eyes and silk](guide/cards/world3d/character-materials.txt).
 - Realistic ground of up to sixteen materials, with cliffs, puddles, snow and streamed tiles without seams: [layered ground](guide/cards/world3d/terrain-layers.txt).
+- If a room is as bright as the yard outside, or a metal ball inside shows only the sky, give the scene [light probes and reflection probes](guide/cards/world3d/indirect-light.txt); the card also covers half-float environments.
 - `runtime-sdk/desktop/webgpu/prepare.mjs` packs a World3D scene that the desktop host draws with `WebGPURenderer3D` itself, without a browser. It is a prototype checked on Metal. See [the browser's renderer in the desktop host](guide/cards/world3d/world3d-pc-webgpu.txt).
 - A face that speaks and smiles moves more than eight shapes: let its mesh [blend up to 32 at once](guide/cards/world3d/morph-influences.txt).
 - If the bumps of a normal map look like dents, its green points the other way: see [`invertNormalMapY`](guide/cards/world3d/normal-map-direction.txt).
