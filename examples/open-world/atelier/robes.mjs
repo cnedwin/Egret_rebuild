@@ -59,16 +59,24 @@ const fabrics = [
 ];
 
 export function robes(g, p) {
-  const { grid, strand, mat } = g,
+  const { grid, strand, surface } = g,
     { id } = p;
+  // Silk runs from the ground through the last silk layer of each cut.
+  // The second cut has a plain binding, the fourth uses no silk.
+  const silkLayers = [4, 3, 4, 0][id];
   const [cloth, lining, lapel, binding, gold, light, jewel] = fabrics[id].map((c, i) =>
     i === 4 || i === 5
-      ? mat(c, 0.33, 0.57)
+      ? surface('standard', c, 0.33, 0.57)
       : i === 6
-        ? mat(c, 0.19, 0.09)
-        : mat(c, id === 3 ? [0.64, 0.86, 0.49, 0.45][i] : 0.75, id === 3 ? [0.24, 0, 0.63, 0.69][i] : 0)
+        ? surface('standard', c, 0.19, 0.09)
+        : surface(
+            i < silkLayers ? 'silk' : 'standard',
+            c,
+            id === 3 ? [0.64, 0.86, 0.49, 0.45][i] : 0.75,
+            id === 3 ? [0.24, 0, 0.63, 0.69][i] : 0
+          )
   );
-  const skin = mat(p.skin, 0.67);
+  const skin = surface('skin', p.skin, 0.67);
   const broad = [0.037, 0.043, 0.15, 0.246][id];
   const scale = [1, 0.99, 1.08, 1.064][id];
   const cross = id === 0 || id === 2;
@@ -334,7 +342,7 @@ export function robes(g, p) {
         if (s === 1) tube(gold, 24, t => stitch(0.99 + 0.74 * t, 0.0), 0.45);
         // An unpatterned secondary silk panel folds over the shoulder. The
         // root tucks inside the diagonal lapel, the edge turns into the back.
-        const drape = mat(0x416c61, 0.72);
+        const drape = surface('silk', 0x416c61, 0.72);
         const silk = (u, v, h = 0) => {
           const a = s * (0.3 + 2.34 * u),
             top = level(a, 24);

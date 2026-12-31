@@ -104,6 +104,10 @@ const springs = createSpringBones3D(character, {
 - A move further than `teleportDistance` in one update takes the chains along at rest. Call `reset()` after a cut, and `shiftOrigin(x, y, z)` when the game moves the origin of its world.
 - For characters far away set `rate` to 30 or 20, or to 0, which holds each chain in the shape it has. Below 30, a leg that moves fast shows through the cloth for a moment. `weight` 0 costs nothing and shows the animation.
 
+## Tap jump before landing
+
+Set `jumpBufferTime: 0.1` on `createCharacterMotor3D` to remember a press for a tenth of a second. Pass the held state as the fourth argument to `motor.update` each step. A press can trigger one jump, even if released before landing. Holding the button through a landing does not repeat it. The window runs in simulation seconds. With the default zero the motor retains the original per-step request. The atelier example in `examples/open-world/atelier/locomotion-study.mjs` shows the landing and the visual foot adjustment separately.
+
 ## Cost and limits
 
 Twelve characters took about 1 ms of JavaScript a frame in all on an Apple M4 Pro, in Node 26. Each had 160 bones, two blended clips, one difference, a look, one arm, two feet and 40 chains of six links against 16 colliders. Spring bones took most of that. At 30 frames a second, with two steps in each, it was about 1.3 ms.

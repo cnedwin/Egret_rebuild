@@ -175,10 +175,49 @@ roster.update(dt);
 
 首次进入近景前，可创建独立的准备场景，匹配实际灯光、阴影和材质。在 `stage` 中按后端支持情况等待 `renderer.preparePipelines(scene, camera)`，完成后移出角色再交给游戏。每次等待后检查取消状态。预编译仍可能遗漏首次绘制和上传成本。自定义工作线程应自设超时，超时后移除对应角色键以取消请求。
 
-需要分摊首次贴图上传时，在独立准备场景预编译之后，可从 `roster.mjs` 导入 `prepareActorTextures`，在多人调度器的 `stage(key, next, cancelled, grant)` 中返回 `prepareActorTextures(W, renderer, next, cancelled, grant)`。必须打开 `splitAssembly`。每次放行最多准备三张工坊贴图，最后一个可选参数可改批量。每张图都需要用同一个渲染器向私有的 8 × 8 目标额外绘制一次，还可能生成多级纹理。它不替代真实场景的几何、灯光和材质准备。暂存材质与目标由助手释放，原贴图由角色持有。
+需要分摊首次贴图上传时，可从 `roster.mjs` 导入 `prepareActorTextures`，在多人调度器的 `stage(key, next, cancelled, grant)` 中返回 `prepareActorTextures(W, renderer, next, cancelled, grant)`。必须打开 `splitAssembly`。每次放行最多准备三张工坊贴图，第六个参数可改批量。每张图都需要用同一个渲染器向私有的 8 × 8 目标额外绘制一次，还可能生成多级纹理。它不替代真实场景的几何、灯光和材质准备。暂存材质与目标由助手释放，原贴图由角色持有。
 
 桌面播放器的 `--fixed-step` 为保证时间步可复现，会等候异步管线。测试时同时保留固定步和正常时钟的结果，分别记录角色申请到可见的等待与帧间隔。
 
 衣摆由骨骼驱动，头发带有跟随摆动。需逐套检查各动作中的接触和穿插。对称口型只能近似表现下唇内卷和左右不对称的嘴角拉伸。请在目标设备上分开测量包体、首个精模画面、替换开销和常驻内存。
+
+## 按需启用新角色、换装和移动
+
+`castIdentity(seed, index, { faceVersion: 2 })` 或 `castFromStudy(seed, index, id, shape, { faceVersion: 2 })` 按原型从六组搭配中选择鼻、唇、眉、耳和下颚，再小幅调整五官和颧骨。身体和已有角色沿用原配方。默认仍为版本 1。用 `?faces=2` 试抽新角色。把展开的数值配方存入档案，读档时直接恢复，不再重新抽取。角色制作时用 `materialUse` 标出皮肤、发丝、眼睛和丝料等材质用途，换色时保留此字段。旧作业缺少标记时仍按旧规则识别。
+
+```js
+import { createPortraitPool } from './stream.mjs';
+import { createActorRoster, prepareActorTextures } from './roster.mjs';
+
+const pool = createPortraitPool({ worker, maxWorkers: 1, maxQueued: 32, cacheBytes: 64 * 1024 * 1024 });
+const roster = createActorRoster(W, {
+  worker: pool.worker, prepareBody: true, prepareOutfit: true, splitAssembly: true,
+  async stage(key, next, cancelled, grant) {
+    if (next.quality === 'far') return true;
+    if (!(await next.outfit(true)) || cancelled()) return false;
+    if (!(await prepareActorTextures(W, renderer, next, cancelled, grant, 3, 'visible'))) return false;
+    if (cancelled()) return false;
+    if (!renderer.preparePipelines) return true;
+    const preview = makePreviewScene(key);
+    preview.addChild(next.object);
+    try {
+      await renderer.preparePipelines(preview, camera);
+      return !cancelled();
+    } finally {
+      next.object.removeFromParent();
+      W.disposeSubtree3D(preview);
+    }
+  },
+  commit(key, next) { scene.addChild(next.object); }
+});
+```
+
+`worker` 每次创建一个使用同版本 `worker.mjs` 的新线程。工坊用 `?pool` 试用。线程池默认只保留一个线程，缓存默认关闭。缓存记录准备好的 CPU 数据，命中时复制独立缓冲。容量只统计缓存的缓冲字节，另计临时副本、对象和显存。用 `pool.stats` 检查命中、淘汰及字节数。每帧调用 `roster.update(dt)`，退出时先 `roster.dispose()` 再 `pool.dispose()`。
+
+由游戏提供 `makePreviewScene(key)`，每次返回一个独立临时场景，含实际灯光、阴影和所需的环境，避免持有共享资源。贴图分批提交后仍要等待完整角色材质的管线准备。可在 Loading 或仍显示上一版角色时执行。分开记录准备时长和首次显示后的帧间隔。
+
+先选衣再预热。默认只准备当前可见衣层。提前准备指定衣层可选 `'atelierRobe'` 或 `'overcoat'`，需要两套时用 `'both'`。先装好所需衣层。按顺序等待每次放行。准备中途取消或目标贴图改变时舍弃这次结果。
+
+`locomotion.mjs` 的 `createActorLocomotion(W, actor, { sample, toe: true })` 适用于直立、等比缩放的精模。先把根节点放到足底参考高度。每帧调用一次 `driver.update(dt, { speed, grounded, verticalSpeed })`，由它更新角色。传入相对支撑面沿角色前方的实际速度，单位为米每秒。用 `sample(x, z, side)` 返回世界高度和可选向上法线 `{ height, normal }`，无命中返回 `null`。左右脚独立采样，`toe` 追加前掌，空中不查询。局部高度校正限 18 厘米，坡面法线与竖直夹角不超过 60 度。碰撞、倒退和侧移由游戏另行处理。停用时先 `driver.restore()` 再交回原动作。可用 [400 步对照](locomotion-study.mjs) 检查台差、斜坡和落地前按跳。
 
 本示例和文档由项目在 AI 辅助下编写，采用 Apache-2.0 许可。

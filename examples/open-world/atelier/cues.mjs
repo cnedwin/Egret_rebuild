@@ -5,7 +5,7 @@ const curve = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const span = (t, a, b) => curve((t - a) / (b - a));
 const pulse = (t, a, b, c, d) => span(t, a, b) - span(t, c, d);
 const { sin, cos, PI } = Math;
-export function cue(name, time, scale, thin) {
+export function cue(name, time, scale, thin, motor = false) {
   if (!extraMoves.includes(name)) return null;
   const t =
     time % (name === 'turn' ? 4.2 : name === 'wave' ? 3.6 : name === 'guard' ? 2.65 : name === 'hit' ? 2.37 : 3.3);
@@ -32,7 +32,9 @@ export function cue(name, time, scale, thin) {
     const crouch = pulse(v, 0.06, 0.31, 0.31, 0.494),
       landing = pulse(v, 1.03, 1.19, 1.23, 1.68);
     flight = Math.max(0, Math.min(0.54, v - 0.49));
-    air = 4.905 * flight * (0.54 - flight);
+    // A motor already moved the root. Keep the leg tuck without adding
+    // the authored vertical trajectory a second time.
+    air = motor ? 0 : 4.905 * flight * (0.54 - flight);
     arm = pulse(v, 0.226, 0.6, 0.82, 1.225);
     stroke = crouch + landing;
     down = 0.012 + 0.142 * stroke - air;

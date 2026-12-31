@@ -24,16 +24,16 @@ function curve(rows) {
 
 export function hair(g, p) {
   const { id, w, h } = p,
-    { strand, mat } = g;
-  const dark = mat([0x211923, 0x21151b, 0x141825, 0x191719][id], 0.62);
-  const lock = mat([0x30202b, 0x301f23, 0x1e2330, 0x272427][id], 0.59);
+    { strand, surface } = g;
+  const dark = surface('hair', [0x211923, 0x21151b, 0x141825, 0x191719][id], 0.62);
+  const lock = surface('hair', [0x30202b, 0x301f23, 0x1e2330, 0x272427][id], 0.59);
   // One material for all the hair. Keep the authored layers as vertex
   // colours; the directional lobes still use the skinned strand tangents.
   const linear = rgb => [16, 8, 0].map(n => (((rgb >> n) & 255) / 255) ** 2.2);
   const tint = linear([0x443442, 0x462e28, 0x30354a, 0x363031][id]);
   const rootTone = linear(dark.color),
     bodyTone = linear(lock.color);
-  const silk = { ...mat(0xffffff, 0.64), tag: 'hair' };
+  const silk = { ...surface('hair', 0xffffff, 0.64), tag: 'hair' };
   // Preserve the same intervals across both LODs. Thin flyaways sample
   // just one or two fibres instead of compressing an entire tile.
   let lockIndex = 0;
@@ -65,10 +65,10 @@ export function hair(g, p) {
       offset
     );
   }
-  const gilt = mat(0xd3a355, 0.36, 0.58),
-    pale = mat(0xffdfa2, 0.29, 0.48);
-  const jade = mat([0x7ecbb7, 0xab2534, 0x537e86, 0x262329][id], 0.29, 0.15);
-  const light = mat([0xe0f3e7, 0xe64138, 0x8fc6c0, 0x8f723c][id], 0.34, 0.13);
+  const gilt = surface('standard', 0xd3a355, 0.36, 0.58),
+    pale = surface('standard', 0xffdfa2, 0.29, 0.48);
+  const jade = surface('standard', [0x7ecbb7, 0xab2534, 0x537e86, 0x262329][id], 0.29, 0.15);
+  const light = surface('standard', [0xe0f3e7, 0xe64138, 0x8fc6c0, 0x8f723c][id], 0.34, 0.13);
   const ball = (
     m,
     x,

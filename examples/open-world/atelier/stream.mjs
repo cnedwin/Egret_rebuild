@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { atelierRevision, makeIdentity, writeIdentity } from './identity.mjs';
 import { preparePortrait } from './prepare.mjs';
+import { portraitLease } from './pool.mjs';
+export { createPortraitPool } from './pool.mjs';
 
 // Older workers reject unknown face keys, even when their value is zero.
 // Preserve every authored control when the original schema cannot express it.
@@ -12,11 +14,13 @@ function compatibleRecipe(recipe) {
 }
 
 // Stage off-scene while the current actor keeps playing. A stale or failed job
-// cannot publish a partial outfit. One worker per active request, no orphan jobs.
+// cannot publish a partial outfit. A worker or pool lease belongs to one request.
 export function createActorStream({
   produce = preparePortrait,
   assemble,
   worker,
+  view,
+  grantCopy,
   strictWorker = false,
   prepareBody = false,
   prepareOutfit = false,
@@ -24,6 +28,7 @@ export function createActorStream({
   powerOfTwo = false,
   preview
 }) {
+  if (grantCopy !== undefined && typeof grantCopy !== 'function') throw TypeError('Expected a copy grant');
   if (typeof splitAssembly !== 'boolean') throw new TypeError('Expected boolean splitAssembly option');
   if (typeof strictWorker !== 'boolean') throw new TypeError('Expected boolean strictWorker');
   if (typeof prepareOutfit !== 'boolean') throw new TypeError('Expected boolean prepareOutfit option');
@@ -67,7 +72,7 @@ export function createActorStream({
     stop = undefined;
     old?.();
   }
-  function run(recipe, quality) {
+  function run(recipe, quality, attempt) {
     if (!worker) {
       const ticket = serial;
       return Promise.resolve().then(() => {
@@ -78,6 +83,12 @@ export function createActorStream({
     }
     return new Promise((resolve, reject) => {
       const w = worker();
+      const lease = w[portraitLease];
+      if (lease) {
+        if (view) lease.view = view;
+        lease.deferCopy = !!grantCopy;
+        attempt.lease = lease;
+      }
       let done = false;
       function finish(value, error) {
         if (done) return;
@@ -94,6 +105,7 @@ export function createActorStream({
       }
       stop = () => finish(null);
       w.onmessage = ({ data }) => {
+        if (lease?.read) return finish(null);
         if (!data?.job) return finish(null, Error(data?.failure ?? 'Empty actor'));
         if ((strictWorker || Object.hasOwn(data, 'atelierRevision')) && data.atelierRevision !== atelierRevision)
           return finish(null, Error('Incompatible portrait worker revision'));
@@ -138,6 +150,7 @@ export function createActorStream({
     if (quality === 'far' && !preview) throw Error('No distant model');
     cancel();
     const ticket = serial;
+    const attempt = {};
     active = ticket;
     try {
       if (preview && (!current || quality === 'far')) {
@@ -149,8 +162,13 @@ export function createActorStream({
         swap(distant);
       }
       if (quality === 'far') return true;
-      const job = await run(recipe, quality);
+      let job = await run(recipe, quality, attempt);
       if (ticket !== serial) return false;
+      if (attempt.lease?.read) {
+        if (!(await grantCopy()) || ticket !== serial) return false;
+        job = attempt.lease.read();
+        attempt.lease.read = undefined;
+      }
       if (
         !job?.recipe ||
         job.quality !== quality ||
@@ -172,6 +190,7 @@ export function createActorStream({
       return true;
     } catch (error) {
       if (ticket !== serial) return false;
+      attempt.lease?.invalidate();
       throw error;
     } finally {
       if (active === ticket) {

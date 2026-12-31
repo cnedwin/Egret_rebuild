@@ -12,6 +12,9 @@ const cross = ([x, y, z], [a, b, c]) => [y * c - z * b, z * a - x * c, x * b - y
 export function drawing(reduced = false) {
   const batches = new Map();
   const mat = (color, roughness = 0.6, metallic = 0, glow = 0) => ({ color, roughness, metallic, glow });
+  // Keep mat() for older drawings. New surfaces carry their shading choice
+  // through batching and worker transfer independently of UV and skinning tags.
+  const surface = (materialUse, ...paint) => ({ ...mat(...paint), materialUse });
   function grid(m, nu, nv, fn, uScale = 1, uOffset = 0) {
     // Subsample the same lattice in every pose. Keep poles, seam endpoints,
     // the central meridian and the original UVs, including the eyelid rims.
@@ -70,7 +73,7 @@ export function drawing(reduced = false) {
       return [0, 1, 2].map(i => p[i] + r * (cos(u * T) * a[i] + flat * sin(u * T) * b[i]));
     });
   }
-  return { mat, orb, strand, grid, batches };
+  return { mat, surface, orb, strand, grid, batches };
 }
 
 // Shape the light response on the existing continuous skin. All coordinates

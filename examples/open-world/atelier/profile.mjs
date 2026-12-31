@@ -94,7 +94,7 @@ export function inspect(shape, id, skull) {
   if (skull == null && height > ceiling(p, c.heads[1]) && !bad.includes('heads')) bad.push('heads');
   return { checks, bad };
 }
-export function choose(seed, index, id, family, height) {
+export function choose(seed, index, id, family, height, options) {
   if (
     !['female', 'male'].includes(family) ||
     !Number.isInteger(id) ||
@@ -153,7 +153,7 @@ export function choose(seed, index, id, family, height) {
   );
   const s = { height: h, hips, shoulders, waist, chest: sample('chest'), legs: sample('legs'), build: sample('build') };
   if (inspect(s, id).bad.length) throw Error('Unapproved combination');
-  return { recipe: castFromStudy(seed, index, id, s) };
+  return { recipe: castFromStudy(seed, index, id, s, options) };
 }
 
 // Constrain a single dial to the connected interval that still fits this recipe.

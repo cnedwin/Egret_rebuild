@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { makeIdentity, writeIdentity } from './identity.mjs';
 import { createActorStream } from './stream.mjs';
+import { portraitPriority } from './pool.mjs';
 import { assembleActor, createDistantActor } from './actor.mjs';
 
 // Distances in metres. Apply hysteresis to the *request*, even during a slow load.
@@ -12,9 +13,7 @@ export function actorLod(distance, previous = 'far') {
   return 'far';
 }
 
-function priority(a, b) {
-  return b.visible - a.visible || b.focus - a.focus || a.distance - b.distance;
-}
+const detail = { far: 0, play: 1, hero: 2 };
 
 // One live stream and at most one replacement per key. An unpublished stream
 // owns its resources even while the game is fitting equipment asynchronously.
@@ -28,6 +27,7 @@ export function createActorRoster(
     prepareOutfit = false,
     splitAssembly = false,
     powerOfTwo = false,
+    demoteDelay = 0,
     maxActive = 1,
     perFrame = 1,
     stage,
@@ -35,6 +35,7 @@ export function createActorRoster(
     onError
   } = {}
 ) {
+  if (!Number.isFinite(demoteDelay) || demoteDelay < 0) throw RangeError('Actor demotion delay');
   for (const n of [maxActive, perFrame]) if (!Number.isSafeInteger(n) || n < 1) throw RangeError('Actor roster budget');
   for (const flag of [strictWorker, prepareBody, prepareOutfit, powerOfTwo, splitAssembly])
     if (typeof flag !== 'boolean') throw TypeError('Actor roster flag');
@@ -54,15 +55,20 @@ export function createActorRoster(
     const job = slot.job;
     slot.job = undefined;
     release(job?.stream);
-    job?.resume?.(false);
+    if (job?.resume) {
+      job.resume(false);
+      job.resume = undefined;
+    }
   }
 
   function request(slot) {
     cancel(slot);
     slot.error = undefined;
     slot.report = false;
-    if (slot.live?.identity !== slot.identity || slot.live?.quality !== slot.quality)
-      slot.job = { identity: slot.identity, quality: slot.quality };
+    const { live, identity, quality } = slot;
+    if (live?.identity === identity && live.quality === quality) return;
+    const demoting = slot.mode === 'auto' && live?.identity === identity && detail[live.quality] > detail[quality];
+    slot.job = { identity, quality, demoting, delay: demoting ? demoteDelay : 0 };
   }
 
   function configure(
@@ -71,7 +77,9 @@ export function createActorRoster(
     { quality = slot.mode, focus = slot.focus, visible = slot.visible, distance = slot.distance } = {}
   ) {
     if (typeof focus !== 'boolean' || typeof visible !== 'boolean') throw TypeError('Actor visibility');
-    const lod = actorLod(distance, slot.quality);
+    // A delayed downgrade has not started. Retain the live thresholds if
+    // the camera crosses back before the grace period has elapsed.
+    const lod = actorLod(distance, slot.job?.delay ? slot.live.quality : slot.quality);
     const target = quality === 'auto' ? lod : quality;
     if (!['hero', 'play', 'far'].includes(target)) throw RangeError('Actor quality');
     const recipe = input === slot.recipe ? slot.recipe : makeIdentity(input);
@@ -79,6 +87,10 @@ export function createActorRoster(
     const changed = slot.identity !== identity || slot.quality !== target;
     Object.assign(slot, { focus, visible, distance, mode: quality, quality: target, recipe, identity });
     if (changed) request(slot);
+    else if (quality !== 'auto' && slot.job) {
+      slot.job.delay = 0;
+      slot.job.demoting = false;
+    }
   }
 
   function set(key, input = {}, options) {
@@ -110,6 +122,11 @@ export function createActorRoster(
     // as the first build. A superseded job must never park another waiter.
     function grant() {
       if (cancelled()) return false;
+      if (job.resume) {
+        const error = Error('Actor grant already waiting');
+        fail(slot, job, error);
+        throw error;
+      }
       return new Promise(resolve => {
         job.resume = resolve;
       });
@@ -126,6 +143,8 @@ export function createActorRoster(
     try {
       const stream = (job.stream = createActorStream({
         worker,
+        view: slot,
+        grantCopy: grant,
         strictWorker,
         prepareBody,
         prepareOutfit,
@@ -177,6 +196,7 @@ export function createActorRoster(
     const queue = [];
     let active = 0,
       waitingVisible = 0,
+      waitingUpgrade = 0,
       budget = perFrame;
     for (const slot of slots.values()) {
       if (slot.report) {
@@ -193,17 +213,24 @@ export function createActorRoster(
         }
       }
       if (slot.job) {
+        if (slot.job.delay > 0) {
+          slot.job.delay = Math.max(0, slot.job.delay - dt);
+          if (slot.job.delay) continue;
+        }
         queue.push(slot);
         if (slot.job.stream) active++;
-        else if (slot.visible) waitingVisible++;
+        else if (slot.visible) {
+          waitingVisible++;
+          if (!slot.job.demoting) waitingUpgrade++;
+        }
       }
     }
-    queue.sort(priority);
-    // A hidden prefetch may be waiting on an external pipeline or outfit.
-    // Requeue it before allowing such a wait to block a newly visible actor.
+    queue.sort(portraitPriority);
+    // Requeue hidden prefetches and automatic downgrades before allowing
+    // their worker, outfit or pipeline waits to block a visible promotion.
     for (let i = queue.length - 1; i >= 0 && waitingVisible > maxActive - active; i--) {
       const slot = queue[i];
-      if (slot.visible) break;
+      if (slot.visible && (!slot.job?.demoting || waitingUpgrade <= maxActive - active)) break;
       if (slot.job?.stream) {
         request(slot);
         active--;
@@ -226,8 +253,9 @@ export function createActorRoster(
     for (const slot of queue) {
       if (active >= maxActive) break;
       const job = slot.job;
-      if (!job || job.stream) continue;
-      // Creating a proxy and inline preparation also spend main-thread time.
+      if (!job || job.stream || job.delay) continue;
+      // A proxy and inline preparation need a grant now. A worker lease
+      // requests its own grant if it can copy a cached portrait instead.
       if (job.quality === 'far' || !worker) {
         if (!budget) continue;
         budget--;
@@ -275,18 +303,45 @@ export function createActorRoster(
   };
 }
 
+// A detached or hidden actor can still be staged. Only the clothing slot and
+// its own ancestors below the actor decide which part will be worn.
+function clothingMaps(actor, clothing) {
+  const maps = [];
+  for (const slot of ['atelierRobe', 'overcoat']) {
+    if (clothing !== 'visible' && clothing !== 'both' && clothing !== slot) continue;
+    const layer = actor.dress.get(slot);
+    if (!layer?.material?.map) continue;
+    if (clothing === 'visible') {
+      let node = layer;
+      while (node && node !== actor.object && node.visible !== false) node = node.parent;
+      if (node && node !== actor.object) continue;
+    }
+    maps.push(layer.material.map);
+  }
+  return maps;
+}
+
 // Optional warm-up for a detached detailed actor. Draw only to a private
 // target so the old actor and the game's current frame stay untouched.
 // This consumes extra passes and memory. The game's normal draw follows.
-export async function prepareActorTextures(W, renderer, actor, cancelled, grant, batchSize = 3) {
+export async function prepareActorTextures(W, renderer, actor, cancelled, grant, batchSize = 3, clothing = 'visible') {
   if (typeof cancelled !== 'function' || typeof grant !== 'function')
     throw TypeError('Expected a split assembly stage');
   if (!Number.isSafeInteger(batchSize) || batchSize < 1) throw RangeError('Actor texture batch size');
+  if (!['visible', 'both', 'overcoat', 'atelierRobe'].includes(clothing)) throw RangeError('Actor clothing');
   if (cancelled()) return false;
-  if (!actor.head) return true;
+  if (!actor.head) return clothing === 'visible';
   const maps = new Set(Object.values(actor.head.images));
-  const fabric = actor.dress.get('atelierRobe')?.material?.map;
-  if (fabric) maps.add(fabric);
+  const fabrics = clothingMaps(actor, clothing);
+  if (clothing !== 'visible' && fabrics.length !== (clothing === 'both' ? 2 : 1)) return false;
+  for (const fabric of fabrics) maps.add(fabric);
+  // A split grant can span a change of outfit. Don't submit retired maps or
+  // report the replacement as ready if only the old outfit was prepared.
+  const current = () => {
+    if (cancelled()) return false;
+    const now = clothingMaps(actor, clothing);
+    return now.length === fabrics.length && now.every((map, i) => map === fabrics[i]);
+  };
   if (!maps.size) return true;
   let plane, material, target, mesh;
   try {
@@ -301,12 +356,12 @@ export async function prepareActorTextures(W, renderer, actor, cancelled, grant,
     let count = 0;
     for (const map of maps) {
       if (cancelled()) return false;
-      if (count++ % batchSize === 0 && (!(await grant()) || cancelled())) return false;
+      if (count++ % batchSize === 0 && (!current() || !(await grant()) || !current())) return false;
       if (map.isDisposed) throw Error('Retired actor texture');
       material.map = map;
       renderer.render(scene, eye, target);
     }
-    return true;
+    return current();
   } finally {
     // Only the plane, material and render target belong to this helper.
     try {

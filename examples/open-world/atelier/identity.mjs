@@ -4,7 +4,7 @@ import { moreJawKeys } from './jaw.mjs';
 // the game's persistent actor key are independent of the authored appearance.
 import { resolveBodyShape } from './body.mjs';
 
-import { featureKeys, details } from './features.mjs';
+import { featureKeys, featureSets, details } from './features.mjs';
 // Keep the runtime and the portrait worker on the same generation.
 export const atelierRevision = 'atelier-2';
 const legacyControls = Object.freeze(['width', 'jaw', 'nose', 'spacing', 'mouth', 'cheek', 'eyes']);
@@ -126,11 +126,44 @@ function hash(text) {
   return (x ^ (x >>> 16)) >>> 0;
 }
 
-export function castIdentity(seed, index) {
+// Keep the original seven dials and the body stream independent of face variations.
+// Each row selects an authored nose, lip, brow, ear and jaw family, then cheek height.
+// Sample around the set rather than combining extremes from unrelated faces.
+const profiles = [
+  [1, 1, 2, 2, 1, 0],
+  [2, 3, 1, 1, 2, 0.18],
+  [3, 2, 3, 3, 3, 0.32],
+  [1, 2, 1, 3, 1, 0.12],
+  [2, 1, 2, 2, 3, -0.22],
+  [3, 3, 3, 1, 2, 0.26]
+];
+function castFace(key, id, dial, options) {
+  if (options !== undefined) fields(options, ['faceVersion'], 'cast');
+  const { faceVersion: version = 1 } = options ?? {};
+  if (version !== 1 && version !== 2) throw RangeError('faceVersion');
+  const face = Object.fromEntries(legacyControls.map(field => [field, dial(field)]));
+  if (version === 1) return face;
+  const salt = 'face2/' + id + '/';
+  const family = hash(key + '/' + salt + 'family') % profiles.length;
+  const row = profiles[family];
+  const groups = featureSets(id);
+  for (let i = 0; i < groups.length; i++) {
+    const preset = groups[i].presets[row[i]].values;
+    for (const [field, amount] of Object.entries(preset)) {
+      const residual = face[field] ?? dial(salt + field);
+      face[field] = Math.round(100 * (0.78 * amount + 0.25 * residual)) / 100;
+    }
+  }
+  const cheek = row[5];
+  face.cheekHeight = Math.round(100 * (cheek + 0.34 * dial(salt + 'cheekHeight'))) / 100;
+  return face;
+}
+
+export function castIdentity(seed, index, options = undefined) {
   const key = castKey(seed, index);
   const id = ((hash(JSON.stringify(seed)) & 3) + (index % 4)) % 4;
   const dial = field => ((hash(key + '/' + field) % 161) - 80) / 100;
-  const face = Object.fromEntries(legacyControls.map(field => [field, dial(field)]));
+  const face = castFace(key, id, dial, options);
   const shape = { height: Math.round(heights[id] * 100 + dial('height') * 12) / 100 };
   for (const field of ['shoulders', 'chest', 'waist', 'hips', 'legs', 'build']) {
     shape[field] = Math.round(100 + dial(field) * (field === 'legs' ? 8 : 14)) / 100;
@@ -139,10 +172,11 @@ export function castIdentity(seed, index) {
 }
 
 /** For a named character, vary facial details without rerolling the chosen study's proportions. */
-export function castFromStudy(seed, index, id, shape = {}) {
+export function castFromStudy(seed, index, id, shape = {}, options) {
   const study = studyIdentity(id);
   fields(shape, null, 'shape');
-  const { face } = castIdentity(seed, index);
+  const key = castKey(seed, index);
+  const face = castFace(key, id, field => ((hash(key + '/' + field) % 161) - 80) / 100, options);
   return makeIdentity({ id: study.id, face, shape: { ...study.shape, ...shape } });
 }
 

@@ -5,6 +5,7 @@ import { createRecipeHistory, retainParts } from './history.mjs';
 import { comparisonReady, createStudio } from './studio.mjs';
 import { makeIdentity, studyIdentity, castIdentity, writeIdentity, readIdentity } from './identity.mjs';
 import { sampleLine } from './speech.mjs';
+import { createPortraitPool } from './stream.mjs';
 import { names } from './sculpt.mjs';
 const $ = id => document.getElementById(id);
 const notice = message => ($('msg').textContent = message);
@@ -17,12 +18,14 @@ async function open() {
   if (typeof Worker !== 'undefined' && typeof ATELIER_WORKER === 'string')
     url = URL.createObjectURL(new Blob([ATELIER_WORKER], { type: 'text/javascript' }));
   const query = new URLSearchParams(location.search);
+  const worker = url ? () => new Worker(url) : undefined;
+  const pool = worker && query.has('pool') ? createPortraitPool({ worker, cacheBytes: 64 * 1024 * 1024 }) : undefined;
   const studio = await createStudio(canvas, {
     gl: location.search.includes('gl2'),
     powerOfTwo: query.has('pot'),
     clay: query.get('clay') === '1',
     strictWorker: !!url,
-    worker: url ? () => new Worker(url) : undefined
+    worker: pool?.worker ?? worker
   });
   const { settings: s, loader } = studio;
   let playing = !capture && !matchMedia('(prefers-reduced-motion:reduce)').matches,
@@ -516,7 +519,8 @@ async function open() {
     try {
       const { id } = recipe,
         seed = $('seed').value;
-      const draw = choose(seed, next, id, id < 2 ? 'female' : 'male').recipe;
+      const faceVersion = query.get('faces') === '2' ? 2 : 1;
+      const draw = choose(seed, next, id, id < 2 ? 'female' : 'male', undefined, { faceVersion }).recipe;
       if (await show(retainParts(recipe, draw, locked))) {
         if (seed === $('seed').value) next++;
         $('lock').checked = true;
@@ -668,8 +672,12 @@ async function open() {
     if (!e.persisted) {
       ++fileRead;
       ++speechRead;
-      studio.dispose();
-      if (url) URL.revokeObjectURL(url);
+      try {
+        studio.dispose();
+      } finally {
+        pool?.dispose();
+        if (url) URL.revokeObjectURL(url);
+      }
     }
   });
   await show(recipe);
@@ -719,6 +727,7 @@ async function open() {
       choose,
       inspect,
       studio,
+      pool,
       show,
       castIdentity,
       writeIdentity,
