@@ -16,7 +16,7 @@ export {
 export type { World3DAssetOptions } from './assets3D.js';
 export { World3DView, createWorld3DView } from './World3DView.js';
 export type { World3DClockSource, World3DViewOptions, World3DViewTiming } from './World3DView.js';
-export { createWorld3DHost, startWorld3DLoop } from './host3D.js';
+export { createWorld3DHost, startWorld3DLoop, yieldPreparationFrame3D } from './host3D.js';
 export type { World3DLoopSource, World3DLoopOptions, World3DLoopTiming } from './host3D.js';
 export { POST3D_LIMITS, createPostProcessSettings3D, createCustomPost3D } from './post3D.js';
 export type { PostProcessSettings3D, CustomPost3D } from './post3D.js';
@@ -24,7 +24,6 @@ export { FlyControls3D, createFlyControls3D } from './FlyControls3D.js';
 export type { FlyControlsOptions3D, FlyControlsKeys3D } from './FlyControls3D.js';
 export { AudioListener3D, PositionalAudio3D, createAudioListener3D, createPositionalAudio3D } from './Audio3D.js';
 export type { AudioListenerOptions3D, PositionalAudioOptions3D } from './Audio3D.js';
-export { yieldPreparationFrame3D } from './preparationFrame3D.js';
 export { captureCubeTexture3D } from './probe3D.js';
 export type { CubeCaptureOptions3D } from './probe3D.js';
 export { TransformControls3D, createTransformControls3D } from './TransformControls3D.js';

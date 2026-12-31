@@ -3,7 +3,7 @@
 // list, frame block and shadow plan as the WebGL2 backend and mirrors its
 // passes: shadow atlas, sorted opaque draws, skybox, back-to-front blending.
 // Scene matrices keep OpenGL clip conventions; the shaders remap depth.
-import { yieldPreparationFrame3D } from './preparationFrame3D.js';
+import { yieldPreparationFrame3D } from './host3D.js';
 import { preparationDraws3D, writesSceneDepth3D, type PassKind, type PreparedDraw3D } from './pipelinePreparation3D.js';
 import { deviceSource3D, requireSameFaces3D, samplesFormat3D } from './deviceSource3D.js';
 import { streamBackendWebGPU3D } from './streamUpload3D.js';
