@@ -200,10 +200,7 @@ export function writePostParams3D(
 /** The most bloom levels. */
 export const POST3D_LIMITS = Object.freeze({ maxBloomLevels: 8 } as const);
 /** Post-processing settings with every effect off. */
-export function createPostProcessSettings3D(): PostProcessSettings3D & { passes: PostPass3D[]; renderScale: number };
-// Calls get the built-in defaults. Keep the original final overload for adapters typed with ReturnType.
-export function createPostProcessSettings3D(): PostProcessSettings3D;
-export function createPostProcessSettings3D(): PostProcessSettings3D & { passes: PostPass3D[]; renderScale: number } {
+export function createPostProcessSettings3D(): PostProcessSettings3D {
   return {
     enabled: false,
     bloom: true,

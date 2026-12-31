@@ -27,7 +27,7 @@ export interface StreamedTextureOptions3D extends TextureOptions3D {
    * default.
    */
   readonly detailScale?: number;
-  /** Refuse a file whose format the device cannot draw: give the renderer's `supportsCompressedFormat`. */
+  /** Refuse a file whose format the device cannot draw: give the renderer's `supportsBlockFormat`. */
   readonly supports?: (format: BlockFormat3D, colorSpace: TextureColorSpace3D) => boolean;
   readonly signal?: TextureReadSignal3D;
 }

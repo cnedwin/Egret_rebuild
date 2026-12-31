@@ -191,7 +191,7 @@ test('only the last tile releases shared arrays, separately from its ordinary ma
     { terrain: last } = stage(w.createTerrainLayersMaterial3D(input));
   last.parent.removeChild(last);
   scene.addChild(last);
-  const one = w.disposeSubtree3D(first);
+  const one = w.disposeSubtreeWithArrays3D(first);
   assert.deepEqual(one.textures, [first.material.map]);
   assert.deepEqual(one.textureArrays, [first.material.extension.textures.groundWeights]);
   assert.equal(input.colors.isDisposed, false);
@@ -199,7 +199,7 @@ test('only the last tile releases shared arrays, separately from its ordinary ma
   const order = [last.material.map, input.colors, input.surfaces, last.material.extension.textures.groundWeights];
   const calls = [];
   for (const texture of order) texture.onDispose(() => calls.push(texture));
-  const two = w.disposeSubtree3D(last);
+  const two = w.disposeSubtreeWithArrays3D(last);
   assert.deepEqual(calls, order);
   assert.deepEqual(two.textures, [last.material.map]);
   assert.equal(two.textureArrays.length, 3);
@@ -208,7 +208,17 @@ test('only the last tile releases shared arrays, separately from its ordinary ma
     assert.equal(array.isDisposed, true);
   }
   const empty = w.disposeSubtree3D(scene);
+  assert.deepEqual(w.disposeSubtreeWithArrays3D(scene), { ...empty, textureArrays: [] });
   assert.deepEqual(empty, { geometries: [], materials: [], textures: [], animations: [] });
+});
+
+test('the original disposal report keeps exactly four lists even when a tile owns arrays', () => {
+  const input = parts(),
+    { terrain } = stage(w.createTerrainLayersMaterial3D(input));
+  const result = w.disposeSubtree3D(terrain);
+  assert.deepEqual(Object.keys(result), ['geometries', 'materials', 'textures', 'animations']);
+  assert.deepEqual(result.textures, [terrain.material.map]);
+  assert.ok(input.colors.isDisposed && input.surfaces.isDisposed);
 });
 
 test('disposing of a tile spares the layers it shares when they are kept', () => {
@@ -216,6 +226,20 @@ test('disposing of a tile spares the layers it shares when they are kept', () =>
     { terrain } = stage(w.createTerrainLayersMaterial3D(input)),
     { map, extension } = terrain.material;
   const result = w.disposeSubtree3D(terrain, { keep: [input.colors, input.surfaces] });
+  assert.deepEqual(result.textures, [map]);
+  assert.equal('textureArrays' in result, false);
+  assert.deepEqual(
+    [map, extension.textures.groundWeights, input.colors, input.surfaces].map(texture => texture.isDisposed),
+    [true, true, false, false]
+  );
+});
+
+test('the detailed report lists just the released arrays and accepts an explicit keep list', () => {
+  const input = parts(),
+    { scene, terrain } = stage(w.createTerrainLayersMaterial3D(input)),
+    { map, extension } = terrain.material;
+  const result = w.disposeSubtreeWithArrays3D(terrain, { keep: [input.colors, input.surfaces], detach: false });
+  assert.equal(terrain.parent, scene);
   assert.deepEqual(result.textures, [map]);
   assert.deepEqual(result.textureArrays, [extension.textures.groundWeights]);
   assert.deepEqual(

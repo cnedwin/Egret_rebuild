@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Compile the same exhaustive format table and byte-only consumers as a game written for Engine 7.6.
 import {
-  BLOCK_BYTES_3D, COMPRESSED_BLOCK_BYTES_3D, createBasisTranscoder3D, isCompressedPixels3D, parseKtx23D, parseKtx2Cube3D,
+  BLOCK_BYTES_3D, COMPRESSED_BLOCK_BYTES_3D, MESH3D_LIMITS, type Texture3D, createBasisTranscoder3D, isCompressedPixels3D, parseKtx23D, parseKtx2Cube3D,
   parseKtx2Desktop3D, parseKtx2DesktopCube3D,
   type BasisModule3D, type BlockFormat3D, type CompressedFormat3D, type CompressedPixels3D,
   type Ktx2Result3D, type Ktx2CubeResult3D, type TexturePixels3D
 } from '@egret/engine/world3d';
+
+import type { Renderer3D, WebGL2Renderer3D } from '@egret/engine/webgl2/world3d';
+import type { WebGPURenderer3D } from '@egret/engine/webgpu/world3d';
 
 const supported: Record<CompressedFormat3D, boolean> = {
   bc1: true, bc3: true, bc7: true, 'etc2-rgb8': true, 'etc2-rgba8': true, 'astc-4x4': true
@@ -37,3 +40,28 @@ if ('format' in desktop.source) {
 pixels(desktop);
 // @ts-expect-error Half-float and desktop block faces require a wider consumer.
 faces(cube);
+
+// The parameter inferred by a renderer written against 7.6 must still index a six-format table.
+declare const original: Renderer3D, gl: WebGL2Renderer3D, gpu: WebGPURenderer3D;
+const adapter: Renderer3D = {
+  ...original,
+  supportsCompressedFormat(format) { return supported[format]; }
+};
+const oldGL: WebGL2Renderer3D['supportsCompressedFormat'] = format => supported[format];
+const oldGPU: WebGPURenderer3D['supportsCompressedFormat'] = format => supported[format];
+const modern: readonly boolean[] = [
+  gl.supportsBlockFormat('bc5'),
+  gpu.supportsBlockFormat('bc6h', 'linear'),
+  adapter.supportsBlockFormat?.('bc5') ?? false
+];
+void [oldGL, oldGPU, modern];
+
+// Old byte-only projects may narrow sources structurally and supply a saved limits table.
+declare const texture: Texture3D;
+if ('data' in texture.source) {
+  const originalBytes: Uint8Array = texture.source.data;
+  void originalBytes;
+}
+if ('levels' in texture.source) supported[texture.source.format];
+const limits: typeof MESH3D_LIMITS = { maxBones: 1024, maxInstances: 1048576, maxMaterials: 64 };
+void limits;

@@ -6,6 +6,7 @@ import test from 'node:test';
 import { createWebGL2Renderer3D } from '@egret/engine/webgl2/world3d';
 import {
   createCustomPost3D,
+  createPostProcessSettings3D,
   createPostPass3D,
   createWebGPURenderer3D,
   postPassFromCustom3D
@@ -32,6 +33,13 @@ async function webgpu(t, { scene: content, ...size } = {}) {
   const chain = () => frame().filter(label => label.startsWith('post/'));
   return { ...recorder, renderer, post, scene, camera, frame, chain };
 }
+
+test('built-in post settings fill in both fields that older adapters can omit', () => {
+  const first = createPostProcessSettings3D();
+  assert.deepEqual(first.passes, []);
+  assert.equal(first.renderScale, 1);
+  assert.notEqual(first.passes, createPostProcessSettings3D().passes);
+});
 
 test('with nothing asked for, the chain runs the passes it always had and says nothing', async t => {
   const { chain, post, renderer, passes } = await webgpu(t);

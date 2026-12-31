@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // A 7.6 consumer can still inspect every resource and construct its own disposal record.
-import { disposeSubtree3D, type TextureArray3D } from '@egret/engine/world3d';
+import { disposeSubtree3D, disposeSubtreeWithArrays3D, type TextureArray3D } from '@egret/engine/world3d';
 import type {
   AnimationTexture3D,
   CubeTexture3D,
@@ -29,12 +29,22 @@ const names: Record<keyof ReturnType<typeof disposeSubtree3D>, true> = {
 void [textureList, owned, retained, empty, oldOptions, names];
 
 declare const tile: Object3D, layers: TextureArray3D, material: Material3D;
-export const report = disposeSubtree3D(tile, { keep: [layers, material], detach: false });
+const proxy: typeof disposeSubtree3D = (root: Object3D, options?: DisposeSubtreeOptions3D): DisposedResources3D =>
+  disposeSubtree3D(root, options);
+export const original = disposeSubtree3D(tile);
+const count = (key: keyof typeof original): number => original[key].length;
+void [proxy, count];
+// @ts-expect-error The 7.6 call still has exactly four keys.
+original.textureArrays;
+
+export const report = disposeSubtreeWithArrays3D(tile, { keep: [layers, material], detach: false });
 const previous: DisposedResources3D = report;
 const textures: readonly Texture[] = report.textures;
-const arrays: readonly TextureArray3D[] = report.textureArrays ?? [];
+const arrays: readonly TextureArray3D[] = report.textureArrays;
 // @ts-expect-error A texture array is never mixed into the old texture list.
 report.textures.includes(layers);
 // @ts-expect-error A keep list rejects unrelated data.
 disposeSubtree3D(tile, { keep: [false] });
+// @ts-expect-error The detailed call also rejects unrelated data.
+disposeSubtreeWithArrays3D(tile, { keep: [false] });
 void [previous, textures, arrays];

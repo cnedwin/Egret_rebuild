@@ -27,17 +27,23 @@ const head = createCharacterHead3D(bone, { materials: [face, hair, createEyeMate
 head.update();
 for (const material of head.materials) material.stylization = 0.6;
 
-// The renderer of `createWorld3DApp` may be either.
+// Keep direct, typed preparation on both built-in backends.
 declare const canvas: HTMLCanvasElement, scene: Scene3D, camera: Camera3D;
-const { renderer } = await createWorld3DApp(canvas);
-createWebGL2Renderer3D({ canvas }).postProcess.passes.push(...renderer.postProcess.passes);
-const directScale: number = (await createWebGPURenderer3D({ canvas })).postProcess.renderScale;
-void directScale;
-const ready: boolean = await renderer.preparePipelines(scene, camera);
-await renderer.preparePipelines(scene, camera, undefined, { ...renderer.postProcess, renderScale: 0.75 });
-void ready;
-renderer.postProcess.passes.push(...createPostProcessSettings3D().passes);
-const scale: number = renderer.postProcess.renderScale;
+let gl = createWebGL2Renderer3D({ canvas });
+let webgpu = await createWebGPURenderer3D({ canvas });
+for (const renderer of [gl, webgpu]) {
+  const ready: boolean = await renderer.preparePipelines(scene, camera);
+  await renderer.preparePipelines(scene, camera, undefined, { ...renderer.postProcess, renderScale: 0.75 });
+  void ready;
+}
+let app = await createWorld3DApp(canvas);
+const { renderer } = app;
+if (renderer.preparePipelines) {
+  const ready: boolean = await renderer.preparePipelines(scene, camera);
+  void ready;
+}
+const scale: number = renderer.postProcess.renderScale ?? 1;
+(renderer.postProcess.passes ??= []).push(...(createPostProcessSettings3D().passes ?? []));
 void scale;
 
 // 7.6 applications may supply their own renderer, settings and complete timing tables.
@@ -65,6 +71,20 @@ const throughGPU: Awaited<ReturnType<typeof createWebGPURenderer3D>> = gpuAdapte
 type MakeApp = (...args: Parameters<typeof createWorld3DApp>) => ReturnType<typeof createWorld3DApp>;
 const mock: MakeApp = async () => existing;
 void [throughFactory, throughSettings, throughGL, throughGPU, mock];
+
+// A factory-inferred variable can be reassigned from a saved value or an adapter written against 7.6.
+declare function loadSavedSettings(): PostProcessSettings3D;
+let settings = createPostProcessSettings3D();
+settings = loadSavedSettings();
+app = existing;
+gl = glAdapter;
+webgpu = gpuAdapter;
+const makeSettings: typeof createPostProcessSettings3D = loadSavedSettings;
+const makeApp: typeof createWorld3DApp = mock;
+const makeGL: typeof createWebGL2Renderer3D = () => glAdapter;
+const makeGPU: typeof createWebGPURenderer3D = async () => gpuAdapter;
+void [settings, app, gl, webgpu, makeSettings, makeApp, makeGL, makeGPU];
+
 const kinds: Record<WebGPUFramePass3D['kind'], number> = {
   mipmap: 0, shadow: 0, 'depth-prepass': 0, 'outline-mask': 0, color: 0, postprocess: 0, 'depth-resolve': 0
 };

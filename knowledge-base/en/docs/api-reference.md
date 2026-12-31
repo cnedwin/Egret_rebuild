@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 56 entries, 2369 exports; 90 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 56 entries, 2370 exports; 90 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -619,6 +619,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `DisposeListener3D` | type | Called when something is disposed of. |
 | `disposeSubtree3D` | function | Dispose the geometries, materials and textures a scene or subtree owns, then take it out of its parent. |
 | `DisposeSubtreeOptions3D` | interface | How a subtree is disposed: what to leave alone, and whether it leaves its parent. |
+| `disposeSubtreeWithArrays3D` | function | Dispose a subtree as `disposeSubtree3D` does, accepting texture arrays in `keep` and listing released arrays in `textureArrays`. |
 | `DracoModule3D` | interface | The parts of an initialized Draco decoder module (`await DracoDecoderModule()`) this adapter calls. |
 | `EPSILON_3D` | value | How close two numbers must be to count as equal. |
 | `EquirectOptions3D` | interface | How an equirectangular image is turned into a cube: its size, exposure and brightest value. |

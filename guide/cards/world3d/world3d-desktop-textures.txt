@@ -11,7 +11,7 @@ engine: 2855565fbaefd434374e6c9e7379decc991d0938
 
 # Use BC5 normal maps, BC6H light and 4K textures that load by level
 
-Encode mip levels. Use `--flip-y` for engine shapes, omit for glTF.
+Encode mips. Use `--flip-y` for engine shapes only.
 
 ```text
 node tools/encode-textures3d.mjs wall-normal.png --format bc5 --flip-y --check
@@ -31,17 +31,17 @@ const [map, normalMap] = await Promise.all([
 const wall = createStandardMaterial3D({ map, normalMap });
 ```
 
-- **BC5** uses ¼ of RGBA8. `BLOCK_BYTES_3D` lists all eight formats. `COMPRESSED_BLOCK_BYTES_3D.bc5` and `COMPRESSED_BLOCK_BYTES_3D.bc6h` (16 each) are optional, non-enumerable and widen `keyof`. Use `CompressedFormat3D` for the original six. Use `normalScale` and `invertNormalMapY`.
-- `parseKtx23D` and `parseKtx2Cube3D` keep the six original block formats and RGBA8. For BC5, BC6H and half floats use `parseKtx2Desktop3D` → `DesktopKtx2Result3D` or `parseKtx2DesktopCube3D` → `DesktopKtx2CubeResult3D`.
-- `BlockFormat3D` covers all eight formats. Use `isBlockPixels3D` to find `BlockPixels3D` and `isHalfFloatPixels3D` for half floats. Keep BC6H and `HalfFloatPixels3D` linear.
-- Check `renderer.supportsCompressedFormat('bc5')`. Without support, `loadTexture3D` decodes BC5/BC6H from 1024 like `decodeBlockTexture3D`. BC7 fails. Streams keep small levels.
-- Stream from 128 texels (`StreamedTextureOptions3D.tailEdge`) to nearest visible detail. Require byte ranges and no supercompression. `createStreamedTexture3D` accepts a `TextureRangeReader3D`. Respect `TextureReadSignal3D`.
-- **Settings**, `TextureStreamingSettings3D`, are `Renderer3D.textureStreaming`, `WebGPURenderer3D.textureStreaming` or `WebGL2Renderer3D.textureStreaming`.
-- **Watch** `Renderer3DInfo.textureStreaming`, a `TextureStreamingInfo3D`: `residentBytes`, `budgetBias` (above 0 means the budget is too small for the view), `unsupported`, `failures`, `lastError`.
-- **One texture sharper or softer:** `StreamedTexture3D.detailScale`. **All of them:** `TextureStreamingSettings3D.detailBias`.
-- `readLevels(first, end, signal)` excludes `end`. After cancellation or disposal, a late result is rejected.
-- `TextureStreamingSettings3D.readTimeoutMs` defaults to 30000 (0 disables). After opening, count up to 100 ms per drawn update. Retain levels and retry on timeout. Also set a network timeout.
+- BC5 takes ¼ of RGBA8. Use `normalScale`, `invertNormalMapY`. `BLOCK_BYTES_3D` covers eight formats. Optional non-enumerable `COMPRESSED_BLOCK_BYTES_3D.bc5` and `COMPRESSED_BLOCK_BYTES_3D.bc6h` widen `keyof`. Use `CompressedFormat3D` for six.
+- `parseKtx23D`, `parseKtx2Cube3D` read six formats and RGBA8. For BC5, BC6H or half floats use `parseKtx2Desktop3D` → `DesktopKtx2Result3D`, `parseKtx2DesktopCube3D` → `DesktopKtx2CubeResult3D`.
+- `BlockFormat3D` covers eight. Check `BlockPixels3D` with `isBlockPixels3D`, `HalfFloatPixels3D` with `isHalfFloatPixels3D`. BC6H and half floats stay linear.
+- `Renderer3D.supportsBlockFormat` is optional. Use `WebGL2Renderer3D.supportsBlockFormat` or `WebGPURenderer3D.supportsBlockFormat` for BC5/BC6H. Without support, `loadTexture3D` uses `decodeBlockTexture3D` from 1024. BC7 fails. Streams keep small levels.
+- Stream from 128 texels (`StreamedTextureOptions3D.tailEdge`). Byte ranges only, no supercompression. For `createStreamedTexture3D` supply a `TextureRangeReader3D` honoring `TextureReadSignal3D`.
+- `TextureStreamingSettings3D` on `Renderer3D.textureStreaming`, `WebGPURenderer3D.textureStreaming`, `WebGL2Renderer3D.textureStreaming`.
+- `Renderer3DInfo.textureStreaming` (`TextureStreamingInfo3D`) tracks `residentBytes`, `budgetBias` (>0 means over budget), `unsupported`, `failures`, `lastError`.
+- Detail per map: `StreamedTexture3D.detailScale`. Global: `TextureStreamingSettings3D.detailBias`.
+- `readLevels(first, end, signal)` excludes `end`. Cancel or dispose rejects late data.
+- `TextureStreamingSettings3D.readTimeoutMs` defaults to 30000 (0 disables). Count ≤100 ms per drawn update after opening. Retain levels and retry. Set network timeouts too.
 - 流式读取每次更新最多计 100 毫秒，读取器另设超时并响应取消。
-- For native paths reporting `image-left-out` on these formats, use PNG or JPEG.
+- Native `image-left-out`? Try PNG or JPEG.
 
-需要大量 4K 贴图时，用编码工具生成 KTX2，再用 `loadStreamedTexture3D` 载入，并设置 `textureStreaming.budgetBytes`。画面一直模糊时，先看 `unsupported`、`budgetBias` 和 `lastError`。
+4K 贴图先编码为 KTX2，再用 `loadStreamedTexture3D` 加载并设置 `textureStreaming.budgetBytes`。模糊时看 `budgetBias`。

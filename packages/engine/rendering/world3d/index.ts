@@ -156,7 +156,7 @@ export {
   deserializeScene3D
 } from './Serialize3D.js';
 export type { SceneDocument3D, SerializeOptions3D, DeserializeOptions3D, DeserializedScene3D } from './Serialize3D.js';
-export { disposeSubtree3D } from './Dispose3D.js';
+export { disposeSubtree3D, disposeSubtreeWithArrays3D } from './Dispose3D.js';
 export type { DisposeSubtreeOptions3D, DisposedResources3D, OwnedResource3D } from './Dispose3D.js';
 export { STATE_MACHINE3D_LIMITS, AnimationStateMachine3D, createAnimationStateMachine3D } from './StateMachine3D.js';
 export type {

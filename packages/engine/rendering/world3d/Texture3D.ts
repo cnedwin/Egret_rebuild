@@ -56,7 +56,7 @@ export const COMPRESSED_BLOCK_BYTES_3D: Readonly<Record<CompressedFormat3D, numb
  * A pre-compressed mip chain, largest level first. Each level halves the
  * previous one and stores whole 4x4 blocks, one even for a 2x2 or 1x1 level;
  * the chain may stop early but ends at 1x1 at the latest. Support depends on
- * the device: ask the renderer with supportsCompressedFormat() before
+ * the device: ask the renderer with supportsBlockFormat() before
  * choosing a format.
  */
 export interface BlockPixels3D {
@@ -80,7 +80,8 @@ export interface HalfFloatPixels3D {
   readonly mips?: readonly Uint16Array[];
 }
 /** What a texture is made from: pixels, half-float pixels, compressed pixels, or an image the browser decoded. */
-export type TextureSource3D = TexturePixels3D | HalfFloatPixels3D | BlockPixels3D | object;
+// Keep the original object union for 7.x. Narrow desktop data with isHalfFloatPixels3D or isBlockPixels3D.
+export type TextureSource3D = TexturePixels3D | CompressedPixels3D | object;
 /** Whether a value holds half-float pixels. */
 export function isHalfFloatPixels3D(source: unknown): source is HalfFloatPixels3D {
   return typeof source === 'object' && source !== null && (source as HalfFloatPixels3D).data instanceof Uint16Array;

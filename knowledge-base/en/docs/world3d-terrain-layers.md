@@ -82,9 +82,9 @@ Three things have to run on across the border of two tiles:
 - **Weights.** Give `createTerrainWeights3D` the world position of the tile's centre as `origin`, and `beyond`, which answers heights past the edges. A `mask` receives points of the tile's own field: add the centre to them.
 - **Pictures.** They are projected by world position, so they run on by themselves.
 
-On the hilly ground of the example, in sixteen tiles, normals on the two sides of a border differ by up to 37.9 degrees without `seamlessNormals` and by 0 degrees with it. Share `colors` and `surfaces` between all tiles; each tile has its own weights and its own small picture. When a tile goes, `disposeSubtree3D(tile, { keep: [colors, surfaces] })` frees what is its own.
+On the hilly ground of the example, in sixteen tiles, normals on the two sides of a border differ by up to 37.9 degrees without `seamlessNormals` and by 0 degrees with it. Share `colors` and `surfaces` between all tiles; each tile has its own weights and its own small picture.
 
-The returned `textures` list contains only ordinary and cube textures, as in 7.6. Read `result.textureArrays ?? []` for the arrays the tile released, including its weights. The list is absent if no arrays were released.
+Both disposal functions release the texture arrays the tile owns. Use `disposeSubtreeWithArrays3D(tile, { keep: [colors, surfaces] })` to keep shared arrays alive. Its `textureArrays` list contains the released arrays, including the tile’s own weights, and is empty if none were released. The original `disposeSubtree3D` returns the same four lists as in 7.6. In both reports, `textures` contains only ordinary and cube textures.
 
 For terrains you lay side by side yourself, `createTerrain3D(field, material, { beyond })` takes the same function, and `terrain.refreshEdge(1, 0)` shades the east border again after its neighbour changed.
 

@@ -3,11 +3,11 @@
 // by the same rule on either.
 import { SkinnedInstancedMesh3D } from '../../rendering/world3d/AnimationTexture3D.js';
 import type { Geometry3D } from '../../rendering/world3d/Geometry3D.js';
-import { MESH3D_LIMITS, type Mesh3D } from '../../rendering/world3d/Mesh3D.js';
-import { DEFAULT_MORPH_INFLUENCES_3D } from '../../rendering/world3d/morphInfluences3D.js';
+import type { Mesh3D } from '../../rendering/world3d/Mesh3D.js';
+import { DEFAULT_MORPH_INFLUENCES_3D, MAX_MORPH_INFLUENCES_3D } from '../../rendering/world3d/morphInfluences3D.js';
 
 /** The influences the shader for many morph targets holds. */
-export const MANY_MORPH_INFLUENCES_3D = MESH3D_LIMITS.maxMorphInfluences;
+export const MANY_MORPH_INFLUENCES_3D = MAX_MORPH_INFLUENCES_3D;
 
 /**
  * Whether a mesh is drawn by the shader that holds `MANY_MORPH_INFLUENCES_3D` morph targets. It follows from what the

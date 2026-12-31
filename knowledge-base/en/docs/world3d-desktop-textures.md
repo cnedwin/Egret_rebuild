@@ -32,7 +32,9 @@ BC6H stores light above 1 at one byte a texel. `parseKtx2Desktop3D` reads such a
 
 BC5, BC6H and half floats hold linear data. Leave `colorSpace` out or give `'linear'`; `'srgb'` is refused.
 
-Where a card has neither format, the renderer decodes the blocks: BC5 to RGBA8, and BC6H to half floats, which keep light above 1. It starts at the level 1024 texels wide, so the texture is softer and never missing. `renderer.supportsCompressedFormat('bc5')` says which way it goes, and `decodeBlockTexture3D` does the same on request.
+Where a card has neither format, the renderer decodes the blocks: BC5 to RGBA8, and BC6H to half floats, which keep light above 1. It starts at the level 1024 texels wide, so the texture is softer and never missing. `renderer.supportsBlockFormat?.('bc5')` says which way it goes, and `decodeBlockTexture3D` does the same on request.
+
+Keep `supportsCompressedFormat` for the original six formats. Both built-in renderers provide `supportsBlockFormat` for all eight. A custom renderer can omit it. If it does, do not assume native support for BC5 or BC6H.
 
 ## Encode the files
 

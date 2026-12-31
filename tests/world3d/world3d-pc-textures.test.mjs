@@ -192,6 +192,12 @@ test('PT06 the shader works out the third direction for BC5 maps alone', async t
     flat = new Texture3D({ width: SIZE, height: SIZE, data: pixels }, { colorSpace: 'linear' }),
     paired = new Texture3D((await parseKtx2Desktop3D(encodeNormalMap(pixels, SIZE, SIZE))).source);
   for (const [name, renderer, recorder] of await renderers(t)) {
+    assert.equal(renderer.supportsBlockFormat('bc5'), true, name);
+    assert.equal(renderer.supportsBlockFormat('bc6h', 'linear'), true, name);
+    assert.equal(renderer.supportsBlockFormat('bc5', 'srgb'), false, name);
+    for (const fmt of Object.keys(COMPRESSED_BLOCK_BYTES_3D)) {
+      assert.equal(renderer.supportsBlockFormat(fmt), renderer.supportsCompressedFormat(fmt), name);
+    }
     assert.equal(renderer.supportsCompressedFormat('bc5'), true, name);
     assert.equal(renderer.supportsCompressedFormat('bc6h', 'linear'), true, name);
     assert.equal(renderer.supportsCompressedFormat('bc5', 'srgb'), false, name);

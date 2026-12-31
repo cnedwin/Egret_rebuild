@@ -4,6 +4,8 @@ English | [简体中文](../../Cns/docs/world3d-morph-influences.md)
 
 A mesh of [World3D](world3d.md) blends its eight strongest morph targets, however many it has. A face with 52 shapes that speaks and smiles at once moves twenty or thirty of them, and the weak ones are then missing: the jaw closes, a corner of the mouth stays still. `maxMorphInfluences` lets a mesh blend up to 32.
 
+The built-in `MESH3D_LIMITS` reports `maxMorphInfluences` as 32. The field is optional for saved 7.6 limits. If your project lists every key, include the new field or name the original three keys with `Pick`.
+
 ## Use
 
 ```js

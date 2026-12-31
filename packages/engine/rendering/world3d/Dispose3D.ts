@@ -37,8 +37,8 @@ type LayeredOptions = Omit<DisposeSubtreeOptions3D, 'keep'> & {
   readonly keep?: readonly (Object3D | OwnedResource3D | TextureArray3D)[];
 };
 type DisposalReport = DisposedResources3D & {
-  /** Present only when this call released texture arrays. */
-  readonly textureArrays?: readonly TextureArray3D[];
+  /** The arrays released by this call, in disposal order. */
+  readonly textureArrays: readonly TextureArray3D[];
 };
 
 interface Uses {
@@ -111,12 +111,18 @@ function addNode(node: Object3D, into: Uses): void {
  * game clones from or a material kept in a variable: name those in `keep`. Render-target textures stay with their
  * target, the quad all sprites share stays, and nodes that made resources of their own, such as terrain or water,
  * release those through their own `dispose()`. Disposing is final for each resource and repeats harmlessly.
- * Keep shared texture arrays in `keep`. Released arrays appear in `textureArrays` when present, apart from `textures`.
+ * This also disposes of owned texture arrays. Use `disposeSubtreeWithArrays3D` to keep or list them explicitly.
  */
-export function disposeSubtree3D(root: Object3D, options?: LayeredOptions): DisposalReport;
-// Keep the 7.6 signature last for callers using Parameters and ReturnType.
-export function disposeSubtree3D(root: Object3D, options?: DisposeSubtreeOptions3D): DisposedResources3D;
-export function disposeSubtree3D(root: Object3D, options: LayeredOptions = {}): DisposalReport {
+export function disposeSubtree3D(root: Object3D, options: DisposeSubtreeOptions3D = {}): DisposedResources3D {
+  const { geometries, materials, textures, animations } = disposeSubtreeWithArrays3D(root, options);
+  return { geometries, materials, textures, animations };
+}
+
+/**
+ * Dispose a subtree as `disposeSubtree3D` does, accepting texture arrays in `keep` and listing released arrays in `textureArrays`.
+ * The four original lists are unchanged. Each texture is disposed once, in the order it was found.
+ */
+export function disposeSubtreeWithArrays3D(root: Object3D, options: LayeredOptions = {}): DisposalReport {
   if (!(root instanceof Object3D)) throw new World3DError('WORLD3D_INPUT_INVALID', 'root');
   if (typeof options !== 'object' || options === null || (options.keep !== undefined && !Array.isArray(options.keep)))
     throw new World3DError('WORLD3D_INPUT_INVALID', 'dispose options');
@@ -154,7 +160,7 @@ export function disposeSubtree3D(root: Object3D, options: LayeredOptions = {}): 
     geometries: owned(inside.geometries, outside.geometries),
     materials: owned(inside.materials, outside.materials),
     textures,
-    ...(textureArrays.length ? { textureArrays } : {}),
+    textureArrays,
     animations: owned(inside.animations, outside.animations)
   };
   for (const material of disposed.materials) material.dispose();

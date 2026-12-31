@@ -41,7 +41,7 @@ import {
 } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
 import { CubeTexture3D, RenderTarget3D, TEXTURE3D_LIMITS, isBlockPixels3D } from '../../rendering/world3d/Texture3D.js';
-import type { BlockFormat3D, TextureColorSpace3D } from '../../rendering/world3d/Texture3D.js';
+import type { BlockFormat3D, CompressedFormat3D, TextureColorSpace3D } from '../../rendering/world3d/Texture3D.js';
 import {
   FRAME_BLOCK_FLOATS_3D,
   FRAME_OFFSETS_3D,
@@ -2446,12 +2446,16 @@ export class WebGL2Renderer3D implements Renderer3D {
     for (const entry of this.#materialPrograms.values()) entry.unsubscribe();
     this.#materialPrograms.clear();
   }
+  /** Check one of the six original compressed formats, with the same color space rules as supportsBlockFormat. */
+  supportsCompressedFormat(format: CompressedFormat3D, colorSpace?: TextureColorSpace3D): boolean {
+    return this.supportsBlockFormat(format, colorSpace);
+  }
   /**
    * True when textures in this compressed format can be used on this device, in `colorSpace`, or in both colour
    * spaces when it is left out. BC1 and BC3 need an extension of their own for sRGB textures, which some devices
    * lack while offering the linear formats. BC5 and BC6H have no sRGB variant and count as usable without it.
    */
-  supportsCompressedFormat(format: BlockFormat3D, colorSpace?: TextureColorSpace3D): boolean {
+  supportsBlockFormat(format: BlockFormat3D, colorSpace?: TextureColorSpace3D): boolean {
     const resources = this.#resources;
     return samplesFormat3D((name, srgb) => resources.compressedFormat(name, srgb) !== undefined, format, colorSpace);
   }
@@ -2506,11 +2510,6 @@ export class WebGL2Renderer3D implements Renderer3D {
 }
 
 /** Makes a renderer that draws 3D scenes with WebGL2. */
-export function createWebGL2Renderer3D(options: WebGL2Renderer3DOptions): WebGL2Renderer3D & {
-  readonly postProcess: PostProcessSettings3D & Required<Pick<PostProcessSettings3D, 'passes' | 'renderScale'>>;
-};
-// Calls get the built-in defaults. Keep the original final overload for adapters typed with ReturnType.
-export function createWebGL2Renderer3D(options: WebGL2Renderer3DOptions): WebGL2Renderer3D;
 export function createWebGL2Renderer3D(options: WebGL2Renderer3DOptions): WebGL2Renderer3D {
   return new WebGL2Renderer3D(options);
 }

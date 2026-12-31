@@ -25,11 +25,11 @@ const material = createTerrainLayersMaterial3D({ colors, surfaces, weights,
 
 - Rules lie one over another, the last on top. `mask` adds a path or a shore. Make weights while loading or in a worker: 1024 x 1024 takes about half a second.
 - `scene.weather` wets it and lays snow. `setTerrainLayers3D(material, settings)` changes everything at once; give each setting again.
-- Tiles: `seamlessNormals: true` on `createTerrainStream3D`; `origin` and `beyond` for the weights; share `colors` and `surfaces`, and keep them in `disposeSubtree3D`. Side by side by hand: `beyond` on `createTerrain3D` and `terrain.refreshEdge(1, 0)`.
-- `disposeSubtree3D(tile, { keep: [colors, surfaces] })` keeps both arrays. Read `result.textureArrays ?? []` for the arrays released. Ordinary and cube textures stay in `result.textures`.
+- Tiles: `seamlessNormals: true` on `createTerrainStream3D`; `origin` and `beyond` for the weights; share `colors` and `surfaces`. Side by side by hand: `beyond` on `createTerrain3D` and `terrain.refreshEdge(1, 0)`.
+- `disposeSubtreeWithArrays3D(tile, { keep: [colors, surfaces] })` keeps both arrays. Read `result.textureArrays` for the arrays released. Ordinary and cube textures stay in `result.textures`. The original `disposeSubtree3D` releases owned arrays and returns its four original lists.
 - Only WebGPU draws layers. WebGL2 and native players show one small picture of the ground: sharp enough afar, blurred near. There, use `createTerrainMaterial3D` for ground seen close by.
 - The ground must not move: pictures follow the world. Texture arrays do not stream.
 - `TERRAIN_LAYERS3D_LIMITS`: 16 layers, weights up to 4096 a side.
 - In TypeScript: `TerrainLayersMaterialOptions3D` holds `TerrainLayersSettings3D` with its `TerrainLayer3D`; `TerrainLayerRule3D` and `TerrainWeightsOptions3D` give `TerrainWeights3D`; `TerrainLayerMaps3D` goes into the packer. `TerrainOptions3D.beyond`, `Terrain3D.refreshEdge` and `TerrainStreamOptions3D.seamlessNormals` join borders.
 
-多层地面用 `createTerrainLayersMaterial3D`；分块时打开 `seamlessNormals`，权重要给 `origin` 和 `beyond`。用 `keep` 保留共享纹理数组，用 `result.textureArrays ?? []` 查看本次释放的数组。
+多层地面用 `createTerrainLayersMaterial3D`；分块时打开 `seamlessNormals`，权重要给 `origin` 和 `beyond`。用 `disposeSubtreeWithArrays3D` 的 `keep` 保留共享纹理数组，用 `result.textureArrays` 查看本次释放的数组。

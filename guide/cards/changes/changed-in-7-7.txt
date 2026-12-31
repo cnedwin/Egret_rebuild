@@ -40,4 +40,4 @@ For an existing game check `choose-entry`, `vendor-engine`, `wing-engine-selecti
 - 用 `world3d-assembly` 在角色行走时换装，用 `cutscene` 编排镜头和表情。大地图按 `world3d-navigation-tiles` 分块寻路，小型固定关卡可保留单张导航网格。
 - 按 `world3d-water` 沿河道取水流速度，河岸需要单独建模。用 `world3d-grove` 布置树林。按目标设备核对贴图、光照和后处理，桌面 WebGPU 原型需要匹配的播放器并显式启用。
 - 从 `@egret/engine/preparation` 引入准备队列和卡顿监测。分别测量加载和首次真实操作。已有项目先检查锁定版本、宿主能力和存档，再升级。
-- 读取 BC5、BC6H 和 RGBA16F 时，用 `parseKtx2Desktop3D` 或 `parseKtx2DesktopCube3D`。释放分层地形时，单独检查 `textureArrays`。要查看含计算步骤的完整 WebGPU 记录，读取 `frame.allPasses ?? frame.passes`。
+- 读取 BC5、BC6H 和 RGBA16F 时，用 `parseKtx2Desktop3D` 或 `parseKtx2DesktopCube3D`。释放分层地形时，用 `disposeSubtreeWithArrays3D` 查看 `textureArrays`。要查看含计算步骤的完整 WebGPU 记录，读取 `frame.allPasses ?? frame.passes`。

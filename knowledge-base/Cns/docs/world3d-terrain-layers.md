@@ -82,9 +82,9 @@ scene.weather = createWeather3D({ wetness: 0.8, snow: 0.3 });
 - **权重。** 给 `createTerrainWeights3D` 传入这一块中心的世界位置 `origin`，以及能回答边缘以外高度的 `beyond`。`mask` 收到的是这一块自己的坐标，需要加上中心位置。
 - **贴图。** 按世界位置投影，自然连续。
 
-在例子的丘陵上分成十六块测量：不开 `seamlessNormals` 时，边界两侧的法线最多相差 37.9 度；打开后相差 0 度。所有地块共用 `colors` 和 `surfaces`，每块有自己的权重和小图。一块离开时，用 `disposeSubtree3D(tile, { keep: [colors, surfaces] })` 释放它自己的部分。
+在例子的丘陵上分成十六块测量：不开 `seamlessNormals` 时，边界两侧的法线最多相差 37.9 度；打开后相差 0 度。所有地块共用 `colors` 和 `surfaces`，每块有自己的权重和小图。
 
-返回值中的 `textures` 和 7.6 一样，只列出普通纹理和立方体纹理。用 `result.textureArrays ?? []` 读取地块释放的纹理数组，包括自己的权重图。未释放任何纹理数组时，结果中没有这个字段。
+两个函数都会释放地块独占的纹理数组。用 `disposeSubtreeWithArrays3D(tile, { keep: [colors, surfaces] })` 保留共用的数组，返回值的 `textureArrays` 列出本次释放的数组，包括地块自己的权重图。没有释放任何数组时，这个列表为空。原有的 `disposeSubtree3D` 仍按 7.6 的约定返回四个列表。两种结果中的 `textures` 都只列出普通纹理和立方体纹理。
 
 自己并排摆放多块地形时，`createTerrain3D(field, material, { beyond })` 接受同一个函数；邻块变化后，用 `terrain.refreshEdge(1, 0)` 重算东侧边界。
 

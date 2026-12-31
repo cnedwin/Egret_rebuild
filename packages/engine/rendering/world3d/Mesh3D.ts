@@ -5,7 +5,7 @@ import { World3DError, requireCount3D, shareResource3D } from './core3D.js';
 import { composeAt3D } from './composeAt3D.js';
 import { Geometry3D } from './Geometry3D.js';
 import { Material3D, createSpriteMaterial3D } from './Material3D.js';
-import { DEFAULT_MORPH_INFLUENCES_3D, askManyMorphs3D } from './morphInfluences3D.js';
+import { DEFAULT_MORPH_INFLUENCES_3D, MAX_MORPH_INFLUENCES_3D, askManyMorphs3D } from './morphInfluences3D.js';
 import type { SpriteMaterialOptions3D } from './Material3D.js';
 import {
   box3Empty,
@@ -22,11 +22,17 @@ import { createQuadGeometry3D } from './primitives3D.js';
 import { turnOf3D } from './turn3D.js';
 
 /** The most bones, instances and materials a mesh has, and the most morph targets it may ask to blend at once. */
-export const MESH3D_LIMITS = Object.freeze({
+export const MESH3D_LIMITS: Readonly<{
+  maxBones: 1024;
+  maxInstances: 1048576;
+  maxMaterials: 64;
+  /** Present on the built-in table. A saved 7.6 limits table may omit it. */
+  maxMorphInfluences?: 32;
+}> = Object.freeze({
   maxBones: 1024,
   maxInstances: 1048576,
   maxMaterials: 64,
-  maxMorphInfluences: 32
+  maxMorphInfluences: MAX_MORPH_INFLUENCES_3D
 } as const);
 
 /** A bone of a skeleton. */
@@ -181,7 +187,7 @@ export class Mesh3D extends Object3D {
     return this.#maxMorphInfluences;
   }
   set maxMorphInfluences(value: number) {
-    if (!Number.isInteger(value) || value < DEFAULT_MORPH_INFLUENCES_3D || value > MESH3D_LIMITS.maxMorphInfluences)
+    if (!Number.isInteger(value) || value < DEFAULT_MORPH_INFLUENCES_3D || value > MAX_MORPH_INFLUENCES_3D)
       throw new World3DError(
         'WORLD3D_INPUT_INVALID',
         'maxMorphInfluences is ' +
@@ -189,7 +195,7 @@ export class Mesh3D extends Object3D {
           '; it must be a whole number from ' +
           DEFAULT_MORPH_INFLUENCES_3D +
           ' to ' +
-          MESH3D_LIMITS.maxMorphInfluences
+          MAX_MORPH_INFLUENCES_3D
       );
     if (value > DEFAULT_MORPH_INFLUENCES_3D) askManyMorphs3D();
     this.#maxMorphInfluences = value;

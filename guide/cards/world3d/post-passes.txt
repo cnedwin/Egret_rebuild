@@ -11,7 +11,7 @@ engine: 7c3a142bcf99d527a7ac72b584bbdc4fe96d9b33
 
 # Several full-screen passes in a 3D game, and a scene drawn smaller than the canvas
 
-`postProcess.custom` holds one hook. For more than one, or for a place in the chain of your choice, make passes with `createPostPass3D` and put them in `renderer.postProcess.passes`.
+Use `postProcess.custom` for one hook. For several effects, order `createPostPass3D` passes in `renderer.postProcess.passes`.
 
 ```js
 import { createPostPass3D } from '@egret/engine/webgpu/world3d'; // also in webgl2/world3d
@@ -29,12 +29,12 @@ renderer.postProcess.renderScale = 0.75;
 
 - `stage`: `scene` is linear light at the scene's size, `hdr` linear light before bloom, `display` the finished sRGB picture. Smaller `order` first.
 - Shaders may call `sceneColor`, `sceneDepth`, `rawDepth`, `worldPosition`, `sceneNormal`, `sceneRoughness`, `sceneVelocity` and `cameraVelocity`. `uv` is top-down in WGSL, bottom-up in GLSL.
-- On WebGPU, reading normals, roughness or `sceneVelocity` turns multisampling off; depth, positions and `cameraVelocity` do not. Draw lines from depth and normals in the `scene` stage: in `display` they flicker when an effect smooths over time.
-- `renderer.preparePipelines(scene, camera, undefined, { ...renderer.postProcess, passes: [mist] })` prepares a pass before it is turned on. Built-in renderers provide `Renderer3D.preparePipelines`. On a custom renderer use `await renderer.preparePipelines?.(scene, camera)`. `WebGL2Renderer3D.preparePipelines` links the scene's programs. With `renderer.viewport` each view runs the passes over its own part.
+- On WebGPU, normals, roughness and `sceneVelocity` disable multisampling. Depth, positions and `cameraVelocity` keep it. Draw depth and normal outlines in `scene` to avoid flicker after temporal smoothing.
+- Prewarm with `renderer.preparePipelines(scene, camera, undefined, { ...renderer.postProcess, passes: [mist] })`. `Renderer3D.preparePipelines` is optional on `World3DApp.renderer`. Use `await renderer.preparePipelines?.(scene, camera)`. `WebGL2Renderer3D.preparePipelines` links programs. Each `renderer.viewport` runs its own passes.
 - `POST_PASS_LIMITS_3D`: 64 `uniforms`, 2 `textures`. Write into `mist.uniforms` at any time; `mist.enabled = false` skips it.
 - `postPassFromCustom3D(atmosphere.post)` puts an older hook into the list.
 - `PostProcessSettings3D.renderScale` 0.5 to 1 draws fewer pixels and enlarges them; signs with `toneMapped = false` stay sharp. `createWorld3DApp` then varies this size, not the canvas. Native players ignore it and the passes.
 - `renderer.info.features['pass:mist']` is `active`, `unavailable` (no shader for this backend) or `failed` (did not compile). `Renderer3DInfo.internalWidth` and `Renderer3DInfo.internalHeight` are the size drawn.
-- In TypeScript: `PostPassOptions3D` goes in, `PostPass3D` comes out and is what `PostProcessSettings3D.passes` holds; `PostPassStage3D` and `PostPassInput3D` name its place and what it reads; `Renderer3DInfo.features` maps names to `FeatureStatus3D`. In WebGPU `measureFrame` records, `WebGPUFramePass3D.label` is optional. For a custom pass, look for `post-pass` in `frame.allPasses`. Its `label` is the pass's key.
+- `PostPassOptions3D` creates a `PostPass3D` for `PostProcessSettings3D.passes`. `PostPassStage3D` selects the stage, `PostPassInput3D` the inputs. `Renderer3DInfo.features` maps names to `FeatureStatus3D`. In WebGPU `measureFrame`, find `post-pass` in `frame.allPasses`. Its optional `WebGPUFramePass3D.label` names the pass key.
 
-一个以上的全屏效果用 `createPostPass3D` 放进 `postProcess.passes` 排序；画面太慢时把 `renderScale` 设到 0.75 左右，界面和牌子仍然清楚。
+多个全屏效果用 `createPostPass3D` 加入 `postProcess.passes` 排序。降分辨率时可把 `renderScale` 设为 0.75，保持界面和牌子清晰。

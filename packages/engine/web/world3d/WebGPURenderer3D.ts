@@ -79,6 +79,7 @@ import {
 import type {
   BlockFormat3D,
   BlockPixels3D,
+  CompressedFormat3D,
   HalfFloatPixels3D,
   TextureColorSpace3D
 } from '../../rendering/world3d/Texture3D.js';
@@ -1495,12 +1496,16 @@ export class WebGPURenderer3D implements Renderer3D {
     if (!entry || !this.device.features.has(entry[0]) || (srgb && linearOnlyFormat3D(format))) return undefined;
     return (entry[1] + (srgb ? '-srgb' : '')) as GPUTextureFormat;
   }
+  /** Check one of the six original compressed formats, with the same color space rules as supportsBlockFormat. */
+  supportsCompressedFormat(format: CompressedFormat3D, colorSpace?: TextureColorSpace3D): boolean {
+    return this.supportsBlockFormat(format, colorSpace);
+  }
   /**
    * True when textures in this compressed format can be used on this device, in `colorSpace`, or in both colour
    * spaces when it is left out. Each WebGPU feature carries the sRGB and linear variants together. BC5 and BC6H have
    * no sRGB variant and count as usable without it.
    */
-  supportsCompressedFormat(format: BlockFormat3D, colorSpace?: TextureColorSpace3D): boolean {
+  supportsBlockFormat(format: BlockFormat3D, colorSpace?: TextureColorSpace3D): boolean {
     return samplesFormat3D((name, srgb) => this.compressedFormat(name, srgb) !== undefined, format, colorSpace);
   }
   private textureCube(texture: CubeTexture3D): TextureGpu {
@@ -4985,13 +4990,6 @@ export class WebGPURenderer3D implements Renderer3D {
 }
 
 /** Acquire a device (unless one is borrowed) and create the WebGPU renderer. */
-export async function createWebGPURenderer3D(options: WebGPURenderer3DOptions): Promise<
-  WebGPURenderer3D & {
-    readonly postProcess: PostProcessSettings3D & Required<Pick<PostProcessSettings3D, 'passes' | 'renderScale'>>;
-  }
->;
-// Calls get the built-in defaults. Keep the original final overload for adapters typed with ReturnType.
-export async function createWebGPURenderer3D(options: WebGPURenderer3DOptions): Promise<WebGPURenderer3D>;
 export async function createWebGPURenderer3D(options: WebGPURenderer3DOptions): Promise<WebGPURenderer3D> {
   const canvas = options?.canvas;
   if (!canvas || typeof (canvas as HTMLCanvasElement).getContext !== 'function')

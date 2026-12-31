@@ -4,7 +4,8 @@
 // What a face shows is a function of its layers and its time alone, so a cutscene may jump to any moment.
 import { World3DError, requireFinite3D } from './core3D.js';
 import { hash3D, smooth3D } from './cutsceneCurves3D.js';
-import { MESH3D_LIMITS, Mesh3D } from './Mesh3D.js';
+import { Mesh3D } from './Mesh3D.js';
+import { MAX_MORPH_INFLUENCES_3D } from './morphInfluences3D.js';
 import type { Object3D } from './Object3D.js';
 
 /** The names of the 52 face shapes, in the order `FaceLayer3D.values` holds them. Left and right are the character's. */
@@ -173,7 +174,7 @@ function plainName(name: string): string {
 }
 const unsided = (name: string): string => name.replace(/(Left|Right)$/, '');
 
-const ranked = new Float64Array(MESH3D_LIMITS.maxMorphInfluences + 1);
+const ranked = new Float64Array(MAX_MORPH_INFLUENCES_3D + 1);
 const clampUnit = (value: number): number => (value > 0 ? (value < 1 ? value : 1) : 0);
 
 /**

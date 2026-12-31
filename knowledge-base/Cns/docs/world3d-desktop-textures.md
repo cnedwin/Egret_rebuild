@@ -32,7 +32,9 @@ BC6H 能存大于 1 的亮度，每个像素一字节。`parseKtx2Desktop3D` 读
 
 BC5、BC6H 和半精度浮点存的都是线性数据。`colorSpace` 不写或写 `'linear'`；写 `'srgb'` 会被拒绝。
 
-显卡两种格式都没有时，渲染器会把块解码：BC5 解成 RGBA8，BC6H 解成半精度浮点，大于 1 的亮度仍然保留。解码从 1024 像素宽的那一级开始，所以贴图会软一些，但不会缺失。`renderer.supportsCompressedFormat('bc5')` 说明走哪条路，`decodeBlockTexture3D` 可以主动做同样的解码。
+显卡两种格式都没有时，渲染器会把块解码：BC5 解成 RGBA8，BC6H 解成半精度浮点，大于 1 的亮度仍然保留。解码从 1024 像素宽的那一级开始，所以贴图会软一些，但不会缺失。`renderer.supportsBlockFormat?.('bc5')` 说明走哪条路，`decodeBlockTexture3D` 可以主动做同样的解码。
+
+原六种格式仍可用 `supportsCompressedFormat`。两种内置渲染器均提供 `supportsBlockFormat` 查询八种格式。自定义渲染器可以省略新方法，此时不能假定显卡原生支持 BC5 或 BC6H。
 
 ## 编码文件
 
