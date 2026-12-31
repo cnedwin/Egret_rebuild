@@ -182,6 +182,35 @@ test('reports deterministic owner-relative import names from real absolute input
   assert.doesNotMatch(JSON.stringify(report),/C:\/private/);
 });
 
+// Compile a native game against the same alias used by the offline build kit.
+// Check both directions so a missing declaration or a type-only promise of a value fails.
+test('TypeScript games can use exactly the session values exported by the native player', async t => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'egret-native-session-types-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const session = await import('./native-play3d-session.mjs');
+  const declaration = fileURLToPath(new URL('./native-play3d-session.d.ts', import.meta.url));
+  const compiler = fileURLToPath(new URL('../../node_modules/typescript/bin/tsc', import.meta.url));
+  const names = Object.keys(session).map(name => '  ' + JSON.stringify(name) + ': true,');
+  await writeFile(path.join(directory, 'game.ts'), [
+    "import * as session from '@egret/native-play3d-session';",
+    'const settings: session.TemporalAA3D = session.createTemporalAA3D({sharpness: 0.3});',
+    'settings.reset();',
+    'const exportsInPlayer: Record<keyof typeof session, true> = {',
+    ...names,
+    '};'
+  ].join('\n'));
+  await writeFile(path.join(directory, 'tsconfig.json'), JSON.stringify({
+    compilerOptions: {
+      strict: true, noEmit: true, target: 'es2022', module: 'esnext', moduleResolution: 'bundler',
+      types: [], paths: {'@egret/native-play3d-session': [declaration]}
+    },
+    files: ['game.ts']
+  }));
+  await run(process.execPath, [compiler, '--project', directory, '--pretty', 'false']).catch(error => {
+    assert.fail(error.stdout || error.stderr || error.message);
+  });
+});
+
 // Actual esbuild graph and destination transaction, separate from device execution.
 test('all three exporters admit the narrow native entry and enforce the same strict report', {
   skip: !process.env.EGRET_PLAYER_ESBUILD && 'Supply pinned esbuild 0.28.2 for the exporter integration.'
@@ -207,8 +236,8 @@ test('all three exporters admit the narrow native entry and enforce the same str
   };
   const goodSource=[
     "import {defineSharedGame} from '@egret/native-game';",
-    "import {createPlay3DSession,createRegionHandoff3D} from '@egret/native-play3d-session';",
-    'export async function openGame() { return [defineSharedGame, createPlay3DSession, createRegionHandoff3D]; }',
+    "import {createPlay3DSession,createRegionHandoff3D,createTemporalAA3D} from '@egret/native-play3d-session';",
+    'export async function openGame() { return [defineSharedGame, createPlay3DSession, createRegionHandoff3D, createTemporalAA3D]; }',
     'globalThis.fixture = openGame;'
   ].join('\n');
   const browserSource=[

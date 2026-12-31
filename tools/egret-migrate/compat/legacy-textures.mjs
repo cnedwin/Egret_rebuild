@@ -556,7 +556,9 @@ export function createLegacyTextures(
       const row = textureRows.get(this);
       if (row.atlas.closed) return false;
       if (typeof sdk.createRenderTexture2D !== 'function' || !ports.pixelSurface)
-        throw problem('drawToTextureAsync needs the Web host and a 7.6 bundle built with --with display.');
+        throw problem(
+          'drawToTextureAsync needs the Web host and an Egret 7.6 or newer bundle built with --with display.'
+        );
       prepareOrder?.(display);
       const serial = ++this.#request;
       const current = () => !signal.aborted && !row.atlas.closed && serial === this.#request;

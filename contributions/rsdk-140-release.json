@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/rsdk-140-release.json",
+      "originRole": "First-party bilingual release notes for RSDK 1.4.0, its mobile source kits and Engine 7.7.0 compatibility. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

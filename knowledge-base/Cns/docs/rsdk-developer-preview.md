@@ -1,14 +1,26 @@
-# Android、iOS 和 HarmonyOS RSDK 1.3.1 构建工具包
+# Android、iOS 和 HarmonyOS RSDK 1.4.0 构建工具包
 
 [English](../../en/docs/rsdk-developer-preview.md) | 简体中文
 
-RSDK **1.3.1** 是独立版本的 SDK 和构建工具包，由三个平台专用源码套件组成。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎发行系列，分发内容是源码、示例与构建工具，不是预签名应用或厂商工具链。早期 0.1.0-preview.1 为 RSDK 开发者预览版，不是浏览器引擎发行版本。
+RSDK **1.4.0** 是独立版本的 SDK 和构建工具包，由三个平台专用源码套件组成。Android 套件用于构建 arm64 播放器 AAR 和 Gradle 游戏工程。iOS 套件用于构建 Metal 应用并导出开发签名 IPA。HarmonyOS 套件生成适用于 DevEco Studio 的原生 ARM64 Stage 应用工程。三个套件都包含可编辑的 **Wind Pennant** 风旗示例。RSDK 套件版本独立于白鹭引擎发行系列，分发内容是源码、示例与构建工具，不是预签名应用或厂商工具链。早期 0.1.0-preview.1 为 RSDK 开发者预览版，不是浏览器引擎发行版本。
 
-## 1.3.1 包含的内容
+## 1.4.0 包含的内容
 
-三个平台套件采用[引擎 7.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.6.0) 的源码。请核对 `kit.json` 中的 `"engineVersion": "7.6.0"` 和记录 RSDK 构建提交的 `sourceCommit`。Wing 1.8.0 和 1.8.1 默认使用引擎 7.5.0，请保留 [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0)。Wing 1.7.0 默认使用引擎 7.4.0，配套 [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1)。Wing 1.6.0 默认使用引擎 7.3.2，配套 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)。Wing 1.5.1 默认使用引擎 7.3.1，配套 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。
+三个平台套件采用[引擎 7.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.7.0) 的源码。请核对 `kit.json` 中的 `"engineVersion": "7.7.0"` 和记录 RSDK 构建提交的 `sourceCommit`。
+
+Wing 1.9.0 默认使用引擎 7.6.0，请保留 [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1)。Wing 1.8.0 和 1.8.1 默认使用引擎 7.5.0，请保留 [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0)。Wing 1.7.0 默认使用引擎 7.4.0，配套 [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1)。Wing 1.6.0 默认使用引擎 7.3.2，配套 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)。Wing 1.5.1 默认使用引擎 7.3.1，配套 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。
 
 请按工程实际选用的引擎版本选择套件。从 Wing 导出原生移动工程时，将 `EGRET_RSDK_ROOT` 设为目标平台套件解压后的绝对路径。若 Wing 提示版本不匹配，请切换套件，保留 `kit.json` 原样。
+
+如果游戏把场景划分成多个区域，可从 `@egret/native-play3d-session` 导入 `createRegionHandoff3D`，异步准备数据。先调用 `focus` 选定区域，再逐帧调用 `pump`，分别限制每帧新开始准备和替换的区域数。对已选区域调用 `invalidate` 后，旧句柄在新内容挂接成功前仍可使用。
+
+套件使用 TypeScript 7.0.2。若已有游戏仍使用 TypeScript 5.9.3，其内置 DOM 类型缺少 3D 声明引用的 WebGPU 名称。请在游戏工程中将 `@webgpu/types@0.1.69` 安装为开发依赖，并在纳入编译的声明文件开头写入 `/// <reference types="@webgpu/types" />`。这只补充类型，无需更改套件的编译器。
+
+TypeScript 和 JavaScript 游戏都能从这个入口导入 `createTemporalAA3D`、`createAutoExposure3D` 等效果设置。Wing 原生适配层会用 `temporal-as-single-frames` 提示时域抗锯齿退回逐帧渲染，用 `screen-effect-left-out` 提示已跳过的屏幕效果。可查看 `renderer.info.features`，确认当前帧有哪些效果不可用。
+
+运行 Wing 导出的游戏时，请查看播放器警告。地形块可切换细节层级。可见的 `MassInstances3D` 转成普通实例组，每个细节层级最多绘制 4,096 个实例（`mass-as-plain-instances`）。若出现 `mass-in-part` 警告，表示播放器已省略该层中距离最远的实例。皮肤和头发使用底层标准材质（`engine-shader-base-material`），体积雾退回距离雾（`volume-as-distance-fog`）。请在目标设备上对照画面。
+
+### 沿用 1.3.1 的功能
 
 原生打包工具将 `@egret/engine/display` 解析到引擎的跨平台实现，无需打包浏览器的像素回读代码。可用 `observeDisplay` 观察显示对象的生命周期。要改变绘制顺序，先对父容器调用 `setSortableChildren(parent, true)` 开启排序，再对子对象调用 `setZIndex(child, 1)` 设置深度。移动端严格打包检查允许导入这个显示模块，仍会拒绝 `@egret/engine/web/input` 等浏览器专用模块。当前原生播放器不支持快照所需的渲染目标。`createRenderTexture2D` 会在读取像素前报错，`cacheAsBitmap` 会回退到直接绘制。
 
@@ -24,7 +36,7 @@ RSDK **1.3.1** 是独立版本的 SDK 和构建工具包，由三个平台专用
 - **设备。** 用到 `navigator.vibrate`、方向与运动事件、`navigator.geolocation` 的游戏可以正常使用，打包时会自动申请所需的权限。
 - **出错提示。** 应用打不开游戏，或者游戏中途停下时，会说明原因。
 
-在 1.3.0 的验证中，两款从白鹭 5 重写的完整游戏在 Galaxy Z Fold7 和 iPhone 15 Pro Max 上核对过。鸿蒙播放器在电脑上编译和检查过，没有在真机上运行。与网页还有哪些不同，见[移动与 PC 安装包](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.3.1/knowledge-base/Cns/docs/wing-mobile-builds.md#原生播放器里的-2d-游戏和皮肤界面)。
+在 1.3.0 的验证中，两款从白鹭 5 重写的完整游戏在 Galaxy Z Fold7 和 iPhone 15 Pro Max 上核对过。鸿蒙播放器在电脑上编译和检查过，没有在真机上运行。与网页还有哪些不同，见[移动与 PC 安装包](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.4.0/knowledge-base/Cns/docs/wing-mobile-builds.md#原生播放器里的-2d-游戏和皮肤界面)。
 
 ### 沿用 1.2.1 的功能
 
@@ -34,7 +46,11 @@ GLES 和 Metal 现在能正确显示双面材质背面的凹凸方向。若法�
 
 共用游戏入口会根据宿主提供的键鼠能力和文字像素密度调整输入与图集。三个套件都带有 `browser-bundle.mjs`，可用同一份游戏入口准备浏览器对照页面。引擎的 2D KTX2 入口面向浏览器。原生纹理支持范围请按目标宿主核对。
 
-Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名桌面播放器原型单独发行。移动端 ZIP 和 npm 包均不含桌面二进制文件。用引擎 7.6.0 导出 PC 游戏时，Wing 和含 `runtime-sdk/desktop` 的完整源码都要配套 7.6.0 Studio。按[桌面播放器 0.2.1 的说明](https://github.com/cnedwin/Egret_rebuild/blob/8a6b89db44346c1eac2b6a5a87b042795aefa46b/runtime-sdk/desktop/README.zh-CN.md)核对 `desktop-host.json` 中的源码摘要，校验范围包括内嵌的 `fixed-step.js`。0.2.1 的宿主源码所在提交中，Wing 仍内置 7.5.0。Wing 1.8.x 配套[桌面宿主 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0)，Wing 1.7.0 配套[桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1)。
+### 桌面播放器
+
+Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名桌面播放器原型单独发行。移动端 ZIP 和 npm 包均不含桌面二进制文件。用引擎 7.7.0 导出 PC 游戏时，请先在[发行列表](https://github.com/cnedwin/Egret_rebuild/releases)中确认桌面播放器 0.3.0 可用。Wing 和完整源码都要配套 Studio 7.7.0，宿主源码摘要需与 `desktop-host.json` 一致。单独检出桌面播放器标签时，内置的 Studio 仍为 7.6.0。
+
+用引擎 7.6.0 导出 PC 游戏时，Wing 和含 `runtime-sdk/desktop` 的完整源码都要配套 7.6.0 Studio。按[桌面播放器 0.2.1 的说明](https://github.com/cnedwin/Egret_rebuild/blob/8a6b89db44346c1eac2b6a5a87b042795aefa46b/runtime-sdk/desktop/README.zh-CN.md)核对 `desktop-host.json` 中的源码摘要，校验范围包括内嵌的 `fixed-step.js`。0.2.1 的宿主源码所在提交中，Wing 仍内置 7.5.0。Wing 1.8.x 配套[桌面宿主 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0)，Wing 1.7.0 配套[桌面宿主 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1)。
 
 ### 沿用 1.1.0 的功能
 
@@ -42,13 +58,13 @@ Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名桌面播放器原型�
 
 从白鹭 5 迁移的项目请用 Migrate 1.2.1 或更高版本重新生成适配代码。龙骨皮片有透明留边时，Android 仍在图集子区域内采样。整页采样与 sRGB 平滑滤波仅在支持该组合的浏览器宿主上启用。
 
-准备项目之前，将 `kit.json` 中的 `engineVersion` 与 Wing 所选引擎核对。1.3.1 套件配套白鹭引擎 7.6.0。在 iOS 上，先验证本地媒体，再测试断网和恢复联网时的按需下载。发行前需单独核查隐私声明和签名。
+准备项目之前，将 `kit.json` 中的 `engineVersion` 与 Wing 所选引擎核对。1.4.0 套件配套白鹭引擎 7.7.0。在 iOS 上，先验证本地媒体，再测试断网和恢复联网时的按需下载。发行前需单独核查隐私声明和签名。
 
-三个套件采用为白鹭引擎 7.6.0 准备的 World3D 源码。[便携模型构建工具](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.3.1/knowledge-base/Cns/docs/world3d-offline-lod.md)可为符合条件的静态 GLB 模型生成远景索引缓冲。支持几何驻留的播放器可在远景切换到该缓冲，拾取仍使用原网格。旧播放器保留完整网格。
+三个套件采用为白鹭引擎 7.7.0 准备的 World3D 源码。[便携模型构建工具](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.4.0/knowledge-base/Cns/docs/world3d-offline-lod.md)可为符合条件的静态 GLB 模型生成远景索引缓冲。支持几何驻留的播放器可在远景切换到该缓冲，拾取仍使用原网格。旧播放器保留完整网格。
 
-Android 和 iOS 上的[自动画质](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.3.1/knowledge-base/Cns/docs/rsdk-native-full-runtime.md)依据已确认的帧区分绘制压力和游戏逻辑耗时。在支持的系统上，播放器会根据热压力自动限帧，纯 2D 游戏也会生效。稳定运行在目标 30 帧/秒的游戏可以按该节奏恢复细节。设备降温后逐步解除热限制。游戏时钟和 HUD 分辨率保持不变。
+Android 和 iOS 上的[自动画质](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.4.0/knowledge-base/Cns/docs/rsdk-native-full-runtime.md)依据已确认的帧区分绘制压力和游戏逻辑耗时。在支持的系统上，播放器会根据热压力自动限帧，纯 2D 游戏也会生效。稳定运行在目标 30 帧/秒的游戏可以按该节奏恢复细节。设备降温后逐步解除热限制。游戏时钟和 HUD 分辨率保持不变。
 
-兼容的 Android 和 iOS 宿主可在内存紧张时缩小符合条件的 [ETC2 纹理](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.3.1/knowledge-base/Cns/docs/rsdk-native-compressed-etc2.md)分配，在需要高清晰度的视图中恢复原始细节。持续性能和温度仍需在目标设备上实测。HarmonyOS 沿用原有的帧率与纹理策略。
+兼容的 Android 和 iOS 宿主可在内存紧张时缩小符合条件的 [ETC2 纹理](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.4.0/knowledge-base/Cns/docs/rsdk-native-compressed-etc2.md)分配，在需要高清晰度的视图中恢复原始细节。持续性能和温度仍需在目标设备上实测。HarmonyOS 沿用原有的帧率与纹理策略。
 
 ### 历史 1.0.7 收录内容
 
@@ -99,13 +115,13 @@ Android 套件新增 `runtime-sdk/android/player/check-page-alignment.mjs`，检
 
 RSDK 1.0.8 从提交 [`621de691`](https://github.com/cnedwin/Egret_rebuild/commit/621de6912fe15ab8b1f11d34c89b8bc71210e73e) 构建。GitHub 上 10 个发行附件的 SHA-256 均已核对。源码归档包和启动工具包已分别通过 [npm](https://github.com/cnedwin/Egret_rebuild/actions/runs/49114858728) 和 [GitHub Packages](https://github.com/cnedwin/Egret_rebuild/actions/runs/49114185648) 的安装验证。
 
-### 安装 1.3.1
+### 安装 1.4.0
 
-GitHub 发行附件、公共 npm 和 GitHub Packages 分别发布。请先确认所选渠道已有 1.3.1。若要使用下方的 `egret-rsdk` 命令，只需安装对应渠道的 build-tools 包，它会安装同版本的 SDK。
+GitHub 发行附件、公共 npm 和 GitHub Packages 分别发布。请先确认所选渠道已有 1.4.0。若要使用下方的 `egret-rsdk` 命令，只需安装对应渠道的 build-tools 包，它会安装同版本的 SDK。
 
-- 从 [rsdk-v1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1) 下载三个平台归档和 `SHA256SUMS`。
-- 使用公共 npm 时，运行 `npm install --save-exact @egret/rsdk@1.3.1` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.3.1` 安装启动工具。
-- 使用 GitHub Packages 时，在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.3.1` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.3.1` 安装启动工具。
+- 从 [rsdk-v1.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.4.0) 下载三个平台归档和 `SHA256SUMS`。
+- 使用公共 npm 时，运行 `npm install --save-exact @egret/rsdk@1.4.0` 安装源码归档，或运行 `npm install --save-exact @egret/rsdk-build-tools@1.4.0` 安装启动工具。
+- 使用 GitHub Packages 时，在工程 .npmrc 中添加 `@cnedwin:registry=https://npm.pkg.github.com`，使用具有包读取权限的账号完成认证，然后运行 `npm install --save-exact @cnedwin/egret-rsdk@1.4.0` 安装归档，或运行 `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.4.0` 安装启动工具。
 
 SDK 包内的 `kits/` 目录包含三个平台 ZIP，包根目录提供 `SHA256SUMS`。运行启动工具需要 Node.js 26.7.0 和 PATH 中的 Python 3（Windows 下为 `python`，Unix 下为 `python3`）。安装 build-tools 后，在工程目录运行以下命令。
 
@@ -135,7 +151,7 @@ shasum -a 256 -c SHA256SUMS
 PLATFORM=ios
 OUT="$(mktemp -d)"
 mkdir "$OUT/kit"
-unzip -q "egret-rsdk-$PLATFORM-1.3.1.zip" -d "$OUT/kit"
+unzip -q "egret-rsdk-$PLATFORM-1.4.0.zip" -d "$OUT/kit"
 cd "$OUT/kit"
 node runtime-sdk/preview/verify.mjs
 npm install --global pnpm@11.25.0 --ignore-scripts

@@ -26,9 +26,9 @@
 ## 2. 一步一步来
 
 1. **先看。** 把 `design.md` 读完，把 `design/original/screens` 里的图都看一遍。原作本身就是它的网页版，`study` 把它抄在自己的 `original/web` 目录里，用任何一个本机网页服务器都能运行。用 `--old` 指定的网页版留在原处，运行 `review` 时要写同样的 `--old`。
-先核对工程记录的引擎版本和 Wing 实际载入的版本。Wing 1.9.0 自带引擎 7.6.0，新工程用的就是它。Wing 1.8.0 和 1.8.1 自带的是 7.5.0。请使用 Wing 1.9.0 或更新版本。下面选引擎的那一步仍然要做，`types/` 是它写出来的。
+先核对工程记录的引擎版本和 Wing 实际载入的版本。新工程指定引擎 7.7.0。Wing 1.9.0 自带引擎 7.6.0，请在 Wing 中选择 7.7.0 并核对生成的类型文件后再测试。Wing 1.8.0 和 1.8.1 自带的是 7.5.0。请使用 Wing 1.9.0 或更新版本。下面选引擎的那一步仍然要做，`types/` 是它写出来的。
 
-2. **把工程目录交给 Git，让 Wing 先取回引擎 7.6.0，然后才在它的窗口里打开工程。** 下面的命令会取回引擎，并写出类型检查要用的 `types/`。第一屏是图廊：用方向键翻，每份界面都和它的截图比一比。
+2. **把工程目录交给 Git，让 Wing 先取回引擎 7.7.0，然后才在它的窗口里打开工程。** 下面的命令会取回引擎，并写出类型检查要用的 `types/`。第一屏是图廊：用方向键翻，每份界面都和它的截图比一比。
 3. **写步骤脚本。** 步骤脚本像玩家一样玩游戏，同一份脚本既玩原作，也玩新游戏。它按画面上显示的内容找东西。游戏里能走的每条路都写一份：第一次进入、每个窗口、赢一局、输一局、切到别的应用再回来、带着旧存档回来。
 4. **写公共层**，其余代码都靠它：文字、事件、存档、声音、切换场景、加载画面、`src/main.ts`。第 3 节有一份小的。
 5. **按 `design.md` 的顺序写各个文件。** 同时打开三样东西：旧脚本、它在 `design/ledger.json` 里的条目、截图。从头到尾把旧脚本过一遍。编辑器里填给它的值，写在 `src/skins` 里那个场景或预制体的函数上面。
@@ -41,7 +41,7 @@ WING=http://127.0.0.1:4777/api
 JSON='content-type: application/json'
 curl -s -o /dev/null -H "$JSON" -d "{\"folderPath\":\"$PWD\"}" $WING/projects/open-external
 curl -s -o /dev/null "$WING/engines?project=sample-game"   # fetches the engine
-curl -s -H "$JSON" -d '{"engine":"7.6.0"}' $WING/projects/sample-game/engine   # writes types/. Repeat it until the state is "ready"
+curl -s -H "$JSON" -d '{"engine":"7.7.0"}' $WING/projects/sample-game/engine   # writes types/. Repeat it until the state is "ready"
 
 npx --yes --package typescript@5.9.3 tsc -p .
 node --test "tests/*.test.ts"

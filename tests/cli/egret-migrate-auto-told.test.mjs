@@ -265,7 +265,7 @@ test('what the ledger tells of a difference that is none any more stands in it a
     },
     state = stateOf(
       {
-        ...{ title: 'Boats', tool: '1.7.0', engine: '7.6.0', study: { place: 'study' }, questions: [], notes: [] },
+        ...{ title: 'Boats', tool: '1.7.1', engine: '7.7.0', study: { place: 'study' }, questions: [], notes: [] },
         ...{ jobs: [], unreachable: [], usage: { turns: 0 }, options: { out: at('boats') } },
         decisions: [{ job: 'a', text: 'Loading goes on without a picture that is missing.' }]
       },
@@ -444,7 +444,7 @@ test('the report names what nobody has seen mended, and why the screens with a s
       ])
     ),
     run = {
-      ...{ title: 'Boats', engine: '7.6.0', screens, unreachable: [], decisions: [], questions: [], notes: [] },
+      ...{ title: 'Boats', engine: '7.7.0', screens, unreachable: [], decisions: [], questions: [], notes: [] },
       ...{ usage: { turns: 0 }, agents: [], ways: { '01': { about: '打赢一仗' } } },
       jobs: [
         { id: 'way-01', kind: 'walk', names: ['01'], status: 'done', files: [], turns: 0 },
@@ -546,7 +546,7 @@ function written(t, more = {}) {
         '# Boats: from Egret 5 to Egret 7\n\n## Steps\n\n1. Write the title.\n\n## Different on purpose\n\n- Nothing yet. Add one line for each.\n\n## Rules\n\n- None.\n'
     }),
     run = {
-      ...{ title: 'Boats', tool: '1.7.0', engine: '7.6.0', study: { place: 'study' }, jobs: [], questions: [] },
+      ...{ title: 'Boats', tool: '1.7.1', engine: '7.7.0', study: { place: 'study' }, jobs: [], questions: [] },
       ...{ notes: [], unreachable: [], decisions: [], usage: { turns: 0 }, options: { out: path.join(dir, 'boats') } },
       ...more
     },
@@ -565,8 +565,8 @@ test('whoever opens one of the three folders finds words for people in it, and t
   await hand('en', web);
   const readme = read('boats/README.md');
   assert.match(readme, /^# Boats\n/);
-  assert.match(readme, /A game of Egret 7\.6\.0\. Egret Migrate had it written anew after the original/);
-  for (const command of ['npx --yes @egret/migrate@1.7.0 guard', 'npx --yes @egret/migrate@1.7.0 web'])
+  assert.match(readme, /A game of Egret 7\.7\.0\. Egret Migrate had it written anew after the original/);
+  for (const command of ['npx --yes @egret/migrate@1.7.1 guard', 'npx --yes @egret/migrate@1.7.1 web'])
     assert.ok(readme.includes(`${command}\n`), command);
   assert.match(readme, /All files in the folder `\.\.\/boats-web`, beside this one, go to your web site/);
   assert.match(readme, /is in `\.\.\/boats-migration\/report\.html`/);
@@ -605,7 +605,7 @@ test('whoever opens one of the three folders finds words for people in it, and t
   // `guard` asks for the save once the folder is gone.
   assert.match(read('boats-migration/README.md'), /删之前先把 `storage\.json` 另存一份/);
   const again = read('boats/README.md');
-  assert.match(again, /这是一款白鹭 7\.6\.0 的游戏[^]*\nAsk Mei about the music\.\n$/);
+  assert.match(again, /这是一款白鹭 7\.7\.0 的游戏[^]*\nAsk Mei about the music\.\n$/);
   assert.doesNotMatch(again, /A game of Egret 7/);
   assert.equal(read('boats/design.md').match(/已经全部写完了|is written by now/g).length, 1);
 });

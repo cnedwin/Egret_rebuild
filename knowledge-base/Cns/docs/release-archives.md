@@ -27,6 +27,10 @@ GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发�
 
 ## 7.7.0 更新内容
 
+用引擎 7.7.0 打包原生移动项目，请选用 [RSDK 1.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.4.0)，检查目标平台的 `kit.json` 中 `engineVersion` 是否为 `7.7.0`。Wing 1.9.0 的内置模板仍使用引擎 7.6.0。
+
+Migrate 1.7.1 的新工程默认使用引擎 7.7.0。`rebuild` 沿用原工程锁定的引擎。升级已有工程时，用 `upgrade` 输出到新目录，再在同一来源下核对存档。
+
 在已有工程中，先核对工具和引擎的配套版本。以下 3D 接口从 `@egret/engine/world3d` 导入。
 
 - **大地图**　用 `createTiledNavMesh3D` 在玩家附近生成导航区块。移动障碍物时只重建受影响的区块。小型固定关卡仍可使用 `createNavMesh3D`。用 [河道和航迹](world3d-water.md) 模拟水流与船尾泡沫，河岸单独建模。

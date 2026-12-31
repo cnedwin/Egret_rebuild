@@ -20,14 +20,14 @@
 假设旧工程的文件夹叫 `boats`，也就是有 `egretProperties.json` 的那个；Cocos Creator 的游戏，就是有 `assets` 和 `package.json` 的那个。在这个文件夹里打开终端，运行：
 
 ```sh
-npx --yes @egret/migrate@1.7.0 auto
+npx --yes @egret/migrate@1.7.1 auto
 ```
 
 Windows 上如果提示“禁止运行脚本”，把 `npx` 换成 `npx.cmd`，或者改用“命令提示符”。
 
 新工程会放在它旁边，名叫 `boats-egret7`。旧工程只读，不会改动。[工作台](#工作台)会在浏览器里打开，随时可以关掉再回来，网址显示在终端里。做完以后，在那里点一下就能玩原作和新游戏，旁边还有一个可以直接[放到网上](#放到网上)的文件夹 `boats-egret7-web`。
 
-**第一次要先下载。** 工具约 300 MB（TypeScript、Playwright、白鹭 7.6.0 和 Egret Wing），装在 `~/.egret-migrate` 里（Windows 上是 `%LOCALAPPDATA%\egret-migrate`），以后不用再下。电脑上没有 Edge 或 Chrome 时，还要再下一个约 260 MB 的浏览器。
+**第一次要先下载。** 工具约 300 MB（TypeScript、Playwright、白鹭 7.7.0 和 Egret Wing），装在 `~/.egret-migrate` 里（Windows 上是 `%LOCALAPPDATA%\egret-migrate`），以后不用再下。电脑上没有 Edge 或 Chrome 时，还要再下一个约 260 MB 的浏览器。
 
 **要多久。** 看游戏大小：实测一个 20 个类的小游戏用了约一小时；一个 127 个代码文件、约 9100 行的大游戏，用 `--workers 4` 让四个 Agent 同时写，用了不到 9 小时。网页和终端里一直写着大约还要多久。对照时，浏览器里开着新旧两个游戏，每条走法约占 3 GB 内存；工具按电脑的内存决定同时走几条，内存大就快一些。
 
@@ -35,7 +35,7 @@ Windows 上如果提示“禁止运行脚本”，把 `npx` 换成 `npx.cmd`，�
 
 **中断了也不要紧。** 这次迁移的全部进度都在 `boats-egret7-migration` 里。电脑重启了，或者用 Ctrl+C 停下了，再运行同一条命令，就从原来的地方继续，还开着的网页也会自己接上。断网时它会自己再试。额度用完时，会换另一个 Agent 接着做，或者自己等一会儿再试。遇到它解决不了的事，网页和终端会写明原因和办法，解决以后点**再试一次**就行。
 
-下载很慢时可以换一个镜像，例如 `npx --yes --registry=https://registry.npmmirror.com @egret/migrate@1.7.0 auto`，工具也会从那里下载。
+下载很慢时可以换一个镜像，例如 `npx --yes --registry=https://registry.npmmirror.com @egret/migrate@1.7.1 auto`，工具也会从那里下载。
 
 ## 过程
 
@@ -89,7 +89,7 @@ Windows 上如果提示“禁止运行脚本”，把 `npx` 换成 `npx.cmd`，�
 Agent 拿不准时照原作的做法来，也不自己加原作没有的东西。只有你才知道答案的，它们写成问题，然后继续往下做。问题、决定和先放下的部分，都在网页上，也在结果报告 `boats-egret7-migration/report.html` 里，用浏览器打开它。旁边的 `report.md` 列着每一条细节，给程序员和 Agent 看。可以在网页上回答，也可以在下一次运行时回答。已经写好的部分，会照你的回答改：
 
 ```sh
-npx --yes @egret/migrate@1.7.0 auto --note "每日奖励不再需要服务器，零点发放。"
+npx --yes @egret/migrate@1.7.1 auto --note "每日奖励不再需要服务器，零点发放。"
 ```
 
 在旧工程或新工程的文件夹里运行都行。结束时，终端会写明新工程在哪里、接下来做什么。由程序调用时，标准输出是一份 JSON 报告，`status` 是下面几种之一：
@@ -129,6 +129,8 @@ npx --yes @egret/migrate@1.7.0 auto --note "每日奖励不再需要服务器，
 
 ## 继续做这款游戏
 
+接续以前的任务时，先看 Wing 工程里选用的引擎。工程尚未创建时，重写默认面向 7.7.0。已有工程继续使用自己的选择，在 Wing 中恢复默认设置后，`auto`、`guard` 和 `web` 都按 Wing 的默认选择运行，即使原来的 `engineVersion` 仍保留在文件中。显示 `default` 时请在 Wing 核对实际引擎。用 `guard` 对照新旧版本时，先确认两个版本各自所需的引擎都可用。
+
 在 Wing 里打开工程，或者让 Agent 接着做。`AGENTS.md` 写着游戏是怎样组织的，`docs/map.md` 写着每个旧文件做的事现在在哪里。
 
 新工程自己就是一个 Git 仓库，`auto` 每做一步都在里面记一个版本。把它收进更大的仓库以后，`guard` 和 `web` 照样能用，`auto` 会停下来，什么都不改，因为它会把那个仓库里别的改动也一起提交。
@@ -136,7 +138,7 @@ npx --yes @egret/migrate@1.7.0 auto --note "每日奖励不再需要服务器，
 改动以后，在新工程的文件夹里运行 `guard`，看看玩家会注意到什么：
 
 ```sh
-npx --yes @egret/migrate@1.7.0 guard
+npx --yes @egret/migrate@1.7.1 guard
 ```
 
 它把现在的游戏和上次记下的样子都导出来，照 `design/steps` 里的步骤各玩一遍，对照画面、声音和数值。网址参数、存档和时刻都和迁移时一样，不用再写，旧游戏也用不到了。一切照旧就正常结束。有不同，或者有的走法没有查完，就以错误结束（退出码是 1），并打开一份带图的报告：先说有没有弄坏什么，再说变了什么，每处变化只说一次。
@@ -151,6 +153,8 @@ npx --yes @egret/migrate@1.7.0 guard
 
 迁移目录 `boats-egret7-migration` 里是进度、截图和结果报告：小游戏约 100 MB，上百个文件的大游戏约 1 GB，做的过程中还会多几倍。不再用 `auto` 提要求、也不再看那份报告时，就可以删掉它。游戏、`guard` 和 `web` 都用不到它。只有迁移时用过 `--storage` 的，要先把里面的 `storage.json` 另存一份，以后运行 `guard` 时用 `--storage` 指出它。
 
+着色器对照默认使用 Wing 导出网页中的引擎，包括文件名改为 `vendor/egret/egret2d.js` 的情况。使用 `--engine` 或 `EGRET_MIGRATE_ENGINE` 指定文件时，请确认它与待测工程一致。文件缺失时，`auto` 会提示检查路径。
+
 ## 放到网上
 
 `boats-egret7-web` 里只有玩家要用的文件。把它们全部传到你的网站上就行，放在哪个目录下都能玩。在自己电脑上双击 `index.html` 是打不开的，要从网站上打开。里面的 `.egret-web.json` 是工具自己记的文件清单，传不传都行。
@@ -164,7 +168,7 @@ npx --yes @egret/migrate@1.7.0 guard
 以后改了游戏，在新工程的文件夹里运行 `web`，重新做一份：
 
 ```sh
-npx --yes @egret/migrate@1.7.0 web
+npx --yes @egret/migrate@1.7.1 web
 ```
 
 再把全部文件传上去。改过的图片、声音和代码会换成新的网址，玩过的人再打开时，浏览器不会拿以前存下的旧文件来用。

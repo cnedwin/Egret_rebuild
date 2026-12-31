@@ -99,6 +99,23 @@ async function begin(t, files = WORLD.plan.files) {
   };
 }
 
+test('a resumed project follows its own engine choice, including a reset to the Wing default', async t => {
+  const { at, run, known } = await begin(t),
+    project = at('game'),
+    resume = () => run({ until: 'plan' });
+  await resume();
+  const before = { ...json(project, 'wing.project.json'), engineVersion: '7.6.0' };
+  put(project, { 'wing.project.json': { ...before, engine: '7.6.0' } });
+  assert.equal((await resume()).engine, '7.6.0');
+  assert.equal(known().engine, '7.6.0');
+  put(project, { 'wing.project.json': { ...before, engine: 'builtin' } });
+  assert.equal((await resume()).engine, 'builtin');
+  // Wing removes the choice when the owner selects the default. The original engineVersion remains.
+  put(project, { 'wing.project.json': before });
+  assert.equal((await resume()).engine, 'default');
+  assert.deepEqual(json(project, 'wing.project.json'), before);
+});
+
 test('what the owner changed by hand stays through every later run, and is told as theirs', async t => {
   const { dir, at, agent, run, known } = await begin(t, [file('Main', ['entry'])]),
     project = at('game'),
@@ -256,8 +273,8 @@ if (readFileSync('${BOAT}', 'utf8').includes('WRONG')) { console.log('${BOAT}(1,
   const state = openState(path.join(dir, 'run'), {
       ...{
         title: 'Game',
-        engine: '7.6.0',
-        tool: '1.7.0',
+        engine: '7.7.0',
+        tool: '1.7.1',
         options: { language: 'en' },
         study: { place: 'study' },
         stages: []

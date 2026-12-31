@@ -280,7 +280,7 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
     work = fs.mkdtempSync(path.join(os.tmpdir(), 'egret-migrate-guard-')),
     earlier = path.join(work, 'earlier'),
     giveBack = lend(project),
-    { title = '', engine, engineVersion, width, height } = readJson(path.join(project, 'wing.project.json')),
+    { title = '', width, height } = readJson(path.join(project, 'wing.project.json')),
     about = await versionOf(project, commit, from),
     called = Object.fromEntries(
       Object.entries(waysBy(steps)).map(([name, way]) => [name, [false, true].map(isIn => nameOfWay(way, isIn))])
@@ -314,8 +314,9 @@ export async function guardProject(options, { signal, tell = () => {} } = {}) {
           `Exporting the game as it ${name === 'now' ? 'is now' : 'was'}`,
           name === 'now' ? '导出现在的游戏' : '导出之前的版本'
         );
+        // Resolve the choice independently. After a reset, engineVersion can still name the original release.
         const mine = readJson(path.join(folder, 'wing.project.json')),
-          id = await wing.open(folder, mine.engine ?? engine ?? engineVersion);
+          id = await wing.open(folder, mine.engine ?? 'default');
         return writeSite(await wing.site(id), path.join(work, `${name}-pages`));
       };
     try {

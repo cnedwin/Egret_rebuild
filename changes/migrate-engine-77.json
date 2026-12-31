@@ -1,0 +1,11 @@
+{
+  "date": "2027-01-01",
+  "en": {
+    "title": "Egret Migrate targets Engine 7.7.0 and keeps older engine choices",
+    "body": "New projects target Engine 7.7.0. Conversions retain supported KTX2 images and PNGs carrying a caBX chunk. Use `rebuild` to keep the recorded engine and `upgrade` to compare a new build in another folder.\n\nWhen a rewrite resumes, `auto` reports the engine selected in Wing. `guard` checks each revision with its own selection. Shader comparisons recognize the engine in exported Wing pages even when its file ends in `.js`. `doctor` and `port` check module exports so names in comments no longer count as available features."
+  },
+  "zh": {
+    "title": "Egret Migrate 默认使用引擎 7.7.0，保留旧工程的引擎选择",
+    "body": "新工程默认使用引擎 7.7.0。转换时可以保留符合要求的 KTX2 图片和带 caBX 块的 PNG。用 `rebuild` 沿用工程锁定的引擎，用 `upgrade` 在新目录里对照升级结果。\n\n继续重写时，`auto` 报告 Wing 工程选用的引擎。`guard` 按各自的引擎选择对照两份工程。着色器对照能识别 Wing 网页导出后改名为 `.js` 的引擎文件。`doctor` 和 `port` 核对模块的实际导出，避免把注释中的名字当成可用功能。"
+  }
+}
