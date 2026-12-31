@@ -529,6 +529,15 @@
 | `FRAME_LOOP_OPTIONS_INVALID` | 交给帧循环的选项无效：缺少某一项、类型不对或超出范围。 |
 | `FRAME_LOOP_RENDER_RETRY_FAILED` | 帧循环的 `render retry` 失败了。原因在 cause 中。 |
 
+### FRAME_STALL
+
+| 错误码 | 含义 |
+| --- | --- |
+| `FRAME_STALL_BUSY` | 请等时钟读数返回后再操作，并在测量结束后调用 frame 或 reset。 |
+| `FRAME_STALL_CLOCK_INVALID` | 帧间隔监测器需要非负、有限且不倒退的毫秒读数。 |
+| `FRAME_STALL_INVALID` | 请检查帧间隔监测器的选项、回调和标签。标签最多包含 128 个 UTF-16 代码单元。 |
+| `FRAME_STALL_NOT_STARTED` | 请先调用 frame，再测量帧内的第一个阶段。 |
+
 ### GAMEPAD
 
 | 错误码 | 含义 |
@@ -852,6 +861,25 @@
 | `POINTER_INPUT_SURFACE_BUSY` | 指针输入的 `surface` 还在处理之前的请求。 |
 | `POINTER_INPUT_SURFACE_INVALID` | 交给指针输入的 `surface` 无效。 |
 | `POINTER_INPUT_VIEWPORT` | 交给指针输入的视口版本号不是比上一次更大的整数。 |
+
+### PREPARATION
+
+| 错误码 | 含义 |
+| --- | --- |
+| `PREPARATION_CAPACITY` | 请求超出准备队列的容量。请检查条目数、预留字节数和上传预算。 |
+| `PREPARATION_CLOSED` | 准备队列已销毁。请新建队列来接收任务。 |
+| `PREPARATION_INCOMPLETE` | 任务未确认就绪。成功时请返回 true，需要在后续帧继续时请返回字符串 "more"。 |
+| `PREPARATION_INVALID` | 请检查准备选项、任务、预测和时钟。不要在 advance 执行期间再次调用它。 |
+
+### PREPARATION_WORKER
+
+| 错误码 | 含义 |
+| --- | --- |
+| `PREPARATION_WORKER_CLOSED` | 准备任务的 Worker 池已关闭。请新建工作池来执行任务。 |
+| `PREPARATION_WORKER_FAILED` | Worker 无法启动、接收请求或返回结果。请查看 cause 中的原始错误。 |
+| `PREPARATION_WORKER_FULL` | 准备任务的 Worker 都在忙，等待队列也已满。请等待一项任务完成。 |
+| `PREPARATION_WORKER_INVALID` | 请检查 Worker 工厂、工作池上限和请求选项。启用超时需要提供定时函数。 |
+| `PREPARATION_WORKER_TIMEOUT` | Worker 超时，已被终止。如需重试，请用新的输入发起请求。 |
 
 ### QUALITY_VARIANT
 
