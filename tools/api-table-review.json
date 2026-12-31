@@ -1,0 +1,126 @@
+{
+  "state": "pending",
+  "entry": "@egret/engine/world3d",
+  "tables": [
+    {
+      "name": "COMPRESSED_BLOCK_BYTES_3D",
+      "published": {
+        "bc1": "number",
+        "bc3": "number",
+        "bc7": "number",
+        "etc2-rgb8": "number",
+        "etc2-rgba8": "number",
+        "astc-4x4": "number"
+      },
+      "withdraw": [
+        "bc5",
+        "bc6h"
+      ]
+    },
+    {
+      "name": "MESH3D_LIMITS",
+      "published": {
+        "maxBones": 1024,
+        "maxInstances": 1048576,
+        "maxMaterials": 64
+      },
+      "withdraw": [
+        "maxMorphInfluences"
+      ]
+    }
+  ],
+  "releases": {
+    "0.0.0-stage": {
+      "commit": null,
+      "integrity": "sha512-xUWAuUzWFQCN0djx0qhT5Q+3a9iEpAxGUqdyhUbQoRvAki+13B+SXB39iy2NeIFfW6pk7AsJ6Ay3XD+XT66q0g=="
+    },
+    "7.0.1-rc.3": {
+      "commit": "13b8bd1036b3bc73fbfbf3e21e35ce2dbc061cf7",
+      "integrity": "sha512-Ci8oBnqAK9DRxZBT7KNt5aaBRKgxkKYA5R6ubGgMcFFkGJg58Lu2GJoZwOpiT3LODwep+4tltpMrj7cyvieJgQ=="
+    },
+    "7.0.2": {
+      "commit": "60991a46eb2252e5c0e7790b90b51517e3cbd14c",
+      "integrity": "sha512-BaZlYlHv7FBeWxShoqipOYz7Iyso2zsoF68RIl9/Irg+fhzfKJXQ9Oa7H32/+jj//qmnsQi3x8pGWqHl5TdEsQ=="
+    },
+    "7.0.3": {
+      "commit": "a1d6bc6215ce1fd9af1e9361286525ae737ad347",
+      "integrity": "sha512-dpHDNp2/gevks3dA5Vtr/g3KSelsqMmLyT2iaU5sb//3NBR16DdHAQnGrE7r4E2Wz9+XEbUPTJTFf/tebRPF9g=="
+    },
+    "7.0.4": {
+      "commit": "d8de6278bc4409427182c6eb4474c6d8e738221c",
+      "integrity": "sha512-6kAlsvwtHs/Drsqq7hg7RjmUKOGeinZoCMc8jM7Llmvhi0hRGQZiyhHkIlIbGdB/eWuqn3yJTrgaSwGRTafllw=="
+    },
+    "7.0.5": {
+      "commit": "539382742202f4dabbf30e9400e1a7e5d63469eb",
+      "integrity": "sha512-8gI9kcGLkgn5upazlPGEvQOF22iqj/71HShnBVzrT7jBzs4dL7tKWt5y3U9HxmxJck2N9Be7+AdMY+Y4XCOhSg=="
+    },
+    "7.0.6": {
+      "commit": "dc9bbc039115f377434a94340444ec12519c7f12",
+      "integrity": "sha512-Bq6YWiaYwpcSPeEHgtIW10HnwUa5AJwFdxGGl/2xwvuXYXNl2JTPIdmnIkuRhdVpOJ2GwIX4kS52nXUhtJFh/g=="
+    },
+    "7.0.7": {
+      "commit": "f8cd972c727aac5f9ca522b0253c41c1456cc46f",
+      "integrity": "sha512-A+XjSvnYvzU/pTSNMUH1MO1hlmG7cIjZyTRfClAhTXsCC/kuywGUKZBq7FfelDUj4YmYy5J1khtDuSJv7A8VwQ=="
+    },
+    "7.0.8": {
+      "commit": "24b1c45b32d6e92e25a7e0535dc5ec92dc0d82a5",
+      "integrity": "sha512-/3zK+rC2fFZ8qkwO3X6cCZEEU9d1G/nvTFvvovhMJMGCWrLyA18xtQw9fkIVSvuk31cby74EgPba/imtQi5zxQ=="
+    },
+    "7.2.0": {
+      "commit": "255a0e34cb825bbc07da835c0a126167d0d0166d",
+      "integrity": "sha512-92eFLO0WxNS7Ah8tBnvYm6u54krX83Y6IuO3EiACTpRz0IOacOrxah4eSEnoien+LKM9c5ieEEDK06Ar0XGfkQ=="
+    },
+    "7.2.1": {
+      "commit": "34e9fa8378aec88e5e8ca83a875cad48564562c9",
+      "integrity": "sha512-jUQ5CISvK2HhZw5fRh4mAwfD46MfzINi6YEzfOk1eyvh9OWd49aPDFMr5EMneAEXWt/G2WU4rPZheWrMsPahnQ=="
+    },
+    "7.2.2": {
+      "commit": "a435f715473fed83d0d019b8b3e79f7bc1b3fb33",
+      "integrity": "sha512-UfjCUY3V3LDPd/MntCtvC5bQJ8Gtkvu/Ny+LuG+2DIipYDTWMeCenkWdFbUV4gbPvllk7j0hi4cRHgN33Wod+Q=="
+    },
+    "7.2.3": {
+      "commit": "93a54abf3f71eff4d2aaa33be1959139d93105f6",
+      "integrity": "sha512-YLzxGDrpDOQGZuj+aX+HS4I1ERqyHYGfBgKkt4L5lmK0zZUB+eWVn7Ft5VR2ovBO1rlTNodV3//j6hx993oRig=="
+    },
+    "7.2.4": {
+      "commit": "cd18d281cc5167af27f341c060a6b001edb7a5da",
+      "integrity": "sha512-mLVhaoi9zGNkkJMZ//RKW3alVKxiS68IuD1JemTp3SIJljWiaTIgR2U3yu8UbaEO6J4/V/k1qS1nFQZKhqIoFQ=="
+    },
+    "7.2.5": {
+      "commit": "621de6912fe15ab8b1f11d34c89b8bc71210e73e",
+      "integrity": "sha512-U3uFrG/IoD8gi9pLupZV253/6f9g9IYOoK/EXy1JobH59yFKLwPGirR6hoQhWBxBfGdDKTtU3hNK758zmdsvkg=="
+    },
+    "7.2.6": {
+      "commit": "ae9cdef4c91847a6694d1d07277a66910f3e0c0b",
+      "integrity": "sha512-nKD0MnMOwtzFf4qSAjTBpN5C7TafO0y8xvYrdvcPvBinv78ov6bcHLqW3x3GtlJqMSgSWLgNFAmnIll3RhJdjw=="
+    },
+    "7.2.7": {
+      "commit": "f670961f39832a38852c8fa17fc77df96bc6492a",
+      "integrity": "sha512-5Vb1SaBAMqWXOH9k8mBYQo6SK+FT49lFl4jp+sKCtDVa3hz5RnOD9ss03je+frW9Y9jDQ36HXn13pmK/c9U5TA=="
+    },
+    "7.3.0": {
+      "commit": "78a87ea3df23bc607fb483bd08fbf842ba49afab",
+      "integrity": "sha512-ORXkvM1+Gy4nEuyzvk6CkzQvdYD25M1S4OBq2ORmid+JEoKYpL6n1UTgbhsHHXeS8AYz22znM0g0Na/EkUrnRw=="
+    },
+    "7.3.1": {
+      "commit": "bf18c6c9b9b22cc5eebf40cf86c96a97e4b4b9d8",
+      "integrity": "sha512-Ci7nVHt8nWeX0JYPGnV4/ieOgiz8+2dIrO24os1Y1orkNEzo26QBiqJMGNgD9egdhmppRhD7StTm9GhA2OWFpQ=="
+    },
+    "7.3.2": {
+      "commit": "9e946afbd3aa02643dd1efeb314c1b3980e88d2b",
+      "integrity": "sha512-/Jdr+0J/QmBLwVcctprtHjAQfDaObWp1rMCM9Kb+TasuCDcKBQ2QDrBh28VwBwtUr7ug8knqOkv18iBBUdD41w=="
+    },
+    "7.4.0": {
+      "commit": "70f4acab247b8a43be86702d914a273d98f77f8d",
+      "integrity": "sha512-YpYgpFplv0VqNZ5vJm5dGxjis2zvF0jO3JqNUsKAMxSwPJFZkEppxL2sW9fXBQiXCLGoEXK+el9Zi4P0I/KsCA=="
+    },
+    "7.5.0": {
+      "commit": "cb6e72e1a232a1fc286035f053b1d065e3c8ed68",
+      "integrity": "sha512-iM5ohCRIXjx/ByC2BuC+gOYPW6TGfZBcYaUpQIyd8On/cJRHZiyB+ObZzvZJEYvpKhhKVUsXq/7Cj8N+rn6uGQ=="
+    },
+    "7.6.0": {
+      "commit": "ebe0a1984fa517f1a98365ffd75a57297c5d5c45",
+      "integrity": "sha512-vRcmnvy9undXyLtA1hvKCKmE6B4x9Po1Ap6nZTcUiymABa3WGzdc4HTbBlJWDQNgFT9AhfpKZX33cE2UoTt5FA=="
+    }
+  }
+}

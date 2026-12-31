@@ -17,6 +17,7 @@ import {
   judgeCompatibility,
   namesReplacement
 } from '../../tools/check-api-compatibility.mjs';
+import { checkInventory, checkTableTypes, matchesReview } from '../../tools/lib/api-table-history.mjs';
 import { feedbackCommands } from '../../tools/check-incremental.mjs';
 import { EVIDENCE_TOOLS } from '../../tools/lib/evidence-lane.mjs';
 
@@ -397,4 +398,144 @@ test('AC06 the check runs in verify, push and incremental feedback, and is not e
     feedbackCommands({ profile: 'documentation' }).some(args => args.includes('tools/check-api-compatibility.mjs')),
     false
   );
+});
+
+// An undeclared exception for an older release would be just as dangerous as changing a published key.
+test('AC08 only a complete prior review matches the public optional value members it names, once', () => {
+  const entry = '@egret/engine/world3d';
+  const tables = [{ name: 'LIMITS', published: { size: 32 }, withdraw: ['extra'] }];
+  const review = { state: 'pending', entry, tables };
+  const request = { ...review, state: 'applied' };
+  const member = {
+    key: entry + '|LIMITS|value|extra',
+    entry,
+    name: 'LIMITS',
+    member: 'extra',
+    side: 'value',
+    access: 'public',
+    optional: true,
+    deprecated: null,
+    parentDeprecated: false
+  };
+  assert(matchesReview(review, request, [member]));
+  assert(!matchesReview(null, request, [member]));
+  assert(!matchesReview(request, request, [member]));
+  assert(!matchesReview(review, review, [member]));
+  assert(!matchesReview(review, { ...request, releases: {} }, [member]));
+  assert(!matchesReview(review, request, []));
+  assert(!matchesReview(review, request, [member, { ...member, key: 'other' }]));
+  for (const change of [
+    { entry: '@egret/engine' },
+    { name: 'OTHER' },
+    { member: 'size' },
+    { side: 'type' },
+    { optional: false },
+    { access: 'protected' },
+    { deprecated: 'Since 7.0.0. No replacement.' },
+    { parentDeprecated: true }
+  ])
+    assert(!matchesReview(review, request, [{ ...member, ...change }]));
+  assert.equal(judgeCompatibility({ removed: [member], deprecated: [] }, [])[0].reason, 'not-deprecated');
+});
+
+test('AC09 incomplete history, moved tags, unreviewed versions and changed registry artifacts fail closed', () => {
+  const name = '@egret/engine';
+  const version = '7.0.0';
+  const commit = 'a'.repeat(40);
+  const integrity = 'sha512-' + 'A'.repeat(86) + '==';
+  const record = { version, name, dist: { integrity } };
+  const metadata = { name, versions: { [version]: record }, time: { [version]: 'today' } };
+  const tags = { [version]: commit };
+  const releases = { [version]: { commit, integrity } };
+  checkInventory(releases, tags, metadata);
+  for (const changed of [{}, { [version]: 'b'.repeat(40) }, { ...tags, '7.1.0': commit }])
+    assert.throws(() => checkInventory(releases, changed, metadata));
+  for (const changed of [
+    { time: {} },
+    { time: { ...metadata.time, '6.9.1': 'yesterday' } },
+    { versions: {} },
+    { versions: { ...metadata.versions, '7.1.1': record } },
+    { versions: { [version]: { ...record, dist: { integrity: 'changed' } } } }
+  ])
+    assert.throws(() => checkInventory(releases, tags, { ...metadata, ...changed }));
+  assert.throws(() => checkInventory({}, {}, { name, time: {}, versions: {} }));
+});
+
+test('AC10 the compiler checks every historical table, including a key removed again before latest', () => {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'egret-api-tables-')));
+  try {
+    const table = { name: 'LIMITS', published: { size: 32 }, withdraw: ['extra'] };
+    const write = (version, type) => {
+      const file = path.join(root, version + '.d.ts');
+      fs.writeFileSync(file, 'export declare const LIMITS: ' + type);
+      return file;
+    };
+    const latest = write('latest', 'Readonly<Record<"size", 32>>');
+    const restored = write('restored', '{readonly size: 32}');
+    checkTableTypes(root, [table], [restored, latest]);
+    for (const type of [
+      '{readonly size: 32, readonly extra?: number}',
+      '{readonly size?: 32}',
+      '{readonly size: number}',
+      '{size: 32}',
+      'any'
+    ]) {
+      const old = write('older', type);
+      assert.throws(() => checkTableTypes(root, [table], [restored, old, latest]), /Table history/);
+    }
+    const typeOnly = path.join(root, 'typeOnly.d.ts');
+    fs.writeFileSync(typeOnly, "export type { LIMITS } from './latest.js'");
+    assert.throws(() => checkTableTypes(root, [table], [typeOnly]), /Table history/);
+    assert.throws(() => checkTableTypes(root, [{ ...table, withdraw: ['size'] }], [restored]));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('AC11 a working tree cannot provide its own review or omit the tag history', () => {
+  const f = fixture();
+  try {
+    const table = { name: 'Config', published: { size: 32 }, withdraw: ['extra'] };
+    const review = { entry: '@egret/alpha', state: 'pending', tables: [table] };
+    const request = { ...review, state: 'applied' };
+    const file = 'tools/api-table-review.json';
+    const source = 'packages/alpha/src/index.ts';
+    f.put(source, BASE_ALPHA + 'export declare const Config: { readonly size: 32, readonly extra?: number };\n');
+    f.git('add', source);
+    f.git(
+      '-c',
+      'user.name=Fixture',
+      '-c',
+      'user.email=fixture@example.invalid',
+      'commit',
+      '-qm',
+      'add a development key'
+    );
+    const remove = () => {
+      f.put(file, json(request));
+      f.put(source, BASE_ALPHA + 'export declare const Config: { readonly size: 32 };\n');
+      f.build();
+    };
+    remove();
+    assert.deepEqual(refusalLines(f.check()), ['not-deprecated: @egret/alpha Config.extra']);
+    f.put(file, json(review));
+    const reader = 'tools/verify-clean-consumer.mjs';
+    f.put(reader, 'export const reader = 1;\n');
+    f.git('add', file, reader);
+    f.git(
+      '-c',
+      'user.name=Fixture',
+      '-c',
+      'user.email=fixture@example.invalid',
+      'commit',
+      '-qm',
+      'review the key separately'
+    );
+    remove();
+    assert.throws(() => f.check(), /No release tags/);
+    f.put(reader, 'export const reader = 2;\n');
+    assert.throws(() => f.check(), /Review the history check separately/);
+  } finally {
+    f.close();
+  }
 });
