@@ -2,16 +2,6 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/rendering/world3d/CameraFit3D.ts",
-      "originRole": "First-party fixed-direction camera fitting and clipping diagnostics, developed with AI assistance under Apache-2.0.",
-      "criticalComment": true
-    },
-    {
-      "path": "packages/engine/rendering/world3d/LoftGeometry3D.ts",
-      "originRole": "First-party indexed loft construction from matching cross-sections, developed with AI assistance under Apache-2.0.",
-      "criticalComment": true
-    },
-    {
       "path": "examples/open-world/camera-fit.mjs",
       "originRole": "First-party workbench and movable panel example with game-authorized projection landmarks, developed with AI assistance under Apache-2.0.",
       "criticalComment": true

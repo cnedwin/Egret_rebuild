@@ -77,8 +77,8 @@ export type {
 } from './Material3D.js';
 export { Camera3D, createPerspectiveCamera3D, createOrthographicCamera3D } from './Camera3D.js';
 export type { PerspectiveCameraOptions3D, OrthographicCameraOptions3D } from './Camera3D.js';
-export { fitCamera3D } from './CameraFit3D.js';
-export type { CameraFit3D, CameraFitOptions3D, CameraClip3D } from './CameraFit3D.js';
+export { fitCamera3D } from './Camera3D.js';
+export type { CameraFit3D, CameraFitOptions3D, CameraClip3D } from './Camera3D.js';
 export {
   Light3D,
   createAmbientLight3D,
@@ -350,8 +350,8 @@ export { GpuParticles3D, createGpuParticles3D, type GpuParticlesOptions3D } from
 export { VolumetricFog3D, createVolumetricFog3D, type VolumetricFogOptions3D } from './VolumetricFog3D.js';
 export { createGeometryBuilder3D, linearColor3D, projectToViewport3D } from './GeometryBuilder3D.js';
 export type { GeometryBuilder3D, GeometryPart3D, ViewportPoint3D } from './GeometryBuilder3D.js';
-export { appendLoft3D, createLoftGeometry3D } from './LoftGeometry3D.js';
-export type { LoftGeometryOptions3D, LoftSection3D } from './LoftGeometry3D.js';
+export { appendLoft3D, createLoftGeometry3D } from './GeometryBuilder3D.js';
+export type { LoftGeometryOptions3D, LoftSection3D } from './GeometryBuilder3D.js';
 export {
   SdfShape3D,
   createSdfGeometry3D,
