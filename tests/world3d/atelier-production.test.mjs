@@ -42,7 +42,7 @@ test('Five independent features round-trip in either order and resetting one lea
     const parts = featureSets(id),
       base = studyIdentity(id);
     assert.deepEqual(
-      parts.map((g) => g.key),
+      parts.map(g => g.key),
       ['nose', 'lips', 'brows', 'ears', 'jaw']
     );
     assert.deepEqual(

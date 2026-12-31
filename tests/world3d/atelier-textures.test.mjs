@@ -64,7 +64,7 @@ async function outfit(actor, side) {
   const third = Math.round(side / 3);
   const cuff = [2, side - 2, side - third + 2, side - 2];
   assert.deepEqual(
-    bounds.map((piece) => piece.map(Math.round)),
+    bounds.map(piece => piece.map(Math.round)),
     [[2, side - 2, 2, third - 2], [2, side - 2, third + 2, side - third - 2], cuff, cuff]
   );
 }
@@ -74,7 +74,7 @@ for (const [index, quality] of ['play', 'hero'].entries()) {
     quality === 'play'
       ? maps
       : { ...maps, normalMap: { original: [0, 1024], power: [0, 1024], hero: [126, 124, 255] } };
-  test(`${quality} keeps the authored size and colors with power-of-two sizing off`, async (t) => {
+  test(`${quality} keeps the authored size and colors with power-of-two sizing off`, async t => {
     const original = preparePortrait(input, quality);
     const disabled = preparePortrait(input, quality, { powerOfTwo: false });
     const fields = [
@@ -107,7 +107,7 @@ for (const [index, quality] of ['play', 'hero'].entries()) {
     await outfit(actor, 768);
   });
 
-  test(`${quality} uses per-map power-of-two sizes and keeps the outfit panels aligned`, async (t) => {
+  test(`${quality} uses per-map power-of-two sizes and keeps the outfit panels aligned`, async t => {
     const prepareBody = quality === 'play';
     const job = preparePortrait(input, quality, { powerOfTwo: true, prepareBody });
     assert.equal(job.powerOfTwo, true);
@@ -124,7 +124,7 @@ for (const [index, quality] of ['play', 'hero'].entries()) {
   });
 }
 
-test('inline portrait preparation honors the texture option', async (t) => {
+test('inline portrait preparation honors the texture option', async t => {
   const loader = createActorLoader(W, { powerOfTwo: true });
   t.after(() => loader.dispose());
   assert.equal(await loader.load(input, 'play'), true);
@@ -132,7 +132,7 @@ test('inline portrait preparation honors the texture option', async (t) => {
   await outfit(loader.current, 512);
 });
 
-test('a worker ignoring the requested texture sizes cannot displace the live actor', async (t) => {
+test('a worker ignoring the requested texture sizes cannot displace the live actor', async t => {
   let legacy;
   let stopped = 0;
   const loader = createActorLoader(W, {
@@ -168,7 +168,7 @@ test('a worker ignoring the requested texture sizes cannot displace the live act
   assert.equal(stopped, 3);
 });
 
-test('background sewing survives transfer, sitting, refitting and two levels of detail', async (t) => {
+test('background sewing survives transfer, sitting, refitting and two levels of detail', async t => {
   for (const [id, quality] of [
     [0, 'play'],
     [3, 'hero']

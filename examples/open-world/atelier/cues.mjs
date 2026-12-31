@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Foot positions in actor space, in metres. Action clocks never depend on the draw rate.
 export const extraMoves = ['brake', 'turn', 'crouch', 'wave', 'point', 'guard', 'hit', 'jump', 'meditate', 'hold'];
-const curve = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+const curve = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const span = (t, a, b) => curve((t - a) / (b - a));
 const pulse = (t, a, b, c, d) => span(t, a, b) - span(t, c, d);
 const { sin, cos, PI } = Math;

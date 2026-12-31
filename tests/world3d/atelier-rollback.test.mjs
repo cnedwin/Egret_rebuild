@@ -22,23 +22,23 @@ test('a broken portrait releases both complete and partially constructed texture
     if (missingLocks) delete input.locks;
     await assert.rejects(assembleActor({ ...W, Texture3D }, input), missingLocks ? TypeError : /texture failure/);
     assert.equal(owned.length, missingLocks ? Object.keys(job.images).length : 2);
-    assert.ok(owned.every((texture) => texture.isDisposed));
+    assert.ok(owned.every(texture => texture.isDisposed));
   }
 });
 
-test('an unversioned worker can read a v1 recipe without dropping nonzero v2 controls', async (t) => {
+test('an unversioned worker can read a v1 recipe without dropping nonzero v2 controls', async t => {
   const legacy = ['width', 'jaw', 'nose', 'spacing', 'mouth', 'cheek', 'eyes'];
   const stream = createActorStream({
     worker: () => ({
       postMessage({ recipe, quality }) {
-        const unknown = Object.keys(recipe.face).find((key) => !legacy.includes(key));
+        const unknown = Object.keys(recipe.face).find(key => !legacy.includes(key));
         if (unknown) throw TypeError('face field ' + unknown);
         assert.deepEqual(Object.keys(recipe.face), legacy);
         this.onmessage({ data: { job: { recipe, quality } } });
       },
       terminate() {}
     }),
-    assemble: (job) => ({ recipe: makeIdentity(job.recipe), dispose() {} })
+    assemble: job => ({ recipe: makeIdentity(job.recipe), dispose() {} })
   });
   t.after(() => stream.dispose());
   for (const input of [{}, { id: 1, face: { eyes: 0.4, jaw: -0.2 }, shape: { height: 1.77 } }]) {

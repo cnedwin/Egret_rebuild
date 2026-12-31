@@ -12,7 +12,7 @@ const tool = () => new W.Mesh3D(W.createBoxGeometry3D(), W.createStandardMateria
 const close = (a, b) => assert.ok(Math.hypot(...a.map((v, i) => v - b[i])) < 1e-4, a + ' versus ' + b);
 const point = (node, p) => node.localToWorld([0, 0, 0], p);
 
-test('an external sash and four-joint accessory are never clothes, even on a bone', async (t) => {
+test('an external sash and four-joint accessory are never clothes, even on a bone', async t => {
   const actor = await assembleActor(W, preparePortrait({ id: 1 }, 'play'));
   const { bones } = actor.figure;
   const sash = bones.hips.addChild(tool());
@@ -61,7 +61,7 @@ test('an external sash and four-joint accessory are never clothes, even on a bon
   for (const obj of [extra, sash, nested, foreign]) assert.ok(!obj.material.isDisposed && !obj.geometry.isDisposed);
 });
 
-test('a failed or cancelled replacement cannot strip the previous robe', async (t) => {
+test('a failed or cancelled replacement cannot strip the previous robe', async t => {
   const actor = await assembleActor(W, preparePortrait({ id: 2 }, 'play'));
   t.after(() => actor.dispose());
   assert.ok(await actor.outfit(true));
@@ -88,7 +88,7 @@ test('a failed or cancelled replacement cannot strip the previous robe', async (
   assert.equal(await pending, false);
 });
 
-test('concurrent accessories cannot overwrite either layer of the fitted coat', async (t) => {
+test('concurrent accessories cannot overwrite either layer of the fitted coat', async t => {
   const actor = await assembleActor(W, preparePortrait({ id: 3 }, 'play'));
   t.after(() => actor.dispose());
   const { dress } = actor;
@@ -96,11 +96,11 @@ test('concurrent accessories cannot overwrite either layer of the fitted coat', 
   const plain = dress.get('plain'),
     silk = dress.get('overcoat'),
     robe = dress.get('atelierRobe');
-  const check = (expected) => assert.deepEqual([plain.visible, silk.visible, robe.visible], expected);
-  await Promise.all(['arm', 'ear'].map((name) => dress.equip(name, { node: new W.Object3D() })));
+  const check = expected => assert.deepEqual([plain.visible, silk.visible, robe.visible], expected);
+  await Promise.all(['arm', 'ear'].map(name => dress.equip(name, { node: new W.Object3D() })));
   actor.ornaments(false);
   check([false, true, false]);
-  await Promise.all(['arm', 'ear'].map((name) => dress.equip(name, null)));
+  await Promise.all(['arm', 'ear'].map(name => dress.equip(name, null)));
   actor.ornaments(true);
   check([false, false, true]);
   await dress.equip('cape', { node: new W.Object3D(), hide: ['overcoat'] });
@@ -115,7 +115,7 @@ test('concurrent accessories cannot overwrite either layer of the fitted coat', 
   check([false, true, false]);
 });
 
-test('changing the silk slot drops only its paired robe, with no stale visibility writes', async (t) => {
+test('changing the silk slot drops only its paired robe, with no stale visibility writes', async t => {
   const actor = await assembleActor(W, preparePortrait({ id: 0 }, 'play'));
   t.after(() => actor.dispose());
   const { dress } = actor;
@@ -143,7 +143,7 @@ test('changing the silk slot drops only its paired robe, with no stale visibilit
   assert.ok(external.visible);
 });
 
-test('clay is a loader option and far rigs also leave game assets alone', async (t) => {
+test('clay is a loader option and far rigs also leave game assets alone', async t => {
   const loader = createActorLoader(W, { clay: true });
   t.after(() => loader.dispose());
   await loader.load({ id: 0 }, 'far');
@@ -151,11 +151,11 @@ test('clay is a loader option and far rigs also leave game assets alone', async 
   t.after(() => W.disposeSubtree3D(prop));
   await loader.load({ id: 0 }, 'play');
   assert.ok(!prop.parent && !prop.geometry.isDisposed && !prop.material.isDisposed);
-  assert.ok(!loader.current.head.hair.children.some((c) => c instanceof W.Mesh3D));
+  assert.ok(!loader.current.head.hair.children.some(c => c instanceof W.Mesh3D));
   const job = preparePortrait({ id: 0 }, 'play');
   const actor = await assembleActor(W, { ...job, clay: true });
   t.after(() => actor.dispose());
-  assert.ok(actor.head.hair.children.some((c) => c instanceof W.Mesh3D));
+  assert.ok(actor.head.hair.children.some(c => c instanceof W.Mesh3D));
 });
 
 function basic(t) {
@@ -168,7 +168,7 @@ function basic(t) {
   return { ...figure, actions };
 }
 
-test('a borrowed single-hand tool follows the palm without replacing skin data', (t) => {
+test('a borrowed single-hand tool follows the palm without replacing skin data', t => {
   const { actions, bones, meshes } = basic(t);
   const model = tool().setScale(0.03, 0.09, 0.04);
   t.after(() => W.disposeSubtree3D(model));
@@ -196,7 +196,7 @@ test('a borrowed single-hand tool follows the palm without replacing skin data',
   assert.ok(actions.prop.visible);
 });
 
-test('two wrists meet independent grips on a moving tool and report unreachable targets', (t) => {
+test('two wrists meet independent grips on a moving tool and report unreachable targets', t => {
   const { object, actions, bones } = basic(t);
   const model = tool();
   t.after(() => W.disposeSubtree3D(model));
@@ -227,10 +227,10 @@ test('two wrists meet independent grips on a moving tool and report unreachable 
   assert.ok(!model.parent && !model.material.isDisposed && !model.geometry.isDisposed);
 });
 
-test('standing, walking and running use the sampled local ground and preserve swing', (t) => {
+test('standing, walking and running use the sampled local ground and preserve swing', t => {
   const { actions, bones, object } = basic(t);
   object.setPosition(3, 1, -7).setRotation(0, 0.3, 0).setScale(0.87);
-  const foot = (side) => object.worldToLocal([0, 0, 0], bones['foot' + side].getWorldPosition());
+  const foot = side => object.worldToLocal([0, 0, 0], bones['foot' + side].getWorldPosition());
   const level = (x, z, side) => {
     assert.ok(side === 'L' ? x > 0 : x < 0);
     return side === 'R' ? -0.04 : 0.06;

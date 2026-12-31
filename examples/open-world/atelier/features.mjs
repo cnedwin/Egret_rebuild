@@ -68,8 +68,8 @@ const catalogue = [
     ]
   ]
 ];
-export const featureKeys = Object.freeze(catalogue.flatMap((r) => r[2]));
-const zero = (k) => Object.fromEntries(k.map((x) => [x, 0]));
+export const featureKeys = Object.freeze(catalogue.flatMap(r => r[2]));
+const zero = k => Object.fromEntries(k.map(x => [x, 0]));
 export function featureSets(id) {
   if (!Number.isInteger(id) || id < 0 || id > 3) throw RangeError('face study');
   return catalogue
@@ -96,7 +96,7 @@ export function featureSets(id) {
     ]);
 }
 export function withFeature(recipe, key, index) {
-  const group = featureSets(recipe.id).find((g) => g.key === key);
+  const group = featureSets(recipe.id).find(g => g.key === key);
   if (!group || !Number.isInteger(index) || !group.presets[index]) throw RangeError('feature');
   return { ...recipe, face: { ...recipe.face, ...group.presets[index].values } };
 }

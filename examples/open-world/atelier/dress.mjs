@@ -3,10 +3,10 @@
 // Coordinates below are millimetres in the figure's bind plane, Y up, +Z forward.
 const { sin, cos, PI, abs, min, max, exp, sqrt, floor, round } = Math;
 const tau = 2 * PI,
-  sat = (x) => max(0, min(1, x)),
-  smooth = (x) => sat(x) ** 2 * (3 - 2 * sat(x));
+  sat = x => max(0, min(1, x)),
+  smooth = x => sat(x) ** 2 * (3 - 2 * sat(x));
 const mix = (a, b, t) => a + (b - a) * t,
-  bell = (x) => exp(-x * x);
+  bell = x => exp(-x * x);
 const fabrics = [
   // shell, underrobe, outer edge, light, thread, stone, sash, inner pleats
   [0x37756a, 0xf3e8d0, 0x193c3e, 0xa7c7af, 0xe0c089, 0x82d2b9, 0x26534e, 0x7caaa0],
@@ -14,7 +14,7 @@ const fabrics = [
   [0x76919f, 0xe9e6d6, 0x243747, 0x445e71, 0xc8c8b7, 0x65b1a2, 0x35485b, 0x445d72],
   [0x323e4a, 0x8e3427, 0x1d1d24, 0x63554c, 0xc69456, 0xb95739, 0x722c27, 0x433432]
 ];
-const linear = (c) => [16, 8, 0].map((n) => (((c >> n) & 255) / 255) ** 2.2);
+const linear = c => [16, 8, 0].map(n => (((c >> n) & 255) / 255) ** 2.2);
 // Cubic Hermite interpolation along evenly spaced stations.
 function spline(rows, t) {
   const j = sat(t) * (rows.length - 1),
@@ -241,7 +241,7 @@ export function sew(recipe, m, jointsIn, p, coat) {
   ];
   const { positions: coords, uvs: uv, joints: ji, weights: we } = coat;
   let start = 1;
-  const panel = (i) => uv[i * 2 + 1] >= uv[2 * i - 1];
+  const panel = i => uv[i * 2 + 1] >= uv[2 * i - 1];
   while (start < uv.length / 2 && panel(start)) start++;
   let end = start + 1,
     col = 1;
@@ -305,7 +305,7 @@ export function sew(recipe, m, jointsIn, p, coat) {
     // register and let the stiffened facing bridge the soft diagonal folds.
     if (s === 1)
       for (const row of points) {
-        const zs = row.map((p) => p[2]);
+        const zs = row.map(p => p[2]);
         for (let j = steps / 2 + 1; j < steps - 1; j++) {
           let z = 0;
           for (let n = -3; n <= 3; n++) z += (zs[min(steps, j + n)] * (4 - abs(n))) / 16;
@@ -491,7 +491,7 @@ export function sew(recipe, m, jointsIn, p, coat) {
         r = j / (count - 1);
       const from = 3 * (hemStart + j * col),
         to = from + 3 * (col - 1);
-      const inner = (k) => 1000 * mix(positions[to + k], positions[from + k], u);
+      const inner = k => 1000 * mix(positions[to + k], positions[from + k], u);
       const crease = sin(PI * u),
         x = inner(0),
         y = inner(1) + 10 * r * crease;
@@ -576,7 +576,7 @@ export function sew(recipe, m, jointsIn, p, coat) {
   if (!officer && id !== 1) {
     for (const sign of [-1, 1]) {
       const len = (sign === 1 ? 86 : 123) * (scholar ? 0.79 : 1);
-      const path = (v) => [x + sign * (6 + 14 * sin(v * 2.75)) + 11 * v, y - len * v, z + 9 + v * 31];
+      const path = v => [x + sign * (6 + 14 * sin(v * 2.75)) + 11 * v, y - len * v, z + 9 + v * 31];
       grid(
         8,
         16,
@@ -708,7 +708,7 @@ export function sew(recipe, m, jointsIn, p, coat) {
         top = 0.5 + 0.5 * sin(ang),
         front = cos(ang);
       const root = rim[2 * i],
-        p = positions.slice(root * 3, root * 3 + 3).map((v) => 1000 * v);
+        p = positions.slice(root * 3, root * 3 + 3).map(v => 1000 * v);
       const [q] = sleeve(ang, 0.442);
       const a = [p[0] + s * (8 + top * top * (fitted ? 41 : 61)), p[1] - 8 - (fitted ? 10 : 3) * top, p[2] + front * 6];
       const b = [
@@ -851,7 +851,7 @@ export function sew(recipe, m, jointsIn, p, coat) {
       neighbour(l, i);
       neighbour(l, j);
     }
-    const blend = new Map(rim.map((i) => [i, 1]));
+    const blend = new Map(rim.map(i => [i, 1]));
     for (let pass = 0; pass < 4; pass++) {
       for (const i of [...blend.keys()])
         for (const q of nodes.get(i) || []) if (!blend.has(q)) blend.set(q, [0.89, 0.69, 0.4, 0.12][pass]);
@@ -1013,10 +1013,10 @@ export function dressStudy(W, actor, tile, panels, prepared) {
     measurements,
     meshes: { coat: plain }
   } = actor.figure;
-  const attr = (name) => plain.geometry.getAttribute(name).data;
+  const attr = name => plain.geometry.getAttribute(name).data;
   // Only the portrait's collar panels are eligible. Never infer ownership
   // from a bone count or a label shared by an accessory the game attached.
-  const torso = panels.find((n) => {
+  const torso = panels.find(n => {
     const bounds = n.geometry.boundingBox;
     return bounds[1] < -450 && bounds[2] < -100;
   });

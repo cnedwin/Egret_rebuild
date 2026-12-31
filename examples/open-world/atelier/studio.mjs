@@ -149,7 +149,7 @@ export async function createStudio(
     renderer = createWebGL2Renderer3D(options);
     backend = 'WebGL2';
   }
-  renderer.device?.addEventListener('uncapturederror', (e) => console.error(e.error.message));
+  renderer.device?.addEventListener('uncapturederror', e => console.error(e.error.message));
   const scene = new Scene3D(),
     camera = scene.addChild(createPerspectiveCamera3D({ fov: 17, aspect: 1, near: 0.05, far: 40 }));
   const sun = (color, intensity, x, y, z) => {
@@ -221,7 +221,7 @@ export async function createStudio(
     if (!rack) {
       rack = scene.addChild(new Object3D());
       const bar = createBoxGeometry3D(),
-        paint = [0x523a27, 0xc58b4c, 0x968770].map((color) => createStandardMaterial3D({ color, roughness: 0.83 }));
+        paint = [0x523a27, 0xc58b4c, 0x968770].map(color => createStandardMaterial3D({ color, roughness: 0.83 }));
       for (let i = 0; i < 13; i++) {
         const part = rack.addChild(new Mesh3D(bar, paint[i < 5 ? 0 : i % 4 < 2 ? 1 : 2]));
         part.castShadow = true;
@@ -233,7 +233,7 @@ export async function createStudio(
     if (rackOwner === a) return;
     rackOwner = a;
     const height = a.recipe.shape.height + 0.38;
-    const parts = [-0.4, -0.193, 0, 0.193, 0.4].map((x) => ({
+    const parts = [-0.4, -0.193, 0, 0.193, 0.4].map(x => ({
       x,
       y: height / 2,
       z: 0.434,
@@ -253,7 +253,7 @@ export async function createStudio(
     transition = null;
   function setPose(a, action) {
     const prior = a.actions.name;
-    const flat = (x) => x === 'crawl' || x === 'meditate';
+    const flat = x => x === 'crawl' || x === 'meditate';
     const cross = flat(action) && flat(prior),
       low = flat(action) || flat(prior);
     const duration = cross ? 0.73 : low ? (action === 'jump' ? 0.38 : 0.54) : 0.25;

@@ -16,7 +16,7 @@ export function crawlSpeed(time, dt, reach) {
   const start = time - dt;
   return dt > 1e-8 ? (a * (advance(w * time) - advance(w * start))) / dt : a * w * Math.abs(Math.cos(w * time));
 }
-const smooth = (x) => x * x * (3 - 2 * x);
+const smooth = x => x * x * (3 - 2 * x);
 const lane = (t, start) => smooth(Math.max(0, Math.min(1, (t - start) / 0.119)));
 const between = (t, from, back) => lane(t, from) - lane(t, back);
 

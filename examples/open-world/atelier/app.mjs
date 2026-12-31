@@ -6,9 +6,9 @@ import { comparisonReady, createStudio } from './studio.mjs';
 import { makeIdentity, studyIdentity, castIdentity, writeIdentity, readIdentity } from './identity.mjs';
 import { sampleLine } from './speech.mjs';
 import { names } from './sculpt.mjs';
-const $ = (id) => document.getElementById(id);
-const notice = (message) => ($('msg').textContent = message);
-const error = (e) => notice('未能完成操作　' + (e.message || String(e)));
+const $ = id => document.getElementById(id);
+const notice = message => ($('msg').textContent = message);
+const error = e => notice('未能完成操作　' + (e.message || String(e)));
 const capture = location.hash === '#capture';
 async function open() {
   const canvas = document.querySelector('canvas'),
@@ -41,7 +41,7 @@ async function open() {
   const jump = query.get('edit'),
     jawJump = ['jaw', 'chinWidth', 'chinLength'].includes(jump);
   const key = jawJump ? 'jaw' : query.get('parts');
-  let part = parts.find((g) => g.key === key)?.key ?? 'nose';
+  let part = parts.find(g => g.key === key)?.key ?? 'nose';
   let recipe = base(Math.max(0, Math.min(3, parseInt(query.get('id') ?? (capture ? '3' : '0'), 10) || 0)));
   if (query.has('face')) s.view = 'face';
   else if (!capture) s.view = 'body';
@@ -182,7 +182,7 @@ async function open() {
       error(e);
     }
   }
-  before.onpointerdown = (event) => {
+  before.onpointerdown = event => {
     if (!event.isPrimary || event.button !== 0 || held) return;
     before.setPointerCapture(event.pointerId);
     hold(event.pointerId);
@@ -190,16 +190,16 @@ async function open() {
   before.onpointerup =
     before.onpointercancel =
     before.onlostpointercapture =
-      (event) => {
+      event => {
         if (held?.pointer === event.pointerId) endHold();
       };
-  before.oncontextmenu = (event) => event.preventDefault();
-  before.onkeydown = (event) => {
+  before.oncontextmenu = event => event.preventDefault();
+  before.onkeydown = event => {
     if (event.key !== ' ' && event.key !== 'Enter') return;
     event.preventDefault();
     if (!event.repeat) hold(event.key);
   };
-  before.onkeyup = (event) => {
+  before.onkeyup = event => {
     if (held?.pointer === event.key) endHold();
   };
   before.onblur = endHold;
@@ -207,7 +207,7 @@ async function open() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) endHold();
   });
-  window.addEventListener('keydown', (event) => {
+  window.addEventListener('keydown', event => {
     if (event.key === 'Escape') endHold();
     if (
       event.isComposing ||
@@ -226,7 +226,7 @@ async function open() {
     names,
     [0, 1, 2, 3],
     () => recipe.id,
-    async (id) => {
+    async id => {
       if (await show(base(id))) {
         next = 0;
         $('lock').checked = true;
@@ -239,7 +239,7 @@ async function open() {
     ['全身', '半身', '面部'],
     ['body', 'bust', 'face'],
     () => s.view,
-    (v) => {
+    v => {
       s.view = v;
       s.zoom = 1;
       s.pitch = 0;
@@ -250,14 +250,14 @@ async function open() {
     ['柔光', '逆光', '阴天', '暖光', '窗光'],
     [0, 1, 2, 3, 4],
     () => s.light,
-    (v) => (s.light = v)
+    v => (s.light = v)
   );
   menu(
     'quality',
     ['近景', '轻量', '远景代理'],
     ['hero', 'play', 'far'],
     () => quality,
-    (q) => show(edits.source, q)
+    q => show(edits.source, q)
   );
   menu(
     'moves',
@@ -304,7 +304,7 @@ async function open() {
       'climb'
     ],
     () => s.action,
-    (v) => {
+    v => {
       s.action = v;
       s.view = 'body';
       s.zoom = 1;
@@ -333,7 +333,7 @@ async function open() {
     ['平静', '微笑', '闭眼', '抬眼', '圆唇'],
     ['calm', 'smile', 'blink', 'listen', 'round'],
     () => s.expression,
-    (v) => (s.expression = v)
+    v => (s.expression = v)
   );
   function field(parent, key, label, min = -1, max = 1) {
     const line = document.createElement('label'),
@@ -435,7 +435,7 @@ async function open() {
     ['build', '体量', 0.8, 1.25]
   ])
     field('shape', ...row);
-  const active = () => sets[recipe.id].find((g) => g.key === part);
+  const active = () => sets[recipe.id].find(g => g.key === part);
   const panel = $('features');
   function focusFace(frame = false) {
     if (s.view !== 'face' || frame) {
@@ -452,8 +452,8 @@ async function open() {
   }
   menu(
     'part',
-    parts.map((g) => g.title),
-    parts.map((g) => g.key),
+    parts.map(g => g.title),
+    parts.map(g => g.key),
     () => part,
     selectPart
   );
@@ -462,7 +462,7 @@ async function open() {
     ['原型', '', '', ''],
     [0, 1, 2, 3],
     () => active().presets.findIndex(({ values }) => Object.entries(values).every(([k, v]) => recipe.face[k] === v)),
-    (idx) => {
+    idx => {
       focusFace();
       const next = withFeature(edits.source, part, idx);
       return show(next, quality === 'far' ? 'hero' : quality);
@@ -487,7 +487,7 @@ async function open() {
         if (line.parentElement !== $('detail')) $('detail').append(line);
         line.style.display = g.key === part ? 'flex' : 'none';
       }
-    $('fine').textContent = group.presets.some((p) => Object.entries(p.values).every(([k, v]) => recipe.face[k] === v))
+    $('fine').textContent = group.presets.some(p => Object.entries(p.values).every(([k, v]) => recipe.face[k] === v))
       ? ''
       : '已微调';
   });
@@ -537,7 +537,7 @@ async function open() {
   };
   $('open').onclick = () => $('file').click();
   $('track').onclick = () => $('speech').click();
-  const narrate = (track) => {
+  const narrate = track => {
     studio.narrate(track);
     playing = true;
     sync();
@@ -626,19 +626,19 @@ async function open() {
     s.ornaments = $('orn').checked;
     paint();
   };
-  $('style').oninput = (e) => {
+  $('style').oninput = e => {
     s.style = +e.target.value;
     e.target.nextElementSibling.value = s.style.toFixed(2);
     paint();
   };
   let drag;
-  canvas.onpointerdown = (e) => {
+  canvas.onpointerdown = e => {
     if (!e.isPrimary) return;
     canvas.setPointerCapture(e.pointerId);
     drag = [e.pointerId, e.clientX, e.clientY, s.yaw, s.pitch];
   };
   canvas.onlostpointercapture = () => (drag = null);
-  canvas.onpointermove = (e) => {
+  canvas.onpointermove = e => {
     if (drag?.[0] !== e.pointerId) return;
     s.yaw = drag[3] - ((e.clientX - drag[1]) * 240) / section.clientWidth;
     s.pitch = Math.max(-32, Math.min(38, drag[4] + ((e.clientY - drag[2]) * 112) / section.clientHeight));
@@ -646,7 +646,7 @@ async function open() {
   };
   canvas.addEventListener(
     'wheel',
-    (e) => {
+    e => {
       e.preventDefault();
       s.zoom = Math.min(2.3, Math.max(0.58, s.zoom * Math.exp(-e.deltaY * 0.001)));
       paint();
@@ -656,14 +656,14 @@ async function open() {
   if (!capture) {
     const ro = new ResizeObserver(() => paint());
     ro.observe(section);
-    const update = (time) => {
+    const update = time => {
       if (playing && !held && !document.hidden) paint(Math.min(0.066, (time - last) / 1000) * Number($('pace').value));
       last = time;
       requestAnimationFrame(update);
     };
     requestAnimationFrame(update);
   }
-  window.addEventListener('pagehide', (e) => {
+  window.addEventListener('pagehide', e => {
     endHold();
     if (!e.persisted) {
       ++fileRead;
@@ -685,7 +685,7 @@ async function open() {
       });
   }
   if (!capture && query.has('action'))
-    [...$('moves').children].find((b) => b.dataset.value === query.get('action'))?.click();
+    [...$('moves').children].find(b => b.dataset.value === query.get('action'))?.click();
   if (query.has('edit') && !jawJump) {
     const el = $(query.get('edit'));
     if (el?.matches('input[type=range]') && el.closest('details')) {

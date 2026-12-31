@@ -4,9 +4,9 @@
 const { sin, cos, PI, hypot } = Math,
   T = PI * 2;
 const minus = (a, b) => a.map((x, i) => x - b[i]);
-const unit = (a) => {
+const unit = a => {
   let s = hypot(...a) || 1;
-  return a.map((x) => x / s);
+  return a.map(x => x / s);
 };
 const cross = ([x, y, z], [a, b, c]) => [y * c - z * b, z * a - x * c, x * b - y * a];
 export function drawing(reduced = false) {
@@ -17,7 +17,7 @@ export function drawing(reduced = false) {
     // the central meridian and the original UVs, including the eyelid rims.
     const uCount = nu,
       vCount = nv;
-    const segments = (n) => (n < 7 ? n : n < 12 ? 6 : 2 * Math.ceil(n * 0.27));
+    const segments = n => (n < 7 ? n : n < 12 ? 6 : 2 * Math.ceil(n * 0.27));
     if (reduced) {
       nu = segments(nu);
       nv = segments(nv);
@@ -61,13 +61,13 @@ export function drawing(reduced = false) {
         d = unit(minus(trace(Math.min(1, t + 0.0001)), trace(Math.max(0, t - 0.0001))));
       const a = unit(cross(d, last ?? (Math.abs(d[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1]))),
         b = unit(cross(d, a));
-      last = b.map((x) => -x);
+      last = b.map(x => -x);
       frames.push([p, a, b]);
     }
     grid(m, sides, n, (u, t) => {
       const [p, a, b] = frames[Math.round(t * n)],
         r = typeof width === 'function' ? width(t) : width;
-      return [0, 1, 2].map((i) => p[i] + r * (cos(u * T) * a[i] + flat * sin(u * T) * b[i]));
+      return [0, 1, 2].map(i => p[i] + r * (cos(u * T) * a[i] + flat * sin(u * T) * b[i]));
     });
   }
   return { mat, orb, strand, grid, batches };
@@ -77,7 +77,7 @@ export function drawing(reduced = false) {
 // below are millimetres on the REST mesh, shared by all expression targets.
 function jawPlanes(rest, colors, chin) {
   const response = new Float32Array(rest.length);
-  const smooth = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+  const smooth = u => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
   const bell = (x, r) => Math.exp(-(x * x) / (r * r));
   for (let i = 0; i < rest.length; i += 3) {
     const x = Math.abs(rest[i]),

@@ -50,7 +50,7 @@ export function makeIdentity(options = {}) {
 
 // The four adult figures in the turntable. Keep them distinct from the
 // neutral measurements used by compact recipe decoding.
-export const studyIdentity = (id) =>
+export const studyIdentity = id =>
   makeIdentity({
     id,
     shape: [
@@ -80,7 +80,7 @@ export function writeIdentity(options, { pinRevision = false } = {}) {
   if (
     pinRevision ||
     saved.shape?.lumbar !== undefined ||
-    Object.keys(saved.face ?? {}).some((key) => !legacyControls.includes(key))
+    Object.keys(saved.face ?? {}).some(key => !legacyControls.includes(key))
   ) {
     return JSON.stringify({ ...saved, version: 2, revision: atelierRevision });
   }
@@ -129,8 +129,8 @@ function hash(text) {
 export function castIdentity(seed, index) {
   const key = castKey(seed, index);
   const id = ((hash(JSON.stringify(seed)) & 3) + (index % 4)) % 4;
-  const dial = (field) => ((hash(key + '/' + field) % 161) - 80) / 100;
-  const face = Object.fromEntries(legacyControls.map((field) => [field, dial(field)]));
+  const dial = field => ((hash(key + '/' + field) % 161) - 80) / 100;
+  const face = Object.fromEntries(legacyControls.map(field => [field, dial(field)]));
   const shape = { height: Math.round(heights[id] * 100 + dial('height') * 12) / 100 };
   for (const field of ['shoulders', 'chest', 'waist', 'hips', 'legs', 'build']) {
     shape[field] = Math.round(100 + dial(field) * (field === 'legs' ? 8 : 14)) / 100;
@@ -178,11 +178,11 @@ export function shapeFace(p, face) {
   if (v.width || v.jaw) {
     p.w *= width;
     p.jaw *= jaw;
-    const scale = (y) => {
+    const scale = y => {
       const t = Math.min(1, Math.max(0, (-y - 24) / 35));
       return width * (1 + (jaw - 1) * t * t * (3 - 2 * t));
     };
-    p.ring = (y) => {
+    p.ring = y => {
       const row = base.ring(y);
       row[0] *= scale(y);
       return row;
@@ -194,7 +194,7 @@ export function shapeFace(p, face) {
     };
   }
   details(p, v);
-  p.mandible = moreJawKeys.some((k) => v[k] !== 0) ? v : null;
+  p.mandible = moreJawKeys.some(k => v[k] !== 0) ? v : null;
   p.chinWidth = v.chinWidth * (p.male ? 0.157 : 0.15);
   p.cheekRise = v.cheekHeight * (p.male ? 6.9 : 6.25);
   p.eye += v.spacing * 1.95 + v.width * 0.95;

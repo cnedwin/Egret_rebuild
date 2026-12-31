@@ -9,7 +9,7 @@ import { createActorStream } from '../../examples/open-world/atelier/stream.mjs'
 import { preparePortrait } from '../../examples/open-world/atelier/prepare.mjs';
 import { actorLod, createActorRoster } from '../../examples/open-world/atelier/roster.mjs';
 
-const settle = () => new Promise((resolve) => setImmediate(resolve));
+const settle = () => new Promise(resolve => setImmediate(resolve));
 
 function ports() {
   const list = [];
@@ -32,7 +32,7 @@ function ports() {
   };
 }
 
-test('a twelve-person queue starts visible and focused actors first, cancelling only superseded work', (t) => {
+test('a twelve-person queue starts visible and focused actors first, cancelling only superseded work', t => {
   const { list, worker } = ports();
   const roster = createActorRoster(W, { worker, maxActive: 2 });
   t.after(() => roster.dispose());
@@ -43,7 +43,7 @@ test('a twelve-person queue starts visible and focused actors first, cancelling 
   assert.equal(roster.pending, 12);
   roster.update(0);
   assert.deepEqual(
-    list.map((p) => p.message.recipe),
+    list.map(p => p.message.recipe),
     [cast[11], cast[1]]
   );
   roster.set(11, structuredClone(cast[11]));
@@ -62,12 +62,12 @@ test('a twelve-person queue starts visible and focused actors first, cancelling 
   roster.update(0);
   assert.equal(list[3].message.quality, 'hero');
   roster.dispose();
-  assert.ok(list.every((p) => p.stops === 1));
+  assert.ok(list.every(p => p.stops === 1));
   assert.equal(roster.pending, 0);
   assert.throws(() => roster.set(0, {}), /Closed/);
 });
 
-test('hysteresis tracks requested detail before arrival, with no extra workers at either boundary', (t) => {
+test('hysteresis tracks requested detail before arrival, with no extra workers at either boundary', t => {
   assert.deepEqual(
     [4, 4.8, 5, 17, 19, 20, 17, 16, 4.1, 4].reduce((lod, d) => {
       lod.push(actorLod(d, lod.at(-1)));
@@ -84,11 +84,11 @@ test('hysteresis tracks requested detail before arrival, with no extra workers a
     roster.update(0);
   }
   assert.deepEqual(
-    list.map((p) => p.message.quality),
+    list.map(p => p.message.quality),
     ['hero', 'play']
   );
   assert.deepEqual(
-    list.map((p) => p.stops),
+    list.map(p => p.stops),
     [1, 0]
   );
   for (const invalid of [{ perFrame: 0 }, { maxActive: Infinity }, { strictWorker: 'false' }])
@@ -97,7 +97,7 @@ test('hysteresis tracks requested detail before arrival, with no extra workers a
 
 test('strict workers must reply with their own revision and the requested body, legacy ports stay usable', async () => {
   const { list, worker } = ports();
-  const assemble = (job) => ({ ...job, dispose() {} });
+  const assemble = job => ({ ...job, dispose() {} });
   const stream = createActorStream({ worker, assemble, strictWorker: true, prepareBody: true });
   for (const revision of [undefined, 'older', atelierRevision]) {
     const load = stream.load({}, 'play');
@@ -117,7 +117,7 @@ test('strict workers must reply with their own revision and the requested body, 
   legacy.dispose();
 });
 
-test('the real worker refuses a stale sender and tags its own transferred result', async (t) => {
+test('the real worker refuses a stale sender and tags its own transferred result', async t => {
   const child = new Worker(
     `import {workerData,parentPort} from 'node:worker_threads';
     globalThis.self={postMessage:(data,transfer)=>parentPort.postMessage(data,transfer)};
@@ -141,7 +141,7 @@ test('the real worker refuses a stale sender and tags its own transferred result
   assert.ok(accepted.job.body);
 });
 
-test('two simultaneous replies share a per-frame build and publication limit, with live priorities', async (t) => {
+test('two simultaneous replies share a per-frame build and publication limit, with live priorities', async t => {
   const { list, worker } = ports();
   const events = [];
   const roster = createActorRoster(W, {
@@ -184,7 +184,7 @@ test('two simultaneous replies share a per-frame build and publication limit, wi
   assert.equal(a.actions.time, 0.03);
 });
 
-test('late staging, a wrong worker and a failed swap keep the live proxy and release every candidate', async (t) => {
+test('late staging, a wrong worker and a failed swap keep the live proxy and release every candidate', async t => {
   const { list, worker } = ports();
   const scene = new W.Scene3D();
   const reports = [];
@@ -256,7 +256,7 @@ test('late staging, a wrong worker and a failed swap keep the live proxy and rel
   assert.equal(scene.children.length, 0);
 });
 
-test('offscreen work cannot strand a transition, even during an unfinished fitting', async (t) => {
+test('offscreen work cannot strand a transition, even during an unfinished fitting', async t => {
   const { list, worker } = ports();
   const gate = Promise.withResolvers();
   let staging, cancelled;
@@ -296,7 +296,7 @@ test('offscreen work cannot strand a transition, even during an unfinished fitti
   assert.equal(roster.pending, 0);
 });
 
-test('a play-to-hero handoff samples the live bow and speech after fitting, retaining the old rig until commit', async (t) => {
+test('a play-to-hero handoff samples the live bow and speech after fitting, retaining the old rig until commit', async t => {
   const scene = new W.Scene3D();
   const prop = new W.Object3D();
   const gate = Promise.withResolvers();
@@ -357,7 +357,7 @@ test('a play-to-hero handoff samples the live bow and speech after fitting, reta
   prop.removeFromParent();
 });
 
-test('cancellation between delivery and the build grant, and a refused fitting, cannot replace a live actor', async (t) => {
+test('cancellation between delivery and the build grant, and a refused fitting, cannot replace a live actor', async t => {
   const { list, worker } = ports();
   let refused;
   const roster = createActorRoster(W, {

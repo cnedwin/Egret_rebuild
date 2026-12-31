@@ -11,7 +11,7 @@ const colors = [
   [0x163342, 0x457384, 0xb7cfd1, 0x359d95, 0x1a202a],
   [0x272b32, 0x65362a, 0xc79a57, 0x9d4332, 0x261d1c]
 ];
-const linear = (rgb) => [16, 8, 0].map((n) => (((rgb >> n) & 255) / 255) ** 2.2);
+const linear = rgb => [16, 8, 0].map(n => (((rgb >> n) & 255) / 255) ** 2.2);
 
 // Weld the seam of each loop. Each batch needs a single material and one draw.
 function surface() {
@@ -74,7 +74,7 @@ export function addTrim(W, figure, id) {
       n = p.length / 3;
     const joints = new Uint16Array(4 * n),
       weights = new Float32Array(4 * n);
-    const index = supports.map((b) => figure.skeleton.bones.indexOf(b));
+    const index = supports.map(b => figure.skeleton.bones.indexOf(b));
     for (let i = 0; i < n; i++) {
       const value = Math.min(index.length - 1, Math.max(0, blend(p[i * 3], p[i * 3 + 1], i)));
       const a = Math.min(index.length - 2, Math.floor(value));

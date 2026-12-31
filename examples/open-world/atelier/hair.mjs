@@ -2,12 +2,12 @@
 // Four hand-drawn hair arrangements. All coordinates are in the head's frame (mm).
 const { sin, cos, abs, exp, PI } = Math,
   T = 2 * PI;
-const clamp = (x) => Math.max(0, Math.min(1, x));
-const ease = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
+const clamp = x => Math.max(0, Math.min(1, x));
+const ease = x => clamp(x) ** 2 * (3 - 2 * clamp(x));
 const bell = (x, c, w) => exp(-(((x - c) / w) ** 2));
 const mix = (a, b, t) => a + t * (b - a);
 function curve(rows) {
-  return (t) => {
+  return t => {
     const k = clamp(t) * (rows.length - 1),
       j = Math.min(rows.length - 2, Math.floor(k)),
       f = k - j;
@@ -29,7 +29,7 @@ export function hair(g, p) {
   const lock = mat([0x30202b, 0x301f23, 0x1e2330, 0x272427][id], 0.59);
   // One material for all the hair. Keep the authored layers as vertex
   // colours; the directional lobes still use the skinned strand tangents.
-  const linear = (rgb) => [16, 8, 0].map((n) => (((rgb >> n) & 255) / 255) ** 2.2);
+  const linear = rgb => [16, 8, 0].map(n => (((rgb >> n) & 255) / 255) ** 2.2);
   const tint = linear([0x443442, 0x462e28, 0x30354a, 0x363031][id]);
   const rootTone = linear(dark.color),
     bodyTone = linear(lock.color);
@@ -382,7 +382,7 @@ export function hair(g, p) {
         const end = 0.88 + 0.1 * cos(a),
           strandWidth = 0.117 + 0.093 * (1 + sin(a));
         // Root buried, tips finer than the midshaft, a little cross-sweep.
-        const trajectory = (t) => {
+        const trajectory = t => {
           const k = k0 + 0.136 * sin(a + 5 * t) * t + 0.028 * cos(12 * t + a);
           const [x, y, z] = sample(t * end, k, 0.128 + 0.077 * cos(a + 3 * t));
           const flare = t ** 3;
@@ -824,12 +824,12 @@ export function hair(g, p) {
           glimmer(
             lock,
             18,
-            (t) => {
+            t => {
               const [x, y, z, r] = line(t * (0.945 - 0.055 * j));
               const wisp = j * (r + 1.8 + sin(6 * t));
               return [x + wisp, y + 0.62 * wisp - 4 * t ** 4, z - 0.48 * wisp + 0.12 * r];
             },
-            (t) => 0.47 * sin(PI * t) ** 0.54
+            t => 0.47 * sin(PI * t) ** 0.54
           );
       } else {
         // Three irregular strokes, split above the wounded brow.
@@ -964,8 +964,8 @@ export function hair(g, p) {
       glimmer(
         j % 3 ? lock : silk,
         20,
-        (t) => wave((T * j) / 16, 0.015 + 0.95 * t, 0.003),
-        (t) => 1.05 * sin(t * PI)
+        t => wave((T * j) / 16, 0.015 + 0.95 * t, 0.003),
+        t => 1.05 * sin(t * PI)
       );
   }
   if (id === 0) {
@@ -1069,11 +1069,11 @@ export function hair(g, p) {
         glimmer(
           j === 1 ? silk : lock,
           24,
-          (t) => {
+          t => {
             const [x, y, z] = loose(t * (0.98 - 0.034 * j));
             return [x + 3 * sin(8 * t + j) - s * (4 + 14 * t ** 4), y, z + 3 * cos(9 * t + j)];
           },
-          (t) => (0.42 + 0.105 * j) * sin(PI * t) ** 0.77
+          t => (0.42 + 0.105 * j) * sin(PI * t) ** 0.77
         );
       }
     }
@@ -1189,7 +1189,7 @@ export function hair(g, p) {
     glimmer(
       lock,
       16,
-      (t) => {
+      t => {
         const b = t * PI,
           a = (j * T - 2 * b) / 11,
           r = sin(b) * 1.061;
@@ -1199,7 +1199,7 @@ export function hair(g, p) {
           bz + cos(a) * [46, 40, 35, 34][id] * r
         ];
       },
-      (t) => 0.62 * sin(t * PI)
+      t => 0.62 * sin(t * PI)
     );
   if (id === 0) {
     // The pin holds the bulk of the twist. Let a handful of strands
@@ -1209,14 +1209,14 @@ export function hair(g, p) {
       glimmer(
         j % 4 === 2 ? silk : lock,
         18,
-        (t) => {
+        t => {
           const b = (0.19 + 0.78 * t) * PI;
           const a = phi + 0.78 * t + 0.11 * sin(6 * t + phi);
           const lift = (4.6 + 2.4 * cos(phi)) * sin(PI * t) - 1.33;
           const r = sin(b) * (1 + 0.057 * cos(11 * a + 2 * b));
           return [sin(a) * (45 + lift) * r, by - cos(b) * (36 + lift), bz + cos(a) * (46 + lift) * r];
         },
-        (t) => (0.156 + 0.042 * cos(phi)) * sin(t * PI) ** 0.48
+        t => (0.156 + 0.042 * cos(phi)) * sin(t * PI) ** 0.48
       );
     }
   }
@@ -1226,8 +1226,8 @@ export function hair(g, p) {
     strand(
       gilt,
       8,
-      (t) => [width * ((id === 0 ? 1.46 : 2) * t - 1), y - tilt * ((id === 0 ? 1.46 : 2) * t - 1), z],
-      (t) => 0.22 + 1.96 * (1 - t * t),
+      t => [width * ((id === 0 ? 1.46 : 2) * t - 1), y - tilt * ((id === 0 ? 1.46 : 2) * t - 1), z],
+      t => 0.22 + 1.96 * (1 - t * t),
       1,
       8
     );
@@ -1254,7 +1254,7 @@ export function hair(g, p) {
     ball(pale, x, y, z + 7, r * 0.15, r * 0.15, 2);
   }
   function drop(x, y, z, len) {
-    const path = (t) => [x - 0.6 * t, y - len * t, z + t];
+    const path = t => [x - 0.6 * t, y - len * t, z + t];
     strand(gilt, 6, path, () => 0.61, 1, 6);
     for (const t of [0.22, 0.65, 1]) ball(pale, ...path(t), 1.8);
     ball(jade, x - 0.6, y - len - 5, z + 1, 2.8, 5, 2.8);
@@ -1282,7 +1282,7 @@ export function hair(g, p) {
     drop(-89, 74, 12, 45);
     drop(-97, 81, 11, 32);
     for (const s of [-1, 1]) {
-      const path = (t) => scalpLock(s * (0.43 + t * 0.94), 0.42 - 0.2 * t, 1.4 - 2.5 * (1 - t) ** 8);
+      const path = t => scalpLock(s * (0.43 + t * 0.94), 0.42 - 0.2 * t, 1.4 - 2.5 * (1 - t) ** 8);
       strand(gilt, 26, path, () => 0.74, 1, 5);
       for (let j = 0; j < 5; j++) ball(light, ...path(j / 5), 1.8);
     }
@@ -1295,7 +1295,7 @@ export function hair(g, p) {
       strand(
         gilt,
         42,
-        (t) => [sin(T * t) * 36.5, 115 + k * 17, bz + cos(T * t) * 40.3],
+        t => [sin(T * t) * 36.5, 115 + k * 17, bz + cos(T * t) * 40.3],
         () => 1.7
       );
     for (let k = -3; k <= 3; k++) {
@@ -1340,7 +1340,7 @@ export function hair(g, p) {
       strand(
         gilt,
         56,
-        (u) => rim(T * u, t, 0.014),
+        u => rim(T * u, t, 0.014),
         () => 1.47,
         1,
         7
@@ -1350,7 +1350,7 @@ export function hair(g, p) {
       strand(
         j % 2 ? gilt : light,
         10,
-        (t) => rim(a, t, 0.01),
+        t => rim(a, t, 0.01),
         () => (j % 2 ? 0.69 : 1.33),
         1,
         5

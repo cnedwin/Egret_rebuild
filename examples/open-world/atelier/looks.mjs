@@ -3,7 +3,7 @@ import { epidermis } from './epidermis.mjs';
 import { threads as combThreads, strandMap as combStrandMap, hairFinish } from './strands.mjs';
 // All maps are made here, once, from analytical fields in portrait space.
 
-const cap = (x) => Math.max(0, Math.min(1, x)),
+const cap = x => Math.max(0, Math.min(1, x)),
   B = (x, w) => {
     const a = (x * x) / (w * w);
     return a >= 14 ? 0 : Math.exp(-a);
@@ -27,7 +27,7 @@ const silks = [
   0xa33e3c, 0x2e5265, 0xe0ddcc, 0x779393, 0x18384b
 ];
 
-const fract = (v) => v - Math.floor(v),
+const fract = v => v - Math.floor(v),
   mix = (a, b, t) => a + (b - a) * t;
 function hash(x, y) {
   let v = Math.imul(x, 15823) ^ Math.imul(y, 53479);
@@ -110,7 +110,7 @@ export function patterns(p, scale = 1, profile) {
   });
   const faceShadowMap = image('faceShadowMap', 192, (u, v) => {
     const [x, y] = portrait(u, v);
-    const angle = (side) =>
+    const angle = side =>
       0.53 +
       side * x * 0.0059 +
       0.108 * B(x, 8) * B(y + 21, 12) -
@@ -273,7 +273,7 @@ export function patterns(p, scale = 1, profile) {
           0.95 * brow) +
         0.069 * beard +
         0.61 * cool
-    ].map((c) => 1 + (c - 1) * fade);
+    ].map(c => 1 + (c - 1) * fade);
   });
   const detail = scale >= 0.99 ? { normalMap: epidermis(p, 1024, hash, fog, B, cap) } : {};
   return {

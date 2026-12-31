@@ -7,13 +7,13 @@ export const samples = [
   { roll: 5.2, nod: 5.6, eyesX: -0.87, eyesY: 1.48, smile: 0.44 },
   { jaw: 0.58, round: 0.82 }
 ];
-const clamp = (t) => Math.max(0, Math.min(1, t));
-const ease = (t) => clamp(t) ** 2 * (3 - 2 * clamp(t));
+const clamp = t => Math.max(0, Math.min(1, t));
+const ease = t => clamp(t) ** 2 * (3 - 2 * clamp(t));
 export function motion(id, t) {
-  const wave = (t) => Math.sin((t * Math.PI) / 3);
+  const wave = t => Math.sin((t * Math.PI) / 3);
   const a = t - [0.04, 0.16, -0.1, 0.31][id];
   const pulse = (center, off, on = off) => ease(1 - Math.abs(a - center) / (a < center ? on : off));
-  const blink = Math.max(...[0.67, 2.76, 5.07].map((c) => ease((a - c + 0.11) / 0.089) * ease((c + 0.19 - a) / 0.15)));
+  const blink = Math.max(...[0.67, 2.76, 5.07].map(c => ease((a - c + 0.11) / 0.089) * ease((c + 0.19 - a) / 0.15)));
   const smile = ease((a - 0.87) / 0.78) * ease((3.1 - a) / 0.91) * [1, 0.81, 0.89, 0.64][id];
   const jaw =
     0.52 * pulse(3.35, 0.31, 0.18) +
@@ -22,7 +22,7 @@ export function motion(id, t) {
     0.52 * pulse(4.57, 0.32, 0.25);
   const round = 0.86 * pulse(3.77, 0.32, 0.23) + 0.35 * pulse(4.47, 0.19);
   const brow = (1 - blink) * (0.26 * pulse(1.45, 0.7) + 0.8 * pulse(3.29, 0.76, 0.36) + 0.41 * pulse(4.18, 0.42));
-  const turn = (u) => [1, -1, -1, 1][id] * (4.18 * wave(u - 0.36) + 1.26 * wave(2 * u + 0.12));
+  const turn = u => [1, -1, -1, 1][id] * (4.18 * wave(u - 0.36) + 1.26 * wave(2 * u + 0.12));
   return {
     blink,
     smile,

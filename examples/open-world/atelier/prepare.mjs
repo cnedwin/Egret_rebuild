@@ -15,7 +15,7 @@ import { patterns } from './looks.mjs';
 function weaveTile(id, n) {
   const data = new Uint8Array(n * n * 4);
   const { sin, cos, sqrt, abs, exp, PI } = Math;
-  const edge = (t) => exp(-t * t);
+  const edge = t => exp(-t * t);
   let j = 0;
   for (let b = 0; b < n; b++)
     for (let a = 0; a < n; a++) {
@@ -43,7 +43,7 @@ function weaveTile(id, n) {
         const base = Math.min(1, Math.max(0, (band - 0.34) * 8));
         const weave = 0.96 + 0.04 * sin(53 * x + 7 * y);
         for (const bit of [16, 8, 0]) {
-          const c = (val) => (((val >> bit) & 255) / 255) ** 2.2;
+          const c = val => (((val >> bit) & 255) / 255) ** 2.2;
           const ink = c(shade) * (1 - base) + c(shell) * base;
           data[j++] = Math.round(255 * weave * (ink * (1 - tracer) + c(gold) * tracer));
         }
@@ -97,7 +97,7 @@ export function preparePortrait(
   p.frontEase =
     recipe.id < 2 ? Math.min(1.46, Math.max(0, (recipe.shape.chest - (recipe.id === 0 ? 1 : 1.04)) / 0.12)) : 0;
   const reduced = quality === 'play';
-  const collar = compile((g) => robes(g, p), [], p.chin, reduced);
+  const collar = compile(g => robes(g, p), [], p.chin, reduced);
   // The seated neck rings finish inside the garment. Only the buried
   // portion of the insert is inset, below the last free section of the neck.
   // Keep the skull top at the authored height. Allow exceptionally tall or
@@ -140,8 +140,8 @@ export function preparePortrait(
       data.normals = normals(v, data.indices, false);
     }
   const face = compile((g, s) => features(g, p, s), ['blink', 'smile', 'jaw', 'round', 'brow'], p.chin, reduced);
-  const ornaments = compile((g) => ears(g, p), [], p.chin, reduced),
-    locks = compile((g) => hair(g, p), [], p.chin, reduced);
+  const ornaments = compile(g => ears(g, p), [], p.chin, reduced),
+    locks = compile(g => hair(g, p), [], p.chin, reduced);
   const body = prepareBody ? prepareAtelierBody(recipe.shape) : undefined;
   let garment;
   if (body && prepareOutfit) {

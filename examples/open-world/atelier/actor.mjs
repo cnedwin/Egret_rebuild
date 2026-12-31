@@ -33,7 +33,7 @@ function cleanup(...steps) {
 function ownRig(W, object) {
   const nodes = new Set(),
     resources = new Set();
-  object.traverse((node) => {
+  object.traverse(node => {
     nodes.add(node);
     if (node instanceof W.Mesh3D) {
       resources.add(node.geometry);
@@ -43,7 +43,7 @@ function ownRig(W, object) {
   return () => {
     object.removeFromParent();
     for (const node of nodes) for (const child of [...node.children]) if (!nodes.has(child)) node.removeChild(child);
-    cleanup(...Array.from(resources, (resource) => () => resource.dispose()));
+    cleanup(...Array.from(resources, resource => () => resource.dispose()));
   };
 }
 const jacket = [0x336561, 0x832234, 0x36596b, 0x33292f];
@@ -91,7 +91,7 @@ function proxy(W, recipe) {
 export { proxy as createDistantActor };
 
 function releaseImages(ownedImages) {
-  cleanup(...ownedImages.splice(0).map((texture) => () => texture.dispose()));
+  cleanup(...ownedImages.splice(0).map(texture => () => texture.dispose()));
 }
 
 function portrait(W, figure, job, clay, panels, ownedImages) {
@@ -159,7 +159,7 @@ function portrait(W, figure, job, clay, panels, ownedImages) {
         const vertices = data.positions.length / 3,
           idx = new Uint16Array(4 * vertices),
           weights = new Float32Array(idx.length);
-        const levels = [0, b.spine2, b.spine1, b.hips].map((n) =>
+        const levels = [0, b.spine2, b.spine1, b.hips].map(n =>
           n ? (figure.measurements.height - 0.116 - n.getWorldPosition()[1]) * 1000 : 340
         );
         for (let i = 0; i < vertices; i++) {
@@ -185,7 +185,7 @@ function portrait(W, figure, job, clay, panels, ownedImages) {
       if (targets.length) {
         geo.setMorphTargets(targets);
         mesh.syncMorphWeights();
-        poses.push({ mesh, keys: targets.map((t) => t.name) });
+        poses.push({ mesh, keys: targets.map(t => t.name) });
       }
       if (role === 'ears' && m.color !== p.skin) {
         if (p.male) mesh.visible = false;
@@ -199,7 +199,7 @@ function portrait(W, figure, job, clay, panels, ownedImages) {
   add(job.locks, hair, 'hair');
   add(job.ornaments, pivot, 'ears');
   const mask = W.createCharacterHead3D(pivot, { materials });
-  const eye = materials.find((m) => m.kind === 'eye');
+  const eye = materials.find(m => m.kind === 'eye');
   let sway = 0,
     velocity = 0;
   return {
@@ -262,7 +262,7 @@ export async function assembleActor(W, job, { clay = false } = {}) {
     uv = geo.getAttribute('uv').data;
   let seam = 2;
   while (seam < uv.length && uv[seam + 1] >= uv[seam - 1]) seam += 2;
-  geo.setIndex(geo.index.data.filter((i) => i >= seam / 2));
+  geo.setIndex(geo.index.data.filter(i => i >= seam / 2));
   let actions,
     head,
     trim,
@@ -405,7 +405,7 @@ export async function assembleActor(W, job, { clay = false } = {}) {
       // Both parts remain detached until they pass every assembly check.
       // The assembly returns both leases even on supersession or a bad fit.
       const ok = await dress.apply({
-        overcoat: enabled ? (context) => layer(outer(context), pair) : null,
+        overcoat: enabled ? context => layer(outer(context), pair) : null,
         atelierRobe: enabled ? () => layer(dressStudy(W, actor, tile, panels, garment), pair) : null
       });
       if (disposed || !ok) return false;
@@ -462,7 +462,7 @@ export function createActorLoader(
     prepareBody,
     prepareOutfit,
     powerOfTwo,
-    preview: (recipe) => proxy(W, recipe),
-    assemble: (job) => assembleActor(W, job, { clay })
+    preview: recipe => proxy(W, recipe),
+    assemble: job => assembleActor(W, job, { clay })
   });
 }

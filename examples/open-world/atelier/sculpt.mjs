@@ -3,8 +3,8 @@ import { fitMandible } from './jaw.mjs';
 // Four individually authored adult portraits. Distances are in mm, measured from eye height.
 const { abs, min, max, cos, sin, sqrt, pow, PI, exp, sign } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
-const clamp = (t) => max(0, min(1, t));
-const ss = (t) => clamp(t) ** 2 * (3 - 2 * clamp(t));
+const clamp = t => max(0, min(1, t));
+const ss = t => clamp(t) ** 2 * (3 - 2 * clamp(t));
 const B = (x, w) => exp(-((x * x) / (w * w)));
 export const names = ['清蘅', '绛雪', '砚秋', '朔川'];
 export const profiles = [
@@ -139,9 +139,9 @@ export function design(id) {
     [115, w * 0.17, -4, -17, -30],
     [116, 0.01, -17, -17, -17.01]
   ];
-  const ring = (y) => {
+  const ring = y => {
     const t = y * (y < 0 ? 104 / p.chin : 116 / p.h);
-    return [1, 2, 3, 4].map((i) => curve(rings, t, i));
+    return [1, 2, 3, 4].map(i => curve(rings, t, i));
   };
   p.ring = ring;
   p.scalp = (a, y) => {
@@ -425,7 +425,7 @@ function jawStrip(p, a, s) {
     outer + (p.chin - 0.8 - outer) * f ** (p.id === 3 ? 2.6 : p.male ? 2.23 : 2.2) + (p.male ? 1.1 : 7.5) * back;
   // Change the chin pad only, taper beneath the jaw before the throat.
   const chinScale = 1 + (p.chinWidth ?? 0) * ss((f - 0.44) / 0.56);
-  const jawAt = (v) => {
+  const jawAt = v => {
     const h = lerp(m, h0, v);
     const w =
       (p.id === 3 ? (1.63 + 3.2 * f * f) * sin(PI * v) : 0) +
@@ -529,7 +529,7 @@ function jawStrip(p, a, s) {
   ];
   for (let i = 2; i < 6; i++) lower[i][0] *= 1 + (chinScale - 1) * [0.91, 0.59, 0.25, 0.05][i - 2];
   // Interpolate with shared end tangents. No duplicate vertices beneath the jaw.
-  return (i) => {
+  return i => {
     if (i < 30) return jawAt(i / 30);
     const step = 1 + (i - 30) / 3,
       j = min(lower.length - 2, Math.floor(step)),
@@ -585,7 +585,7 @@ function skin(g, p, s) {
   angles.sort((a, b) => a - b);
   const rows = [-p.chin];
   let y = -p.chin;
-  const add = (to) => {
+  const add = to => {
     const n = Math.ceil((to - y) / (abs(to) < 71 ? 1.36 : 2.6));
     for (let i = 1; i <= n; i++) rows.push(lerp(y, to, i / n));
     y = to;
@@ -603,12 +603,12 @@ function skin(g, p, s) {
   add(69);
   add(p.h - 3);
   add(p.h);
-  const rings = rows.map((v) => p.ring(v));
+  const rings = rows.map(v => p.ring(v));
   const n = angles.length - 1,
     l = rows.length - 1;
   // The two lip edges turn inward, so oblique views see the inside of the mouth.
   const lipRow = rings[rows.indexOf(p.lipY)];
-  const lipAngles = angles.filter((a) => abs(a) <= Math.asin(p.lip / lipRow[0]) + 0.018);
+  const lipAngles = angles.filter(a => abs(a) <= Math.asin(p.lip / lipRow[0]) + 0.018);
   for (const k of [-1, 1]) {
     g.grid(g.mat(0x551c21, 0.86), lipAngles.length - 1, 4, (u, v) => {
       const a = lipAngles[Math.round(u * (lipAngles.length - 1))];
@@ -617,7 +617,7 @@ function skin(g, p, s) {
     });
   }
   // Duplicate the lip and eye rows without stitching edges across an opening.
-  const strips = angles.map((a) => jawStrip(p, a, s));
+  const strips = angles.map(a => jawStrip(p, a, s));
   const count = 30 + 14 * 3;
   const iLip = rows.indexOf(p.lipY) + 1,
     iEye = rows.indexOf(0);
@@ -664,7 +664,7 @@ function eyes(g, p, s) {
   const brow = g.mat(p.male ? 0x322525 : 0x573636, 0.76),
     glow = g.mat(0xfff4da, 0.12, 0, 0.6);
   for (const side of [-1, 1]) {
-    const xAt = (t) => side * (p.eye + t * p.span) * (1 + side * [0.014, -0.012, 0.011, -0.017][p.id] * 0.86);
+    const xAt = t => side * (p.eye + t * p.span) * (1 + side * [0.014, -0.012, 0.011, -0.017][p.id] * 0.86);
     // Smooth corneal caps stay put behind moving eyelids. Iris, pupil, limbal ring and wet highlights are procedural.
     g.grid(iris, 54, 23, (u, v) => {
       const t = side * (u * 2 - 1),
@@ -682,7 +682,7 @@ function eyes(g, p, s) {
         rim * (0.97 - 0.29 * pow(abs(t), 4))
       ];
     });
-    const upper = (u) => {
+    const upper = u => {
       const t = u * 2 - 1,
         x = xAt(t),
         y = lid(p, x, 1, s);
@@ -692,15 +692,15 @@ function eyes(g, p, s) {
       lash,
       64,
       upper,
-      (u) => (p.male ? 0.48 : 1.08) * (0.02 + 0.97 * pow(sin(PI * u), 0.57)) * (0.43 + u * 1.22),
+      u => (p.male ? 0.48 : 1.08) * (0.02 + 0.97 * pow(sin(PI * u), 0.57)) * (0.43 + u * 1.22),
       0.64
     );
-    const lower = (u) => {
+    const lower = u => {
       const x = xAt(u * 2 - 1),
         y = lid(p, x, -1, s);
       return [x, y, dome(p, x, y) + 1.39];
     };
-    g.strand(g.mat(0x7a4236), 56, lower, (u) => 0.24 * pow(sin(PI * u), 0.66), 0.75);
+    g.strand(g.mat(0x7a4236), 56, lower, u => 0.24 * pow(sin(PI * u), 0.66), 0.75);
     const root = g.mat(0x35171e, 0.72),
       fringe = g.mat(0x3a171a, 0.74);
     for (let k = 0; k < 44; k++) {
@@ -710,12 +710,12 @@ function eyes(g, p, s) {
       g.strand(
         k % 3 === 1 ? root : lash,
         5,
-        (t) => [
+        t => [
           x + side * r * (u - 0.19) * 4.01 * t,
           y + r * (3.13 * t * t - 1.05 * t * t * t) - (s.blink || 0) * t * 3.4,
           z + r * (4 * t - 1.14 * t * t)
         ],
-        (t) => (0.186 + 0.088 * u) * (1 - t * 0.951),
+        t => (0.186 + 0.088 * u) * (1 - t * 0.951),
         0.92,
         4
       );
@@ -727,12 +727,12 @@ function eyes(g, p, s) {
       g.strand(
         k % 4 === 0 ? root : fringe,
         4,
-        (t) => [
+        t => [
           x + side * r * (u - 0.325) * 6.42 * t + r * 0.62 * t * t,
           y - r * (4.34 * t - 1.23 * t * t),
           z + r * (2.61 * t - 0.72 * t * t)
         ],
-        (t) => 0.122 * (1 - 0.91 * t),
+        t => 0.122 * (1 - 0.91 * t),
         0.92,
         3
       );
@@ -741,8 +741,8 @@ function eyes(g, p, s) {
     g.strand(
       lash,
       11,
-      (t) => [ox + side * t * (p.male ? 1.6 : 4.1), oy + (p.male ? 0.55 : 2.45) * t * t - 1.1 * t, oz - 4 * t],
-      (t) => 1.05 * (1 - t) ** 0.91,
+      t => [ox + side * t * (p.male ? 1.6 : 4.1), oy + (p.male ? 0.55 : 2.45) * t * t - 1.1 * t, oz - 4 * t],
+      t => 1.05 * (1 - t) ** 0.91,
       0.44,
       5
     );
@@ -792,11 +792,11 @@ function eyes(g, p, s) {
         g.strand(
           k % 3 ? hairTone : accent,
           4,
-          (j) => {
+          j => {
             const [x, y, z] = row(min(1, t + 0.084 * j), drift * 0.89 + tilt * (j - 0.56));
             return [x, y, z + z0 + 0.39 * sin(PI * j)];
           },
-          (j) => (0.196 + 0.042 * cos(21 * k)) * (1 - 0.96 * j),
+          j => (0.196 + 0.042 * cos(21 * k)) * (1 - 0.96 * j),
           0.67,
           3
         );
@@ -810,11 +810,11 @@ function eyes(g, p, s) {
       g.strand(
         brow,
         3,
-        (k) => {
+        k => {
           const [x, y, z] = row(t + k * 0.058, dy + (0.56 - 0.35 * t) * k);
           return [x, y, z + 0.1];
         },
-        (u) => (0.108 + 0.018 * sin(i * 3.51)) * (1 - u * 0.93),
+        u => (0.108 + 0.018 * sin(i * 3.51)) * (1 - u * 0.93),
         0.6,
         4
       );
@@ -828,7 +828,7 @@ function mouth(g, p, s) {
   const cavity = g.mat(0x391421, 0.85),
     bone = g.mat(0xe1ccbf, 0.55);
   // Dental arch behind the lip opening, with a separate lower jaw.
-  const depth = (x) => baseZ(p, x, p.lipY) - 6.85;
+  const depth = x => baseZ(p, x, p.lipY) - 6.85;
   g.grid(cavity, 42, 16, (u, v) => {
     const x = (2 * u - 1) * (p.lip + 6) * (0.66 + 0.34 * ss(v / 0.45));
     return [x, p.lipY - 12 - 18 * jaw + (27 + 18 * jaw) * v, depth(x) - 6 - 14 * jaw * (1 - v) - 4 * (x / p.lip) ** 2];
@@ -938,7 +938,7 @@ export function ears(g, p) {
     g.strand(
       gold,
       7,
-      (t) => [x + side * 0.92 * t, y - t * 13, z + 1.29 * t],
+      t => [x + side * 0.92 * t, y - t * 13, z + 1.29 * t],
       () => 0.46,
       1,
       5

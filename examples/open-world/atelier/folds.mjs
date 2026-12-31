@@ -3,7 +3,7 @@
 // Work in pelvis space so transport of the actor never drags the cloth.
 const widths = [0, 0.183, 0.202, 0.244, 0.286],
   depths = [0, 0.153, 0.167, 0.186, 0.207];
-const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const smooth = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const point = (root, bone) => root.worldToLocal([0, 0, 0], bone.getWorldPosition());
 export function traverseCloth(coat, b, leg, profile, longFront, W, kind, t, transition = false) {
   if (kind !== 'crawl' && kind !== 'climb') return;

@@ -11,7 +11,7 @@ export const jawDials = {
   chinLength: '下巴长短',
   chinDepth: '下巴前后'
 };
-export const moreJawKeys = Object.keys(jawDials).filter((k) => !['jaw', 'chinWidth'].includes(k));
+export const moreJawKeys = Object.keys(jawDials).filter(k => !['jaw', 'chinWidth'].includes(k));
 export function jawPresets(id) {
   const cast =
     id < 2
@@ -30,7 +30,7 @@ export function jawPresets(id) {
     values: Object.fromEntries(Object.keys(jawDials).map((k, i) => [k, values[i]]))
   }));
 }
-const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+const smooth = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const gauss = (x, w) => Math.exp(-((x / w) ** 2));
 export function fitMandible(strip, p, angle) {
   const v = p.mandible;

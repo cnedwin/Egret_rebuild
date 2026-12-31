@@ -113,10 +113,10 @@ export function createActorRoster(
         prepareOutfit,
         powerOfTwo,
         // Never flash a new proxy over an existing actor during a promotion.
-        preview: job.quality === 'far' ? (recipe) => createDistantActor(W, recipe) : undefined,
+        preview: job.quality === 'far' ? recipe => createDistantActor(W, recipe) : undefined,
         async assemble(data) {
           // Several workers may reply together. Only update can grant a rig build.
-          const granted = await new Promise((resolve) => {
+          const granted = await new Promise(resolve => {
             job.resume = resolve;
           });
           if (granted && !cancelled()) return assembleActor(W, data);
@@ -232,8 +232,8 @@ export function createActorRoster(
       configure(slot, slot.recipe, options);
     },
     update,
-    get: (key) => slots.get(key)?.live?.stream.current,
-    error: (key) => slots.get(key)?.error,
+    get: key => slots.get(key)?.live?.stream.current,
+    error: key => slots.get(key)?.error,
     retry(key) {
       const slot = slots.get(key);
       if (slot?.error !== undefined) request(slot);

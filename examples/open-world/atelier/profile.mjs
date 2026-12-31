@@ -163,7 +163,7 @@ export function rangeFor(recipe, key, skull) {
     start = shape[key];
   if (key === 'lumbar') return [-1, 1];
   const [lo, , hi] = bounds[id][key];
-  const fits = (v) => inspect({ ...shape, [key]: v }, id, skull).bad.length === 0;
+  const fits = v => inspect({ ...shape, [key]: v }, id, skull).bad.length === 0;
   if (!fits(start)) return null;
   function edge(outside) {
     if (fits(outside)) return outside;

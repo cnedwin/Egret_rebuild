@@ -6,7 +6,7 @@ import { preparePortrait } from './prepare.mjs';
 // Preserve every authored control when the original schema cannot express it.
 function compatibleRecipe(recipe) {
   const { width, jaw, nose, spacing, mouth, cheek, eyes, ...extra } = recipe.face;
-  if (recipe.shape.lumbar !== undefined || Object.values(extra).some((v) => v !== 0)) return recipe;
+  if (recipe.shape.lumbar !== undefined || Object.values(extra).some(v => v !== 0)) return recipe;
   const face = Object.freeze({ width, jaw, nose, spacing, mouth, cheek, eyes });
   return Object.freeze({ ...recipe, face });
 }
@@ -75,7 +75,7 @@ export function createActorStream({
           return finish(null, Error('Portrait worker omitted prepared body'));
         finish(data.job);
       };
-      w.onerror = (e) => finish(null, Error(e.message || 'Portrait worker failed'));
+      w.onerror = e => finish(null, Error(e.message || 'Portrait worker failed'));
       w.onmessageerror = () => finish(null, Error('Portrait transfer failed'));
       try {
         w.postMessage({

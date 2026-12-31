@@ -26,7 +26,7 @@ export function swordFitting(W) {
         indices.push(a, b, a + N, b, b + N, a + N);
       }
   }
-  const lathe = (rows) => surface(rows, 24, ([z, r, tint], a, b) => [r * a, r * b, z, tint]);
+  const lathe = rows => surface(rows, 24, ([z, r, tint], a, b) => [r * a, r * b, z, tint]);
   lathe([
     [-128, 0.2, deep],
     [-127, 16, gold],

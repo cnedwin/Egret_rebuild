@@ -77,7 +77,7 @@ test('locks preserve all preset coordinates, including the hidden ones, through 
   for (let id = 0; id < 4; id++) {
     const groups = featureSets(id);
     assert.deepEqual(
-      groups.map((g) => g.key),
+      groups.map(g => g.key),
       ['nose', 'lips', 'brows', 'ears', 'jaw']
     );
     assert.deepEqual(

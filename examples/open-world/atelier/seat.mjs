@@ -2,7 +2,7 @@
 // Shape the four free rows of each coat chain in the pelvis frame.
 // Keep the first link pinned to the sash. Both sides of the opening
 // keep their own weights; the under-panel shares their offsets.
-const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const smooth = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 export function seatCloth(coat, b, leg, profile, longFront, W, blend = false) {
   const hip = blend ? 0.159 * leg : b.hips.position[1];
   shapeLap(coat, leg, profile === 'slender', longFront, hip);

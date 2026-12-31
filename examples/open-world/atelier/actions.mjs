@@ -10,7 +10,7 @@ import { seatCloth } from './seat.mjs';
 const FADE = 0.25;
 const names = ['idle', 'walk', 'run', 'bow', 'slash', 'work', 'spear', 'crawl', 'climb', ...extraMoves];
 const mix = (a, b, t) => a + (b - a) * t;
-const smooth = (t) => t * t * (3 - 2 * t);
+const smooth = t => t * t * (3 - 2 * t);
 import { bindProp, palm, handleRadius, curl, gripFan } from './grip.mjs';
 // Off-duty fingers rest in a staggered cascade. The left hand covers a
 // closed right fist during a salute; leave the shaft poses independent.
@@ -40,7 +40,7 @@ function makeProp(W, kind, apart) {
     owned.add(value);
     return value;
   }
-  const metal = (color) => own(W.createStandardMaterial3D({ color, metallic: 0.82, roughness: 0.34 }));
+  const metal = color => own(W.createStandardMaterial3D({ color, metallic: 0.82, roughness: 0.34 }));
   const brass =
       kind === 'slash'
         ? own(W.createStandardMaterial3D({ color: 0xffffff, vertexColors: true, roughness: 0.32, metallic: 0.65 }))
@@ -157,8 +157,8 @@ export function createActions(W, figure, { profile = 'slender', longFront = fals
   const q = (x, y, z) => W.quatFromEuler([0, 0, 0, 1], x, y, z);
   const mul = (a, b) => W.quatMultiply([0, 0, 0, 1], a, b);
   const opening = Object.values(b)
-    .filter((n) => !/^(jaw|eye|spare|hair)/.test(n.name))
-    .map((n) => ({ n, rest: n.quaternion.slice(), from: n.quaternion.slice() }));
+    .filter(n => !/^(jaw|eye|spare|hair)/.test(n.name))
+    .map(n => ({ n, rest: n.quaternion.slice(), from: n.quaternion.slice() }));
   const start = [...hips];
   const outfit = new Map();
   const reach = Math.hypot(...b.foreArmR.position) + Math.hypot(...b.handR.position);
@@ -187,8 +187,8 @@ export function createActions(W, figure, { profile = 'slender', longFront = fals
   const lowerZ = align(b.handR, wristX - elbowX) - upperZ;
   const knee = [0, 0, 0];
   const coat = Object.values(b)
-    .filter((n) => /^coat\d+_\d+$/.test(n.name))
-    .map((n) => {
+    .filter(n => /^coat\d+_\d+$/.test(n.name))
+    .map(n => {
       const i = Number(n.name.split('_')[1]);
       let root = n;
       for (let j = 0; j < i; j++) root = root.parent;
@@ -695,7 +695,7 @@ export function createActions(W, figure, { profile = 'slender', longFront = fals
     if (fade < 1) {
       const end = b.hips.position;
       const prone = previous === 'crawl' ? 1 - fade : kind === 'crawl' ? fade : 0;
-      const ramp = (x) => smooth(Math.max(0, Math.min(1, x)));
+      const ramp = x => smooth(Math.max(0, Math.min(1, x)));
       // Keep clearance until the crossed ankles have swept under the hips.
       const room = rollOver ? 0.134 * ramp((prone - 0.385) / 0.34) * (1 - Math.max(0, 1 - (1 - prone) / 0.21) ** 3) : 0;
       const lift = rollOver ? 0.364 * 16 * fade ** 2 * (1 - fade) ** 2 + room : 0;

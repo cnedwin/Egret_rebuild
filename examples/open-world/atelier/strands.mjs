@@ -12,7 +12,7 @@ function fibres(n) {
   // Only 321 distinct hash values feed the two maps. Cache one period
   // and pad both ends by ceil(.00502 * 215) for the comb deflection.
   const row = Float64Array.from({ length: n + 5 }, (_, i) => noise(i - 2, n));
-  return (u) => {
+  return u => {
     const x = u * n,
       i = floor(x),
       t = x - i;

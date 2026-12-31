@@ -23,12 +23,12 @@ export function bindProp(W, figure, limbs, model, { position, rotation, primary 
   const main = primary.hand ?? 'R';
   const other = main === 'R' ? 'L' : 'R';
   function target(spec, side) {
-    const limb = limbs.find((l) => l.suffix === side);
+    const limb = limbs.find(l => l.suffix === side);
     if (!limb || (spec.hand !== undefined && spec.hand !== side)) throw new RangeError('Invalid grip hand');
     const { sign, hand } = limb;
     const radius = spec.radius ?? handleRadius;
     const amount = vector(spec.curl ?? [1, 1, 1, 1, 1], 5);
-    if (!Number.isFinite(radius) || radius < 0.004 || radius > 0.035 || amount.some((v) => v < 0 || v > 1))
+    if (!Number.isFinite(radius) || radius < 0.004 || radius > 0.035 || amount.some(v => v < 0 || v > 1))
       throw new RangeError('Grip radius or curl outside fitted range');
     const point = vector(spec.position ?? [0, 0, 0], 3);
     const wrist = mount.addChild(new W.Object3D());
