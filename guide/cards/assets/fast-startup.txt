@@ -23,7 +23,7 @@ SnowTemple on Windows cut cold load to first movement from 3485 to 996 ms and GL
 
 ## Prepare the next interaction
 
-Check the installed `@egret/engine/kit` exports first.
+Check the installed `@egret/engine/preparation` exports first.
 
 - `createPreparationQueue` takes `PreparationOptions`. Start required `PreparationTask` entries with `warmup`. Call `advance` once per frame. Check `PreparationBatch` success or offer a fallback. Return `'more'` to split work. A budget cannot interrupt a call.
 - Pass `PreparationHint` values to `forecast`. Request the same versioned key on demand. Keep the `PreparationTicket` while using the result. Release tickets and batches. Compare `PreparationStatus` to measured memory. See `PreparationResult`, `PreparationState` and `PreparationQueue`.

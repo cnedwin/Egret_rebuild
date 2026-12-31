@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2351 个导出，其中 90 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 56 个入口、2351 个导出，其中 90 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -2078,6 +2078,32 @@
 | `ScreenSize` | 接口 | A width and a height above 0. |
 | `ScreenUiScale` | 接口 | Bounds on the screen's CSS pixels per unit of an independently laid-out interface. |
 
+## `@egret/engine/preparation`
+
+| 名字 | 种类 | 说明 |
+| --- | --- | --- |
+| `createFrameStallMonitor` | 函数 | Observe callback intervals and synchronous work. |
+| `createPreparationQueue` | 函数 | A pull-driven queue. |
+| `createPreparationWorkers` | 函数 | Start workers on demand. |
+| `FrameStallMonitor` | 接口 | Frame and stage labels are strings of at most 128 UTF-16 code units. |
+| `FrameStallOptions` | 接口 | Limits for a sequence of frame callbacks. |
+| `FrameStallReport` | 接口 | Totals over all completed intervals since reset, even after old samples have been overwritten. |
+| `FrameStallSample` | 接口 | The interval beginning with the named callback. |
+| `FrameStallStage` | 接口 | Synchronous calls under one label, in order of first use. |
+| `PreparationBatch` | 接口 | A group of holds required to enter a scene or open a panel. |
+| `PreparationHint` | 接口 | One possible next interaction. |
+| `PreparationOptions` | 接口 | CPU, upload and reservation limits for a single game or scene. |
+| `PreparationQueue` | 接口 | Share required work and use spare time for likely next interactions. |
+| `PreparationResult` | 类型 | true confirms readiness. |
+| `PreparationState` | 类型 | State of a single caller's interest in one resource. |
+| `PreparationStatus` | 接口 | Counts and declared byte reservations, including unsettled cancelled work. |
+| `PreparationTask` | 接口 | A key names one immutable variant including the device and quality revision. |
+| `PreparationTicket` | 接口 | A hold on a preparation, independent of other callers for the same key. |
+| `PreparationWorker` | 接口 | The part of a dedicated Worker that a preparation pool owns. |
+| `PreparationWorkerRunOptions` | 接口 | Cancelling a waiting request withdraws it. |
+| `PreparationWorkers` | 接口 | A pool owns its workers until closed. |
+| `PreparationWorkersOptions` | 接口 | Factory for dedicated workers and limits for the requests they serve. |
+
 ## `@egret/engine/kit`
 
 | 名字 | 种类 | 说明 |
@@ -2092,21 +2118,13 @@
 | `AudioCues` | 接口 | Sound effects by name, each with its takes, cool-down and voice limit. |
 | `AudioCuesOptions` | 接口 | The clock and the random numbers cues choose by; give your own for tests and replays. |
 | `createAudioCues` | 函数 | Names the sound effects of a game over `mixer`. |
-| `createFrameStallMonitor` | 函数 | Observe callback intervals and synchronous work. |
 | `createInputActions` | 函数 | Makes the actions of `map`. |
 | `createMemorySaveStorage` | 函数 | Storage kept in memory: for tests, for a page without browser storage, or for a game played once. |
-| `createPreparationQueue` | 函数 | A pull-driven queue. |
-| `createPreparationWorkers` | 函数 | Start workers on demand. |
 | `createRandom` | 函数 | A generator from a seed (a number or string) or a saved state. |
 | `createSaveStore` | 函数 |  |
 | `createTextTable` | 函数 | Makes a table of a game's words in its languages. |
 | `describeInputBinding` | 函数 | A readable name for a binding, for settings screens: `Key:KeyW` is `W`, `Mouse:0` is `Left button`. |
 | `encodeWav` | 函数 | 16-bit PCM WAV bytes from channels of samples between -1 and 1, all the same length. |
-| `FrameStallMonitor` | 接口 | Frame and stage labels are strings of at most 128 UTF-16 code units. |
-| `FrameStallOptions` | 接口 | Limits for a sequence of frame callbacks. |
-| `FrameStallReport` | 接口 | Totals over all completed intervals since reset, even after old samples have been overwritten. |
-| `FrameStallSample` | 接口 | The interval beginning with the named callback. |
-| `FrameStallStage` | 接口 | Synchronous calls under one label, in order of first use. |
 | `hashSeed` | 函数 | Turns a string or number into a 32-bit seed. |
 | `HeadlessGame` | 接口 | What a headless run needs of a game: its state and one step of its rules. |
 | `HeadlessRunOptions` | 接口 | A game run without a screen: the game and player to make for each seed, when it is done, and the step. |
@@ -2123,19 +2141,6 @@
 | `pickQualityFiles` | 函数 | Names of the form `<base>-<tier>.<ext>` grouped by base and chosen for `quality`, as a bundle or a folder lists them: `hero-high.glb`, `hero-low.glb` and `hall.webp` give `hero-low.glb` (for `medium`) and `hall.webp`. |
 | `pickQualityVariant` | 函数 | Of several variants of one asset, the one for `quality`: an exact tier, or else the nearest below, or else the nearest above. |
 | `planAssetBundleRanges` | 函数 | Ranges of the file that hold the named entries, joined where they touch or lie within `gap` bytes. |
-| `PreparationBatch` | 接口 | A group of holds required to enter a scene or open a panel. |
-| `PreparationHint` | 接口 | One possible next interaction. |
-| `PreparationOptions` | 接口 | CPU, upload and reservation limits for a single game or scene. |
-| `PreparationQueue` | 接口 | Share required work and use spare time for likely next interactions. |
-| `PreparationResult` | 类型 | true confirms readiness. |
-| `PreparationState` | 类型 | State of a single caller's interest in one resource. |
-| `PreparationStatus` | 接口 | Counts and declared byte reservations, including unsettled cancelled work. |
-| `PreparationTask` | 接口 | A key names one immutable variant including the device and quality revision. |
-| `PreparationTicket` | 接口 | A hold on a preparation, independent of other callers for the same key. |
-| `PreparationWorker` | 接口 | The part of a dedicated Worker that a preparation pool owns. |
-| `PreparationWorkerRunOptions` | 接口 | Cancelling a waiting request withdraws it. |
-| `PreparationWorkers` | 接口 | A pool owns its workers until closed. |
-| `PreparationWorkersOptions` | 接口 | Factory for dedicated workers and limits for the requests they serve. |
 | `QUALITY_TIERS` | 值 | Quality tiers from lowest to highest, as World3D names them. |
 | `QualityTier` | 类型 | One of the quality tiers, from the lowest to the highest. |
 | `Random` | 接口 | Random numbers from a seed, repeatable: numbers, ranges, choices, shuffles and normal values. |

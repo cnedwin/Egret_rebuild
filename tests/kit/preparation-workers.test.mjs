@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { getEventListeners } from 'node:events';
 import test from 'node:test';
 import { Worker } from 'node:worker_threads';
-import { createPreparationQueue, createPreparationWorkers } from '@egret/engine/kit';
+import { createPreparationQueue, createPreparationWorkers } from '@egret/engine/preparation';
 import { atelierRevision } from '../../examples/open-world/atelier/identity.mjs';
 
 function port() {

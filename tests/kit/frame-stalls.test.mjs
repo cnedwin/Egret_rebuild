@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createFrameStallMonitor } from '@egret/engine/kit';
+import { createFrameStallMonitor } from '@egret/engine/preparation';
 
 test('a tick closes the previous interval, even the first one, and thresholds are strict', () => {
   let time = 100;

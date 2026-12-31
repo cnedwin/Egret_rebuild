@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPreparationQueue } from '@egret/engine/kit';
+import { createPreparationQueue } from '@egret/engine/preparation';
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const make = opts => createPreparationQueue({ now: () => 0, maxBytes: 16, ...opts });

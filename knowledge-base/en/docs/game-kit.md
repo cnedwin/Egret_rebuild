@@ -177,6 +177,8 @@ const wanted = pickQualityFiles(bundle.index.entries.map(e => e.name), app.quali
 
 ## Preparing the next screen
 
+Import these tools from `@egret/engine/preparation`. Games using only Play or the basic kit need no extra modules.
+
 Start with the resources needed to show the first screen. While it loads, keep drawing and let the queue start a little work each frame. During play, predict the next screen and keep tile 0 available as a fallback while the next tile loads.
 
 ### A loading screen and a frame budget
@@ -196,7 +198,7 @@ self.onmessage = ({ data: { id, buffer } }) => {
 Call `const maps = prepareMaps(device)` once and `maps.frame(draw)` at the start of each animation callback. Supply a synchronous `draw(texture, failed)` that shows a loading screen while `texture` is `undefined`, and offers a fallback on failure. Keep the callback running while `boot.ready` is pending. The queue starts tasks only when you call `advance`.
 
 ```js
-import { createPreparationQueue, createPreparationWorkers, createFrameStallMonitor } from '@egret/engine/kit';
+import { createPreparationQueue, createPreparationWorkers, createFrameStallMonitor } from '@egret/engine/preparation';
 
 export function prepareMaps(device) {
   const now = () => performance.now();

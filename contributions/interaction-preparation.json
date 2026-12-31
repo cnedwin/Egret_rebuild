@@ -2,6 +2,11 @@
   "schemaVersion": 1,
   "files": [
     {
+      "path": "packages/engine/src/preparation.ts",
+      "originRole": "First-party public entry for opt-in loading, worker scheduling and frame diagnostics. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
       "path": "packages/engine/src/kit/frameStalls.ts",
       "originRole": "First-party callback interval monitoring and synchronous stage accounting. Independently authored with AI assistance. Apache-2.0.",
       "criticalComment": true

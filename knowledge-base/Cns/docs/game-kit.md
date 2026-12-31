@@ -177,6 +177,8 @@ const wanted = pickQualityFiles(bundle.index.entries.map(e => e.name), app.quali
 
 ## 提前准备下一屏
 
+通过 `@egret/engine/preparation` 单独导入这些功能。只使用 Play 或基础游戏工具的项目无需加载它们。
+
 先准备首屏必需的资源。加载期间持续绘制，每帧让队列启动少量工作。进入游戏后，根据玩家的操作预测接下来会用到的资源。新地块还没准备好时，示例回到首屏的 0 号地块。
 
 ### 加载画面和每帧预算
@@ -196,7 +198,7 @@ self.onmessage = ({ data: { id, buffer } }) => {
 先调用一次 `const maps = prepareMaps(device)`，再在每次动画帧回调开始时调用 `maps.frame(draw)`。由游戏提供同步函数 `draw(texture, failed)`，在 `texture` 为 `undefined` 时画加载界面，失败时提供备用画面。等待 `boot.ready` 期间也要继续执行帧回调。队列只在调用 `advance` 时启动任务。
 
 ```js
-import { createPreparationQueue, createPreparationWorkers, createFrameStallMonitor } from '@egret/engine/kit';
+import { createPreparationQueue, createPreparationWorkers, createFrameStallMonitor } from '@egret/engine/preparation';
 
 export function prepareMaps(device) {
   const now = () => performance.now();
