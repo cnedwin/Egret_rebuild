@@ -343,6 +343,31 @@ export interface World3DApp extends Disposable {
   stop(): void;
 }
 
+/**
+ * Draw one static loading picture before starting the game loop. Size the renderer, set the camera aspect
+ * and populate the scene first. Keep them exclusive until this promise settles. This uploads real resources
+ * and can change the canvas, render history and counters. It does not call game updates or advance a clock.
+ * WebGPU also waits for submitted queue work. WebGL2 only confirms submission. Neither confirms scan-out.
+ * Returns false on cancellation, device replacement or a failed draw. Cancellation cannot undo submitted work.
+ * Errors from compilation, drawing or the queue propagate to the caller.
+ */
+export async function prepareFirstFrame3D(
+  renderer: Renderer3D,
+  scene: Scene3D,
+  camera: Camera3D,
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (signal?.aborted) return false;
+  const gpu = renderer as Renderer3D & { readonly device?: GPUDevice };
+  const device = gpu.device;
+  const current = (): boolean => !signal?.aborted && gpu.device === device;
+  // An unsupported async compiler still permits a normal draw during loading.
+  await renderer.preparePipelines(scene, camera);
+  if (!current() || !renderer.render(scene, camera)) return false;
+  if (device) await device.queue.onSubmittedWorkDone();
+  return current();
+}
+
 /** How long a WebGPU request waits for the browser's adapter, and again for the renderer's device, before WebGL2 draws. */
 const WEBGPU_WAIT_MS = 3000;
 /**

@@ -22,6 +22,7 @@ impl Targets {
 #[derive(Default)]
 pub(super) struct WindowImage {
     current: Targets,
+    pub(super) main_written: bool,
     pub(super) revision: u64,
 }
 
@@ -29,9 +30,11 @@ impl WindowImage {
     fn replace(&mut self, slot: usize) {
         self.revision += 1;
         self.current.0[slot] = self.revision;
+        if slot == 0 { self.main_written = false; }
     }
 
     pub(super) fn remove(&mut self, slot: usize) {
+        if slot == 0 { self.main_written = false; }
         if std::mem::take(&mut self.current.0[slot]) != 0 {
             self.revision += 1;
         }
@@ -44,6 +47,7 @@ impl WindowImage {
     }
 
     pub(super) fn submitted(&mut self, targets: Targets) {
+        if targets.0[0] != 0 && targets.0[0] == self.current.0[0] { self.main_written = true; }
         if targets.0.iter().zip(self.current.0).any(|(&written, current)| written != 0 && written == current) {
             self.revision += 1;
         }
@@ -296,6 +300,15 @@ impl Presenter {
         Self { format, pipelines: [None, None], sampler, bind: None }
     }
 
+    pub(super) fn format(&self) -> wgpu::TextureFormat {
+        self.format
+    }
+
+    pub(super) fn prepare(&mut self, device: &wgpu::Device, layered: bool) {
+        let format = self.format;
+        self.pipelines[usize::from(layered)].get_or_insert_with(|| Self::pipeline(device, format, layered));
+    }
+
     fn pipeline(device: &wgpu::Device, format: wgpu::TextureFormat, layered: bool) -> wgpu::RenderPipeline {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("show canvas"), source: wgpu::ShaderSource::Wgsl(SHOW.into()),
@@ -380,7 +393,9 @@ mod tests {
         image.submitted(ui);
         image.submitted(ui);
         assert_eq!(image.revision, 4);
+        assert!(!image.main_written);
         image.submitted(world);
+        assert!(image.main_written);
         assert_eq!(image.revision, 5);
         let mut both = world;
         both.include(ui);
@@ -396,6 +411,7 @@ mod tests {
         newer.include(both);
         image.submitted(newer);
         assert_eq!(image.revision, 9);
+        assert!(!image.main_written);
     }
 
     #[test]

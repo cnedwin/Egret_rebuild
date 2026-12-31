@@ -109,7 +109,7 @@ pub fn call_device(scope: &mut PinScope, args: Args, rv: ReturnValue) {
                 inbox.push(Event::Uncaptured { device: id, kind, message });
             }
         }));
-        gpu.devices.push(Device { device, queue, scopes: Vec::new(), lost });
+        gpu.devices.push(Device { adapter: Some(adapter), device, queue, scopes: Vec::new(), lost });
         Ok(Reply::Id(id))
     });
 }

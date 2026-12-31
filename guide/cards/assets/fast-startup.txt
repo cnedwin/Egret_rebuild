@@ -2,7 +2,7 @@
 id: fast-startup
 title: A short way from opening the page to playing
 applies: [engine, web, world3d, play3d]
-triggers: [createPreparationQueue, createPreparationWorkers, createFrameStallMonitor, "first interaction", "首次交互", "打开背包卡顿", writeAssetBundle, openBrowserAssetBundle, "slow startup", "slow to start", "first screen", "loading screen", "time to first frame", "cold start", "many modules", "bundle the code", "preload", "load on iphone", "stuck on loading", "启动慢", "加载慢", "首屏", "加载界面", "卡在加载", "冷启动", "苹果手机加载"]
+triggers: [prepareFirstFrame3D, "World3D first draw", "3D 首帧卡顿", createPreparationQueue, createPreparationWorkers, createFrameStallMonitor, "first interaction", "首次交互", "打开背包卡顿", writeAssetBundle, openBrowserAssetBundle, "slow startup", "slow to start", "first screen", "loading screen", "time to first frame", "cold start", "many modules", "bundle the code", "preload", "load on iphone", "stuck on loading", "启动慢", "加载慢", "首屏", "加载界面", "卡在加载", "冷启动", "苹果手机加载"]
 local: []
 evidence:
   - { repo: cnedwin/PortedGamesEgret, path: SnowTemple/README.md, line: 107, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
@@ -20,6 +20,7 @@ SnowTemple on Windows cut cold load to first movement from 3485 to 996 ms and GL
 2. Preload the first screen's files in `index.html` alongside code. Use platform decoders. Lantern Shadows checked an iPhone fix against manifest checksums.
 3. Bundle code for release (Lantern Shadows packed 260 modules with `tools/bundle.mjs`). Group small assets with `writeAssetBundle` and read with `openBrowserAssetBundle`. Pack shared models once. See `asset-loading`.
 4. Draw the first frame with the engine, renderer and hero. Bound concurrent requests for later assets and prepare programs before use (see `prepare-programs`). Let a fight wait for its roles while the player can still walk.
+5. Before `app.show`, size and pose a static World3D view. Import `prepareFirstFrame3D` from the WebGPU or WebGL2 World3D entry. Await `prepareFirstFrame3D(renderer, scene, camera, signal)` for one real draw. Keep game updates out of draw hooks. WebGPU waits for queued work. WebGL2 confirms submission. Check for false on abort, device change or failed draw. Measure total loading time.
 
 ## Prepare the next interaction
 

@@ -5,6 +5,7 @@
 //   node runtime-sdk/desktop/webgpu/verify.mjs --host <egret-desktop> --esbuild <esbuild module dir> --out <new dir>
 //     [--backends metal | dx12,vulkan] [--allow-software] [--frames 60] [--long 1200] [--library-dir <dir>]
 //
+// Add --startup-window on interactive Windows to check a visible window as well.
 // Build the engine first. Writes the pictures and summary.json, and ends with 1 if anything failed.
 import {spawnSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -20,6 +21,7 @@ const {values} = parseArgs({options: {
   host: {type: 'string'}, esbuild: {type: 'string'}, out: {type: 'string'}, backends: {type: 'string', default: process.platform === 'win32' ? 'dx12,vulkan' : 'metal'},
   'allow-software': {type: 'boolean', default: false}, frames: {type: 'string', default: '60'}, long: {type: 'string', default: '1200'},
   'overlay-only': {type: 'boolean', default: false},
+  'startup-window': {type: 'boolean', default: false},
   'library-dir': {type: 'string', multiple: true, default: []}
 }});
 if (!values.host || !values.esbuild || !values.out) throw Error('Supply --host, --esbuild and --out');
@@ -48,9 +50,9 @@ if (!values['overlay-only']) await prepareWebGpuScene({...common, out: scenes.co
 
 const results = [];
 const scrub = text => String(text).split(out).join('<out>').split(root).join('<repo>/').split(os.homedir()).join('~');
-function run(backend, name, scene, args) {
+function run(backend, name, scene, args, windowed = false) {
   const files = ['json', 'png'].map(kind => path.join(out, `${backend}-${name}.${kind}`));
-  const result = spawnSync(host, ['--scene', scene, '--headless', '--no-dialog', '--fixed-step', '--backend', backend, '--report', files[0], '--screenshot', files[1],
+  const result = spawnSync(host, ['--scene', scene, ...(windowed ? [] : ['--headless', '--fixed-step']), '--no-dialog', '--backend', backend, '--report', files[0], '--screenshot', files[1],
     ...(values['allow-software'] ? ['--allow-software'] : []), ...values['library-dir'].flatMap(dir => ['--library-dir', dir]), ...args],
   {encoding: 'utf8', timeout: 10 * 60 * 1000, maxBuffer: 64 * 1024 * 1024});
   const report = existsSync(files[0]) ? JSON.parse(readFileSync(files[0], 'utf8')) : null;
@@ -66,6 +68,13 @@ function check(backend, name, work) {
 }
 const expect = (condition, message) => { if (!condition) throw Error(message); };
 const same = (one, two) => one.width === two.width && one.height === two.height && Buffer.from(one.pixels).equals(Buffer.from(two.pixels));
+
+// Keep the loading-to-first interval when it exists. No device-independent speed target.
+function checkIntervals(report) {
+  const {intervalMs: {count, maxAt, max}, frameIntervalsMs: samples} = report;
+  expect(samples.length === count && samples.every(ms => Number.isFinite(ms) && ms >= 0) &&
+    Math.abs(samples[maxAt] - max) < .0001 && Math.abs(Math.max(...samples) - max) < .0001, 'Incomplete interval trace');
+}
 
 for (const backend of values.backends.split(',').filter(Boolean)) {
   check(backend, 'transparent Play and SkinUi on a static WebGPU canvas', () => {
@@ -114,6 +123,27 @@ for (const backend of values.backends.split(',').filter(Boolean)) {
       expect(lines.includes(`heard ${wanted}`), `The scene did not hear ${wanted}; it heard ${lines.filter(line => line.startsWith('heard')).join(', ')}`);
     expect(picture.width === 800 && picture.height === 450, `The picture is ${picture.width}x${picture.height}`);
     return {adapter: report.adapter, software: report.software};
+  });
+  check(backend, 'a static opening picture leaves the game clock and input alone', () => {
+    const {report, log, picture} = run(backend, 'prepared', scenes.check, ['--search', `?word=${encodeURIComponent('白鹭')}&prepare=1`,
+      '--frames', '40', '--key', '1:down:KeyW', '--key', '2:up:KeyW']);
+    expect(log.includes('check: prepared') && log.includes('heard: key KeyW w'), 'Missing static render or input');
+    expect(report.frames === 40 && report.intervalMs.count === 39 && report.fixedStepWaitMs.count === 40 &&
+      !report.webgpu.windowPresents && picture.width === 640 && picture.height === 360, 'Unexpected headless frame accounting');
+    checkIntervals(report);
+    return {readyMs: report.readyMs, firstFrameMs: report.firstFrameMs, fixedStepWaitMs: report.fixedStepWaitMs};
+  });
+  if (values['startup-window']) check(backend, 'opening the game window', () => {
+    const {report} = run(backend, 'window', scenes.courtyard, ['--frames', '60'], true);
+    const {firstPresent, loadingCard, loadingCardEnd, beforeReveal, afterReveal} = report.startupMs;
+    expect(report.frames === 60 && report.webgpu.windowPresents.fresh > 0 && firstPresent >= 0 &&
+      afterReveal >= beforeReveal, 'Missing window picture or reveal');
+    if (process.platform === 'win32' && ['dx12', 'vulkan'].includes(backend)) {
+      expect(loadingCard >= afterReveal && firstPresent >= loadingCard && loadingCardEnd >= firstPresent,
+        'The startup card did not cover the wait for the first picture');
+    }
+    checkIntervals(report);
+    return {readyMs: report.readyMs, firstFrameMs: report.firstFrameMs, startupMs: report.startupMs, intervals: report.intervalMs};
   });
   let still;
   check(backend, 'the same picture twice', () => {

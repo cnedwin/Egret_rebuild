@@ -57,8 +57,8 @@ impl Session {
     /// Attach the real window and read its focus before any scene code runs.
     /// A headless session has no window and accepts scripted input from the start.
     pub fn open(options: &Options, scene: &SceneFile, gpu: &gpu::Gpu, size: (f64, f64), density: f64,
-        attach: impl FnOnce(&mut js::Runtime) -> bool) -> Result<Self, String> {
-        let mut runtime = crate::open_runtime(options, 2.0, false, None)?;
+        prepared: Option<js::Prepared>, attach: impl FnOnce(&mut js::Runtime) -> bool) -> Result<Self, String> {
+        let mut runtime = crate::open_runtime(options, 2.0, false, None, prepared)?;
         // Arm the same mixer as the 2D player before a scene can start its first voice.
         if let Some(path) = options.audio_out.as_deref() {
             runtime.state.borrow_mut().audio.capture_to(path);
@@ -123,21 +123,76 @@ impl Session {
     }
 }
 
+/// Only device selection leaves the page thread. A scoped worker also joins if
+/// reading or parsing the script unwinds. Failure to spawn keeps startup serial.
+#[cfg(any(windows, test))]
+fn open_beside_script<T: Send, S>(select: impl FnOnce() -> Result<T, String> + Send + Copy,
+    prepare: impl FnOnce() -> Option<S>) -> Result<(T, Option<S>), String> {
+    std::thread::scope(|scope| {
+        let builder = std::thread::Builder::new().name("egret-adapter".into());
+        let Ok(worker) = builder.spawn_scoped(scope, select) else {
+            return select().map(|gpu| (gpu, None));
+        };
+        let script = prepare();
+        let opened = worker.join().unwrap_or_else(|_| Err("the graphics worker stopped during initialization".into()));
+        opened.map(|gpu| (gpu, script))
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn headless_parse_stays_on_the_calling_thread() {
+    use std::{rc::Rc, thread};
+    let owner = thread::current().id();
+    let source = Rc::new(7);
+    let (adapter, prepared) = open_beside_script(|| Ok(thread::current().id()), || {
+        assert_eq!(thread::current().id(), owner);
+        Some(source.clone())
+    }).unwrap();
+    assert_ne!(adapter, owner);
+    assert!(Rc::ptr_eq(&source, &prepared.unwrap()));
+    let failure = open_beside_script(|| Err::<(), _>("no adapter".to_owned()), || None::<()>);
+    assert_eq!(failure.unwrap_err(), "no adapter");
+    assert_eq!(open_beside_script(|| Ok(3), || None::<()>).unwrap(), (3, None));
+}
+
 pub fn run_headless(options: Options, scene: SceneFile, process_start: Instant) -> i32 {
     let mut measure = Measure::default();
-    let started = Instant::now();
-    let mut gpu = match gpu::open(options.backend, options.software, options.compiler, options.power, None) {
-        Ok((gpu, _)) => gpu,
+    let (backend, software, compiler, power) = (options.backend, options.software, options.compiler, options.power);
+    let select = move || {
+        let started = Instant::now();
+        gpu::open(backend, software, compiler, power, None).map(|(gpu, _)| (gpu, gpu::elapsed_ms(started)))
+    };
+    let serial = || select().map(|opened| (opened, None::<js::Prepared>));
+    #[cfg(not(windows))]
+    let opened = serial();
+    // Auto may reach GL. Keep its entire tier order on the original thread.
+    #[cfg(windows)]
+    let opened = if matches!(backend, gpu::BackendChoice::Dx12 | gpu::BackendChoice::Vulkan) {
+        open_beside_script(select, || {
+            let started = Instant::now();
+            // This parse is speculative. On refusal, let the ordinary scene
+            // loader report errors after the adapter, prelude and bootstrap.
+            let prepared = crate::read_script(&options, "scene.js")
+                .and_then(|text| js::Prepared::parse(&text, options.v8_flags.as_deref())).ok();
+            measure.phases.push(("parallelParse", gpu::elapsed_ms(started)));
+            prepared
+        })
+    } else {
+        serial()
+    };
+    let ((mut gpu, open_ms), prepared) = match opened {
+        Ok(result) => result,
         Err(error) => {
             crate::finish(&options, crate::report(&options, None, None, &measure, None, None, Some(&error)));
             return 1;
         }
     };
-    measure.phases.push(("gpuOpen", gpu::elapsed_ms(started)));
+    measure.phases.push(("gpuOpen", open_ms));
     eprintln!("egret: {:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
     let size = scene.size.unwrap_or((960, 540));
     let started = Instant::now();
-    let mut session = match Session::open(&options, &scene, &gpu, (size.0 as f64, size.1 as f64), options.scale, |_| true) {
+    let mut session = match Session::open(&options, &scene, &gpu, (size.0 as f64, size.1 as f64), options.scale, prepared, |_| true) {
         Ok(session) => session,
         Err(error) => {
             crate::finish(&options, crate::report(&options, Some(&gpu), None, &measure, None, None, Some(&error)));
@@ -219,6 +274,8 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
                     std::thread::sleep(Duration::from_micros(200));
                 }
             }
+            // Waiting before frame i remains inside interval i-1. Do not subtract it from elapsed time.
+            if options.report.is_some() { measure.replay_barrier.push(gpu::elapsed_ms(asked)); }
             session.runtime.state.borrow_mut().virtual_ms = Some(now + interval.as_secs_f64() * 1000.0);
             session.turn()?;
         }

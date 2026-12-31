@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/window/splash.rs",
+      "originRole": "First-party Windows startup card with a bounded title, presentation handoff and checks for DPI and text. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-prepare-first-frame.test.mjs",
+      "originRole": "First-party World3D static rendering tests for cancellation, device replacement, errors and queue completion. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

@@ -19,6 +19,7 @@ use winit::window::{CursorGrabMode, CursorIcon, Fullscreen, Window, WindowId};
 #[derive(Default)]
 struct MouseLock {
     active: Cell<bool>,
+    loading: Cell<bool>,
     motion: Cell<(f64, f64)>,
 }
 
@@ -59,11 +60,11 @@ fn change_fullscreen(enter: bool, focused: bool, visible: Option<bool>, apply: i
 
 /// With no argument read the window's state. A compositor may apply a request later.
 pub(super) fn call_fullscreen(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
-    let Some(PageWindow(window, _)) = scope.get_slot::<PageWindow>() else { return };
+    let Some(PageWindow(window, lock)) = scope.get_slot::<PageWindow>() else { return };
     if args.length() == 0 {
         return rv.set_bool(window.fullscreen().is_some());
     }
-    rv.set_bool(change_fullscreen(args.get(0).is_true(), window.has_focus(), window.is_visible(), |mode| window.set_fullscreen(mode)));
+    rv.set_bool(change_fullscreen(args.get(0).is_true(), !lock.loading.get() && window.has_focus(), window.is_visible(), |mode| window.set_fullscreen(mode)));
 }
 
 pub(super) fn call_pointer_lock(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
@@ -74,7 +75,7 @@ pub(super) fn call_pointer_lock(scope: &mut v8::PinScope, args: v8::FunctionCall
     } else if !lock.active.get() {
         // Some systems (notably X11) offer confinement only. Raw motion still
         // comes from the device there, even at the edge of the window.
-        if !window.has_focus() || window.is_visible() == Some(false)
+        if lock.loading.get() || !window.has_focus() || window.is_visible() == Some(false)
             || window.set_cursor_grab(CursorGrabMode::Locked)
                 .or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined)).is_err()
         {
@@ -151,7 +152,42 @@ fn direct_text(typed: Option<String>, key: &str) -> Option<String> {
     typed.filter(|text| *text != key || text.chars().nth(1).is_some())
 }
 
+// Windows sends no coordinates with a button event. Keep the latest position
+// for the first click, without forwarding any gesture from the loading card.
+fn loading_pointer(mouse: &mut pointer::Mouse, position: Option<(f64, f64)>) {
+    *mouse = pointer::Mouse::default();
+    if let Some(at) = position { mouse.anchor(at); }
+}
+
+fn needs_configuration(previous: Option<(u32, u32)>, size: (u32, u32), new_device: bool) -> bool {
+    new_device || previous != Some(size)
+}
+
+#[cfg(windows)]
+mod splash;
+
+#[cfg(any(windows, test))]
+fn card_expired(ready_for_ms: f64) -> bool {
+    ready_for_ms >= 3000.0
+}
+
+fn can_reveal(presented: bool, expired: bool, hidden: bool, closing: bool) -> bool {
+    (presented || expired) && !hidden && !closing
+}
+
+type Opened = (gpu::Gpu, Option<wgpu::Surface<'static>>);
+
+#[cfg(windows)]
+struct Opening {
+    started: Instant,
+    result: std::sync::mpsc::Receiver<Result<Opened, String>>,
+    source: Option<js::Prepared>,
+    cancelled: bool,
+}
+
 struct App {
+    #[cfg(windows)]
+    opening: Option<Opening>,
     options: Options,
     control: Option<control::Control>,
     scene: SceneFile,
@@ -183,6 +219,8 @@ struct App {
     closing: Option<Instant>,
     /// When to show a window that has nothing to show yet.
     reveal: Option<Instant>,
+    #[cfg(windows)]
+    splash: Option<splash::Splash>,
     proxy: EventLoopProxy<()>,
     measure: Measure,
     failure: Option<String>,
@@ -210,10 +248,14 @@ pub fn run_window(options: Options, scene: SceneFile, process_start: Instant) ->
     };
     let paced = scene.frame_rate_set.then(|| Duration::from_secs_f64(1.0 / scene.frame_rate));
     let mut app = App {
+        #[cfg(windows)]
+        opening: None,
         options, control, scene, process_start, interval: paced, next_frame: Instant::now(), window: None, gpu: None, surface: None, config: None,
         presenter: None, session: None, ready: false, mouse: pointer::Mouse::default(), lock: Rc::default(), notch: pointer::notch(), keys_down: Vec::new(),
         method: typing::Method::default(), caret: None,
         modifiers: ModifiersState::empty(), pads, focused: false, occluded: false, minimized: false, paused: false, closing: None, reveal: None,
+        #[cfg(windows)]
+        splash: None,
         proxy: event_loop.create_proxy(), measure, failure: None, ended: false,
     };
     if let Err(error) = event_loop.run_app(&mut app) {
@@ -242,6 +284,13 @@ impl App {
     }
 
     fn request_close(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(windows)]
+        if let Some(job) = self.opening.as_mut() {
+            job.cancelled = true;
+            if let Some(window) = &self.window { window.set_visible(false); }
+            drop(self.splash.take());
+            return;
+        }
         self.unlock();
         let Some(session) = self.session.as_mut() else { return self.end(event_loop) };
         if let Err(error) = control::begin_window_close(&mut session.runtime, &mut self.closing) {
@@ -257,6 +306,8 @@ impl App {
         if let Some(window) = self.window.as_ref() {
             self.lock.release(window, true);
         }
+        #[cfg(windows)]
+        drop(self.splash.take());
         self.measure.webgpu = self.session.as_ref().map(Session::describe);
         let shown = self.session.as_ref().and_then(|session| session.page.shown_size());
         let text = crate::report(&self.options, self.gpu.as_ref(), self.session.as_mut().map(|session| &mut session.runtime),
@@ -274,12 +325,16 @@ impl App {
     /// The whole window, while the scene hears of the mouse.
     fn place(&self) -> Option<pointer::Place> {
         let size = self.window.as_ref()?.inner_size();
-        (self.ready && !self.paused && self.closing.is_none() && size.width > 0 && size.height > 0)
+        (self.ready && !self.lock.loading.get() && !self.paused && self.closing.is_none() && size.width > 0 && size.height > 0)
             .then_some(pointer::Place { x: 0.0, y: 0.0, width: size.width as f64, height: size.height as f64 })
     }
 
     fn resized(&mut self, event_loop: &ActiveEventLoop) {
-        self.config = None;
+        if !cfg!(windows) || self.minimized { self.config = None; }
+        #[cfg(windows)]
+        if let (Some(card), Some(window)) = (&self.splash, &self.window) {
+            card.resize(window);
+        }
         let Some((size, ratio)) = self.size() else { return };
         if let Some(session) = self.session.as_mut() {
             if let Err(error) = session.page.resize(&mut session.runtime, size, ratio) {
@@ -319,7 +374,7 @@ impl App {
     fn guide_typing(&mut self) {
         let (Some(session), Some(window)) = (self.session.as_ref(), self.window.as_ref()) else { return };
         let field = session.runtime.state.borrow().field.filter(|_| {
-            self.ready && self.focused && !self.paused && self.closing.is_none()
+            self.ready && !self.lock.loading.get() && self.focused && !self.paused && self.closing.is_none()
         });
         let was_active = self.method.types();
         if field.is_none() && !was_active {
@@ -456,39 +511,78 @@ impl App {
         }
     }
 
-    /// Shows the canvas. The window belongs to the device that draws the
-    /// canvas, which may be another after a device was lost. False if the
-    /// window took nothing, and so did not hold the loop to its display.
-    fn present(&mut self) -> Result<bool, String> {
+    /// With a configured canvas, use loading time for surface setup. Only
+    /// the draw path may acquire, submit or count a frame.
+    /// Recheck the actual page device and dimensions on every presentation.
+    fn present(&mut self, prepare_only: bool) -> Result<bool, String> {
         let (Some(window), Some(gpu), Some(surface), Some(session)) =
             (self.window.as_ref(), self.gpu.as_mut(), self.surface.as_ref(), self.session.as_mut()) else { return Ok(false) };
-        session.page.take_over(gpu);
-        if !session.page.is_drawn() {
-            self.presenter = None;
-            return Ok(false);
+        if !prepare_only {
+            session.page.take_over(gpu);
         }
-        let frame = self.ready.then(|| self.measure.frames + 1);
-        let revision = session.page.state.borrow().window_image.revision;
-        session.page.window_presents.as_mut().expect("window session").observe(revision, frame);
         let size = window.inner_size();
-        let other = self.presenter.as_ref().is_none_or(|(device, _)| *device != gpu.device);
-        if self.config.is_none() || other {
+        let frame = self.ready.then(|| self.measure.frames + 1);
+        {
+            let state = session.page.state.borrow();
+            let canvas = state.canvases.first();
+            let id = canvas.and_then(|c| c.device);
+            let Some(entry) = id.and_then(|i| state.devices.get(i as usize)).filter(|d| !d.is_lost()) else {
+                self.presenter = None;
+                self.config = None;
+                return Ok(false);
+            };
+            let other = self.presenter.as_ref().is_none_or(|(device, _)| *device != entry.device);
+            if !prepare_only {
+                // Acquiring a current texture or writing the overlay alone does not fill the window.
+                if self.lock.loading.get() && !state.window_image.main_written { return Ok(false); }
+                if !session.page.is_drawn() {
+                    if other || self.measure.frames != 0 {
+                        self.presenter = None;
+                        self.config = None;
+                    }
+                    return Ok(false);
+                }
+                session.page.window_presents.as_mut().expect("window session").observe(state.window_image.revision, frame);
+            }
             if size.width == 0 || size.height == 0 {
+                self.config = None;
                 return Ok(false);
             }
-            let linear = self.options.linear_swapchain.unwrap_or(true);
-            let config = gpu::surface_config(surface, &gpu.adapter, size.width, size.height, self.options.vsync, linear)
-                .ok_or("the window takes no picture of this GPU")?;
-            surface.configure(&gpu.device, &config);
-            self.measure.swapchain = Some(format!("{{\"format\":{},\"mode\":{}}}",
-                crate::json::quote(&format!("{:?}", config.format)), crate::json::quote(&format!("{:?}", config.present_mode))));
-            if other || self.config.as_ref().is_some_and(|before| before.format != config.format) {
-                self.presenter = Some((gpu.device.clone(), Presenter::new(&gpu.device, config.format)));
+            let configured = self.config.as_ref().map(|c| (c.width, c.height));
+            if needs_configuration(configured, (size.width, size.height), other) {
+                let started = Instant::now();
+                let linear = self.options.linear_swapchain.unwrap_or(true);
+                let Some(adapter) = entry.adapter.as_ref() else { return Ok(false) };
+                let Some(config) = gpu::surface_config(surface, adapter, size.width, size.height, self.options.vsync, linear) else {
+                    if prepare_only { return Ok(false); }
+                    return Err("the window takes no picture of this GPU".into());
+                };
+                surface.configure(&entry.device, &config);
+                if prepare_only || self.measure.frames < 2 {
+                    let name = if prepare_only { "prepareSurface" } else { "firstSurface" };
+                    Self::accumulate(&mut self.measure.phases, name, started);
+                }
+                self.measure.swapchain = Some(format!("{{\"format\":{},\"mode\":{}}}",
+                    crate::json::quote(&format!("{:?}", config.format)), crate::json::quote(&format!("{:?}", config.present_mode))));
+                if other || self.presenter.as_ref().is_some_and(|(_, p)| p.format() != config.format) {
+                    let mut presenter = Presenter::new(&entry.device, config.format);
+                    if prepare_only {
+                        let started = Instant::now();
+                        presenter.prepare(&entry.device, state.canvases.get(1).is_some_and(|ui| ui.device == id));
+                        Self::accumulate(&mut self.measure.phases, "preparePipeline", started);
+                    }
+                    self.presenter = Some((entry.device.clone(), presenter));
+                }
+                self.config = Some(config);
             }
-            self.config = Some(config);
         }
+        if prepare_only { return Ok(false); }
         let texture = match surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(texture) | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => texture,
+            wgpu::CurrentSurfaceTexture::Success(texture) => texture,
+            wgpu::CurrentSurfaceTexture::Suboptimal(texture) => {
+                self.config = None;
+                texture
+            }
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
                 self.config = None;
                 return Ok(false);
@@ -502,6 +596,9 @@ impl App {
         }
         gpu.queue.submit([encoder.finish()]);
         gpu.queue.present(texture);
+        if self.measure.window.is_none() {
+            self.measure.phases.push(("firstPresent", crate::ms(self.process_start.elapsed())));
+        }
         session.page.window_presents.as_mut().expect("window session").presented(frame);
         self.measure.window = Some(((size.width, size.height), gpu::Viewport::whole((size.width, size.height))));
         Ok(true)
@@ -509,8 +606,22 @@ impl App {
 
     fn draw(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
         self.flush_mouse();
-        self.send_pads();
+        if !self.lock.loading.get() { self.send_pads(); }
         let started = Instant::now();
+        if self.ready && self.measure.frames == 0 {
+            if let Some(ready) = self.measure.ready_ms {
+                self.measure.phases.push(("readyToDraw", crate::ms(started - self.process_start) - ready));
+            }
+        } else if !self.ready {
+            if let Some(last) = self.measure.last_frame {
+                let gap = crate::ms(started - last);
+                if let Some((_, max)) = self.measure.phases.iter_mut().find(|(key, _)| *key == "loadingGapMax") {
+                    *max = max.max(gap);
+                } else {
+                    self.measure.phases.push(("loadingGapMax", gap));
+                }
+            }
+        }
         if let (Some(last), true) = (self.measure.last_frame.replace(started), self.ready) {
             self.measure.interval.push(crate::ms(started - last));
         }
@@ -521,7 +632,10 @@ impl App {
             ctl.inject(&mut session.runtime, &mut self.measure, ((ratio, ratio), ratio), place)?;
         }
         session.frame(&mut self.measure)?;
-        if !self.present()? {
+        let presented = self.present(false)?;
+        #[cfg(windows)]
+        if presented && self.lock.loading.get() { self.retire_card(); }
+        if !presented {
             self.next_frame = self.next_frame.max(started + Duration::from_millis(8));
         }
         self.show_cursor();
@@ -532,7 +646,11 @@ impl App {
         if self.measure.first_frame_ms.is_none() {
             self.measure.first_frame_ms = Some(crate::ms(self.process_start.elapsed()));
             self.measure.phases.push(("firstFrame", gpu::elapsed_ms(started)));
+        }
+        if self.reveal.is_some() && can_reveal(presented, false, self.paused || self.minimized, self.closing.is_some()) {
+            let reveal_start = Instant::now();
             self.show_window();
+            self.measure.phases.push(("revealCost", gpu::elapsed_ms(reveal_start)));
         }
         if let (Some(ctl), Some(session)) = (self.control.as_mut(), self.session.as_ref()) {
             ctl.completed(self.measure.frames, || session.page.control_picture())?;
@@ -547,9 +665,23 @@ impl App {
         Ok(())
     }
 
+    #[cfg(windows)]
+    fn retire_card(&mut self) {
+        drop(self.splash.take());
+        self.lock.loading.set(false);
+        self.pads.changed = true;
+        self.measure.phases.push(("loadingCardEnd", crate::ms(self.process_start.elapsed())));
+    }
+
     fn show_window(&mut self) {
         if let (Some(_), Some(window)) = (self.reveal.take(), self.window.as_ref()) {
+            self.measure.phases.push(("beforeReveal", crate::ms(self.process_start.elapsed())));
             window.set_visible(true);
+            self.measure.phases.push(("afterReveal", crate::ms(self.process_start.elapsed())));
+            // Window state only. Do not label this a scan-out or even a compositor timestamp.
+            if window.is_visible() == Some(true) && window.is_minimized() == Some(false) {
+                self.measure.phases.push(("visibleFlag", crate::ms(self.process_start.elapsed())));
+            }
         }
     }
 
@@ -559,7 +691,7 @@ impl App {
         let size = crate::opening_size(self.scene.size.unwrap_or((1280, 720)), monitor.map(|monitor| (monitor.size(), monitor.scale_factor())),
             self.options.scale.max(1.0));
         let title = self.scene.title.as_deref().unwrap_or("Egret");
-        // Hidden until there is something to see.
+        // Show the window with a native loading card or its first game picture.
         let attributes = Window::default_attributes().with_title(title).with_visible(false).with_inner_size(size);
         let attributes = if self.control.is_some() { attributes.with_active(false) } else { attributes };
         let window = Arc::new(event_loop.create_window(attributes).map_err(|error| format!("window: {error}"))?);
@@ -567,9 +699,46 @@ impl App {
         self.reveal = Some(Instant::now() + Duration::from_secs(3));
         self.window = Some(window.clone());
         self.measure.phases.push(("window", gpu::elapsed_ms(started)));
-        let started = Instant::now();
-        let (gpu, surface) = gpu::open(self.options.backend, self.options.software, self.options.compiler, self.options.power, Some(&window))?;
-        self.measure.phases.push(("gpuOpen", gpu::elapsed_ms(started)));
+        // Never block the HWND owner waiting for a driver. It may need
+        // synchronous window messages while selecting the adapter.
+        #[cfg(windows)]
+        let began = Instant::now();
+        #[cfg(windows)]
+        if let Some(select) = gpu::first_window(self.options.backend, self.options.compiler, self.options.power, &window) {
+            let (tx, result) = std::sync::mpsc::channel();
+            let proxy = self.proxy.clone();
+            let worker = std::thread::Builder::new().name("egret-adapter".into()).spawn(move || {
+                let opened = std::panic::catch_unwind(std::panic::AssertUnwindSafe(select))
+                    .unwrap_or_else(|_| Err("the graphics worker stopped during initialization".into()));
+                let _ = tx.send(opened);
+                let _ = proxy.send_event(());
+            });
+            if worker.is_ok() {
+                if self.control.is_none() {
+                    if let Some(card) = splash::Splash::new(&window, title) {
+                        self.show_window();
+                        card.paint();
+                        self.measure.phases.push(("loadingCard", crate::ms(self.process_start.elapsed())));
+                        self.lock.loading.set(true);
+                        self.splash = Some(card);
+                    }
+                }
+                let started = Instant::now();
+                // If speculative parsing fails, preserve the normal bootstrap and error order.
+                let source = crate::read_script(&self.options, "scene.js")
+                    .and_then(|text| js::Prepared::parse(&text, self.options.v8_flags.as_deref())).ok();
+                self.measure.phases.push(("parallelParse", gpu::elapsed_ms(started)));
+                self.opening = Some(Opening { started: began, result, source, cancelled: false });
+                return Ok(());
+            }
+        }
+        let opened = gpu::open(self.options.backend, self.options.software, self.options.compiler, self.options.power, Some(&window))?;
+        self.start_session(opened, None)
+    }
+
+    fn start_session(&mut self, (gpu, surface): Opened, prepared: Option<js::Prepared>) -> Result<(), String> {
+        let window = self.window.as_ref().ok_or("window closed")?.clone();
+        self.measure.phases.push(("gpuOpen", gpu.times.total));
         eprintln!("egret: {:?} adapter {} ({:?})", gpu.info.backend, gpu.info.name, gpu.info.device_type);
         let started = Instant::now();
         let (size, ratio) = self.size().unwrap_or(((1280.0, 720.0), 1.0));
@@ -577,7 +746,7 @@ impl App {
         self.surface = surface;
         // A window opened in the background may never receive an initial
         // Focused(false). Give the host and the scene the same snapshot.
-        let mut session = Session::open(&self.options, &self.scene, gpu, size, ratio, |runtime| {
+        let mut session = Session::open(&self.options, &self.scene, gpu, size, ratio, prepared, |runtime| {
             self.focused = window.has_focus();
             runtime.with_global(|scope, _| {
                 scope.set_slot(PageWindow(window, self.lock.clone()));
@@ -638,7 +807,40 @@ impl App {
         Ok(false)
     }
 
+    fn accumulate(phases: &mut Vec<(&'static str, f64)>, name: &'static str, since: Instant) {
+        let value = gpu::elapsed_ms(since);
+        if let Some(p) = phases.iter_mut().find(|p| p.0 == name) {
+            p.1 += value;
+        } else {
+            phases.push((name, value));
+        }
+    }
+
     fn step(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
+        #[cfg(windows)]
+        if let Some(job) = self.opening.as_ref() {
+            use std::sync::mpsc::TryRecvError;
+            // Clear the pending wait even on cancellation or a parse error.
+            event_loop.set_control_flow(ControlFlow::Poll);
+            let opened = match job.result.try_recv() {
+                Ok(result) => result,
+                Err(TryRecvError::Empty) => {
+                    // A user event wakes us promptly. Keep a deadline too:
+                    // boot failure can leave a hidden HWND with no further events.
+                    event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(16)));
+                    return Ok(());
+                }
+                Err(TryRecvError::Disconnected) => return Err("the graphics worker exited".into()),
+            };
+            let job = self.opening.take().expect("pending adapter");
+            if job.cancelled {
+                self.end(event_loop);
+                return Ok(());
+            }
+            let opened = opened.or_else(|error| gpu::remaining(self.options.backend, self.options.software, self.options.compiler,
+                self.options.power, self.window.as_ref(), Some((job.started, error))))?;
+            self.start_session(opened, job.source)?;
+        }
         let Some(session) = self.session.as_mut() else { return Ok(()) };
         session.turn()?;
         if let Some(asked) = self.closing {
@@ -653,6 +855,7 @@ impl App {
             self.ready = true;
             self.pads.changed = true;
             self.measure.ready_ms = Some(crate::ms(self.process_start.elapsed()));
+            if self.reveal.is_none() { self.update_hidden(); }
         }
         if self.method.types() {
             self.settle_typing();
@@ -661,11 +864,21 @@ impl App {
         if let Some(text) = typing::direct::take() {
             self.tell_typing(Some(typing::Told::Typed(text)));
         }
-        if self.reveal.is_some_and(|due| Instant::now() >= due) {
+        if self.reveal.is_some_and(|due| Instant::now() >= due)
+            && can_reveal(false, true, self.paused || self.minimized, self.closing.is_some()) {
             self.show_window();
+        }
+        // A game may be waiting for a key before drawing anything.
+        #[cfg(windows)]
+        if self.lock.loading.get() && self.measure.ready_ms.is_some_and(|ms| card_expired(crate::ms(self.process_start.elapsed()) - ms)) {
+            self.retire_card();
         }
         if self.ready && self.control.is_some() && !self.control_turn(event_loop)? {
             return Ok(());
+        }
+        #[cfg(windows)]
+        if !self.ready && self.control.is_none() && self.config.is_none() && !self.paused && !self.minimized && !self.ended {
+            self.present(true)?;
         }
         let now = Instant::now();
         if !self.paused && now >= self.next_frame {
@@ -709,6 +922,14 @@ impl ApplicationHandler for App {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         if self.ended {
             return;
+        }
+        if self.lock.loading.get() || !self.ready {
+            match &event {
+                WindowEvent::CursorMoved { position, .. } => return loading_pointer(&mut self.mouse, Some((position.x, position.y))),
+                WindowEvent::CursorLeft { .. } => return loading_pointer(&mut self.mouse, None),
+                WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } | WindowEvent::Ime(_) | WindowEvent::KeyboardInput { .. } => return,
+                _ => {}
+            }
         }
         if self.lock.active.get() && matches!(event, WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. }) {
             if let Some(place) = self.place() {
@@ -790,7 +1011,44 @@ impl ApplicationHandler for App {
 
 #[cfg(test)]
 mod tests {
-    use super::{caret_area, change_fullscreen, direct_text, Fullscreen, MouseLock, Presents};
+    use super::{can_reveal, caret_area, change_fullscreen, direct_text, needs_configuration, Fullscreen, MouseLock, Presents};
+
+    #[test]
+    fn the_first_click_keeps_the_last_position_but_no_press_from_loading() {
+        use winit::event::MouseButton::Left;
+        let mut mouse = crate::pointer::Mouse::default();
+        super::loading_pointer(&mut mouse, Some((1.0, 2.0)));
+        super::loading_pointer(&mut mouse, Some((3.0, 4.0)));
+        assert!(mouse.take_move().is_none());
+        assert!(mouse.press(Left, false).is_none());
+        assert_eq!(mouse.press(Left, true).unwrap().at, (3.0, 4.0));
+        super::loading_pointer(&mut mouse, None);
+        assert!(mouse.press(Left, false).is_none());
+    }
+
+    #[test]
+    fn a_game_waiting_for_input_can_retire_the_loading_card_without_a_submission() {
+        assert!(!super::card_expired(2999.9));
+        assert!(super::card_expired(3000.0));
+    }
+
+    #[test]
+    fn a_resize_notification_is_not_always_a_new_surface() {
+        let size = (1920, 1080);
+        assert!(!needs_configuration(Some(size), size, false));
+        assert!(needs_configuration(Some(size), (1280, 720), false));
+        assert!(needs_configuration(Some(size), size, true));
+        assert!(needs_configuration(None, size, false));
+    }
+
+    #[test]
+    fn a_ready_callback_without_a_picture_does_not_show_a_blank_window() {
+        assert!(!can_reveal(false, false, false, false));
+        assert!(can_reveal(true, false, false, false));
+        assert!(can_reveal(false, true, false, false));
+        assert!(!can_reveal(true, true, true, false));
+        assert!(!can_reveal(true, true, false, true));
+    }
 
     #[test]
     fn a_canvas_uses_css_caret_units_and_never_types_an_ordinary_key_twice() {

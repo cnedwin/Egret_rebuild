@@ -107,6 +107,21 @@ Check `document.fullscreenEnabled`. In a focused, visible window, `await canvas.
 
 Use `await document.exitFullscreen()` to leave. Escape exits full screen and releases the pointer. Losing focus releases the pointer but the window manager decides the window mode. Bind any other shortcuts in the game.
 
+## Investigate startup stalls
+
+On Windows a DX12 or Vulkan window can show the game title on a temporary loading card during adapter selection. Parsing and execution stay on the page thread. Once the canvas has a device, the player can configure the window surface during loading. The card takes no game input and adds no game updates or game frames. Existing loading callbacks and clocks keep running. It retires on the first presentation of a written main canvas. If three seconds pass after readiness without a successful presentation of the main canvas, the card yields the window so a game waiting for input can proceed. A window with a control channel keeps the existing background policy.
+
+Headless runs have no reveal cost. Explicit DX12 and Vulkan runs on Windows can overlap device selection and script parsing. Automatic selection retains the original fallback order. A game that skips its loading screen still needs to [draw its first picture during loading](world3d-app.md) to upload its own scene resources early. Record time from process start to the first game picture, usable input and audiovisual readiness separately. Intervals alone miss some of this work.
+
+Alternate runs of the same scene, input sequence, backend and dimensions. Keep first visits separate from repeat visits. Keep executable paths and caches stable throughout a comparison. A WebGPU player's `--report` includes the following measurements.
+
+- In `startupMs`, `beforeReveal`, `afterReveal`, `loadingCard`, `firstPresent` and `loadingCardEnd` are milliseconds since process start. Unused stages can be absent. Neither a window call returning nor submission proves scan-out.
+- `parallelParse`, `gpuOpen`, `prepareSurface`, `preparePipeline` and `readyToDraw` are durations. Device selection and parsing can overlap. Do not add them. `readyToDraw` is the time between host readiness and the first ready callback starting.
+- `frameIntervalsMs` retains the first 8192 intervals in order. `intervalMs` covers the entire run. A window with loading callbacks includes the transition to the first ready callback. In headless mode interval i starts at frame i and ends at the next frame start, counting from zero.
+- Headless `fixedStepWaitMs` summarizes waits for background results before advancing virtual time. The wait before frame i remains in the previous real interval. Keep this cost in the trace and measure interactive cadence separately.
+
+On an interactive Windows desktop add `--startup-window` to `runtime-sdk/desktop/webgpu/verify.mjs` to check the handoff in a visible window. The default headless tests check static preparation, subsequent input, frame counts and agreement between the raw trace and the summary.
+
 ## Check window presentation and sound
 
 Only a windowed report includes `webgpu.windowPresents`. It counts `queue.present` calls (`calls`), first presentations after a canvas update (`fresh`), repeats (`repeats`) and calls before startup completes (`beforeReady`). A new or cleared canvas texture, a render pass, a write or a copy to it counts as an update even if the pixels look identical. A failed surface acquisition adds no call.
@@ -215,7 +230,7 @@ node runtime-sdk/desktop/webgpu/verify.mjs --host <egret-desktop> --esbuild <esb
 node runtime-sdk/desktop/webgpu/compare.mjs --host <egret-desktop> --scene packed --playwright <playwright> --browser <Edge or Chrome> --time-frames 400 --out compared
 ```
 
-`verify.mjs` runs without a window. It checks the answers of WebGPU and the page, input, the same picture twice, a lost device, a change of size, and that a long run keeps its number of GPU objects. `compare.mjs` draws the same bundle in the host and in a headless browser. It writes both pictures, their difference eightfold, and timings.
+`verify.mjs` runs without a window by default. It checks the answers of WebGPU and the page, input, the same picture twice, a lost device, a change of size, and that a long run keeps its number of GPU objects. `compare.mjs` draws the same bundle in the host and in a headless browser. It writes both pictures, their difference eightfold, and timings.
 
 ## What was measured
 

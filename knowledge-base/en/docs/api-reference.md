@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 56 entries, 2351 exports; 90 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 56 entries, 2353 exports; 90 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -1203,6 +1203,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PostPassOptions3D` | interface | A post pass to make: its shader in the languages it is to run in, and where in the chain it stands. |
 | `PostPassStage3D` | type | Where in the chain a pass runs. |
 | `PostProcessSettings3D` | interface | What is done to a frame after it is drawn: bloom, antialiasing, color, vignette, ambient occlusion, depth of field and outlines. |
+| `prepareFirstFrame3D` | function | Draw one static loading picture before starting the game loop. |
 | `RegionHandoff3D` | interface | A local queue for preparing, replacing and releasing the regions near a moving focus. |
 | `RegionHandoffBudget3D` | interface | Limits on starting preparations and attaching their results during one pump. |
 | `RegionHandoffOptions3D` | interface | Region selection, asynchronous preparation and ownership callbacks for one scene. |
@@ -1377,6 +1378,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `PostPassOptions3D` | interface | A post pass to make: its shader in the languages it is to run in, and where in the chain it stands. |
 | `PostPassStage3D` | type | Where in the chain a pass runs. |
 | `PostProcessSettings3D` | interface | What is done to a frame after it is drawn: bloom, antialiasing, color, vignette, ambient occlusion, depth of field and outlines. |
+| `prepareFirstFrame3D` | function | Draw one static loading picture before starting the game loop. |
 | `RegionHandoff3D` | interface | A local queue for preparing, replacing and releasing the regions near a moving focus. |
 | `RegionHandoffBudget3D` | interface | Limits on starting preparations and attaching their results during one pump. |
 | `RegionHandoffOptions3D` | interface | Region selection, asynchronous preparation and ownership callbacks for one scene. |

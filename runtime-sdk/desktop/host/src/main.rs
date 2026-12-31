@@ -583,7 +583,7 @@ fn shader_threads(options: &Options, gpu: &gpu::Gpu, windowed: bool) -> usize {
 /// The script engine with the services of the host, before the scene runs.
 /// `world3d` says the GPU draws World3D; the scene then declares it. A game
 /// that fills the window has `room`.
-fn open_runtime(options: &Options, text_density: f64, world3d: bool, room: Option<room::Room>) -> Result<js::Runtime, String> {
+fn open_runtime(options: &Options, text_density: f64, world3d: bool, room: Option<room::Room>, prepared: Option<js::Prepared>) -> Result<js::Runtime, String> {
     let assets = assets::Assets::open(&options.scene)?;
     let save_dir = options.save_dir.clone().unwrap_or_else(|| default_save_dir(&options.scene));
     let save = save::SaveStore::open(&save_dir);
@@ -607,7 +607,10 @@ fn open_runtime(options: &Options, text_density: f64, world3d: bool, room: Optio
     if let Some(profile) = net::Profile::read(&options.scene)? {
         state.network = Some(net::Network::start(profile, net::Tls::new(options.test_ca.as_deref())?)?);
     }
-    let mut runtime = js::Runtime::new(state, options.v8_flags.as_deref());
+    let mut runtime = match prepared {
+        Some(script) => script.install(state),
+        None => js::Runtime::new(state, options.v8_flags.as_deref()),
+    };
     runtime.run_script("prelude.js", PRELUDE)?;
     if options.headless && options.fixed_step {
         runtime.run_script("fixed-step.js", FIXED_STEP)?;
@@ -621,11 +624,12 @@ fn read_script(options: &Options, name: &str) -> Result<String, String> {
 }
 
 fn run_scene(options: &Options, runtime: &mut js::Runtime) -> Result<(), String> {
+    if let Some(result) = runtime.run_prepared() { return result; }
     runtime.run_script("scene.js", &read_script(options, "scene.js")?)
 }
 
 fn load_runtime(options: &Options, text_density: f64, world3d: bool, room: Option<room::Room>) -> Result<js::Runtime, String> {
-    let mut runtime = open_runtime(options, text_density, world3d, room)?;
+    let mut runtime = open_runtime(options, text_density, world3d, room, None)?;
     run_scene(options, &mut runtime)?;
     Ok(runtime)
 }
@@ -682,6 +686,7 @@ struct Measure {
     encode: Vec<f64>,
     gpu: Vec<f64>,
     interval: Vec<f64>,
+    replay_barrier: Vec<f64>,
     last_frame: Option<Instant>,
     frames: u32,
     /// Injected headless touches the scene accepted, of those sent.
@@ -848,6 +853,14 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
     fields.push(format!("\"encodeMs\":{}", summary(&measure.encode)));
     fields.push(format!("\"gpuWaitMs\":{}", summary(&measure.gpu)));
     fields.push(format!("\"intervalMs\":{}", summary(&measure.interval)));
+    if !measure.replay_barrier.is_empty() {
+        fields.push(format!("\"fixedStepWaitMs\":{}", summary(&measure.replay_barrier)));
+    }
+    // Keep a bounded, unfiltered prefix for startup comparisons. The summary covers the full run.
+    if measure.webgpu.is_some() && options.report.is_some() {
+        let prefix = measure.interval.iter().take(8192).map(|ms| format!("{ms:.6}")).collect::<Vec<_>>();
+        fields.push(format!("\"frameIntervalsMs\":[{}]", prefix.join(",")));
+    }
     fields.push(format!("\"stalls\":[{}]", measure.stalls.join(",")));
     fields.push(format!("\"fixedStep\":{}", options.headless && options.fixed_step));
     if let Some(ms) = measure.virtual_ready_ms {
