@@ -186,7 +186,7 @@ function ended(more = {}, known = {}) {
   const job = (id, rest) => ({ id, kind: 'piece', names: [id], status: 'done', files: [], turns: 1, ...rest }),
     way = (name, rest) => ({ ...job(`way-${name}`), kind: 'walk', names: [name], marks: ['Shop'], ...rest }),
     run = {
-      ...{ title: 'Boats <7>', engine: '7.6.0', screens, decisions, unreachable: ['The end of the last level'] },
+      ...{ title: 'Boats <7>', engine: '7.7.0', screens, decisions, unreachable: ['The end of the last level'] },
       jobs: [
         ...[job('Home'), job('Shop'), way('01'), way('02')],
         { ...way('phone'), id: 'window-phone', names: ['390x844'], view: '390x844', density: 3, steps: ['01.mjs'] },
@@ -228,7 +228,7 @@ test('the page of the report speaks to the owner of the game, and runs nothing',
   assert.doesNotMatch(page, /<script|undefined|\[object|\{\w+\}<|onclick/);
   assert.match(page, /^<!DOCTYPE html>[^]*<html lang="zh-CN">[^]*Content-Security-Policy[^>]*default-src 'none'/i);
   assert.match(page, /<title>Boats &lt;7&gt;/);
-  assert.match(told, /已经是白鹭 7\.6\.0 的游戏了，可以接着往下做。/);
+  assert.match(told, /已经是白鹭 7\.7\.0 的游戏了，可以接着往下做。/);
   assert.match(told, /比了 4 幅画面：1 幅一致，3 幅画面有意和原作不同/);
   assert.match(told, /走了 2 条走法，每一条都是从打开游戏开始的一串点击；换成 390×844 的屏幕，又走了其中 1 条。/);
   assert.match(
@@ -632,7 +632,7 @@ test('the commands in the guide of the new project can be copied line by line', 
   for (const language of ['zh-CN', 'en']) {
     const dir = folder(t, { 'my boats/design/ledger.json': '{ "units": {} }', 'my boats/src/parts/index.ts': '' }),
       run = {
-        ...{ title: 'Boats', tool: '1.7.0', engine: '7.6.0', study: { place: 'study' }, jobs: [], questions: [] },
+        ...{ title: 'Boats', tool: '1.7.1', engine: '7.7.0', study: { place: 'study' }, jobs: [], questions: [] },
         ...{ notes: [], unreachable: [], usage: { turns: 0 } }
       },
       state = { run, folder: path.join(dir, 'my boats-migration'), change: act => act() },
@@ -652,7 +652,7 @@ test('the commands in the guide of the new project can be copied line by line', 
     ]) {
       const known = help.split('\n').find(one => one.startsWith(`egret-migrate ${name} `));
       // Whoever has only npx has no command of the name `egret-migrate`.
-      assert.ok(line.startsWith(`npx --yes @egret/migrate@1.7.0 ${name} --`), line);
+      assert.ok(line.startsWith(`npx --yes @egret/migrate@1.7.1 ${name} --`), line);
       for (const [option] of line.matchAll(/--(?!yes)[a-z-]+/g)) assert.ok(known.includes(option), `${name} ${option}`);
     }
   }

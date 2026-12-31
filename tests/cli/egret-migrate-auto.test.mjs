@@ -584,6 +584,22 @@ test('a TypeScript of the old project that does not fit hides none that was inst
   );
 });
 
+test('a missing explicit engine cannot be replaced by the cached target', async t => {
+  const old = folder(t),
+    tools = folder(t),
+    cache = 'node_modules/@egret/2d/egret2d.mjs',
+    options = { source: old, engine: 'chosen.mjs' };
+  put(tools, { [cache]: '/*! Egret engine ' + TARGET_ENGINE_VERSION + ' */\nexport {};' });
+  assert.equal(findTools(options, tools).engine, undefined);
+  const told = [];
+  await assert.rejects(gatherTools(options, { needs: ['engine'], tell: code => told.push(code), again: [] }), {
+    code: 'AUTO_ARGUMENTS'
+  });
+  assert.deepEqual(told, []);
+  put(old, { 'chosen.mjs': '/*! Egret engine 7.6.0 */\nexport {};' });
+  assert.equal(findTools(options, tools).engine, path.join(old, 'chosen.mjs'));
+});
+
 test('what npm says when it brings nothing is told as a reason and what to do about it', () => {
   const lines = (...all) => all.map(line => `npm error ${line}`).join('\n'),
     told = text => {

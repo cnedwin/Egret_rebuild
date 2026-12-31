@@ -15,7 +15,7 @@ import { createClassicFilters, engineShaders } from '../../tools/egret-migrate/c
 import { encodePng } from '../../tools/egret-migrate/rewrite/png.mjs';
 import { explain } from '../../tools/egret-migrate/rewrite/review.mjs';
 import { shaderLines } from '../../tools/egret-migrate/rewrite/review-report.mjs';
-import { compareShaders, gatherLooks } from '../../tools/egret-migrate/shaders/bench.mjs';
+import { compareShaders, engineOf, gatherLooks } from '../../tools/egret-migrate/shaders/bench.mjs';
 import { keepWorn, openNewShader, wornShaders } from '../../tools/egret-migrate/shaders/bench-page.mjs';
 import { combineShaders, shaderFile } from '../../tools/egret-migrate/shaders/convert.mjs';
 import { gatherShaders, momentsOf, motionOf } from '../../tools/egret-migrate/shaders/evidence.mjs';
@@ -87,6 +87,17 @@ const quoted = text =>
     .map(line => JSON.stringify(line + '\n'))
     .join(' +\n    ');
 const text = value => ({ text: value, marks: [] });
+test('shader checks use the engine shipped in Wing pages even after the web export renames its modules', t => {
+  const vendor = 'vendor/egret/egret2d';
+  const web = folder(t, { [vendor + '.js']: 'export {};', 'archive/egret2d.mjs': 'export {};' });
+  assert.equal(engineOf(web), path.join(web, vendor + '.js'));
+  fs.writeFileSync(path.join(web, vendor + '.mjs'), 'export {};');
+  assert.equal(engineOf(web), path.join(web, vendor + '.mjs'));
+  const classic = folder(t, { 'lib/egret2d.mjs': 'export {};' });
+  assert.equal(engineOf(classic), path.join(classic, 'lib/egret2d.mjs'));
+  assert.equal(engineOf(folder(t, { 'assets/egret2d.js': 'unrelated' })), undefined);
+});
+
 const about = (more = {}) => ({
   ...{ file: 'src/View.ts', line: 10, column: 3, class: 'View', method: 'open', holder: 'sweep' },
   ...{

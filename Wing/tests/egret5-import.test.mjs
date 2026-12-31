@@ -10,7 +10,7 @@ import test from 'node:test';
 import { checkEgret5, explained } from '../server/egret5-check.mjs';
 import { BuildBusy, BuildJobs } from '../server/build-jobs.mjs';
 import { Egret5Imports, finishedWords, ledgerOf, studied } from '../server/egret5-import.mjs';
-import { builtinEngineVersion } from '../server/engine-versions.mjs';
+import { BUILTIN_ENGINE_DIR, builtinEngineVersion } from '../server/engine-versions.mjs';
 import {
   COMPILER_SHA256,
   COMPILER_VERSION,
@@ -236,6 +236,9 @@ test('an import downloads its tools once, plays the old game, makes a project an
   for (const name of ['typescript', 'engine', 'esbuild', 'playwright'])
     assert.ok(path.isAbsolute(study.flags[name]), name);
   assert.ok(study.flags.typescript.startsWith(path.join(home, 'tools', 'typescript', COMPILER_VERSION)));
+  const engineDir =
+    builtinEngineVersion() === MIGRATE_ENGINE ? BUILTIN_ENGINE_DIR : path.join(home, 'engines', MIGRATE_ENGINE);
+  assert.equal(study.flags.engine, path.join(engineDir, 'egret2d', 'egret2d.mjs'));
   assert.ok(!study.env.some(name => name.startsWith('NODE_TEST')));
 
   // The project is one of the workspace's own: it opens, its types are there and a first version is kept.
@@ -244,6 +247,8 @@ test('an import downloads its tools once, plays the old game, makes a project an
   const { body: opened } = await ask('/api/projects/' + made.project.id);
   assert.equal(opened.project.title, '纸船');
   assert.equal(opened.project.engine, MIGRATE_ENGINE);
+  const saved = JSON.parse(fs.readFileSync(path.join(opened.project.diskPath, 'wing.project.json'), 'utf8'));
+  assert.deepEqual([saved.engine, saved.engineVersion], [MIGRATE_ENGINE, MIGRATE_ENGINE]);
   assert.equal(opened.project.backupCount, 1);
   assert.match(JSON.stringify(opened.chat ?? opened.messages ?? opened), /游戏还没有重写/);
   assert.ok(fs.existsSync(path.join(opened.project.diskPath, 'types/egret7-wing.d.ts')));
@@ -526,7 +531,7 @@ test('a download that is not what the registry records is refused, and without a
   served.state.tamper.add(`${MIGRATE_PACKAGE}@${MIGRATE_VERSION}`);
   const failed = await settled((await begin({ source })).id);
   assert.deepEqual([failed.state, failed.step, failed.error.code], ['failed', 'tools', 'MIGRATE_DOWNLOAD']);
-  assert.match(failed.says, /@egret\/migrate 1\.7\.0/);
+  assert.ok(failed.says.includes(`${MIGRATE_PACKAGE} ${MIGRATE_VERSION}`), failed.says);
   served.state.tamper.clear();
   await ask(`/api/egret5/imports/${failed.id}/resume`, {});
   assert.equal((await settled(failed.id)).state, 'made');

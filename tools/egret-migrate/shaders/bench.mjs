@@ -211,7 +211,8 @@ export async function compareShaders({
           trouble: made?.file ? `there is no ${made.file} in the project` : 'design/shaders.json names no file for it'
         };
       else if (draw) next = await draw('new', plan);
-      else if (!engine) next = { trouble: 'the pages of the new game hold no egret2d.mjs' };
+      else if (!engine)
+        next = { trouble: 'the pages of the new game hold no egret2d.mjs or Wing vendor/egret/egret2d.js' };
       else next = await drawNew(browser, { engine, project, plan });
       const judged = judgeDrawn({ old, next, moments, still }),
         pictures = {};
@@ -257,6 +258,12 @@ export function gatherLooks(looks) {
 
 /** The engine that the pages of a game hold. */
 export const engineOf = web => {
-  const key = web && keysUnder(web).find(one => /(?:^|\/)egret2d\.mjs$/.test(one));
+  if (!web) return undefined;
+  // Wing exports an ES module. The website builder renames it to .js unless that name was already taken.
+  // Keep the previous lookup for other layouts. A loose .js file may be an unrelated classic script.
+  const files = keysUnder(web);
+  const key =
+    ['vendor/egret/egret2d.mjs', 'vendor/egret/egret2d.js'].find(one => files.includes(one)) ??
+    files.find(one => /(?:^|\/)egret2d\.mjs$/.test(one));
   return key && path.join(web, key);
 };

@@ -20,13 +20,13 @@ Make the build from the sources as they are now. If the one in the project is mu
 Open a terminal in the folder of the project:
 
 ```sh
-npx --yes @egret/migrate@1.7.0 auto
+npx --yes @egret/migrate@1.7.1 auto
 ```
 
 A build that lies elsewhere is named with `--old`:
 
 ```sh
-npx --yes @egret/migrate@1.7.0 auto --old ../boats-web
+npx --yes @egret/migrate@1.7.1 auto --old ../boats-web
 ```
 
 It is taken as it is, even if it is older. Which scripts differ is told to you all the same.
