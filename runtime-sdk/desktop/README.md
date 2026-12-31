@@ -216,6 +216,10 @@ On the Windows development machine on 2026-12-21, the folder Wing wrote for `tid
 
 ## Prebuilt hosts
 
+[Egret Desktop Player 0.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.3.0) adds an opt-in [World3D WebGPU renderer](../../knowledge-base/en/docs/world3d-pc-webgpu.md) and [player controls](#control-a-development-player) for stepping through frames, recording and checking input. In a window, use `keyFocused` to discard a queued press if the player loses focus. Keep using `key` for headless replay.
+
+Before packaging a PC game with Engine 7.7.0, check the [release list](https://github.com/cnedwin/Egret_rebuild/releases) for your platform. Use Wing and a full kit with Studio 7.7.0 and host sources matching `desktop-host-v0.3.0`. Wing at that tag still bundles Studio 7.6.0. Run `node runtime-sdk/desktop/release.mjs source` in the kit root and compare the version and digest with `desktop-host.json`.
+
 [Egret Desktop Player 0.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.1) includes the embedded `fixed-step.js` in the source digest. It makes `Date` and `Math.random()` reproducible during fixed-step replay. If only this script changes, Wing still rejects the prebuilt host made with the old script.
 
 [Desktop host 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) runs Wing games whose interface is made with `createSkinUi`. A game that asks for it fills the window and follows its size. It is told of the whole mouse, its players type Chinese, Japanese and Korean with the input method of the system, and copy and paste. Sounds change their pitch, speed and pan while they play, and long texts no longer go missing.

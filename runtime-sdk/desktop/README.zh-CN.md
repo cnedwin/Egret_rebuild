@@ -216,6 +216,10 @@ steamcmd +login <账号> +run_app_build "$PWD/work/kite-steam/scripts/app_build_
 
 ## 预构建宿主
 
+[白鹭桌面播放器 0.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.3.0) 增加可选的 [World3D WebGPU 渲染路径](../../knowledge-base/Cns/docs/world3d-pc-webgpu.md)和[播放器控制命令](#控制开发版播放器)，支持逐帧调试、录像和核对输入。窗口模式下用 `keyFocused` 发送按键，播放器失焦时会丢弃排队中的按下请求。无头回放继续用 `key`。
+
+用引擎 7.7.0 打包 PC 游戏前，请先在[发行列表](https://github.com/cnedwin/Egret_rebuild/releases)核对目标平台的下载。Wing 和完整套件需配套 7.7.0 Studio，宿主源码须与 `desktop-host-v0.3.0` 一致。该标签下的 Wing 仍内置 7.6.0 Studio。请在套件根目录运行 `node runtime-sdk/desktop/release.mjs source`，将版本和摘要与 `desktop-host.json` 核对。
+
 [白鹭桌面播放器 0.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.1) 的源码摘要包含编入程序的 `fixed-step.js`。固定步长回放时，这个脚本让 `Date` 和 `Math.random()` 的结果可复现。只改这个脚本，Wing 也会拒绝复用基于旧脚本构建的预构建宿主。
 
 [桌面宿主 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) 能运行用 `createSkinUi` 做界面的 Wing 游戏。游戏写明后就占满窗口，并跟着窗口改变大小。游戏能收到整只鼠标的操作，玩家可以用系统的输入法输入中文、日文和韩文，也能复制和粘贴。声音的音高、速度和左右在播放中可以改，大段文字不再消失。
