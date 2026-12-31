@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { TARGET_ENGINE_VERSION } from '../../../tools/egret-migrate/compat/versions.mjs';
 import { beginRewrite } from '../../../tools/egret-migrate/rewrite/project.mjs';
 import { studyProject } from '../../../tools/egret-migrate/rewrite/study.mjs';
 import {
@@ -57,7 +58,7 @@ export async function beginGame(files, options = {}, names) {
       ledger = JSON.parse(fs.readFileSync(file, 'utf8'));
     fs.writeFileSync(file, JSON.stringify({ ...ledger, play: { ...ledger.play, names } }));
   }
-  const report = await beginRewrite({ source, study, out, typescript: compiler, engineVersion: '7.6.0', ...options }),
+  const report = await beginRewrite({ source, study, out, typescript: compiler, engineVersion: TARGET_ENGINE_VERSION, ...options }),
     read = name => fs.readFileSync(path.join(out, name), 'utf8');
   return { out, report, read, json: name => JSON.parse(read(name)) };
 }
