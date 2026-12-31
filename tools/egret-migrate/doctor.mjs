@@ -172,9 +172,13 @@ function inspectExports(text) {
   for (const { text: word, start } of sourceTokens(text)) {
     // Do not carry a declaration into an unrelated statement after an implicit semicolon.
     if (
+      !depth &&
       variableDepth === 0 &&
       word !== ',' &&
+      word !== '=' &&
       previous !== ',' &&
+      previous !== '=' &&
+      previous !== '>' &&
       /[\r\n\u2028\u2029]/.test(text.slice(lastEnd, start))
     )
       variableDepth = undefined;

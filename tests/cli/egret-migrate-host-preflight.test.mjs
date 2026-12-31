@@ -332,6 +332,14 @@ test('optional browser APIs must be exported, even when strict conversion finds 
     put('engine.mjs', 'function createGestures(){}\n' + sample);
     assert.equal(inspectEngineBundle(args.engine).features.gestures, false, sample);
   }
+  for (const sample of [
+    'export const first = () => {\n  return 1;\n}, createGestures = () => {};',
+    'export const first =\n  42, createGestures = () => {};',
+    'export const first = () =>\n  42, createGestures = () => {};'
+  ]) {
+    put('engine.mjs', sample);
+    assert.equal(inspectEngineBundle(args.engine).features.gestures, true, sample);
+  }
   put('engine.mjs', minimal);
   const features = inspectEngineBundle(args.engine).features;
   for (const key of ['bitmapfont', 'textInput', 'particles', 'gestures', 'semantics'])
