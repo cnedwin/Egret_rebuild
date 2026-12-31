@@ -6,7 +6,7 @@
 
 `parseKtx23D` 和 `parseKtx2Cube3D` 仍返回 RGBA8 或原来六种 `CompressedFormat3D` 块格式。已有游戏的六项格式表可继续使用。读电脑端新增格式时，请选用下文的电脑端读取器。二维贴图也可以向原读取器传入转码器，将数据转换为原有格式。
 
-原表 `COMPRESSED_BLOCK_BYTES_3D` 的六个键仍与 `CompressedFormat3D` 一致。用其中任意一个键读取都能得到数字。展开复制和 JSON 往返保留全部六项。需要八种格式时，用 `BlockFormat3D` 查询 `BLOCK_BYTES_3D`。为兼容使用过开发版的 JavaScript 代码，内置原表仍可直接读取 `bc5` 和 `bc6h`。两项均不可枚举，复制时不会带上。
+原表 `COMPRESSED_BLOCK_BYTES_3D` 的六个键仍与 `CompressedFormat3D` 一致。用其中任意一个键读取都能得到数字。展开复制和 JSON 往返保留全部六项。需要八种格式时，用 `BlockFormat3D` 查询 `BLOCK_BYTES_3D`。为兼容使用过开发版的 JavaScript 代码，内置原表仍可直接读取 `bc5` 和 `bc6h`。两项均不可枚举。`Reflect.ownKeys` 可读到这两个属性名，展开和 JSON 序列化会跳过它们。
 
 即使传入内置 Basis 适配器，电脑端读取器也会直接解包 BC5、BC6H 和半精度浮点层级。遇到二次压缩文件时，自定义解码器仍有优先权。请只返回一种数据表示，选择压缩块链或像素数据。
 

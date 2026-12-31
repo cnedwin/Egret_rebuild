@@ -2,11 +2,11 @@
   "date": "2026-12-30",
   "en": {
     "title": "A World3D mesh blends up to 32 morph targets at once",
-    "body": "Read `MAX_MORPH_INFLUENCES_3D` for the upper bound. `MESH3D_LIMITS` keeps its three keys. Set `mesh.maxMorphInfluences` to a number from 8, the default, to 32, and both backends draw as many of its morph targets together, in shadows and depth as well. A face with 52 shapes can speak and smile at once without losing the weak ones, and `createFacePlayer3D` follows the number of each mesh. The number chooses the shader, never the weights, so an expression never waits for one. Meshes that keep the default are drawn as before. See [more morph targets at once](docs/world3d-morph-influences.md)."
+    "body": "Read `MAX_MORPH_INFLUENCES_3D` for the upper bound. `MESH3D_LIMITS` keeps its three keys. Set `mesh.maxMorphInfluences` to a number from 8, the default, to 32, and both backends draw as many of its morph targets together, in shadows and depth as well. A face with 52 shapes can speak and smile at once. If more shapes are active than the mesh allows, the strongest weights win. `createFacePlayer3D` follows the limit on each mesh. The number chooses the shader, never the weights, so an expression never waits for one. Meshes that keep the default are drawn as before. See [more morph targets at once](docs/world3d-morph-influences.md)."
   },
   "zh": {
     "title": "World3D 的网格最多能同时混合 32 个变形目标",
-    "body": "用 `MAX_MORPH_INFLUENCES_3D` 读取上限。`MESH3D_LIMITS` 沿用原来的三个键。把 `mesh.maxMorphInfluences` 设成 8 到 32 之间的数（默认是 8），两种后端就会同时画这么多个变形目标，阴影和深度里也一样。有 52 个形状的脸可以一边说话一边笑，弱的形状不会丢；`createFacePlayer3D` 会按每个网格自己的数来。用哪个着色器只看这个数，不看当时的权重，所以做表情时不会停下来等着色器。没改过的网格画法和以前一样。详见[同时混合更多变形目标](docs/world3d-morph-influences.md)。"
+    "body": "用 `MAX_MORPH_INFLUENCES_3D` 读取上限。`MESH3D_LIMITS` 沿用原来的三个键。把 `mesh.maxMorphInfluences` 设成 8 到 32 之间的数（默认是 8），两种后端就会同时画这么多个变形目标，阴影和深度里也一样。有 52 个形状的脸可以一边说话一边笑。激活的形状多于网格上限时，保留权重最大的那些。`createFacePlayer3D` 遵循每个网格自己的上限。用哪个着色器只看这个数，不看当时的权重，所以做表情时不会停下来等着色器。没改过的网格画法和以前一样。详见[同时混合更多变形目标](docs/world3d-morph-influences.md)。"
   },
   "guide": [
     "morph-influences",
