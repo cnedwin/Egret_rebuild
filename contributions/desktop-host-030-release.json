@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/desktop-host-030-release.json",
+      "originRole": "First-party bilingual release notes for Egret Desktop Player 0.3.0. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

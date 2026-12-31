@@ -1,0 +1,11 @@
+{
+  "date": "2027-01-01",
+  "en": {
+    "title": "Desktop Player 0.3.0 adds optional WebGPU and frame controls",
+    "body": "World3D scenes can use the engine’s WebGPU renderer on the desktop. Existing scenes keep their renderer. Use `egret.player/1` to step through frames, take screenshots and record short clips. In a window, `keyFocused` drops queued presses on focus loss, even if the window regains focus before delivery. Use `key` for headless replay. Windows x64, Linux x64 and Apple silicon builds remain unsigned prototypes."
+  },
+  "zh": {
+    "title": "桌面播放器 0.3.0 增加可选 WebGPU 渲染和逐帧控制",
+    "body": "World3D 场景可在桌面上选用引擎的 WebGPU 渲染器。已有场景沿用原渲染路径。通过 `egret.player/1` 可逐帧调试、截图和录制短片。窗口失焦时，`keyFocused` 会丢弃排队中的按下请求，即使窗口在派发前恢复焦点也不会补按。无头回放请用 `key`。Windows x64、Linux x64 和 Apple 芯片 Mac 版本仍为未签名原型。"
+  }
+}
