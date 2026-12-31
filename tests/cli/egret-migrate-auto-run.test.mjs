@@ -669,23 +669,35 @@ test('what goes wrong on the way is made good, and what is wanted later is done 
   );
 
   // Whoever still looks through it wants something. Then nobody does, and it is over.
+  // A resumed run can still show the previous 'finished' state until its first new report.
   const stopping = new AbortController(),
-    ended = run({}, { signal: stopping.signal, stay: true }),
-    isOver = async () => {
-      while (held.state.run.status !== 'finished') await pause(20);
-    };
+    ready = Promise.withResolvers(),
+    changed = Promise.withResolvers();
   held.ends = [];
-  await pause(100);
-  await isOver();
-  doAct(held.state, 'note', { text: 'Make the boat blue.' }, { wake: held.wake, stop() {} });
-  await pause(100);
-  await isOver();
-  const wish = held.state.run.jobs.at(-1);
-  assert.deepEqual([wish.asked, wish.status, wish.met], ['Make the boat blue.', 'done', true]);
-  assert.deepEqual(calls('review').at(-1).ways, ['01', 'x-more', 'x-shop', 'late'], 'it may have broken something');
-  // Whoever sits at the terminal hears each time how it ended, and not only once they close the page.
-  assert.deepEqual(held.ends, ['finished', 'finished']);
-  stopping.abort(new Error('stopped'));
+  const ended = run(
+    {},
+    {
+      signal: stopping.signal,
+      stay: true,
+      ended(report) {
+        held.ends.push(report.status);
+        (held.ends.length === 1 ? ready : changed).resolve();
+      }
+    }
+  );
+  try {
+    await Promise.race([ready.promise, ended]);
+    doAct(held.state, 'note', { text: 'Make the boat blue.' }, { wake: held.wake, stop() {} });
+    await Promise.race([changed.promise, ended]);
+    const wish = held.state.run.jobs.at(-1);
+    assert.deepEqual([wish.asked, wish.status, wish.met], ['Make the boat blue.', 'done', true]);
+    assert.deepEqual(calls('review').at(-1).ways, ['01', 'x-more', 'x-shop', 'late'], 'it may have broken something');
+    // Whoever sits at the terminal hears each time how it ended, and not only once they close the page.
+    assert.deepEqual(held.ends, ['finished', 'finished']);
+  } finally {
+    stopping.abort(new Error('stopped'));
+    await ended;
+  }
   assert.equal((await ended).status, 'finished');
 
   // What the terminal is told is done as well.

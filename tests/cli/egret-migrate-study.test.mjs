@@ -970,7 +970,7 @@ test('what may not have run is told beside what did not, unless nothing was coun
 test('what is read first says the same in English and in Chinese', () => {
   const where = ['src/A.ts'],
     ledger = {
-      ...{ engine: '5.4.1', migrate: '1.7.0', modules: ['egret', 'eui'], notes: [{ path: '.', message: 'No theme.' }] },
+      ...{ engine: '5.4.1', migrate: '1.7.1', modules: ['egret', 'eui'], notes: [{ path: '.', message: 'No theme.' }] },
       page: { 'content-width': 640, 'content-height': 1136, 'scale-mode': 'fixedWidth', 'frame-rate': 60 },
       stops: [{ path: 'src', message: 'No entry.' }],
       units: [

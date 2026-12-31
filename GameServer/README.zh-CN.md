@@ -6,7 +6,7 @@
 
 同一桌号可连续开局，旧场次授权失效，服务端裁判无需占用玩家席位。节点池可跨主机分配新房间，运维控制台可查看集群余量，客户端可通过预设的备用入口重连。 [房间代次](docs/table-generations.zh-CN.md) · [部署与恢复](deploy/README.zh-CN.md) · [容量验收](docs/density.zh-CN.md)
 
-两个 EGS 0.8.5 客户端包都固定依赖 `@egret/engine@7.7.0`，新工程使用同版 2D 模块。场景和 `joinGameRoom` 需要共用一份引擎。Wing 1.9.0 的引擎 7.6.0 工程请保留 [EGS 0.8.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.4) 和 RSDK 1.3.1。仅升级客户端时可保留 0.8.4 服务端。详见[升级与回退](release/README.zh-CN.md)。
+两个 EGS 0.8.5 客户端包都固定依赖 `@egret/engine@7.7.0`，新工程使用同版 2D 模块，移动端配套 RSDK 1.4.1。场景和 `joinGameRoom` 需要共用一份引擎。Wing 1.9.0 的引擎 7.6.0 工程请保留 [EGS 0.8.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.4) 和 RSDK 1.3.1。仅升级客户端时可保留 0.8.4 服务端。详见[升级与回退](release/README.zh-CN.md)。
 
 试试八人棋盘游戏[《星桥》](docs/agent-workflow.zh-CN.md)。玩家轮流在 4×4 的棋盘上落子，服务端负责计分，只有当前玩家能看到合法落点。单人试玩时 Wing 可代持空席，加上 `--no-hold` 则能验证缺员时能否开局。
 

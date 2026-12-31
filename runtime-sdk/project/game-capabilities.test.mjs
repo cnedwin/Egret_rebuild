@@ -182,6 +182,81 @@ test('reports deterministic owner-relative import names from real absolute input
   assert.doesNotMatch(JSON.stringify(report),/C:\/private/);
 });
 
+// Compile a native game against the same alias used by the offline build kit.
+// Check both directions so a missing declaration or a type-only promise of a value fails.
+test('TypeScript games can use exactly the session values exported by the native player', async t => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'egret-native-session-types-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const session = await import('./native-play3d-session.mjs');
+  const declaration = fileURLToPath(new URL('./native-play3d-session.d.ts', import.meta.url));
+  const compiler = fileURLToPath(new URL('../../node_modules/typescript/bin/tsc', import.meta.url));
+  const names = Object.keys(session).map(name => '  ' + JSON.stringify(name) + ': true,');
+  await writeFile(path.join(directory, 'game.ts'), [
+    "import * as session from '@egret/native-play3d-session';",
+    'const settings: session.TemporalAA3D = session.createTemporalAA3D({sharpness: 0.3});',
+    'settings.reset();',
+    'const exportsInPlayer: Record<keyof typeof session, true> = {',
+    ...names,
+    '};'
+  ].join('\n'));
+  await writeFile(path.join(directory, 'tsconfig.json'), JSON.stringify({
+    compilerOptions: {
+      strict: true, noEmit: true, target: 'es2022', module: 'esnext', moduleResolution: 'bundler',
+      types: [], paths: {'@egret/native-play3d-session': [declaration]}
+    },
+    files: ['game.ts']
+  }));
+  await run(process.execPath, [compiler, '--project', directory, '--pretty', 'false']).catch(error => {
+    assert.fail(error.stdout || error.stderr || error.message);
+  });
+});
+
+function nativeExporters(project) {
+  const esbuild=process.env.EGRET_PLAYER_ESBUILD;
+  return {
+    android:(out,reportOnly=false)=>exportProject(project,out,esbuild,{capabilityReport:reportOnly}),
+    ios:(out,reportOnly=false)=>run(process.execPath,[fileURLToPath(new URL('../ios/prepare.mjs',import.meta.url)),
+      '--project',project,'--out',out,'--esbuild',esbuild,...(reportOnly ? ['--capability-report'] : [])]),
+    harmonyos:(out,reportOnly=false)=>run(process.execPath,[fileURLToPath(new URL('../harmonyos/prepare.mjs',import.meta.url)),
+      '--project',project,'--out',out,'--esbuild',esbuild,...(reportOnly ? ['--capability-report'] : [])])
+  };
+}
+
+test('Wind Pennant admits the portable World3D helper but game imports of its browser module stay blocked', {
+  skip: !process.env.EGRET_PLAYER_ESBUILD && 'Supply pinned esbuild 0.28.2 for the exporter integration.'
+}, async t => {
+  const directory=await mkdtemp(path.join(os.tmpdir(),'egret-pennant-report-'));
+  t.after(()=>rm(directory,{recursive:true,force:true}));
+  const game=path.join(directory,'game');
+  await run(process.execPath,[fileURLToPath(new URL('../examples/preview-game/prepare.mjs',import.meta.url)),game]);
+  const descriptor=path.join(game,'project.json');
+  const project=JSON.parse(await readFile(descriptor,'utf8'));
+  const exporters=nativeExporters(game);
+  for(const mode of ['diagnostic','required']){
+    if(mode==='required')await writeFile(descriptor,JSON.stringify({...project,nativeCapabilities:{required:[]}}));
+    for(const [target,exportGame] of Object.entries(exporters)){
+      const out=path.join(directory,mode+'-'+target);
+      await exportGame(out,mode==='diagnostic');
+      const report=JSON.parse(await readFile(path.join(out,'native-capabilities.json'),'utf8'));
+      assert.equal(report.profile.platform,target);
+      assert.equal(report.mode,mode);
+      assert.equal(report.admitted,true,JSON.stringify(report.unsupportedImports));
+      assert.equal(report.unsupportedImportCount,0);
+      assert.equal(report.potentialBrowserBundleCount,0);
+      assert.deepEqual(report.unsupportedRequirements,[]);
+    }
+  }
+  // Even an unused direct import must fail when the same module also arrives through the adapter.
+  const module=fileURLToPath(new URL('../../packages/engine/dist/web/world3d/textureStreaming3D.js',import.meta.url));
+  const entry=path.join(game,project.portableEntry);
+  await writeFile(entry,await readFile(entry,'utf8')+'\nimport '+JSON.stringify(module)+';\n');
+  for(const [target,exportGame] of Object.entries(exporters)){
+    const out=path.join(directory,'direct-'+target);
+    await assert.rejects(exportGame(out),/Native capability admission refused.*game\.mjs imports .*textureStreaming3D\.js/s);
+    await assert.rejects(access(out),{code:'ENOENT'});
+  }
+});
+
 // Actual esbuild graph and destination transaction, separate from device execution.
 test('all three exporters admit the narrow native entry and enforce the same strict report', {
   skip: !process.env.EGRET_PLAYER_ESBUILD && 'Supply pinned esbuild 0.28.2 for the exporter integration.'
@@ -198,17 +273,12 @@ test('all three exporters admit the narrow native entry and enforce the same str
   }
   await writeFile(path.join(project,'index.html'),'<script src="game.js"></script>');
   const esbuild=process.env.EGRET_PLAYER_ESBUILD;
-  const publicExport = {
-    android:(out,reportOnly=false)=>exportProject(project,out,esbuild,{capabilityReport:reportOnly}),
-    ios:(out,reportOnly=false)=>run(process.execPath,[fileURLToPath(new URL('../ios/prepare.mjs',import.meta.url)),
-      '--project',project,'--out',out,'--esbuild',esbuild,...(reportOnly ? ['--capability-report'] : [])]),
-    harmonyos:(out,reportOnly=false)=>run(process.execPath,[fileURLToPath(new URL('../harmonyos/prepare.mjs',import.meta.url)),
-      '--project',project,'--out',out,'--esbuild',esbuild,...(reportOnly ? ['--capability-report'] : [])])
-  };
+  const publicExport=nativeExporters(project);
   const goodSource=[
     "import {defineSharedGame} from '@egret/native-game';",
-    "import {createPlay3DSession,createRegionHandoff3D} from '@egret/native-play3d-session';",
-    'export async function openGame() { return [defineSharedGame, createPlay3DSession, createRegionHandoff3D]; }',
+    "import {createPlay3DSession,createRegionHandoff3D,createTemporalAA3D} from '@egret/native-play3d-session';",
+    "import {TextureStreamingSettings3D} from '@egret/native-world3d';",
+    'export async function openGame() { return [defineSharedGame, createPlay3DSession, createRegionHandoff3D, createTemporalAA3D, new TextureStreamingSettings3D()]; }',
     'globalThis.fixture = openGame;'
   ].join('\n');
   const browserSource=[

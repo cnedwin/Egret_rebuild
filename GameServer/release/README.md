@@ -30,7 +30,7 @@ For Wing 1.9.0 templates on Engine 7.6.0, keep [EGS 0.8.4](https://github.com/cn
 
 Check that `npm ls @egret/engine` lists only 7.7.0. When upgrading to the 0.8.5 client, remove the override for the old client and keep any unrelated overrides.
 
-Before building a mobile app with Engine 7.7.0, check the supported engine version in the [RSDK release notes](https://github.com/cnedwin/Egret_rebuild/releases). RSDK 1.3.1 requires Engine 7.6.0 and RSDK 1.3.0 requires 7.5.0.
+For mobile builds on Engine 7.7.0, use [RSDK 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.4.1). RSDK 1.3.1 requires Engine 7.6.0 and RSDK 1.3.0 requires 7.5.0.
 
 The full Windows installers for Wing 1.9.0 and 1.8.1 include EGS 0.8.4 and 0.8.3 respectively. In-app updates keep the original host. To test 0.8.5 in Wing, set `EGS_BIN` to the absolute path of the 0.8.5 executable and `EGS_PROJECT` to the absolute path of the matching project directory containing `game.json`. With Wing 1.5.1, run the CLI in a separate terminal.
 
@@ -64,7 +64,7 @@ node --test table/rules/tests/rules.test.mjs
 ./node_modules/.bin/egs --project table replay solo.egs
 ~~~
 
-Use the root client entry for rooms, `/scene` for Egret scenes, `/cloud` for player services and `/native` or `/cloud-native` with the RSDK network adapter. The [client guide](../docs/agent-workflow.md) covers Wing and native projects.
+Use the root client entry for rooms, `/scene` for Egret scenes, `/cloud` for player services and `/native` or `/cloud-native` with the RSDK network adapter. With standalone Android and iOS kits, copy the client into the game project and use [relative imports](../docs/agent-workflow.md#use-the-rsdk-network). The [client guide](../docs/agent-workflow.md) covers Wing and native projects.
 
 ## Optional Apple services
 

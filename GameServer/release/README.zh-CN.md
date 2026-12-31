@@ -30,7 +30,7 @@ Wing 1.9.0 模板使用引擎 7.6.0，配套 [EGS 0.8.4](https://github.com/cned
 
 运行 `npm ls @egret/engine` 应只看到 7.7.0。升级到 0.8.5 客户端时，删除上面为旧客户端添加的覆盖项，保留其他依赖设置。
 
-用引擎 7.7.0 构建移动应用前，请在[发行页](https://github.com/cnedwin/Egret_rebuild/releases)核对 RSDK 支持的引擎版本。RSDK 1.3.1 要求引擎 7.6.0，RSDK 1.3.0 要求 7.5.0。
+用引擎 7.7.0 构建移动应用时，请使用 [RSDK 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.4.1)。RSDK 1.3.1 要求引擎 7.6.0，RSDK 1.3.0 要求 7.5.0。
 
 Wing 1.9.0 的 Windows 完整安装包内置 EGS 0.8.4，Wing 1.8.1 内置 0.8.3。应用内更新保留原有宿主。要在 Wing 中测试 0.8.5，请把 `EGS_BIN` 设为 0.8.5 可执行文件的绝对路径，把 `EGS_PROJECT` 设为含 `game.json` 的同版工程目录的绝对路径。Wing 1.5.1 用户请在独立终端运行 CLI。
 
@@ -64,7 +64,7 @@ node --test table/rules/tests/rules.test.mjs
 ./node_modules/.bin/egs --project table replay solo.egs
 ~~~
 
-房间接口从客户端根入口导入，白鹭场景使用 `/scene`，玩家服务使用 `/cloud`，RSDK 网络适配使用 `/native` 或 `/cloud-native`。Wing 和原生工程接入见[客户端指南](../docs/agent-workflow.zh-CN.md)。
+房间接口从客户端根入口导入，白鹭场景使用 `/scene`，玩家服务使用 `/cloud`，RSDK 网络适配使用 `/native` 或 `/cloud-native`。独立 Android 和 iOS 套件请将客户端文件放入游戏工程，按[原生接入说明](../docs/agent-workflow.zh-CN.md#使用-rsdk-网络层)使用相对路径导入。Wing 和原生工程接入见[客户端指南](../docs/agent-workflow.zh-CN.md)。
 
 ## 可选的 Apple 服务
 
@@ -90,7 +90,7 @@ cargo build --locked --manifest-path GameServer/Cargo.toml --features apple-serv
 
 ## 从 0.7.x 升级
 
-协议仍为第 1 版。先备份数据库，将可编辑工程构建到新目录。新房间逐步切换，旧局及其重连继续使用原进程、密钥和数据库，排空前不要停服。回滚时先停止新版接收新房，待对局结束后再恢复原入口。
+协议仍为第 1 版。先备份数据库，将可编辑工程构建到新目录。新房间逐步切换，旧局及其重连继续使用原进程、密钥和数据库，排空前不要停服。回滚时先停止在 0.8.5 上开新房，待对局结束后再恢复原入口。
 
 本地开发仍可使用 `egs dev`，无需安装 Linux 或数据库。单机内存模式可使用[房间代次](../docs/table-generations.zh-CN.md)。跨主机请使用专用 PostgreSQL 数据库和加密私网，按[部署指南](../deploy/README.zh-CN.md)为各主机准备相同的游戏构建与签名密钥、各自的管理密钥。Linux 离线包由源码套件另行构建。
 

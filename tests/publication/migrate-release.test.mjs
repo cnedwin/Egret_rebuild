@@ -44,11 +44,11 @@ async function checkConversion(dir, bin, esbuild) {
   write('resource/default.res.json', { groups: [], resources: [] });
   const old = '/*! Egret engine 7.2.5 */\nexport {};';
   const current =
-    '/*! Egret engine 7.6.0 */\n/* KTX2_TRANSCODER_REQUIRED transcoderUrl wasmUrl */\nthrow new Error("must not run");';
+    '/*! Egret engine 7.7.0 */\n/* KTX2_TRANSCODER_REQUIRED transcoderUrl wasmUrl */\nthrow new Error("must not run");';
   write('egret2d.mjs', old);
   write('node_modules/@egret/2d/package.json', {
     name: '@egret/2d',
-    version: '7.6.0',
+    version: '7.7.0',
     exports: { '.': { import: './egret2d.mjs' }, './package.json': './package.json' }
   });
   write('node_modules/@egret/2d/egret2d.mjs', current);
@@ -79,12 +79,12 @@ async function checkConversion(dir, bin, esbuild) {
   assert.equal(report.engineReview.hosts['legacy-android'].limits.lastPage, 223);
   const read = name => JSON.parse(fs.readFileSync(path.join(out, name), 'utf8'));
   assert.deepEqual(read('conversion.json'), report);
-  assert.deepEqual(report.target, { version: '7.6.0', sha256: sha(current) });
+  assert.deepEqual(report.target, { version: '7.7.0', sha256: sha(current) });
   assert.equal(report.receipt.source.toolVersion, MIGRATE_VERSION);
   const history = read('history.json');
-  assert.equal(history.baseline.versions.engineVersion, '7.6.0');
+  assert.equal(history.baseline.versions.engineVersion, '7.7.0');
   assert.equal(history.transactions[0].source.toolVersion, MIGRATE_VERSION);
-  assert.equal(read('web/project.json').versions.engineVersion, '7.6.0');
+  assert.equal(read('web/project.json').versions.engineVersion, '7.7.0');
   const web = path.join(out, 'web');
   assert.equal(fs.readFileSync(path.join(web, 'egret2d.mjs'), 'utf8'), current);
   for (const file of ['compat/versions.mjs', 'compat/legacy-order.mjs', 'compat/legacy-pixel.mjs'])
@@ -93,7 +93,7 @@ async function checkConversion(dir, bin, esbuild) {
   const adapter = await import(pathToFileURL(path.join(web, 'legacy-web.mjs')).href);
   assert.equal(typeof adapter.launchLegacyWeb, 'function');
   const host = await import(pathToFileURL(path.join(web, 'compat/host-environment.mjs')).href);
-  assert.equal(host.browserEnvironment({}, 'webgl2', 'contain').engineVersion, '7.6.0');
+  assert.equal(host.browserEnvironment({}, 'webgl2', 'contain').engineVersion, '7.7.0');
   env.EGRET_MIGRATE_ENGINE = path.join(source, 'egret2d.mjs');
   const pinned = convert(path.join(dir, 'explicit'));
   assert.deepEqual(pinned.target, { version: '7.2.5', sha256: sha(old) });
@@ -216,7 +216,7 @@ function checkPort(dir, bin, typescript) {
   const engine = path.join(dir, 'port-engine.mjs');
   fs.writeFileSync(
     engine,
-    '/*! Egret engine 7.6.0 */\nexport { createBrowserGame, Mesh2D, createSharedGeometry2D, createSharedMaterial2D, ' +
+    '/*! Egret engine 7.7.0 */\nexport { createBrowserGame, Mesh2D, createSharedGeometry2D, createSharedMaterial2D, ' +
       'copyImageData2DPixels };\n'
   );
   const env = { ...process.env };
@@ -327,7 +327,7 @@ function checkAuto(dir, bin) {
     assert.ok(fs.statSync(path.join(home, file)).size, file);
   const call = (...args) => spawnSync(process.execPath, [bin, ...args], { cwd: dir, encoding: 'utf8' }),
     help = call('auto', '--help').stdout;
-  assert.match(help, /egret-migrate auto\n/);
+  assert.match(help, process.platform === 'win32' ? /egret-migrate\.cmd auto\n/ : /egret-migrate auto\n/);
   assert.ok(fs.existsSync(/(?:The guide: |全部说明：)(.*)/.exec(help)[1]), 'the guide that the help names is there');
   const run = call('auto', '--source', source, '--out', path.join(dir, 'x'), '--no-open');
   assert.equal(run.status, 1);
@@ -350,9 +350,9 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       sourceCommit: commit,
       out
     });
-    assert.equal(manifest.version, '1.7.0');
+    assert.equal(manifest.version, '1.7.1');
     assert.equal(manifest.sourceCommit, commit);
-    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.7.0.zip');
+    assert.equal(manifest.skillArchive.file, 'egret-migrate-skill-1.7.1.zip');
     assert.equal(sha(fs.readFileSync(path.join(out, manifest.skillArchive.file))), manifest.skillArchive.sha256);
     assert.deepEqual(
       manifest.packages.map(p => p.name),
@@ -427,7 +427,7 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       );
       assert.equal(lookup.status, 0, lookup.stderr);
       const { target, entries } = JSON.parse(lookup.stdout);
-      assert.equal(target, '7.6.0');
+      assert.equal(target, '7.7.0');
       assert.deepEqual(entries[0].requires, ['theme', 'textInput']);
       for (const edition of ['README.md', 'README.zh-CN.md']) {
         const guide = fs.readFileSync(path.join(extracted, edition), 'utf8');
@@ -436,7 +436,7 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
         assert.ok(guide.includes('Migrate ' + manifest.version));
         assert.ok(guide.includes('compatibilityOnly'));
         assert.ok(guide.includes('KTX2') && guide.includes('Basis Universal 2.50'));
-        assert.ok(guide.includes('--engine-version 7.6.0'));
+        assert.ok(guide.includes('--engine-version 7.7.0'));
         assert.ok(guide.includes('engine.features.display') && guide.includes('drawToTextureAsync'));
       }
 
@@ -460,10 +460,10 @@ test('source-bound Egret Migrate packages carry unified CLI, Agent skill and sub
       for (const edition of ['SKILL.md', 'SKILL.zh-CN.md']) {
         const instructions = fs.readFileSync(path.join(skillsOut, 'egret-migrate', edition), 'utf8');
         assert.ok(instructions.includes('Migrate ' + manifest.version));
-        assert.ok(instructions.includes('@egret/2d@7.6.0'));
+        assert.ok(instructions.includes('@egret/2d@7.7.0'));
         assert.doesNotMatch(instructions, /Migrate [\d.]+ (?:candidate|候选版)|after publication|正式发行后/i);
         assert.ok(instructions.includes('original.bones[].playback'));
-        assert.ok(instructions.includes('--engine-version 7.6.0'));
+        assert.ok(instructions.includes('--engine-version 7.7.0'));
         for (const hint of ['--target-host', 'renderer.diagnostics', 'offscreen', 'FIRST_PICTURES'])
           assert.ok(instructions.includes(hint), edition + ' is missing ' + hint);
         assert.ok(instructions.includes('caBX'));

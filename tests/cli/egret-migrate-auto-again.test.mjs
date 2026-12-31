@@ -28,6 +28,7 @@ import { planWork } from '../../tools/egret-migrate/auto/plan.mjs';
 import { autoMigrate } from '../../tools/egret-migrate/auto/run.mjs';
 import { gatherTools } from '../../tools/egret-migrate/auto/tools.mjs';
 import { wordsOf } from '../../tools/egret-migrate/auto/words.mjs';
+import { TARGET_ENGINE_VERSION } from '../../tools/egret-migrate/compat/versions.mjs';
 import { move, rm } from '../../tools/egret-migrate/files.mjs';
 import { beginRewrite } from '../../tools/egret-migrate/rewrite/project.mjs';
 import { studyProject } from '../../tools/egret-migrate/rewrite/study.mjs';
@@ -220,7 +221,10 @@ test('a migration goes on without what its owner cleared away since', async t =>
 fs.appendFileSync(new URL('heard.jsonl', import.meta.url), JSON.stringify(process.argv.slice(2)) + '\\n');
 await import('./command.mjs');`
   });
-  const again = more => run({ storage: save, steps: [mine], ...more }, { command: at('heard.mjs') });
+  // The automatically discovered engine serves the study. The comparison must use the exported game.
+  within(t, { EGRET_MIGRATE_ENGINE: undefined });
+  put(at('old'), { 'egret2d.mjs': `/*! Egret engine ${TARGET_ENGINE_VERSION} */` });
+  const again = more => run({ engine: undefined, storage: save, steps: [mine], ...more }, { command: at('heard.mjs') });
   await again({ until: 'plan' });
   rm(save);
   rm(mine);
@@ -235,9 +239,11 @@ await import('./command.mjs');`
   assert.deepEqual([status, pieces.done], ['finished', 2]);
   assert.ok(!log('--name-only').some(one => one.startsWith('design/work')));
   assert.ok(held.run.jobs.some(one => one.names[0] === 'mine'));
-  const saves = linesOf('heard.jsonl')
-    .filter(([name]) => name === 'review')
-    .map(words => read(words[words.indexOf('--storage') + 1]));
+  const heard = linesOf('heard.jsonl'),
+    comparisons = heard.filter(([name]) => name === 'review'),
+    saves = comparisons.map(words => read(words[words.indexOf('--storage') + 1]));
+  assert.ok(heard.some(words => words[0] === 'study' && words.includes('--engine')));
+  assert.ok(comparisons.every(words => !words.includes('--engine')));
   assert.ok(saves.length > 1);
   assert.deepEqual([...new Set(saves)], ['{"coins":"7"}']);
 });
@@ -274,6 +280,25 @@ test('a scout that was asked for goes out, also when the run that asked for it e
   assert.deepEqual(held.asked, []);
   assert.equal((await run(asked)).status, 'planned');
   assert.deepEqual([held.asked, Object.keys(held.run.ways)], [['scout'], ['01', 'x-shop']]);
+});
+
+test('a migration resumed before rewrite names the engine of the newly written project', async t => {
+  const { at, run } = await begin(t),
+    saved = () => JSON.parse(read(at('game-migration/run.json')));
+  put(at(), { 'world.json': { ...WORLD, refuses: { rewrite: ['The disk is full.', 'X'] } } });
+  await assert.rejects(run({ until: 'plan' }), { code: 'AUTO_STEP' });
+  put(at(), {
+    'world.json': WORLD,
+    'game-migration/run.json': { ...saved(), tool: '1.7.0', engine: '7.6.0' },
+    'command.mjs': read(at('command.mjs')).replace(
+      "write('wing.project.json', {",
+      `write('wing.project.json', { engine: '${TARGET_ENGINE_VERSION}',`
+    )
+  });
+  const answer = await run({ until: 'plan' });
+  assert.equal(answer.engine, TARGET_ENGINE_VERSION);
+  assert.equal(saved().engine, TARGET_ENGINE_VERSION);
+  assert.ok(git(at('game'), 'log', '--format=%s').includes('Egret ' + TARGET_ENGINE_VERSION));
 });
 
 test('whatever somebody puts into the folder of the new project stays', async t => {
@@ -502,8 +527,15 @@ test('a folder that shows the game is made anew when its versions were begun ane
 test('the whole game is compared again after a wish, also where its versions were begun anew', async t => {
   for (const isTheirs of [false, true]) {
     const { at, run, held, linesOf } = await begin(t),
-      looks = () => linesOf('calls.jsonl').filter(one => one.name === 'review');
-    assert.equal((await run()).status, 'finished');
+      looks = () => linesOf('calls.jsonl').filter(one => one.name === 'review'),
+      engine = isTheirs ? at('engine.mjs') : 'chosen.mjs',
+      expected = path.resolve(at('old'), engine);
+    put(at(), {
+      'old/chosen.mjs': '/*! Egret engine 7.6.0 */',
+      'command.mjs': read(at('command.mjs')).replace('name, ways, out:', "engine: all('engine'), name, ways, out:")
+    });
+    assert.equal((await run({ engine })).status, 'finished');
+    assert.deepEqual(linesOf('calls.jsonl').find(one => one.name === 'study').engine, [expected]);
     rm(at('game/.git'));
     if (isTheirs) {
       const words = ['-c', 'user.name=x', '-c', 'user.email=x@localhost', '-c', 'commit.gpgSign=false'];
@@ -518,10 +550,11 @@ test('the whole game is compared again after a wish, also where its versions wer
         doAct(state, 'note', { text: 'Paint the boat red.', given: true }, { wake() {}, stop() {} });
       };
     held.events.length = 0;
-    assert.equal((await run({}, { begun })).status, 'finished');
+    assert.equal((await run({ engine }, { begun })).status, 'finished');
     assert.equal(held.run.jobs.find(one => one.id === 'wish-1').met, true);
     // Nobody can say which way through the game shows the boat, so there is this one look alone.
     const [last, ...more] = looks().slice(before);
+    assert.deepEqual(last?.engine, [expected], 'keep the resolved --engine from study');
     assert.deepEqual([last?.ways, last?.out.replace(/\d+$/, ''), more], [['01'], 'window-last-', []]);
     assert.ok(held.events.some(one => one.code === 'looks-again'));
     // Those that nobody looks at any more are gone. A large game would leave ten gigabytes of pictures.

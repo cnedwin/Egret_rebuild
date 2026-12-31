@@ -138,7 +138,7 @@ if (command === 'doctor') {
     size = { width: 720, height: 1280 };
   write(path.join(out, 'wing.project.json'), {
     ...{ id, title, subtitle: '', mode: '2d', aspect: '9:16', ...size, genre: 'casual', brief: '', controls: '' },
-    ...{ engineVersion: '7.6.0', engine: '7.6.0', revision: 1 }
+    ...{ engineVersion: '7.7.0', engine: '7.7.0', revision: 1 }
   });
   write(path.join(out, 'wing.game.json'), { title, subtitle: '', controls: '', genre: 'casual', slots: [] });
   write(path.join(out, 'slots.json'), { slots: [] });

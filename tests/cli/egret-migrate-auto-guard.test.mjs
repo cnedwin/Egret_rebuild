@@ -1325,7 +1325,7 @@ test('whoever keeps a change that nobody saw hears that the folder for players i
 test('how the game was played is noted without its secrets, and what is missing is asked for', async t => {
   const { dir, project } = await kept(t),
     run = {
-      ...{ title: 'Quay', tool: '1.7.0', engine: '7.6.0', jobs: [], screens: {}, decisions: [], stages: [], ways: {} },
+      ...{ title: 'Quay', tool: '1.7.1', engine: '7.7.0', jobs: [], screens: {}, decisions: [], stages: [], ways: {} },
       ...{ unreachable: [], questions: [], study: { place: 'study', does: 0 }, days: { '01-shop': [123.5] } },
       ...{ usage: { turns: 1 }, notes: [], began: '2026-12-28T00:00:00Z' },
       options: {
@@ -1411,6 +1411,44 @@ function guarded(t, files) {
   keep(files);
   return { dir, project, git, keep, options: { ...options, project, wing } };
 }
+
+test('guard exports the earlier and current snapshots with their own engines', async t => {
+  const manifest = { id: 'quay', title: 'Quay', width: 40, height: 40, engineVersion: '7.6.0' },
+    { dir, project, keep, options } = guarded(t, {
+      'wing.project.json': { ...manifest, engine: '7.6.0' },
+      'page.json': pageOf(...home('Shop')),
+      'design/steps/home.mjs': 'export default game => game.shot("home");\n'
+    }),
+    log = path.join(dir, 'choices.txt');
+  put(dir, {
+    'wing.mjs': fs
+      .readFileSync(options.wing, 'utf8')
+      .replace(
+        'if (folderPath)',
+        `if (engine) fs.appendFileSync(${JSON.stringify(log)}, id + ' ' + engine + '\\n');\n    if (folderPath)`
+      ),
+    'zip.mjs': fs.readFileSync(path.join(path.dirname(options.wing), 'zip.mjs'), 'utf8')
+  });
+  const compare = async (name, now) => {
+    put(project, { 'wing.project.json': now });
+    await guardProject({ ...options, wing: path.join(dir, 'wing.mjs'), out: path.join(dir, name) });
+    assert.deepEqual(read(path.join(project, 'wing.project.json')), now);
+  };
+  const selected = { ...manifest, engine: '7.7.0' };
+  await compare('changed', selected);
+  // Resetting the choice in Wing leaves engineVersion in the file. Each side may be the one without a choice.
+  await compare('reset', manifest);
+  keep({ 'wing.project.json': manifest });
+  await compare('chosen', selected);
+  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), [
+    'quay-earlier 7.6.0',
+    'quay 7.7.0',
+    'quay-earlier 7.6.0',
+    'quay default',
+    'quay-earlier default',
+    'quay 7.7.0'
+  ]);
+});
 
 test('a look under other conditions keeps the rest of them, and is written down beside the usual one', async t => {
   // With a token in its address the game shows something else.

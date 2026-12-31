@@ -97,6 +97,10 @@ export function joinQuiz(scene, login, updateScoreboard) {
 
 ## Use the RSDK network
 
+For a standalone Android or iOS kit, create a fresh game project with a `client/` directory beside `project.json`. Copy the contents of either 0.8.5 client package (`@egret/egs-client` or `@cnedwin/egret-egs-client`), including the licenses, into that directory. If unpacking an archive directly, take the files inside `package/` so the entry is `client/index.mjs`. Keep the package’s `engine.mjs` so the kit resolves a single engine. Do not overwrite it with the Studio module from the browser preview.
+
+When copying the quiz from the repository, change `../client/` to `./client/` in the game’s root `game.mjs`. Android checks that bundle inputs belong to the project or the kit. The RSDK 1.4.0 iOS exporter treats `@egret/egs-client` as an unknown workspace export. The relative imports below work with both kits.
+
 The [native quiz](../native/game.mjs) adapts its score bars to the player count and shows team totals in team mode. The four answer regions stay in place. Complete application login before scene startup. The embedding application supplies the synchronous `globalThis.takeGameLogin()` hook, which returns `{roomId, grant, seat}` from memory. Supply the seat authorized by the grant, such as `p10`. Omitting `seat` keeps the original `p1` default. Package network support and replace both example origins in the code and the [version 2 network profile](../native/network-profile.json). The provider must support HTTPS POST with an authorization header and WSS with redirects rejected.
 
 The optional [cloud save path](../examples/lobby/README.md#cloud-saves) also accepts `{roomId, credential}` from the same hook. The native quiz uses `createNativeGameCloud` with the packaged network to authenticate, restore the `theme` from slot 0, request the player's current room grant and sign out before joining with the seat in that grant. The theme `星光🌌` changes the first frame's background. No score is restored from player data. The application controls trusted credential storage. The packaging test uses controlled mailboxes, without a physical device.

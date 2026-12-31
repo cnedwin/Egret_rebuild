@@ -490,6 +490,50 @@ test('packed Wing keeps 512 waiters bounded and return interrupts a pending pull
   assert.equal(live.size,0);
 });
 
+test('a Wing page presents the live world without claiming native geometry and material encoders',async()=>{
+  const encoded=['residentGeometry','streamGeometry','composableAdvancedShadows','composableUvTransform','composableBillboards']
+    .map(name=>'world3d.'+name);
+  const capabilities=wingCapabilities('3d').filter(name=>!encoded.includes(name));
+  const page={world3D:{kind:'browser'},present:frame=>frame,capabilities};
+  for(const missing of encoded){
+    const native=fixture('3d',()=>assert.fail('native setup ran'));
+    native.host.sharedGameCapabilities=wingCapabilities('3d').filter(name=>name!==missing);
+    await assert.rejects(native.open(),error=>error.missing?.includes(missing));
+  }
+  const guarded=fixture('3d',()=>assert.fail('unexpected setup'));
+  await assert.rejects(guarded.open(page),error=>error.missing?.includes(encoded[0]));
+  delete guarded.host.sharedGameCapabilities;
+  await assert.rejects(guarded.open({...page,present:undefined}),error=>error.missing?.includes(encoded[0]));
+  await assert.rejects(guarded.open({...page,world3D:undefined}),error=>error.missing?.includes(encoded[0]));
+  for(const missing of ['world3d','images','world3d.skinning']){
+    await assert.rejects(guarded.open({...page,capabilities:capabilities.filter(id=>id!==missing)}),
+      error=>error.missing?.includes(missing));
+  }
+  let scene;
+  const browser=fixture('3d',({play3d})=>play3d({...design,setup(game){
+    scene=game.scene;
+    game.box(1,1,1,0x44ddaa);
+  }}));
+  delete browser.host.sharedGameCapabilities;
+  let presented;
+  const game=await browser.open({...page,present(frame,view,tick){presented={view,tick};return frame;}});
+  try {
+    assert.equal(game.world3D,undefined);
+    assert.equal(game.currentWorld3D().scene,scene);
+    const camera=game.currentWorld3D().camera;
+    assert.ok(camera);
+    game.present(0);
+    assert.equal(presented.tick,0);
+    assert.equal(presented.view.scene,scene);
+    assert.equal(presented.view.camera,camera);
+  } finally {await game.close();}
+  const player=fixture('3d',({play3d})=>play3d({...design,setup(){}}));
+  const native=await player.open({...page,capabilities:wingCapabilities('3d')});
+  try {
+    assert.equal(typeof native.world3D.encode,'function');
+  } finally {await native.close();}
+});
+
 test('Wing refuses a missing lane before setup and rejects mismatched or duplicate launches',async()=>{
   let opened = false;
   const missing = fixture('3d',async()=>{opened=true;});

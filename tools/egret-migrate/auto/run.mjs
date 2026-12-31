@@ -448,12 +448,16 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     });
   }
 
+  // The owner may have switched engines. Wing removes engine when the default is chosen,
+  // even if the original engineVersion is still present.
+  const chosenEngine = () => readJson(path.join(out, 'wing.project.json')).engine ?? 'default';
+
   async function openWing() {
     if (wing && !wing.ended) return wing;
     if (wing) state.note('wing-again');
     wing = await startWing({ bin: tools.wing, home: own('wing'), signal });
-    // Its owner may have chosen another engine in Wing since. Without a name it is the one that Wing takes by itself.
-    wing.project = await wing.open(out, readJson(path.join(out, 'wing.project.json')).engine ?? 'default');
+    run.engine = chosenEngine();
+    wing.project = await wing.open(out, run.engine);
     return wing;
   }
 
@@ -465,6 +469,8 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
     });
 
   try {
+    // A migration can resume under a newer CLI before it has even written a project.
+    run.engine = run.jobs.length ? chosenEngine() : TARGET_ENGINE_VERSION;
     await begun(state, wake);
     describeFolder(state, speaksChinese(given.language));
     if (state.restored) state.note('restored');
@@ -683,7 +689,7 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
       writeParts(out, pieces);
       await beginVersions(
         out,
-        versionOf('begun', speaksChinese(given.language), { title: run.title, engine: TARGET_ENGINE_VERSION })
+        versionOf('begun', speaksChinese(given.language), { title: run.title, engine: run.engine })
       );
       await noteKept(state, out);
       state.change(() => {
@@ -742,7 +748,9 @@ export async function autoMigrate(options, { signal, stay = false, begun = () =>
             ),
             ...flags({ view: job.view ?? given.view }, ['view']),
             ...(job.turned ? ['--turned'] : []),
-            ...toolFlags(['typescript', 'esbuild']),
+            // Compare shaders with the engine Wing exported unless the user requested a specific build.
+            ...toolFlags(['typescript', 'esbuild', 'engine']),
+            ...(given.engine || process.env.EGRET_MIGRATE_ENGINE ? flags(tools, ['engine']) : []),
             ...['--seconds', String(PLAY_SECONDS * (run.patience ?? 1)), '--confined', '--live', show.folder],
             ...(mindsShaders(job, run.jobs) ? [] : ['--no-shaders'])
           ],

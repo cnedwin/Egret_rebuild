@@ -13,7 +13,7 @@ import unittest
 import zipfile
 
 ENTRY = Path(__file__).with_name("pack.py").resolve()
-VERSION = "1.3.1"
+VERSION = "1.4.1"
 # How a script names another file, and how a Rust source takes one in.
 REFERENCES = {
     ".mjs": re.compile(r"""(?:from|import)\s*\(?\s*['"](\.{1,2}/[^'"]+)['"]|new URL\(\s*['"](\.{1,2}/[^'"]+)['"]"""),
@@ -98,6 +98,11 @@ class PreviewKitTest(unittest.TestCase):
                                  "game-capabilities.mjs", "native-play3d-session.mjs", "native-play3d-session.d.ts",
                                  "portable-engine-project.mjs","portable-viewport.mjs","world-etc2-packet.mjs","world-etc2-resource.mjs", "world-texture-residency.mjs", "native-asset-reader.mjs", "native-assets.d.ts", "network.mjs", "network-profile.mjs", "network-mailbox.mjs", "world3d-glsl-hooks.mjs"):
                         self.assertIn("runtime-sdk/project/" + file, members)
+                    self.assertIn("packages/engine/web/world3d/regionHandoff3D.ts", members)
+                    for suffix in ("mjs", "d.ts"):
+                        adapter = archive.read("runtime-sdk/project/native-play3d-session." + suffix)
+                        self.assertIn(b"createRegionHandoff3D", adapter)
+                        self.assertIn(b"createTemporalAA3D", adapter)
                     self.assertIn("runtime-sdk/examples/preview-game/prepare.mjs", members)
                     self.assertIn("runtime-sdk/examples/portable-skin/source.mjs", members)
                     self.assertIn("Wing/server/model-lod.mjs", members)
@@ -206,7 +211,7 @@ class PreviewKitTest(unittest.TestCase):
                     archive.extractall(kit)
                 self.assertEqual(missing_sources(kit, committed), [])
                 manifest = json.loads((kit / "kit.json").read_bytes())
-                self.assertEqual(manifest["engineVersion"], "7.6.0")
+                self.assertEqual(manifest["engineVersion"], "7.7.0")
                 self.assertEqual((manifest["platform"], manifest["version"], manifest["sourceCommit"]),
                                  (target, VERSION, commit))
                 for language in ("en", "Cns"):

@@ -484,7 +484,15 @@ async function run(host, services, {width,height,mode,background = 0,language,st
 export async function openWingGame(host, project, options = {}) {
   const {width,height,mode,background = 0} = project;
   host = wingHost(host);
-  const adaptations = new Set(), requires = wingCapabilities(mode);
+  // A reference page draws the live scene and camera. Only a native compositor
+  // sends geometry buffers, shadow descriptors, UV transforms and billboard packets.
+  const liveView = mode === '3d' && options.world3D?.kind === 'browser' &&
+    typeof options.present === 'function' && host.sharedGameCapabilities === undefined;
+  const adaptations = new Set();
+  const requires = wingCapabilities(mode).filter(id => !liveView || ![
+    'world3d.residentGeometry', 'world3d.streamGeometry', 'world3d.composableAdvancedShadows',
+    'world3d.composableUvTransform', 'world3d.composableBillboards'
+  ].includes(id));
   let hooks;
   if (mode === '3d' && project.materialHooks) {
     for (const [name,flag] of [['metal','composableMetalHooks'],['glsl','composableGlslHooks']]) {
@@ -527,7 +535,7 @@ export async function openWingGame(host, project, options = {}) {
   }, host, {
     // What the player can do besides is there for the game too, such as the network of a package that lists its servers.
     ...options, capabilities:options.capabilities ?? host.sharedGameCapabilities, subtreeEffects:true,
-    ...(mode === '3d' && {world3D:{kind:'native',compose:current => world.compose(current)}})
+    ...(mode === '3d' && !liveView && {world3D:{kind:'native',compose:current => world.compose(current)}})
   });
   const currentPages = () => frames.blend.pages(frames.hold());
   return Object.freeze({...game,get width(){return game.width;},get height(){return game.height;},

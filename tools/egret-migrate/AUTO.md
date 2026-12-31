@@ -20,14 +20,14 @@ You need these:
 Say the folder of the old project is called `boats`. It is the one with `egretProperties.json`, and for a game of Cocos Creator the one with `assets` and `package.json`. Open a terminal in that folder and run:
 
 ```sh
-npx --yes @egret/migrate@1.7.0 auto
+npx --yes @egret/migrate@1.7.1 auto
 ```
 
 If Windows says that running scripts is disabled, write `npx.cmd` in place of `npx`, or use the Command Prompt.
 
 The new project goes beside it, as `boats-egret7`. The old one is only read. The [workbench](#the-workbench) opens in your browser. You can close it and come back at any time. The terminal shows its address. At the end you can play both games from there, and a folder beside the project, `boats-egret7-web`, is ready to go [on your web site](#put-it-on-your-web-site).
 
-**The first time it fetches its tools.** They are about 300 MB (TypeScript, Playwright, Egret 7.6.0 and Egret Wing), go into `~/.egret-migrate` (on Windows `%LOCALAPPDATA%\egret-migrate`), and are not fetched again. A computer without Edge or Chrome gets a browser of about 260 MB as well.
+**The first time it fetches its tools.** They are about 300 MB (TypeScript, Playwright, Egret 7.7.0 and Egret Wing), go into `~/.egret-migrate` (on Windows `%LOCALAPPDATA%\egret-migrate`), and are not fetched again. A computer without Edge or Chrome gets a browser of about 260 MB as well.
 
 **How long it takes.** That depends on the game: a small one of 20 classes took about an hour when it was measured, and a large one of 127 source files with some 9,100 lines took just under nine hours with four agents at once (`--workers 4`). The page and the terminal always say about how long it takes yet. While both games are compared, each way through them takes about 3 GB of memory in the browser. The tool plays as many ways at once as the memory of the computer allows, so more of it saves time.
 
@@ -35,7 +35,7 @@ The new project goes beside it, as `boats-egret7`. The old one is only read. The
 
 **It may be cut off.** Everything the run knows stands in `boats-egret7-migration`. After a restart or a stop with Ctrl+C, run the same command again: it goes on where it was, and a page that is still open finds its way back. Without a connection it tries again by itself. When an allowance is used up, another agent takes over, or the run waits and tries again. If something is in the way that it cannot settle, the page and the terminal say what it is and what helps, and **Try again** goes on from there.
 
-Where downloads are slow, take a mirror, for example `npx --yes --registry=https://registry.npmmirror.com @egret/migrate@1.7.0 auto`. The tools come from there as well.
+Where downloads are slow, take a mirror, for example `npx --yes --registry=https://registry.npmmirror.com @egret/migrate@1.7.1 auto`. The tools come from there as well.
 
 ## What happens
 
@@ -89,7 +89,7 @@ The page follows the language and the light or dark look of your browser, and wo
 Agents decide as the original does, and add nothing that it does not have. What only you can know they write down as a question, and go on. Questions, decisions and pieces set aside stand on the page and in `boats-egret7-migration/report.html`, the report, which opens in a browser. `report.md` beside it holds every detail, for programmers and agents. Answer on the page, or with the next run. A part that is written already is changed to fit your answer:
 
 ```sh
-npx --yes @egret/migrate@1.7.0 auto --note "The daily bonus no longer needs the server. Give it at midnight."
+npx --yes @egret/migrate@1.7.1 auto --note "The daily bonus no longer needs the server. Give it at midnight."
 ```
 
 Run it in the folder of the old project or of the new one. At the end the terminal tells where the new project is and what to do next. A program that calls the command reads a JSON report on standard output instead, whose `status` is one of these:
@@ -129,6 +129,8 @@ The exit code is 0 for `finished` and `planned`, and 1 for the others. When it c
 
 ## Go on with the game
 
+When resuming a run, check the engine selected in Wing. A rewrite that has not yet created its project targets 7.7.0. An existing project keeps its selection. After a reset to the Wing default, `auto`, `guard` and `web` follow that default even if the original `engineVersion` remains in the file. If it says `default`, check which engine Wing loaded. Before running `guard`, make sure the engines selected by both revisions are available.
+
 Open the project in Wing, or have an agent work on it. `AGENTS.md` says how the game is put together, and `docs/map.md` where the work of each old file is done now.
 
 The new project is a Git repository of its own, in which `auto` keeps every step as a version. Within a larger repository `guard` and `web` work as before, while `auto` stops and changes nothing: it would commit whatever else is open there.
@@ -136,7 +138,7 @@ The new project is a Git repository of its own, in which `auto` keeps every step
 After a change, run `guard` in the folder of the new project. It shows what a player would notice:
 
 ```sh
-npx --yes @egret/migrate@1.7.0 guard
+npx --yes @egret/migrate@1.7.1 guard
 ```
 
 It exports the game as it is and as it was kept last, plays both along the steps in `design/steps`, and compares pictures, sounds and values. The address, the save and the time of day are those of the migration, so you need not name them, and the old game is not needed any more. When nothing changed, it simply ends. When something did, or a way was not played to its end, it ends with an error (exit code 1) and opens a report with pictures: first whether something is broken, then what is different, each change once.
@@ -151,6 +153,8 @@ It exports the game as it is and as it was kept last, plays both along the steps
 
 The folder of the migration, `boats-egret7-migration`, holds its progress, its pictures and the report: about 100 MB for a small game, about 1 GB for one of more than a hundred files, and several times as much while it goes on. Delete it once you want nothing more from `auto` and need the report no longer. The game, `guard` and `web` do without it. Only if you gave `--storage` for the migration, keep a copy of the `storage.json` in it first, and name that with `--storage` when you run `guard`.
 
+Shader comparisons use the engine in the Wing export, including a module renamed to `vendor/egret/egret2d.js`. If you specify a file with `--engine` or `EGRET_MIGRATE_ENGINE`, check that it matches the project being tested. If that file is missing, `auto` asks you to check its path.
+
 ## Put it on your web site
 
 `boats-egret7-web` holds what players need, and nothing else. Put all of its files on your web site. The game plays from any folder there, but not with a double click on `index.html` on your computer. The file `.egret-web.json` is a list that the tool keeps for itself, and need not go along.
@@ -164,7 +168,7 @@ The folder of the migration, `boats-egret7-migration`, holds its progress, its p
 After a change, run `web` in the folder of the new project to make it anew:
 
 ```sh
-npx --yes @egret/migrate@1.7.0 web
+npx --yes @egret/migrate@1.7.1 web
 ```
 
 Then put all files on your site again. Pictures, sounds and code that have changed get another address, so the browser of somebody who has played before does not take the old ones that it kept.

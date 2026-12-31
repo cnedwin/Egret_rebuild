@@ -97,6 +97,10 @@ export function joinQuiz(scene, login, updateScoreboard) {
 
 ## 使用 RSDK 网络层
 
+使用独立的 Android 或 iOS 套件时，在新的游戏工程中创建 `client/`，与 `project.json` 同级。把 0.8.5 客户端包（`@egret/egs-client` 或 `@cnedwin/egret-egs-client`）的内容连同许可文件复制进去。若直接解开归档，取出 `package/` 内的文件，确保路径为 `client/index.mjs`。保留包内的 `engine.mjs`，让套件解析同一份引擎。不要拿浏览器试玩的 Studio 文件覆盖它。
+
+从仓库复制抢答示例时，将游戏根目录下 `game.mjs` 中的 `../client/` 改为 `./client/`。Android 会检查打包输入是否属于工程或套件。RSDK 1.4.0 的 iOS 导出器会将 `@egret/egs-client` 识别为未知的工作区入口。下例的相对路径适用于两端。
+
 [原生抢答示例](../native/game.mjs)根据玩家人数调整计分条，组队模式还显示各队总分。四个答题触摸区域的位置保持不变。先完成业务登录，再启动场景。接入应用提供同步函数 `globalThis.takeGameLogin()`，从内存返回 `{roomId, grant, seat}`。传入授权对应的席位，例如 `p10`。省略 `seat` 时沿用默认值 `p1`。打包时启用网络能力，并在代码和[第 2 版网络配置](../native/network-profile.json)中同时替换两处示例来源。网络提供方须支持带授权头的 HTTPS POST，并在 WSS 连接时拒绝重定向。
 
 下例假定已取得白鹭作用域 `scope` 和 RSDK 服务 `services`。启动期间的取消与收尾逻辑见完整示例。

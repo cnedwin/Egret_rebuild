@@ -150,14 +150,21 @@ export function inspectEngineBundle(enginePath) {
   };
 }
 
+// sourceTokens splits most multi-character operators. Neither side of an infix
+// operator ends a declaration, even with a newline before or after it.
+const infix = new Set(', . ?. = + - * / % & | ^ < > ? : in instanceof'.split(' '));
+
 // A source filter needs the public class, the display setter and a compiler in this very file.
 // Read tokens only. A banner, a private class or a list of names in a comment is not an export.
 // A custom build with an unfamiliar compiler is unconfirmed, never a positive capability check.
-function customFilterSupport(text, names) {
+function inspectExports(text) {
+  const names = new Map();
   const classes = new Map();
   let previous,
     before,
     exports = false,
+    variableDepth,
+    lastEnd = 0,
     local,
     head,
     body,
@@ -166,7 +173,19 @@ function customFilterSupport(text, names) {
     reader = false,
     call = false,
     needsCompiler = false;
-  for (const { text: word } of sourceTokens(text)) {
+  for (const { text: word, start } of sourceTokens(text)) {
+    // Do not carry a declaration into an unrelated statement after an implicit semicolon.
+    if (
+      !depth &&
+      variableDepth === 0 &&
+      !infix.has(previous) &&
+      !infix.has(word) &&
+      /[\r\n\u2028\u2029]/.test(text.slice(lastEnd, start))
+    )
+      variableDepth = undefined;
+    lastEnd = start + word.length;
+    // Treat "export async function" like a direct function declaration.
+    if (!depth && previous === 'export' && word === 'async') continue;
     if (!depth && previous === 'export' && word === '{') exports = true;
     if (exports && word === 'as') local = previous;
     if (exports && (word === ',' || word === '}')) {
@@ -176,6 +195,21 @@ function customFilterSupport(text, names) {
     }
     if (!depth && before === 'export' && ['class', 'function', 'const', 'var', 'let'].includes(previous))
       names.set(word, word);
+    // A single declaration can export several names. Ignore commas inside initializer
+    // calls, arrays and objects. Destructuring and star re-exports remain unconfirmed.
+    if (!depth && (word === 'const' || word === 'let' || word === 'var'))
+      variableDepth = previous === 'export' ? 0 : undefined;
+    else if (!depth && variableDepth !== undefined) {
+      if (word === ';' || word === 'export') variableDepth = undefined;
+      else {
+        // A template substitution may contain a comma expression. sourceTokens emits
+        // both delimiters together with the surrounding template text.
+        if (word === ')' || word === ']' || word.startsWith('}')) variableDepth--;
+        if (word === '(' || word === '[' || word.endsWith('${')) variableDepth++;
+        if (!variableDepth && before === ',' && word === '=' && text[start + 1] !== '>' && text[start + 1] !== '=')
+          names.set(previous, previous);
+      }
+    }
     // The single-file packer emits "Name=class extends Base". Keep the actual exported class
     // identity so a setter on an unrelated class cannot make a stripped Sprite appear usable.
     if (word === 'class' && previous !== '.') head = { name: previous === '=' ? before : undefined };
@@ -208,21 +242,24 @@ function customFilterSupport(text, names) {
     before = previous;
     previous = word;
   }
-  if (!names.has('CustomFilter') || !names.has('Sprite') || (needsCompiler && !compiler)) return false;
-  if (!classes.get(names.get('CustomFilter'))?.padding || !reader || !call) return null;
-  let display = classes.get(names.get('Sprite'));
-  for (let i = 0; display && i < classes.size; i++) {
-    if (display.filters) return true;
-    display = classes.get(display.base);
+  return { names, customFilter: customFilterSupport() };
+
+  function customFilterSupport() {
+    if (!names.has('CustomFilter') || !names.has('Sprite') || (needsCompiler && !compiler)) return false;
+    if (!classes.get(names.get('CustomFilter'))?.padding || !reader || !call) return null;
+    let display = classes.get(names.get('Sprite'));
+    for (let i = 0; display && i < classes.size; i++) {
+      if (display.filters) return true;
+      display = classes.get(display.base);
+    }
+    return null;
   }
-  return null;
 }
 
 // Static export hints only. Do not import a game's browser bundle in the CLI.
 export function engineFeatures(bytes) {
   const text = bytes.toString('utf8');
-  const names = new Map();
-  const customFilter = customFilterSupport(text, names);
+  const { names, customFilter } = inspectExports(text);
   // The display entry is optional even in 7.6. Check each group independently. A standard
   // or Studio-only build may contain the internal implementation without exporting it.
   const has = (...keys) => keys.every(key => names.has(key));
@@ -236,11 +273,11 @@ export function engineFeatures(bytes) {
       snapshot: has('createRenderTexture2D')
     },
     ktx2: /\bKTX2_TRANSCODER_REQUIRED\b/.test(text) && /\btranscoderUrl\b/.test(text) && /\bwasmUrl\b/.test(text),
-    bitmapfont: /\bparseBitmapFont\b/.test(text) && /\bcreateBitmapText\b/.test(text),
-    textInput: /\bcreateBrowserTextInput\b/.test(text),
-    particles: /\bcreateParticleEmitter\b/.test(text),
-    gestures: /\bcreateGestures\b/.test(text),
-    semantics: /\bcreateUiSemantics\b/.test(text) && /\bcreateBrowserSemantics\b/.test(text),
+    bitmapfont: has('parseBitmapFont', 'createBitmapText'),
+    textInput: has('createBrowserTextInput'),
+    particles: has('createParticleEmitter'),
+    gestures: has('createGestures'),
+    semantics: has('createUiSemantics', 'createBrowserSemantics'),
     skinUi: has('createSkinUi')
   };
 }
@@ -256,17 +293,8 @@ const PORT_NAMES = [
 
 /** The names `port` needs that the text of a browser bundle does not export. */
 export function missingForPort(text) {
-  const exported = new Set(
-    [...text.matchAll(/\bexport\s*\{([^}]*)\}/g)].flatMap(([, names]) =>
-      names.split(',').map(name =>
-        name
-          .trim()
-          .split(/\s+as\s+/)
-          .at(-1)
-      )
-    )
-  );
-  return PORT_NAMES.filter(name => !exported.has(name));
+  const { names } = inspectExports(text);
+  return PORT_NAMES.filter(name => !names.has(name));
 }
 
 /** The version a TypeScript package names, read without running it. */
@@ -383,7 +411,9 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
     );
   if (!lacks.engine && !engineInfo.features.skinUi)
     recommendations.push(
-      'A rewrite draws its interfaces with `createSkinUi`, which this `egret2d.mjs` does not have. Use a 7.5 or newer bundle with the skin export and match it in Wing. For both conversion and rewritten interfaces on 7.6, build with --with migrate-full,display,skin.'
+      'A rewrite draws its interfaces with `createSkinUi`, which this `egret2d.mjs` does not have. Use a 7.5 or newer bundle with the skin export and match it in Wing. For both conversion and rewritten interfaces, build Egret ' +
+        TARGET_ENGINE_VERSION +
+        ' with --with migrate-full,display,skin.'
     );
   if (!lacks.engine && !engineInfo.features.customFilter)
     recommendations.push(
@@ -391,7 +421,7 @@ export async function runDoctor({ cwd = process.cwd(), engine } = {}) {
     );
   if (!lacks.engine && Object.values(engineInfo.features.display).includes(false))
     recommendations.push(
-      'Check engine.features.display before converting a game that uses pixel picking, child sorting, panel caching or GPU snapshots. For these optional exports build Egret 7.6 with --with migrate-full,display. Keep the original engine for a pinned rebuild.'
+      `Check engine.features.display before converting a game that uses pixel picking, child sorting, panel caching or GPU snapshots. These optional exports require Egret 7.6 or later. Build Egret ${TARGET_ENGINE_VERSION} with --with migrate-full,display. Keep the original engine for a pinned rebuild.`
     );
   if (lacks.playwright)
     recommendations.push(

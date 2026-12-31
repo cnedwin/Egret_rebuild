@@ -25,16 +25,13 @@ export async function webProject(options, { signal, tell = () => {} } = {}) {
         tell: (code, detail) => tell(...[false, true].map(chinese => wordsOf({ code, ...detail }, chinese)))
       }
     ),
-    { engine, engineVersion } = readJson(path.join(project, 'wing.project.json')),
+    { engine } = readJson(path.join(project, 'wing.project.json')),
     giveBack = lend(project);
   tell('Exporting the game', '正在导出游戏');
   try {
     const wing = await startWing({ bin: tools.wing, home: path.join(toolFolder(), '..', 'wing'), signal });
     try {
-      const { folder: web, ...size } = renewSite(
-        await wing.site(await wing.open(project, engine ?? engineVersion)),
-        out
-      );
+      const { folder: web, ...size } = renewSite(await wing.site(await wing.open(project, engine ?? 'default')), out);
       return { status: 'ready', project, web, ...size };
     } finally {
       await wing.stop();

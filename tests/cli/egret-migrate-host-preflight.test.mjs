@@ -8,7 +8,7 @@ import { PNG } from 'pngjs';
 import { runCli } from '../../tools/egret-migrate/cli.mjs';
 import { convertProject } from '../../tools/egret-migrate/convert.mjs';
 import { rebuildProject } from '../../tools/egret-migrate/rebuild.mjs';
-import { inspectEngineBundle } from '../../tools/egret-migrate/doctor.mjs';
+import { inspectEngineBundle, missingForPort } from '../../tools/egret-migrate/doctor.mjs';
 import { checkHost } from '../../tools/egret-migrate/host-preflight.mjs';
 import { takeAssets } from '../../tools/egret-migrate/rewrite/assets.mjs';
 import { readResources } from '../../tools/egret-migrate/rewrite/resources.mjs';
@@ -310,4 +310,96 @@ test('EXML alone requests optional display support and strict conversion keeps t
   const result = await convertProject({ ...args, strictApi: true });
   assert.deepEqual(result.engineReview.hosts.web.display, plan.display);
   assert.equal(result.target.version, '7.5.0');
+});
+
+test('optional browser APIs must be exported, even when strict conversion finds their names', async t => {
+  const { put, args } = fixture(t);
+  const minimal =
+    web +
+    `
+    const note = "export { createBrowserTextInput, createUiSemantics, createBrowserSemantics }";
+    // export { parseBitmapFont, createBitmapText, createParticleEmitter };
+    function createGestures() {}
+    export const ignored = Object.assign({}, createGestures), group = [null, createGestures], obj = { ignored, createGestures };
+    export { createGestures as other };
+  `;
+  for (const sample of [
+    'export const sample=1\n!sample, createGestures = () => {}',
+    'export const sample=1\nvoid 0, createGestures()',
+    'export const note=`ran: ${void 0, createGestures()}`',
+    'export const sample=1\nvoid 0, createGestures = () => {}',
+    'export const note=`ran: ${void 0, createGestures = () => {}}`'
+  ]) {
+    put('engine.mjs', 'function createGestures(){}\n' + sample);
+    assert.equal(inspectEngineBundle(args.engine).features.gestures, false, sample);
+  }
+  for (const sample of [
+    'export const first = () => {\n  return 1;\n}, createGestures = () => {};',
+    'export const first =\n  42, createGestures = () => {};',
+    'export const first = () =>\n  42, createGestures = () => {};',
+    'export const first = 1 +\n  2, createGestures = () => {};',
+    'export const first = 1\n  + 2, createGestures = () => {};',
+    'export const first = 1\n  ? true\n  : false, createGestures = () => {};'
+  ]) {
+    put('engine.mjs', sample);
+    assert.equal(inspectEngineBundle(args.engine).features.gestures, true, sample);
+  }
+  put('engine.mjs', minimal);
+  const features = inspectEngineBundle(args.engine).features;
+  for (const key of ['bitmapfont', 'textInput', 'particles', 'gestures', 'semantics'])
+    assert.equal(features[key], false, key);
+
+  put('egretProperties.json', {
+    engineVersion: '5.2.29',
+    compilerVersion: '5.2.29',
+    modules: [{ name: 'egret' }, { name: 'eui' }]
+  });
+  put('resource/default.thm.json', { skins: {}, exmls: [] });
+  put('src/Main.ts', 'class Main extends egret.Sprite { field = new eui.TextInput(); }');
+  await assert.rejects(convertProject({ ...args, strictApi: true }), { code: 'MIGRATE_ENGINE_FEATURES' });
+  assert.ok(!fs.existsSync(args.out));
+
+  put(
+    'engine.mjs',
+    minimal +
+      `
+    export function createBrowserTextInput() {}
+    export const parseBitmapFont = () => {}, createBitmapText = () => {};
+    const make = () => {};
+    export { make as createParticleEmitter, createGestures };
+    export { make as createUiSemantics, make as createBrowserSemantics };
+  `
+  );
+  const report = await convertProject({ ...args, strictApi: true });
+  assert.deepEqual(report.engineReview.required, ['textInput']);
+  for (const key of ['bitmapfont', 'textInput', 'particles', 'gestures', 'semantics'])
+    assert.equal(report.engineReview.features[key], true, key);
+});
+
+test('port accepts direct declarations and exported aliases but ignores example text and private names', () => {
+  const stub = `
+    // export { Mesh2D, createBrowserGame };
+    const note = 'export { createSharedGeometry2D, createSharedMaterial2D, copyImageData2DPixels }';
+    function createBrowserGame() {}
+    export { createBrowserGame as privateGame };
+  `;
+  assert.deepEqual(missingForPort(stub), [
+    'createBrowserGame',
+    'Mesh2D',
+    'createSharedGeometry2D',
+    'createSharedMaterial2D',
+    'copyImageData2DPixels'
+  ]);
+  const full = `
+    export class Mesh2D {}
+    export async function createBrowserGame() {}
+    export function createSharedGeometry2D() {}
+    export const make = Object.assign(() => {}, {}), createSharedMaterial2D = make;
+    export { make /* renamed */ as copyImageData2DPixels };
+  `;
+  assert.deepEqual(missingForPort(full), []);
+  assert.deepEqual(
+    missingForPort(full.replace(' as copyImageData2DPixels', ' as other') + '\n// export { copyImageData2DPixels }'),
+    ['copyImageData2DPixels']
+  );
 });
