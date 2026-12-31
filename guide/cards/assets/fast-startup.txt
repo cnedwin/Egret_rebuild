@@ -28,5 +28,6 @@ Check the installed `@egret/engine/preparation` exports first.
 
 - `createPreparationQueue` takes `PreparationOptions`. Start required `PreparationTask` entries with `warmup`. Call `advance` once per frame. Check `PreparationBatch` success or offer a fallback. Return `'more'` to split work. A budget cannot interrupt a call.
 - Pass `PreparationHint` values to `forecast`. Request the same versioned key on demand. Keep the `PreparationTicket` while using the result. Release tickets and batches. Compare `PreparationStatus` to measured memory. See `PreparationResult`, `PreparationState` and `PreparationQueue`.
+- Live tickets use their highest request priority. Releasing the last restores the higher remaining `predict` or `forecast` score. Cancelled calls occupy a slot and their byte budget until they settle.
 - `createPreparationWorkers` needs a `PreparationWorker` factory in `PreparationWorkersOptions`. Use `PreparationWorkers` for CPU jobs, one reply per job. Supply cancellation and transfers in `PreparationWorkerRunOptions`. On exit call `queue.dispose()` then `workers.close()`.
 - Use `createFrameStallMonitor` with `FrameStallOptions`. Call `frame` every update and `measure` around synchronous steps. The `FrameStallMonitor` gives a `FrameStallReport` with `FrameStallSample` and `FrameStallStage` records. Check actual presentation separately.

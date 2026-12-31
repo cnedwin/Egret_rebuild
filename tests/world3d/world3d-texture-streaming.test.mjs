@@ -449,6 +449,9 @@ test('ST11 settings refuse what they cannot use, and an unused feature stays at 
     ['budgetBytes', NaN],
     ['uploadBytesPerFrame', 0],
     ['maxReads', 1000],
+    ['readTimeoutMs', -1],
+    ['readTimeoutMs', NaN],
+    ['readTimeoutMs', Infinity],
     ['fadeSeconds', '1']
   ])
     assert.throws(() => (renderer.textureStreaming[name] = value), { code: 'WORLD3D_INPUT_INVALID' }, name);
@@ -757,4 +760,237 @@ test('ST21 a picture that only a custom shader reads sharpens like the colour ma
   second.textureStreaming.fadeSeconds = 0;
   await settle(second, other.scene, other.camera);
   assert.equal(second.info.textureStreaming.residentBytes, chain(1024));
+});
+
+test('ST22 a stuck visible read yields a slot, backs off and cannot overwrite a newer read', async t => {
+  const { renderer, info } = await webgpu(t);
+  const slow = readerOf(fileOf(512)),
+    other = readerOf(fileOf(512));
+  const { scene, camera } = wall(
+    [await createStreamedTexture3D(slow, { name: 'cliff' }), await createStreamedTexture3D(other)],
+    0.05
+  );
+  const old = Promise.withResolvers(),
+    retry = Promise.withResolvers();
+  slow.gate = old.promise;
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const frame = async ms => {
+    now += ms;
+    renderer.render(scene, camera);
+    await turn();
+  };
+  renderer.textureStreaming.maxReads = 1;
+  renderer.textureStreaming.readTimeoutMs = 50;
+  await frame(0);
+  await frame(0);
+  const original = slow.calls[1].signal;
+  assert.ok(info.pendingBytes > 0);
+  await frame(49);
+  assert.equal(other.calls.length, 1);
+  await frame(1);
+  assert.equal(original.aborted, true);
+  assert.equal(info.failures, 1);
+  assert.match(info.lastError, /cliff: .*timed out/);
+  assert.equal(other.calls.length, 2);
+  for (let i = 0; i < 6; i++) await frame(0);
+  assert.equal(info.pendingBytes, 0);
+  assert.equal(info.residentBytes, chain(512, 2) + chain(512));
+  await frame(999);
+  assert.equal(slow.calls.length, 2);
+  slow.gate = retry.promise;
+  await frame(1);
+  const active = slow.calls[2].signal;
+  old.resolve();
+  await turn();
+  await frame(0);
+  assert.equal(active.aborted, false);
+  assert.equal(info.loading, 1);
+  assert.equal(info.failures, 1);
+  retry.resolve();
+  await turn();
+  await settle(renderer, scene, camera);
+  assert.equal(info.failures, 1);
+  assert.equal(info.residentBytes, 2 * chain(512));
+  assert.equal(info.pendingBytes, 0);
+});
+
+test('ST23 only the active read phase ages, and zero disables the deadline', async t => {
+  const { renderer, info } = await webgpu(t),
+    read = readerOf(fileOf(512));
+  const { scene, camera } = wall([await createStreamedTexture3D(read)], 0.05);
+  const held = Promise.withResolvers();
+  read.gate = held.promise;
+  const settings = renderer.textureStreaming;
+  assert.equal(settings.readTimeoutMs, 30000);
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  settings.readTimeoutMs = 0;
+  settings.uploadBytesPerFrame = 4096;
+  for (let i = 0; i < 8; i++) {
+    now += 60000;
+    renderer.render(scene, camera);
+  }
+  settings.readTimeoutMs = 110;
+  now += 60000;
+  renderer.render(scene, camera);
+  assert.equal(read.calls[1].signal.aborted, false);
+  held.resolve();
+  await turn();
+  settings.readTimeoutMs = 1;
+  for (let i = 0; i < 130; i++) {
+    now += 16;
+    renderer.render(scene, camera);
+    await turn();
+  }
+  assert.equal(info.failures, 0);
+  assert.equal(info.residentBytes, chain(512));
+  assert.equal(info.pendingBytes, 0);
+});
+
+test('ST24 repeated timeouts bound orphan reads even if cancellation is ignored', async t => {
+  const { renderer, info } = await webgpu(t),
+    read = readerOf(fileOf(512));
+  const { scene, camera } = wall([await createStreamedTexture3D(read)], 0.05);
+  const stuck = Promise.withResolvers();
+  read.gate = stuck.promise;
+  renderer.textureStreaming.maxReads = 1;
+  renderer.textureStreaming.readTimeoutMs = 10;
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  for (let i = 0; i < 16; i++) {
+    now += 30001;
+    renderer.render(scene, camera);
+    await turn();
+  }
+  assert.equal(read.calls.length, 3, 'open plus two outstanding reads for this texture');
+  assert.equal(info.failures, 2);
+  assert.equal(info.pendingBytes, 0);
+  assert.equal(info.loading, 0);
+  assert.equal(info.waiting, 1);
+  read.gate = undefined;
+  stuck.resolve();
+  await turn();
+  await settle(renderer, scene, camera);
+  assert.equal(info.failures, 2);
+  assert.equal(read.calls.length, 4);
+  assert.equal(info.residentBytes, chain(512));
+});
+
+test('ST25 WebGL2 rebinds each wall map after streaming to texture unit zero', async () => {
+  const recorder = recordingGL(),
+    { gl } = recorder;
+  gl.getExtension = () => ({ TEXTURE_MAX_ANISOTROPY_EXT: 1 });
+  gl.fenceSync = () => ({});
+  gl.clientWaitSync = () => gl.ALREADY_SIGNALED;
+  let active = gl.TEXTURE0,
+    bound,
+    writing;
+  const draws = [];
+  const { activeTexture, bindTexture, drawElements } = gl;
+  gl.activeTexture = unit => {
+    active = unit;
+    activeTexture(unit);
+  };
+  gl.bindTexture = (target, texture) => {
+    if (active === gl.TEXTURE0 && target === gl.TEXTURE_2D) bound = texture;
+    bindTexture(target, texture);
+  };
+  gl.compressedTexSubImage2D = () => {
+    assert.equal(active, gl.TEXTURE0);
+    writing = bound;
+  };
+  gl.drawElements = (...args) => {
+    draws.push(bound);
+    drawElements(...args);
+  };
+  const renderer = createWebGL2Renderer3D({ canvas: recorder.canvas, antialias: false });
+  try {
+    const texture = () => createStreamedTexture3D(readerOf(fileOf(512)));
+    const { scene, camera } = wall([await texture(), await texture()], 0.05);
+    renderer.textureStreaming.maxReads = 1;
+    renderer.textureStreaming.uploadMsPerFrame = 1000;
+    renderer.textureStreaming.uploadBytesPerFrame = 64 * KiB;
+    renderer.textureStreaming.fadeSeconds = 0;
+    renderer.render(scene, camera);
+    const [left, right] = draws;
+    assert.ok(left && right && left !== right);
+    const uploads = new Set();
+    await settle(renderer, scene, camera, () => {
+      const [a, b] = draws.slice(-2);
+      if (writing) {
+        uploads.add(writing);
+        assert.notEqual(a, writing);
+        assert.notEqual(b, writing);
+        assert.notEqual(a, b);
+        if (uploads.size === 1) {
+          assert.equal(a, left);
+          assert.equal(b, right);
+        }
+      }
+      writing = undefined;
+      gl.activeTexture(gl.TEXTURE0 + 3);
+    });
+    assert.equal(uploads.size, 2);
+    assert.ok(draws.slice(-2).every(texture => uploads.has(texture)));
+  } finally {
+    renderer.dispose();
+  }
+});
+
+test('ST26 a single never-settling read does not prevent its own retry', async t => {
+  const { renderer, info } = await webgpu(t),
+    read = readerOf(fileOf(512));
+  const { scene, camera } = wall([await createStreamedTexture3D(read)], 0.05);
+  renderer.textureStreaming.maxReads = 1;
+  read.gate = new Promise(() => {});
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  renderer.render(scene, camera);
+  renderer.render(scene, camera);
+  read.gate = undefined;
+  for (let i = 0; i < 299; i++) {
+    now += 100;
+    renderer.render(scene, camera);
+  }
+  assert.equal(info.failures, 0);
+  now += 100;
+  renderer.render(scene, camera);
+  assert.equal(read.calls[1].signal.aborted, true);
+  assert.equal(info.pendingBytes, 0);
+  assert.equal(info.failures, 1);
+  now += 1000;
+  await settle(renderer, scene, camera);
+  assert.equal(read.calls.length, 3);
+  assert.equal(info.residentBytes, chain(512));
+  assert.equal(info.failures, 1);
+});
+
+test('ST27 unrelated cancelled reads also share a limit until their promises settle', async t => {
+  const { renderer, info } = await webgpu(t);
+  const file = fileOf(512),
+    reads = Array.from({ length: 6 }, () => readerOf(file));
+  const { scene, camera } = wall(await Promise.all(reads.map(read => createStreamedTexture3D(read))), 0.05);
+  const stuck = Promise.withResolvers();
+  for (const read of reads) read.gate = stuck.promise;
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  renderer.textureStreaming.maxReads = 1;
+  renderer.textureStreaming.readTimeoutMs = 20;
+  for (let i = 0; i < 16; i++) {
+    now += 30001;
+    renderer.render(scene, camera);
+    await turn();
+  }
+  const unresolved = reads.flatMap(read => read.calls.slice(1));
+  assert.equal(unresolved.length, 3);
+  assert.ok(unresolved.every(r => r.signal.aborted));
+  assert.equal(info.pendingBytes, 0);
+  for (const read of reads) read.gate = undefined;
+  stuck.resolve();
+  await turn();
+  now += 30001;
+  await settle(renderer, scene, camera);
+  assert.equal(info.failures, 3);
+  assert.equal(info.residentBytes, reads.length * chain(512));
 });

@@ -26,7 +26,7 @@ function tables() {
 }
 
 /** A page with a stand-in host. `calls` holds what crossed, as [name, ...arguments]; `events` is what the host tells next. */
-function open({assets = {}, range, bootstrap, pointerLock, fullscreen, textInput, density = 1, registry, initialFocus} = {}) {
+function open({assets = {}, range, bootstrap, pointerLock, fullscreen, textInput, density = 1, registry, initialFocus, replayError} = {}) {
   const calls = [], events = [], said = [], failures = [];
   let number = 0;
   const words = new ArrayBuffer(4096), note = (name, answer) => (...given) => {
@@ -43,7 +43,7 @@ function open({assets = {}, range, bootstrap, pointerLock, fullscreen, textInput
     utf8Decode: (data, fatal) => new TextDecoder('utf-8', {fatal, ignoreBOM: true}).decode(data),
     readAsset: note('readAsset', (name, ticket, header) => name in assets
       ? settle(ticket, true, header == null ? bytes(assets[name]) : range(header)) : settle(ticket, false, 'NotFoundError')),
-    replay: (pass, count) => { calls.push(['replay', pass, [...new Uint32Array(words, 0, count)]]); },
+    replay: (pass, count) => { calls.push(['replay', pass, [...new Uint32Array(words, 0, count)]]); if (replayError) throw replayError; },
     adapter: () => 0, adapterFeatures: () => ['timestamp-query'], adapterLimits: () => ['maxTextureDimension2D', '16384'],
     adapterInfo: () => ['vendor', 'card', 'Metal', 'false'], device: () => 0, deviceFeatures: () => [], deviceLimits: () => ['maxTextureDimension2D', '8192']};
   for (const name of ['buffer', 'texture', 'view', 'sampler', 'groupLayout', 'pipelineLayout', 'group', 'module', 'encoder', 'finish', 'beginPass', 'canvas', 'canvasTexture'])
@@ -623,7 +623,112 @@ test('WG09a the adapter stays usable across loss until its own wrapper is collec
   // Deliver the registry callback deterministically, without scheduling a real GC.
   assert.ok(held.has(adapter));
   held.get(adapter)();
+  assert.deepEqual(names(calls), ['destroyDevice']);
+  page.EgretPage.turn();
   assert.deepEqual(calls.at(-1), ['release', 13, 0]);
+});
+
+// A deterministic cleanup delivery at a turn boundary. The weak map captures
+// only the registry's packed number, not the wrapper which names it.
+function collecting(options = {}) {
+  const held = new WeakMap();
+  class Registry {
+    constructor(clean) { this.clean = clean; }
+    register(object, value) { held.set(object, () => this.clean(value)); }
+    unregister(object) { return held.delete(object); }
+  }
+  return {...open({...options, registry: Registry}), collect(object) {
+    const clean = held.get(object);
+    assert.ok(held.delete(object), 'one delivery per registration');
+    clean();
+  }};
+}
+
+test('WG09b finalizers cannot force replay, even across an idle host turn', async () => {
+  const host = collecting(), gpu = await device(host), {calls, page} = host;
+  const view = gpu.createTexture({size: [4, 4], format: 'rgba8unorm', usage: 16}).createView();
+  const encoder = gpu.createCommandEncoder(), pass = encoder.beginRenderPass({colorAttachments: [{view, ...COLOR}]});
+  const buffer = gpu.createBuffer({size: 64, usage: 32});
+  pass.setVertexBuffer(0, buffer);
+  calls.length = 0;
+  host.collect(buffer);
+  page.EgretPage.turn();
+  assert.deepEqual(calls, []);
+  pass.end();
+  assert.deepEqual(names(calls), ['replay', 'endPass']);
+  const number = calls[0][2][1];
+  encoder.finish();
+  page.EgretPage.frame(0);
+  assert.deepEqual(names(calls).slice(2), ['release', 'finish']);
+  assert.deepEqual(calls[2], ['release', 0, number]);
+});
+
+test('WG09c deferred replay fails at finish, keeps command order and releases each collected number once', async () => {
+  const failure = Error('injected replay failure');
+  const host = collecting({replayError: failure}), gpu = await device(host), {calls, page} = host;
+  const module = gpu.createShaderModule({code: 'x'});
+  const view = gpu.createTexture({size: [4, 4], format: 'rgba8unorm', usage: 16}).createView();
+  const encoder = gpu.createCommandEncoder(), pass = encoder.beginRenderPass({colorAttachments: [{view, ...COLOR}]});
+  const pipeline = gpu.createRenderPipeline({layout: 'auto', vertex: {module}});
+  pass.setPipeline(pipeline);
+  pass.draw(3);
+  pass.end();
+  calls.length = 0;
+  host.collect(pipeline);
+  host.collect(module);
+  page.EgretPage.turn();
+  assert.deepEqual(calls, []);
+  assert.throws(() => encoder.finish(), error => error === failure);
+  page.EgretPage.frame(0);
+  page.EgretPage.turn();
+  assert.deepEqual(names(calls), ['replay', 'endPass', 'release', 'release', 'release']);
+  assert.deepEqual(calls.slice(2).map(([, kind]) => kind), [8, 7, 10]);
+  assert.equal(calls[2][2], calls[0][2][1]);
+  assert.throws(() => encoder.finish(), /finished/);
+});
+
+test('WG09d a failed immediate replay still drains pending resources at end of frame', async () => {
+  const failure = Error('immediate replay');
+  const host = collecting({replayError: failure}), gpu = await device(host), {calls, page} = host;
+  const view = gpu.createTexture({size: [4, 4], format: 'rgba8unorm', usage: 16}).createView();
+  const encoder = gpu.createCommandEncoder(), pass = encoder.beginRenderPass({colorAttachments: [{view, ...COLOR}]});
+  const buffer = gpu.createBuffer({size: 64, usage: 32});
+  pass.setVertexBuffer(0, buffer);
+  calls.length = 0;
+  host.collect(buffer);
+  assert.deepEqual(calls, []);
+  assert.throws(() => page.EgretPage.frame(0), error => error === failure);
+  page.EgretPage.frame(1);
+  assert.deepEqual(names(calls), ['replay', 'release']);
+  assert.deepEqual(calls[1], ['release', 0, calls[0][2][1]]);
+});
+
+test('WG09e an otherwise idle page drains collected objects even after an unused pipeline', async () => {
+  const host = collecting(), gpu = await device(host), {calls, page} = host;
+  const module = gpu.createShaderModule({code: 'x'});
+  const pipeline = gpu.createRenderPipeline({layout: 'auto', vertex: {module}});
+  calls.length = 0;
+  host.collect(pipeline);
+  host.collect(module);
+  assert.deepEqual(calls, []);
+  page.EgretPage.turn();
+  page.EgretPage.turn();
+  assert.deepEqual(calls.map(([name, kind]) => [name, kind]), [['release', 8], ['release', 7]]);
+});
+
+test('WG09f failed replay releases consumed command buffers exactly once', async () => {
+  const failure = Error('submit replay');
+  const host = collecting({replayError: failure}), gpu = await device(host), {calls, page} = host;
+  const commands = gpu.createCommandEncoder().finish();
+  const view = gpu.createTexture({size: [4, 4], format: 'rgba8unorm', usage: 16}).createView();
+  const pass = gpu.createCommandEncoder().beginRenderPass({colorAttachments: [{view, ...COLOR}]});
+  pass.draw(3);
+  calls.length = 0;
+  assert.throws(() => gpu.queue.submit([commands]), error => error === failure);
+  assert.throws(() => gpu.queue.submit([commands]), /submitted already/);
+  page.EgretPage.frame(0);
+  assert.deepEqual(names(calls), ['replay', 'release']);
+  assert.equal(calls[1][1], 11);
 });
 
 test('WG10 the texture of a canvas ends with its frame', async () => {

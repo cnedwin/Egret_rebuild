@@ -282,7 +282,14 @@ export function previousHook3D(source: string): string | undefined {
     if (member) readable = false;
     return name + 'Before';
   });
-  return readable ? renamed.replace(/\bmaterial\s*\.\s*custom\b/g, 'previousCustom') : undefined;
+  // A user structure can itself contain a member called material. Only the root uniform is ours.
+  // If a local shadows it, leave the hook on the existing current-frame fallback.
+  if (
+    !readable ||
+    /\b(?:let|const|var(?:\s*<[^>]*>)?)\s+material\b|(?:\(|,)\s*material\s*:|\bpreviousCustom\b/.test(code)
+  )
+    return undefined;
+  return renamed.replace(/(\.\s*)?\bmaterial\s*\.\s*custom\b/g, (match, member) => (member ? match : 'previousCustom'));
 }
 /** Module-scope text of a draw that writes velocity, after the hook itself. */
 export function previousDeclarations3D(f: ShaderFeatures3D): string {

@@ -6,6 +6,8 @@ English | [简体中文](../../Cns/docs/world3d.md)
 
 World3D is Egret's optional retained 3D scene graph. An application builds a tree of cameras, lights and meshes, edits it freely between frames and hands it to a renderer.
 
+The [workbench examples](world3d-workbench.md) show how to frame objects beside a panel, join cross-sections into props and check hand placement after animation.
+
 The module has three explicit entries. Nothing in them is loaded by the default Engine, Canvas or shared 2D entries.
 
 | Entry | Contents |

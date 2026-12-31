@@ -313,3 +313,85 @@ test('a slow speculative transfer yields its slot to a demand on the next frame'
   assert.equal(await ticket.ready, true);
   q.dispose();
 });
+
+test('releasing a request restores the latest prediction without promoting the request', () => {
+  const q = make({ maxSteps: 1 }),
+    order = [];
+  const task = key =>
+    job(key, () => {
+      order.push(key);
+      return true;
+    });
+  const a = task('a'),
+    b = task('b');
+  q.predict(a, 100);
+  q.predict(b, 5);
+  const first = q.request(a, 0);
+  q.request(task('needed'), 1);
+  q.advance();
+  assert.deepEqual(order, ['needed']);
+  first.release();
+  q.advance();
+  assert.deepEqual(order, ['needed', 'a']);
+  q.dispose();
+});
+
+test('forecasts replace their own scores while tickets retain their separate priorities', () => {
+  for (const [hint, direct, expected] of [
+    [0.9, 0.1, 'a'],
+    [0.3, 0.1, 'b'],
+    [0, 0.8, 'a'],
+    [0, 0.1, 'b']
+  ]) {
+    const q = make({ maxSteps: 1 }),
+      order = [];
+    const a = job('a', () => {
+      order.push('a');
+      return true;
+    });
+    q.predict(a, 1);
+    q.predict(
+      job('b', () => {
+        order.push('b');
+        return true;
+      }),
+      0.5
+    );
+    const forecast = likelihood => q.forecast([{ task: a, etaMs: 0, leadMs: 1, likelihood }]);
+    forecast(1);
+    const t = q.request(a, 7);
+    q.predict(a, direct);
+    forecast(hint);
+    t.release();
+    q.advance();
+    assert.deepEqual(order, [expected]);
+    q.dispose();
+  }
+});
+
+test('unsettled preemption stays charged even when the reader ignores abort', async () => {
+  const q = make({ maxActive: 1 }),
+    late = Promise.withResolvers();
+  let signal;
+  q.predict(
+    job('pending', s => {
+      signal = s;
+      return late.promise;
+    })
+  );
+  q.advance();
+  const needed = q.request(job('needed'));
+  q.advance();
+  await tick();
+  q.advance();
+  assert.ok(signal.aborted);
+  assert.equal(needed.state, 'pending');
+  assert.equal(q.status().active, 1);
+  assert.equal(q.status().bytes, 8);
+  late.resolve(true);
+  await tick();
+  q.advance();
+  assert.equal(await needed.ready, true);
+  assert.equal(q.status().bytes, 4);
+  q.dispose();
+});

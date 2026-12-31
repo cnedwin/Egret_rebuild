@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 56 entries, 2353 exports; 90 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 56 entries, 2361 exports; 90 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -356,6 +356,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `AnimationTexture3D` | class | Bone matrices of one skinned mesh for every frame of a set of clips. |
 | `AnimationTrack3D` | interface | One track of a clip: the node it moves, what it moves, its keys and its interpolation. |
 | `AnimationTrackInput3D` | interface | A track to make: the node it moves by name, what it moves, its key times and values, and its interpolation. |
+| `appendLoft3D` | function | Append one loft to the same geometry as other parts. |
 | `ArrowHelper3D` | class | Arrow from `origin` along `direction`; change them and call update(). |
 | `Attribute3D` | class | One attribute of a geometry, such as positions: its data, how many numbers each vertex has, and whether they are normalized. |
 | `ATTRIBUTE_3D` | value | Well-known attribute names understood by the built-in materials. |
@@ -383,6 +384,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `BoxGeometryOptions3D` | interface | A box to make: its width, height and depth, and their segments. |
 | `BoxHelper3D` | class | Wire box around an object's world bounds. |
 | `Camera3D` | class | A camera: its projection, and calls that turn screen points into rays and world points into screen points. |
+| `CameraClip3D` | interface | One landmark or corner outside the usable rectangle or depth range of the proposed shot. |
+| `CameraFit3D` | interface | Proposed world pose. |
+| `CameraFitOptions3D` | interface | Frame a world-space box and optional landmarks in the part of the screen left clear by the application. |
 | `CameraHelper3D` | class | Outline of a camera's view volume. |
 | `CapsuleGeometryOptions3D` | interface | A capsule to make: its radius, height and segments. |
 | `captureRayScene3D` | function | Gather the same static geometry used by probe baking for offline CPU and native ray queries. |
@@ -482,6 +486,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createLimbIK3D` | function | A two-link reach for the limb that ends in `end`: a hand below a forearm and an upper arm, or a foot. |
 | `createLineMaterial3D` | function | Unlit line or point material; pair it with a 'lines', 'line-strip' or 'points' geometry. |
 | `createLiveRays3D` | function | Enable opt-in desktop reflections and sun shadows. |
+| `createLoftGeometry3D` | function | Join 2 to 2048 rings (at most 65536 input points). |
 | `createLookAt3D` | function | A look that turns the joints of the rig under `root` towards its `target`. |
 | `createMassInstances3D` | function | Makes a mass of still instances, such as a forest: place each with `setInstance`, and only what the camera sees is drawn, near ones in full and far ones coarser. |
 | `createMatcapMaterial3D` | function | Lighting baked into a sphere image: the surface color is looked up by the view-space normal, so no lights are needed. |
@@ -626,6 +631,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `FatLine3D` | class | A polyline drawn as a ribbon of triangles that turns to face the camera, so it can be wider than the one pixel that plain lines allow. |
 | `FatLineOptions3D` | interface | A thick line to make: its width, whether that width is in screen pixels, its color and whether it closes. |
 | `findGridPath3D` | function | Shortest path on a grid of cells, for tile maps. |
+| `fitCamera3D` | function | Solve a fixed-direction shot without changing the camera. |
 | `fitRock3D` | function | Four slope samples and five seating samples. |
 | `Fog3D` | type | Fog that fades a scene into a color by distance from the camera. |
 | `FollowCamera3D` | class | Third-person camera: orbits a target at a distance, and moves closer when a wall would hide the target, easing back out afterwards. |
@@ -728,6 +734,8 @@ For which entry to import from, see [What to import](entry-points.md).
 | `LiveRayView3D` | interface | Change effects between views without rebuilding the static acceleration structure. |
 | `loadGltf3D` | function | Parse a glTF 2.0 asset from .glb bytes, .gltf JSON bytes or an already parsed JSON object. |
 | `Lod3D` | class | Shows exactly one child depending on the distance to the camera. |
+| `LoftGeometryOptions3D` | interface | Topology and shading choices shared by the rings of a loft. |
+| `LoftSection3D` | interface | One closed ring. |
 | `LookAt3D` | class | A character's look. |
 | `LookAtJoint3D` | interface | A joint that takes part in a look. |
 | `LookAtOptions3D` | interface | Which joints look, how far they turn, and how quickly. |

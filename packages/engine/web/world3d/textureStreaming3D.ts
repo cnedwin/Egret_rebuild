@@ -18,6 +18,8 @@ const HOLD_FRAMES = 20;
 const STEP = 2;
 const MAX_SHRINKS = 4;
 const STALE_FRAMES = 2400;
+// Leave room to retry one stuck read and to keep other textures moving even if that retry also stalls.
+const READS_PER_PAGE = 2;
 
 /** What the renderer keeps for a streamed texture; `fade` holds sampling at a coarser level while it eases in. */
 export interface StreamAllocation3D {
@@ -47,6 +49,7 @@ export class TextureStreamingSettings3D {
   #uploadBytesPerFrame = 4 * MiB;
   #uploadMsPerFrame = 1;
   #maxReads = 4;
+  #readTimeoutMs = 30000;
   #fadeSeconds = 0.3;
   #detailBias = 0;
   /**
@@ -80,6 +83,17 @@ export class TextureStreamingSettings3D {
   }
   set maxReads(value: number) {
     this.#maxReads = Math.floor(within(value, 'maxReads', 0, 64));
+  }
+  /**
+   * How long to wait for a requested level range, in milliseconds of streaming. Defaults to 30000.
+   * Each frame counts at most 100 ms, so a suspended view does not spend its whole allowance.
+   * Zero disables the deadline. Time waiting for upload or a GPU fence does not count.
+   */
+  get readTimeoutMs(): number {
+    return this.#readTimeoutMs;
+  }
+  set readTimeoutMs(value: number) {
+    this.#readTimeoutMs = within(value, 'readTimeoutMs', 0, Number.MAX_SAFE_INTEGER);
   }
   /** Seconds in which a new level eases in, for each level; 0.3 by default, 0 shows it at once. */
   get fadeSeconds(): number {
@@ -147,6 +161,7 @@ interface Page {
   goal: number;
   retryAt: number;
   misses: number;
+  unsettled: number;
 }
 interface Transfer {
   readonly page: Page;
@@ -156,6 +171,7 @@ interface Transfer {
   readonly bytes: number;
   readonly shrinks: boolean;
   readonly abort: AbortController;
+  readMs: number;
   levels: readonly Uint8Array[] | undefined;
   error: unknown;
   upload: StreamUpload3D | undefined;
@@ -165,6 +181,28 @@ interface Transfer {
   sealed: number;
 }
 
+// A reader can ignore cancellation. Keep counting it until it actually settles,
+// separately from reservations for replacement textures and active uploads.
+interface Readers {
+  grows: number;
+  shrinks: number;
+}
+async function readRange(transfer: Transfer, end: number, readers: Readers): Promise<void> {
+  const { page, abort } = transfer;
+  const kind = transfer.shrinks ? 'shrinks' : 'grows';
+  readers[kind]++;
+  page.unsettled++;
+  try {
+    const levels = await page.texture.readLevels(transfer.first, end, abort.signal);
+    if (page.transfer === transfer && !abort.signal.aborted) transfer.levels = levels;
+  } catch (error) {
+    if (page.transfer === transfer && !abort.signal.aborted) transfer.error = error ?? 'read failed';
+  } finally {
+    page.unsettled--;
+    readers[kind]--;
+  }
+}
+
 function clampLevel(level: number, low: number, high: number): number {
   return level < low ? low : level > high ? high : Math.floor(level);
 }
@@ -172,6 +210,7 @@ function clampLevel(level: number, low: number, high: number): number {
 export class TextureStreaming3D {
   readonly #pages = new Map<Texture3D, Page>();
   readonly #transfers: Transfer[] = [];
+  readonly #readers: Readers = { grows: 0, shrinks: 0 };
   readonly #view = new TextureView3D();
   readonly #counts: Counts = {
     textures: 0,
@@ -221,7 +260,8 @@ export class TextureStreaming3D {
         fade: 0,
         goal: 0,
         retryAt: 0,
-        misses: 0
+        misses: 0,
+        unsettled: 0
       };
     entry.fade = 0;
     this.#pages.set(texture, page);
@@ -312,13 +352,13 @@ export class TextureStreaming3D {
   advance(now: number): void {
     const counts = this.#counts;
     counts.frameUploadBytes = counts.frameUploadMs = 0;
-    const elapsed = Math.min(Math.max(now - this.#time, 0), 100) / 1000;
+    const elapsedMs = Math.min(Math.max(now - this.#time, 0), 100);
     this.#time = now;
     if (this.#pages.size === 0) return;
     this.#frame++;
     this.#plan();
-    this.#ease(elapsed);
-    this.#settle(now);
+    this.#ease(elapsedMs / 1000);
+    this.#settle(now, elapsedMs);
     this.#upload();
     this.#begin(now);
     counts.loading = this.#transfers.length;
@@ -382,7 +422,8 @@ export class TextureStreaming3D {
   }
 
   // ---- replacements -------------------------------------------------------------
-  #settle(now: number): void {
+  #settle(now: number, elapsedMs: number): void {
+    const { readTimeoutMs } = this.settings;
     for (let i = this.#transfers.length - 1; i >= 0; i--) {
       const transfer = this.#transfers[i]!,
         { page } = transfer;
@@ -398,7 +439,16 @@ export class TextureStreaming3D {
         this.#end(transfer, false);
         continue;
       }
-      if (!transfer.sealed) continue;
+      if (!transfer.sealed) {
+        if (transfer.levels === undefined) {
+          transfer.readMs = readTimeoutMs ? transfer.readMs + elapsedMs : 0;
+          if (readTimeoutMs && transfer.readMs >= readTimeoutMs) {
+            this.#failed(page, now, `read timed out after ${readTimeoutMs} ms`);
+            this.#end(transfer, false);
+          }
+        }
+        continue;
+      }
       let state: ReturnType<StreamUpload3D['poll']>;
       try {
         state = transfer.upload!.poll();
@@ -527,12 +577,13 @@ export class TextureStreaming3D {
       over = settled > limit;
     if (!over && reads < maxReads) {
       let blocked = false;
-      while (reads < maxReads && !blocked) {
+      while (reads < maxReads && !blocked && this.#readers.grows < maxReads + READS_PER_PAGE) {
         let best: Page | undefined;
         for (const page of this.#pages.values())
           if (
             page.target < page.first &&
             !page.transfer &&
+            page.unsettled < READS_PER_PAGE &&
             page.retryAt <= now &&
             (!best || page.first - page.target > best.first - best.target)
           )
@@ -559,6 +610,13 @@ export class TextureStreaming3D {
         most = 0;
       for (const page of this.#pages.values()) {
         if (page.transfer || page.target <= page.first || page.retryAt > now) continue;
+        // Shrinks on a copy-capable backend or straight to the resident tail need no reader.
+        if (
+          !this.backend.copies &&
+          page.target < page.texture.tailLevel &&
+          (page.unsettled >= READS_PER_PAGE || this.#readers.shrinks >= MAX_SHRINKS + READS_PER_PAGE)
+        )
+          continue;
         // Textures out of sight go before any that is seen.
         const freed = (page.chain[page.first]! - page.chain[page.target]!) * (this.#seen(page) ? 1 : 1024);
         if (freed > most) {
@@ -590,6 +648,7 @@ export class TextureStreaming3D {
         bytes,
         shrinks: first > page.first,
         abort,
+        readMs: 0,
         levels: undefined,
         error: undefined,
         upload: undefined,
@@ -603,15 +662,7 @@ export class TextureStreaming3D {
     this.#peak();
     const end = Math.min(kept, tailLevel);
     if (end <= first) transfer.levels = [];
-    else
-      texture.readLevels(first, end, abort.signal).then(
-        levels => {
-          transfer.levels = levels;
-        },
-        (error: unknown) => {
-          transfer.error = error ?? 'read failed';
-        }
-      );
+    else void readRange(transfer, end, this.#readers);
   }
   #peak(): void {
     const counts = this.#counts;

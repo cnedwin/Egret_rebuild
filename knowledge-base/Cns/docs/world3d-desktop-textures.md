@@ -58,11 +58,16 @@ const wall = createStandardMaterial3D({ map });
 | `budgetBytes` | 全部逐级加载贴图的显存，包括正在替换的 | 256 MiB |
 | `uploadBytesPerFrame` | 一帧最多交给显卡的字节数，但至少交一行 4 x 4 的块 | 4 MiB |
 | `uploadMsPerFrame` | 一帧内上传超过这个时间就停下 | 1 |
-| `maxReads` | 同时读取的数量 | 4 |
+| `maxReads` | 同时读取更细级别或等待上传的贴图数量 | 4 |
+| `readTimeoutMs` | 读取一组级别允许用的流式更新时间，单位为毫秒。设为 0 可禁用 | 30000 |
 | `fadeSeconds` | 新级别渐变进来的时间 | 0.3 |
 | `detailBias` | 粗几级；小于 0 时更细 | 0 |
 
 贴图自己的 `detailScale` 只为它要更多或更少的细节。
+
+渲染器只在推进流式加载时检查 `readTimeoutMs`。每次更新最多计入 100 毫秒，长时间暂停后恢复也一样。这个时限只用于贴图打开后由渲染器发起的读取。首次加载、直接调用 `readLevels`、等待上传和等待 GPU 完成都不计入。请在读取器里另设网络超时，并响应取消信号。
+
+达到时限后，渲染器会请求停止读取，保留现有级别，归还替换贴图预留的显存额度。画面仍需这些数据时，最快一秒后可重试。迟到的回包不会覆盖新结果。忽略取消的读取在结束前仍计入并发数。同一张贴图已有两次读取未结束时，需要先等其中一次结束。所有贴图读取更细级别的未结束调用达到 `maxReads + 2` 次时，渲染器会暂停发起此类读取，已请求取消的调用也计在内。
 
 `renderer.info.textureStreaming` 说明当前情况。`residentBytes` 和 `pendingBytes` 是已占用和正在加载的显存。预算不够当前画面用时 `budgetBias` 大于 0，所有贴图都粗这么多级。`unsupported` 是显卡读不了的 BC 贴图数量：它们的小级别会被解码，并一直停在这些级别。显卡没有 ETC2 或 ASTC 格式时，这两种文件会让渲染报错，和普通贴图一样。传入 `supports: renderer.supportsCompressedFormat.bind(renderer)`，两种情况都会在加载时直接拒绝。`failures` 和 `lastError` 说明失败的读取；失败后隔一段时间重试，间隔最长增加到 30 秒。每次都要从 `renderer.info` 读取这些数，因为 WebGL2 上下文恢复后会换成新的一份。
 

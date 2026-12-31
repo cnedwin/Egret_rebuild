@@ -183,15 +183,19 @@ pub fn call_buffer(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         let name = label(scope, args.get(3));
         let usage = tables::buffer_usage(whole(scope, args.get(2)) as u32)?;
         let size = real(scope, args.get(1)) as u64;
-        let buffer = gpu.device(whole(scope, args.get(0)))?.device
+        let owner = whole(scope, args.get(0));
+        let buffer = gpu.device(owner)?.device
             .create_buffer(&wgpu::BufferDescriptor { label: name.as_deref(), size, usage, mapped_at_creation: false });
-        Ok(Reply::Id(gpu.buffers.insert(buffer)))
+        Ok(Reply::Id(gpu.buffers.insert_for(owner as u32, buffer)))
     });
 }
 
 pub fn call_destroy_buffer(scope: &mut PinScope, args: Args, rv: ReturnValue) {
     answer(scope, rv, |scope, gpu| {
-        gpu.buffers.find(whole(scope, args.get(0)), "GPUBuffer")?.destroy();
+        let id = whole(scope, args.get(0));
+        if !gpu.buffers.retired(id) {
+            gpu.buffers.find(id, "GPUBuffer")?.destroy();
+        }
         Ok(Reply::Nothing)
     });
 }
@@ -225,7 +229,10 @@ pub fn call_mapped_range(scope: &mut PinScope, args: Args, rv: ReturnValue) {
 
 pub fn call_unmap_buffer(scope: &mut PinScope, args: Args, rv: ReturnValue) {
     answer(scope, rv, |scope, gpu| {
-        gpu.buffers.find(whole(scope, args.get(0)), "GPUBuffer")?.unmap();
+        let id = whole(scope, args.get(0));
+        if !gpu.buffers.retired(id) {
+            gpu.buffers.find(id, "GPUBuffer")?.unmap();
+        }
         Ok(Reply::Nothing)
     });
 }
@@ -304,7 +311,8 @@ pub fn call_sampler(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         let [u, v, w, mag, min, mipmap, compare, anisotropy, low, high] = spec[..] else { return Err("sampler".into()) };
         let address = |index: f64| tables::at(tables::ADDRESS_MODES, index as i64, "address mode");
         let filter = |index: f64| tables::at(tables::FILTERS, index as i64, "filter");
-        let sampler = gpu.device(whole(scope, args.get(0)))?.device.create_sampler(&wgpu::SamplerDescriptor {
+        let owner = whole(scope, args.get(0));
+        let sampler = gpu.device(owner)?.device.create_sampler(&wgpu::SamplerDescriptor {
             label: name.as_deref(), address_mode_u: address(u)?, address_mode_v: address(v)?, address_mode_w: address(w)?,
             mag_filter: filter(mag)?, min_filter: filter(min)?,
             mipmap_filter: if filter(mipmap)? == wgpu::FilterMode::Linear { wgpu::MipmapFilterMode::Linear } else { wgpu::MipmapFilterMode::Nearest },
@@ -313,7 +321,7 @@ pub fn call_sampler(scope: &mut PinScope, args: Args, rv: ReturnValue) {
             anisotropy_clamp: anisotropy as u16, border_color: None,
         });
         scope.adjust_amount_of_external_allocated_memory(SMALL);
-        Ok(Reply::Id(gpu.samplers.insert(sampler)))
+        Ok(Reply::Id(gpu.samplers.insert_for(owner as u32, sampler)))
     });
 }
 
@@ -321,9 +329,10 @@ pub fn call_query_set(scope: &mut PinScope, args: Args, rv: ReturnValue) {
     answer(scope, rv, |scope, gpu| {
         let name = label(scope, args.get(2));
         let count = whole(scope, args.get(1)) as u32;
-        let set = gpu.device(whole(scope, args.get(0)))?.device
+        let owner = whole(scope, args.get(0));
+        let set = gpu.device(owner)?.device
             .create_query_set(&wgpu::QuerySetDescriptor { label: name.as_deref(), ty: wgpu::QueryType::Timestamp, count });
-        Ok(Reply::Id(gpu.query_sets.insert(set)))
+        Ok(Reply::Id(gpu.query_sets.insert_for(owner as u32, set)))
     });
 }
 
@@ -363,10 +372,11 @@ pub fn call_group_layout(scope: &mut PinScope, args: Args, rv: ReturnValue) {
                 binding: entry[0] as u32, visibility: tables::stages(entry[1] as u32)?, ty, count: None,
             });
         }
-        let layout = gpu.device(whole(scope, args.get(0)))?.device
+        let owner = whole(scope, args.get(0));
+        let layout = gpu.device(owner)?.device
             .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: name.as_deref(), entries: &entries });
         scope.adjust_amount_of_external_allocated_memory(SMALL);
-        Ok(Reply::Id(gpu.group_layouts.insert(layout)))
+        Ok(Reply::Id(gpu.group_layouts.insert_for(owner as u32, layout)))
     });
 }
 
@@ -377,10 +387,11 @@ pub fn call_pipeline_layout(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         for id in numbers(scope, args.get(1)) {
             layouts.push(if id < 0.0 { None } else { Some(gpu.group_layouts.find(id as i64, "GPUBindGroupLayout")?) });
         }
-        let layout = gpu.device(whole(scope, args.get(0)))?.device
+        let owner = whole(scope, args.get(0));
+        let layout = gpu.device(owner)?.device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: name.as_deref(), bind_group_layouts: &layouts, immediate_size: 0 });
         scope.adjust_amount_of_external_allocated_memory(SMALL);
-        Ok(Reply::Id(gpu.pipeline_layouts.insert(layout)))
+        Ok(Reply::Id(gpu.pipeline_layouts.insert_for(owner as u32, layout)))
     });
 }
 
@@ -412,10 +423,11 @@ pub fn call_group(scope: &mut PinScope, args: Args, rv: ReturnValue) {
             entries.push(wgpu::BindGroupEntry { binding: entry[0] as u32, resource });
         }
         let layout = gpu.group_layouts.find(whole(scope, args.get(1)), "GPUBindGroupLayout")?;
-        let group = gpu.device(whole(scope, args.get(0)))?.device
+        let owner = whole(scope, args.get(0));
+        let group = gpu.device(owner)?.device
             .create_bind_group(&wgpu::BindGroupDescriptor { label: name.as_deref(), layout, entries: &entries });
         scope.adjust_amount_of_external_allocated_memory(SMALL);
-        Ok(Reply::Id(gpu.groups.insert(group)))
+        Ok(Reply::Id(gpu.groups.insert_for(owner as u32, group)))
     });
 }
 
@@ -425,7 +437,8 @@ pub fn call_module(scope: &mut PinScope, args: Args, rv: ReturnValue) {
     answer(scope, rv, |scope, gpu| {
         let name = label(scope, args.get(2));
         let code = args.get(1).to_rust_string_lossy(scope);
-        let module = gpu.device(whole(scope, args.get(0)))?.device
+        let owner = whole(scope, args.get(0));
+        let module = gpu.device(owner)?.device
             .create_shader_module(wgpu::ShaderModuleDescriptor { label: name.as_deref(), source: wgpu::ShaderSource::Wgsl(code.into()) });
         scope.adjust_amount_of_external_allocated_memory(LARGE);
         let info = pollster::block_on(module.get_compilation_info());
@@ -433,7 +446,7 @@ pub fn call_module(scope: &mut PinScope, args: Args, rv: ReturnValue) {
             let line = error.location.map_or(String::new(), |place| format!("line {}: ", place.line_number));
             gpu.shader_error = format!("{line}{}", error.message.trim());
         }
-        Ok(Reply::Id(gpu.modules.insert(module)))
+        Ok(Reply::Id(gpu.modules.insert_for(owner as u32, module)))
     });
 }
 
@@ -486,7 +499,7 @@ impl Spec {
         let item = |index: u32| values.get_index(scope, index).unwrap();
         let [layout, module, entry, buffers, primitive, depth, multisample, fragment, fragment_entry, targets, name] =
             [item(0), item(1), item(2), item(3), item(4), item(5), item(6), item(7), item(8), item(9), item(10)];
-        let modules = |id: i64, modules: &Slab<wgpu::ShaderModule>| modules.find(id, "GPUShaderModule").cloned();
+        let modules = |id: i64, modules: &Slab<wgpu::ShaderModule, u32>| modules.find(id, "GPUShaderModule").cloned();
         let layout = match whole(scope, layout) {
             id if id < 0 => None,
             id => Some(gpu.pipeline_layouts.find(id, "GPUPipelineLayout")?.clone()),
@@ -615,6 +628,9 @@ pub struct Scope {
 impl Scope {
     pub fn close(&mut self) {
         self.guard = None;
+        // popErrorScope on a lost device still sees an empty scope. Do not
+        // let a wrapper that never pops hold the worker's finished pipeline.
+        self.building.clear();
     }
 }
 
@@ -639,7 +655,6 @@ impl WebGpu {
 /// Builds a pipeline on a thread. Answers with its number, which waits for
 /// the thread where it is used, or later with a ticket.
 pub fn call_pipeline(scope: &mut PinScope, args: Args, rv: ReturnValue) {
-    scope.adjust_amount_of_external_allocated_memory(LARGE);
     answer(scope, rv, |scope, gpu| -> Answer {
         let spec = Spec::read(scope, gpu, args.get(1))?;
         let id = whole(scope, args.get(0));
@@ -656,11 +671,13 @@ pub fn call_pipeline(scope: &mut PinScope, args: Args, rv: ReturnValue) {
         };
         if ticket >= 0 {
             gpu.jobs.run(move || inbox.settle(ticket as u32, match build() {
-                (pipeline, None) => Ok(Payload::Pipeline(pipeline)),
+                (pipeline, None) => Ok(Payload::Pipeline { device: id as u32, pipeline }),
                 (_, Some((kind, message))) => Err(format!("{kind}\n{message}")),
             }));
             return Ok(Reply::Nothing);
         }
+        // Async jobs are charged only when a successful result gets a slot.
+        scope.adjust_amount_of_external_allocated_memory(LARGE);
         let building = Arc::new(Building::default());
         // What can be wrong with a pipeline is hardly ever anything else.
         let scope = gpu.devices[id as usize].scopes.iter_mut().rev().find(|scope| scope.kind == "validation");
@@ -674,15 +691,17 @@ pub fn call_pipeline(scope: &mut PinScope, args: Args, rv: ReturnValue) {
             let _ = made.done.set((pipeline, wrong));
         });
         gpu.pipelines_built += 1;
-        Ok(Reply::Id(gpu.pipelines.insert(Pipeline::Building(building))))
+        Ok(Reply::Id(gpu.pipelines.insert_for(id as u32, Pipeline::Building(building))))
     });
 }
 
 pub fn call_pipeline_group_layout(scope: &mut PinScope, args: Args, rv: ReturnValue) {
     answer(scope, rv, |scope, gpu| {
         let index = whole(scope, args.get(1)) as u32;
-        let layout = gpu.pipeline(whole(scope, args.get(0)))?.get_bind_group_layout(index);
+        let pipeline = whole(scope, args.get(0));
+        let owner = gpu.pipelines.owner(pipeline).ok_or("the GPURenderPipeline was let go of")?;
+        let layout = gpu.pipeline(pipeline)?.get_bind_group_layout(index);
         scope.adjust_amount_of_external_allocated_memory(SMALL);
-        Ok(Reply::Id(gpu.group_layouts.insert(layout)))
+        Ok(Reply::Id(gpu.group_layouts.insert_for(owner, layout)))
     });
 }

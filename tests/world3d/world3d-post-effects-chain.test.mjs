@@ -413,6 +413,39 @@ test('PC17 after cut() each view shows one frame without motion blur, and the ne
   assert.equal(renderer.render(scene, camera), true);
 });
 
+test('PC17a motion blur separates near and far surfaces in parallel, perspective and oblique views', async t => {
+  const { frame, post, passes, writes } = await webgpu(t);
+  post.motionBlur = createMotionBlur3D();
+  const flat = createOrthographicCamera3D({ height: 6, aspect: 2, near: 1, far: 101 });
+  const eye = createPerspectiveCamera3D({ fov: 45, aspect: 2, near: 1, far: 101 });
+  const tilted = createOrthographicCamera3D({ height: 6, aspect: 2, near: 1, far: 101 });
+  tilted.updateProjectionMatrix();
+  tilted.customProjection = tilted.projectionMatrix.slice();
+  tilted.customProjection[2] = 0.005;
+  for (const camera of [flat, eye, tilted]) {
+    camera.setPosition(0, 0, 7).lookAt(0, 0, 0);
+    frame(undefined, camera);
+    writes.length = 0;
+    frame(undefined, camera);
+    const pass = passes.find(p => p.label?.includes('motionBlur/path'));
+    assert.ok(pass, passes.map(labelOf).join(' '));
+    const buffer = pass.groups[0].descriptor.entries[0].resource.buffer;
+    const [, sent] = writes.find(([target]) => target === buffer);
+    const project = camera.projectionMatrix;
+    const distance = (x, z) => {
+      const clip = i => project[i] * x - project[i + 8] * z + project[i + 12];
+      const u = clip(0) / clip(3),
+        v = clip(1) / clip(3),
+        d = clip(2) / clip(3);
+      const dot = start => sent[start] * u + sent[start + 1] * v + sent[start + 2] * d + sent[start + 3];
+      return -dot(24) / dot(28);
+    };
+    for (const z of [2, 10, 90])
+      for (const x of [-0.75, 0, 0.75])
+        assert.ok(Math.abs(distance(x, z) - z) < 0.001, 'distance ' + z + ' at ' + x + ' became ' + distance(x, z));
+  }
+});
+
 test('PC18 a parallel view takes no reflections, says so and writes no normals for them', async t => {
   const { frame, post, renderer, passes, camera } = await webgpu(t);
   const flat = createOrthographicCamera3D({ height: 6, aspect: 2, near: 0.1, far: 50 }),

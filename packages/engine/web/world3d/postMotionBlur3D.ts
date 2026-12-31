@@ -61,12 +61,14 @@ export function createMotionBlur3D(options: MotionBlurOptions3D = {}): MotionBlu
 
 /** What the velocity image holds where nothing wrote it is this or more; there the camera alone moved the picture. */
 export const VELOCITY_WRITTEN_BELOW_3D = 2;
-export const MOTION_PARAMS_FLOATS_3D = 24;
+export const MOTION_PARAMS_FLOATS_3D = 32;
 const PARAMS = /* wgsl */ `
 struct Params {
     before: mat4x4f, // from this frame's clip space to the last one's
     size: vec4f,     // width and height in pixels, half the shutter, the longest smear in pixels
-    lens: vec4f,     // the two numbers that turn a stored depth into a distance; the tile's edge in pixels
+    lens: vec4f,     // z: tile edge in pixels
+    viewZ: vec4f,    // inverse projection rows for homogeneous view depth
+    viewW: vec4f,
 }
 @group(0) @binding(0) var<uniform> params: Params;
 `;
@@ -80,15 +82,17 @@ export const MOTION_PATH_WGSL_3D = /* @__PURE__ */ (() =>
     // The scene may have been drawn smaller than this picture, and one that wrote no velocities leaves a single texel.
     let depth = textureLoad(depthTexture, vec2i(input.uv * vec2f(textureDimensions(depthTexture))), 0);
     var moved = textureLoad(velocityTexture, vec2i(input.uv * vec2f(textureDimensions(velocityTexture))), 0).rg;
+    let clip = vec4f(input.uv.x * 2.0 - 1.0, 1.0 - input.uv.y * 2.0, depth * 2.0 - 1.0, 1.0);
     if (abs(moved.x) >= ${VELOCITY_WRITTEN_BELOW_3D.toFixed(1)}) {
         // Still things and the sky: only the camera moved them.
-        let was = params.before * vec4f(input.uv.x * 2.0 - 1.0, 1.0 - input.uv.y * 2.0, depth * 2.0 - 1.0, 1.0);
+        let was = params.before * clip;
         moved = select(vec2f(0.0), input.uv - vec2f(was.x / was.w * 0.5 + 0.5, 0.5 - was.y / was.w * 0.5), was.w > 0.0);
     }
     var path = moved * params.size.xy * params.size.z;
     let long = length(path);
     if (long > params.size.w) { path *= params.size.w / long; }
-    return vec4f(path, min(1.0 / (params.lens.x * (depth * 2.0 - 1.0) + params.lens.y), 60000.0), 1.0);
+    let viewDepth = -dot(params.viewZ, clip) / max(dot(params.viewW, clip), 1e-8);
+    return vec4f(path, clamp(viewDepth, 0.0001, 60000.0), 1.0);
 }`)();
 /** rg: the longest of the paths read, b: the length of the shortest. */
 const longest = (params: string, edge: string, read: string, shortest: string) =>
@@ -201,7 +205,8 @@ export function writeMotionParams3D(
   frame: Float32Array,
   width: number,
   height: number,
-  settings: MotionBlur3D
+  settings: MotionBlur3D,
+  inverseProjection: Float32Array
 ): void {
   const { viewProjection: now, previousViewProjection: was, inverseViewProjection: inverse } = FX_FRAME_3D;
   let still = true;
@@ -220,8 +225,11 @@ export function writeMotionParams3D(
   out[17] = height;
   out[18] = settings.shutter * 0.5;
   out[19] = Math.max(settings.maxLength * height, 1);
-  out[20] = frame[inverse + 11]!;
-  out[21] = frame[inverse + 15]!;
+  // Parallel cameras have constant clip W. Read both rows, including X/Y for oblique clip planes.
+  for (let i = 0; i < 4; i++) {
+    out[24 + i] = inverseProjection[4 * i + 2]!;
+    out[28 + i] = inverseProjection[4 * i + 3]!;
+  }
   out[22] = motionTile3D(settings.maxLength, height);
   out[23] = 0;
 }
@@ -270,7 +278,7 @@ export function makeMotionBlur3D(): PostEffect3D {
       if (!settings) return;
       if (cuts.take(c.view, settings)) return;
       const { width, height } = c;
-      writeMotionParams3D(params, c.frame, width, height, settings);
+      writeMotionParams3D(params, c.frame, width, height, settings, c.inverseProjection);
       const uniform = c.uniform('params', params),
         w = Math.ceil(width / 8),
         h = Math.ceil(height / 8),

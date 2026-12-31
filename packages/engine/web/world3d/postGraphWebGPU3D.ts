@@ -134,6 +134,9 @@ export class PostGraphWebGPU3D implements PostContext3D {
   /** What the parts of the composite bind this frame. */
   readonly parts = new Map<PostEffect3D, readonly PostResource3D[]>();
   #projection!: PostView3D;
+  get inverseProjection(): Float32Array {
+    return this.#projection.inverseProjection;
+  }
   #plan!: PostPlan3D;
   #frameNumber = 0;
   #effect: PostEffect3D | undefined;

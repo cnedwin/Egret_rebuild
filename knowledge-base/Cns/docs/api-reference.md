@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 56 个入口、2353 个导出，其中 90 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 56 个入口、2361 个导出，其中 90 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -356,6 +356,7 @@
 | `AnimationTexture3D` | 类 | Bone matrices of one skinned mesh for every frame of a set of clips. |
 | `AnimationTrack3D` | 接口 | One track of a clip: the node it moves, what it moves, its keys and its interpolation. |
 | `AnimationTrackInput3D` | 接口 | A track to make: the node it moves by name, what it moves, its key times and values, and its interpolation. |
+| `appendLoft3D` | 函数 | Append one loft to the same geometry as other parts. |
 | `ArrowHelper3D` | 类 | Arrow from `origin` along `direction`; change them and call update(). |
 | `Attribute3D` | 类 | One attribute of a geometry, such as positions: its data, how many numbers each vertex has, and whether they are normalized. |
 | `ATTRIBUTE_3D` | 值 | Well-known attribute names understood by the built-in materials. |
@@ -383,6 +384,9 @@
 | `BoxGeometryOptions3D` | 接口 | A box to make: its width, height and depth, and their segments. |
 | `BoxHelper3D` | 类 | Wire box around an object's world bounds. |
 | `Camera3D` | 类 | A camera: its projection, and calls that turn screen points into rays and world points into screen points. |
+| `CameraClip3D` | 接口 | One landmark or corner outside the usable rectangle or depth range of the proposed shot. |
+| `CameraFit3D` | 接口 | Proposed world pose. |
+| `CameraFitOptions3D` | 接口 | Frame a world-space box and optional landmarks in the part of the screen left clear by the application. |
 | `CameraHelper3D` | 类 | Outline of a camera's view volume. |
 | `CapsuleGeometryOptions3D` | 接口 | A capsule to make: its radius, height and segments. |
 | `captureRayScene3D` | 函数 | Gather the same static geometry used by probe baking for offline CPU and native ray queries. |
@@ -482,6 +486,7 @@
 | `createLimbIK3D` | 函数 | A two-link reach for the limb that ends in `end`: a hand below a forearm and an upper arm, or a foot. |
 | `createLineMaterial3D` | 函数 | Unlit line or point material; pair it with a 'lines', 'line-strip' or 'points' geometry. |
 | `createLiveRays3D` | 函数 | Enable opt-in desktop reflections and sun shadows. |
+| `createLoftGeometry3D` | 函数 | Join 2 to 2048 rings (at most 65536 input points). |
 | `createLookAt3D` | 函数 | A look that turns the joints of the rig under `root` towards its `target`. |
 | `createMassInstances3D` | 函数 | Makes a mass of still instances, such as a forest: place each with `setInstance`, and only what the camera sees is drawn, near ones in full and far ones coarser. |
 | `createMatcapMaterial3D` | 函数 | Lighting baked into a sphere image: the surface color is looked up by the view-space normal, so no lights are needed. |
@@ -626,6 +631,7 @@
 | `FatLine3D` | 类 | A polyline drawn as a ribbon of triangles that turns to face the camera, so it can be wider than the one pixel that plain lines allow. |
 | `FatLineOptions3D` | 接口 | A thick line to make: its width, whether that width is in screen pixels, its color and whether it closes. |
 | `findGridPath3D` | 函数 | Shortest path on a grid of cells, for tile maps. |
+| `fitCamera3D` | 函数 | Solve a fixed-direction shot without changing the camera. |
 | `fitRock3D` | 函数 | Four slope samples and five seating samples. |
 | `Fog3D` | 类型 | Fog that fades a scene into a color by distance from the camera. |
 | `FollowCamera3D` | 类 | Third-person camera: orbits a target at a distance, and moves closer when a wall would hide the target, easing back out afterwards. |
@@ -728,6 +734,8 @@
 | `LiveRayView3D` | 接口 | Change effects between views without rebuilding the static acceleration structure. |
 | `loadGltf3D` | 函数 | Parse a glTF 2.0 asset from .glb bytes, .gltf JSON bytes or an already parsed JSON object. |
 | `Lod3D` | 类 | Shows exactly one child depending on the distance to the camera. |
+| `LoftGeometryOptions3D` | 接口 | Topology and shading choices shared by the rings of a loft. |
+| `LoftSection3D` | 接口 | One closed ring. |
 | `LookAt3D` | 类 | A character's look. |
 | `LookAtJoint3D` | 接口 | A joint that takes part in a look. |
 | `LookAtOptions3D` | 接口 | Which joints look, how far they turn, and how quickly. |

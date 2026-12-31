@@ -106,6 +106,8 @@ export class MassInstances3D extends Mesh3D {
   #bandsDetail = 0;
   #bandsSolid = false;
   #data: MassBlocks3D;
+  // A second view of the same rows, refreshed only when a build replaces the buffer.
+  #places: Float32Array;
   readonly #rowOf: Uint32Array;
   // 0: never placed, 1: placed, 2: placed and hidden.
   readonly #state: Uint8Array;
@@ -194,6 +196,7 @@ export class MassInstances3D extends Mesh3D {
       centers: none,
       bounds: none
     };
+    this.#places = new Float32Array(this.#data.rows.buffer);
     const self = this;
     this.#source = {
       parts: this.levels.map(({ geometry, material, impostor, distance }, index) => ({
@@ -327,11 +330,12 @@ export class MassInstances3D extends Mesh3D {
       ty = 2 * (qz * cx - qx * cz),
       tz = 2 * (qx * cy - qy * cx),
       s = row * 4,
-      radius = Math.max(reach[3]!, 0) * scale;
+      radius = Math.max(reach[3]!, 0) * Math.fround(scale);
     data.spheres[s] = x + cx + qw * tx + qy * tz - qz * ty;
     data.spheres[s + 1] = y + cy + qw * ty + qz * tx - qx * tz;
     data.spheres[s + 2] = z + cz + qw * tz + qx * ty - qy * tx;
-    data.spheres[s + 3] = hidden ? -1 - radius : radius;
+    // A hidden row has no use for its radius. Keep the negative scale there, even for a point model.
+    data.spheres[s + 3] = hidden ? -scale : radius;
     if (this.#state[index] === 0) {
       this.#state[index] = 1;
       this.#unsorted = true;
@@ -347,13 +351,12 @@ export class MassInstances3D extends Mesh3D {
     if ((state === 1) === visible) return;
     this.#state[index] = visible ? 1 : 2;
     const row = this.#rowOf[index]!,
-      data = this.#data,
-      radius = data.spheres[row * 4 + 3]!;
-    data.spheres[row * 4 + 3] = -1 - radius;
-    // A scale of 0 hides it where its whole block is drawn without looking at each instance.
-    const words = new Float32Array(data.rows.buffer, row * MASS_ROW_WORDS_3D * 4, 4);
-    const own = Math.max(this.#reach[3]!, 0);
-    words[3] = visible ? (own > 0 ? (-1 - radius) / own : 1) : 0;
+      word = row * MASS_ROW_WORDS_3D + 3,
+      sphere = row * 4 + 3,
+      scale = visible ? -this.#data.spheres[sphere]! : this.#places[word]!;
+    // The negative value skips single tests. Scale zero hides it when a whole block is drawn.
+    this.#data.spheres[sphere] = visible ? Math.max(this.#reach[3]!, 0) * scale : -scale;
+    this.#places[word] = visible ? scale : 0;
     if (!this.#unsorted) this.#rowChanged(row);
     this.#revision++;
   }
@@ -364,6 +367,7 @@ export class MassInstances3D extends Mesh3D {
    */
   build(): void {
     this.#data = buildMassBlocks3D(this.#data.rows, this.#data.spheres, this.#rowOf, this.#state, this.blockSize);
+    this.#places = new Float32Array(this.#data.rows.buffer);
     this.#unsorted = false;
     this.#bulk = ++this.#rowsVersion;
     this.#revision++;

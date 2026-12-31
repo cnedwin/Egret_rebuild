@@ -586,6 +586,13 @@ test('TA20 a vertex hook is copied whatever its comments and its other names are
     );
   const clean = await codeOf(`/* one /* two */ three */ ${sign} return world; }`);
   assert.ok(!clean.includes('three'), 'nothing of a comment within a comment is left');
+  const nested = await codeOf(
+    'struct Layer { custom: f32 } struct Coat { material: Layer } ' +
+      sign +
+      ' let c = Coat(Layer(1.0)); return world + vec3f(c . material /* keep */ . custom + material.custom[0].x); }'
+  );
+  assert.match(nested, /c\s*\.\s*material\s*\.\s*custom\s*\+\s*previousCustom\[0\]\.x/);
+  assert.doesNotMatch(nested, /c\s*\.\s*previousCustom/);
   // Names that the copy would take are the hook's own already: it runs with this frame's numbers.
   for (const hook of [
     `fn sway(x: f32) -> f32 { return x; }\nfn swayBefore(x: f32) -> f32 { return -x; }\n${sign} return world + sway(1.0) + swayBefore(1.0); }`,

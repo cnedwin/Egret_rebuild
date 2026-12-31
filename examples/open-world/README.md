@@ -8,6 +8,9 @@ Scenes for large, realistic open worlds. Everything in them is made in code, and
 
 | Name | What it shows |
 | --- | --- |
+| `camera-fit` | Keep a workpiece and an open case beside a panel. Switch sides or limit the camera distance. |
+| `loft` | Shape a sack, jar and hull from cross-sections in a single mesh. |
+| `contact` | Check a grip and a cuff at 30 poses per second. Compare `time=2.56667` with and without `on=inset`. |
 | `figures` | Twelve people of 160 bones between houses, under every kind of shadow: the yardstick for a frame |
 | `courtyard` | Most of the renderer in one place, to compare two hosts |
 | `together` | A village in a valley after rain with every ability at once, a switch for each |
@@ -31,6 +34,8 @@ Scenes for large, realistic open worlds. Everything in them is made in code, and
 | `navigation-world` | Navigation tiles across two kilometres |
 | `navigation-replay` | One crowd played twice, step for step |
 | `draw-calls` | What one draw costs the processor |
+
+See the [workbench examples](../../knowledge-base/en/docs/world3d-workbench.md) for camera settings, cross-section order and contact measurements.
 
 ## Add a scene
 

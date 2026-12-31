@@ -109,12 +109,19 @@ interface Entry {
   pins: Map<(ok: boolean) => void, number>;
   groups: Set<() => void>;
   priority: number;
-  predicted: boolean;
-  forecast: boolean;
+  predicted: number | undefined;
+  forecast: number | undefined;
   touched: number;
   ran: number;
   running: boolean;
   charged: boolean;
+}
+
+// The two sources can change while a ticket holds the entry. Never let a hint
+// promote a request above a real consumer, or a released request erase a hint.
+function speculativePriority(e: Entry): number {
+  if (e.forecast === undefined) return e.predicted ?? 0;
+  return e.predicted === undefined ? e.forecast : Math.max(e.predicted, e.forecast);
 }
 
 function invalid(): never {
@@ -208,9 +215,11 @@ export function createPreparationQueue(options: PreparationOptions): Preparation
     if (old) {
       if (old.task.bytes !== size || old.task.uploadBytes !== uploadBytes) invalid();
       old.touched = frame;
-      if (predicting && !forecast) old.predicted = true;
-      if (!predicting || !old.pins.size)
-        old.priority = old.pins.size || (forecast && old.predicted) ? Math.max(old.priority, priority) : priority;
+      if (predicting) {
+        if (forecast) old.forecast = priority;
+        else old.predicted = priority;
+        if (!old.pins.size) old.priority = speculativePriority(old);
+      } else old.priority = old.pins.size ? Math.max(old.priority, priority) : priority;
       return old;
     }
     if (size > maxBytes || uploadBytes > uploadLimit) return;
@@ -242,8 +251,8 @@ export function createPreparationQueue(options: PreparationOptions): Preparation
       state: 'pending',
       controller: new CancellationController(),
       priority,
-      predicted: predicting && !forecast,
-      forecast,
+      predicted: predicting && !forecast ? priority : undefined,
+      forecast: forecast ? priority : undefined,
       pins: new Map(),
       groups: new Set(),
       touched: frame,
@@ -293,8 +302,8 @@ export function createPreparationQueue(options: PreparationOptions): Preparation
           return;
         }
         e.touched = frame;
-        if (e.state === 'pending' && !e.predicted && !e.forecast) retire(e);
-        else e.priority = 0;
+        if (e.state === 'pending' && e.predicted === undefined && e.forecast === undefined) retire(e);
+        else e.priority = speculativePriority(e);
       }
     };
   }
@@ -368,20 +377,17 @@ export function createPreparationQueue(options: PreparationOptions): Preparation
     }
     // Withdraw only predictions made by this path. A live consumer always wins.
     for (const e of Array.from(live.values())) {
-      if (!e.forecast) continue;
-      if (!scores.has(e.task.key)) {
-        e.forecast = false;
-        if (!e.pins.size && !e.predicted && e.state === 'pending') retire(e);
-        if (!e.pins.size && !e.predicted) e.priority = -1;
+      if (e.forecast === undefined || scores.has(e.task.key)) continue;
+      e.forecast = undefined;
+      if (!e.pins.size) {
+        if (e.predicted === undefined && e.state === 'pending') retire(e);
+        else e.priority = e.predicted ?? -1;
       }
     }
     let admitted = 0;
     for (const { task, score } of Array.from(scores.values()).sort((a, b) => b.score - a.score)) {
-      const e = admit(task, score, true, true);
-      if (e) {
-        e.forecast = true;
-        admitted++;
-      } else refused++;
+      if (admit(task, score, true, true)) admitted++;
+      else refused++;
     }
     return admitted;
   }

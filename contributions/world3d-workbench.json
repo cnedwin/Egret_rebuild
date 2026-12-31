@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/rendering/world3d/CameraFit3D.ts",
+      "originRole": "First-party fixed-direction camera fitting and clipping diagnostics, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/rendering/world3d/LoftGeometry3D.ts",
+      "originRole": "First-party indexed loft construction from matching cross-sections, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/camera-fit.mjs",
+      "originRole": "First-party workbench and movable panel example with game-authorized projection landmarks, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/loft.mjs",
+      "originRole": "First-party procedural sack, jar and hull example, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/contact.mjs",
+      "originRole": "First-party interactive hand and sleeve inspection example, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/contact.mjs",
+      "originRole": "First-party example contact checks for bone and garment landmarks, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/contact-study.mjs",
+      "originRole": "First-party four posed interactions and contact tolerances for the character atelier, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-camera-fit.test.mjs",
+      "originRole": "First-party projection tests for panel placement, distance limits and game-authorized landmarks, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-loft.test.mjs",
+      "originRole": "First-party loft topology, geometry builder and recorded draw tests, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-contact.test.mjs",
+      "originRole": "First-party contact, release and garment regression tests, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-workbench.md",
+      "originRole": "First-party English guide to camera fitting, lofted geometry and hand contact, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-workbench.md",
+      "originRole": "First-party Chinese guide to camera fitting, lofted geometry and hand contact, developed with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-workbench.md",
+      "zh": "knowledge-base/Cns/docs/world3d-workbench.md"
+    }
+  ]
+}

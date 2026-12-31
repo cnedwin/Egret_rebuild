@@ -36,51 +36,79 @@ const PAGE: &str = include_str!("page.js");
 
 /// On loss, drop the native reference immediately but reserve its number until the
 /// script wrapper is collected. Its eventual finalizer must never touch a newer object.
-enum Slot<T> {
-    Live(T),
+enum Slot<T, Owner> {
+    Live(T, Owner),
     Retired,
     Free,
 }
 
 /// Native objects by number. A number is given again only after its object was
 /// let go of, which is once no script holds the object that carries it.
-pub struct Slab<T> {
-    items: Vec<Slot<T>>,
+pub struct Slab<T, Owner = ()> {
+    items: Vec<Slot<T, Owner>>,
     free: Vec<u32>,
     live: usize,
 }
 
 impl<T> Slab<T> {
+    fn insert(&mut self, item: T) -> u32 {
+        self.insert_for((), item)
+    }
+    fn retire_where(&mut self, matches: impl Fn(&T) -> bool) -> usize {
+        self.retire_matching(|item, _| matches(item))
+    }
+}
+
+// Only device-owned resources need an extra word per live slot. The plain
+// slabs (including passes and commands) still have a zero-sized owner.
+impl<T> Slab<T, u32> {
+    fn retire_device(&mut self, device: u32) -> usize {
+        self.retire_matching(|_, owner| *owner == device)
+    }
+    fn owner(&self, id: i64) -> Option<u32> {
+        match self.items.get(usize::try_from(id).ok()?)? {
+            Slot::Live(_, device) => Some(*device),
+            _ => None,
+        }
+    }
+    // A job can outlive the script's device. Never publish a new live slot
+    // for a pipeline that completed after its owner's loss.
+    fn complete(&mut self, device: u32, lost: bool, item: T) -> Option<u32> {
+        (!lost).then(|| self.insert_for(device, item))
+    }
+}
+
+impl<T, Owner> Slab<T, Owner> {
     fn new() -> Self {
         Self { items: Vec::new(), free: Vec::new(), live: 0 }
     }
-    fn insert(&mut self, item: T) -> u32 {
+    fn insert_for(&mut self, owner: Owner, item: T) -> u32 {
         self.live += 1;
         match self.free.pop() {
             Some(id) => {
-                self.items[id as usize] = Slot::Live(item);
+                self.items[id as usize] = Slot::Live(item, owner);
                 id
             }
             None => {
-                self.items.push(Slot::Live(item));
+                self.items.push(Slot::Live(item, owner));
                 (self.items.len() - 1) as u32
             }
         }
     }
     fn get(&self, id: u32) -> Option<&T> {
         match self.items.get(id as usize)? {
-            Slot::Live(item) => Some(item),
+            Slot::Live(item, _) => Some(item),
             _ => None,
         }
     }
     fn retired(&self, id: i64) -> bool {
         matches!(usize::try_from(id).ok().and_then(|index| self.items.get(index)), Some(Slot::Retired))
     }
-    fn retire_where(&mut self, matches: impl Fn(&T) -> bool) -> usize {
+    fn retire_matching(&mut self, matches: impl Fn(&T, &Owner) -> bool) -> usize {
         let before = self.live;
         for slot in &mut self.items {
-            if let Slot::Live(item) = slot {
-                if matches(item) {
+            if let Slot::Live(item, owner) = slot {
+                if matches(item, owner) {
                     *slot = Slot::Retired;
                     self.live -= 1;
                 }
@@ -101,7 +129,7 @@ impl<T> Slab<T> {
                 self.free.push(id);
                 None
             }
-            Slot::Live(item) => {
+            Slot::Live(item, _) => {
                 self.free.push(id);
                 self.live -= 1;
                 Some(item)
@@ -123,7 +151,7 @@ enum Payload {
     Bytes(Vec<u8>),
     AssetRange { size: u64, start: u64, bytes: Vec<u8> },
     Picture(crate::images::Image),
-    Pipeline(wgpu::RenderPipeline),
+    Pipeline { device: u32, pipeline: wgpu::RenderPipeline },
 }
 
 type Waker = Box<dyn Fn() + Send>;
@@ -230,16 +258,16 @@ pub struct WebGpu {
     devices: Vec<Device>,
     /// The first device that was lost, in whose place later ones go.
     gone: Option<(wgpu::Device, wgpu::Queue)>,
-    buffers: Slab<wgpu::Buffer>,
+    buffers: Slab<wgpu::Buffer, u32>,
     textures: Slab<Texture>,
     views: Slab<View>,
-    samplers: Slab<wgpu::Sampler>,
-    group_layouts: Slab<wgpu::BindGroupLayout>,
-    pipeline_layouts: Slab<wgpu::PipelineLayout>,
-    groups: Slab<wgpu::BindGroup>,
-    modules: Slab<wgpu::ShaderModule>,
-    pipelines: Slab<resources::Pipeline>,
-    query_sets: Slab<wgpu::QuerySet>,
+    samplers: Slab<wgpu::Sampler, u32>,
+    group_layouts: Slab<wgpu::BindGroupLayout, u32>,
+    pipeline_layouts: Slab<wgpu::PipelineLayout, u32>,
+    groups: Slab<wgpu::BindGroup, u32>,
+    modules: Slab<wgpu::ShaderModule, u32>,
+    pipelines: Slab<resources::Pipeline, u32>,
+    query_sets: Slab<wgpu::QuerySet, u32>,
     encoders: Slab<Encoder>,
     commands: Slab<(wgpu::CommandBuffer, canvas::Targets)>,
     window_image: canvas::WindowImage,
@@ -314,8 +342,14 @@ impl WebGpu {
         if Self::still_busy(&entry.device) {
             self.draining.push((entry.device.clone(), entry.queue.clone()));
         }
-        // Both a view and its texture keep the original wgpu device alive.
-        let views = self.views.retire_where(|view| view.device == id);
+        // Drop dependants too, including a pipeline still being built. An
+        // outstanding job holds its own reference only until it completes.
+        let large = self.pipelines.retire_device(id) + self.modules.retire_device(id);
+        let small = self.groups.retire_device(id) + self.pipeline_layouts.retire_device(id)
+            + self.group_layouts.retire_device(id) + self.samplers.retire_device(id)
+            + self.views.retire_where(|view| view.device == id);
+        self.buffers.retire_device(id);
+        self.query_sets.retire_device(id);
         self.textures.retire_where(|texture| texture.device == id);
         for (slot, canvas) in self.canvases.iter_mut().enumerate() {
             if canvas.device == Some(id) {
@@ -327,7 +361,7 @@ impl WebGpu {
             Some((device, queue)) => (entry.device, entry.queue) = (device.clone(), queue.clone()),
             None => self.gone = Some((entry.device.clone(), entry.queue.clone())),
         }
-        views as i64 * SMALL
+        small as i64 * SMALL + large as i64 * LARGE
     }
 
     /// Takes every device away, as a driver does that stopped.
@@ -471,7 +505,7 @@ fn call_events(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, m
     for event in events {
         let (kind, number, outcome, value): (i32, u32, v8::Local<v8::Value>, v8::Local<v8::Value>) = match event {
             Event::Settled { ticket, outcome } => {
-                let done = outcome.is_ok();
+                let mut done = outcome.is_ok();
                 let value = match outcome {
                     Ok(Payload::Nothing) => v8::undefined(scope).into(),
                     Ok(Payload::Bytes(bytes)) => buffer_of(scope, bytes).into(),
@@ -486,11 +520,18 @@ fn call_events(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArguments, m
                             buffer_of(scope, picture.pixels).into()];
                         v8::Array::new_with_elements(scope, &parts).into()
                     }
-                    Ok(Payload::Pipeline(pipeline)) => {
+                    Ok(Payload::Pipeline { device, pipeline }) => {
                         let mut state = shared.borrow_mut();
-                        state.pipelines_built += 1;
-                        let id = state.pipelines.insert(resources::Pipeline::Built(pipeline));
-                        v8::Number::new(scope, id as f64).into()
+                        let lost = state.devices[device as usize].is_lost();
+                        if let Some(id) = state.pipelines.complete(device, lost, resources::Pipeline::Built(pipeline)) {
+                            state.pipelines_built += 1;
+                            drop(state);
+                            scope.adjust_amount_of_external_allocated_memory(LARGE);
+                            v8::Number::new(scope, id as f64).into()
+                        } else {
+                            done = false;
+                            text_of(scope, "internal\nThe device was lost while building the pipeline")
+                        }
                     }
                     Err(message) => text_of(scope, &message),
                 };
@@ -940,6 +981,53 @@ mod tests {
         assert_eq!(slab.insert(Rc::new(4)), stale);
         assert_ne!(slab.insert(Rc::new(5)), stale);
         assert_eq!(slab.live, 4);
+    }
+
+    #[test]
+    fn retiring_one_owner_drops_only_its_items_across_recovery_and_late_cleanup() {
+        let mut pool = Slab::<Rc<u32>, u32>::new();
+        let survivor = pool.insert_for(0, Rc::new(0));
+        let mut stale = Vec::new();
+        for device in 1..=8 {
+            let object = Rc::new(device);
+            let number = pool.insert_for(device, object.clone());
+            assert_eq!(pool.owner(number.into()), Some(device));
+            assert_eq!(pool.retire_device(device), 1);
+            assert_eq!(pool.retire_device(device), 0);
+            assert_eq!(Rc::strong_count(&object), 1);
+            assert_eq!(pool.live, 1);
+            assert_eq!(pool.owner(number.into()), None);
+            stale.push(number);
+        }
+        let new = pool.insert_for(9, Rc::new(9));
+        assert!(!stale.contains(&new));
+        for id in stale {
+            assert!(pool.retired(id.into()));
+            assert!(pool.take(id.into()).is_none());
+            assert!(!pool.retired(id.into()));
+            // Only the delivery of the stale wrapper's cleanup unlocks the slot.
+            assert_eq!(pool.insert_for(10, Rc::new(10)), id);
+            assert_eq!(pool.retire_device(1), 0);
+            assert_eq!(pool.owner(id.into()), Some(10));
+        }
+        assert_eq!(pool.live, 10);
+        assert_eq!(pool.owner(survivor.into()), Some(0));
+        assert_eq!(pool.owner(new.into()), Some(9));
+    }
+
+    #[test]
+    fn late_pipeline_result_does_not_repopulate_a_retired_pool() {
+        let mut pool = Slab::<Rc<u32>, u32>::new();
+        let late = Rc::new(1);
+        assert_eq!(pool.complete(1, true, late.clone()), None);
+        assert_eq!(Rc::strong_count(&late), 1);
+        assert_eq!(pool.live, 0);
+        let id = pool.complete(2, false, Rc::new(2)).unwrap();
+        assert_eq!(pool.owner(id.into()), Some(2));
+        assert_eq!(pool.retire_device(2), 1);
+        assert_eq!(pool.complete(2, true, late.clone()), None);
+        assert!(pool.retired(id.into()));
+        assert_eq!(pool.live, 0);
     }
 
     #[test]

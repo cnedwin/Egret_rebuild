@@ -184,6 +184,8 @@ export interface PostContext3D {
   readonly innerHeight: number;
   readonly outputWidth: number;
   readonly outputHeight: number;
+  /** Inverse of the projection used to draw the depth texture. */
+  readonly inverseProjection: Float32Array;
   /** Stored depth, 0 near and 1 far: `texture_depth_2d`. Of this frame's jitter, where there is one. */
   readonly depth: GPUTextureView;
   /**

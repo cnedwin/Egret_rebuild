@@ -37,3 +37,5 @@ post.motionBlur.enabled = false;        // skips it
 - In TypeScript the options are `ScreenReflectionsOptions3D`, `AutoExposureOptions3D`, `ColorLutOptions3D`, `ColorGradeOptions3D` and `MotionBlurOptions3D`.
 
 湿地面要倒影用 `reflections`，进屋太暗用 `autoExposure`，整体色调用 `lut` 读 `.cube` 文件，运动模糊默认不开；四项都写在 `renderer.postProcess` 上。
+
+Motion blur uses view-space depth for both perspective and orthographic cameras. Check a moving foreground edge against a still background. Keep a custom vertex hook's global material.custom distinct from fields on user structures.
