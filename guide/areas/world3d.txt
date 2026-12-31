@@ -6,6 +6,12 @@
 - [save-model-glb](../cards/world3d/save-model-glb.txt) · world3d play3d web · Writing a model with its textures, skin and clips, and what a .glb cannot hold.
 - [sdf-tails-and-thin-parts](../cards/world3d/sdf-tails-and-thin-parts.txt) · world3d play3d · Tails, hair and formulas as shapes, and parts too thin for the mesh.
 - [surface-stays-on-model](../cards/world3d/surface-stays-on-model.txt) · world3d play3d · Wood grain and your own patterns that stay on a model that moves.
+- [world3d-water](../cards/world3d/world3d-water.txt) · world3d · Grid density, surface height, river flow, wind and boat wakes.
+- [world3d-rocks](../cards/world3d/world3d-rocks.txt) · world3d · Stone shapes, terrain contact and wet surfaces.
+- [world3d-baking](../cards/world3d/world3d-baking.txt) · world3d · Light maps, secondary UVs and offline CPU or Windows DXR queries.
+- [world3d-live-rays](../cards/world3d/world3d-live-rays.txt) · world3d · Water reflections and sun visibility on the desktop.
+- [world3d-assembly](../cards/world3d/world3d-assembly.txt) · world3d · Equip clothing and props without losing the current pose.
+- [world3d-grove](../cards/world3d/world3d-grove.txt) · world3d · Place plants deterministically and replace streamed stands with stable IDs.
 - [terrain-stream-tiles](../cards/world3d/terrain-stream-tiles.txt) · world3d play3d · Heights, scatter, plant distance and navigation on streamed tiles.
 - [tile-board-camera](../cards/world3d/tile-board-camera.txt) · world3d play3d · Picking tiles on a board seen at 45 degrees, keys that follow the view, badges.
 - [toon-figure-hooks](../cards/world3d/toon-figure-hooks.txt) · world3d play3d · Toon figures: rim light, team colours and per-unit tints in one hook.
@@ -17,3 +23,20 @@
 - [instance-streams](../cards/world3d/instance-streams.txt) · world3d play3d web · Update transforms independently of instance colors.
 - [protected-detail](../cards/world3d/protected-detail.txt) · world3d play3d web · Keep the player legible while distant detail changes.
 - [scene-look](../cards/world3d/scene-look.txt) · world3d play3d web · Adjust fog without losing a moving landmark.
+- [character-motion](../cards/world3d/character-motion.txt) · world3d · Root motion, additive layers, look-at, a hand on a weapon and swinging hair.
+- [cutscene](../cards/world3d/cutscene.txt) · world3d · Play, seek and skip a cutscene, and give the camera back.
+- [cutscene-file](../cards/world3d/cutscene-file.txt) · world3d · Write the shots, clips, faces and events of a cutscene.
+- [face-shapes](../cards/world3d/face-shapes.txt) · world3d · Move a face by 52 shape names, with blinks and lip sync.
+- [world3d-navigation-tiles](../cards/world3d/world3d-navigation-tiles.txt) · world3d · Walkable ground in tiles for large worlds, with obstacles, jumps, a worker and crowds.
+- [world3d-desktop-textures](../cards/world3d/world3d-desktop-textures.txt) · world3d · BC5 normal maps, BC6H light and 4K textures that load by level within a memory budget.
+- [world3d-pc-webgpu](../cards/world3d/world3d-pc-webgpu.txt) · world3d · The browser's World3D renderer in the desktop host, a prototype checked on Metal.
+- [shader-textures](../cards/world3d/shader-textures.txt) · world3d · Textures and texture arrays in your own 3D shader, and the weather of a scene.
+- [post-passes](../cards/world3d/post-passes.txt) · world3d · Full-screen passes in order, reading colour, depth, normals and movement, and a smaller inner size.
+- [morph-influences](../cards/world3d/morph-influences.txt) · world3d · Up to 32 morph targets of one mesh at once, for faces that speak and smile together.
+- [character-materials](../cards/world3d/character-materials.txt) · world3d · Skin, hair cards, eyes and silk for people near the camera, from lifelike to painted.
+- [terrain-layers](../cards/world3d/terrain-layers.txt) · world3d · Ground of up to sixteen layers with cliffs, puddles and snow, and tiles without seams.
+- [indirect-light](../cards/world3d/indirect-light.txt) · world3d · Rooms that are dark inside, light that bounces off walls, reflections of rooms, and half-float skies.
+- [post-effects](../cards/world3d/post-effects.txt) · world3d · Reflections of what is on screen, automatic exposure, .cube color tables, motion blur and a block of numbers for a pass.
+- [world3d-mass-instances](../cards/world3d/world3d-mass-instances.txt) · world3d · Hundreds of thousands of trees by levels of detail, pictures of them far away, and cheap shadows.
+- [temporal-antialiasing](../cards/world3d/temporal-antialiasing.txt) · world3d · Steady hair, grass and wire from several frames, and a scene drawn at two thirds.
+- [world3d-workbench](../cards/world3d/world3d-workbench.txt) · world3d · Camera fitting, lofts and grip checks.

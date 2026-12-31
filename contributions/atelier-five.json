@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "examples/open-world/atelier/locomotion-study.mjs",
+      "originRole": "First-party character atelier example developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/locomotion.mjs",
+      "originRole": "First-party character atelier example developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/pool.mjs",
+      "originRole": "First-party character atelier example developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-casting.test.mjs",
+      "originRole": "First-party character regression test developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-locomotion.test.mjs",
+      "originRole": "First-party character regression test developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-materials.test.mjs",
+      "originRole": "First-party character regression test developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-pool.test.mjs",
+      "originRole": "First-party character regression test developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-character-jump.test.mjs",
+      "originRole": "First-party character regression test developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

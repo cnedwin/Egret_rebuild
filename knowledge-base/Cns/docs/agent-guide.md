@@ -165,6 +165,7 @@ node .egret/tools/guide-cli.mjs --phase content --genre driving
   - 在 `update` 里每帧新建文字或贴图；
   - 副本已经修好的缺陷的绕过代码；
   - 不考虑无痕窗口就写 `localStorage`；
+  - 原生模块只有补后缀或补目录索引才能匹配源码时的 `native-module-url` 警告；
   - 副本已经解决的引擎笔记。
 
   每条都给出文件和行号、该怎么做和要读的卡片。有错误时以 1 退出，加 `--strict` 时有警告也以 1 退出。写这个命令时，游戏仓库里能运行的 23 个游戏都没有报出错误。

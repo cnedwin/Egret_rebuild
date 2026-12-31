@@ -2,7 +2,7 @@
 id: frame-budget
 title: Find where a frame's time goes with @egret/devtools
 applies: [engine, web, world3d]
-triggers: [attachPerformanceMonitor, createEngineProbe, evaluateHints, frameLoopSource, world3DSource, recordWorld3DFrame, cpu-bound, present-bound, slow-frames, recent-hitch, "low fps", "frame rate drops", "slow frame", "jank", "stutter", "performance monitor", "debug mode", "frame budget", "profile", "性能分析", "测帧", "帧耗时", "性能面板", "卡顿原因", "卡顿", "掉帧", "帧率"]
+triggers: [attachPerformanceMonitor, createEngineProbe, evaluateHints, frameLoopSource, world3DSource, recordWorld3DFrame, cpu-bound, present-bound, slow-frames, recent-hitch, "low fps", "frame rate drops", "slow frame", "jank", "stutter", "performance monitor", "debug mode", "frame budget", "profile", "性能分析", "测帧", "帧耗时", "性能面板", "卡顿原因", "卡顿", "掉帧", "帧率", "gpuPassLimit", "GPU 计时溢出"]
 local: []
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: devtools/src/core/hints.ts, line: 47, commit: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb, pin: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb }
@@ -47,4 +47,4 @@ Check the hints.
 - A 3D game made with `createWorld3DApp` can show `createWorld3DStats` instead: frame time, the game's laps, draw calls, triangles and lights dropped.
 - In the World3D example, use `?trace=1` for bounded timing. Align loading, input, 3D and HUD callbacks on the same clock. A CPU submission does not establish GPU completion or presentation. Repeat without tracing for the comparison.
 - Compare before and after on the same device, quality and scene, and write both numbers in the commit. A desktop number says nothing about a phone.
-- The monitor measures main-thread time. GPU time appears only where the World3D WebGL2 renderer measured it.
+- For WebGPU `overflow` above 64 passes, try `renderer.measureFrame(draw, { gpuTiming: true, gpuPassLimit: 128 })` (limit 1–256). Later call `renderer.pollFrameTimings()`. Only `ready` spans give GPU time.

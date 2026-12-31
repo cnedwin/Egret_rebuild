@@ -1,0 +1,41 @@
+---
+id: post-effects
+title: Reflections on wet streets, eyes that adapt, a film look and motion blur in a 3D game
+applies: [world3d]
+triggers: [createScreenReflections3D, createAutoExposure3D, createColorGrade3D, createColorLut3D, bakeColorLut3D, parseCubeLut3D, createMotionBlur3D, postData, "screen-space reflections", "wet floor", "eye adaptation", "too dark indoors", "color grading", ".cube", "LUT", "motion blur", "屏幕空间反射", "湿地面倒影", "自动曝光", "进屋太暗", "调色表", "电影感调色", "运动模糊"]
+local: [post, dusk, grade, bars, out, r, g, b, reflections, autoExposure, lut, motionBlur, color, uv]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-post-effects.md, line: 1, commit: 7c3a142bcf99d527a7ac72b584bbdc4fe96d9b33, pin: 7c3a142bcf99d527a7ac72b584bbdc4fe96d9b33 }
+engine: 7c3a142bcf99d527a7ac72b584bbdc4fe96d9b33
+---
+
+# Reflections on wet streets, eyes that adapt, a film look and motion blur in a 3D game
+
+Four settings of `renderer.postProcess`, all off until given something:
+
+```js
+import { bakeColorLut3D, createAutoExposure3D, createColorGrade3D, createMotionBlur3D, createScreenReflections3D } from '@egret/engine/webgpu/world3d'; // also in webgl2/world3d
+
+const post = renderer.postProcess;
+post.enabled = true;
+post.reflections = createScreenReflections3D({ maxRoughness: 0.5 });
+post.autoExposure = createAutoExposure3D({ min: 0.4, max: 3 });
+const dusk = bakeColorLut3D((out, r, g, b) => { out[0] = r * 1.05; out[1] = g; out[2] = b * 0.9; });
+post.lut = createColorGrade3D({ lut: dusk });
+post.motionBlur = createMotionBlur3D(); // cutscenes and fast travel only
+post.motionBlur.enabled = false;        // skips it
+```
+
+- `PostProcessSettings3D.reflections` and `PostProcessSettings3D.motionBlur` draw on WebGPU only: elsewhere `renderer.info.features.reflections` is `unavailable` and the frame is drawn without it. `PostProcessSettings3D.autoExposure` and `PostProcessSettings3D.lut` draw on both.
+- Reflections show only what is in the picture; the environment fills the rest. Smooth ground (`roughness` 0.05 to 0.4) shows them best. `Water3D` has its own.
+- `ScreenReflections3D` takes `intensity`, `maxDistance` and `thickness` too. A dark shadow beside things: raise or lower `thickness`.
+- `AutoExposure3D.cut()` after a cut or teleport; `AutoExposure3D.fixed = 1` for test pictures. `compensation` is in stops.
+- `parseCubeLut3D(await (await fetch('dusk.cube')).text())` reads a file, `createColorLut3D({ size, data })` takes numbers. `ColorGrade3D.next` and `ColorGrade3D.blend` fade between two `ColorLut3D`; `dispose()` tables that are done. Sizes: `COLOR_LUT_LIMITS_3D`.
+- `MotionBlur3D.shutter` 0 to 1 sets the length. `MotionBlur3D.cut()` after a cut or teleport leaves the next frame sharp.
+- Reflections and motion blur turn multisampling off: set `fxaa` or use temporal antialiasing.
+- A pass of `createPostPass3D` with `data: new Float32Array(n)`, up to 1,024, reads four numbers with `postData(i)`; write into `PostPass3D.data` at any time.
+- In TypeScript the options are `ScreenReflectionsOptions3D`, `AutoExposureOptions3D`, `ColorLutOptions3D`, `ColorGradeOptions3D` and `MotionBlurOptions3D`.
+
+湿地面要倒影用 `reflections`，进屋太暗用 `autoExposure`，整体色调用 `lut` 读 `.cube` 文件，运动模糊默认不开；四项都写在 `renderer.postProcess` 上。
+
+Motion blur uses view-space depth for both perspective and orthographic cameras. Check a moving foreground edge against a still background. Keep a custom vertex hook's global material.custom distinct from fields on user structures.

@@ -2,8 +2,8 @@
 id: play-page-controls
 title: Page buttons beside play, and a clear canvas over the page
 applies: [play]
-triggers: [play, "page buttons", "html hud", "dom hud", "tab does nothing", "space does not press", "keyboard navigation", "focus does not move", "transparent canvas black", "parent element", "game.canvas", "game.browser.canvas", "页面按钮", "Tab 不动", "空格不响应", "键盘导航", "透明画布变黑", "画布在哪", "embedded play", "嵌入页面"]
-local: [stopPropagation, parentElement, openMenu]
+triggers: [play, "page buttons", "html hud", "dom hud", "tab does nothing", "space does not press", "keyboard navigation", "focus does not move", "transparent canvas black", "parent element", "game.canvas", "game.browser.canvas", "页面按钮", "Tab 不动", "空格不响应", "键盘导航", "透明画布变黑", "画布在哪", "embedded play", "嵌入页面", "PlayOptions.passThroughTo", "passThroughTo", "空白透传"]
+local: [openMenu]
 evidence:
   - { repo: cnedwin/PortedGamesEgret, path: CanalWatch/src/main.mjs, line: 434, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
   - { repo: cnedwin/PortedGamesEgret, path: CanalWatch/src/main.mjs, line: 89, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
@@ -18,25 +18,25 @@ engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 
 # Page buttons beside play, and a clear canvas over the page
 
-Keep a `play` game's bar, menus and build buttons as page buttons, which keys, touch and screen readers already understand. Given a `parent` (or a `canvas`), `play` is embedded and shares the keyboard with the page.
+Give `play` a `parent` or `canvas` to share the page with HTML buttons. `game.canvas` is the drawing surface. `game.browser` has no canvas of its own.
 
-- **Keys.** An embedded `play` takes a key only while its canvas has the focus. A focused page button keeps Tab, Space and Enter; `game.keys` hears nothing until the player clicks, taps or tabs to the canvas. Before engine `939dc0b` play took Tab and Space from page buttons and games stopped keys in the capture phase: take that listener out after a refresh, or the game hears no keys.
-- **A clear canvas.** With `transparent: true` the holder is clear, so the page shows under the canvas; before `939dc0b` it was black.
-- **The canvas** is `game.canvas`; the browser game under it, `game.browser`, has no `canvas` of its own.
+- **Keys.** Only a focused canvas feeds `game.keys`. Page buttons keep Tab, Space and Enter. Remove old capture listeners that block key events. Use a window listener for shortcuts shared with the page.
+- **Layers.** `transparent: true` clears the canvas and its holder. Play still takes input by default. For a browser HUD, set `PlayOptions.passThroughTo` to a different canvas already attached below it in the same document.
 
 ```js
-const game = await play({ width: 960, height: 540, parent: field, transparent: true, setup, update });
-// A page button over the canvas, in a box of the stage's shape, placed by percent of the stage.
+// Position the holder field over sceneCanvas. The page owns the plot button.
+const game = await play({
+  width: 960, height: 540, parent: field,
+  transparent: true, passThroughTo: sceneCanvas, setup, update
+});
 plot.style.left = (x / 960) * 100 + '%';
 plot.style.top = (y / 540) * 100 + '%';
 plot.setAttribute('aria-label', 'Plot 6: crossbow tower level 1');
-window.addEventListener('keydown', event => { if (event.key === 'p') openMenu(); }); // also while a button has the focus
+window.addEventListener('keydown', event => { if (event.key === 'p') openMenu(); });
 ```
 
-Rules:
+Empty areas pass pointer events to the scene. Controls and Play dialogs keep input. A drag stays with the layer where it began. Forwarded copies have `isTrusted === false`. Omit the option on native desktop WebGPU, which already routes to the main canvas. Mini games, `play3d` and `play3dAttached` reject the option.
 
-- Read shortcuts that must work from the page buttons as well (pause, menu) in a `keydown` listener of your own; `game.keys` hears only the canvas.
-- Give each button an `aria-label` that says what is there now, and keep it at least 44 CSS pixels.
-- Check it in a browser: Tab from the first button reaches the next, Space presses it, and a click on the canvas gives the arrows back to the game.
+Test a drag across a button in each direction. For HTML controls, give each an `aria-label` and a target at least 44 CSS pixels wide and high. Check Tab moves focus, Space presses the button and clicking the canvas restores the arrow keys.
 
-Learnt from Canal Watch (ENGINE-NOTES 1, 2 and 4) and Nezha Stirs the Sea (ENGINE-NOTES 1), at engine `b5628eb`; the keys and the holder changed in `939dc0b`.
+Keyboard and clear holder examples come from Canal Watch and Nezha Stirs the Sea. Both behaviours changed in `939dc0b`.

@@ -1,0 +1,41 @@
+---
+id: character-motion
+title: Root motion, look-at, a hand on a weapon, additive layers and swinging hair
+applies: [world3d]
+triggers: [jumpBufferTime, createCharacterMotor3D, "落地跳", createRootMotion3D, createAdditiveClip3D, createLookAt3D, createLimbIK3D, createSpringBones3D, createPoseStack3D, "root motion", "spring bones", "hand IK", "hair physics", "aim offset", "根运动", "滑步", "手扶兵器", "注视目标", "头发飘动", "裙摆穿模", "受击叠加"]
+local: [character, mixer, travel, layer, breath, look, hand, leftHand, grip, light, springs, pose, seconds, breathClip, skull]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-character-motion.md, line: 1, commit: cb963666259ad60ab78f701c40fb0a48896e92e2, pin: cb963666259ad60ab78f701c40fb0a48896e92e2 }
+engine: cb963666259ad60ab78f701c40fb0a48896e92e2
+---
+
+# Root motion, look-at, a hand on a weapon, additive layers and swinging hair
+
+```js
+import { createRootMotion3D, createAdditiveClip3D, createAdditiveLayer3D, createLookAt3D, createLimbIK3D, createSpringBones3D, createPoseStack3D } from '@egret/engine/world3d';
+// Create look and springs while the rig is in its rest pose.
+const travel = createRootMotion3D(mixer, { bone: 'hips' });
+const layer = createAdditiveLayer3D(character);
+layer.clipAction(createAdditiveClip3D(breathClip), ['chest']).play();
+const look = createLookAt3D(character, { joints: [{ joint: 'neck', share: 0.3 }, { joint: 'head', share: 0.5 }], eyes: ['eyeL', 'eyeR'] });
+look.target = light;
+const hand = createLimbIK3D(leftHand, { target: grip, rotationWeight: 1 }); // grip: a node on the weapon
+const skull = { joint: 'head', radius: 0.1, start: [0, 0.1, 0] };
+const springs = createSpringBones3D(character, { colliders: [skull], chains: [{ root: 'ponytail', stiffness: 15, radius: 0.015 }] });
+const pose = createPoseStack3D(mixer, [
+  { update: () => { travel.update(); travel.applyTo(character); }, restore() {} },
+  layer, look, hand, springs
+]);
+pose.update(seconds); // instead of mixer.update, once a frame
+```
+
+- Keep that order; `FootIK3D` goes before the springs as `{ update: () => foot.apply(...), restore: () => foot.restore() }`.
+- Skirts: give each `SpringChain3D` `beside: 'nextStripRoot'`, or legs come out between strips.
+- After a cut call `reset()` on look and springs. Far away set `springs.rate` to 20 or 0.
+- `hand.gap` says how far a hold is out of reach; `hand.weight` lets go.
+
+- For an early jump tap set `CharacterMotorOptions3D.jumpBufferTime` or `CharacterMotor3D.jumpBufferTime` to 0.1 seconds. Send the held state every step. The press is consumed once. Zero keeps the original behavior. 落地前短按也能跳，默认关闭。
+
+Types: `RootMotion3D`, `RootMotionOptions3D`, `RootMotionParts3D`, `AdditiveLayer3D`, `AdditiveClipOptions3D`, `LookAt3D`, `LookAtOptions3D`, `LookAtJoint3D`, `LimbIK3D`, `LimbIKOptions3D`, `SpringBones3D`, `SpringBonesOptions3D`, `SpringCollider3D`, `SpringTuning3D`, `PoseStack3D`, `PoseStep3D`; limits in `SPRING_BONES3D_LIMITS`.
+
+中文：`createPoseStack3D` 按顺序执行根运动、叠加层、注视、手部 IK、脚部 IK、弹簧骨骼，并在下一帧前自动撤销。

@@ -1,0 +1,38 @@
+---
+id: indirect-light
+title: Rooms that are dark inside, light that bounces off coloured walls, and polished surfaces that show their room
+applies: [world3d]
+triggers: ["scene.indirectLight", IndirectLight3D, LightProbeVolume3D, ReflectionProbe3D, startLightProbeBake3D, createHdrCubeTexture3D, "light probes", "indoors too bright", "global illumination", "reflection probe", "HDR environment", "间接光", "屋里太亮", "全局光照", "反射探针", "光照探针", "高动态范围环境图"]
+local: [house, light, scene, sunPath, bytes, spacing, suns, rays, filter]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-indirect-light.md, line: 1, commit: 90f2ac0d24624483e689fdb81a00bf64581b82ad, pin: 90f2ac0d24624483e689fdb81a00bf64581b82ad }
+engine: 90f2ac0d24624483e689fdb81a00bf64581b82ad
+---
+
+# Rooms that are dark inside, light that bounces off coloured walls, and polished surfaces that show their room
+
+Ambient light is the same everywhere, so a room is as bright as its yard. `Scene3D.indirectLight` gives each place its own (WebGPU; WebGL2 keeps the ambient light and says `unavailable` in `renderer.info.features`).
+
+```js
+import { IndirectLight3D, LightProbeVolume3D, ReflectionProbe3D, startLightProbeBake3D } from '@egret/engine/world3d';
+import { bakeInBackground3D } from '@egret/engine/webgpu/world3d';
+
+const house = new LightProbeVolume3D({ min: [-5, 0, -3], max: [5, 3, 3], spacing: 0.5 }); // walls and floor included
+const light = new IndirectLight3D();
+light.volumes.push(house);
+light.reflectionProbes.push(new ReflectionProbe3D({ min: [-5, 0, -3], max: [-0.1, 3, 3] })); // inner faces of one room
+scene.indirectLight = light;
+await bakeInBackground3D(startLightProbeBake3D(house, scene, { suns: sunPath }));
+```
+
+- `suns`: a few directions along the sun's real path. Sky and sun may then change without a new bake.
+- Leave doors, moving things and props smaller than `spacing` out with `filter` or `layerMask`, or edges show on them. `albedo: pictureAlbedo3D` reads colours from pictures.
+- Save with `house.toBytes()`, load with `LightProbeVolume3D.fromBytes(bytes)`; no bake in the game then.
+- `light.enabled = false` switches it off without compiling anything. Set `scene.indirectLight` while loading.
+- A reflection picture is drawn one side a frame. Call `probe.touch()` after furniture moved or the sun went far.
+- `light.skyKnown === false`: the engine cannot read the environment. Make it with `createHdrCubeTexture3D(parseRgbe3D(bytes), { maxValue: 8 })`, an `HdrCubeTexture3D` in half floats for both backends, or set `light.skyLight` to a `SkyLight3D`.
+- Walls thinner than a tenth of `spacing` leak, and up to 0.4 of it when they run across the grid: turn the volume with `yaw` to line it up with the house.
+- Limits: `LIGHT_PROBES3D_LIMITS`, `REFLECTION_PROBES3D_LIMITS`, `BAKE3D_LIMITS`.
+- Bakes are `BakeTask3D`s with `step`, `finish` and `cancel`, counted in `BakeProgress3D`; `startHdrCubeTexture3D` gives one too. Option types: `LightProbeVolumeOptions3D`, `LightProbeBakeOptions3D` (with `BakeSceneOptions3D`), `BackgroundBakeOptions3D`, `ReflectionProbeOptions3D`, `HdrCubeOptions3D`. `HdrCubeLevel3D` is one level of an environment, `ProbeSun3D` a sun for `relight`.
+
+室内太亮、墙的颜色不染到别处、金属球里只有天空：给场景设置 `indirectLight`。换昼夜不用重烘；烘焙时去掉比探针间距小的摆设。

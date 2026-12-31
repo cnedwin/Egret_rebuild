@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/canvas2d.js",
+      "originRole": "First-party detached text and rectangle surfaces over the desktop host text rasterizer and WebGPU upload path, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/webgpu/canvas2d.test.mjs",
+      "originRole": "First-party regression tests of detached text surfaces, RGBA blending, snapshots, lifetime and size limits, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/desktop-webgpu-text.json",
+      "originRole": "First-party bilingual changelog entry on label drawing and input method events for desktop WebGPU scenes, independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

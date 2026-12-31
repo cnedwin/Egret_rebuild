@@ -2,7 +2,7 @@
 id: fast-startup
 title: A short way from opening the page to playing
 applies: [engine, web, world3d, play3d]
-triggers: [writeAssetBundle, openBrowserAssetBundle, "slow startup", "slow to start", "first screen", "loading screen", "time to first frame", "cold start", "many modules", "bundle the code", "preload", "load on iphone", "stuck on loading", "启动慢", "加载慢", "首屏", "加载界面", "卡在加载", "冷启动", "苹果手机加载"]
+triggers: [prepareFirstFrame3D, "World3D first draw", "3D 首帧卡顿", createPreparationQueue, createPreparationWorkers, createFrameStallMonitor, "first interaction", "首次交互", "打开背包卡顿", writeAssetBundle, openBrowserAssetBundle, "slow startup", "slow to start", "first screen", "loading screen", "time to first frame", "cold start", "many modules", "bundle the code", "preload", "load on iphone", "stuck on loading", "启动慢", "加载慢", "首屏", "加载界面", "卡在加载", "冷启动", "苹果手机加载"]
 local: []
 evidence:
   - { repo: cnedwin/PortedGamesEgret, path: SnowTemple/README.md, line: 107, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
@@ -14,21 +14,20 @@ engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 
 # A short way from opening the page to playing
 
-Four games reworked their start. SnowTemple measured it on Windows: cold page load to first movement went from 3485 ms to 996 ms, and GLB data received before moving from 12.1 MB to 5.5 MB. The change was loading only what the first moment needs and the rest after the first frame. Lantern Shadows packed 260 modules into one file. Wulin turned its start into a playable prologue. Fetching per file is in `asset-loading`; this card is about what comes first.
+SnowTemple on Windows went from 3485 to 996 ms to first movement. Measure cold and repeat load time and bytes to first input and deferred use.
 
-Order of a start:
+1. Show HTML and CSS first. Offer a copyable error and retry.
+2. Preload the first screen in `index.html`. Use platform decoders and verify checksums.
+3. Bundle code for release (Lantern Shadows packed 260 modules with `tools/bundle.mjs`). Group small assets with `writeAssetBundle` and read with `openBrowserAssetBundle`. Pack shared models once. See `asset-loading`.
+4. Start with the hero. Limit concurrent loads and prepare programs before use (see `prepare-programs`).
+5. Before `app.show`, pose a static view. Await `prepareFirstFrame3D(renderer, scene, camera, signal)` from the WebGPU or WebGL2 World3D entry. Keep draw hooks free of game updates. Check for false. WebGPU waits for queued work. WebGL2 confirms submission.
 
-1. An illustrated loading screen in plain HTML and CSS, shown before any script runs.
-2. Code and the first screen's files in parallel. List those files in `index.html` (`<link rel="preload">`) so the browser starts on them while the code is still arriving.
-3. Engine, renderer and the hero's model together; draw the first frame with them.
-4. After the first frame, bound concurrent requests for later characters, scenes and music. Prepare the programs they need before their first appearance (see `prepare-programs`).
-5. If a late file is slow, the part of the game that needs it waits; the rest plays (SnowTemple's fight waits for its roles, the walk does not).
+## Prepare the next interaction
 
-Rules:
+Check the installed `@egret/engine/preparation` exports first.
 
-- Measure cold and warm time to the first accepted input and bytes by then. Repeat for the next action that needs deferred art. Count a stall there even when the title appears quickly.
-- Many small modules cost a request each. Bundle the game and its vendored engine for release (Lantern Shadows: `tools/bundle.mjs`, one minified file), and many small assets with `writeAssetBundle`, read with `openBrowserAssetBundle`.
-- Do not put two copies of a model into separate packs: SnowTemple split shared characters out of its scene packs into one pack of their own.
-- Keep the start on the platform's own decoders where they suffice. Lantern Shadows recorded an iPhone loading fix when its images were decoded by the browser's image element and checked against the manifest's checksums.
-- Show a failure over the stage, in words that can be read and copied, with a way to reload. A dead loading bar tells nobody anything.
-- Give a long start something to do: a prologue, a title with settings, a tutorial card.
+- `createPreparationQueue` takes `PreparationOptions`. Start required `PreparationTask` entries with `warmup`. Call `advance` once per frame. Check `PreparationBatch` success or offer a fallback. Return `'more'` to split work. A budget cannot interrupt a call.
+- Pass `PreparationHint` values to `forecast`. Request the same versioned key on demand. Keep the `PreparationTicket` while using the result. Release tickets and batches. Compare `PreparationStatus` to measured memory. See `PreparationResult`, `PreparationState` and `PreparationQueue`.
+- Releasing the last ticket restores prediction priority. Cancelled calls keep their slot and bytes until settled.
+- `createPreparationWorkers` needs a `PreparationWorker` factory in `PreparationWorkersOptions`. Use `PreparationWorkers` for CPU jobs, one reply per job. Supply cancellation and transfers in `PreparationWorkerRunOptions`. On exit call `queue.dispose()` then `workers.close()`.
+- Use `createFrameStallMonitor` with `FrameStallOptions`. Call `frame` every update and `measure` around synchronous steps. The `FrameStallMonitor` gives a `FrameStallReport` with `FrameStallSample` and `FrameStallStage` records. Check actual presentation separately.

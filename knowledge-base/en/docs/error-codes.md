@@ -529,6 +529,15 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `FRAME_LOOP_OPTIONS_INVALID` | The options given to the frame loop are not valid: one is missing, of the wrong type or out of range. |
 | `FRAME_LOOP_RENDER_RETRY_FAILED` | The render retry of the frame loop failed. The cause is in cause. |
 
+### FRAME_STALL
+
+| Code | Meaning |
+| --- | --- |
+| `FRAME_STALL_BUSY` | Wait for the clock read to finish and call frame or reset outside measured work. |
+| `FRAME_STALL_CLOCK_INVALID` | The frame monitor needs finite, nonnegative millisecond readings that never decrease. |
+| `FRAME_STALL_INVALID` | Check the frame monitor options, callback and labels. Labels can contain at most 128 UTF-16 code units. |
+| `FRAME_STALL_NOT_STARTED` | Call frame before measuring the first stage of a frame. |
+
 ### GAMEPAD
 
 | Code | Meaning |
@@ -852,6 +861,25 @@ The rows are the codes the sources name whole. Some parts put a code together fr
 | `POINTER_INPUT_SURFACE_BUSY` | The surface of pointer input is still busy with an earlier request. |
 | `POINTER_INPUT_SURFACE_INVALID` | The surface given to pointer input is not valid. |
 | `POINTER_INPUT_VIEWPORT` | The viewport revision given to pointer input is not a whole number above the last one. |
+
+### PREPARATION
+
+| Code | Meaning |
+| --- | --- |
+| `PREPARATION_CAPACITY` | The request exceeds the preparation queue limits. Check the entry count, reserved bytes and upload budget. |
+| `PREPARATION_CLOSED` | The preparation queue was disposed. Create a new queue to accept more work. |
+| `PREPARATION_INCOMPLETE` | The task did not confirm readiness. Return true on success or the string "more" to continue on a later frame. |
+| `PREPARATION_INVALID` | Check the preparation options, task, forecast and clock. Do not call advance while it is running. |
+
+### PREPARATION_WORKER
+
+| Code | Meaning |
+| --- | --- |
+| `PREPARATION_WORKER_CLOSED` | The preparation worker pool was closed. Create a new pool to run more jobs. |
+| `PREPARATION_WORKER_FAILED` | The worker could not start, receive a request or deliver its reply. See cause for the original error. |
+| `PREPARATION_WORKER_FULL` | All preparation workers are busy and the waiting queue is full. Wait for a job to finish. |
+| `PREPARATION_WORKER_INVALID` | Check the worker factory, pool limits and request options. A timeout requires a scheduler. |
+| `PREPARATION_WORKER_TIMEOUT` | The worker missed its deadline and was terminated. Start a new request with fresh input if needed. |
 
 ### QUALITY_VARIANT
 

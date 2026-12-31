@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/asset_range.rs",
+      "originRole": "First-party single byte-range parser and bounded reads of packaged assets for desktop WebGPU, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/worker.js",
+      "originRole": "First-party classic script worker message handling and task scheduling for the desktop WebGPU host, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/worker.rs",
+      "originRole": "First-party desktop WebGPU worker isolates, message transfer, termination and lifecycle tests, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/desktop-webgpu-bridge.json",
+      "originRole": "First-party bilingual changelog entry on packaged reads, navigation workers, pointer lock and resource cleanup in the desktop WebGPU host, written with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

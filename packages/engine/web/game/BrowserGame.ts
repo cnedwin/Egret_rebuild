@@ -776,6 +776,8 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
       chosen === 'webgpu'
         ? await import('../webgpu.js').then(module => {
             moduleReady = performance.now();
+            const shared = (canvas as HTMLCanvasElement & { readonly egretOverlayDevice?: GPUDevice })
+              .egretOverlayDevice;
             return module.createSharedWebGPUHost({
               canvas,
               pixelRatio,
@@ -789,9 +791,12 @@ export async function createBrowserGame(options: BrowserGameOptions): Promise<Br
                 redrawAfterMemory?.();
                 memoryShort?.(cause);
               },
-              // The game owns the device the Host makes, and the Host makes another when it is lost, as a WebGL2
-              // Host restores its context.
-              ...(nativeDeviceInterface() ? { recovery: { mode: 'automatic' } as const } : {})
+              // Desktop overlays use the world's device. Only the owner can replace it.
+              ...(shared
+                ? { device: { kind: 'borrow' as const, device: shared } }
+                : nativeDeviceInterface()
+                  ? { recovery: { mode: 'automatic' } as const }
+                  : {})
             });
           })
         : await import('../webgl2.js').then(module => {

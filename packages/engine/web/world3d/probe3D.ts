@@ -13,6 +13,37 @@ import type { Renderer3D } from './frame3D.js';
 // An automatic app can suspend the chain for a probe without turning the saved value into a user preference.
 export const suspendProbePost3D = new WeakMap<Renderer3D, () => () => void>();
 
+/**
+ * Draw one view into `target` as it is, in linear light clipped at 1: post-processing, viewports, partial clears, the
+ * exposure and the tone curve belong to the main view. The settings change for this call alone. Between two calls the
+ * caller waits for pixels, and the game goes on drawing its own frames and changing its own settings.
+ */
+export function renderPlainView3D(
+  renderer: Renderer3D,
+  scene: Scene3D,
+  camera: Camera3D,
+  target: RenderTarget3D
+): boolean {
+  const post = renderer.postProcess.enabled,
+    { viewport, autoClear, toneMapping, exposure } = renderer,
+    resumePost = suspendProbePost3D.get(renderer)?.();
+  if (!resumePost) renderer.postProcess.enabled = false;
+  renderer.viewport = undefined;
+  renderer.autoClear = true;
+  renderer.toneMapping = 'none';
+  renderer.exposure = 1;
+  try {
+    return renderer.render(scene, camera, target);
+  } finally {
+    if (resumePost) resumePost();
+    else renderer.postProcess.enabled = post;
+    renderer.viewport = viewport;
+    renderer.autoClear = autoClear;
+    renderer.toneMapping = toneMapping;
+    renderer.exposure = exposure;
+  }
+}
+
 /** How a cube is captured around a point: its size, near and far planes, and layers. */
 export interface CubeCaptureOptions3D {
   /** Edge of each face in texels. */
@@ -22,8 +53,8 @@ export interface CubeCaptureOptions3D {
   /** Camera layer mask, to leave the reflecting object itself out. */
   readonly layerMask?: number;
 }
-// Face axes in +X, -X, +Y, -Y, +Z, -Z order with the up vector that puts each image's top row where a cube map expects it.
-const FACES: readonly (readonly [number, number, number, number, number, number])[] = [
+/** Face axes in +X, -X, +Y, -Y, +Z, -Z order with the up vector that puts each image's top row where a cube map expects it. */
+export const CUBE_VIEWS_3D: readonly (readonly [number, number, number, number, number, number])[] = [
   [1, 0, 0, 0, 1, 0],
   [-1, 0, 0, 0, 1, 0],
   [0, 1, 0, 0, 0, -1],
@@ -49,27 +80,17 @@ export async function captureCubeTexture3D(
   camera.near = options.near ?? 0.1;
   camera.far = options.far ?? 1000;
   if (options.layerMask !== undefined) camera.layerMask = options.layerMask;
-  // The probe draws plain views: post-processing, viewports and partial clears belong to the main view. Its faces
-  // hold linear light, clipped at 1, without the tone curve: the view that shows them, lit or as a background,
-  // applies the curve once.
-  const post = renderer.postProcess.enabled,
-    viewport = renderer.viewport,
-    autoClear = renderer.autoClear,
-    toneMapping = renderer.toneMapping;
-  const resumePost = suspendProbePost3D.get(renderer)?.();
-  if (!resumePost) renderer.postProcess.enabled = false;
-  renderer.viewport = undefined;
-  renderer.autoClear = true;
-  renderer.toneMapping = 'none';
+  // The faces hold plain light: the view that shows them, lit or as a background, applies exposure and curve once.
   const faces: TexturePixels3D[] = [],
     px = position[0]!,
     py = position[1]!,
     pz = position[2]!;
   try {
-    for (const [dx, dy, dz, ux, uy, uz] of FACES) {
+    for (const [dx, dy, dz, ux, uy, uz] of CUBE_VIEWS_3D) {
       camera.setPosition(px, py, pz).lookAt(px + dx, py + dy, pz + dz, [ux, uy, uz]);
       camera.updateWorldMatrices();
-      if (!renderer.render(scene, camera, target)) throw new World3DError('WORLD3D_CONTEXT_LOST', 'cube capture');
+      if (!renderPlainView3D(renderer, scene, camera, target))
+        throw new World3DError('WORLD3D_CONTEXT_LOST', 'cube capture');
       const data = await renderer.readRenderTargetPixels(target);
       // Cube faces are stored as seen from outside the cube: mirror each row.
       for (let y = 0; y < size; y++)
@@ -85,11 +106,6 @@ export async function captureCubeTexture3D(
       faces.push({ width: size, height: size, data });
     }
   } finally {
-    if (resumePost) resumePost();
-    else renderer.postProcess.enabled = post;
-    renderer.viewport = viewport;
-    renderer.autoClear = autoClear;
-    renderer.toneMapping = toneMapping;
     target.dispose();
   }
   return new CubeTexture3D(faces, { colorSpace: 'srgb', mipmaps: true, name: 'probe' });

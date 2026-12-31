@@ -31,14 +31,36 @@ export type WebGPUStage3D =
   | 'bloom-up'
   | 'composite'
   | 'fxaa'
-  | 'after-post';
+  | 'after-post'
+  /** Occlusion and `postProcess.custom` put into the scene's color ahead of what reads it. */
+  | 'post-settle'
+  /** A pass of `postProcess.passes`; its key is the `label`. */
+  | 'post-pass'
+  /** A pass of an effect of the engine. */
+  | 'post-effect'
+  | 'upscale'
+  | 'depth-upscale'
+  /** What a part of the engine draws or computes between the renderer's own passes. */
+  | 'feature'
+  | 'compute';
 
 export interface WebGPUFramePass3D {
   readonly view: 'main' | 'reflection' | 'offscreen';
   readonly viewIndex: number;
-  readonly kind: 'mipmap' | 'shadow' | 'depth-prepass' | 'outline-mask' | 'color' | 'postprocess' | 'depth-resolve';
+  readonly kind:
+    | 'mipmap'
+    | 'shadow'
+    | 'depth-prepass'
+    | 'outline-mask'
+    | 'color'
+    | 'postprocess'
+    | 'depth-resolve'
+    | 'feature'
+    | 'compute';
   /** A post-process chain has a separate record for each full-screen pass and bloom level. */
   readonly stage: WebGPUStage3D;
+  /** Tells passes of one stage apart, where a stage can hold several of different origin. */
+  readonly label?: string;
   readonly width: number;
   readonly height: number;
   readonly shadowMapSizes?: readonly number[];
@@ -76,14 +98,15 @@ interface Batch {
   words?: BigUint64Array | null;
 }
 interface Slot {
+  capacity: number;
   queries: GPUQuerySet;
   resolve: GPUBuffer;
   read: GPUBuffer;
   batch?: Batch;
 }
 const MAX_FRAMES = 4,
-  MAX_PASSES = 32,
-  BYTES = MAX_PASSES * 16;
+  DEFAULT_PASSES = 64,
+  MOST_PASSES = 256;
 const QUERY_RESOLVE = 0x200,
   COPY_SRC = 4,
   COPY_DST = 8,
@@ -192,6 +215,7 @@ class Capture {
   count = 0;
   constructor(
     readonly slot: Slot | undefined,
+    readonly passLimit: number,
     status: Missing
   ) {
     this.span = { time: missing(status) };
@@ -209,15 +233,21 @@ export class WebGPUFrameRecorder3D {
     return this.#capture;
   }
 
-  private acquire(device: GPUDevice): Slot | undefined {
-    const free = this.#slots.find(slot => !slot.batch);
-    if (free || this.#slots.length >= MAX_FRAMES) return free;
-    const queries = device.createQuerySet({ type: 'timestamp', count: MAX_PASSES * 2 });
+  private acquire(device: GPUDevice, passLimit: number): Slot | undefined {
+    const free = this.#slots.find(slot => !slot.batch && slot.capacity >= passLimit);
+    if (free) return free;
+    // Grow only an idle slot, in bounded steps. Never evict a pending read or increase the four-frame limit.
+    const idle = this.#slots.find(slot => !slot.batch);
+    if (idle) this.discard(idle);
+    else if (this.#slots.length >= MAX_FRAMES) return undefined;
+    const capacity = passLimit <= DEFAULT_PASSES ? DEFAULT_PASSES : passLimit <= 128 ? 128 : MOST_PASSES;
+    const size = capacity * 16;
+    const queries = device.createQuerySet({ type: 'timestamp', count: capacity * 2 });
     let resolve: GPUBuffer | undefined;
     try {
-      resolve = this.memory.buffer(device, 'readback', { size: BYTES, usage: QUERY_RESOLVE | COPY_SRC });
-      const read = this.memory.buffer(device, 'readback', { size: BYTES, usage: COPY_DST | MAP_READ });
-      const slot = { queries, resolve, read };
+      resolve = this.memory.buffer(device, 'readback', { size, usage: QUERY_RESOLVE | COPY_SRC });
+      const read = this.memory.buffer(device, 'readback', { size, usage: COPY_DST | MAP_READ });
+      const slot = { capacity, queries, resolve, read };
       this.#slots.push(slot);
       return slot;
     } catch (error) {
@@ -227,20 +257,28 @@ export class WebGPUFrameRecorder3D {
     }
   }
 
-  capture(device: GPUDevice, lost: boolean, draw: () => void, gpu: boolean): WebGPUFrameMetrics3D {
+  capture(
+    device: GPUDevice,
+    lost: boolean,
+    draw: () => void,
+    gpu: boolean,
+    passLimit = DEFAULT_PASSES
+  ): WebGPUFrameMetrics3D {
+    if (!Number.isSafeInteger(passLimit) || passLimit < 1 || passLimit > MOST_PASSES)
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'gpuPassLimit must be an integer from 1 to 256');
     if (this.#capture) throw new World3DError('WORLD3D_INPUT_INVALID', 'nested frame measurement');
     this.poll();
     let slot: Slot | undefined;
     let status: Missing = !gpu ? 'disabled' : lost ? 'context-lost' : 'unsupported';
     if (gpu && !lost && device.features?.has('timestamp-query')) {
       try {
-        slot = this.acquire(device);
+        slot = this.acquire(device, passLimit);
         status = slot ? 'pending' : 'busy';
       } catch {
         status = 'unavailable';
       }
     }
-    const frame = new Capture(slot, status);
+    const frame = new Capture(slot, passLimit, status);
     this.#capture = frame;
     try {
       const result: unknown = draw();
@@ -318,16 +356,39 @@ export class WebGPUFrameRecorder3D {
     width: number,
     height: number,
     stage: WebGPUStage3D,
-    shadowMapSizes?: number[]
+    shadowMapSizes?: number[],
+    label?: string
   ): GPURenderPassEncoder {
-    const frame = this.#capture;
-    if (!frame) return encoder.beginRenderPass(descriptor);
+    if (this.#capture) {
+      const writes = this.open(encoder, kind, width, height, stage, shadowMapSizes, label);
+      if (writes) descriptor.timestampWrites = writes;
+    }
+    return encoder.beginRenderPass(descriptor);
+  }
+
+  /** A compute pass, timed as the render passes are. Its dispatches are not counted as draws. */
+  beginCompute(encoder: GPUCommandEncoder, label: string): GPUComputePassEncoder {
+    const writes = this.#capture && this.open(encoder, 'compute', 0, 0, 'compute', undefined, label);
+    return encoder.beginComputePass(writes ? { label, timestampWrites: writes } : { label });
+  }
+
+  private open(
+    encoder: GPUCommandEncoder,
+    kind: Pass['kind'],
+    width: number,
+    height: number,
+    stage: WebGPUStage3D,
+    shadowMapSizes: number[] | undefined,
+    label: string | undefined
+  ): GPURenderPassTimestampWrites | undefined {
+    const frame = this.#capture!;
     const cell = { time: frame.span.time };
     const pass: Pass = {
       view: frame.view,
       viewIndex: frame.viewIndex,
       kind,
       stage,
+      ...(label === undefined ? {} : { label }),
       width,
       height,
       ...(shadowMapSizes ? { shadowMapSizes: Object.freeze(shadowMapSizes) } : {}),
@@ -338,16 +399,17 @@ export class WebGPUFrameRecorder3D {
         return cell.time;
       }
     };
+    let writes: GPURenderPassTimestampWrites | undefined;
     // Keep the CPU records on saturation. A prefix of the passes cannot describe a complete frame.
     const index = frame.count++ * 2;
     if (frame.slot && cell.time.status === 'pending') {
-      if (index < MAX_PASSES * 2) {
-        descriptor.timestampWrites = {
+      if (index < frame.passLimit * 2)
+        writes = {
           querySet: frame.slot.queries,
           beginningOfPassWriteIndex: index,
           endOfPassWriteIndex: index + 1
         };
-      } else {
+      else {
         frame.span.time = missing('overflow');
         cell.time = frame.span.time;
       }
@@ -359,19 +421,28 @@ export class WebGPUFrameRecorder3D {
     }
     rows.push({ pass, index, cell });
     frame.active.push({ pass, start: performance.now() });
-    return encoder.beginRenderPass(descriptor);
+    return writes;
   }
 
-  record(triangles: number): void {
+  record(triangles: number, draws = 1): void {
     const pass = this.#capture?.active.at(-1)?.pass;
     if (pass) {
-      pass.drawCalls++;
+      pass.drawCalls += draws;
       pass.triangles += triangles;
     }
   }
 
+  endCompute(pass: GPUComputePassEncoder): void {
+    pass.end();
+    this.close(false);
+  }
+
   end(pass: GPURenderPassEncoder, fullscreen = false): void {
     pass.end();
+    this.close(fullscreen);
+  }
+
+  private close(fullscreen: boolean): void {
     const active = this.#capture?.active.pop();
     if (!active) return;
     if (fullscreen) active.pass.drawCalls = active.pass.triangles = 1;

@@ -31,6 +31,36 @@ app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 
 `app.show` replaces what was shown and starts the loop, which draws on every frame of the display: an app takes no `frameRate`, unlike [`play`](play.md#fewer-frames-a-second). `app.stop()` and `app.start()` pause and resume it. `app.dispose()` ends the loop, the view, the renderer and the Engine.
 
+## Draw a static picture while loading
+
+If the first interaction stalls on uploads, you can draw the opening view once before starting the loop. Both `@egret/engine/webgpu/world3d` and `@egret/engine/webgl2/world3d` export `prepareFirstFrame3D(renderer, scene, camera, signal?)`, which returns a `Promise<boolean>`. Existing games keep their startup path unless they call it.
+
+The application loads the assets, poses the characters and sets up the lights, camera and effects. Use the intended pixel ratio and a perspective camera in this example. Call this function in place of the first `app.show` above. Give it exclusive use of the renderer, scene and camera until it settles.
+
+```js
+import { prepareFirstFrame3D } from '@egret/engine/webgpu/world3d';
+
+async function openScene(app, scene, camera, pixelRatio, onUpdate, signal) {
+  if (signal?.aborted) return false;
+  const renderer = app.renderer;
+  renderer.resizeToDisplaySize(pixelRatio);
+  const { width, height } = renderer.renderSize ?? renderer.canvas;
+  if (!width || !height) return false;
+  camera.aspect = width / height;
+  const drawn = await prepareFirstFrame3D(renderer, scene, camera, signal);
+  if (!drawn || signal?.aborted) return false;
+  app.show(scene, camera, { onUpdate });
+  return true;
+}
+```
+
+- Use [`renderer.preparePipelines(scene, camera)`](world3d-webgpu-pipeline-warmup.md) alone to prepare shaders without drawing. The helper awaits that call first. Even if it returns `false` because preparation is unavailable, the helper still tries one canvas draw.
+- A real draw can upload geometry and textures, change the canvas and temporal history, run render hooks and update counters. The helper starts no game loop and advances no game clock. Keep simulation, input consumption and other gameplay changes out of render hooks.
+- WebGL2 confirms submission only. WebGPU also awaits `device.queue.onSubmittedWorkDone()`, which can include earlier work on that queue. Neither result tells you when the player saw the picture.
+- An optional `AbortSignal` lets you cancel. Cancellation or a changed device before drawing skips the draw and returns `false`. A refused draw also returns `false`. After the queue wait, the helper returns `true` only if the request is still active and the device is unchanged. Cancellation cannot undo a submission. Handle errors from preparation, rendering and the queue in the caller. They reject the promise.
+
+Keep the loading screen or offer a retry if preparation fails. Compare time from launch to first input and check later frames too. This extra draw can lengthen loading, and later changes of resources or settings can still cause a stall.
+
 ## Backend
 
 `backend` is `webgl2` or `webgpu`. Without it the address decides: `?backend=webgpu` asks for WebGPU, anything else gives WebGL2. When WebGPU is asked for and the browser offers no adapter, WebGL2 draws instead and `app.fellBack` is true. So it does when reading `navigator.gpu` throws, when the adapter or the renderer's device is not given within three seconds each, and when the WebGPU renderer fails before it takes the canvas, because its device is refused or the canvas gives it no context. A failure after the renderer has taken the canvas is the call's failure, since that canvas can no longer be given to WebGL2. `pickWorld3DBackend(query, fallback)` gives the same choice to a page that makes its own renderer.
@@ -269,6 +299,8 @@ For a resolver that redirects, hides or raises markers every frame, opt in with 
 The interactive browser fixture `node tests/world3d/world3d-marker-interaction-browser.mjs <absolute Playwright index.mjs>` verifies a standalone overlay and a real attached Play host: touch admission, semantic projection, existing keyboard/managed focus, foreground admission, orientation, stable pooled name and disposal. Browser touch emulation is not a physical handset.
 
 ## The engine's 2D interface over the scene
+
+Browser `createWorld3DOverlay` rounds up the displayed pixels per stage unit at startup within a budget of about 5.5 million canvas pixels. Stretch uses the greater axis scale. A planned stage accounts for its actual size and `uiScale`. An explicit `pixelRatio` wins. Give the canvas a measurable size before startup. The initial budget allows for a turn of the screen. Resizing updates placement and layout while keeping that density. Scene quality, input and stage coordinates keep their existing rules.
 
 ```js
 import { createWorld3DApp, createWorld3DOverlay } from '@egret/engine/webgl2/world3d';

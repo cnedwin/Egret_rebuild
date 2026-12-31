@@ -13,6 +13,7 @@ import type { AnimationMixer3D } from '../../rendering/world3d/Animation3D.js';
 import type { Renderer3D, ToneMapping3D } from './frame3D.js';
 import { createWorld3DHost, startWorld3DLoop } from './host3D.js';
 import { AdaptiveFrame3D, adaptiveViews3D } from './adaptiveFrame3D.js';
+import { PostDemand3D, setDynamicScale3D } from './postPlan3D.js';
 import { World3DView } from './World3DView.js';
 import { suspendProbePost3D } from './probe3D.js';
 import { setDetailTier3D } from '../../rendering/world3d/detail3D.js';
@@ -342,6 +343,31 @@ export interface World3DApp extends Disposable {
   stop(): void;
 }
 
+/**
+ * Draw one static loading picture before starting the game loop. Size the renderer, set the camera aspect
+ * and populate the scene first. Keep them exclusive until this promise settles. This uploads real resources
+ * and can change the canvas, render history and counters. It does not call game updates or advance a clock.
+ * WebGPU also waits for submitted queue work. WebGL2 only confirms submission. Neither confirms scan-out.
+ * Returns false on cancellation, device replacement or a failed draw. Cancellation cannot undo submitted work.
+ * Errors from compilation, drawing or the queue propagate to the caller.
+ */
+export async function prepareFirstFrame3D(
+  renderer: Renderer3D,
+  scene: Scene3D,
+  camera: Camera3D,
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (signal?.aborted) return false;
+  const gpu = renderer as Renderer3D & { readonly device?: GPUDevice };
+  const device = gpu.device;
+  const current = (): boolean => !signal?.aborted && gpu.device === device;
+  // An unsupported async compiler still permits a normal draw during loading.
+  await renderer.preparePipelines(scene, camera);
+  if (!current() || !renderer.render(scene, camera)) return false;
+  if (device) await device.queue.onSubmittedWorkDone();
+  return current();
+}
+
 /** How long a WebGPU request waits for the browser's adapter, and again for the renderer's device, before WebGL2 draws. */
 const WEBGPU_WAIT_MS = 3000;
 /**
@@ -526,6 +552,7 @@ export async function createWorld3DApp(
   }
   const scope = engine.createScope();
   scope.use(renderer);
+  const postDemand = new PostDemand3D();
 
   const apply = (next: World3DQualityPreset): void => {
     renderer.shadowsEnabled = next.shadows;
@@ -592,6 +619,7 @@ export async function createWorld3DApp(
             post.custom !== undefined ||
             post.dof ||
             post.outlineLayers !== 0 ||
+            postDemand.needsChain(post) ||
             effects.some(active => active()))),
       set: (value: boolean) => {
         enabled = value;
@@ -608,7 +636,10 @@ export async function createWorld3DApp(
   };
   const resize = (camera: Camera3D): void => {
     const dpr = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1;
-    const ratio = Math.min(dpr, WORLD3D_QUALITY_PRESETS[quality].pixelRatio) * scale();
+    // With the scene drawn smaller than the output anyway, its size gives way and the canvas keeps every pixel.
+    const inside = postDemand.scalesInside(renderer.postProcess);
+    setDynamicScale3D(renderer.postProcess, inside ? scale() : 1);
+    const ratio = Math.min(dpr, WORLD3D_QUALITY_PRESETS[quality].pixelRatio) * (inside ? 1 : scale());
     renderer.resizeToDisplaySize(ratio);
     const drawn = renderer.renderSize ?? renderer.canvas;
     if (drawn.height > 0) camera.aspect = drawn.width / drawn.height;

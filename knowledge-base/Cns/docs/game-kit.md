@@ -175,6 +175,151 @@ const wanted = pickQualityFiles(bundle.index.entries.map(e => e.name), app.quali
 
 `pickQualityVariant` 取所要的档位；没有时取下面最近的一档，再没有时取上面最近的一档。`pickQualityFiles` 把形如 `<名称>-<档位>.<扩展名>` 的名称分组，每组按画质只保留一个，没有档位的名称原样保留；所以带有 `hero-high.glb`、`hero-medium.glb` 和 `hero-low.glb` 的资源包或目录只会加载一个主角。`createWorld3DApp` 的 `app.quality` 就是档位名。
 
+## 提前准备下一屏
+
+通过 `@egret/engine/preparation` 单独导入这些功能。只使用 Play 或基础游戏工具的项目无需加载它们。
+
+先准备首屏必需的资源。加载期间持续绘制，每帧让队列启动少量工作。进入游戏后，根据玩家的操作预测接下来会用到的资源。新地块还没准备好时，示例回到首屏的 0 号地块。
+
+### 加载画面和每帧预算
+
+下面的浏览器示例为每个 WebGPU 设备建立一个队列。每块带编号的地图用一张 256 × 256 的单通道贴图。把下面的专用 Worker 保存为页面同目录的 `map-worker.js`。它填入测试图案，再将同一个缓冲区传回。
+
+```js
+self.onmessage = ({ data: { id, buffer } }) => {
+  const pixels = new Uint8Array(buffer);
+  for (let i = 0; i < pixels.length; i++) {
+    pixels[i] = ((i & 255) ^ (i >>> 8) ^ id) & 255;
+  }
+  self.postMessage(buffer, [buffer]);
+};
+```
+
+先调用一次 `const maps = prepareMaps(device)`，再在每次动画帧回调开始时调用 `maps.frame(draw)`。由游戏提供同步函数 `draw(texture, failed)`，在 `texture` 为 `undefined` 时画加载界面，失败时提供备用画面。等待 `boot.ready` 期间也要继续执行帧回调。队列只在调用 `advance` 时启动任务。
+
+```js
+import { createPreparationQueue, createPreparationWorkers, createFrameStallMonitor } from '@egret/engine/preparation';
+
+export function prepareMaps(device) {
+  const now = () => performance.now();
+  const stalls = createFrameStallMonitor({ now, warnMs: 1000 / 30, blockMs: 50 });
+  const queue = createPreparationQueue({
+    now, maxBytes: 8 * 1024 * 1024, maxActive: 2, keepFrames: 120,
+    frameMs: 1000 / 60, reserveMs: 2, budgetMs: 1, loadingMs: 6,
+    uploadBytesPerFrame: 32 * 1024
+  });
+  const workers = createPreparationWorkers({
+    createWorker: () => new Worker('./map-worker.js'),
+    concurrency: 2, maxQueued: 4, timeoutMs: 3000,
+    schedule(fn, ms) {
+      const id = setTimeout(fn, ms);
+      return () => clearTimeout(id);
+    }
+  });
+  const maps = new Map();
+  function tile(id) {
+    const key = 'map-v1/' + id;
+    const side = 256, rows = 64, size = side * side;
+    let data, texture, y = 0;
+    return {
+      key, bytes: 2 * size, uploadBytes: rows * side,
+      run(signal) {
+        if (!data) {
+          const buffer = new ArrayBuffer(size);
+          return workers.run({ id, buffer }, { signal, transfer: [buffer] }).then(reply => {
+            if (signal.aborted || !(reply instanceof ArrayBuffer) || reply.byteLength !== size) return false;
+            data = new Uint8Array(reply);
+            return 'more';
+          });
+        }
+        texture ??= device.createTexture({
+          size: [side, side], format: 'r8unorm',
+          usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING
+        });
+        device.queue.writeTexture({ texture, origin: [0, y] }, data,
+          { offset: y * side, bytesPerRow: side }, [side, rows]);
+        y += rows;
+        if (y < side) return 'more';
+        maps.set(key, texture);
+        return true;
+      },
+      dispose() {
+        if (maps.get(key) === texture) maps.delete(key);
+        texture?.destroy();
+        data = undefined;
+      }
+    };
+  }
+
+  const boot = queue.warmup([tile(0)]);
+  let selected, failed = false;
+  boot.ready.then(ok => { failed = !ok; });
+  return {
+    frame(draw) {
+      const start = now();
+      const loading = !boot.complete && !failed;
+      stalls.frame(loading ? 'Loading' : 'play');
+      const visible = selected?.state === 'ready' ? selected : boot.tickets[0];
+      stalls.measure('draw', () => draw(boot.complete ? maps.get(visible.key) : undefined,
+        failed || selected?.state === 'failed'));
+      stalls.measure('prepare', () => queue.advance(now() - start, loading));
+    },
+    approach(id, etaMs) {
+      return queue.forecast([{ task: tile(id), etaMs, leadMs: 800, likelihood: 0.8 }]);
+    },
+    open(id) {
+      const previous = selected;
+      selected = queue.request(tile(id), 10);
+      previous?.release();
+      queue.forecast([]);
+      return selected.ready;
+    },
+    leave() {
+      queue.forecast([]);
+      selected?.release();
+      selected = undefined;
+    },
+    report: () => ({ queue: queue.status(), frames: stalls.report() }),
+    dispose() {
+      selected?.release();
+      boot.release();
+      queue.dispose();
+      workers.close();
+    }
+  };
+}
+```
+
+`warmup` 一次请求一批必需任务。只要有任务失败，就释放整批请求，`ready` 的结果为 `false`。绘制时再次检查 `complete`。首块地图在这里还用作其他视图的备用画面，保留整批请求直到最后一次使用。
+
+加载期间，`advance(spentMs, true)` 按 `loadingMs` 控制启动工作的时间。普通帧取 `budgetMs` 与 `frameMs - reserveMs - spentMs` 中较小的值。剩余时间小于或等于零时不启动工作。多个系统共用队列时，每帧也只调用一次 `advance`。同步调用一旦开始，可能超出预算。把大任务拆小，返回 `'more'` 留到后续帧继续，成功返回 `true`，失败返回 `false`。
+
+示例为每块地图的像素和贴图预留 128 KiB，每次调用按声明预扣 16 KiB 上传额度。每帧上限 32 KiB，因此最多启动两次这样的调用，即使其中一次只发起了 Worker 请求。队列按声明值记账。实际设备分配量和驱动额外开销要单独测量。这里的 `true` 表示游戏已提交四次写入。GPU 完成和画面送显各有独立的确认信号。
+
+### 预测、打开和离开
+
+- 玩家接近 7 号地块时调用 `maps.approach(7, 500)`。用一次 `forecast` 传入当前所有预测，替换上一批。队列忽略可能性为零或预计到达时间超过 `leadMs` 的任务，按 `likelihood / (1 + etaMs / leadMs)` 排序，返回接纳的键数。在 `prepareMaps` 内也可以用 `queue.predict(tile(7), 0.5)` 单独预测，`forecast([])` 会保留这项预测。
+- 玩家打开地图时调用 `maps.open(7)`。获准的 `request` 会保留该条目，请求优先于预测。容量不足时注意检查返回的 `false`。同一个键沿用首个获准任务的回调，`bytes` 和 `uploadBytes` 要与首次声明一致。内容或画质改变时换键。即使 `ticket.ready` 曾返回 `true`，使用前仍要核对 `ticket.state`。
+- 同一个键有多份请求时，按仍在持有的请求中最高的优先级调度。此时 `predict` 和 `forecast` 仍可分别更新预测分数。释放最后一份请求后，队列恢复仍有效的预测分数，两种预测都在时取较高值。例如，7 号地块的预测分数为 0.8，即使以优先级 0 请求后再释放它，它仍排在预测分数为 0.5 的地块前面。
+- 离开时调用 `maps.leave()`。取消预测并释放最后一份请求后，若没有单独预测，队列就取消尚未完成的工作。无人持有的结果在容量不足时可被淘汰，超过 `keepFrames` 后也可过期。`queue.invalidate(key)` 可使仍被持有的条目失效。绘制函数只借用贴图，销毁由队列负责。退出场景或设备丢失时，先停止帧回调，再调用 `maps.dispose()`。设备恢复后重新创建实例。已取消的任务在本次调用结束前仍占用并发名额和预留字节，之后队列调用一次任务的 `dispose`。
+
+### 后台任务与帧报告
+
+每个 Worker 同时只处理一项请求。每项只回一条消息，省去启动通知和进度消息。游戏要校验回包，工作池会原样返回应用层的错误数据。缓冲区在派发时才转移，排队期间请保持内容完整。超时也从派发起算。取消执行中的任务、超时或 Worker 报错，都会终止对应的 Worker。工作池不会自动重试已转移的输入。在不支持 Worker 的宿主上，改用每次处理几行数据的分帧任务。
+
+在帧循环外读取 `maps.report()`。
+
+```js
+const { queue, frames } = maps.report();
+console.log(queue.bytes, queue.refused, queue.overruns, frames.peakFrame, frames.peakMs);
+console.table(frames.recent.map(({ frame, label, intervalMs, unattributedMs }) =>
+  ({ frame, label, intervalMs, unattributedMs })));
+```
+
+`queue.refused` 统计因容量不足而未能接纳的请求和预测，`queue.overruns` 统计执行了工作且超出预算的 `advance` 调用次数。`frames.peakFrame` 从 1 开始，指向首次出现最长间隔的位置。一次 `frame(label)` 开始计时，下一次回调才结束该间隔。间隔严格超过 `warnMs` 计一次警告，严格超过 `blockMs` 还计一次阻塞。`recent` 默认保留最近 60 次警告。累计值覆盖上次 `reset()` 以来的全部完整间隔。
+
+`measure` 只计同步耗时，扣除嵌套测量的部分。函数返回 Promise 时只计到返回为止。`unattributedMs` 是该回调间隔内其余的时间。全程使用读数非负且单调的毫秒时钟。要判断实际送显时刻或 GPU 瓶颈，请另采呈现反馈或 GPU 时间戳。
+
 ## 不开页面跑整局规则
 
 ```js
@@ -235,6 +380,12 @@ node tools/vendor-game.mjs ../MyGame @egret/engine @egret/engine/webgl2/world3d 
 
 有两种情况，工具会在写入任何内容之前拒绝运行：它将要写入的路径上已有一个并非由它写入的文件，例如在一个不是由它创建的 `vendor/` 文件夹里，游戏自己的 `importmap.json`；或者 `vendor/egret-copy.json` 无法读取，因为损坏的记录绝不会被当作不存在。`--dry-run` 列出一次运行将要新建、替换、移除和保留的文件，不写入任何内容。在有记录之前生成的拷贝，通过其 `SOURCE.md` 的第一行识别，并且只认领早期版本工具写过的路径；对于 `SOURCE.md` 已被删除的这类拷贝，`--claim-legacy` 做同样的认领。`node vendor/egret.mjs new` 只复制记录中列出的文件，因此新游戏不会带上第一个游戏自己的文件。
 
+### 用同一份引擎做类型检查
+
+在上面的复制命令后加 `--types`，即可生成 `vendor/types/` 下的声明和 `vendor/tsconfig.egret.json`。默认不复制这两项。在游戏的 `tsconfig.json` 中设置 `"extends": "./vendor/tsconfig.egret.json"`，使用 NodeNext 或 Bundler 模块解析。浏览器运行时仍使用导入映射。用游戏自己的 TypeScript 编译器运行 `tsc --noEmit`。
+
+子配置的 `compilerOptions.paths` 会整表覆盖继承的映射。已有别名时，请把生成的条目合入自己的映射，按配置文件所在目录调整相对路径。若设置了 `baseUrl`，以它为准。工具会保留游戏的 `tsconfig.json`。每次刷新时都要写上 `--types` 和所需的全部入口。省略该选项会移除生成的声明和配置，游戏中也要移除相应引用。
+
 ## 错误
 
 | 错误码 | 含义 |
@@ -251,6 +402,12 @@ node tools/vendor-game.mjs ../MyGame @egret/engine @egret/engine/webgl2/world3d 
 | `ASSET_BUNDLE_RANGE_INVALID` | 服务器返回的范围与请求不同 |
 | `ASSET_BUNDLE_FETCH_FAILED` | 服务器返回错误；`cause` 中有状态码 |
 | `QUALITY_VARIANT_INVALID`、`QUALITY_VARIANT_MISSING` | 档位不是 low、medium 或 high；一个变体也没有 |
+| `PREPARATION_INVALID`、`PREPARATION_CLOSED` | 任务、选项、时钟或推进调用无效，或在队列销毁后申请新任务 |
+| `PREPARATION_CAPACITY`、`PREPARATION_INCOMPLETE` | 容量不足以接纳请求，或任务未能确认就绪 |
+| `PREPARATION_WORKER_INVALID`、`PREPARATION_WORKER_FULL` | Worker 设置或请求选项无效，或没有空位派发或排队 |
+| `PREPARATION_WORKER_FAILED`、`PREPARATION_WORKER_TIMEOUT`、`PREPARATION_WORKER_CLOSED` | Worker 创建、派发或执行失败，超时，或工作池已关闭 |
+| `FRAME_STALL_INVALID`、`FRAME_STALL_CLOCK_INVALID` | 监测选项、标签或回调无效，或时钟读数非有限、为负或倒退 |
+| `FRAME_STALL_NOT_STARTED`、`FRAME_STALL_BUSY` | 首帧开始前就请求测量，或在读取时钟或测量期间发起冲突调用 |
 | `HEADLESS_RUN_INVALID` | 缺少函数，或步长、上限、种子列表不对 |
 | `BROWSER_STORAGE_UNAVAILABLE`、`BROWSER_STORAGE_WRITE_FAILED`、`BROWSER_STORAGE_CLOSED` | 没有 IndexedDB；数据库拒绝了写入；`close` 之后还在写 |
 | `AUDIO_WAV_INVALID` | 声道长度不一、没有采样，或采样率超出范围 |

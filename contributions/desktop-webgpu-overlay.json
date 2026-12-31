@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/skin/overlayInput.ts",
+      "originRole": "First-party implementation of the desktop Play input adapter, composition preview and caret placement, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/webgpu/check-overlay.mjs",
+      "originRole": "First-party implementation of the single-device desktop Play scene for native verification, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/webgpu/overlay.test.mjs",
+      "originRole": "First-party implementation of the desktop overlay routing and lifetime regression tests, independently authored with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/desktop-webgpu-overlay.json",
+      "originRole": "First-party implementation of the bilingual desktop Play changelog entry, independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

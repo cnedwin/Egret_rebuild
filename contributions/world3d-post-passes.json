@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/world3d/postEffects3D.ts",
+      "originRole": "First-party World3D interface and registry of post effects; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/postFrame3D.ts",
+      "originRole": "First-party World3D views that a post chain follows from frame to frame; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/postGraphWebGPU3D.ts",
+      "originRole": "First-party World3D WebGPU steps of the post chain; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/postPass3D.ts",
+      "originRole": "First-party World3D list of application post passes; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/postPlan3D.ts",
+      "originRole": "First-party World3D order and size of post steps; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/web/world3d/renderFeatures3D.ts",
+      "originRole": "First-party World3D slots between the passes of a view; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/post-outline.mjs",
+      "originRole": "First-party World3D example of outlines in two stages; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/post-passes.mjs",
+      "originRole": "First-party World3D example of ordered post passes; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/fixtures/world3d-post-recording.mjs",
+      "originRole": "First-party World3D stand-in devices that name each pass; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-post-passes.test.mjs",
+      "originRole": "First-party World3D test of post passes and render scale; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-post-effects-unit.test.mjs",
+      "originRole": "First-party World3D unit test of what the engine's post effects are given; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-render-slots-unit.test.mjs",
+      "originRole": "First-party World3D unit test of the internal effect and feature slots; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "changes/world3d-post-passes.json",
+      "originRole": "First-party changelog entry for World3D post passes; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/post-passes.txt",
+      "originRole": "First-party topic card on World3D post passes; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/en/docs/world3d-post-passes.md",
+      "originRole": "First-party English guide to World3D post passes; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "knowledge-base/Cns/docs/world3d-post-passes.md",
+      "originRole": "First-party Chinese guide to World3D post passes; AI-assisted; Apache-2.0."
+    }
+  ],
+  "documents": [
+    {
+      "en": "knowledge-base/en/docs/world3d-post-passes.md",
+      "zh": "knowledge-base/Cns/docs/world3d-post-passes.md"
+    }
+  ]
+}

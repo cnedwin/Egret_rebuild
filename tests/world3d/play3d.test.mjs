@@ -50,6 +50,7 @@ test('P3D01 what is not a 3D game is refused, and the message says which part', 
     [{ width: 960, height: 540, setup: 1 }, /setup/],
     [{ width: 960, height: 540, update: 'step' }, /update/],
     [{ width: 960, height: 540, frameRate: 30 }, /takes no frameRate/],
+    [{ width: 960, height: 540, passThroughTo: {} }, /takes no passThroughTo/],
     [{ width: 960, height: 540, canvas: {} }, /its own canvases/],
     // A 2D game may be shown turned; a 3D picture is not, and is not to be left behind by the game over it.
     [{ width: 960, height: 540, orientation: 'landscape' }, /play3d takes no orientation/],
@@ -419,6 +420,28 @@ test('P3D13 a look the world could not be shown by is refused, and the message s
     }
     assert.equal(error?.code, 'PLAY_OPTIONS_INVALID', JSON.stringify(bad));
     assert.match(error.cause.message, why);
+  }
+});
+
+test('UI density on play3d selects screen pixels unless a ratio or whole scaling was requested', async () => {
+  for (const [input, ratio] of [
+    [{}, 'screen'],
+    [{ wholeScale: true }, undefined],
+    [{ pixelRatio: 1 }, 1],
+    [{ pixelRatio: 1.5 }, 1.5]
+  ]) {
+    const stop = new Error('end before opening a 3D surface');
+    await assert.rejects(
+      createPlay3DSession(
+        input,
+        async options => {
+          assert.equal(options.pixelRatio, ratio);
+          throw stop;
+        },
+        () => assert.fail()
+      ),
+      error => error === stop
+    );
   }
 });
 

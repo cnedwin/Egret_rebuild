@@ -1,0 +1,33 @@
+---
+id: world3d-navigation-tiles
+title: Find ways through a large 3D world
+applies: [world3d]
+triggers: ["createTiledNavMesh3D","createTiledNavCrowd3D","navmesh for an open world","dynamic obstacle navigation","jump or ladder link in a path","navigation in a worker","same path in every replay","deterministic navigation","大世界寻路","障碍物绕路","跳跃点和梯子","寻路结果重放"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-navigation-tiles.md, line: 1, commit: 6de828a898ba1c6f1939047ccb30113096af1fcb, pin: 6de828a898ba1c6f1939047ccb30113096af1fcb }
+engine: 6de828a898ba1c6f1939047ccb30113096af1fcb
+---
+
+# Find ways through a large 3D world
+
+`createTiledNavMesh3D(options)` returns a `TiledNavMesh3D`: ground in tiles around the players. For a small fixed level use `createNavMesh3D`.
+
+```js
+const navMesh = createTiledNavMesh3D({ port: worker, loadRadius: 100 }); // no port: slices on the page
+navMesh.addHeightField(field);
+navMesh.addObject(village);
+navMesh.update(player.position); // each frame
+```
+
+- The worker module only calls `serveNavigation3D(self)` and serves one mesh at a time. No bundler: make it from a Blob that imports `import.meta.resolve('@egret/engine/world3d')`, never a file in `vendor/`. `stats.mode` is 'main' when it never answered. Without a worker an obstacle takes some tenths of a second.
+- `addGeometry` and `addObject` give a `NavSourceHandle3D`, `addObstacle` a `NavObstacle3D` with `move`; both have `remove`. Only touched tiles are rebuilt. Add instances one by one with their matrix.
+- `findNearest` and path endpoints default to a search distance of `min(2, 2 * tileSize)`. Explicit distances cannot exceed two tiles.
+- `requestPath` sees every change made before it; `findPath` answers at once from the tiles as they are. `complete` false: unreachable. `beyond` true: the way leads on into ground that is not loaded yet.
+- `replayable: true` makes every `requestPath` come out alike in every run: from what was asked before it only, with the ground near the focus built. For replays and fixed-step rules. Give the focus in the fixed step. Before a `crowd.update` or `findPath` that must repeat, wait until `settled` is true and `pendingPaths` is 0. Use a worker: without one paths may come seconds late. Not for steps of varying length, nor across different JavaScript engines.
+- `addLink({ from, to, type: 'jump', cost, bidirectional })` gives a `NavLink3D`; `path.links` says which points it joins. `abilities` filters.
+- `createTiledNavCrowd3D(navMesh)` is a `TiledNavCrowd3D`; `addAgent` gives a `NavTileAgent3D`. Return true from `onLinkStart` to play the action yourself, then call `agent.finishLink()`.
+
+Types: `TiledNavMeshOptions3D`, `NavPort3D`, `NavSourceOptions3D`, `NavFieldOptions3D`, `NavObstacleOptions3D`, `NavLinkOptions3D`, `NavTilePathOptions3D`, `NavTilePath3D`, `NavPathLink3D`, `NavTileStats3D`, `NavTileAgentOptions3D`, `NavLinkUse3D`. Limits: `NAV_TILES3D_LIMITS`.
+
+大世界导航：每帧调用 `update` 并给出玩家位置；放障碍物用 `addObstacle`。要重放时打开 `replayable`，固定步里先等 `settled`。

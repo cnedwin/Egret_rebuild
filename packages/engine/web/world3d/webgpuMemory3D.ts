@@ -30,7 +30,7 @@ export interface WebGPUMemory3D {
   readonly byCategory: Readonly<Record<WebGPUMemoryCategory3D, Readonly<Usage>>>;
 }
 
-/** The renderer only requests 2D images and arrays of 2D images, including six-face cubes. */
+/** The renderer requests 2D images, arrays of them, six-face cubes among these, and 3D images of one level. */
 type TextureRequest = GPUTextureDescriptor & { size: number[] };
 
 function textureBytes({ size, format, mipLevelCount = 1, sampleCount = 1 }: TextureRequest): number {
@@ -43,9 +43,11 @@ function textureBytes({ size, format, mipLevelCount = 1, sampleCount = 1 }: Text
     ? format.startsWith('bc1-') || format.startsWith('etc2-rgb8unorm')
       ? 8
       : 16
-    : format === 'rgba16float'
+    : format === 'rgba16float' || format === 'rg32uint' || format === 'rg32float'
       ? 8
-      : 4;
+      : format === 'r16float'
+        ? 2
+        : 4;
   let blocks = 0;
   for (let level = 0; level < mipLevelCount; level++) {
     blocks += Math.ceil(width / edge) * Math.ceil(height / edge);
@@ -55,14 +57,22 @@ function textureBytes({ size, format, mipLevelCount = 1, sampleCount = 1 }: Text
   return blocks * bytes * layers * sampleCount;
 }
 
+/** Views drawn before a texture that waits for its turn is given up. */
+const PARKED_TURNS = 16;
+
 /** Account at the allocation boundary. Views, bindings and repeated draws never acquire another charge. */
 export class WebGPUMemoryTracker3D {
   readonly #budget: number | undefined;
   readonly #totals = {} as Totals;
-  #live = new WeakMap<GPUBuffer | GPUTexture, { usage: Usage; bytes: number }>();
+  #live = new WeakMap<GPUBuffer | GPUTexture, { usage: Usage; bytes: number; request: TextureRequest | undefined }>();
   #pending: (GPUBuffer | GPUTexture)[] | undefined;
   #used = 0;
   #peak = 0;
+  /** Set while views of different sizes take turns: what one is done with waits here for its next turn. */
+  parks = false;
+  #parksUntil = 0;
+  readonly #parked: { texture: GPUTexture; request: TextureRequest; turn: number }[] = [];
+  #turn = 0;
 
   constructor(budget: number | undefined) {
     if (budget !== undefined && (!Number.isSafeInteger(budget) || budget < 0))
@@ -98,17 +108,64 @@ export class WebGPUMemoryTracker3D {
     return buffer;
   }
 
+  /** Destroy a texture of the size of a view, or keep it for a few turns when views of other sizes come between. */
+  park(texture: GPUTexture | undefined): void {
+    const charge = texture && this.#live.get(texture);
+    if (!texture || !this.parks || !charge?.request) this.destroy(texture);
+    else this.#parked.push({ texture, request: charge.request, turn: this.#turn });
+  }
+  /** A view is drawn, into part of its output or all of it. What waited too long goes. */
+  turn(part: boolean): void {
+    this.#turn++;
+    if (part) this.#parksUntil = this.#turn + PARKED_TURNS;
+    this.parks = this.#turn <= this.#parksUntil;
+    this.unpark(PARKED_TURNS);
+  }
+  /** Destroy what has waited for more than this many views. */
+  unpark(turns = -1): void {
+    for (let i = this.#parked.length - 1; i >= 0; i--) {
+      const { texture, turn } = this.#parked[i]!;
+      if (this.#turn - turn <= turns) continue;
+      this.#parked.splice(i, 1);
+      this.destroy(texture);
+    }
+  }
+  private parked(category: WebGPUMemoryCategory3D, request: TextureRequest): GPUTexture | undefined {
+    const at = this.#parked.findIndex(
+      ({ texture, request: had }) =>
+        this.#live.get(texture)?.usage === this.#totals[category] &&
+        had.format === request.format &&
+        had.usage === request.usage &&
+        (had.sampleCount ?? 1) === (request.sampleCount ?? 1) &&
+        (had.mipLevelCount ?? 1) === (request.mipLevelCount ?? 1) &&
+        had.dimension === request.dimension &&
+        had.size.length === request.size.length &&
+        had.size.every((edge, i) => edge === request.size[i])
+    );
+    return at < 0 ? undefined : this.#parked.splice(at, 1)[0]!.texture;
+  }
+
   texture(device: GPUDevice, category: WebGPUMemoryCategory3D, request: TextureRequest): GPUTexture {
+    const kept = this.parks ? this.parked(category, request) : undefined;
+    if (kept) {
+      this.#pending?.push(kept);
+      return kept;
+    }
     const texture = device.createTexture(request);
-    this.charge(texture, category, textureBytes(request));
+    this.charge(texture, category, textureBytes(request), this.parks ? request : undefined);
     return texture;
   }
 
-  private charge(resource: GPUBuffer | GPUTexture, category: WebGPUMemoryCategory3D, bytes: number): void {
+  private charge(
+    resource: GPUBuffer | GPUTexture,
+    category: WebGPUMemoryCategory3D,
+    bytes: number,
+    request?: TextureRequest
+  ): void {
     if (this.#live.has(resource)) return;
     this.#pending?.push(resource);
     const usage = this.#totals[category];
-    this.#live.set(resource, { usage, bytes });
+    this.#live.set(resource, { usage, bytes, request });
     usage.bytes += bytes;
     usage.count++;
     this.#used += bytes;
@@ -129,6 +186,7 @@ export class WebGPUMemoryTracker3D {
   /** A pending readback may finish after restoration. Its old handle must never debit the new generation. */
   forgetDevice(): void {
     this.#live = new WeakMap();
+    this.#parked.length = 0;
     this.#used = 0;
     for (const key of categories) this.#totals[key] = { bytes: 0, count: 0 };
   }

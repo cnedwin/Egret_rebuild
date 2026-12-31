@@ -25,6 +25,8 @@ export interface CharacterMotorOptions3D extends CharacterControllerOptions3D {
   readonly airControl?: number;
   /** Seconds after walking off a ledge during which a jump still works. Defaults to 0.1. */
   readonly coyoteTime?: number;
+  /** Seconds to remember a jump press before landing. Zero (default) keeps per-update requests. */
+  readonly jumpBufferTime?: number;
   /** Force used to shove dynamic bodies the character walks into. Zero disables pushing. Defaults to 40. */
   readonly pushForce?: number;
   /** Fastest fall, in units per second. Defaults to 50. */
@@ -54,6 +56,9 @@ export class CharacterMotor3D {
   /** True on the update in which a jump started. */
   jumped = false;
   #airTime = Infinity;
+  #jumpBufferTime = 0;
+  #jumpAge = Infinity;
+  #jumpHeld = false;
   #wasGrounded = false;
   #platform: RigidBody3D | undefined;
   #pushScale = 0;
@@ -70,6 +75,7 @@ export class CharacterMotor3D {
     this.acceleration = options.acceleration ?? 60;
     this.airControl = options.airControl ?? 0.3;
     this.coyoteTime = options.coyoteTime ?? 0.1;
+    this.jumpBufferTime = options.jumpBufferTime ?? 0;
     this.pushForce = options.pushForce ?? 40;
     this.maxFallSpeed = options.maxFallSpeed ?? 50;
     // Walking into something loose shoves it, in proportion to the time spent pushing.
@@ -90,6 +96,15 @@ export class CharacterMotor3D {
     // Find the ground the character starts on.
     this.#wasGrounded = this.settle(0, 0, 0);
     this.#platform = this.#ground;
+  }
+  /** A positive window takes a button state, remembering each rising edge once. Changing the window cancels a pending press. */
+  get jumpBufferTime(): number {
+    return this.#jumpBufferTime;
+  }
+  set jumpBufferTime(seconds: number) {
+    if (!Number.isFinite(seconds) || seconds < 0) throw new World3DError('WORLD3D_INPUT_INVALID', 'jumpBufferTime');
+    if (this.#jumpBufferTime !== seconds) this.#jumpAge = Infinity;
+    this.#jumpBufferTime = seconds;
   }
   get position(): Float64Array {
     return this.controller.position;
@@ -122,6 +137,7 @@ export class CharacterMotor3D {
   teleport(x: number, y: number, z: number): void {
     this.controller.position.set([requireFinite3D(x, 'x'), requireFinite3D(y, 'y'), requireFinite3D(z, 'z')]);
     this.velocity.fill(0);
+    this.#jumpAge = Infinity;
     this.#airTime = Infinity;
     this.#wasGrounded = this.settle(0, 0, 0);
     this.#platform = this.#ground;
@@ -129,7 +145,8 @@ export class CharacterMotor3D {
   /**
    * Advance the character. `wishX` and `wishZ` are the horizontal velocity
    * the player asks for in world units per second; `jump` asks for a jump
-   * this frame.
+   * this frame. With a positive jumpBufferTime, pass the held state. A press
+   * still in time at landing fires on the next step, with platform motion.
    */
   update(deltaSeconds: number, wishX: number, wishZ: number, jump = false): void {
     const dt = requireFinite3D(deltaSeconds, 'deltaSeconds'),
@@ -160,7 +177,14 @@ export class CharacterMotor3D {
     const grounded = this.#wasGrounded;
     this.#airTime = grounded ? 0 : this.#airTime + dt;
     if (grounded && v[1]! < 0) v[1] = 0;
-    if (jump && this.#airTime <= this.coyoteTime) {
+    // Take input at the start of a step. A landing happens at its end,
+    // so a queued jump uses the new support on the next movement step.
+    const buffered = this.#jumpBufferTime > 0;
+    if (buffered && jump && !this.#jumpHeld) this.#jumpAge = 0;
+    this.#jumpHeld = jump;
+    const requested = buffered ? this.#jumpAge <= this.#jumpBufferTime : jump;
+    if (requested && this.#airTime <= this.coyoteTime) {
+      this.#jumpAge = Infinity;
       v[1] = this.jumpSpeed;
       this.#airTime = Infinity;
       this.jumped = true;
@@ -169,6 +193,7 @@ export class CharacterMotor3D {
       v[2]! += carry[2]!;
       v[1]! += Math.max(carry[1]!, 0);
     } else if (!grounded) v[1] = Math.max(v[1]! - this.gravity * dt, -this.maxFallSpeed);
+    if (this.#jumpAge !== Infinity) this.#jumpAge += dt;
     // 3. Horizontal motion: head toward the wished velocity, quickly on the ground and weakly in the air.
     const rate = this.acceleration * (grounded && !this.jumped ? 1 : this.airControl) * dt,
       ax = wishX - v[0]!,

@@ -378,18 +378,20 @@ const gameAllowed = {
     'dist/web/game/browserGameScreen.js',
     'dist/web/game/browserGameDensity.js'
   ],
-  // The frames of a game, the canvas of `play`, and every module that asks for pictures of words.
+  // The frame, Play, the World3D overlay and callers that prepare pictures of words share the same density policy.
   'web/game/browserGameDensity.js': [
     'web/game/BrowserGame.ts',
     'web/game/browserGameLabels.ts',
     'web/play/BrowserPlay.ts',
-    'web/play/playText.ts'
+    'web/play/playText.ts',
+    'web/world3d/overlay3D.ts'
   ],
   'dist/web/game/browserGameDensity.js': [
     'dist/web/game/BrowserGame.js',
     'dist/web/game/browserGameLabels.js',
     'dist/web/play/BrowserPlay.js',
-    'dist/web/play/playText.js'
+    'dist/web/play/playText.js',
+    'dist/web/world3d/overlay3D.js'
   ],
   // Every module that measures the canvas, or lays an element over it, reads how it is shown here.
   'web/shared/canvasTurn.js': [

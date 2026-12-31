@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "examples/open-world/index.html",
+      "originRole": "First-party bilingual list of the open world examples, read from the example server; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/open-world/lab.html",
+      "originRole": "First-party bilingual page that opens one open world example with its switches and timing; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/open-world/lab.mjs",
+      "originRole": "First-party shared script of the open world examples: the address parameters, fixed steps, switches, picture and timing of a scene through the public World3D entries; independently authored with AI assistance; the seeded number stream follows the public-domain mulberry32; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/kit.mjs",
+      "originRole": "First-party ground, sky, sun, houses, rocks and trees made in code for the open world examples; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/figure.mjs",
+      "originRole": "First-party skinned person made in code for the open world examples, with a settable number of triangles and bones; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/empty.mjs",
+      "originRole": "First-party smallest open world example, to copy for a new one; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/figures.mjs",
+      "originRole": "First-party stress scene of twelve skinned people with shadows and ambient occlusion; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/together.mjs",
+      "originRole": "First-party scene of a village in a valley with every ability of a realistic open world at once and a switch for each; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/valley.mjs",
+      "originRole": "First-party valley ground, forest, shrubs and swaying grass made in code for the open world examples; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/kit/villagers.mjs",
+      "originRole": "First-party people with skin, hair, eyes, silk, 256 bones and speaking faces for the open world examples; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tools/open-world-lab.mjs",
+      "originRole": "First-party opt-in tool that takes pictures and timings of an open world example in a headless browser for each set of switches; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/README.md",
+      "originRole": "First-party English guide to the open world examples and their timing tool; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "examples/open-world/README.zh-CN.md",
+      "originRole": "First-party Chinese guide to the open world examples and their timing tool; independently authored with AI assistance; Apache-2.0."
+    },
+    {
+      "path": "changes/open-world-lab.json",
+      "originRole": "First-party changelog entry for the open world examples; AI-assisted; Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-open-world-lab.test.mjs",
+      "originRole": "First-party tests of the files the example server hands out for the open world examples and of the weight of the figure made in code; independently authored with AI assistance; Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": [
+    {
+      "en": "examples/open-world/README.md",
+      "zh": "examples/open-world/README.zh-CN.md"
+    }
+  ]
+}

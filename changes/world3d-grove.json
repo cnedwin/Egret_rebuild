@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "Query plant positions before a region loads and retain its old models during updates",
+    "body": "With a reproducible surface sampler, `createGrovePlan3D` returns stable IDs across tile boundaries. `createGroveInstances3D` maps hits back to these IDs and can use a simpler shadow mesh. Lower detail tiers now keep shadow-only meshes out of the camera view. `createRegionHandoff3D` keeps the previous group while preparing a replacement. The game owns the species, terrain and saved changes. See [planning a grove](docs/world3d-mass-instances.md)."
+  },
+  "zh": {
+    "title": "地块加载前可查询植被位置，更新期间保留旧模型",
+    "body": "提供可复现的地表采样后，`createGrovePlan3D` 在跨地块查询时保留稳定编号。`createGroveInstances3D` 把拾取结果映射到这些编号，并可使用简化的投影模型。修复了降低画质时仅供投影的模型可能出现在主画面中的问题。`createRegionHandoff3D` 在替换组准备期间保留旧实例。物种、地表和存档差量由游戏提供。详见[植被落点与实例](docs/world3d-mass-instances.md)。"
+  },
+  "guide": [
+    "world3d-grove",
+    "world3d-mass-instances"
+  ]
+}

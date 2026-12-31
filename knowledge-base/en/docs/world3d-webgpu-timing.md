@@ -19,6 +19,8 @@ for (const pass of frame.passes) console.log(pass.viewIndex, pass.stage, pass.gp
 
 Starting another measurement also polls. Keep the frame and read its properties again. Each timing value is an immutable snapshot. The entry exports the types `WebGPUFrameMetrics3D`, `WebGPUFramePass3D`, `WebGPUTiming3D` and `WebGPUStage3D`.
 
+The WebGPU renderer normally times up to 64 passes per measurement. For an upload with 98 passes, request `renderer.measureFrame(draw, { gpuTiming: true, gpuPassLimit: 128 })`. The optional limit is an integer from 1 through 256. A bad value raises `WORLD3D_INPUT_INVALID` before drawing. The next measurement without a limit again uses 64. Only idle slots grow. A larger slot may stay allocated for reuse until reset or disposal. Up to four frames can be in flight, with at most 512 queries and two 4096-byte buffers per slot. The limit alone never enables GPU timing.
+
 ## Reading a sample
 
 A renderer requesting its own device requests `timestamp-query` when the adapter offers it. A borrowed device must already have the feature enabled. The renderer adds start and end writes to its own [WebGPU render pass descriptors](https://www.w3.org/TR/webgpu/#dictdef-gpurenderpassdescriptor). It resolves the written pairs once per measured frame and maps a staging buffer asynchronously. Neither rendering nor polling waits for the queue.
@@ -33,7 +35,7 @@ A renderer requesting its own device requests `timestamp-query` when the adapter
 | `equal`, `inverted` | Same tick or reversed order. Neither has a duration. A reversed sequence also invalidates the span. |
 | `disabled`, `unsupported` | GPU measurement was off or the current device lacks the feature. |
 | `pending` | Poll on a later turn. |
-| `busy`, `overflow` | All four slots are occupied, or the frame exceeded 32 timed passes. Drawing continues. A partial set of pairs never yields a complete span. |
+| `busy`, `overflow` | All four slots are occupied, or the frame exceeded its timed pass limit. Drawing continues. A partial set of pairs never yields a complete span. |
 | `unavailable`, `context-lost` | Empty capture, missing timestamp, allocation or readback failure, or disposal before publication. Device loss reports `context-lost` for outstanding samples. |
 
 Loss and disposal retire the query sets and buffers. A late map cannot publish results for a replacement device. After `restoreDevice()` the next measurement checks the new feature set.

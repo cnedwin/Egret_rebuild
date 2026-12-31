@@ -1,0 +1,45 @@
+---
+id: face-shapes
+title: Move a face with the 52 shape names, blinks and lip sync
+applies: [world3d]
+triggers: [createFacePlayer3D, FACE_SHAPES_3D, FacePlayer3D, "blend shapes", "lip sync", "blinking", "morph targets missing", "表情", "口型", "眨眼", "对口型", "变形目标不动"]
+local: [hero, line, tools]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-cutscene.md, line: 100, commit: 17ec108ea9cbd2510fb315fe1ae6cf136928352a, pin: 17ec108ea9cbd2510fb315fe1ae6cf136928352a }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-cutscene.md, line: 117, commit: 17ec108ea9cbd2510fb315fe1ae6cf136928352a, pin: 17ec108ea9cbd2510fb315fe1ae6cf136928352a }
+engine: 17ec108ea9cbd2510fb315fe1ae6cf136928352a
+---
+
+# Move a face with the 52 shape names, blinks and lip sync
+
+```js
+import { createFacePlayer3D } from '@egret/engine/world3d';
+
+const face = createFacePlayer3D(hero, {
+  map: { jawOpen: 'Mouth_Open' }, // only for names it does not find by itself
+  idle: { seed: 7, blinkEvery: 4, gaze: 0.12 } // false for none
+});
+face.layer('expression').set({ mouthSmileLeft: 0.6, mouthSmileRight: 0.6 });
+face.layer('mouth').weight = 0.9;
+face.update(deltaSeconds);
+```
+
+- `FACE_SHAPES_3D` lists the 52 names; left is the character's left. `face.unmatched` lists those the model lacks.
+- Layers add up and stay within 0 and 1; contradicting shapes give way.
+- **A mesh blends only its eight strongest targets** (`FACE3D_LIMITS`), whatever it has. Speech with a smile passes that, and `face.leftOut` counts the missing. Set `mesh.maxMorphInfluences = 32` when the model is loaded; see the card `morph-influences`. Separate meshes for brows, eyes and teeth help too.
+- During a cutscene the face belongs to its player; do not call `update` on it.
+
+Mouths are made ahead of time, as a face track to put in a cutscene:
+
+```text
+node tools/lip-sync.mjs line.wav --face hero --at 4.2 --out mouth.json
+node tools/lip-sync.mjs timing.json --face hero --at 4.2 --out mouth.json
+```
+
+A WAV of 16 kHz or more gives open, rounded, spread, shut and silent. A table of sounds, words or pinyin with times gives more, and is better where there is one. The WAV way was measured on synthetic speech only, never on recordings of people: look at the result.
+
+For timed Mandarin text, provide `text` and optional whole-cue `pinyin` for ambiguous words. See [character assembly](world3d-assembly.txt).
+
+Types: `FacePlayer3D`, `FaceLayer3D`, `FaceOptions3D`, `FaceIdleOptions3D`, `FacePose3D`, `FaceShape3D`.
+
+中文补充：一个网格平时最多同时混合 8 个变形目标，嘴型缺了先看 `leftOut`，再把 `maxMorphInfluences` 设大；口型工具没有在真人录音上验证过。

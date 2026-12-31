@@ -7,7 +7,7 @@
 //   node tools/egret.mjs list [<area> | all]
 //   node tools/egret.mjs explain <ERROR_CODE>
 //   node tools/egret.mjs notes [<game folder>] [--check]
-//   node tools/egret.mjs check [<game folder>] [--strict] [--json]
+//   node tools/egret.mjs check [<game folder>] [--strict] [--rewritten-urls] [--json]
 //   node tools/egret.mjs verify [<page>] [--playwright <index.mjs>] [--out <new folder>] [--play <script>] [--screens[=<names>] [--prepare <script>]]
 //   node tools/egret.mjs new <folder> [--target web|mobile|wechat|steam] [--genre <kind>] [--title <name>]
 //   node tools/egret.mjs api [@egret/engine[/entry]] <Name[.member]> [--project <game>] [--version <version>] [--json]
@@ -68,7 +68,8 @@ function usage() {
     `  ${COMMAND} list [<area> | all]                                                 the areas, or an area's cards`,
     `  ${COMMAND} explain <ERROR_CODE>                                                an error in English and Chinese`,
     `  ${COMMAND} notes [<game folder>] [--check]                                     the game's engine notes the engine has fixed`,
-    `  ${COMMAND} check [<game folder>] [--strict] [--json]                           the game's files read for common mistakes`,
+    `  ${COMMAND} check [<game folder>] [--strict] [--rewritten-urls] [--json]        the game's files read for common mistakes`,
+    '    --rewritten-urls skips only native module URL warnings for servers that rewrite module paths.',
     `  ${COMMAND} verify [<page>] [--playwright <index.mjs>] [--out <dir>] [--play <script>] [--startup-timeout <ms>]   the game run in a headless browser`,
     `  ${COMMAND} verify [<page>] --screens[=<name>,...] [--prepare <script>] [--play <script>] [--playwright <index.mjs>] [--out <dir>]   the game on phones, tablets and a desktop`,
     `  ${COMMAND} new <folder> [--target web|mobile|wechat|steam] [--genre <kind>] [--title <name>]   a game to start from`,
@@ -730,7 +731,10 @@ async function runCommand(command, rest, cards, json, { spawnSync: runNode = spa
     case 'check': {
       const flags = new Set(rest.filter(arg => arg.startsWith('--'))),
         folders = rest.filter(arg => !arg.startsWith('--'));
-      if (folders.length > 1 || [...flags].some(flag => flag !== '--strict' && flag !== '--json'))
+      if (
+        folders.length > 1 ||
+        [...flags].some(flag => flag !== '--strict' && flag !== '--json' && flag !== '--rewritten-urls')
+      )
         return { code: 2, text: usage() };
       // The notes are read against the list of the engine copy, which is the game's pin; from this repository, the newest.
       return checkReport(folders[0] ?? process.cwd(), ROOT, {
@@ -738,7 +742,8 @@ async function runCommand(command, rest, cards, json, { spawnSync: runNode = spa
         resolvedGuide: GUIDE,
         inspectEngine,
         json,
-        strict: flags.has('--strict')
+        strict: flags.has('--strict'),
+        rewrittenUrls: flags.has('--rewritten-urls')
       });
     }
     case undefined:

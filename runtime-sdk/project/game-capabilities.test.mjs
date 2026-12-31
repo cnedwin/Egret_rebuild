@@ -152,8 +152,9 @@ test('the session alias alone reaches into the browser entries, and only for the
   const report=(importer,edges)=>analyzeGameCapabilities({target:'ios',workspaceRoot:root,projectRoot:'C:/game',
     metafile:{inputs:{[importer]:{imports:edges}}}}).unsupportedImports.map(finding=>finding.resolved);
   const alias=root+'/runtime-sdk/project/native-play3d-session.mjs', web='workspace/packages/engine/dist/web/';
-  const named=['play.js','skin.js','kit.js','screen.js','gamepad.js','loop.js','world3d/OrbitControls3D.js'].map(file=>edge('../../packages/engine/dist/web/'+file,file));
+  const named=['play.js','skin.js','kit.js','screen.js','gamepad.js','loop.js','world3d/OrbitControls3D.js','world3d/regionHandoff3D.js'].map(file=>edge('../../packages/engine/dist/web/'+file,file));
   assert.deepEqual(report(alias,named),[]);
+  assert.deepEqual(report('C:/game/main.mjs',[named.at(-1)]),[web+'world3d/regionHandoff3D.js']);
   assert.deepEqual(report(alias,[edge('../../packages/engine/dist/web/webgl2.js','webgl2.js')]),[web+'webgl2.js']);
   // A game that takes the skin UI from its browser entry is told of the shared definition instead.
   assert.deepEqual(report('C:/game/main.mjs',[edge('@egret/engine/web/skin','skin.js')]),[web+'skin.js']);
@@ -206,8 +207,8 @@ test('all three exporters admit the narrow native entry and enforce the same str
   };
   const goodSource=[
     "import {defineSharedGame} from '@egret/native-game';",
-    "import {createPlay3DSession} from '@egret/native-play3d-session';",
-    'export async function openGame() { return [defineSharedGame, createPlay3DSession]; }',
+    "import {createPlay3DSession,createRegionHandoff3D} from '@egret/native-play3d-session';",
+    'export async function openGame() { return [defineSharedGame, createPlay3DSession, createRegionHandoff3D]; }',
     'globalThis.fixture = openGame;'
   ].join('\n');
   const browserSource=[

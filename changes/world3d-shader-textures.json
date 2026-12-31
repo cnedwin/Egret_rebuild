@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "World3D shaders read textures of their own, and a scene has weather and a time",
+    "body": "`createCustomShader3D` takes up to four `textures`, which its fragment, normal and vertex hooks read on both backends, in the shadows a hook cuts as well. `createTextureArray3D` makes one texture of many pictures of one size, plain or compressed, and `setLayer` uploads a single one. `scene.weather` holds wetness, snow, rain and wind and is saved with the scene; `scene.time` sets the second at which moving materials and effects are drawn. `renderer.info.features` tells which optional capabilities the last picture had and which this renderer left out. Scenes that use none of it are drawn as before. See [textures in shaders](docs/world3d-shader-textures.md)."
+  },
+  "zh": {
+    "title": "World3D 的着色器能读自带的贴图，场景有了天气和时间",
+    "body": "`createCustomShader3D` 可以带最多四张 `textures`，片元、法线、顶点三种钩子在两种后端都能读，钩子挖洞的影子里也能读。`createTextureArray3D` 把许多张同样大小的图做成一张贴图，压缩的和不压缩的都行，`setLayer` 只上传其中一层。`scene.weather` 记录潮湿、积雪、下雨和风，会跟场景一起存盘；`scene.time` 指定会动的材质和效果按哪一秒来画。`renderer.info.features` 说明最后一幅画面用上了哪些可选能力、这个渲染器略过了哪些。什么都不用的场景，画法和以前一样。详见[着色器里的贴图](docs/world3d-shader-textures.md)。"
+  },
+  "guide": [
+    "shader-textures"
+  ]
+}

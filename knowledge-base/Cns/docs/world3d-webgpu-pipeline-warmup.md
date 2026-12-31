@@ -2,7 +2,7 @@
 
 [English](../../en/docs/world3d-webgpu-pipeline-warmup.md) | 简体中文
 
-加载阶段准备好几何体、材质和灯光后，调用 `WebGPURenderer3D.preparePipelines(scene, camera, target?)`。输出目标应与第一次 [World3D](world3d.md) 绘制一致。直接绘制到画布时省略目标。此方法由 `@egret/engine/webgpu/world3d` 的具体渲染器提供。WebGL2 继续使用自己的 `preparePrograms` 接口。
+加载阶段准备好几何体、材质和灯光后，调用 `WebGPURenderer3D.preparePipelines(scene, camera, target?)`。输出目标应与第一次 [World3D](world3d.md) 绘制一致。直接绘制到画布时省略目标。本文讲的是 `@egret/engine/webgpu/world3d` 的渲染器。WebGL2 的渲染器也有同名的方法，准备的是场景的着色程序；要逐个准备时仍用 `preparePrograms`。
 
 ```js
 import { createWebGPURenderer3D } from '@egret/engine/webgpu/world3d';

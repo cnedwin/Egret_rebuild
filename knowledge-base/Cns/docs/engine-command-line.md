@@ -125,6 +125,8 @@ node tools/egret.mjs help --json --project runtime-sdk/examples/portable-square 
 
 检查器会扫描 Wing 工程中 `src/build/score.ts` 这样的手写模块，跳过工程根目录下的生成产物。Wing 在运行时导入 `./score.js` 时需要这个 JavaScript 文件，即使已有 `score.ts`。独立的 TypeScript 工程可以在构建时从源码生成该文件。检查器会检查 JavaScript 和 TypeScript 相对路径，包括省略扩展名的路径，定位文件时忽略查询字符串和片段。
 
+如果 `index.html` 直接加载浏览器模块，`import './dep'` 会请求 `./dep`。仅找到 `dep.mjs` 或 `dep/index.js` 时，检查器会报 `native-module-url`。改为真实地址，例如 `./dep.mjs`。普通检查显示警告，`--strict` 返回 1。即使 `coverage.complete` 为真，也仅说明覆盖了源码。仅当服务器确实会重写这些地址时，才用 `--rewritten-urls` 关闭这条警告。缺失源码仍报 `incomplete-check`。
+
 如果已核对的引擎包缺少指定的导出名称，检查器会报告 `entry-not-in-copy`。没有扫到源码、源码文件大于 2 MiB、未扫描到相对导入的模块，或无法读取检查所需的声明或运行时导出表时，检查器会发出 `incomplete-check` 警告，将 `coverage.complete` 设为 false，并让 `--strict` 检查失败。没有导入引擎的游戏也可以通过。显式的纯类型导入和转导出会检查名称，不要求浏览器导入映射中存在对应项。HTML 中只检查可执行的内联脚本所用的导入。模板表达式中使用字面量的动态导入也会被识别。运行时拼接的模块名仍需在游戏中验证。静态导入检查无需编译器。要验证类型和模块解析，还应运行项目自身的 TypeScript 构建，再试玩实际产物。
 
 `verify --json` 读取这次运行的 `report.json`，输出：

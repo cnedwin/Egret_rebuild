@@ -1,0 +1,42 @@
+---
+id: temporal-antialiasing
+title: Hair, grass and wire that flicker in a 3D game, and a scene drawn at two thirds
+applies: [world3d]
+triggers: [createTemporalAA3D, "postProcess.temporal", sharpness, "temporal anti-aliasing", "TAA and upscaling", "supersampling", "edges flicker", "hair shimmers", "grass flickers", "ghost after a camera cut", "blurry when the camera moves", "时间抗锯齿", "超采样", "头发闪烁", "草地闪烁", "画面有拖影", "切镜头残影", "降低内部分辨率"]
+local: [temporal, reset, now, shown]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-temporal.md, line: 1, commit: 5bd2ca52a4b41d3e240b5d5700ba78b7bbc6382f, pin: 5bd2ca52a4b41d3e240b5d5700ba78b7bbc6382f }
+engine: 5bd2ca52a4b41d3e240b5d5700ba78b7bbc6382f
+---
+
+# Hair, grass and wire that flicker in a 3D game, and a scene drawn at two thirds
+
+On WebGPU `postProcess.temporal` gathers the frames of a view into one steady picture, and `renderScale` may then go down to 0.67 or 0.5.
+
+```js
+import { createTemporalAA3D } from '@egret/engine/webgpu/world3d'; // also in webgl2/world3d
+
+const temporal = createTemporalAA3D({ sharpness: 0.5 });
+renderer.postProcess.enabled = true;
+renderer.postProcess.temporal = temporal;
+renderer.postProcess.renderScale = 0.67; // 1 is steadiest, 0.67 shades 45% of the pixels
+
+function cutTo(shot) {
+  camera.setPosition(...shot.from).lookAt(...shot.to);
+  temporal.reset(); // or the last shot shows through
+}
+```
+
+- Call `TemporalAA3D.reset` at every cut and teleport. Keep one camera object for one view: each pair of camera and output has its own history, also in a split screen.
+- Softer than 4x multisampling while the camera moves? Raise `TemporalAA3D.sharpness`, up to 1; `renderScale` brings back more.
+- Reuse the same `TemporalAA3D` between frames. Replacing it clears the history of each view.
+- It takes the place of `msaa` and `fxaa`, which rest while it runs. `TemporalAA3D.enabled = false` or `temporal = undefined` stops it.
+- Followed: camera, nodes, bones, morph targets, instances, crowds, and vertex hooks that take the time from `uniforms`. Billboards and GPU particles follow the camera alone, and glass takes the movement behind it.
+- Signs and sparks whose material has `toneMapped = false` are drawn after it and stay sharp.
+- Cloth and ropes are followed by their node alone. A second scene over the first (`autoClear = false`) needs an undefined `background`.
+- A render target that is drawn once: set `enabled = false` around that call.
+- For a switch without a stall, call `preparePipelines` once for each state, with the settings of that state as its fourth argument.
+- WebGL2 draws without it: `info.features.temporal` is `unavailable`, and `msaa` and `renderScale` still work.
+- In TypeScript: `TemporalAAOptions3D` goes in, and `TemporalAA3D` is what `PostProcessSettings3D.temporal` holds; `TemporalAA3D.resets` counts the calls.
+
+头发、草和铁丝网闪烁时，设上 `postProcess.temporal`，`renderScale` 可以降到 0.67；每次切镜头调用 `reset()`，镜头移动时偏软就提高 `sharpness`。

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open world examples / 白鹭开放世界示例</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme: dark; font: 16px/1.6 system-ui, sans-serif; background: #12151d; color: #f3f5fd; }
+    body { margin: 0 auto; max-width: 46rem; padding: 2rem 1.25rem; }
+    h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+    p { margin: .25rem 0 1.25rem; opacity: .85; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: baseline; border-top: 1px solid #333b52; padding: .7rem 0; }
+    li strong { flex: 1 1 16rem; font-weight: 600; }
+    a { color: #a7c7ff; }
+    a:focus-visible { outline: 2px solid #b7e26e; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <h1>Open world examples <span lang="zh-CN">开放世界示例</span></h1>
+  <p>Each scene is made in code and runs on both backends. <span lang="zh-CN">每个场景都由代码生成，两个后端都能运行。</span></p>
+  <ul id="list"></ul>
+  <script type="module">
+    // The example server lists the scenes in this folder, so a new scene needs no change here.
+    const list = document.querySelector('#list');
+    const response = await fetch('examples.json').catch(() => undefined);
+    const names = response?.ok ? await response.json() : undefined;
+    if (!names) {
+      const note = document.createElement('p');
+      note.textContent = 'Start this page with "node tools/serve-example.mjs", or open lab.html?name=<scene>. / 请用 node tools/serve-example.mjs 打开本页，或直接打开 lab.html?name=<场景>。';
+      list.replaceWith(note);
+    }
+    for (const name of names ?? []) {
+      const row = document.createElement('li'), title = document.createElement('strong');
+      title.textContent = name;
+      row.append(title);
+      for (const [label, backend] of [['WebGPU', 'webgpu'], ['WebGL2', 'webgl2']]) {
+        const link = document.createElement('a');
+        link.href = 'lab.html?' + new URLSearchParams({ name, backend });
+        link.textContent = label;
+        link.setAttribute('aria-label', name + ', ' + label);
+        row.append(link);
+      }
+      list.append(row);
+    }
+  </script>
+</body>
+</html>

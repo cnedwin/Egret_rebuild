@@ -51,6 +51,7 @@
     "./web/background": "web/background",
     "./web/loop": "web/loop",
     "./web/screen": "web/screen",
+    "./preparation": "preparation",
     "./kit": "kit",
     "./web/skin": "web/skin",
     "./web/kit": "web/kit",

@@ -297,6 +297,21 @@ export interface InstanceBlendOptions3D {
   readonly sync?: boolean;
 }
 
+/** The poses of a crowd before any instance is left out, and which instance stands in each drawn row. */
+export interface CrowdPoses3D {
+  /** 12 floats for each instance. */
+  readonly animation: Float32Array;
+  /** Undefined while the rows are the instances in order. */
+  order: Uint32Array | undefined;
+}
+/**
+ * What a renderer needs to tell where the drawn rows were in the last frame, and undefined in the first frame that
+ * asks: from then on the crowd notes the order of its rows.
+ */
+export function crowdPoses3D(mesh: SkinnedInstancedMesh3D): CrowdPoses3D | undefined {
+  return mesh['readPoses']();
+}
+
 const FLOATS = 12; // per instance: two frames and a blend for each of two clips, and a bone rotation
 const scratchSphere = new Float32Array(4);
 
@@ -384,6 +399,8 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
   #compactMatrices: Float32Array | undefined;
   #compactColors: Float32Array | undefined;
   #compactAnimation: Float32Array | undefined;
+  #order: Uint32Array | undefined;
+  #poses: CrowdPoses3D | undefined;
   readonly #animation: Float32Array;
   readonly #clip: Int32Array;
   readonly #time: Float32Array;
@@ -644,7 +661,16 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
     copy.compact(undefined);
     return copy;
   }
+  /** @internal */
+  private readPoses(): CrowdPoses3D | undefined {
+    const known = this.#order !== undefined || !this.#compacting;
+    this.#order ??= new Uint32Array(this.capacity);
+    const poses = (this.#poses ??= { animation: this.#animation, order: undefined });
+    poses.order = this.#compacting ? this.#order : undefined;
+    return known ? poses : undefined;
+  }
   private place(slot: number, index: number, size: number, colors: Float32Array | undefined): void {
+    if (this.#order) this.#order[slot] = index;
     this.#compactMatrices!.set(this.instanceMatrices.subarray(index * 16, index * 16 + 16), slot * 16);
     this.#compactAnimation!.set(this.#animation.subarray(index * FLOATS, index * FLOATS + FLOATS), slot * FLOATS);
     if (colors) this.#compactColors!.set(colors.subarray(index * size, index * size + size), slot * size);

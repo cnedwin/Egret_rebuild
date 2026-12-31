@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "Match 3D interface resolution to the screen",
+    "body": "In browsers, play3d, play3dAttached and createWorld3DOverlay use the visible surface at startup within the existing screen pixel budget. Explicit ratios, pixel art and 3D scene quality keep their settings."
+  },
+  "zh": {
+    "title": "让三维游戏界面适配屏幕清晰度",
+    "body": "网页中的 play3d、play3dAttached 和 createWorld3DOverlay 在启动时按显示尺寸与既有像素预算设置界面倍率。保留手动倍率、像素画模式和三维画质设置。"
+  },
+  "guide": [
+    "play-resolution"
+  ]
+}

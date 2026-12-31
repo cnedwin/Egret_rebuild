@@ -1,0 +1,43 @@
+---
+id: world3d-mass-instances
+title: A forest of hundreds of thousands of trees, with levels of detail and impostors
+applies: [world3d]
+triggers: [createMassInstances3D, MassInstances3D, bakeImpostor3D, createImpostor3D, createPlainMass3D, shadowDistances, shadowLevelBias, "too many trees", "forest", "level of detail for instances", "far trees as pictures", "impostor", "billboard trees", "trees pop between levels", "shadows of a forest are slow", "海量物件", "几十万棵树", "森林", "替身图", "远处的树", "实例的细节级别", "切换级别跳变", "树的影子太慢"]
+local: [near, middle, far, bark, leaves, forest, places, impostor]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-mass-instances.md, line: 1, commit: 758ea32baddeeaeaf8b1cbb0836cc874dc185809, pin: 758ea32baddeeaeaf8b1cbb0836cc874dc185809 }
+engine: 758ea32baddeeaeaf8b1cbb0836cc874dc185809
+---
+
+# A forest of hundreds of thousands of trees, with levels of detail and impostors
+
+`InstancedMesh3D` draws all its copies at one level. For still things in great numbers, use `createMassInstances3D`: each copy takes the level its distance asks for, and only what a view or a shadow map sees is drawn.
+
+```js
+import { Mesh3D, createImpostor3D, createMassInstances3D } from '@egret/engine/world3d';
+import { bakeImpostor3D } from '@egret/engine/webgpu/world3d'; // or '@egret/engine/webgl2/world3d'
+
+const impostor = createImpostor3D(await bakeImpostor3D(renderer, new Mesh3D(near, [bark, leaves])));
+const forest = createMassInstances3D({
+  capacity: 200000,
+  levels: [
+    { geometry: near, material: [bark, leaves], distance: 40 },
+    { geometry: far, material: [bark, leaves], distance: 190 },
+    { impostor }
+  ],
+  shadowDistances: [25] // past 25 units the second model casts
+});
+places.forEach((p, i) => forest.setInstance(i, p.position, p.rotation, p.scale, p.tint));
+scene.addChild(forest);
+```
+
+- `setInstance(index, position, quaternion, scale, tint)` places or moves one, `setVisible(index, false)` hides one. `build()` sorts after placing many, on a loading screen.
+- `fade` (0.1) dithers one level into the next. Materials are opaque or `alphaMode: 'mask'`; blended ones are refused.
+- Shadows cost the most. `shadowDistances`, `shadowLevelBias` and `shadowDistance` change at any time. A level that ends where the one before it does is for shadows alone at every quality tier. Impostors never cast.
+- Bake once and save the bytes, since `BakedImpostor3D` holds plain pictures. A `tile` twice as tall as the model on the screen at the switch is enough. Normal maps and custom shaders are not baked.
+- `Raycaster3D` gives `instanceId`, the index you placed. `mass.stats` counts what was drawn.
+- Things that move or have bones stay `InstancedMesh3D` and `SkinnedInstancedMesh3D`.
+- The desktop WebGPU renderer draws masses directly. The plain-instance fallback draws the nearest 4,096 of each level, and the coarsest model in place of pictures. `createPlainMass3D(mass)` does it for another host: `update(camera)`, then draw its `meshes`.
+- In TypeScript: `MassInstancesOptions3D`, `MassLevel3D` and `ImpostorBakeOptions3D` go in; `MassInstances3D`, a `Mesh3D`, its `MassInstancesStats3D`, `Impostor3D`, `ImpostorData3D` and `PlainMass3D` come out. `IMPOSTOR3D_LIMITS` bounds a bake.
+
+成片不动的东西用 `createMassInstances3D`，最远一级用 `bakeImpostor3D` 拍的替身图；影子慢就用更粗的模型投影。

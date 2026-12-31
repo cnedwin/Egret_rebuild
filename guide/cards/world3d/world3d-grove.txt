@@ -1,0 +1,32 @@
+---
+id: world3d-grove
+title: Plan a grove before loading a region
+applies: [world3d]
+triggers: [createGrovePlan3D, createGroveInstances3D, createRegionHandoff3D, GroveTerrainUnavailable3D, "procedural grove", "stable plant IDs", "植被落点", "地块交接", "未加载区域查询"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-mass-instances.md, line: 7, commit: 27e213b71c0e0d56c53b8ee746e42ed0f2a4407f, pin: 27e213b71c0e0d56c53b8ee746e42ed0f2a4407f }
+engine: 27e213b71c0e0d56c53b8ee746e42ed0f2a4407f
+---
+
+# Plan a grove before loading a region
+
+- `createGrovePlan3D` takes `GrovePlanOptions3D` and returns a `GrovePlan3D`. Supply a seed, version, layer, cellCm and a sampler returning `GroveSample3D` with integer heightCm and density per thousand. Return null for bare ground. Missing data (undefined) raises `GroveTerrainUnavailable3D`, even across a tile edge. Never infer unloaded ground from a clamped edge.
+- Each `GroveSpecies3D` has a kind, weight, spacingCm, optional habitat bands and weighted `GroveAge3D` entries. Check `GROVE3D_LIMITS` before a large query. Use tile indices, half-open rectangles or a closed radius in metres. Each `GrovePoint3D` holds integer centimetres. Save its stable id and filter after placement. Use `plan.at(id)` to find it again.
+- Pass `GroveInstancesOptions3D` to `createGroveInstances3D`. Map model keys to borrowed `GroveModel3D` levels. Set shadowFrom for a simpler shadow mesh. Add the returned `GroveInstances3D` root once. Use `idAt` with the hit object and instanceId. Keep persistent edits in the game.
+- WebGL2 and WebGPU both export `createRegionHandoff3D`. Use `RegionHandoffOptions3D` for cancellable prepare, synchronous attach, discard and detach. Give the resulting `RegionHandoff3D` a focus and a `RegionHandoffBudget3D` per pump. Invalidate a region to replace its visible group only on success. The budget limits attempts, not the duration of a synchronous build.
+
+植被落点可独立于已加载地块查询。地表未知时不能先返回半块。地块交接失败应保留旧实例，游戏自行管理存档差量。
+
+```js
+import { createGrovePlan3D } from '@egret/engine/world3d';
+
+const grove = createGrovePlan3D({
+  seed: 161, version: 'v1', layer: 'wood', cellCm: 400,
+  species: [{ kind: 'tree', weight: 1, spacingCm: 150, ages: [{ age: 15, weight: 1 }] }],
+  sample: () => ({ heightCm: 0, density: 850 })
+});
+const points = grove.tile(-1, 0, 16);
+```
+
+Use a fixed, reproducible sampler in place of this flat surface. Version the plan when changing rules. For a complete example, see `knowledge-base/en/docs/world3d-mass-instances.md`.

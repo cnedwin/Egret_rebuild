@@ -24,6 +24,30 @@ If the harbor fails to load in Fogharbor Lamplighter, choose **Retry** to keep t
 
 **PC export prototype.** Use **发布与测试 → PC 版** in the desktop app or the CLI to build an unsigned game for the current system. Set `EGRET_RSDK_ROOT` to a matching full engine checkout that contains `runtime-sdk/desktop`. Mobile kits omit the desktop tools. For 3D, Desktop Player 0.2.1 requires composable World3D packets (`E3DB`). Build from your Wing project with the desktop tools. A mobile `game.mjs` may use a different packet format and fail at startup. GL compatibility mode supports 2D only. The Steam tool stages files locally. Upload them separately with SteamCMD.
 
+### Control the desktop player from a checkout
+
+Use a trusted, prepared desktop scene and the matching **development player with control support**. In a full engine checkout, `egret-wing player` calls the same [player command](../runtime-sdk/desktop/control.mjs) as an agent at the terminal. It does not start the editor. From the repository root, run the following command with your own paths. The parent of the new output folder must exist.
+
+```sh
+node Wing/bin/egret-wing.mjs player --host <player> --scene <scene> --out <new-folder> --fixed-step --audio
+```
+
+Wait for the ready reply, then send one JSON object per line on standard input. For example, send `{"op":"advance","frames":10}`, `{"op":"screenshot"}`, `{"op":"inspect"}` and `{"op":"stop"}`. Run `egret-wing player --help` for window mode and further inputs. The command controls only the process it launches. Use `--fixed-step` and `--audio` in headless mode only.
+
+For editor controls, set these variables in the terminal that starts Wing. Use absolute paths. Run `npm run build` in `Wing` after source changes, then start `node bin/egret-wing.mjs` there.
+
+- `EGRET_WING_PLAYER_PROJECT` selects the ID of an existing local project at launch. To find the ID, run `node bin/wing-wechat.mjs --list` from `Wing` while the editor is running, then quit Wing before setting the variables.
+- `EGRET_WING_PLAYER_SCENE` selects the prepared folder containing `desktop-scene.json` and `scene.js`.
+- `EGRET_DESKTOP_HOST` selects the player executable. Set `EGRET_DESKTOP_DXC_DIR` if the host needs its DXC libraries.
+
+Open **发布与测试 → PC 版 → 桌面播放器调试** in that project and choose **启动无头调试**. Wing runs one headless session at a time. It pauses after the first frame of the prepared snapshot. The panel cannot select another executable, switch scenes or attach to a running game. Repack the scene and restart Wing after edits.
+
+- Choose **继续** to run and **暂停** to pause. While paused, advance 1, 10 or 30 frames at a time.
+- Select a key and use **按下** and **松开**, or enter coordinates and choose **点按**. Use stage coordinates for classic scenes and CSS pixels from the top left of the window for WebGPU. While paused, advance one frame for a key change and at least three for a complete tap. **释放输入** clears held inputs.
+- Choose **截图** to save a PNG. Open files larger than 16 MiB from the output folder. Use **采样指标** twice with a few frames in between to see simulation progress per second. This rate does not measure display refresh. Missing CPU or GPU data appears as a dash.
+
+For a recording, pause, choose **录制画面**, advance one or more frames, then **结束录制**. Allow space for an uncompressed AVI that plays at 30 fps. A truncated recording is marked **已截断**. The separate WAV captures the native mix across the session and cannot verify speaker output. **停止并保存** finishes `report.json` and `mix.wav`. Look in `capture/` for screenshots and videos. Files stay in the displayed folder under Wing's `player-reports`. Keep recordings private. Closing the panel or leaving the session idle for two minutes ends it. No installed release, MCP or game page gains a process launcher from this integration.
+
 ## Edit a game directly in Retro
 
 Choose **复古** to the right of **简洁** and **专业**. The four tabs cover UI layout, skeletal animation, source code and shaders. All work without a model account. The first save of a built-in template opens a personal copy. Wing prompts before leaving unsaved work when switching projects, modes or editors. Playtests use isolated temporary saves.

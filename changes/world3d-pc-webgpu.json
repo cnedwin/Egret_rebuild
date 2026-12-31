@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "The desktop host can run the browser's World3D renderer",
+    "body": "A scene packed with `runtime-sdk/desktop/webgpu/prepare.mjs` draws with `WebGPURenderer3D` itself in the desktop host, so models may have more than 56 bones and what is added to the browser renderer is there on a computer too. This prototype is off unless the scene or `--renderer webgpu` asks for it. It was checked on Metal; Direct3D 12 and Vulkan have not been run. See [running the browser's World3D renderer in the desktop host](docs/world3d-pc-webgpu.md)."
+  },
+  "zh": {
+    "title": "桌面宿主可以运行浏览器版 World3D 渲染器",
+    "body": "用 `runtime-sdk/desktop/webgpu/prepare.mjs` 打包的场景，在桌面宿主里直接用 `WebGPURenderer3D` 绘制。模型可以超过 56 根骨头，浏览器版渲染器新增的效果在电脑上也能用。这是原型，只有场景写明或加上 `--renderer webgpu` 才启用。已在 Metal 上检查，尚未在 Direct3D 12 和 Vulkan 上运行。详见[在桌面宿主里运行浏览器版 World3D 渲染器](docs/world3d-pc-webgpu.md)。"
+  },
+  "guide": [
+    "world3d-pc-webgpu"
+  ]
+}

@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Material3D } from '../../rendering/world3d/Material3D.js';
+import { customTextureCount3D, isCustomArray3D, type Material3D } from '../../rendering/world3d/Material3D.js';
 import type { TangentTurn3D } from '../../rendering/world3d/tangentSide3D.js';
 import type { Texture3D } from '../../rendering/world3d/Texture3D.js';
+import { TextureArray3D } from '../../rendering/world3d/TextureArray3D.js';
 import type { GpuResources3D, Program3D } from './gpuResources3D.js';
 import { TEXTURE_UNITS_3D } from './shaders3D.js';
+
+/** What makes the program of a mass of instances of an ordinary one. */
+export { massSources3D } from './massWebGL23D.js';
 
 // Program variant bits contributed by geometry, mesh and frame state.
 export const MATERIAL_VARIANT_WEBGL2_3D = Object.freeze({
@@ -34,8 +38,25 @@ export const MATERIAL_VARIANT_WEBGL2_3D = Object.freeze({
   softDepth: 16777216,
   alphaToCoverage: 33554432,
   discardFar: 67108864,
-  discardNear: 134217728
+  discardNear: 134217728,
+  normalTwoChannel: 268435456,
+  manyMorphs: 536870912,
+  // The last bit there is. A mass blends no morph targets, so beside it the one above says that its instances fade.
+  massFading: 536870912,
+  mass: 1073741824
 } as const);
+const CUSTOM_TEXTURE_NAMES = ['customTexture0', 'customTexture1', 'customTexture2', 'customTexture3'] as const;
+/** The declarations of a custom shader's own textures, which go before its hooks in either stage. */
+export function customTexturesGlsl3D(packed: number): string {
+  let text = '';
+  for (let index = 0; index < customTextureCount3D(packed); index++)
+    text +=
+      '\nuniform highp sampler2D' +
+      (isCustomArray3D(packed, index) ? 'Array ' : ' ') +
+      CUSTOM_TEXTURE_NAMES[index] +
+      ';';
+  return text;
+}
 const IDENTITY3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
 /** Preserve define order because the renderer uses it as part of the linked-program key. */
@@ -63,6 +84,7 @@ export function buildMaterialDefinesWebGL23D(material: Material3D, variant: numb
   if (has(MATERIAL_VARIANT_WEBGL2_3D.morph)) defines.push('USE_MORPH');
   if (has(MATERIAL_VARIANT_WEBGL2_3D.morphNormals) && (!depthOnly || material.shader?.glslVertex !== undefined))
     defines.push('USE_MORPH_NORMALS');
+  if (has(MATERIAL_VARIANT_WEBGL2_3D.manyMorphs)) defines.push('MANY_MORPHS');
   if (has(MATERIAL_VARIANT_WEBGL2_3D.instancing)) defines.push('USE_INSTANCING');
   if (has(MATERIAL_VARIANT_WEBGL2_3D.skinInstancing)) defines.push('USE_SKIN_INSTANCING');
   if (has(MATERIAL_VARIANT_WEBGL2_3D.gpuParticles) && !depthOnly) defines.push('GPU_PARTICLES');
@@ -92,6 +114,7 @@ export function buildMaterialDefinesWebGL23D(material: Material3D, variant: numb
     if (has(MATERIAL_VARIANT_WEBGL2_3D.instanceColor)) defines.push('USE_INSTANCE_COLOR');
     if (lit && uv && material.normalMap) {
       defines.push('USE_NORMAL_MAP');
+      if (has(MATERIAL_VARIANT_WEBGL2_3D.normalTwoChannel)) defines.push('NORMAL_TWO_CHANNEL');
       if (has(MATERIAL_VARIANT_WEBGL2_3D.tangent)) defines.push('USE_TANGENT');
     }
     if (lit && uv && material.metallicRoughnessMap && material.shading === 'standard') defines.push('USE_MR_MAP');
@@ -117,9 +140,16 @@ export function buildMaterialDefinesWebGL23D(material: Material3D, variant: numb
     if (has(MATERIAL_VARIANT_WEBGL2_3D.fog) && material.fog) defines.push('USE_FOG');
     if (has(MATERIAL_VARIANT_WEBGL2_3D.toneMapped) && material.toneMapped) defines.push('TONE_MAPPED');
     if (has(MATERIAL_VARIANT_WEBGL2_3D.linearOutput)) defines.push('LINEAR_OUTPUT');
-    if (has(MATERIAL_VARIANT_WEBGL2_3D.transmission) && material.shading === 'standard')
+    if (has(MATERIAL_VARIANT_WEBGL2_3D.transmission) && material.shading === 'standard') {
       defines.push('USE_TRANSMISSION');
-    if (material.reflectionMap && material.shading === 'standard') defines.push('USE_REFLECTION_MAP');
+      if (material.refractionDepthTest && has(MATERIAL_VARIANT_WEBGL2_3D.softDepth))
+        defines.push('REFRACTION_DEPTH_TEST');
+    }
+    if (material.reflectionMap && material.shading === 'standard') {
+      defines.push('USE_REFLECTION_MAP');
+      if (material.reflectionMask && material.shader?.glsl !== undefined) defines.push('REFLECTION_MASK');
+      if (material.reflectionBlur) defines.push('REFLECTION_BLUR');
+    }
   }
   return defines;
 }
@@ -160,6 +190,17 @@ export function applyMaterialWebGL23D(
   }
   if (u['uSprite']) gl.uniform4f(u['uSprite'], material.rotation, material.sizeAttenuation ? 1 : 0, 0, 0);
   if (u['uPointSize']) gl.uniform2f(u['uPointSize'], material.pointSize, material.sizeAttenuation ? 1 : 0);
+  // The hooks that move vertices or cut pixels run for depth as well.
+  const own = material.shader?.textures;
+  if (own)
+    for (let index = 0; index < own.length; index++) {
+      if (!u[CUSTOM_TEXTURE_NAMES[index]!]) continue;
+      const texture = own[index]!,
+        unit = TEXTURE_UNITS_3D.customTexture + index;
+      if (texture.isDisposed) resources.bindWhite(unit, texture instanceof TextureArray3D);
+      else if (texture instanceof TextureArray3D) resources.bindTextureArray(unit, texture);
+      else resources.bindTexture(unit, texture);
+    }
   if (depthOnly) return;
   const e = material.emissiveIntensity;
   if (u['uEmissive'])

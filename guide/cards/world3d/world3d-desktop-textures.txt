@@ -1,0 +1,48 @@
+---
+id: world3d-desktop-textures
+title: Use BC5 normal maps, BC6H light and 4K textures that load by level
+applies: [world3d]
+triggers: [loadStreamedTexture3D, createStreamedTexture3D, textureStreaming, decodeBlockTexture3D, "BC5 normal map", "BC6H", "texture streaming", "4K textures", "texture memory budget", "blurry until loaded", "贴图逐级加载", "贴图流式加载", "显存不够", "BC5 法线贴图", "HDR 贴图压缩"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-desktop-textures.md, line: 1, commit: 2855565fbaefd434374e6c9e7379decc991d0938, pin: 2855565fbaefd434374e6c9e7379decc991d0938 }
+engine: 2855565fbaefd434374e6c9e7379decc991d0938
+---
+
+# Use BC5 normal maps, BC6H light and 4K textures that load by level
+
+Check desktop and phone format support.
+
+Encode mip levels. Use `--flip-y` for engine shapes, omit for glTF.
+
+```text
+node tools/encode-textures3d.mjs wall-normal.png --format bc5 --flip-y --check
+node tools/encode-textures3d.mjs wall.png --format bc7 --flip-y
+node tools/encode-textures3d.mjs sky.hdr --format bc6h --cube 512
+```
+
+```js
+import { createStandardMaterial3D } from '@egret/engine/world3d';
+import { loadStreamedTexture3D } from '@egret/engine/webgpu/world3d';
+
+renderer.textureStreaming.budgetBytes = 512 * 1024 * 1024;
+const [map, normalMap] = await Promise.all([
+  loadStreamedTexture3D('/wall.ktx2', { wrapS: 'repeat', wrapT: 'repeat' }),
+  loadStreamedTexture3D('/wall-normal.ktx2', { wrapS: 'repeat', wrapT: 'repeat' })
+]);
+const wall = createStandardMaterial3D({ map, normalMap });
+```
+
+- **BC5** uses ¼ of RGBA8. `COMPRESSED_BLOCK_BYTES_3D.bc5` and `COMPRESSED_BLOCK_BYTES_3D.bc6h` are 16 per 16 texels. The shader recovers Z. Use `normalScale` and `invertNormalMapY`.
+- **BC6H** and `HalfFloatPixels3D` (check `isHalfFloatPixels3D`) keep HDR. Use `parseKtx2Cube3D` for cubes. Use linear or get `World3DError`.
+- Check `renderer.supportsCompressedFormat('bc5')`. Without support, `loadTexture3D` decodes BC5/BC6H from 1024 like `decodeBlockTexture3D`. BC7 fails. Streams keep small levels.
+- Stream from 128 texels (`StreamedTextureOptions3D.tailEdge`) to nearest visible detail. Require byte ranges and no supercompression. `createStreamedTexture3D` accepts a `TextureRangeReader3D`. Respect `TextureReadSignal3D`.
+- **Settings**, `TextureStreamingSettings3D`, are `Renderer3D.textureStreaming`, `WebGPURenderer3D.textureStreaming` or `WebGL2Renderer3D.textureStreaming`.
+- **Watch** `Renderer3DInfo.textureStreaming`, a `TextureStreamingInfo3D`: `residentBytes`, `budgetBias` (above 0 means the budget is too small for the view), `unsupported`, `failures`, `lastError`.
+- **One texture sharper or softer:** `StreamedTexture3D.detailScale`. **All of them:** `TextureStreamingSettings3D.detailBias`.
+- `readLevels(first, end, signal)` excludes `end`. After cancellation or disposal, a late result is rejected.
+- `TextureStreamingSettings3D.readTimeoutMs` defaults to 30000 (0 disables). After opening, count up to 100 ms per drawn update. Retain levels and retry on timeout. Also set a network timeout.
+- 流式读取每次更新最多计 100 毫秒，读取器另设超时并响应取消。
+- For native paths reporting `image-left-out` on these formats, use PNG or JPEG.
+
+需要大量 4K 贴图时，用编码工具生成 KTX2，再用 `loadStreamedTexture3D` 载入，并设置 `textureStreaming.budgetBytes`。画面一直模糊时，先看 `unsupported`、`budgetBias` 和 `lastError`。

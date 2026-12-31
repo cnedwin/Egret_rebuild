@@ -15,6 +15,7 @@ import {
   vec3TransformMat4
 } from './math3D.js';
 import type { Geometry3D } from './Geometry3D.js';
+import { isMass3D, massSource3D } from './massSource3D.js';
 import { InstancedMesh3D, Mesh3D, activeInstances3D } from './Mesh3D.js';
 import type { Object3D } from './Object3D.js';
 
@@ -29,7 +30,7 @@ export interface RaycastHit3D {
   readonly faceIndex: number;
   /** Interpolated texture coordinates when the geometry has a `uv` attribute. */
   readonly uv: readonly [number, number] | undefined;
-  /** Instance index for instanced meshes. */
+  /** Instance index for instanced meshes and masses of instances. */
   readonly instanceId: number | undefined;
 }
 /** How a ray is cast: its near and far distances, its layers, and whether only the first hit is wanted. */
@@ -97,6 +98,14 @@ export class Raycaster3D {
         mat4Multiply(instanceWorld, mesh.matrixWorld, mesh.instanceMatrices.subarray(i * 16, i * 16 + 16));
         this.intersectTriangles(mesh, instanceWorld, i, near, far, firstOnly, hits);
       }
+    } else if (isMass3D(mesh)) {
+      if (!mat4Invert(inverse, mesh.matrixWorld)) return;
+      vec3TransformMat4(localOrigin, this.origin, inverse);
+      vec3TransformDirection(localDirection, this.direction, inverse);
+      massSource3D(mesh).cast(localOrigin, localDirection, (index, place) => {
+        mat4Multiply(instanceWorld, mesh.matrixWorld, place);
+        this.intersectTriangles(mesh, instanceWorld, index, near, far, firstOnly, hits);
+      });
     } else this.intersectTriangles(mesh, mesh.matrixWorld, undefined, near, far, firstOnly, hits);
   }
   private intersectTriangles(

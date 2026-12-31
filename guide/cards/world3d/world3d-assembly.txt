@@ -1,0 +1,24 @@
+---
+id: world3d-assembly
+title: Change a character outfit during animation
+applies: [world3d]
+triggers: [createCharacterAssembly3D, CharacterPart3D, CharacterAssembly3D, CharacterSource3D, strictFourInfluences, "wardrobe", "换装", "蒙皮", "口型", "捏脸", "角色工坊", "character atelier", "procedural portrait"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/rendering/world3d/Mesh3D.ts, line: 670, commit: 452b13cec0910375a0722c9c60e066c887a605df, pin: 452b13cec0910375a0722c9c60e066c887a605df }
+engine: 452b13cec0910375a0722c9c60e066c887a605df
+---
+
+# Change a character outfit during animation
+
+Use `createCharacterAssembly3D(root, skeleton)` from `@egret/engine/world3d` with bones under one root. The resulting `CharacterAssembly3D` keeps the pose while a detailed outfit replaces the plain one. See `examples/open-world/wardrobe.mjs`.
+
+- A `CharacterSource3D` is a detached `CharacterPart3D`, null to unload, or a loader taking `{ slot, cancelled }`. Check `cancelled()` before more work. Use `equip` for one slot or `apply` for a group. An overlapping request cancels the pending group. Check the returned boolean. Failed loads reject and keep the existing set.
+- Use `skin: true` on one mesh. Pass `jointNames` in asset order and the saved `Mesh3D.bindMatrix`. Four weights per vertex must sum to one. Use a matching rig. Props need a unique `joint` name and a local grip transform.
+- `hide` covers whole slots. Avoid cycles. Inspect with `get`. Use `release` for abandoned or removed parts and check `lastReleaseError`. Call `dispose` on exit. Owners release shared resources.
+- See `examples/open-world/atelier/README.md`. Pin recipes with `writeIdentity(recipe, { pinRevision: true })`. Use `castFromStudy` for named builds. For incremental binding set `splitAssembly` and update the sample roster each frame. Restore actions and equipment on replacement.
+- Forward optional `powerOfTwo`, `prepareBody` and `prepareOutfit` to `preparePortrait` in matching workers. Match `weave` and `tailor` sizes. Measure total wait and first draw.
+- In the atelier example use createPortraitPool for optional worker reuse and a byte cap on cached buffers. Dispose the roster first. Dress before prepareActorTextures. Preserve materialUse on recolor. Opt into faceVersion 2 only on new draws. Use createActorLocomotion for separate foot samples.
+- glTF face names follow mesh target order. Reject extra weights with `GltfLoadOptions3D.strictFourInfluences` on `loadGltf3D` or `GltfUrlLoadOptions3D.strictFourInfluences` on `loadGltfFromUrl3D`. Sample lips at absolute cutscene seconds. Override default Mandarin readings with whole-cue `pinyin`.
+
+具名角色先定头身原型，再改五官。二次幂贴图和后台生成身体网格分别开启。先上基础装，再换外袍。多音字用整句拼音指定。

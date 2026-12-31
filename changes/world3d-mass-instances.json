@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "World3D draws forests: hundreds of thousands of still instances, each at the detail its distance asks for",
+    "body": "`createMassInstances3D` holds up to 1,048,576 still copies of a model with up to eight levels of detail, and draws only those a view sees, on WebGPU and WebGL2. Neighbouring levels are dithered into each other, opaque and cut-out materials alike. `bakeImpostor3D` takes pictures of a model from all sides, with normals and height, and the last level shows them out to the horizon. Each shadow map is culled by itself, and `shadowDistances`, `shadowLevelBias` and `shadowDistance` let coarser models cast. Rays name the instance they meet. Native games draw what the camera sees with ordinary instances, and `createPlainMass3D` does so for other hosts. Scenes that use none of it are drawn as before. See [masses of instances](docs/world3d-mass-instances.md)."
+  },
+  "zh": {
+    "title": "World3D 能画森林了：几十万份站着不动的物件，各按自己的距离选精细程度",
+    "body": "`createMassInstances3D` 最多容纳 1,048,576 份同一模型的静止拷贝，可以有八级精细程度，只画镜头看得见的部分，WebGPU 和 WebGL2 都能用。相邻两级之间用抖动过渡，不透明和按透明度裁切的材质都行。`bakeImpostor3D` 从四面八方给模型拍照，带着法线和高度，最后一级就用这些图一直画到地平线。每张影子图各自剔除，`shadowDistances`、`shadowLevelBias`、`shadowDistance` 可以改用更粗的模型投影。射线能说出碰到的是哪一份。原生游戏用普通实例画相机看得见的部分，其他宿主可以用 `createPlainMass3D` 做同样的事。没有用到它的场景，画法和以前一样。详见[海量物件](docs/world3d-mass-instances.md)。"
+  },
+  "guide": [
+    "world3d-mass-instances"
+  ]
+}

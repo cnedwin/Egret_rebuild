@@ -1,0 +1,34 @@
+---
+id: terrain-layers
+title: Realistic ground of up to sixteen layers, cliffs, puddles, snow, and tiles without seams
+applies: [world3d]
+triggers: [createTerrainLayersMaterial3D, createTerrainWeights3D, packTerrainLayer3D, setTerrainLayers3D, seamlessNormals, refreshEdge, "terrain texture blending", "splat map", "height blend", "stretched texture on cliffs", "triplanar", "line between terrain tiles", "wet ground", "snow on ground", "地面分层", "地形贴图混合", "悬崖贴图拉伸", "地块接缝", "积雪", "积水"]
+local: [maps, grass, soil, rock, heightOf, colors, surfaces, weights, cx, cz]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-terrain-layers.md, line: 1, commit: 0cd8ef0fe1f815d1772677bb69468f24b4048127, pin: 0cd8ef0fe1f815d1772677bb69468f24b4048127 }
+engine: 0cd8ef0fe1f815d1772677bb69468f24b4048127
+---
+
+# Realistic ground of up to sixteen layers, cliffs, puddles, snow, and tiles without seams
+
+`createTerrainLayersMaterial3D` blends ground materials along their stones and projects cliffs from the sides.
+
+```js
+const maps = [grass, soil, rock].map(packTerrainLayer3D); // { width, height, color, heights, normal, roughness, occlusion }
+const colors = createTextureArray3D(maps.map(m => m.color), { anisotropy: 8 });
+const surfaces = createTextureArray3D(maps.map(m => m.surface), { colorSpace: 'linear', anisotropy: 8 });
+const weights = createTerrainWeights3D(field, [{}, { patches: { size: 18, amount: 0.4 } }, { slope: [0.25, 1] }],
+  { width: 1024, height: 1024 });
+const material = createTerrainLayersMaterial3D({ colors, surfaces, weights,
+  layers: [{ size: 2 }, { size: 3 }, { size: 9, heightBlend: 0.2 }] });
+```
+
+- Rules lie one over another, the last on top. `mask` adds a path or a shore. Make weights while loading or in a worker: 1024 x 1024 takes about half a second.
+- `scene.weather` wets it and lays snow. `setTerrainLayers3D(material, settings)` changes everything at once; give each setting again.
+- Tiles: `seamlessNormals: true` on `createTerrainStream3D`; `origin` and `beyond` for the weights; share `colors` and `surfaces`, and keep them in `disposeSubtree3D`. Side by side by hand: `beyond` on `createTerrain3D` and `terrain.refreshEdge(1, 0)`.
+- Only WebGPU draws layers. WebGL2 and native players show one small picture of the ground: sharp enough afar, blurred near. There, use `createTerrainMaterial3D` for ground seen close by.
+- The ground must not move: pictures follow the world. Texture arrays do not stream.
+- `TERRAIN_LAYERS3D_LIMITS`: 16 layers, weights up to 4096 a side.
+- In TypeScript: `TerrainLayersMaterialOptions3D` holds `TerrainLayersSettings3D` with its `TerrainLayer3D`; `TerrainLayerRule3D` and `TerrainWeightsOptions3D` give `TerrainWeights3D`; `TerrainLayerMaps3D` goes into the packer. `TerrainOptions3D.beyond`, `Terrain3D.refreshEdge` and `TerrainStreamOptions3D.seamlessNormals` join borders.
+
+多层地面用 `createTerrainLayersMaterial3D`；分块时打开 `seamlessNormals`，权重要给 `origin` 和 `beyond`。

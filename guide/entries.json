@@ -41,6 +41,7 @@
       "@egret/engine/webgl2",
       "@egret/engine/webgpu"
     ],
+    "@egret/engine/preparation": [],
     "@egret/engine/resources": [],
     "@egret/engine/shader2d": [],
     "@egret/engine/text": [],

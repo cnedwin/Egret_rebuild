@@ -70,6 +70,7 @@ async function bootFromRoot(targetRootDir) {
 const usage = `用法：
   egret-wing [--no-open] [--port=4777]                    打开工作台
   egret-wing git <save|history> …                         保存工程版本，查看历史
+  egret-wing player --scene <目录> --out <新目录> …         引擎源码内的桌面播放器调试会话
   egret-wing mobile <doctor|export|sync|build> …          导出和构建安卓、iOS、鸿蒙与电脑版安装包
   egret-wing apple <inspect|validate|upload|status|distribute> …   检查并上传 iOS 安装包
 在 git、mobile 或 apple 后面加 --help 查看它的参数。
@@ -77,10 +78,19 @@ const usage = `用法：
 
 if (['help', '--help', '-h'].includes(args[0])) {
   process.stdout.write(usage);
-} else if (args[0] && !args[0].startsWith('-') && !['git', 'apple', 'mobile'].includes(args[0])) {
+} else if (args[0] && !args[0].startsWith('-') && !['git', 'apple', 'mobile', 'player'].includes(args[0])) {
   // A mistyped command opens no workbench.
   process.stderr.write(`没有“${args[0]}”这个命令。\n${usage}`);
   process.exitCode = 1;
+} else if (args[0] === 'player') {
+  try {
+    // Leave stdin and stdout to the engine's JSONL session. Never boot the studio or select an OTA slot.
+    const { playerCli } = await import('../server/player-session.mjs');
+    process.exitCode = await playerCli(args.slice(1));
+  } catch (error) {
+    process.stderr.write(JSON.stringify({ error: error.message }) + '\n');
+    process.exitCode = 1;
+  }
 } else if (args[0] === 'git') {
   try {
     // CLI operations never boot the studio, switch OTA slots or launch a browser.

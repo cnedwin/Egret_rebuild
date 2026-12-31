@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2018 个导出，其中 83 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 56 个入口、2361 个导出，其中 90 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -341,6 +341,8 @@
 
 | 名字 | 种类 | 说明 |
 | --- | --- | --- |
+| `AdditiveClipOptions3D` | 接口 | The pose a clip's difference is taken from. |
+| `AdditiveLayer3D` | 类 | Plays differences on top of the pose a mixer has written. |
 | `AlphaMode3D` | 类型 | How a material's alpha is used: ignored, cut at a threshold, or blended. |
 | `ANIMATION3D_LIMITS` | 值 | The most tracks, keys and actions animations hold. |
 | `ANIMATION_TEXTURE3D_LIMITS` | 值 | The most bone matrices, clips and frames a second an animation texture holds. |
@@ -354,13 +356,20 @@
 | `AnimationTexture3D` | 类 | Bone matrices of one skinned mesh for every frame of a set of clips. |
 | `AnimationTrack3D` | 接口 | One track of a clip: the node it moves, what it moves, its keys and its interpolation. |
 | `AnimationTrackInput3D` | 接口 | A track to make: the node it moves by name, what it moves, its key times and values, and its interpolation. |
+| `appendLoft3D` | 函数 | Append one loft to the same geometry as other parts. |
 | `ArrowHelper3D` | 类 | Arrow from `origin` along `direction`; change them and call update(). |
 | `Attribute3D` | 类 | One attribute of a geometry, such as positions: its data, how many numbers each vertex has, and whether they are normalized. |
 | `ATTRIBUTE_3D` | 值 | Well-known attribute names understood by the built-in materials. |
 | `AttributeArray3D` | 类型 | An array of vertex data. |
+| `BAKE3D_LIMITS` | 值 | The most triangles one bake looks at. |
 | `BakeAnimationOptions3D` | 接口 | How many frames a second clips are baked at. |
 | `bakeAnimationTexture3D` | 函数 | Sample clips into an animation texture. |
 | `BakedClip3D` | 接口 | One clip baked into an animation texture: its name, first frame, frame count and length. |
+| `BakeHit3D` | 接口 | What a ray met; `BakeGeometry3D.trace` writes it. |
+| `bakeLightMap3D` | 函数 | Bake visible sky and diffuse interreflection on the triangle fronts of one static mesh. |
+| `BakeProgress3D` | 接口 | How far a task has come: the share done of the stage it is in, 0 to 1. |
+| `BakeSceneOptions3D` | 接口 | Which of a scene's meshes stop and return light in a bake. |
+| `BakeTask3D` | 类 | Work that runs a few milliseconds at a time. |
 | `BasisModule3D` | 接口 | The parts of an initialized Basis Universal transcoder module (`await BASIS()`) this adapter calls. |
 | `BATCH3D_LIMITS` | 值 | The most items, vertices and line points a batch holds. |
 | `BatchedMesh3D` | 类 | Many geometries drawn as one mesh with one material and one draw call. |
@@ -375,15 +384,26 @@
 | `BoxGeometryOptions3D` | 接口 | A box to make: its width, height and depth, and their segments. |
 | `BoxHelper3D` | 类 | Wire box around an object's world bounds. |
 | `Camera3D` | 类 | A camera: its projection, and calls that turn screen points into rays and world points into screen points. |
+| `CameraClip3D` | 接口 | One landmark or corner outside the usable rectangle or depth range of the proposed shot. |
+| `CameraFit3D` | 接口 | Proposed world pose. |
+| `CameraFitOptions3D` | 接口 | Frame a world-space box and optional landmarks in the part of the screen left clear by the application. |
 | `CameraHelper3D` | 类 | Outline of a camera's view volume. |
 | `CapsuleGeometryOptions3D` | 接口 | A capsule to make: its radius, height and segments. |
+| `captureRayScene3D` | 函数 | Gather the same static geometry used by probe baking for offline CPU and native ray queries. |
 | `cascadeSplits3D` | 函数 | View-space far distance of each cascade, blending uniform and logarithmic spacing. |
 | `CatmullRomCurve3D` | 类 | Smooth curve through every control point. |
 | `CatmullRomKind3D` | 类型 | How a Catmull-Rom curve is parameterized between its points. |
+| `CharacterAssembly3D` | 接口 | Slot changes commit together. |
 | `CharacterController3D` | 类 | Kinematic capsule that slides along the world instead of being simulated. |
 | `CharacterControllerOptions3D` | 接口 | A character controller to make: its radius and height, where it starts, the steepest slope it climbs, and what it collides with. |
+| `CharacterHead3D` | 类 | Where a head is and faces. |
+| `CharacterHeadOptions3D` | 接口 |  |
+| `CharacterKind3D` | 类型 | The surfaces of a person that have a reflection model of their own. |
+| `CharacterMaterial3D` | 类 | A material of `createSkinMaterial3D`, `createHairMaterial3D`, `createEyeMaterial3D` or `createSilkMaterial3D`. |
 | `CharacterMotor3D` | 类 | A walking, jumping character. |
 | `CharacterMotorOptions3D` | 接口 | How a character moves: its jump and gravity, the steps it climbs, its acceleration and air control, and its grace time to jump. |
+| `CharacterPart3D` | 接口 | One detached, exclusively owned part. |
+| `CharacterSource3D` | 类型 | A null part removes the slot. |
 | `checkSdfGeometry3D` | 函数 | Says which parts of a shape a mesh made with these options would lose or break up because they are thinner than a cell of its grid, how thick they are and which `resolution` would hold them. |
 | `CircleGeometryOptions3D` | 接口 | A circle to make: its radius, segments and arc. |
 | `clamp` | 函数 | The value, kept between `min` and `max`. |
@@ -402,6 +422,8 @@
 | `ContactShadowOptions3D` | 接口 | One soft ground shadow, in the batch's local units. |
 | `ContactShadows3D` | 类 | One instanced draw of soft ellipses under feet, characters or props, even without shadow maps. |
 | `ConvexHullShape3D` | 类 | A convex hull as a physics shape. |
+| `createAdditiveClip3D` | 函数 | The difference of a clip from a reference pose, for `AdditiveLayer3D`. |
+| `createAdditiveLayer3D` | 函数 | A layer that adds differences to the pose of the rig under `root`. |
 | `createAmbientLight3D` | 函数 | Uniform light from every direction. |
 | `createAnimationClip3D` | 函数 | Makes a clip from its name and tracks; malformed tracks are refused. |
 | `createAnimationStateMachine3D` | 函数 | Makes an animation state machine that drives a mixer. |
@@ -416,7 +438,9 @@
 | `createBoxHelper3D` | 函数 | Makes lines that show an object's bounding box. |
 | `createCameraHelper3D` | 函数 | Makes lines that show what a camera sees. |
 | `createCapsuleGeometry3D` | 函数 | Capsule along Y; `height` is the length of the cylindrical middle section. |
+| `createCharacterAssembly3D` | 函数 | Assemble clothing and props on one existing character. |
 | `createCharacterController3D` | 函数 | Makes a capsule that walks and slides along what it hits, for a character. |
+| `createCharacterHead3D` | 函数 |  |
 | `createCharacterMotor3D` | 函数 | Makes a character motor that walks, jumps and climbs steps in a physics world. |
 | `createCircleGeometry3D` | 函数 | Flat disc or sector in the XY plane, facing +Z. |
 | `createCloth3D` | 函数 | Makes a sheet of cloth that hangs, folds and blows. |
@@ -424,6 +448,7 @@
 | `createConvexHullShape3D` | 函数 | Build a convex hull shape from a geometry's vertices, or from a flat list of points. |
 | `createCubeTextureFromEquirect3D` | 函数 | Build a cube texture from an equirectangular panorama. |
 | `createCustomShader3D` | 函数 | Makes a material drawn by shaders of your own. |
+| `createCutscenePlayer3D` | 函数 | Makes a player for a cutscene: a checked one, or a document or JSON text to check. |
 | `createCylinderGeometry3D` | 函数 | Cylinder or truncated cone along Y. |
 | `createDecal3D` | 函数 | A decal mesh on a target mesh, added as its child so it moves with it. |
 | `createDecalGeometry3D` | 函数 | Cut the part of a mesh's surface that lies inside the decal box. |
@@ -432,6 +457,8 @@
 | `createDracoDecoder3D` | 函数 | Turn an initialized Draco decoder module into the `decodeDraco` option of the glTF loader. |
 | `createEdgesGeometry3D` | 函数 | Line segments for outline and crease edges only: edges with one face, or whose two faces meet at more than `thresholdAngle` radians. |
 | `createExtrudeGeometry3D` | 函数 | Give an outline thickness. |
+| `createEyeMaterial3D` | 函数 | An eyeball with the iris on `map`: a cornea that bends the view, a lit bowl under it, and highlights. |
+| `createFacePlayer3D` | 函数 | Makes a face player for the meshes with face morph targets at or below `root`. |
 | `createFatLine3D` | 函数 | Makes a line of a given thickness through points. |
 | `createFollowCamera3D` | 函数 | Makes a camera that follows a target and keeps out of walls. |
 | `createGeometry3D` | 函数 | Build a geometry from plain arrays; missing normals are computed for triangles. |
@@ -441,16 +468,27 @@
 | `createGradientCubeTexture3D` | 函数 | Procedural sky cube: a vertical gradient from `ground` through `horizon` to `zenith`, in sRGB. |
 | `createGridGeometry3D` | 函数 | Square grid of lines on the XZ plane, centered at the origin. |
 | `createGridHelper3D` | 函数 | Ready-made grid node for editors and debug views. |
+| `createGroveInstances3D` | 函数 | Build a detached group synchronously. |
+| `createGrovePlan3D` | 函数 | Reproducible placement independent of tile residency. |
+| `createHairMaterial3D` | 函数 | Hair of cards with strands on them: two highlights along the strands and light through them. |
+| `createHdrCubeTexture3D` | 函数 | Turn a panorama into a half-float environment at once, as a loading screen can. |
 | `createHeightField3D` | 函数 | Makes a grid of heights for terrain and physics. |
 | `createHeightFieldFromPixels3D` | 函数 | Height field with one sample per pixel of a decoded RGBA image; the image's top row is the -Z edge. |
 | `createHemisphereLight3D` | 函数 | Sky color from above blending to a ground color from below (world Y axis). |
 | `createIcosahedronGeometry3D` | 函数 | Makes an icosahedron. |
+| `createImpostor3D` | 函数 | Makes an impostor of saved pictures; `bakeImpostor3D` takes them from a model. |
 | `createJelly3D` | 函数 | Makes an object squash, stretch and wobble like jelly as it moves. |
 | `createJellyShader3D` | 函数 | The vertex hook a jelly drives. |
 | `createLambertMaterial3D` | 函数 | Diffuse-only lighting; the cheapest lit model. |
 | `createLatheGeometry3D` | 函数 | Revolve a profile of [x, y] points (x is the distance from the Y axis) around Y. |
 | `createLightHelper3D` | 函数 | Makes lines that show where a light is and where it shines. |
+| `createLightMapGeometry3D` | 函数 | Make an independently owned static mesh with a new second UV set. |
+| `createLimbIK3D` | 函数 | A two-link reach for the limb that ends in `end`: a hand below a forearm and an upper arm, or a foot. |
 | `createLineMaterial3D` | 函数 | Unlit line or point material; pair it with a 'lines', 'line-strip' or 'points' geometry. |
+| `createLiveRays3D` | 函数 | Enable opt-in desktop reflections and sun shadows. |
+| `createLoftGeometry3D` | 函数 | Join 2 to 2048 rings (at most 65536 input points). |
+| `createLookAt3D` | 函数 | A look that turns the joints of the rig under `root` towards its `target`. |
+| `createMassInstances3D` | 函数 | Makes a mass of still instances, such as a forest: place each with `setInstance`, and only what the camera sees is drawn, near ones in full and far ones coarser. |
 | `createMatcapMaterial3D` | 函数 | Lighting baked into a sphere image: the surface color is looked up by the view-space normal, so no lights are needed. |
 | `createMaterialPreset3D` | 函数 | A standard material with tuned lobes and no additional shader, pass or texture allocation. |
 | `createMeshShape3D` | 函数 | Build a collision mesh from a geometry or the unskinned, non-instanced triangle meshes under an object. |
@@ -458,37 +496,55 @@
 | `createNavMesh3D` | 函数 | Build a navigation mesh from level geometry: a geometry, or an object whose meshes are merged with their world transforms. |
 | `createOctahedronGeometry3D` | 函数 | Makes an octahedron. |
 | `createOrthographicCamera3D` | 函数 | Makes an orthographic camera. |
+| `createParticleEffect3D` | 函数 | An effect for `effects` made of a particle emitter. |
 | `createParticleEmitter3D` | 函数 | Makes a particle emitter. |
 | `createPerspectiveCamera3D` | 函数 | Makes a perspective camera. |
 | `createPhongMaterial3D` | 函数 | Diffuse plus Blinn-Phong specular highlights. |
 | `createPhysicsWorld3D` | 函数 | Makes a 3D physics world. |
+| `createPlainMass3D` | 函数 | Stand ordinary instanced meshes in for a mass, for a host that draws no masses. |
 | `createPlaneGeometry3D` | 函数 | Plane in the XY plane facing +Z. |
 | `createPointLight3D` | 函数 | Makes a light that shines from a point in every direction. |
 | `createPolyhedronGeometry3D` | 函数 | Project a convex solid's triangles onto a sphere, subdividing each `detail` times. |
+| `createPoseStack3D` | 函数 | Runs pose steps in order after a mixer or a state machine. |
 | `createQuadGeometry3D` | 函数 | Unit quad in XY used by sprites: corners at +-0.5, facing +Z. |
 | `createRagdoll3D` | 函数 | Makes a ragdoll of physics bodies that a skeleton follows. |
+| `createRayBudget3D` | 函数 | Start at most at high for 12 GiB or more, medium for 8 GiB or more, otherwise low. |
 | `createRingGeometry3D` | 函数 | Flat ring in the XY plane, facing +Z. |
+| `createRiver3D` | 函数 | Make a curved river with shared two-phase surface ripples and camera-independent shoreline foam. |
+| `createRockGeometry3D` | 函数 | A closed rock centred on its bounding box, with maximum radius one. |
+| `createRockMaterial3D` | 函数 | Create one standard material to share across several prototypes. |
+| `createRockPlan3D` | 函数 | Scatter independently of residency. |
+| `createRootMotion3D` | 函数 | Take travel and turning off a mixer's root bone, for the game to move the character by. |
 | `createRope3D` | 函数 | Makes a rope of points that hangs and swings. |
 | `createScreenLayer3D` | 函数 | Makes a picture drawn over the whole screen, above or below the scene. |
 | `createSdfGeometry3D` | 函数 | The mesh of the field's surface, with smooth normals and linear vertex colours (draw it with a material that has `vertexColors: true`). |
 | `createSdfLod3D` | 函数 | The model in levels of detail, as a Lod3D whose children are the meshes of the levels, nearest first. |
 | `createSdfRig3D` | 函数 | A rig of `shape`: its mesh, made as `createSdfGeometry3D` makes it, skinned to bones at the joints of the model. |
 | `createShapeGeometry3D` | 函数 | Fill one or more outlines in the XY plane, facing +Z. |
+| `createSilkMaterial3D` | 函数 | Silk: highlights drawn out across the threads, a soft sheen, and cloth of two colours. |
 | `createSkeletonHelper3D` | 函数 | Makes lines that show the bones of a skeleton. |
+| `createSkinMaterial3D` | 函数 | Skin that light goes into: a soft red border of the shade, and light through ears and fingers. |
 | `createSkinnedInstancedMesh3D` | 函数 | Makes many skinned instances of one mesh, each playing baked clips from an animation texture. |
 | `createSolidTexture3D` | 函数 | Single-color 1x1 texture, useful as a placeholder or constant map. |
 | `createSphereGeometry3D` | 函数 | UV sphere with poles on the Y axis. |
 | `createSpotLight3D` | 函数 | Makes a light that shines from a point in a cone. |
+| `createSpringBones3D` | 函数 | Spring bones for the rig under `root`. |
 | `createSprite3D` | 函数 | Makes a sprite: a picture that always faces the camera. |
 | `createSpriteMaterial3D` | 函数 | Camera-facing unlit quad material for Sprite3D. |
 | `createStandardMaterial3D` | 函数 | Physically based metallic-roughness model, matching glTF 2.0 materials. |
+| `createStreamedTexture3D` | 函数 | Open a KTX2 file for streaming: its header and small levels are read now, the others when a renderer needs them. |
 | `createSurfaceMaterial3D` | 函数 | A standard material with a surface drawn by the shader, over its colour or its vertex colours (on unless `vertexColors: false`): `createSurfaceMaterial3D({ surface: 'wood' })` for a crate made in code, and `{ surface: 'wood', space: 'object' }` for one that will be thrown. |
 | `createTerrain3D` | 函数 | Makes terrain from a height field, drawn in chunks at levels of detail. |
+| `createTerrainLayersMaterial3D` | 函数 | A standard material for ground with up to sixteen layers, each with colour, bumps, roughness and height. |
 | `createTerrainMaterial3D` | 函数 | A standard material whose color is a blend of ground textures, such as sand, grass, rock and snow, painted by a weight map. |
 | `createTerrainStream3D` | 函数 | Makes terrain that loads and unloads tiles around a point. |
+| `createTerrainWeights3D` | 函数 | Make weight maps from the heights and slopes of a field. |
 | `createTetrahedronGeometry3D` | 函数 | Makes a tetrahedron. |
 | `createTextGeometry3D` | 函数 | Text as a mesh geometry in the XY plane, facing +Z, with the first baseline on y = 0. |
 | `createTextShapes3D` | 函数 | Outlines of a text as flat shapes; see Font3D.generateShapes. |
+| `createTextureArray3D` | 函数 | Makes a texture whose layers are pictures of one size: plain RGBA pixels, one compressed format, or decoded images. |
+| `createTiledNavCrowd3D` | 函数 | Makes a crowd on a tiled navigation mesh. |
+| `createTiledNavMesh3D` | 函数 | Makes a navigation mesh in tiles, for worlds too large to build, or to rebuild, at once. |
 | `createToonMaterial3D` | 函数 | Cel shading: diffuse light quantized into `steps` flat bands. |
 | `createTorusGeometry3D` | 函数 | Torus around the Z axis. |
 | `createTorusKnotGeometry3D` | 函数 | Makes a torus knot. |
@@ -498,8 +554,10 @@
 | `createUnlitMaterial3D` | 函数 | Constant color, unaffected by lights. |
 | `createVehicle3D` | 函数 | Makes a vehicle of wheels on raycast suspension under a chassis body. |
 | `createVolumetricFog3D` | 函数 | Makes fog that light shines through. |
+| `createWake3D` | 函数 | Make a world-space wake to add directly to a scene. |
 | `createWater3D` | 函数 | Makes a water surface with waves, reflections and foam. |
 | `createWaterMaterial3D` | 函数 | The material Water3D uses, for a water surface on your own geometry: a standard material that refracts, with the wave hooks attached. |
+| `createWeather3D` | 函数 | Makes the weather of a scene; dry and still unless told otherwise. |
 | `createWireframeGeometry3D` | 函数 | Line segments for every triangle edge, each drawn once. |
 | `CubeTexture3D` | 类 | Six square faces in +X, -X, +Y, -Y, +Z, -Z order. |
 | `CubicBezierCurve3D` | 类 | A cubic Bézier curve through four control points. |
@@ -507,9 +565,45 @@
 | `CURVE3D_LIMITS` | 值 | The most points and divisions a curve has. |
 | `CurvePath3D` | 类 | Several curves joined end to end and traversed as one, by length. |
 | `CustomShader3D` | 接口 | A fragment hook that post-processes a material's shaded color. |
+| `Cutscene3D` | 类 | A checked cutscene. |
+| `CUTSCENE3D_LIMITS` | 值 | The longest cutscene in seconds, and the most tracks, cues in one track, and keys in one curve. |
+| `CUTSCENE_FORMAT_3D` | 值 | What `format` says in a cutscene document. |
+| `CUTSCENE_VERSION_3D` | 值 | The version of the document this engine reads. |
+| `CutsceneActor3D` | 接口 | Someone the cutscene animates: the node its clips are bound under, and the clips by name. |
+| `CutsceneAnimationTrack3D` | 接口 | What an actor does. |
+| `CutsceneCameraTrack3D` | 接口 | The camera: at most one track of a cutscene. |
+| `CutsceneClip3D` | 接口 | One stretch of a clip on an actor. |
+| `CutsceneCurve3D` | 类型 | A value that stays, or keys in order of time. |
+| `CutsceneDocument3D` | 接口 | A cutscene as written in JSON. |
+| `CutsceneEase3D` | 类型 | How a value goes from its key to the next: evenly, not until the next key, softly at both ends, starting slowly, ending slowly, or along a smooth line through the keys (which rests at the first and last of them). |
+| `CutsceneEffect3D` | 接口 | An effect a cutscene turns on and off. |
+| `CutsceneEffectTrack3D` | 接口 | Effects such as particles, each on for a while. |
+| `CutsceneEnd3D` | 类型 | Why a cutscene gave everything back: it reached its end, it was skipped, or `stop` ended it early. |
+| `CutsceneEvent3D` | 接口 | Something for the game to do at a moment. |
+| `CutsceneEventTrack3D` | 接口 | Moments the game is told of. |
+| `CutsceneFaceTrack3D` | 接口 | One layer of a face. |
+| `CutsceneFollow3D` | 接口 | A place that follows an object: its world position plus an offset along the world's axes. |
+| `CutsceneKey3D` | 接口 | A value at a time. |
+| `CutsceneLens3D` | 接口 | The depth-of-field part of the renderer's post-processing settings, which a cutscene with a `focus` drives. |
+| `CutsceneMoment3D` | 接口 | An event as the game receives it. |
+| `CutsceneObjectTrack3D` | 接口 | Moves, turns, scales, shows and hides an object, in the space of its parent. |
+| `CutscenePlayer3D` | 类 | Plays one cutscene: `play`, then `update` once a frame after everything else that moves the scene. |
+| `CutscenePlayerOptions3D` | 接口 | What a cutscene plays on, and who hears of it. |
+| `CutscenePose3D` | 接口 | An expression held for a while: a name from `poses`, or shapes. |
+| `CutsceneShake3D` | 接口 | Handheld camera movement that is the same every time it plays. |
+| `CutsceneShot3D` | 接口 | One shot: it lasts until the next one, which takes over at once. |
+| `CutsceneSound3D` | 接口 | A sound to play. |
+| `CutsceneSoundPort3D` | 接口 | Plays the sounds of a cutscene. |
+| `CutsceneSoundTrack3D` | 接口 | Sounds, which the application plays. |
+| `CutsceneState3D` | 类型 | Where a player is: not begun, running, standing still on a picture, or done and everything given back. |
+| `CutsceneSubtitle3D` | 接口 | A line of text on screen for a while. |
+| `CutsceneSubtitleTrack3D` | 接口 | Lines of text, one at a time, which the application draws. |
+| `CutsceneTrack3D` | 类型 | Any track of a cutscene. |
+| `CutsceneVector3D` | 类型 | Three numbers. |
 | `CylinderGeometryOptions3D` | 接口 | A cylinder to make: its top and bottom radius, height, segments, and whether its ends are open. |
 | `DECAL3D_LIMITS` | 值 | The most triangles a decal has. |
 | `DecalOptions3D` | 接口 | A decal to make: where it goes and which way it faces, its size and depth, its rotation, and the steepest surface it covers. |
+| `decodeBlockTexture3D` | 函数 | Decode BC5 to RGBA8 with the third direction of the normal worked out, or BC6H to half-float RGBA with every stored level, on the calling thread. |
 | `decodeMeshopt3D` | 函数 | Decode one EXT_meshopt_compression buffer view. |
 | `decompressZstd3D` | 函数 | Decompress Zstandard data: one or more frames, including skippable ones. |
 | `DEG_TO_RAD_3D` | 值 | Degrees times this are radians. |
@@ -525,9 +619,20 @@
 | `EquirectOptions3D` | 接口 | How an equirectangular image is turned into a cube: its size, exposure and brightest value. |
 | `exportGlb3D` | 函数 | The model as the bytes of a .glb file: a geometry alone (with a plain material that shows its vertex colours), or an object and everything under it, with its textures, skins and morph targets, and the clips in `animations`. |
 | `ExtrudeGeometryOptions3D` | 接口 | An extrusion to make: how deep, in how many steps, and along which path. |
+| `EyeMaterialOptions3D` | 接口 |  |
+| `FACE3D_LIMITS` | 值 | `maxInfluences`: how many morph targets of one mesh the renderers blend at once unless the mesh sets `maxMorphInfluences`; they leave out the weakest beyond that. |
+| `FACE_SHAPES_3D` | 值 | The names of the 52 face shapes, in the order `FaceLayer3D.values` holds them. |
+| `FaceIdleOptions3D` | 接口 | Blinking and small eye movements that run by themselves. |
+| `FaceLayer3D` | 类 | One layer of a face: how far it takes each shape, and how much the layer counts. |
+| `FaceOptions3D` | 接口 | How a face finds the morph targets it moves. |
+| `FacePlayer3D` | 类 | Mixes the layers of a face and moves the morph targets of its meshes. |
+| `FacePose3D` | 类型 | Some face shapes and how far each is taken, 0 to 1. |
+| `FaceShape3D` | 类型 | One of the 52 face shapes. |
 | `FatLine3D` | 类 | A polyline drawn as a ribbon of triangles that turns to face the camera, so it can be wider than the one pixel that plain lines allow. |
 | `FatLineOptions3D` | 接口 | A thick line to make: its width, whether that width is in screen pixels, its color and whether it closes. |
 | `findGridPath3D` | 函数 | Shortest path on a grid of cells, for tile maps. |
+| `fitCamera3D` | 函数 | Solve a fixed-direction shot without changing the camera. |
+| `fitRock3D` | 函数 | Four slope samples and five seating samples. |
 | `Fog3D` | 类型 | Fog that fades a scene into a color by distance from the camera. |
 | `FollowCamera3D` | 类 | Third-person camera: orbits a target at a distance, and moves closer when a wall would hide the target, easing back out afterwards. |
 | `FollowCameraOptions3D` | 接口 | How a follow camera keeps behind its target: its distance and height, its angles, and what it keeps clear of. |
@@ -559,17 +664,38 @@
 | `GpuParticles3D` | 类 | An instanced, camera-facing quad per particle. |
 | `GpuParticlesOptions3D` | 接口 | GPU particles to make: how many and how long they live, how they move, grow, turn and fade, where they come from and how they blend. |
 | `GridPathOptions3D` | 接口 | How a grid path is found: whether it moves diagonally, and how many cells it visits at most. |
+| `GROVE3D_LIMITS` | 值 | Maximum work for one query includes all neighbouring cells, even when no point survives. |
+| `GroveAge3D` | 接口 | One choice of age. |
+| `GroveInstances3D` | 接口 | A detachable group of plant instances with stable IDs for picking and visibility. |
+| `GroveInstancesOptions3D` | 接口 | Points, borrowed models and display choices for one group of plants. |
+| `GroveModel3D` | 接口 | One reusable model. |
+| `GrovePlan3D` | 接口 | Queries take metres rounded to centimetres, and return new records in increasing cell row, then column. |
+| `GrovePlanOptions3D` | 接口 | World identity, placement rules and deterministic ground sampling for one layer. |
+| `GrovePoint3D` | 接口 | An independent record. |
+| `GroveSample3D` | 接口 | Ground at one candidate, in integer centimetres, plus integer channels named by the habitat rules. |
+| `GroveSpecies3D` | 接口 | A kind of plant. |
+| `GroveTerrainUnavailable3D` | 类 | A missing surface sample, including one in the neighbour ring. |
+| `HairMaterialOptions3D` | 接口 |  |
+| `HalfFloatPixels3D` | 接口 | Half-float RGBA rows, top row first, four IEEE 754 binary16 numbers a texel: linear light that may pass 1. |
 | `HDR3D_LIMITS` | 值 | The largest HDR image read. |
+| `HdrCubeLevel3D` | 接口 | One level of a half-float cube: six faces in +X, -X, +Y, -Y, +Z, -Z order, four half floats a texel. |
+| `HdrCubeOptions3D` | 接口 | How a panorama becomes a half-float environment. |
+| `HdrCubeTexture3D` | 类 | A cube texture of half floats with every level given. |
 | `HdrImage3D` | 接口 | Linear RGB floats, three per pixel, top row first. |
 | `HeightField3D` | 类 | Heights on a regular grid in the XZ plane. |
 | `HeightFieldOptions3D` | 接口 | A height field to make: its columns and rows, its size, and its heights or a function that gives them. |
 | `HeightImageOptions3D` | 接口 | How an image becomes heights: the field's size, its lowest and highest height, and how heights are encoded. |
+| `Impostor3D` | 类 | A model baked into pictures. |
+| `IMPOSTOR3D_LIMITS` | 值 | The most pictures along an edge of the atlas, and the largest picture. |
+| `ImpostorData3D` | 接口 | The pictures of a model, as `bakeImpostor3D` makes them. |
+| `IndirectLight3D` | 类 | Light probes and reflection probes that light a scene. |
 | `inflate3D` | 函数 | Decompress a zlib stream, or a bare deflate stream when `raw` is set. |
 | `InstanceBlendOptions3D` | 接口 | How an instance blends two baked clips: from when, how fast, whether they loop and stay in step. |
 | `InstanceClipOptions3D` | 接口 | How an instance plays a baked clip: from when, how fast, whether it loops and how long it fades. |
 | `InstancedMesh3D` | 类 | Draw one geometry many times in a single call with per-instance transforms and colors. |
 | `isBuiltinWaterMaterial3D` | 函数 | True only for the unmodified first-party water shader source. |
 | `isCompressedPixels3D` | 函数 | Whether a value holds compressed pixels. |
+| `isHalfFloatPixels3D` | 函数 | Whether a value holds half-float pixels. |
 | `isKtx23D` | 函数 | True when `bytes` starts with the KTX 2.0 file identifier. |
 | `isTexturePixels3D` | 函数 | Whether a value holds plain pixels. |
 | `Jelly3D` | 类 | Makes everything drawn under `target` behave like jelly. |
@@ -584,16 +710,39 @@
 | `LatheGeometryOptions3D` | 接口 | A lathe to make: its segments and the arc it turns through. |
 | `Light3D` | 类 | A light in a scene: its kind and its shadow. |
 | `LIGHT3D_LIMITS` | 值 | The most directional, point, tiled point and spot lights a scene lights, and the most shadows. |
+| `LIGHT_PROBES3D_LIMITS` | 值 | The most probes a volume holds, and the most volumes a scene uses at once. |
 | `LightHelper3D` | 类 | Shows where a light is and where it points: a ray for directional, a cone for spot, a range sphere for point lights. |
+| `LightMapBakeOptions3D` | 接口 | Static triangle receiver. |
+| `LightMapBakeResult3D` | 接口 | A linear RGBA16F light map, ready to assign to a lit material and owned by the caller. |
+| `LightMapUvOptions3D` | 接口 | Unwrap a static triangle mesh for one square light map. |
 | `LightOptions3D` | 接口 | A light to make: its color and intensity, and whether it casts shadows. |
+| `LightProbeBakeOptions3D` | 接口 | How probes are baked. |
+| `LightProbeVolume3D` | 类 | A box of light probes, `min` to `max` with its fade. |
+| `LightProbeVolumeOptions3D` | 接口 | Where a grid of probes lies and how close the probes are. |
 | `LightShadow3D` | 接口 | How a light casts shadows: its map size, biases, range, extent, softness and cascades. |
 | `LightType3D` | 类型 | The kind of a light: ambient, hemisphere, directional, point or spot. |
+| `LimbIK3D` | 类 | Two-link reach with a pole, for arms and legs. |
+| `LimbIKOptions3D` | 接口 | Where a limb reaches, and how. |
 | `linearColor3D` | 函数 | A hex colour as seen on screen in the linear RGB the renderer lights, for vertex colours written by hand. |
 | `linearToSrgb` | 函数 | Turns a linear color value into an sRGB one. |
 | `LineCurve3D` | 类 | A straight line between two points, as a curve. |
 | `LineHelper3D` | 类 | Shared base: a line mesh whose vertices are rewritten by update(). |
+| `LiveRayHost3D` | 接口 | The optional EgretDesktop.liveRays bridge. |
+| `LiveRayOptions3D` | 接口 | Select receivers explicitly. |
+| `LiveRays3D` | 接口 | Owns one native static snapshot and one display texture. |
+| `LiveRayStats3D` | 接口 | Live statistics. |
+| `LiveRayView3D` | 接口 | Change effects between views without rebuilding the static acceleration structure. |
 | `loadGltf3D` | 函数 | Parse a glTF 2.0 asset from .glb bytes, .gltf JSON bytes or an already parsed JSON object. |
 | `Lod3D` | 类 | Shows exactly one child depending on the distance to the camera. |
+| `LoftGeometryOptions3D` | 接口 | Topology and shading choices shared by the rings of a loft. |
+| `LoftSection3D` | 接口 | One closed ring. |
+| `LookAt3D` | 类 | A character's look. |
+| `LookAtJoint3D` | 接口 | A joint that takes part in a look. |
+| `LookAtOptions3D` | 接口 | Which joints look, how far they turn, and how quickly. |
+| `MassInstances3D` | 类 | Very many still copies of one model, drawn by distance: near ones in full, far ones coarser, then as pictures. |
+| `MassInstancesOptions3D` | 接口 | A mass of instances to make: its levels and how many places it has. |
+| `MassInstancesStats3D` | 接口 | What the last frame drew of a mass of instances. |
+| `MassLevel3D` | 接口 | One level of detail of a mass of instances, nearest first. |
 | `mat3NormalFromMat4` | 函数 | 3x3 inverse transpose of the upper-left block, written as nine column-major floats. |
 | `mat4Compose` | 函数 | Affine matrix from translation, unit quaternion and scale. |
 | `mat4Copy` | 函数 | Copies a 4x4 matrix. |
@@ -613,28 +762,46 @@
 | `mergeGeometries3D` | 函数 | Join geometries that share the same attribute set into one. |
 | `mergeVertices3D` | 函数 | Weld vertices whose every attribute matches within `tolerance`, producing an indexed geometry. |
 | `Mesh3D` | 类 | A geometry drawn with materials, with its morph weights and skeleton. |
-| `MESH3D_LIMITS` | 值 | The most bones, instances and materials a mesh has. |
+| `MESH3D_LIMITS` | 值 | The most bones, instances and materials a mesh has, and the most morph targets it may ask to blend at once. |
 | `MESHOPT3D_LIMITS` | 值 | The largest stride and count of meshopt data. |
 | `MeshoptFilter3D` | 类型 | The filter meshopt data was encoded with. |
 | `MeshoptMode3D` | 类型 | What meshopt data encodes: vertex attributes, triangles or indices. |
 | `MorphTarget3D` | 接口 | A morph target: the positions, and normals, it moves a geometry toward. |
+| `NAV_TILES3D_LIMITS` | 值 | The most tiles, sources, connections and cells a side a tiled navigation mesh has. |
 | `NavAgent3D` | 类 | An agent of a crowd: where it is and how it moves; give it a target, or stop it. |
 | `NavAgentOptions3D` | 接口 | An agent to add: where it starts, its radius, speed and acceleration, and the node it moves. |
 | `NavCrowd3D` | 类 | Agents walking on one navigation mesh. |
+| `NavFieldOptions3D` | 接口 | Where a height field lies, and the height under which its ground cannot be walked. |
 | `NAVIGATION3D_LIMITS` | 值 | The most triangles, agents and grid cells navigation holds. |
+| `NavLink3D` | 类 | A jump, climb, ladder or teleport between two places of a tiled navigation mesh. |
+| `NavLinkOptions3D` | 接口 | A connection to add between two places a body cannot walk between. |
+| `NavLinkUse3D` | 接口 | A connection an agent is on: which one, from where to where. |
 | `NavLocation3D` | 接口 | Where a point is on a navigation mesh: its triangle and the point itself. |
 | `NavMesh3D` | 类 | The walkable surface of a level: find paths, nearest points and ray hits on it, and set the cost of its areas. |
 | `NavMeshOptions3D` | 接口 | A navigation mesh to make: the steepest walkable slope, and how close vertices are welded. |
+| `NavObstacle3D` | 类 | An obstacle on a tiled navigation mesh: move it or take it away. |
+| `NavObstacleOptions3D` | 接口 | An obstacle to put down: an upright box or cylinder, given by its middle. |
 | `NavPath3D` | 接口 | A path found on a navigation mesh: its points, whether it reaches the goal, and its length. |
+| `NavPathLink3D` | 接口 | A connection a path uses: it leaves the ground at `points[at]` and lands at `points[at + 1]`. |
 | `NavPathOptions3D` | 接口 | How a path is found: the agent's radius, whether it follows the ground, and how far its ends may snap. |
 | `NavPoint3D` | 类型 | A point on a navigation mesh as x, y and z. |
+| `NavPort3D` | 接口 | A Worker, a worker's global scope or a MessagePort: what a navigation mesh and its worker talk through. |
+| `NavSourceHandle3D` | 类 | Something a tiled navigation mesh is built around: a mesh, a height field or an obstacle. |
+| `NavSourceOptions3D` | 接口 | Triangles or ground to add to a tiled navigation mesh. |
+| `NavTileAgent3D` | 类 | A body of a tiled crowd: give it a target, or stop it. |
+| `NavTileAgentOptions3D` | 接口 | An agent to add to a tiled crowd: as for `NavCrowd3D`, and the connections it can use. |
+| `NavTilePath3D` | 接口 | A path found on a tiled navigation mesh. |
+| `NavTilePathOptions3D` | 接口 | How a path is found on a tiled navigation mesh. |
+| `NavTileStats3D` | 接口 | What a tiled navigation mesh holds and what is waiting. |
 | `NumericArray3D` | 类型 | An array of numbers the 3D math writes into. |
 | `Object3D` | 类 | A node of a 3D scene: its children, place, rotation and scale, and calls that move and find nodes. |
 | `Object3DKind` | 类型 | What kind of node an object is. |
 | `OrthographicCameraOptions3D` | 接口 | An orthographic camera to make: the height it sees, its aspect ratio and near and far planes. |
 | `OwnedResource3D` | 类型 | A resource that a subtree can own. |
+| `packTerrainLayer3D` | 函数 | Pack the pictures of a layer into the two that layered ground reads: `color` with the height in its alpha, and `surface` with the bumps in red and green, the roughness in blue and the occlusion in alpha. |
+| `parseCutscene3D` | 函数 | Check a cutscene document, given as an object or as JSON text, and make it ready to play. |
 | `parseKtx23D` | 函数 | Read a KTX 2.0 file holding one 2D texture and its mip chain. |
-| `parseKtx2Cube3D` | 函数 | Read a KTX 2.0 file holding one cube map: an RGBA8 or block-compressed payload, stored as it is or in Zstandard or zlib supercompression. |
+| `parseKtx2Cube3D` | 函数 | Read a KTX 2.0 file holding one cube map: an RGBA8, half-float or block-compressed payload, stored as it is or in Zstandard or zlib supercompression. |
 | `parseRgbe3D` | 函数 | Decode a Radiance .hdr file (flat or run-length encoded, -Y +X orientation). |
 | `parseTrueTypeFont3D` | 函数 | Read a TrueType font: a .ttf file, an OpenType file with TrueType (glyf) outlines, or the first font of a .ttc collection. |
 | `parseTypefaceFont3D` | 函数 | Read a font in the typeface JSON format (the `*.typeface.json` files used with web 3D libraries). |
@@ -655,6 +822,7 @@
 | `PhysicsShapeCastHit3D` | 接口 | What a cast shape hit: the body, how far it went, where, and the normal. |
 | `PhysicsWorld3D` | 类 | A 3D physics world: add bodies and joints, step it, and cast rays and shapes through it. |
 | `PhysicsWorldOptions3D` | 接口 | A physics world to make: its gravity, its step and substeps, its solver iterations, and whether bodies sleep. |
+| `PlainMass3D` | 接口 | What a camera sees of a mass of instances, held in ordinary instanced meshes. |
 | `PlanarReflection3D` | 类 | A mirror camera and the target it draws into. |
 | `PlanarReflectionPass3D` | 接口 | Output and inclusion settings shared by reflection draws and program preparation. |
 | `PlaneGeometryOptions3D` | 接口 | A plane to make: its width and height, and their segments. |
@@ -663,6 +831,9 @@
 | `Point3D` | 类型 | A point in 3D as x, y and z. |
 | `PointLightOptions3D` | 接口 | A point light to make: how far it reaches. |
 | `PolyhedronOptions3D` | 接口 | A regular solid to make: its radius, how often it is subdivided, and whether it is smooth. |
+| `PoseStack3D` | 类 | One character's pose for a frame: a mixer or a state machine, then its steps in the order given. |
+| `PoseStep3D` | 接口 | Something that adjusts the pose after sampling, and can put back the pose it was given. |
+| `ProbeSun3D` | 接口 | A sun or a moon that lights a volume: the unit direction toward it, and its linear colour times its intensity. |
 | `projectToViewport3D` | 函数 | Projects a world point into a viewport of `width` by `height` pixels through `camera`. |
 | `QuadraticBezierCurve3D` | 类 | A quadratic Bézier curve through three control points. |
 | `quatCopy` | 函数 | Copies a quaternion. |
@@ -679,12 +850,19 @@
 | `RagdollJoint3D` | 接口 | How a ragdoll part is joined to its parent: the joint's kind, axis and limits. |
 | `RagdollOptions3D` | 接口 | A ragdoll to make: its layers, friction, bounce and damping. |
 | `RagdollPart3D` | 接口 | One part of a ragdoll: its bone, shape and mass, its offset, its parent and its joint. |
+| `RayBudget3D` | 接口 | A one-way budget for one effect. |
+| `RayBudgetOptions3D` | 接口 | Initial limits and the time allowed for the ray work alone. |
 | `Raycaster3D` | 类 | Casts rays through a scene, from a point or from the camera through a screen point. |
 | `RaycastHit3D` | 接口 | What a ray hit: how far, where, the object, its face, its texture coordinate and its instance. |
 | `RaycastOptions3D` | 接口 | How a ray is cast: its near and far distances, its layers, and whether only the first hit is wanted. |
 | `rayIntersectBox` | 函数 | Slab test; returns the entry distance (0 when the origin is inside) or -1. |
 | `rayIntersectSphere` | 函数 | Distance along the ray to the sphere, or -1 when it misses. |
 | `rayIntersectTriangle` | 函数 | Moller-Trumbore. |
+| `RayScene3D` | 接口 | A frozen scene for offline ray queries. |
+| `RayTier3D` | 类型 | Highest to lowest ray workload. |
+| `REFLECTION_PROBES3D_LIMITS` | 值 | The most reflection probes a scene uses at once. |
+| `ReflectionProbe3D` | 类 | One reflection probe. |
+| `ReflectionProbeOptions3D` | 接口 | A place to take a picture of the surroundings from, and the box it stands for. |
 | `ReflectionRenderer3D` | 接口 | Anything that can draw a scene into a render target: both first-party renderers qualify. |
 | `RemoteBody3D` | 类 | The page's stand-in for a body that lives behind the port. |
 | `RemoteBodyOptions3D` | 接口 | A body to add to a physics world in a worker. |
@@ -704,6 +882,25 @@
 | `RigidBody3D` | 类 | A body in a physics world: its kind, shape and mass, its material and layers, and calls that move and push it. |
 | `RigidBodyOptions3D` | 接口 | A body to add: its kind, shape and mass, where it is, its material and damping, its layers, and the node it moves. |
 | `RingGeometryOptions3D` | 接口 | A ring to make: its inner and outer radius, segments and arc. |
+| `River3D` | 接口 | Attach the root without transforming it. |
+| `RiverObstacle3D` | 接口 | A fixed circular obstruction in world metres. |
+| `RiverOptions3D` | 接口 | One non-crossing river with a flat surface. |
+| `RiverPoint3D` | 接口 | A centreline point in world metres, ordered upstream to downstream. |
+| `RiverSample3D` | 接口 | The steady flow and water surface in world units. |
+| `RockFit3D` | 接口 | Centre in metres and unit quaternion in XYZW order, ready for a mesh or instance. |
+| `RockFitOptions3D` | 接口 | Fit a centred model to a height field. |
+| `RockGeometryOptions3D` | 接口 | Shape of a shared prototype. |
+| `RockKind3D` | 类型 | Column joints, eroded beds, stream-rounded pebbles or fractured crystalline rock. |
+| `RockMaterialOptions3D` | 接口 | A UV-free mineral surface over linear vertex and instance colours. |
+| `RockPlan3D` | 接口 | Query in metres. |
+| `RockPlanOptions3D` | 接口 | The sampler must be deterministic throughout the neighbour ring and the footprints beyond the query. |
+| `RockPoint3D` | 接口 | One accepted anchor. |
+| `RockRule3D` | 接口 | One rock family. |
+| `RockSample3D` | 类型 | Integer centimetres and density per thousand, with optional integer surface channels. |
+| `RockTerrainUnavailable3D` | 类 | A missing neighbour or support invalidates the query. |
+| `RootMotion3D` | 类 | The travel and turn of a character's clips, taken off its root bone. |
+| `RootMotionOptions3D` | 接口 | The bone that carries the travel, and what is taken from it. |
+| `RootMotionParts3D` | 接口 | Which parts of a clip's root move the character. |
 | `Rope3D` | 类 | A rope or cable. |
 | `RopeOptions3D` | 接口 | A rope to make: from where to where, in how many segments, how slack, and which ends are pinned. |
 | `sampleAnimationTrack3D` | 函数 | Evaluate one track at `time` into `out`; `hint` caches the last key index. |
@@ -750,8 +947,10 @@
 | `SERIALIZE3D_LIMITS` | 值 | The most nodes, embedded texture bytes and document bytes a scene document has. |
 | `SerializeOptions3D` | 接口 | How a scene is saved: the key each texture is saved by. |
 | `serializeScene3D` | 函数 | Write the subtree under `root` as JSON-safe data. |
+| `serveNavigation3D` | 函数 | Build tiles and find paths on this end of a port for the one `TiledNavMesh3D` on the other. |
 | `servePhysics3D` | 函数 | Run a physics world on this end of a port and answer the messages of a PhysicsClient3D. |
 | `setColor3D` | 函数 | Writes a color into a float array as red, green and blue. |
+| `setTerrainLayers3D` | 函数 | Change the settings of layered ground while the game runs: all of them at once, as they were given when it was made. |
 | `Shading3D` | 类型 | How a material is lit: not at all, Lambert, Phong, physically based, toon, or by a matcap. |
 | `ShadowAtlasPlan3D` | 接口 | Complete frame-local shadow assignment shared by independent rendering backends. |
 | `ShadowAtlasTile3D` | 接口 | A single tile and its bias/filter parameters, independent of the graphics API. |
@@ -761,20 +960,31 @@
 | `ShapeDefinition3D` | 类型 | The shape of a body: a sphere, box, capsule, plane, convex hull, triangle mesh, or several moving as one. |
 | `Side3D` | 类型 | Which sides of a material's triangles are drawn. |
 | `signedArea2D` | 函数 | The signed area of a 2D polygon: positive when its points run counterclockwise. |
+| `SilkMaterialOptions3D` | 接口 |  |
 | `simplifyGeometry3D` | 函数 | A copy of an indexed triangle geometry with fewer triangles; the geometry given is not changed. |
 | `SimplifyOptions3D` | 接口 | How far to simplify. |
 | `SimplifyResult3D` | 接口 | How a simplification went. |
 | `Skeleton3D` | 类 | Ordered bones with their inverse bind matrices; one instance may drive many meshes. |
 | `SkeletonHelper3D` | 类 | A line from every bone to its parent bone. |
+| `SkinMaterialOptions3D` | 接口 |  |
 | `SkinnedInstancedMesh3D` | 类 | Many copies of one skinned mesh in a single draw call, each at its own place in its own clip. |
+| `SkyLight3D` | 类 | Distant light of every direction: what light probes are lit by. |
 | `sphereFromBox` | 函数 | The sphere around a box. |
 | `SphereGeometryOptions3D` | 接口 | A sphere to make: its radius and segments. |
 | `sphereTransform` | 函数 | Moves and scales a sphere by a 4x4 matrix. |
 | `SpotLightOptions3D` | 接口 | A spot light to make: its cone's angle and soft edge. |
+| `SPRING_BONES3D_LIMITS` | 值 | The most chains, links in all, and colliders of one set of spring bones. |
+| `SpringBones3D` | 类 | The spring bones of one character. |
+| `SpringBonesOptions3D` | 接口 | The chains of a character, what they stay out of, and the forces on them. |
+| `SpringChain3D` | 接口 | A chain of joints: a strand of hair, a ribbon, one strip of a skirt. |
+| `SpringCollider3D` | 接口 | A sphere or a capsule on the body that chains stay out of. |
+| `SpringTuning3D` | 接口 | How a chain moves. |
 | `Sprite3D` | 类 | Camera-facing textured quad. |
 | `SpriteMaterialOptions3D` | 接口 | A sprite material: whether sprites shrink with distance, and their rotation. |
 | `srgbToLinear` | 函数 | Turns an sRGB color value into a linear one. |
 | `StandardMaterialOptions3D` | 接口 | A physically based material's metalness and roughness, and how much the environment lights it. |
+| `startHdrCubeTexture3D` | 函数 | Start turning a panorama into a half-float environment. |
+| `startLightProbeBake3D` | 函数 | Start baking a volume against the still meshes under `root`. |
 | `STATE_MACHINE3D_LIMITS` | 值 | The most states and transitions a state machine has, and how many transitions it takes in one update. |
 | `StateBlendEntry3D` | 接口 | One clip of a blend state and the parameter value it shows at. |
 | `StateCondition3D` | 接口 | A condition of a transition: a parameter compared with a value. |
@@ -782,29 +992,48 @@
 | `StateOptions3D` | 接口 | A state to add: its clip or blend, whether it loops, its speed, and what it calls on entering and leaving. |
 | `StateParameter3D` | 类型 | The value of a state machine parameter. |
 | `StrandOptions3D` | 接口 | How a strand of points behaves: its gravity, damping, iterations, thickness, and what it collides with. |
+| `StreamedTexture3D` | 类 | A texture that a renderer sharpens and blurs with its size on the screen, within `textureStreaming.budgetBytes`. |
+| `StreamedTextureOptions3D` | 接口 | How a streamed texture is opened, besides how it is sampled. |
+| `StylizationOptions3D` | 接口 | How the painted look is drawn. |
 | `SurfaceKind3D` | 类型 | The surfaces the shader can draw. |
 | `SurfaceMaterialOptions3D` | 接口 | A material with a surface: the standard material's options and how the surface looks. |
 | `surfaceShaderSources3D` | 函数 | The shader sources of a surface: its height, the colour it gives and the relief it gives, in GLSL and WGSL. |
 | `SurfaceSpace3D` | 类型 | Where a surface's pattern lies: in the world, or in the coordinates of the geometry it is drawn on. |
 | `Terrain3D` | 类 | A height field drawn as a grid of chunk meshes. |
 | `TERRAIN3D_LIMITS` | 值 | The largest height field, chunk and number of levels and chunks terrain has, and the most streamed tiles. |
+| `TERRAIN_LAYERS3D_LIMITS` | 值 | The most layers one ground can have, and the largest side of a weight map made here. |
+| `TerrainLayer3D` | 接口 | How one layer of the ground repeats and joins the others. |
+| `TerrainLayerMaps3D` | 接口 | The pictures of one layer, each RGBA pixels of one size; grey ones are read from their red channel. |
+| `TerrainLayerRule3D` | 接口 | Where one layer goes. |
+| `TerrainLayersMaterialOptions3D` | 接口 | Layered ground to make: its pictures, where each layer lies, and the settings of the layers. |
+| `TerrainLayersSettings3D` | 接口 | The settings of layered ground that become its uniforms. |
 | `TerrainLoadContext3D` | 接口 | Cooperative lifetime of one tile load. |
 | `TerrainMaterialOptions3D` | 接口 | A terrain material's layers, their weights, and how often they repeat. |
 | `TerrainOptions3D` | 接口 | Terrain to make: its chunks, levels of detail and their distance, its skirts, texture scale and colors. |
 | `TerrainStream3D` | 类 | Terrain loaded in tiles around the camera: read heights, and update it as the camera moves. |
 | `TerrainStreamOptions3D` | 接口 | Streamed terrain to make: its tile size and view distance, how a tile is loaded, and what is called as tiles come and go. |
 | `TerrainTile3D` | 接口 | One tile of streamed terrain: where it is, its height field and terrain. |
+| `TerrainWeights3D` | 接口 | Weights of layers as RGBA pages: layer `i` is channel `i % 4` of page `i / 4`. |
+| `TerrainWeightsOptions3D` | 接口 | The size of a weight map and where its field lies. |
 | `TEXT3D_LIMITS` | 值 | The most characters, font bytes and glyph points 3D text has. |
 | `TextGeometryOptions3D` | 接口 | 3D text to make: how deep it is extruded, and in how many steps. |
 | `TextLayoutOptions3D` | 接口 | How 3D text is laid out: its size, curve detail, spacing, line height and alignment. |
 | `Texture3D` | 类 | A texture for 3D materials; set its source to change its picture. |
 | `TEXTURE3D_LIMITS` | 值 | The largest texture edge and size. |
+| `TEXTURE_ARRAY3D_LIMITS` | 值 | The most layers and bytes a texture array takes. |
+| `TextureArray3D` | 类 | Layers of one size and format. |
+| `TextureArrayOptions3D` | 类型 | A texture array to make: its name, wrapping, filters, mipmaps, color space, flipping and anisotropy. |
 | `TextureColorSpace3D` | 类型 | Whether a texture's values are sRGB colors or linear data. |
 | `TextureFilter3D` | 类型 | How a texture is sampled: the nearest texel, or blended. |
 | `TextureOptions3D` | 接口 | A texture to make: its name, wrapping and filters, its mipmaps and color space, whether it is flipped, and its anisotropy. |
 | `TexturePixels3D` | 接口 | Tightly packed straight-alpha RGBA8 rows, top row first. |
-| `TextureSource3D` | 类型 | What a texture is made from: pixels, compressed pixels, or an image the browser decoded. |
+| `TextureRangeReader3D` | 类型 | Reads `length` bytes of a file from `offset`, or fewer where the file ends. |
+| `TextureReadSignal3D` | 接口 | Says that bytes asked for are no longer needed; a page's `AbortSignal` is one. |
+| `TextureSource3D` | 类型 | What a texture is made from: pixels, half-float pixels, compressed pixels, or an image the browser decoded. |
 | `TextureWrap3D` | 类型 | What a texture does past its edges: repeats, clamps or mirrors. |
+| `TiledNavCrowd3D` | 类 | Bodies on a tiled navigation mesh that follow their paths and keep apart. |
+| `TiledNavMesh3D` | 类 | The walkable ground of a large world, in tiles. |
+| `TiledNavMeshOptions3D` | 接口 | A tiled navigation mesh to make: its tiles and cells, the body that walks on it, and where the work is done. |
 | `toNonIndexedGeometry3D` | 函数 | Copy with every triangle owning its vertices, as needed for per-face data. |
 | `Topology3D` | 类型 | How a geometry's vertices are joined: as triangles, lines, a strip of lines, or points. |
 | `TorusGeometryOptions3D` | 接口 | A torus to make: its radius, tube and segments. |
@@ -840,8 +1069,15 @@
 | `ViewportPoint3D` | 接口 | Where a world point falls in a viewport, for labels, markers and pointers drawn over the picture. |
 | `VolumetricFog3D` | 类 | Add one to the scene's root and keep `receiveShadow` on. |
 | `VolumetricFogOptions3D` | 接口 | Volumetric fog to make: its color and density, its height and falloff, its distance, and how much the sun and lights shine through it. |
+| `Wake3D` | 类 | Add this mesh to the scene root at identity. |
+| `WakeContact3D` | 接口 | One hull's contact with water at the end of a step. |
+| `WakeOptions3D` | 接口 | A bounded history of bow waves and circular ripples. |
 | `Water3D` | 类 | A horizontal water surface. |
 | `WaterOptions3D` | 接口 | Water to make: its size and detail, its waves and ripples, its colors and clarity, its reflections, foam and caustics. |
+| `WaterPreset3D` | 类型 |  |
+| `waterPreset3D` | 函数 | Starting points in metres. |
+| `Weather3D` | 类 | The weather of a scene; set `scene.weather` to it and change its fields at any time. |
+| `WeatherOptions3D` | 接口 | The weather to start with. |
 | `Wheel3D` | 接口 | A wheel of a vehicle: its suspension and grip, and whether it touches the ground. |
 | `WheelOptions3D` | 接口 | A wheel to add: where, its radius and suspension, whether it steers or drives, its grip and the node it turns. |
 | `WORLD3D_LIMITS` | 值 | How deep a scene nests, how many children a node has, and how long a name is, at most. |
@@ -856,23 +1092,43 @@
 | `AtmosphereOptions3D` | 接口 | An atmosphere to make: its fog's color, density and height, and its light shafts. |
 | `AudioListener3D` | 类 | Ears of the scene. |
 | `AudioListenerOptions3D` | 接口 | An audio listener to make: its audio context and volume. |
+| `AutoExposure3D` | 类 | Settings of automatic exposure, for `renderer.postProcess.autoExposure`. |
+| `AutoExposureOptions3D` | 接口 | Automatic exposure to make. |
+| `BackgroundBakeOptions3D` | 接口 | How a bake shares the time with the game. |
+| `bakeColorLut3D` | 函数 | Makes a color table of a function: `grade` is given each color as the screen holds it, 0 to 1, and writes the one to show in its place to `out`. |
+| `BakedImpostor3D` | 接口 | The pictures of a model as bytes, to give to `createImpostor3D` or to save. |
+| `bakeImpostor3D` | 函数 | Bake a model into the pictures of an impostor. |
+| `bakeInBackground3D` | 函数 | Runs a bake a little in every frame until it is done, and resolves with what it made. |
 | `CanvasFontOptions3D` | 接口 | A canvas font to make: the page's font family, weight and style, how finely it is traced, and how much it is smoothed. |
 | `captureCubeTexture3D` | 函数 | Render six 90-degree views from `position` and return them as a cube texture with mipmaps. |
+| `COLOR_LUT_LIMITS_3D` | 值 | The least and most steps along an edge of a table; most grading programs write 17, 33 or 65. |
+| `ColorGrade3D` | 类 | Which color table the picture goes through, for `renderer.postProcess.lut`. |
+| `ColorGradeOptions3D` | 接口 | The color table of the picture to make. |
+| `ColorLut3D` | 类 | A color for every color. |
+| `ColorLutOptions3D` | 接口 | A color table to make from its numbers. |
 | `createAtmosphere3D` | 函数 | Makes height fog and light shafts for a scene. |
 | `createAudioListener3D` | 函数 | Makes the listener 3D sounds are heard by, usually on the camera. |
+| `createAutoExposure3D` | 函数 | Makes the settings of automatic exposure. |
 | `createCanvasFont3D` | 函数 | A `Font3D` whose glyphs are traced from the page's own fonts, for 3D text in any script the page can draw, such as the Chinese of a road sign, without a font file. |
+| `createColorGrade3D` | 函数 | Makes the choice of color tables of a picture. |
+| `createColorLut3D` | 函数 | Makes a color table of its numbers. |
 | `createCustomPost3D` | 函数 | Makes a post-processing pass of your own shader. |
 | `createDynamicResolution3D` | 函数 | Makes a resolution scale that drops when frames are slow and rises when they are fast. |
 | `createFlyControls3D` | 函数 | Makes fly controls for a camera on an element. |
 | `createFollowControls3D` | 函数 | Makes follow controls for a follow camera on an element. |
 | `createFrameTrace3D` | 函数 | Keep a fixed-size window. |
+| `createMotionBlur3D` | 函数 | Makes the settings of motion blur. |
 | `createNativeScreenMarkers3D` | 函数 | A native marker layer on the existing BrowserGame stage (overlay or attached Play). |
 | `createOrbitControls3D` | 函数 | Makes orbit controls for a camera on an element. |
 | `createOverlayScreenMarkers3D` | 函数 | The original overlay entry uses exactly the same native host and placement implementation. |
 | `createPositionalAudio3D` | 函数 | Makes a sound that plays from a place in the scene. |
+| `createPostPass3D` | 函数 | Makes a full-screen pass of your own shader, to be put into `renderer.postProcess.passes`. |
 | `createPostProcessSettings3D` | 函数 | Post-processing settings with every effect off. |
+| `createRegionHandoff3D` | 函数 | Budget asynchronous region preparation separately from publishing replacements into a scene. |
 | `createRegionStream3D` | 函数 | Prioritize occupied regions, then prefetch along velocity. |
 | `createScreenMarkers3D` | 函数 | A layer of page elements that follow scene points. |
+| `createScreenReflections3D` | 函数 | Makes the settings of screen-space reflections. |
+| `createTemporalAA3D` | 函数 | Temporal anti-aliasing for `renderer.postProcess.temporal`. |
 | `createTransformControls3D` | 函数 | Makes transform controls for a camera on an element. |
 | `createWebGL2Renderer3D` | 函数 | Makes a renderer that draws 3D scenes with WebGL2. |
 | `createWorld3DApp` | 函数 | Starts a World3D game on `canvas`: an Engine, a renderer for the chosen backend and quality, and a frame loop. |
@@ -885,6 +1141,7 @@
 | `CustomPost3D` | 接口 | A full-screen hook that runs after ambient occlusion and bloom and before tone mapping. |
 | `DynamicResolution3D` | 接口 | A drawing resolution that follows the frame rate: down quickly when frames are slow, up slowly when they are not. |
 | `DynamicResolutionOptions3D` | 接口 | How dynamic resolution moves: its least and greatest scale, its step, and the frame rates and times that move it. |
+| `FeatureStatus3D` | 类型 | What became of something the last frame asked for: `active` when it was drawn, `unavailable` when this backend, this device or another setting rules it out and the frame was drawn without it, `failed` when its shader did not compile. |
 | `FlyControls3D` | 类 | Moves a camera with the keyboard and mouse, walking or flying. |
 | `FlyControlsKeys3D` | 接口 | The keys of fly controls: forward, back, left, right, up, down and sprint. |
 | `FlyControlsOptions3D` | 接口 | Fly controls to make: how fast they move and look, whether they fly, use pointer lock or damp, and their keys. |
@@ -898,11 +1155,15 @@
 | `FrameTraceOptions3D` | 接口 |  |
 | `GLTF_ASSET_3D` | 值 | A loaded glTF file. |
 | `GltfUrlLoadOptions3D` | 接口 | glTF loading options: download limits plus the optional KTX2, meshopt and Draco decoders. |
+| `ImpostorBakeOptions3D` | 接口 | How an impostor is baked. |
 | `isSoftwareRendered3D` | 函数 | Whether WebGL here is drawn by software (SwiftShader, llvmpipe and the like), as in a headless browser, a virtual machine or a page whose graphics card is blocked. |
 | `loadCubeTexture3D` | 函数 | Load six square images in +X, -X, +Y, -Y, +Z, -Z order as a cube texture. |
 | `loadGltfFromUrl3D` | 函数 | Load a .glb or .gltf file; relative buffer and image URIs resolve against `url`. |
 | `LoadOptions3D` | 接口 | How a 3D asset is loaded: a signal that cancels it, and the most bytes it reads. |
+| `loadStreamedTexture3D` | 函数 | Open a KTX2 file whose large levels are read from the server while the game runs, as many as the picture shows. |
 | `loadTexture3D` | 函数 | Load an image or KTX2 file as a texture. |
+| `MotionBlur3D` | 类 | Settings of motion blur, for `renderer.postProcess.motionBlur`. |
+| `MotionBlurOptions3D` | 接口 | Motion blur to make. |
 | `NativeProjectedPoint3D` | 接口 | Projection in native stage coordinates, including the world distance from the camera. |
 | `NativeScreenMarkerCandidate3D` | 接口 | A frame-local candidate: the default placement can be hidden, moved within its reserved area, or raised. |
 | `NativeScreenMarkerFrame3D` | 接口 | One live geometry/camera snapshot. |
@@ -918,8 +1179,10 @@
 | `OverlayScreenMarkerOptions3D` | 接口 |  |
 | `OverlayScreenMarkers3D` | 接口 | A layer of native display objects over the 3D picture; pointer-transparent unless a marker opts in. |
 | `OverlayScreenMarkersOptions3D` | 接口 | The native stage and the actual 3D canvas whose scene the camera projects. |
+| `parseCubeLut3D` | 函数 | Reads the text of a .cube file with a 3D table. |
 | `pickWorld3DBackend` | 函数 | The backend asked for by the address (`backend=webgpu`), or `fallback`. |
 | `pickWorld3DQuality` | 函数 | The picture quality for this device: the address's `quality`, then a stored choice, then `low` for software rendering or touch input, `medium` for 4 GB of memory or less, and `high` otherwise. |
+| `pictureAlbedo3D` | 函数 | The colour a material sends light back in, when its map is a picture the browser decoded. |
 | `play3d` | 函数 | Starts a 3D game in the page. |
 | `play3dAttached` | 函数 | Starts transparent Play above an existing 3D canvas. |
 | `Play3DAttachedOptions` | 接口 | A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. |
@@ -941,7 +1204,17 @@
 | `PositionalAudio3D` | 类 | A sound placed in the scene. |
 | `PositionalAudioOptions3D` | 接口 | A positional sound to make: its buffer and volume, how it fades with distance, its cone, rate, and whether it is spatial. |
 | `POST3D_LIMITS` | 值 | The most bloom levels. |
+| `POST_PASS_LIMITS_3D` | 值 | The most a post pass takes: numbers in `uniforms` and in `data`, and textures. |
+| `PostPass3D` | 接口 | A full-screen pass for `renderer.postProcess.passes`. |
+| `postPassFromCustom3D` | 函数 | Makes a pass of the list out of a `createCustomPost3D` hook, the one an `createAtmosphere3D` carries as `post` among them, so that it can stand in order with others and leaves `postProcess.custom` free. |
+| `PostPassInput3D` | 类型 | What a pass reads besides the picture. |
+| `PostPassOptions3D` | 接口 | A post pass to make: its shader in the languages it is to run in, and where in the chain it stands. |
+| `PostPassStage3D` | 类型 | Where in the chain a pass runs. |
 | `PostProcessSettings3D` | 接口 | What is done to a frame after it is drawn: bloom, antialiasing, color, vignette, ambient occlusion, depth of field and outlines. |
+| `prepareFirstFrame3D` | 函数 | Draw one static loading picture before starting the game loop. |
+| `RegionHandoff3D` | 接口 | A local queue for preparing, replacing and releasing the regions near a moving focus. |
+| `RegionHandoffBudget3D` | 接口 | Limits on starting preparations and attaching their results during one pump. |
+| `RegionHandoffOptions3D` | 接口 | Region selection, asynchronous preparation and ownership callbacks for one scene. |
 | `RegionLoad3D` | 接口 |  |
 | `RegionStage3D` | 类型 |  |
 | `RegionStatus3D` | 类型 |  |
@@ -956,11 +1229,17 @@
 | `ScreenMarkerOptions3D` | 接口 | A screen marker to add: what it points at, its offset, whether it sticks to the screen's edge, and how far it shows. |
 | `ScreenMarkers3D` | 接口 | Elements over the screen that follow points of the scene: add them, and update them each frame. |
 | `ScreenMarkersOptions3D` | 接口 | Screen markers to make: the container they go in, and the camera they follow. |
+| `ScreenReflections3D` | 类 | Settings of screen-space reflections, for `renderer.postProcess.reflections`. |
+| `ScreenReflectionsOptions3D` | 接口 | Screen-space reflections to make. |
 | `startWorld3DLoop` | 函数 | Advance the Engine clock once per display frame. |
 | `StreamFocus3D` | 接口 |  |
 | `StreamRegion3D` | 接口 | One immutable resource identity and its footprint on the XZ plane. |
+| `TemporalAA3D` | 类 | Temporal anti-aliasing, and upscaling when the scene is drawn smaller than the output. |
+| `TemporalAAOptions3D` | 接口 | What `createTemporalAA3D` takes. |
 | `TEXTURE_ASSET_3D` | 值 | A 2D texture loaded from an image or KTX2 file. |
 | `TextureLoadOptions3D` | 接口 | Texture loading options; `transcodeKtx2` handles KTX2 payloads the built-in reader cannot use directly. |
+| `TextureStreamingInfo3D` | 接口 | What texture streaming holds and has done on this device. |
+| `TextureStreamingSettings3D` | 类 | Limits and habits of texture streaming, changed at any time. |
 | `ToneMapping3D` | 类型 | How a renderer maps bright colors into the screen's range. |
 | `TransformControls3D` | 类 | Drags a transform gizmo with the mouse and touch to move, turn or scale an object. |
 | `WebGL2GeometryPreparationOptions` | 接口 | Bounded, cooperative preparation of the renderer's ordinary geometry cache. |
@@ -1003,23 +1282,43 @@
 | `AtmosphereOptions3D` | 接口 | An atmosphere to make: its fog's color, density and height, and its light shafts. |
 | `AudioListener3D` | 类 | Ears of the scene. |
 | `AudioListenerOptions3D` | 接口 | An audio listener to make: its audio context and volume. |
+| `AutoExposure3D` | 类 | Settings of automatic exposure, for `renderer.postProcess.autoExposure`. |
+| `AutoExposureOptions3D` | 接口 | Automatic exposure to make. |
+| `BackgroundBakeOptions3D` | 接口 | How a bake shares the time with the game. |
+| `bakeColorLut3D` | 函数 | Makes a color table of a function: `grade` is given each color as the screen holds it, 0 to 1, and writes the one to show in its place to `out`. |
+| `BakedImpostor3D` | 接口 | The pictures of a model as bytes, to give to `createImpostor3D` or to save. |
+| `bakeImpostor3D` | 函数 | Bake a model into the pictures of an impostor. |
+| `bakeInBackground3D` | 函数 | Runs a bake a little in every frame until it is done, and resolves with what it made. |
 | `CanvasFontOptions3D` | 接口 | A canvas font to make: the page's font family, weight and style, how finely it is traced, and how much it is smoothed. |
 | `captureCubeTexture3D` | 函数 | Render six 90-degree views from `position` and return them as a cube texture with mipmaps. |
+| `COLOR_LUT_LIMITS_3D` | 值 | The least and most steps along an edge of a table; most grading programs write 17, 33 or 65. |
+| `ColorGrade3D` | 类 | Which color table the picture goes through, for `renderer.postProcess.lut`. |
+| `ColorGradeOptions3D` | 接口 | The color table of the picture to make. |
+| `ColorLut3D` | 类 | A color for every color. |
+| `ColorLutOptions3D` | 接口 | A color table to make from its numbers. |
 | `createAtmosphere3D` | 函数 | Makes height fog and light shafts for a scene. |
 | `createAudioListener3D` | 函数 | Makes the listener 3D sounds are heard by, usually on the camera. |
+| `createAutoExposure3D` | 函数 | Makes the settings of automatic exposure. |
 | `createCanvasFont3D` | 函数 | A `Font3D` whose glyphs are traced from the page's own fonts, for 3D text in any script the page can draw, such as the Chinese of a road sign, without a font file. |
+| `createColorGrade3D` | 函数 | Makes the choice of color tables of a picture. |
+| `createColorLut3D` | 函数 | Makes a color table of its numbers. |
 | `createCustomPost3D` | 函数 | Makes a post-processing pass of your own shader. |
 | `createDynamicResolution3D` | 函数 | Makes a resolution scale that drops when frames are slow and rises when they are fast. |
 | `createFlyControls3D` | 函数 | Makes fly controls for a camera on an element. |
 | `createFollowControls3D` | 函数 | Makes follow controls for a follow camera on an element. |
 | `createFrameTrace3D` | 函数 | Keep a fixed-size window. |
+| `createMotionBlur3D` | 函数 | Makes the settings of motion blur. |
 | `createNativeScreenMarkers3D` | 函数 | A native marker layer on the existing BrowserGame stage (overlay or attached Play). |
 | `createOrbitControls3D` | 函数 | Makes orbit controls for a camera on an element. |
 | `createOverlayScreenMarkers3D` | 函数 | The original overlay entry uses exactly the same native host and placement implementation. |
 | `createPositionalAudio3D` | 函数 | Makes a sound that plays from a place in the scene. |
+| `createPostPass3D` | 函数 | Makes a full-screen pass of your own shader, to be put into `renderer.postProcess.passes`. |
 | `createPostProcessSettings3D` | 函数 | Post-processing settings with every effect off. |
+| `createRegionHandoff3D` | 函数 | Budget asynchronous region preparation separately from publishing replacements into a scene. |
 | `createRegionStream3D` | 函数 | Prioritize occupied regions, then prefetch along velocity. |
 | `createScreenMarkers3D` | 函数 | A layer of page elements that follow scene points. |
+| `createScreenReflections3D` | 函数 | Makes the settings of screen-space reflections. |
+| `createTemporalAA3D` | 函数 | Temporal anti-aliasing for `renderer.postProcess.temporal`. |
 | `createTransformControls3D` | 函数 | Makes transform controls for a camera on an element. |
 | `createWebGPURenderer3D` | 函数 | Acquire a device (unless one is borrowed) and create the WebGPU renderer. |
 | `createWorld3DApp` | 函数 | Starts a World3D game on `canvas`: an Engine, a renderer for the chosen backend and quality, and a frame loop. |
@@ -1032,6 +1331,7 @@
 | `CustomPost3D` | 接口 | A full-screen hook that runs after ambient occlusion and bloom and before tone mapping. |
 | `DynamicResolution3D` | 接口 | A drawing resolution that follows the frame rate: down quickly when frames are slow, up slowly when they are not. |
 | `DynamicResolutionOptions3D` | 接口 | How dynamic resolution moves: its least and greatest scale, its step, and the frame rates and times that move it. |
+| `FeatureStatus3D` | 类型 | What became of something the last frame asked for: `active` when it was drawn, `unavailable` when this backend, this device or another setting rules it out and the frame was drawn without it, `failed` when its shader did not compile. |
 | `FlyControls3D` | 类 | Moves a camera with the keyboard and mouse, walking or flying. |
 | `FlyControlsKeys3D` | 接口 | The keys of fly controls: forward, back, left, right, up, down and sprint. |
 | `FlyControlsOptions3D` | 接口 | Fly controls to make: how fast they move and look, whether they fly, use pointer lock or damp, and their keys. |
@@ -1045,11 +1345,15 @@
 | `FrameTraceOptions3D` | 接口 |  |
 | `GLTF_ASSET_3D` | 值 | A loaded glTF file. |
 | `GltfUrlLoadOptions3D` | 接口 | glTF loading options: download limits plus the optional KTX2, meshopt and Draco decoders. |
+| `ImpostorBakeOptions3D` | 接口 | How an impostor is baked. |
 | `isSoftwareRendered3D` | 函数 | Whether WebGL here is drawn by software (SwiftShader, llvmpipe and the like), as in a headless browser, a virtual machine or a page whose graphics card is blocked. |
 | `loadCubeTexture3D` | 函数 | Load six square images in +X, -X, +Y, -Y, +Z, -Z order as a cube texture. |
 | `loadGltfFromUrl3D` | 函数 | Load a .glb or .gltf file; relative buffer and image URIs resolve against `url`. |
 | `LoadOptions3D` | 接口 | How a 3D asset is loaded: a signal that cancels it, and the most bytes it reads. |
+| `loadStreamedTexture3D` | 函数 | Open a KTX2 file whose large levels are read from the server while the game runs, as many as the picture shows. |
 | `loadTexture3D` | 函数 | Load an image or KTX2 file as a texture. |
+| `MotionBlur3D` | 类 | Settings of motion blur, for `renderer.postProcess.motionBlur`. |
+| `MotionBlurOptions3D` | 接口 | Motion blur to make. |
 | `NativeProjectedPoint3D` | 接口 | Projection in native stage coordinates, including the world distance from the camera. |
 | `NativeScreenMarkerCandidate3D` | 接口 | A frame-local candidate: the default placement can be hidden, moved within its reserved area, or raised. |
 | `NativeScreenMarkerFrame3D` | 接口 | One live geometry/camera snapshot. |
@@ -1065,15 +1369,27 @@
 | `OverlayScreenMarkerOptions3D` | 接口 |  |
 | `OverlayScreenMarkers3D` | 接口 | A layer of native display objects over the 3D picture; pointer-transparent unless a marker opts in. |
 | `OverlayScreenMarkersOptions3D` | 接口 | The native stage and the actual 3D canvas whose scene the camera projects. |
+| `parseCubeLut3D` | 函数 | Reads the text of a .cube file with a 3D table. |
 | `pickWorld3DBackend` | 函数 | The backend asked for by the address (`backend=webgpu`), or `fallback`. |
 | `pickWorld3DQuality` | 函数 | The picture quality for this device: the address's `quality`, then a stored choice, then `low` for software rendering or touch input, `medium` for 4 GB of memory or less, and `high` otherwise. |
+| `pictureAlbedo3D` | 函数 | The colour a material sends light back in, when its map is a picture the browser decoded. |
 | `play3dAttached` | 函数 | Starts transparent Play above an existing 3D canvas. |
 | `Play3DAttachedOptions` | 接口 | A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. |
 | `Play3DAttachedSession` | 接口 |  |
 | `PositionalAudio3D` | 类 | A sound placed in the scene. |
 | `PositionalAudioOptions3D` | 接口 | A positional sound to make: its buffer and volume, how it fades with distance, its cone, rate, and whether it is spatial. |
 | `POST3D_LIMITS` | 值 | The most bloom levels. |
+| `POST_PASS_LIMITS_3D` | 值 | The most a post pass takes: numbers in `uniforms` and in `data`, and textures. |
+| `PostPass3D` | 接口 | A full-screen pass for `renderer.postProcess.passes`. |
+| `postPassFromCustom3D` | 函数 | Makes a pass of the list out of a `createCustomPost3D` hook, the one an `createAtmosphere3D` carries as `post` among them, so that it can stand in order with others and leaves `postProcess.custom` free. |
+| `PostPassInput3D` | 类型 | What a pass reads besides the picture. |
+| `PostPassOptions3D` | 接口 | A post pass to make: its shader in the languages it is to run in, and where in the chain it stands. |
+| `PostPassStage3D` | 类型 | Where in the chain a pass runs. |
 | `PostProcessSettings3D` | 接口 | What is done to a frame after it is drawn: bloom, antialiasing, color, vignette, ambient occlusion, depth of field and outlines. |
+| `prepareFirstFrame3D` | 函数 | Draw one static loading picture before starting the game loop. |
+| `RegionHandoff3D` | 接口 | A local queue for preparing, replacing and releasing the regions near a moving focus. |
+| `RegionHandoffBudget3D` | 接口 | Limits on starting preparations and attaching their results during one pump. |
+| `RegionHandoffOptions3D` | 接口 | Region selection, asynchronous preparation and ownership callbacks for one scene. |
 | `RegionLoad3D` | 接口 |  |
 | `RegionStage3D` | 类型 |  |
 | `RegionStatus3D` | 类型 |  |
@@ -1088,11 +1404,17 @@
 | `ScreenMarkerOptions3D` | 接口 | A screen marker to add: what it points at, its offset, whether it sticks to the screen's edge, and how far it shows. |
 | `ScreenMarkers3D` | 接口 | Elements over the screen that follow points of the scene: add them, and update them each frame. |
 | `ScreenMarkersOptions3D` | 接口 | Screen markers to make: the container they go in, and the camera they follow. |
+| `ScreenReflections3D` | 类 | Settings of screen-space reflections, for `renderer.postProcess.reflections`. |
+| `ScreenReflectionsOptions3D` | 接口 | Screen-space reflections to make. |
 | `startWorld3DLoop` | 函数 | Advance the Engine clock once per display frame. |
 | `StreamFocus3D` | 接口 |  |
 | `StreamRegion3D` | 接口 | One immutable resource identity and its footprint on the XZ plane. |
+| `TemporalAA3D` | 类 | Temporal anti-aliasing, and upscaling when the scene is drawn smaller than the output. |
+| `TemporalAAOptions3D` | 接口 | What `createTemporalAA3D` takes. |
 | `TEXTURE_ASSET_3D` | 值 | A 2D texture loaded from an image or KTX2 file. |
 | `TextureLoadOptions3D` | 接口 | Texture loading options; `transcodeKtx2` handles KTX2 payloads the built-in reader cannot use directly. |
+| `TextureStreamingInfo3D` | 接口 | What texture streaming holds and has done on this device. |
+| `TextureStreamingSettings3D` | 类 | Limits and habits of texture streaming, changed at any time. |
 | `ToneMapping3D` | 类型 | How a renderer maps bright colors into the screen's range. |
 | `TransformControls3D` | 类 | Drags a transform gizmo with the mouse and touch to move, turn or scale an object. |
 | `WebGPUFrameMetrics3D` | 接口 |  |
@@ -1765,6 +2087,32 @@
 | `ScreenRect` | 接口 | A rectangle in stage units. |
 | `ScreenSize` | 接口 | A width and a height above 0. |
 | `ScreenUiScale` | 接口 | Bounds on the screen's CSS pixels per unit of an independently laid-out interface. |
+
+## `@egret/engine/preparation`
+
+| 名字 | 种类 | 说明 |
+| --- | --- | --- |
+| `createFrameStallMonitor` | 函数 | Observe callback intervals and synchronous work. |
+| `createPreparationQueue` | 函数 | A pull-driven queue. |
+| `createPreparationWorkers` | 函数 | Start workers on demand. |
+| `FrameStallMonitor` | 接口 | Frame and stage labels are strings of at most 128 UTF-16 code units. |
+| `FrameStallOptions` | 接口 | Limits for a sequence of frame callbacks. |
+| `FrameStallReport` | 接口 | Totals over all completed intervals since reset, even after old samples have been overwritten. |
+| `FrameStallSample` | 接口 | The interval beginning with the named callback. |
+| `FrameStallStage` | 接口 | Synchronous calls under one label, in order of first use. |
+| `PreparationBatch` | 接口 | A group of holds required to enter a scene or open a panel. |
+| `PreparationHint` | 接口 | One possible next interaction. |
+| `PreparationOptions` | 接口 | CPU, upload and reservation limits for a single game or scene. |
+| `PreparationQueue` | 接口 | Share required work and use spare time for likely next interactions. |
+| `PreparationResult` | 类型 | true confirms readiness. |
+| `PreparationState` | 类型 | State of a single caller's interest in one resource. |
+| `PreparationStatus` | 接口 | Counts and declared byte reservations, including unsettled cancelled work. |
+| `PreparationTask` | 接口 | A key names one immutable variant including the device and quality revision. |
+| `PreparationTicket` | 接口 | A hold on a preparation, independent of other callers for the same key. |
+| `PreparationWorker` | 接口 | The part of a dedicated Worker that a preparation pool owns. |
+| `PreparationWorkerRunOptions` | 接口 | Cancelling a waiting request withdraws it. |
+| `PreparationWorkers` | 接口 | A pool owns its workers until closed. |
+| `PreparationWorkersOptions` | 接口 | Factory for dedicated workers and limits for the requests they serve. |
 
 ## `@egret/engine/kit`
 

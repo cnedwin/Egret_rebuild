@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "World3D scenes prepare the same way on WebGPU, WebGL2 and native players",
+    "body": "`renderer.preparePipelines(scene, camera, target, settings)` is part of `Renderer3D` now. On WebGL2 it links the programs of a scene during loading, so its first frame waits for none. A native player answers `false` and goes on. The renderer of a native player also has `info`, whose `features` name what a frame is drawn without, and `textureStreaming`, so a game may use them without asking where it runs. A player that ignores `postProcess.renderScale` says so once, as `render-scale-as-full`. See [post passes](docs/world3d-post-passes.md)."
+  },
+  "zh": {
+    "title": "World3D 场景在 WebGPU、WebGL2 和原生播放器上用同一种方式预热",
+    "body": "`renderer.preparePipelines(scene, camera, target, settings)` 现在是 `Renderer3D` 的一部分。在 WebGL2 上，它在加载时备好场景的着色程序，第一帧不用再等。原生播放器返回 `false`，游戏照常继续。原生播放器的渲染器也有了 `info`（其中 `features` 说明这一帧少画了什么）和 `textureStreaming`，游戏不必先判断自己在哪里运行。播放器不理会 `postProcess.renderScale` 时会提示一次 `render-scale-as-full`。详见[后期处理](docs/world3d-post-passes.md)。"
+  },
+  "guide": [
+    "post-passes"
+  ]
+}

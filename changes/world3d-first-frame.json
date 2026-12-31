@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-31",
+  "en": {
+    "title": "Draw a static World3D view during loading",
+    "body": "Call `prepareFirstFrame3D` before the game loop to prepare pipelines and draw the opening view once. WebGPU also waits for submitted queue work. WebGL2 confirms submission only. The extra draw can lengthen loading. Games opt in explicitly. See the [World3D startup guide](docs/world3d-app.md)."
+  },
+  "zh": {
+    "title": "World3D 可在加载时预绘静态开场画面",
+    "body": "在游戏循环启动前调用 `prepareFirstFrame3D`，先预热管线，再绘制一次开场画面。WebGPU 还会等待队列中已提交的工作完成，WebGL2 只确认提交。额外绘制可能延长加载时间，未调用的游戏不受影响。详见 [World3D 启动指南](docs/world3d-app.md)。"
+  },
+  "guide": [
+    "fast-startup"
+  ]
+}

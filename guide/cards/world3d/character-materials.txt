@@ -1,0 +1,39 @@
+---
+id: character-materials
+title: Materials for people near the camera - skin, hair cards, eyes and silk, from lifelike to painted
+applies: [world3d]
+triggers: [createSkinMaterial3D, createHairMaterial3D, createEyeMaterial3D, createSilkMaterial3D, createCharacterHead3D, stylization, "subsurface scattering", "skin looks like plastic", "hair cards", "anisotropic hair highlight", "face shadow map", "anime face shadow", "eye refraction", "silk cloth", "light through ears", "皮肤材质", "头发高光", "发片", "脸部阴影图", "国风角色", "二次元渲染", "丝绸", "皮肤像塑料"]
+local: [skin, strands, iris, pattern, face, eyes, robe, head, bones, sun, material]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-characters.md, line: 1, commit: 08555f806b30d800931c5b3cc95088e91294922b, pin: 08555f806b30d800931c5b3cc95088e91294922b }
+engine: 08555f806b30d800931c5b3cc95088e91294922b
+---
+
+# Materials for people near the camera - skin, hair cards, eyes and silk, from lifelike to painted
+
+Four materials with a shading of their own. One number, `stylization`, takes each from 0, lit as in life, to 1, painted: two tones, a tinted shade, a drawn line and a light along the edge.
+
+```js
+import { createCharacterHead3D, createEyeMaterial3D, createHairMaterial3D, createSilkMaterial3D, createSkinMaterial3D } from '@egret/engine/world3d';
+
+const face = createSkinMaterial3D({ map: skin, roughness: 0.48, thickness: 0.004 });
+const hair = createHairMaterial3D({ map: strands }); // cards with alpha; the geometry needs tangents
+const eyes = createEyeMaterial3D({ map: iris });     // on a ball of its own for each eye
+const robe = createSilkMaterial3D({ map: pattern, side: 'double' });
+const head = createCharacterHead3D(bones.head, { materials: [face, hair, eyes] });
+// every frame, after the animation: head.update()
+for (const material of [face, hair, eyes, robe]) material.stylization = 0.6; // the same for the whole person
+```
+
+- They go on a `Mesh3D` with all the fields of a standard material. What is special to a kind changes by `set(name, value)` without garbage and by `setMap(name, texture)`; `get(name)` reads it. A wrong name throws, and the message lists the right ones.
+- Skin: lengths are metres. `thickness` lets light from behind through ears and fingers; `curvature` is 1 over the radius. `faceShadowMap` is an artist's shade of a face, which takes over as `stylization` grows.
+- Hair: edges use the samples of `antialias`; under temporal anti-aliasing a grain takes over by itself.
+- `createCharacterHead3D` is needed by `faceShadowMap` and by `flatten` of hair. A material belongs to one head: `clone()` it for the next person.
+- `material.enabled = false` draws the standard material beneath. Call `renderer.preparePipelines(scene, camera)` in both states while loading.
+- WebGPU only. WebGL2 and native packages draw the standard material beneath; `renderer.info.features.characterSkin` (`characterHair`, `characterEye`, `characterSilk`) says `active` or `unavailable`.
+- Light leaks out of a forehead lit from behind? A shadow's `bias` is a share of its depth: for close-ups set `sun.shadow.far` to about 3.
+- Saved scenes leave these materials out; make them in code after loading.
+- For small figures use `createMaterialPreset3D`; it is cheaper and the same on both backends.
+- In TypeScript: `CharacterMaterial3D` of a `CharacterKind3D`, `CharacterHead3D`; options are `SkinMaterialOptions3D`, `HairMaterialOptions3D`, `EyeMaterialOptions3D`, `SilkMaterialOptions3D`, all with `StylizationOptions3D`, and `CharacterHeadOptions3D`.
+
+近处人物的皮肤、发片、眼睛和丝绸各有一种材质，`stylization` 从 0 写实到 1 手绘；脸部阴影图和头发整体受光要用 `createCharacterHead3D`。

@@ -176,6 +176,10 @@
       "types": "./dist/web/screen.d.ts",
       "import": "./dist/web/screen.js"
     },
+    "./preparation": {
+      "types": "./dist/preparation.d.ts",
+      "import": "./dist/preparation.js"
+    },
     "./kit": {
       "types": "./dist/kit.d.ts",
       "import": "./dist/kit.js"

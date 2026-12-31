@@ -31,6 +31,36 @@ app.show(scene, camera, { onUpdate: (seconds) => game.update(seconds) });
 
 `app.show` 替换当前显示的内容并启动循环，屏幕每显示一帧就画一次：和 [`play`](play.md#限制帧率) 不同，它没有 `frameRate`。`app.stop()` 和 `app.start()` 暂停和恢复。`app.dispose()` 结束循环、视图、渲染器和 Engine。
 
+## 在加载时绘制一张静态画面
+
+如果第一次交互因资源上传而卡顿，可以在启动循环前先画一次开场画面。`@egret/engine/webgpu/world3d` 和 `@egret/engine/webgl2/world3d` 都导出 `prepareFirstFrame3D(renderer, scene, camera, signal?)`，返回 `Promise<boolean>`。未调用它的游戏沿用原有启动流程。
+
+应用负责加载资源、摆好角色姿势，并设置灯光、相机和效果。下面的例子使用透视相机，传入开场时要用的像素比。用这个函数替代上面的首次 `app.show` 调用。在它执行完毕前，保持渲染器、场景和相机由它独占。
+
+```js
+import { prepareFirstFrame3D } from '@egret/engine/webgpu/world3d';
+
+async function openScene(app, scene, camera, pixelRatio, onUpdate, signal) {
+  if (signal?.aborted) return false;
+  const renderer = app.renderer;
+  renderer.resizeToDisplaySize(pixelRatio);
+  const { width, height } = renderer.renderSize ?? renderer.canvas;
+  if (!width || !height) return false;
+  camera.aspect = width / height;
+  const drawn = await prepareFirstFrame3D(renderer, scene, camera, signal);
+  if (!drawn || signal?.aborted) return false;
+  app.show(scene, camera, { onUpdate });
+  return true;
+}
+```
+
+- 只需预热着色器时，直接调用 [`renderer.preparePipelines(scene, camera)`](world3d-webgpu-pipeline-warmup.md)，不会绘制画面。预绘函数会先等待这一步完成。即使设备不支持预热而返回 `false`，函数仍会尝试向画布绘制一次。
+- 这次实际绘制可能上传几何体和纹理、改变画布与时序效果的历史数据、调用渲染钩子并更新计数器。预绘函数不启动游戏循环，也不推进游戏时钟。渲染钩子中不要执行模拟、消费输入或改变游戏进度。
+- WebGL2 只确认绘制已提交。WebGPU 还会等待 `device.queue.onSubmittedWorkDone()`，其中可能包含同一队列之前提交的工作。两者都无法确认玩家何时看到了画面。
+- 可传入 `AbortSignal` 取消。绘制前若已取消或设备已更换，函数跳过绘制并返回 `false`。渲染器拒绝绘制时也返回 `false`。等待队列完成后，只有请求仍有效且设备没有更换，函数才返回 `true`。取消无法撤销已提交的工作。预热、绘制或队列报告的错误会使 Promise 拒绝，由调用方处理。
+
+失败时可以保留加载界面或提供重试。应对照从启动到首次响应输入的用时，并检查后续帧。额外绘制可能延长加载时间，后续资源或配置变化也可能再次引起卡顿。
+
 ## 后端
 
 `backend` 为 `webgl2` 或 `webgpu`。不传时由地址决定：`?backend=webgpu` 请求 WebGPU，其他情况用 WebGL2。请求了 WebGPU 但浏览器没有提供适配器时，改用 WebGL2 绘制，`app.fellBack` 为 true。读取 `navigator.gpu` 抛错、适配器或渲染器的设备各自在三秒内没有给出，或者 WebGPU 渲染器在取得画布之前失败（设备被拒绝，或画布没有给它上下文）时也是如此。渲染器取得画布之后的失败就是这次调用的失败，因为那个画布已经不能再交给 WebGL2。自己创建渲染器的页面可用 `pickWorld3DBackend(query, fallback)` 得到相同的选择。
@@ -269,6 +299,8 @@ const hovered = marks.hitTest(stageX, stageY);
 实浏览器交互测试 `node tests/world3d/world3d-marker-interaction-browser.mjs <Playwright index.mjs 绝对路径>` 验证独立 overlay 和实际 attached Play：触屏命中、语义投影、已有键盘/管理焦点、前景命中、转屏、池化名称及释放。浏览器触屏模拟不是实体手机实测。
 
 ## 引擎的 2D 界面叠在场景上
+
+网页里的 `createWorld3DOverlay` 在启动时按界面实际显示尺寸与设备像素比选取清晰度，向上取整，画布约以 550 万像素为限。拉伸时取两个方向较大的倍率，扩展舞台时按实际舞台与 `uiScale` 计算。显式 `pixelRatio` 优先。启动时需能量出宽高，自动预算会考虑横竖屏互换。之后改窗口只更新布局，倍率保持不变。三维画质、输入和舞台坐标保持原有规则。
 
 ```js
 import { createWorld3DApp, createWorld3DOverlay } from '@egret/engine/webgl2/world3d';

@@ -785,6 +785,7 @@ pub enum Arg {
 }
 
 pub struct Runtime {
+    prepared: Option<v8::Global<v8::UnboundScript>>,
     isolate: v8::OwnedIsolate,
     context: v8::Global<v8::Context>,
     pub state: Shared,
@@ -810,10 +811,48 @@ pub fn initialize_v8(flags: Option<&str>) {
     });
 }
 
+/// Parse the game on the page thread while Windows opens the adapter.
+pub struct Prepared {
+    script: v8::Global<v8::UnboundScript>,
+    isolate: v8::OwnedIsolate,
+}
+
+impl Prepared {
+    #[cfg(windows)]
+    pub fn parse(source: &str, flags: Option<&str>) -> Result<Self, String> {
+        initialize_v8(flags);
+        let mut isolate = v8::Isolate::new(v8::CreateParams::default());
+        let script = {
+            v8::scope!(let scope, &mut isolate);
+            let context = v8::Context::new(scope, Default::default());
+            let scope = &mut v8::ContextScope::new(scope, context);
+            v8::tc_scope!(let tc, scope);
+            let code = v8::String::new(tc, source).ok_or("script source too large")?;
+            let resource = v8::String::new(tc, "scene.js").unwrap().into();
+            let origin = v8::ScriptOrigin::new(tc, resource, 0, 0, false, 0, None, false, false, false, None);
+            let Some(script) = v8::Script::compile(tc, code, Some(&origin)) else {
+                return Err(format!("scene.js: {}", exception_text!(tc)));
+            };
+            let unbound = script.get_unbound_script(tc);
+            v8::Global::new(tc, unbound)
+        };
+        Ok(Self { script, isolate })
+    }
+
+    pub fn install(self, state: HostState) -> Runtime {
+        let mut runtime = Runtime::attach(state, self.isolate);
+        runtime.prepared = Some(self.script);
+        runtime
+    }
+}
+
 impl Runtime {
     pub fn new(state: HostState, v8_flags: Option<&str>) -> Self {
         initialize_v8(v8_flags);
-        let mut isolate = v8::Isolate::new(v8::CreateParams::default());
+        Self::attach(state, v8::Isolate::new(v8::CreateParams::default()))
+    }
+
+    fn attach(state: HostState, mut isolate: v8::OwnedIsolate) -> Self {
         isolate.set_microtasks_policy(v8::MicrotasksPolicy::Explicit);
         let state = Rc::new(RefCell::new(state));
         isolate.set_slot(state.clone());
@@ -880,12 +919,31 @@ impl Runtime {
             }
             v8::Global::new(scope, context)
         };
-        Self { isolate, context, state, packet: Vec::new() }
+        Self { prepared: None, isolate, context, state, packet: Vec::new() }
     }
 
     fn report(&self, message: String) -> String {
         self.state.borrow_mut().fail(message.clone());
         message
+    }
+
+    /// Bind only after the bootstrap, the WebGPU bridge and the real window
+    /// have been installed. Parsing alone never runs game code.
+    pub fn run_prepared(&mut self) -> Option<Result<(), String>> {
+        let script = self.prepared.take()?;
+        let result = {
+            v8::scope!(let scope, &mut self.isolate);
+            let context = v8::Local::new(scope, &self.context);
+            let scope = &mut v8::ContextScope::new(scope, context);
+            v8::tc_scope!(let tc, scope);
+            let bound = v8::Local::new(tc, &script).bind_to_current_context(tc);
+            match bound.run(tc) {
+                Some(_) => Ok(()),
+                None => Err(exception_text!(tc)),
+            }
+        };
+        self.checkpoint();
+        Some(result.map_err(|message| self.report(format!("scene.js: {message}"))))
     }
 
     /// Evaluate a classic script, then drain the microtask queue.
@@ -905,6 +963,23 @@ impl Runtime {
         };
         self.checkpoint();
         result.map_err(|message| self.report(format!("{name}: {message}")))
+    }
+
+    /// Runs `work` with the global object, to give scripts more than the bridge.
+    pub fn with_global<R>(&mut self, work: impl FnOnce(&mut v8::PinScope, v8::Local<v8::Object>) -> R) -> R {
+        v8::scope!(let scope, &mut self.isolate);
+        let context = v8::Local::new(scope, &self.context);
+        let scope = &mut v8::ContextScope::new(scope, context);
+        let global = context.global(scope);
+        work(scope, global)
+    }
+
+    /// Runs the tasks that V8 left for this thread, such as telling a
+    /// FinalizationRegistry what was collected.
+    pub fn run_platform_tasks(&mut self) {
+        let platform = v8::V8::get_current_platform();
+        while v8::Platform::pump_message_loop(&platform, &self.isolate, false) {}
+        self.checkpoint();
     }
 
     pub fn checkpoint(&mut self) {

@@ -1,0 +1,22 @@
+---
+id: world3d-workbench
+title: Frame a prop beside UI, build its cross-sections and inspect a grip
+applies: [world3d]
+triggers: [fitCamera3D, CameraFit3D, CameraFitOptions3D, CameraClip3D, createLoftGeometry3D, appendLoft3D, LoftSection3D, LoftGeometryOptions3D, "camera fit", "loft geometry", "grip check", "留出面板", "镜头构图", "截面放样", "穿戴检查"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-workbench.md, line: 1, commit: e3ffe69f068c29cbb0285c4acf9e2f237de4bca8, pin: e3ffe69f068c29cbb0285c4acf9e2f237de4bca8 }
+engine: e3ffe69f068c29cbb0285c4acf9e2f237de4bca8
+---
+
+# Frame a prop beside UI, build its cross-sections and inspect a grip
+
+Import the camera and geometry helpers from `@egret/engine/world3d`. Build the examples and open `examples/open-world/lab.html` with one of these queries.
+
+- `?name=camera-fit&time=0`. Call `fitCamera3D(camera, options)` with world bounds, direction and a visible rectangle [left, bottom, right, top] in normalized coordinates from -1 to 1 with Y up. Include points on an open lid or held object. Apply position and target only when fits is true. Inspect clipped and reasons before relaxing a distance limit. Add &on=left to move the panel.
+- `?name=loft&time=0`. Use `createLoftGeometry3D` for one piece. Use `appendLoft3D` with the same builder for several pieces sharing one material. Supply matching point counts, winding and start indices on parallel rings. Set vertexColors for vertex colours. Build once and reuse.
+- `?name=contact&time=2.56667`. The atelier sample measures bone, skinned vertex and prop landmarks. Add &on=inset to inspect an intentional cuff overlap, or &off=check to skip sampling. Select fitting tolerances and contact windows per action. Keep authored poses.
+
+Pass `CameraFitOptions3D` to get a `CameraFit3D` result. Inspect each `CameraClip3D` for the screen edges it crosses. Both loft functions take an array of `LoftSection3D` rings and optional `LoftGeometryOptions3D`.
+
+See `knowledge-base/en/docs/world3d-workbench.md` or `knowledge-base/Cns/docs/world3d-workbench.md`.

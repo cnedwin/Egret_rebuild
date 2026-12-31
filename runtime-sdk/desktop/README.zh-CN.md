@@ -95,11 +95,60 @@ node runtime-sdk/desktop/prepare.mjs --esbuild ./work/desktop-bundler/node_modul
 | `--power high\|low` | 在有两块 GPU 的机器上，选用独立显卡（默认）或集成显卡。 |
 | `--swapchain auto\|srgb\|linear` | 窗口的交换链。默认的 `auto` 在 GL 后端用线性格式，由呈现着色器做 sRGB 编码；其他后端用 sRGB 格式。见 [后端与回退](#后端与回退)。 |
 | `--shader-build threads\|inline` | 在后台线程编译游戏的自定义 2D 着色器（开窗时的默认做法），或在第一次需要它的那一帧里编译（`--headless` 的默认做法，这样每台电脑画出的帧都一样）。报告的 `shaderPipelines` 里有时间。 |
+| `--renderer auto\|webgpu`、`--search "?name=value"`、`--lose-device FRAME` | 让 World3D 场景自带引擎的 `WebGPURenderer3D`，代替宿主自己的渲染器；设置场景从 `location.search` 读到的内容；在无头运行的某一帧之前拿走 GPU 设备。这是原型，默认关闭，见[在桌面宿主里运行浏览器版渲染器](../../knowledge-base/Cns/docs/world3d-pc-webgpu.md)。 |
 | `--check-fixtures <目录>` | 绘制 `check-wgpu-project.mjs` 写出的共用像素用例。 |
 
 在窗口中，输出始终是窗口的物理像素：960×540 的游戏在两倍密度的显示器上以 1920×1080 像素打开，窗口更大时绘制的像素更多。窗口先隐藏，等游戏给出尺寸、并按那个尺寸提交了第一帧之后再显示，所以窗口只打开一次，一出现就有画面。游戏启动慢时，三秒后也会显示窗口；给出尺寸后迟迟画不出第一帧时，一秒半后显示。离屏时用 `--scale 2` 得到同样的输出。图形、图片和文字都按舞台尺寸光栅化，而不是从逻辑尺寸放大；超采样让舞台在每个方向上都是输出的两倍。
 
 用 `fit` 占满屏幕的 Wing 游戏也占满桌面的窗口。`prepare.mjs` 为它在 `desktop-scene.json` 里写上 `dynamicViewport` 和设计尺寸 `width`、`height`。宿主按这个尺寸打开窗口，显示器放不下时按比例缩小，最多占显示器的 85%。场景从宿主得知窗口有多少点、多少像素；窗口改变大小、进入全屏或移到缩放比例不同的显示器时，在下一帧之前重新得知。窗口最小化时没有大小，游戏保持原来的舞台。写了 `orientation` 的游戏在另一种形状的窗口里保持自己的形状，放在中间，两边填它的背景颜色；网页在用鼠标时也是这样。其他游戏保持设计尺寸，四周是黑边；为更早的宿主准备的场景也是。
+
+## 控制开发版播放器
+
+请在可信的引擎源码目录中使用配套的开发版播放器。Codex、Claude 和 [Wing](../../Wing/README.zh-CN.md) 可通过同一套逐行 JSON 协议调试经典 2D 和 WebGPU。直接读写播放器的标准输入输出，无需操作桌面、系统鼠标、键盘或其他进程。启动时指定含 `desktop-scene.json` 的预打包场景和场景外的新输出目录，输出目录的父目录须已存在。控制器不开放监听端口。旧发行版播放器可能不支持该协议。
+
+```sh
+node runtime-sdk/desktop/control.mjs --host <player> --scene <prepared-dir> --out <new-dir> --fixed-step --audio
+```
+
+```jsonl
+{"id":1,"op":"input","action":"key","value":"down:KeyW"}
+{"id":2,"op":"record","every":2}
+{"id":3,"op":"advance","frames":10}
+{"id":4,"op":"release"}
+{"id":5,"op":"advance","frames":1}
+{"id":6,"op":"endRecord","fps":30}
+{"id":7,"op":"screenshot"}
+{"id":8,"op":"check","expect":{"frame":12}}
+{"id":9,"op":"inspect"}
+{"id":10,"op":"stop"}
+```
+
+首条响应包含 `protocol: "egret.player/1"`、第 1 帧和 `paused: true`。每行发一个对象，最多 16 KiB，收到响应再发下一条。可选的 `id` 须为安全整数或不超过 100 个 UTF-16 代码单元的字符串，响应会原样返回。`input.value` 最多 4096 个 UTF-8 字节，不可含控制字符。保持标准输入开启即可持续控制，也可通过管道传入保存好的脚本。检查每条响应的 `ok` 和最终退出码。用 `stop` 完成录像、混音和报告写入，输入流结束也会关闭会话。命令或收尾失败会返回非零退出码。每次运行使用独立存档目录。游戏可能记录或显示输入内容，请妥善保管证据。
+
+- 无人值守默认采用无头模式。只有无头模式接受 `--fixed-step`、`--audio` 和尺寸参数中的缩放倍率。显示窗口时使用 `--mode window` 并去掉上述参数。可见窗口在后台也能接收脚本输入。宿主不强制抢焦点，仍遵守焦点检查。最小化或隐藏可能暂停绘制，长期后台测试请用无头模式。
+- Windows 可选 `--backend dx12` 或 `--backend vulkan`，需要本机依赖库时加 `--library-dir <dir>`。在 `inspect` 返回的 `report` 中核对实际显卡和后端。Wing 入口为 `node Wing/bin/egret-wing.mjs player`，参数相同。编辑器面板开放部分无头操作。
+- 用 `resume`、`pause` 和 `advance` 控制绘制，单次推进 1 至 3600 帧。窗口暂停绘制期间仍会处理消息和计时器。无头模式需要推进游戏才会触发游戏计时器。输入在下一帧生效。发出 `release` 后再推进一帧，可清除排队输入、取消触点、释放按键和鼠标键、让手柄回中。已排队的尺寸变化仍会生效。点击和拖动的不同阶段请分帧发送。
+
+| 输入动作 | 参数示例 |
+| --- | --- |
+| `tap` | `200:120` |
+| `mouse` | `move:30:40`, `down:30:40:left`, `up:30:40:left`, `leave` |
+| `wheel` | `30:40:0:120` |
+| `key` | `down:ShiftLeft`, `down:KeyW`, `up:KeyW`, `up:ShiftLeft` |
+| `pad` | `a=1`, `r2=0.75`, `lx=-0.5`, `ry=0` |
+| `compose`, `commit` | `nihao`, `你好` |
+| `resize` | `960:540`, `960:540:1.25` |
+
+经典场景使用舞台坐标。WebGPU 使用以窗口左上角为原点、以 CSS 像素为单位的逻辑坐标。点按在按下两帧后松开。鼠标支持左、中、右、后退和前进键。滚轮参数依次为 x、y、水平和垂直滚动量。可模拟一个标准手柄，按钮值为 0 到 1，lx、ly、rx 和 ry 四个轴的值为 −1 到 1。空的组合文字取消预编辑。脚本提交能验证游戏对文字的处理。实体输入设备和系统输入法候选窗仍需另测。
+
+### 检查运行结果
+
+- `screenshot` 返回游戏 PNG 路径和 SHA-256。`record.every` 指定每 1 至 600 帧取一帧，`endRecord.fps` 设置每秒播放 1 至 240 帧。保留原始 PNG。每段最多 600 张或 256 MiB。无压缩 BGR24 AVI 上限为 512 MiB，每帧最多 16,777,216 像素，尺寸变化时视频止于变化前。请检查 `count`、`captured`、`truncated` 和 `reason`。没有采到帧时会报错。宿主确认每段录像结束后，控制器会写入 `capture/video-N.json`，输入流关闭触发的收尾也会记录。即使退出成功也应核对是否截断。
+- `--audio` 单独保存本次会话的 48 kHz 立体声 `mix.wav`，最长 20 分钟。`report.audio.capture` 提供峰值、非零采样帧数和截断情况。窗口模式可查看输出设备和混音计数。扬声器是否实际发声需另验。
+- `inspect` 采样当前进程。`{"op":"watch","intervalMs":500}` 在命令之间自动采样，间隔 250 至 60000 毫秒，设为 0 停止，`metrics.jsonl` 最多保留 10000 条。长时间单步推进会阻塞自动采样，连续记录请用 `resume`。进程 CPU 占比按可用逻辑处理器总数折算，`cpuCorePercent` 中 100 表示占用一个核心。Windows 的 `gpuEnginePercent` 显示本进程最忙的 GPU 引擎利用率，采样时长见 `gpuSampleMs`。无法取得的值为 null。
+- 进程驻留和私有字节、V8 堆、GPU 分配量、各显卡上的显存占用存在重叠，请分别比较。`metrics.fps` 按两次检查间的实际经过时间计算每秒完成帧数。暂停和录制会影响该值及 `report.intervalMs`。窗口呈现调用次数只能说明提交次数，实际送显时间需独立呈现反馈。性能基线另开一轮，关闭录制。
+- 暂停时，`check.expect` 支持 `frame`、`audible`（从启动起累计，须已录到至少一个采样帧且未截断）、`screenSha256`、`maxPrivateBytes`、`maxGpuAllocatedBytes` 和 `maxIntervalP95Ms`。缺少数据则检查失败。查看 `checks.jsonl` 和失败时自动保存的截图。只在固定环境中比对 PNG 精确哈希。`commands.jsonl` 和 `checks.jsonl` 共享前 10,000 条命令的记录范围，自动检查也计入。长时间运行时请另行保留每条响应。可从 `host.log` 查场景错误，从 `report.json` 查最终状态。
+- 构建引擎后，使用 `webgpu/verify.mjs --overlay-only` 生成的 400 × 240 的 skin 夹具。执行 `node runtime-sdk/desktop/verify-control.mjs --host <player> --scene <skin> --backend dx12 --out <new-dir>`，核对事件路由、组合输入、录像、失败留图和退出。
 
 ## 打包给玩家
 

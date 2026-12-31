@@ -1,0 +1,29 @@
+---
+id: world3d-water
+title: Match water to its grid and move foam with the current
+applies: [world3d]
+triggers: [createWater3D, createWaterMaterial3D, createRiver3D, createWake3D, waterPreset3D, waveHeightAt, turnWind, refractionDepthTest, "river flow", "boat wakes", "水面", "转风", "航迹", "折射穿帮", "河道"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-water.md, line: 7, commit: 6ffecfea35b63f3db191752e4ed2cea88ed29764, pin: 6ffecfea35b63f3db191752e4ed2cea88ed29764 }
+engine: 6ffecfea35b63f3db191752e4ed2cea88ed29764
+---
+
+# Match water to its grid and move foam with the current
+
+- Import from `@egret/engine/world3d`. Start with `waterPreset3D` and a `WaterPreset3D` name (creek, river, lake, coast, ocean). Pass `WaterOptions3D` to `createWater3D`. On a long rectangle choose `WaterOptions3D.segmentsX` and `WaterOptions3D.segmentsZ` separately. Each falls back to `segments`. With either axis specified, `WaterOptions3D.filterWaves` defaults on. Keep the grid unrotated at unit scale. A plain `segments` grid keeps the old behaviour.
+- Use `Water3D.heightAt` for world elevation and `Water3D.waveHeightAt` for the height of a crest above still water. Update world matrices after moving the surface. Set `WaterOptions3D.windDirection` at construction, then call `Water3D.turnWind` to turn the short waves while the swell keeps its bearing.
+- For bends use `createRiver3D` with `RiverOptions3D`, ordered `RiverPoint3D` sections and optional `RiverObstacle3D` circles. Attach the `River3D` root in world space. Its sample returns a `RiverSample3D` or undefined outside the strip. Integrate vx and vz in metres per second. A channel does not generate the banks.
+- Use `createWake3D` with `WakeOptions3D`. Add the `Wake3D` mesh at scene level. Give update a `WakeContact3D` with bow velocity and immersion, then the current in world units. Keep updating after contact ends. Lower capacity on slower devices.
+- Try `WaterOptions3D.reflectionMask` for foam, `WaterOptions3D.reflectionBlur` for roughness and `WaterOptions3D.refractionDepthTest` when the view through water picks up a foreground pier. Check sampling costs. Check the same view with each switch off and on. Test WebGL2 and WebGPU separately. The old native WAT1 path only accepts the original built-in profile.
+- For existing materials, `Material3D.reflectionMask` uses the fragment hook alpha, `Material3D.reflectionBlur` uses roughness, and `Material3D.refractionDepthTest` needs transmission and scene depth. `CharacterMaterial3D.reflectionMask`, `CharacterMaterial3D.reflectionBlur` and `CharacterMaterial3D.refractionDepthTest` are inherited and off by default. Keep them off on ordinary opaque characters.
+
+```js
+import { createWater3D, waterPreset3D } from '@egret/engine/world3d';
+
+const sea = createWater3D({ ...waterPreset3D('ocean'), windDirection: [1, 0] });
+sea.turnWind([0, 1], 2);
+sea.update(1 / 60);
+```
+
+Try `river-bend.mjs`, `harbor-wake.mjs` and `wind-sea.mjs` in the open-world examples. See `knowledge-base/en/docs/world3d-water.md` for the sampling and host limits.

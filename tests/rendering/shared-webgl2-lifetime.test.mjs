@@ -23,6 +23,10 @@ test('WebGL2 lifetime resolves its four public imports and the complete Play clo
     assert.equal(input.importMap.imports[specifier], '/' + target);
     assert.ok(input.routes.has('/' + target));
   }
+  // Ordinary Play must not fetch the optional scheduler, worker pool or frame monitor.
+  for (const file of ['preparation', 'kit/preparationQueue', 'kit/preparationWorkers', 'kit/frameStalls']) {
+    assert.equal(input.modules.has('packages/engine/dist/' + file + '.js'), false, file);
+  }
   const bridges = new Set();
   for (const module of input.modules.values()) {
     for (const { specifier, target } of module.edges) {

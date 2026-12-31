@@ -62,9 +62,12 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/bundler" --no-save --ignore-scripts --no-audit --no-fund "esbuild@$esbuild"
           npm ci --prefix Wing --ignore-scripts --no-audit --no-fund
       - name: Test the input and the gamepads the desktop scene gives Play, what a player's package holds, a Steam build of it and a host release
+        env:
+          EGRET_PLAYER_ESBUILD: ${{ runner.temp }}/bundler/node_modules/esbuild
         run: |
-          node --test runtime-sdk/desktop/scene.test.mjs runtime-sdk/desktop/gamepads.test.mjs runtime-sdk/desktop/package.test.mjs \
-            runtime-sdk/desktop/steam.test.mjs runtime-sdk/desktop/release.test.mjs
+          node --test runtime-sdk/desktop/control.test.mjs runtime-sdk/desktop/control-video.test.mjs \
+            runtime-sdk/desktop/scene.test.mjs runtime-sdk/desktop/gamepads.test.mjs runtime-sdk/desktop/package.test.mjs \
+            runtime-sdk/desktop/steam.test.mjs runtime-sdk/desktop/release.test.mjs runtime-sdk/desktop/webgpu/webgpu.test.mjs
       - name: Fetch and check the pinned V8 static library
         run: |
           curl --fail --location --retry 2 "https://github.com/denoland/rusty_v8/releases/download/v158.1.0/${{ matrix.v8 }}" -o "$RUNNER_TEMP/${{ matrix.v8 }}"

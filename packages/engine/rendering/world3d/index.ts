@@ -77,6 +77,8 @@ export type {
 } from './Material3D.js';
 export { Camera3D, createPerspectiveCamera3D, createOrthographicCamera3D } from './Camera3D.js';
 export type { PerspectiveCameraOptions3D, OrthographicCameraOptions3D } from './Camera3D.js';
+export { fitCamera3D } from './Camera3D.js';
+export type { CameraFit3D, CameraFitOptions3D, CameraClip3D } from './Camera3D.js';
 export {
   Light3D,
   createAmbientLight3D,
@@ -87,7 +89,17 @@ export {
   LIGHT3D_LIMITS
 } from './Light3D.js';
 export type { LightType3D, LightShadow3D, LightOptions3D, PointLightOptions3D, SpotLightOptions3D } from './Light3D.js';
-export { Mesh3D, InstancedMesh3D, Sprite3D, createSprite3D, Bone3D, Skeleton3D, MESH3D_LIMITS } from './Mesh3D.js';
+export type { CharacterPart3D, CharacterSource3D, CharacterAssembly3D } from './Mesh3D.js';
+export {
+  createCharacterAssembly3D,
+  Mesh3D,
+  InstancedMesh3D,
+  Sprite3D,
+  createSprite3D,
+  Bone3D,
+  Skeleton3D,
+  MESH3D_LIMITS
+} from './Mesh3D.js';
 export {
   AnimationClip3D,
   AnimationAction3D,
@@ -311,6 +323,16 @@ export {
   type ReflectionRenderer3D,
   type WaterOptions3D
 } from './Water3D.js';
+export { waterPreset3D, type WaterPreset3D } from './WaterWind3D.js';
+export {
+  createRiver3D,
+  type River3D,
+  type RiverPoint3D,
+  type RiverObstacle3D,
+  type RiverOptions3D,
+  type RiverSample3D
+} from './River3D.js';
+export { Wake3D, createWake3D, type WakeOptions3D, type WakeContact3D } from './Wake3D.js';
 export {
   AnimationTexture3D,
   SkinnedInstancedMesh3D,
@@ -328,6 +350,8 @@ export { GpuParticles3D, createGpuParticles3D, type GpuParticlesOptions3D } from
 export { VolumetricFog3D, createVolumetricFog3D, type VolumetricFogOptions3D } from './VolumetricFog3D.js';
 export { createGeometryBuilder3D, linearColor3D, projectToViewport3D } from './GeometryBuilder3D.js';
 export type { GeometryBuilder3D, GeometryPart3D, ViewportPoint3D } from './GeometryBuilder3D.js';
+export { appendLoft3D, createLoftGeometry3D } from './GeometryBuilder3D.js';
+export type { LoftGeometryOptions3D, LoftSection3D } from './GeometryBuilder3D.js';
 export {
   SdfShape3D,
   createSdfGeometry3D,
@@ -381,3 +405,205 @@ export {
   type ShadowCascadePlan3D,
   type ShadowPointPlan3D
 } from './ShadowPlan3D.js';
+
+export { GROVE3D_LIMITS, GroveTerrainUnavailable3D, createGrovePlan3D } from './GrovePlan3D.js';
+export type {
+  GroveAge3D,
+  GrovePlan3D,
+  GrovePlanOptions3D,
+  GrovePoint3D,
+  GroveSample3D,
+  GroveSpecies3D
+} from './GrovePlan3D.js';
+export { createRockGeometry3D, type RockGeometryOptions3D, type RockKind3D } from './RockGeometry3D.js';
+export { createRockMaterial3D, type RockMaterialOptions3D } from './RockMaterial3D.js';
+export {
+  createRockPlan3D,
+  fitRock3D,
+  RockTerrainUnavailable3D,
+  type RockFit3D,
+  type RockFitOptions3D,
+  type RockPlan3D,
+  type RockPlanOptions3D,
+  type RockPoint3D,
+  type RockRule3D,
+  type RockSample3D
+} from './RockPlan3D.js';
+export { createGroveInstances3D } from './GroveInstances3D.js';
+export type { GroveInstances3D, GroveInstancesOptions3D, GroveModel3D } from './GroveInstances3D.js';
+export { MassInstances3D, createMassInstances3D } from './MassInstances3D.js';
+export { createPlainMass3D } from './massPlain3D.js';
+export type { PlainMass3D } from './massPlain3D.js';
+export type { MassInstancesOptions3D, MassInstancesStats3D, MassLevel3D } from './MassInstances3D.js';
+export { IMPOSTOR3D_LIMITS, Impostor3D, createImpostor3D } from './Impostor3D.js';
+export type { ImpostorData3D } from './Impostor3D.js';
+// Motion on top of clips: root motion, additive layers, look-at, limb IK, spring bones, and the order they run in.
+export { RootMotion3D, createRootMotion3D } from './RootMotion3D.js';
+export type { RootMotionOptions3D, RootMotionParts3D } from './RootMotion3D.js';
+export { AdditiveLayer3D, createAdditiveClip3D, createAdditiveLayer3D } from './AdditiveLayer3D.js';
+export type { AdditiveClipOptions3D } from './AdditiveLayer3D.js';
+export { LookAt3D, createLookAt3D } from './LookAt3D.js';
+export type { LookAtJoint3D, LookAtOptions3D } from './LookAt3D.js';
+export { LimbIK3D, createLimbIK3D } from './LimbIK3D.js';
+export type { LimbIKOptions3D } from './LimbIK3D.js';
+export { SPRING_BONES3D_LIMITS, SpringBones3D, createSpringBones3D } from './SpringBones3D.js';
+export type { SpringBonesOptions3D, SpringChain3D, SpringCollider3D, SpringTuning3D } from './SpringBones3D.js';
+export { PoseStack3D, createPoseStack3D } from './PoseStack3D.js';
+export type { PoseStep3D } from './PoseStack3D.js';
+export {
+  CUTSCENE3D_LIMITS,
+  CUTSCENE_FORMAT_3D,
+  CUTSCENE_VERSION_3D,
+  Cutscene3D,
+  parseCutscene3D,
+  type CutsceneAnimationTrack3D,
+  type CutsceneCameraTrack3D,
+  type CutsceneClip3D,
+  type CutsceneCurve3D,
+  type CutsceneDocument3D,
+  type CutsceneEase3D,
+  type CutsceneEffectTrack3D,
+  type CutsceneEvent3D,
+  type CutsceneEventTrack3D,
+  type CutsceneFaceTrack3D,
+  type CutsceneFollow3D,
+  type CutsceneKey3D,
+  type CutsceneObjectTrack3D,
+  type CutscenePose3D,
+  type CutsceneShake3D,
+  type CutsceneShot3D,
+  type CutsceneSound3D,
+  type CutsceneSoundTrack3D,
+  type CutsceneSubtitle3D,
+  type CutsceneSubtitleTrack3D,
+  type CutsceneTrack3D,
+  type CutsceneVector3D
+} from './CutsceneDocument3D.js';
+export {
+  CutscenePlayer3D,
+  createCutscenePlayer3D,
+  createParticleEffect3D,
+  type CutsceneActor3D,
+  type CutsceneEffect3D,
+  type CutsceneEnd3D,
+  type CutsceneLens3D,
+  type CutsceneMoment3D,
+  type CutscenePlayerOptions3D,
+  type CutsceneSoundPort3D,
+  type CutsceneState3D
+} from './Cutscene3D.js';
+export {
+  FACE3D_LIMITS,
+  FACE_SHAPES_3D,
+  FaceLayer3D,
+  FacePlayer3D,
+  createFacePlayer3D,
+  type FaceIdleOptions3D,
+  type FaceOptions3D,
+  type FacePose3D,
+  type FaceShape3D
+} from './Face3D.js';
+export {
+  NAV_TILES3D_LIMITS,
+  NavLink3D,
+  NavObstacle3D,
+  NavSourceHandle3D,
+  TiledNavMesh3D,
+  createTiledNavMesh3D,
+  type NavFieldOptions3D,
+  type NavLinkOptions3D,
+  type NavObstacleOptions3D,
+  type NavPathLink3D,
+  type NavSourceOptions3D,
+  type NavTilePath3D,
+  type NavTilePathOptions3D,
+  type NavTileStats3D,
+  type TiledNavMeshOptions3D
+} from './NavigationTiles3D.js';
+export { serveNavigation3D, type NavPort3D } from './navTileCore3D.js';
+export {
+  NavTileAgent3D,
+  TiledNavCrowd3D,
+  createTiledNavCrowd3D,
+  type NavLinkUse3D,
+  type NavTileAgentOptions3D
+} from './NavigationCrowd3D.js';
+export { isHalfFloatPixels3D } from './Texture3D.js';
+export type { HalfFloatPixels3D } from './Texture3D.js';
+export { decodeBlockTexture3D } from './BlockDecode3D.js';
+export { StreamedTexture3D, createStreamedTexture3D } from './StreamedTexture3D.js';
+export type { StreamedTextureOptions3D, TextureRangeReader3D, TextureReadSignal3D } from './StreamedTexture3D.js';
+export { Weather3D, createWeather3D } from './Weather3D.js';
+export type { WeatherOptions3D } from './Weather3D.js';
+export { TEXTURE_ARRAY3D_LIMITS, TextureArray3D, createTextureArray3D } from './TextureArray3D.js';
+export type { TextureArrayOptions3D } from './TextureArray3D.js';
+export {
+  CharacterHead3D,
+  CharacterMaterial3D,
+  createCharacterHead3D,
+  createEyeMaterial3D,
+  createHairMaterial3D,
+  createSilkMaterial3D,
+  createSkinMaterial3D
+} from './CharacterMaterial3D.js';
+export type {
+  CharacterHeadOptions3D,
+  CharacterKind3D,
+  EyeMaterialOptions3D,
+  HairMaterialOptions3D,
+  SilkMaterialOptions3D,
+  SkinMaterialOptions3D,
+  StylizationOptions3D
+} from './CharacterMaterial3D.js';
+
+export {
+  TERRAIN_LAYERS3D_LIMITS,
+  createTerrainLayersMaterial3D,
+  createTerrainWeights3D,
+  packTerrainLayer3D,
+  setTerrainLayers3D
+} from './TerrainLayers3D.js';
+export type {
+  TerrainLayer3D,
+  TerrainLayerMaps3D,
+  TerrainLayerRule3D,
+  TerrainLayersMaterialOptions3D,
+  TerrainLayersSettings3D,
+  TerrainWeights3D,
+  TerrainWeightsOptions3D
+} from './TerrainLayers3D.js';
+
+// Indirect light: half-float environments, light probes and reflection probes.
+export { BakeTask3D, type BakeProgress3D } from './BakeTask3D.js';
+export {
+  createLiveRays3D,
+  createRayBudget3D,
+  type RayTier3D,
+  type RayBudget3D,
+  type RayBudgetOptions3D,
+  type LiveRayOptions3D,
+  type LiveRayHost3D,
+  type LiveRayView3D,
+  type LiveRayStats3D,
+  type LiveRays3D
+} from './LiveRays3D.js';
+export {
+  BAKE3D_LIMITS,
+  captureRayScene3D,
+  type BakeSceneOptions3D,
+  type BakeHit3D,
+  type RayScene3D
+} from './BakeGeometry3D.js';
+export { HdrCubeTexture3D, createHdrCubeTexture3D, startHdrCubeTexture3D } from './EnvironmentMap3D.js';
+export type { HdrCubeLevel3D, HdrCubeOptions3D } from './EnvironmentMap3D.js';
+export { SkyLight3D } from './SkyLight3D.js';
+export { LIGHT_PROBES3D_LIMITS, LightProbeVolume3D, startLightProbeBake3D } from './LightProbes3D.js';
+export type { LightProbeBakeOptions3D, LightProbeVolumeOptions3D, ProbeSun3D } from './LightProbes3D.js';
+export {
+  REFLECTION_PROBES3D_LIMITS,
+  ReflectionProbe3D,
+  type ReflectionProbeOptions3D
+} from './ReflectionProbe3D.js';
+export { IndirectLight3D } from './IndirectLight3D.js';
+export { createLightMapGeometry3D, type LightMapUvOptions3D } from './LightMapUv3D.js';
+export { bakeLightMap3D, type LightMapBakeOptions3D, type LightMapBakeResult3D } from './LightMapBake3D.js';

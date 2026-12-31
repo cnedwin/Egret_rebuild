@@ -6,6 +6,8 @@
 
 World3D 是白鹭的可选保留式 3D 场景图。应用构建由相机、灯光和网格组成的树，可在帧间自由修改，再交给渲染器绘制。
 
+[工台示例](world3d-workbench.md)介绍如何在卷页旁取景、连接截面制作道具，以及在动画更新后检查手的位置。
+
 模块提供三个显式入口。默认 Engine、Canvas 和共享 2D 入口不会加载其中任何内容。
 
 | 入口 | 内容 |
@@ -95,6 +97,8 @@ renderer.toneMapping = 'aces'
 
 标准材质参数可以覆盖默认值。这些预设利用现有光照模型近似高光效果，不模拟次表面散射或单根发丝。近景特写可以在帧预算允许时启用已有的后处理链。先校准曝光，再添加泛光，避免丢失面部层次。
 
+镜头附近的人物可以用[角色材质](world3d-characters.md)：皮肤下的透光、沿发丝的高光、隔着角膜的眼睛，还有手绘风格。
+
 ## 灯光与阴影
 
 环境光和半球光提供间接光。平行光、点光源和聚光灯为精确光源。一帧最多使用四个平行光、八个点光源和四个聚光灯。点光源或聚光灯点亮的数量超过上限时，每帧保留对相机最重要的几盏：先保留能照到相机所见之处的灯，再按强度除以一加距离平方取最亮的。点光源在 `range` 覆盖相机时算作照得到；聚光灯在其光锥（截止于 `range`）与相机视锥相交时算作照得到，检测用包围光锥的最小球，因此位于相机后方、背向视野照射的聚光灯，会把位置让给从远处照亮视野的聚光灯。没有设置范围或投射阴影的灯总是算作照得到。保留下来的灯仍按场景顺序排列。八盏之外的点光源，按同样的重要程度再取最多 256 盏，改为按屏幕分块照明（分块前向光照）：每帧为视口的每个分块列出范围覆盖它的灯，像素只累加这些灯。它们和那八盏一样提供漫反射和高光，但不投射阴影，因此分块照明的灯需要设置 `range`。`renderer.info.lightsTiled` 记录这些灯的数量；设置 `renderer.tiledLights = false` 则改为舍去。`renderer.info.lightsDropped` 记录被舍去的灯数。灯被舍去或重新保留时是立即切换的，灯很多的场景在会看出来的地方应按距离渐变强度。超出的平行光仍按遍历顺序忽略。
@@ -102,6 +106,30 @@ renderer.toneMapping = 'aces'
 标准材质按粗糙度和观察角度反射 `scene.environment`。没有环境贴图时，它改为通过同一近似反射环境光和半球光：环境光，加上反射方向朝上时半球光的天空色、朝下时的地面色。金属没有漫反射颜色，否则只会显示直接光源的高光，在仅有环境光时显得发黑或平淡；非金属会多出一层朝掠射角增强的微弱光泽。材质的 `environmentIntensity` 像缩放环境贴图一样缩放这一反射，设为 0 即可关闭。有环境贴图时，场景的绘制与原来相同。
 
 平行光和聚光灯可以投射阴影。最多四个阴影灯光共用一张深度图集，各占四分之一，并用 3x3 比较核过滤。图集边长由渲染器的画质决定。`shadow.mapSize` 是灯光在其四分之一区域一角绘制所用图块的边长（以纹素计）：默认值 0 占满这四分之一，正值向下取整为整纹素并以四分之一为上限，因此较小的图块绘制量更少、阴影更柔。点光源的四个面、分级灯光的每一级都使用它。过滤半径仍以纹素计，每个采样点都至少保持在图块内半个纹素处，因此灯光不会读到相邻图块的深度。`light.shadow` 设置体积、偏移、法线偏移和过滤半径。网格通过 `castShadow` 和 `receiveShadow` 选择参与。平行光把 `shadow.cascades` 设为 2 到 4 时，阴影按到相机的距离分级。每一级占用图集的一格，覆盖视野中的一段，最远到 `shadow.cascadeDistance`；`shadow.cascadeLambda` 让分割距离在均匀（0）与对数（1）之间变化。各级的体积是对齐到整纹素的包围球，相机移动或转动时阴影边缘保持稳定，相邻两级在接缝处混合。每个场景只有一个灯光分级，它的各级计入图集的四格。
+
+### 用较简单的模型投影
+
+投影物体落在阴影的哪几级里，阴影贴图就把它的全部三角形各画一遍。因此精细的人物往往先把阴影拖慢，画面本身反而还不慢。可以让一个较简单的网格替它投影：网格的 `layers` 不在相机的 `layerMask` 里时，不会被画出来，但仍会投影。把精细网格的 `castShadow` 关掉，再把简单网格绑到同一副骨架上：
+
+```ts
+const SHADOW_ONLY = 1 << 30
+body.castShadow = false
+figure.addChild(simpleBody)
+simpleBody.bind(body.skeleton!, body.bindMatrix)
+simpleBody.layers = SHADOW_ONLY
+simpleBody.castShadow = true
+simpleBody.pickable = false
+camera.layerMask &= ~SHADOW_ONLY
+```
+
+- 每个相机都有自己的 `layerMask`。镜子、小地图等其他相机也要去掉这一位，调用 `captureCubeTexture3D` 时传入 `layerMask`。`Water3D` 会跟随正在绘制它的相机。
+- 超出 `cullDistance` 的网格既不画也不投影。简单网格的这个距离，按影子可以消失的远近来设。
+- 射线会碰到每一层的网格，所以示例里设了 `pickable = false`。
+- 简单网格的表面要略微收在精细网格里面。凸出来的地方，会在精细网格上留下暗斑。
+
+在 Apple M4 Pro 上以 2560 × 1440 绘制十二个人物，每人 12 万个三角形，换成 2.4 万个三角形的网格投影后，一帧的三角形从 899 万降到 437 万。打开环境光遮蔽时，WebGPU 一帧从 6.6 毫秒降到 5.6 毫秒，WebGL2 从 9.5 毫秒降到 9.4 毫秒；关闭时分别从 5.5 毫秒降到 5.2 毫秒、从 7.4 毫秒降到 6.7 毫秒。两张画面平均相差 0.1 级（满级 255）。
+
+树木、石头等大量不动的物件会自己挑用哪个模型投影，见[海量物件与替身图](world3d-mass-instances.md)。
 
 ### 地面接触软阴影
 
@@ -138,7 +166,7 @@ function showFeet(renderHeight: number) {
 
 草块对照沿用同一份 15,100 株实例数据和相同引擎构建。按 12 米分成 48 批后，草的主颜色通道三角形减少 55.7%，全场三角形从每帧 589 万降到 576 万（−2.3%）。原生绘制从每帧 99.6 次升到 154.3 次，缓冲上传仍为 101,212 字节，浏览器帧间隔 p95 均为 4.3 ms。两对 CPU 提交 p95 分别从 0.6 降到 0.5 ms、从 0.5 升到 0.6 ms。反射回读一致，主画面有少量像素差异，因此保留原有单批次。
 
-蒙皮使用 `Bone3D` 节点和带逆绑定矩阵的 `Skeleton3D`；每个顶点的四个影响在 GPU 上混合。变形目标保存位置和可选的法线增量；一次绘制混合权重最大的八个目标。
+蒙皮使用 `Bone3D` 节点和带逆绑定矩阵的 `Skeleton3D`；每个顶点的四个影响在 GPU 上混合。变形目标保存位置和可选的法线增量；一次绘制混合权重最大的八个目标，设了 [`maxMorphInfluences`](world3d-morph-influences.md) 最多 32 个。
 
 `Lod3D` 按相机距离显示其中一个子节点：`lod.addLevel(near, 0).addLevel(far, 120)`，由渲染器每帧选择。某一级可以是 `InstancedMesh3D`，所以一块地的树木可以近处一组精细的、远处一组简化的。远处只需消失的东西（例如草），给网格设 `cullDistance`：从相机到其包围球近侧超过这个距离，就既不绘制也不投影（实例网格按全部实例的包围球计算）。`serializeScene3D` 不会写入它。只有负责选择层级的相机会设置显示的层级：`choosesLevels = false` 的相机（例如小地图）和所有反射绘制都按自身距离绘制合适的层级，不改动主相机设定的 `visible` 和 `currentLevel`。
 
@@ -146,6 +174,8 @@ function showFeet(renderHeight: number) {
 
 成群的动画角色可以一次绘制。`bakeAnimationTexture3D(root, mesh, clips, {fps})` 把每个动画片段采样到骨架上，按帧保存蒙皮网格每根骨骼的矩阵以及前 16 个变形目标的权重；烘焙结束后骨架恢复原状。`createSkinnedInstancedMesh3D(geometry, material, baked, capacity)` 随后不用骨架就能绘制蒙皮几何体的多个副本。每个实例有自己的变换和颜色；`setClipAt(index, clip, {time, speed, loop, fade})` 设置片段，其中 `fade` 从正在播放的片段交叉淡入；`setBlendAt(index, clip, weight, {sync})` 可以再按权重混入第二个片段，比如从走到跑。`lookBone` 指定一根骨骼，`setBoneRotationAt(index, x, y, z, w)` 让它在每个实例上绕自己的关节转动，比如头部。每帧调用一次 `crowd.update(deltaSeconds)`。只有在能覆盖所有使用的蒙皮、变形目标和骨骼姿态时，才设置以实例原点为中心的正 `crowd.cullRadius`。`cullPadding` 扩大这个半径。有可靠半径且不投射阴影时，相机视锥可剔除实例。开启 `cullInstances` 可启用剔除。未提供姿态包围半径或投射阴影的人群保留全部实例。`count` 及其别名 `total` 都是活动实例数，`drawCount` 报告已准备绘制的数量。原始 `instanceMatrices` 和 `instanceColors` 保留实例编号顺序，`instanceAnimation` 保持原有四值布局。剔除时使用单独的绘制数组。顶点阶段在烘焙表中查找姿态，这张表在 WebGL2 上是浮点纹理，在 WebGPU 上是存储缓冲区；最多应用八个变形目标；阴影使用同样的姿态。一个实例最多混合两个片段，被转动的骨骼不会带动它下面的骨骼；烘焙实例不使用切线、顶点颜色和第二套纹理坐标；法线贴图的绿色通道仍保留切线规定的方向。两个后端都不使用它们，以便绘制出相同的人群；WebGPU 一次绘制的四个顶点缓冲区现在已经容得下它们（见“WebGPU 顶点缓冲区”）。两帧之间的姿态按矩阵逐个混合，在默认每秒 30 帧时足够准确，低帧率下的快速旋转会有偏差。克隆会保留正在进行的淡入。绘制列表按批次节点原点排序。
 
+
+想让一个网格同时混合最多 32 个变形目标（说话的脸就需要），见[同时混合更多变形目标](world3d-morph-influences.md)。
 
 ## 动画
 
@@ -205,6 +235,8 @@ function updatePose(dt: number, landed: boolean, plantWeight: number) {
 每次采样动画前先调用 `restore()`，包括射线落空或脚正在抬起的帧，避免没有关键帧的关节累积修正。采样后，`apply` 以世界接触点沿地面法线加上足底高度作为脚踝目标，转动两段腿骨，让脚掌贴合坡面。默认沿用动画的屈膝方向，也可显式传入世界空间的膝盖朝向。摆腿时权重为 0，着地时逐渐升至 1。站稳后在静止地面上保持同一接触点可以防止滑步。目标超出可达范围时限制在腿长以内，不拉伸骨骼。超出范围或权重为 0 均返回 `false`。
 
 `createBoneSocket3D` 按骨架中唯一的骨骼名称建立子节点，可以单独调节局部偏移。挂载物跟随最终姿态，不增加蒙皮关节。调用 `socket.removeFromParent()` 解下挂点，挂载物仍由调用方管理。
+
+根运动、叠加层、注视、手扶兵器和飘动的头发，见[动画片段之上的角色动作](world3d-character-motion.md)。过场、脸部形状和口型，见[过场、表情和口型](world3d-cutscene.md)。
 
 ## 拾取
 
@@ -309,7 +341,7 @@ renderer.pollFrameTimings();
 console.table(frame.passes);
 ```
 
-总数汇总颜色、阴影、深度预通道、轮廓遮罩和后处理（`postprocess`）阶段。提交的三角形包含实例倍数和全屏绘制。阶段尺寸对应渲染附件，后处理记录最终输出尺寸。阴影阶段提供图集尺寸，以及每张阴影图或级联实际使用的边长。`renderer.info` 保留原有单次渲染的统计口径。
+总数汇总颜色、阴影、深度预通道、轮廓遮罩和后处理（`postprocess`）阶段。提交的三角形包含实例倍数和全屏绘制。阶段尺寸对应渲染附件，后处理记录最终输出尺寸。阴影阶段提供图集尺寸，以及每张阴影图或级联实际使用的边长。`renderer.info` 保留原有单次渲染的统计口径。`renderer.info.features` 按名字列出上一帧要求的可选部分，并说明每一项是已生效（`active`）、本设备不支持（`unavailable`）还是失败（`failed`）；后两种情况下，这一帧照常绘制，只是缺少该部分。
 
 CPU 提交耗时包含渲染列表处理和驱动等待。分阶段 CPU 耗时只统计各阶段内部操作。GPU 计时需显式启用，查询异步完成。轮询后重新读取 `pass.gpuTime` 可获得结果或状态。缺少计时计数器时返回不支持。计时失效和上下文丢失的样本会被丢弃。采样有数量上限，且不会等待 GPU 完成。 [WebGL2 计时查询规范](https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/)
 
@@ -420,6 +452,8 @@ glTF 法线贴图的绿色指向图片上方，而 `v` 朝下。文件里的切�
 
 glTF 不接受、但修正后不会丢失内容的数据会被修正：法线、切线和旋转归一化；权重缩放到总和为 1，若因此有变化则会告知。非有限数值、没有对应顶点的索引、没有对应骨骼的关节，以及类型错误的选项会以 `WORLD3D_INPUT_INVALID` 拒绝；超过 4 GiB 的文件以 `WORLD3D_BUDGET` 拒绝。
 
+BC5 法线贴图、BC6H 光照图，以及按显存预算逐级加载的 4K 贴图，见 [World3D 的电脑显卡贴图](world3d-desktop-textures.md)。
+
 ## 资源与场景保存
 
 `registerWorld3DAssets(engine.assets, options)` 注册 `GLTF_ASSET_3D`、`TEXTURE_ASSET_3D`、`CUBE_TEXTURE_ASSET_3D` 和 `SCENE_ASSET_3D` 的提供者。用 `engine.assets.acquire(createAssetRef(GLTF_ASSET_3D, url))` 获取。租约按引用计数：并发请求共用一次加载，取消会中止下载，最后一次释放会销毁该资源创建的全部面向 GPU 的对象。立方体纹理的 id 含有 `{face}`，依次替换为 `px`、`nx`、`py`、`ny`、`pz`、`nz`。
@@ -436,9 +470,11 @@ glTF 不接受、但修正后不会丢失内容的数据会被修正：法线、
 
 `postProcess.dof` 模糊比 `dofFocus` 加减 `dofRange`（世界单位）更近或更远的部分，最大模糊半径为 `dofRadius` 像素。清晰的像素不向周围采样，因此对焦的物体在模糊背景前保持清晰的边缘。
 
-`postProcess.custom = createCustomPost3D({key, glsl, wgsl, uniforms})` 在遮蔽和泛光之后、色调映射之前加入一个应用自定义的处理。它的函数 `customPost(color, uv)` 可以调用 `sceneColor(uv)` 和 `sceneDepth(uv)`（到相机平面的距离，世界单位），足以实现深度雾、接触阴影和边缘效果。十六个浮点数在 GLSL 中为 `uPostCustom[0..3]`，在 WGSL 中为 `params.custom[0..3]`。后处理结合采样点的屏幕坐标和逆投影矩阵重建深度，当相机覆盖完整的后处理目标时，适用于偏心和斜切投影。需要自定义投影时，将完整的可逆矩阵赋给 `camera.customProjection`。UV 的行在 GLSL 中自下而上、在 WGSL 中自上而下，因此 V 方向的偏移在两个后端上指向相反。
+`postProcess.custom = createCustomPost3D({key, glsl, wgsl, uniforms})` 在遮蔽和泛光之后、色调映射之前加入一个应用自定义的处理。它的函数 `customPost(color, uv)` 可以调用 `sceneColor(uv)` 和 `sceneDepth(uv)`（到相机平面的距离，世界单位），足以实现深度雾、接触阴影和边缘效果。十六个浮点数在 GLSL 中为 `uPostCustom[0..3]`，在 WGSL 中为 `params.custom[0..3]`。后处理结合采样点的屏幕坐标和逆投影矩阵重建深度，当相机覆盖完整的后处理目标时，适用于偏心和斜切投影。需要自定义投影时，将完整的可逆矩阵赋给 `camera.customProjection`。UV 的行在 GLSL 中自下而上、在 WGSL 中自上而下，因此 V 方向的偏移在两个后端上指向相反。需要多个处理，或者要放在链条的其他位置时，请使用[后期列表](world3d-post-passes.md)。屏幕空间反射、自动曝光、`.cube` 调色表和运动模糊见[写实世界的画面效果](world3d-post-effects.md)。
 
 开启后处理时，画布多重采样不生效。`postProcess.msaa` 改为对场景本身做多重采样，再把它的颜色和深度解析到后处理链的目标中；它平滑几何边缘，而 FXAA 会让整幅画面略微变糊。两者可以同时开启，`msaa` 默认关闭。渲染器在设备为场景颜色格式和深度提供的采样数中取不超过 4 的最大值。WebGL2 通过 `getInternalformatParameter` 查询半浮点（或 8 位 sRGB）颜色和 24 位深度，并用一次 blit 解析。WebGPU 对半浮点颜色总是提供 4 个采样，在通道结束时解析颜色，并用一个额外的小通道复制第一个深度采样。设备没有提供采样数，或 WebGL2 的多重采样存储不完整时，场景按单采样绘制，并改用 FXAA；`renderer.info.postSamples` 给出上一帧的采样数。4 采样的半浮点场景约占单采样目标四倍的显存。场景背景色会和场景一起做色调映射。`new RenderTarget3D(width, height, {format: 'rgba16f'})` 让应用为自己的处理使用同样的半浮点存储；这类目标跳过色调映射，也不能按字节回读。不支持浮点颜色缓冲的 WebGL2 设备退回 8 位存储；列出了浮点颜色缓冲、却使半浮点帧缓冲不完整的设备也是如此：该目标以及此后这个渲染器上的所有半浮点目标（包括后处理链自身的目标）都改用 8 位存储，而不是创建失败。
+
+`postProcess.temporal` 改为累积多帧画面，头发、草和铁丝网也会稳定下来，场景还可以只按输出的三分之二绘制：见[时间抗锯齿](world3d-temporal.md)。
 
 ## 2D 与 3D 同屏
 
@@ -532,11 +568,13 @@ worker.onmessage = ({ data }) => world.createBody({ type: 'static', shape: { typ
 
 以上位置都在世界坐标里。7.3.2 之后的引擎里，用 `objectSpace: true` 创建的钩子还能读取几何体自己坐标中的表面，也就是摆姿势、实例化和变换之前的位置，这样图案会固定在移动的模型上。它的片元钩子和法线钩子可以使用 `objectPosition`、`objectNormal`（该处几何体的法线；没有法线时取三角面朝向相机一侧的法线）和 `objectSlopeToWorld(slope, normal)`。后者把高度在 `objectPosition` 上的坡度变成世界中沿表面的向量。这些名称在 GLSL 和 WGSL 中相同。只有这类钩子会让顶点阶段多传两个值，其他程序的生成方式不变。[表面材质](world3d-character-shapes.md#固定在模型上的表面space-object)的 `space: 'object'` 就用到它。
 
+着色器的钩子还可以读取最多四张自带的贴图，其中一张可以是贴图数组，一个名字下放多张图。见[自定义着色的自带贴图](world3d-shader-textures.md)。
+
 ## 点光源阴影、环境与视口
 
 可以有一个点光源投射阴影（`createPointLight3D({castShadow: true})`）。它通过四面体的四个面绘制四张阴影图，用普通透视阴影图覆盖所有方向，过滤方式与其他灯光相同。它占用整张图集，在没有平行光或聚光灯投射阴影时生效。
 
-`parseRgbe3D(bytes)` 解码 Radiance `.hdr` 文件，`createCubeTextureFromEquirect3D(image, {size, exposure, maxValue})` 把全景图转换为立方体纹理，用于 `scene.background` 和 `scene.environment`。立方体各面在曝光和高光压缩后以 8 位保存。`captureCubeTexture3D(renderer, scene, position, options)` 把某一点周围的场景烘焙成立方体纹理，用于局部反射；它需要回读像素，适合在加载时使用。各面保存不经渲染器色调曲线的线性光，以 8 位存储并截断到 1；显示这个立方体的视图（用作环境或背景时）只应用一次色调曲线。
+`parseRgbe3D(bytes)` 解码 Radiance `.hdr` 文件，`createCubeTextureFromEquirect3D(image, {size, exposure, maxValue})` 把全景图转换为立方体纹理，用于 `scene.background` 和 `scene.environment`。立方体各面在曝光和高光压缩后以 8 位保存。`captureCubeTexture3D(renderer, scene, position, options)` 把某一点周围的场景烘焙成立方体纹理，用于局部反射；它需要回读像素，适合在加载时使用。各面保存不经渲染器色调曲线的线性光，以 8 位存储并截断到 1；显示这个立方体的视图（用作环境或背景时）只应用一次色调曲线。半浮点环境图、光照探针和反射探针见[间接光](world3d-indirect-light.md)。
 
 `renderer.viewport = [x, y, width, height]`（0 到 1，原点在左下角）把绘制限制在输出的一部分，`renderer.autoClear = false` 保留之前的视图已绘制的内容。两者配合，在一帧内多次调用 `render()` 即可实现分屏、小地图和画中画。要让两个后端画面一致，请让矩形保持在输出之内。矩形超出边缘时，WebGL2 会裁剪：可见部分保持整个矩形给出的比例和位置。WebGPU 只能在目标之内绘制，因此会把矩形移回目标内，并收窄到剩余的空间，画面因而移动和压缩；完全在输出之外的矩形会被压进最后一行或一列像素，而不是什么都不画。7.3 不让 WebGPU 像 WebGL2 一样裁剪，因为后期处理的合成和屏幕空间通道都要随之修改。
 
@@ -562,13 +600,17 @@ worker.onmessage = ({ data }) => world.createBody({ type: 'static', shape: { typ
 
 导航网格按传入的三角形原样使用：不做体素化，也不向内收缩，因此可行走的三角形本身应当与墙保持距离，或者在寻路时传入 `agentRadius`。角色之间只靠简单的互相推开来避让，不预测碰撞；也没有跳跃、梯子这类网格外连接。
 
+大世界请用[分块导航](world3d-navigation-tiles.md)：它只在玩家周围建立可走的地面，支持会移动的障碍物、跳跃点、梯子和后台线程。
+
 ## 地形与水面
 
 `createHeightField3D({columns, rows, width, depth, heights | sample})` 在以原点为中心的规则网格上保存高度；`createHeightFieldFromPixels3D(pixels, {width, depth, minHeight, maxHeight, encoding})` 从已解码的图像读取高度，可取红色通道的 8 位，或红、绿两个通道合成的 16 位。`heightAt(x, z)` 沿用绘制和碰撞所用的每格两个三角形，`normalAt` 给出平滑法线，`raycast(origin, direction, limit)` 以半格步长让射线走到地表。写入 `heights` 之后调用 `refresh()`。
 
-`createTerrain3D(field, material, {chunkCells, levels, lodDistance, skirtDepth, uvScale, colorAt})` 把高度场绘制成一组分块网格。每帧绘制前，各分块按到相机的距离选择细节层级：`lodDistance` 以内用完整细节，距离每翻一倍，每边采样数减半。不同层级的相邻分块靠边缘下垂的裙边遮住缝隙；法线始终取自完整细节的高度场，层级切换时光照不会跳变。`colorAt(height, slope, x, z, out)` 为每个采样写入顶点颜色，配合开启 `vertexColors` 的材质做出沙地、草地、岩石和积雪的分带；`lodBias` 整体偏移层级，`chunkLevels` 和 `triangleCount` 报告当前绘制的内容。修改高度场后，分块在下一帧重建。创建地形时会在分配分块几何体前检查两个上限，分别是 4,096 个分块，以及所有可缓存细节层级的顶点和索引缓冲合计 128 MiB。启用裙边或顶点颜色时，其缓冲计入预算。
+`createTerrain3D(field, material, {chunkCells, levels, lodDistance, skirtDepth, uvScale, colorAt})` 把高度场绘制成一组分块网格。每帧绘制前，各分块按到相机的距离选择细节层级：`lodDistance` 以内用完整细节，距离每翻一倍，每边采样数减半。不同层级的相邻分块靠边缘下垂的裙边遮住缝隙；法线始终取自完整细节的高度场，层级切换时光照不会跳变。`colorAt(height, slope, x, z, out)` 为每个采样写入顶点颜色，配合开启 `vertexColors` 的材质做出沙地、草地、岩石和积雪的分带；`lodBias` 整体偏移层级，`chunkLevels` 和 `triangleCount` 报告当前绘制的内容。修改高度场后，分块在下一帧重建。创建地形时会在分配分块几何体前检查两个上限，分别是 4,096 个分块，以及所有可缓存细节层级的顶点和索引缓冲合计 128 MiB。启用裙边或顶点颜色时，其缓冲计入预算。最多十六种地面沿着石头相接，并处理悬崖、雨和雪，见[多层地面](world3d-terrain-layers.md)。
 
 `field.createShape()` 把完整细节的三角形作为 `mesh` 碰撞形状返回，用于静态刚体，于是球、胶囊、盒子、凸包、角色控制器和物理射线面对的是同一片地面。盒子和凸包与网格的碰撞同时得到加强：一步之内角已经穿过表面，或者网格的棱脊从两个角之间顶入，现在都会产生接触。
+
+分轴网格、河流、泡沫和转风见[水面、河流与船舶航迹](world3d-water.md)。可沿岸[布置岩石](world3d-rocks.md)，再为静态表面[烘焙间接光](world3d-baking.md)。在支持的 Windows 播放器上，还可尝试[实时水面倒影与太阳软阴影](world3d-live-rays.md)。
 
 `createWater3D({width, depth, segments, color, amplitude, wavelength, speed, direction, steepness, rippleStrength, clarity, thickness, reflectionSize})` 是一块水平水面：四组叠加的波浪移动顶点和着色法线，另有随距离减弱的细小涟漪。水下的景物通过与玻璃相同的折射被弯折后看到；天空的反射来自场景的环境贴图。每帧调用 `water.update(deltaSeconds)`；在主画面之前调用 `water.renderReflection(renderer, scene, camera)`，可得到场景的真实镜像。`water.heightAt(x, z)` 在 CPU 上计算同一组波浪，供漂浮物使用。`createWaterMaterial3D` 只返回材质，可用于自己的几何体。
 
@@ -602,7 +644,7 @@ WebGL2 上，将 `reflection.createPass(camera, hidden)` 作为 `preparePrograms
 
 `createGpuParticles3D({count, lifetime, speed, direction, spread, gravity, drag, startSize, endScale, rotation, spin, startColor, endColor, startOpacity, endOpacity, fadeIn, fadeOut, shape, loop, duration, map, blending, softness})` 在顶点阶段计算粒子运动。每个粒子的起点、出生时间、速度、寿命、大小和旋转只写入一次；每帧只有时间在变，由 `update(deltaSeconds)` 设置。循环发射器是一股在时间 0 就已稳定运行的粒子流；`loop: false` 是一次爆发，可用 `isFinished` 查询结束、用 `restart()` 重放。大约一百万个粒子以内都是一次绘制，CPU 每帧不做任何逐粒子工作。代价是运动必须符合公式：发射、重力和阻力。启用 `floor` 后使用无阻力的弹道运动，`bounce` 控制粒子与水平地面发生的一次反弹。粒子已接触地面且向下运动时可以立即反弹。局部空间的剔除包围体涵盖反弹前后的两段弹道。`space: 'world'` 让粒子在发射器移走后留在发射时的位置；如果粒子使用自己的几何体和材质，此时它按场景的坐标轴摆放，与发射器的旋转和镜像无关，`sorted: true` 让远处的粒子先画，适合透明混合的烟雾；这两项各需要 CPU 遍历一遍粒子，分别发生在每次更新时和每次绘制前。可在运行时切换 `sorted`。关闭排序会恢复实例编号顺序，`positionAt()` 和 `respawn()` 始终使用相同的粒子编号。需要与场景几何体碰撞，或受变化的力牵引的粒子仍应使用 `ParticleEmitter3D`。
 
-`material.softness` 让混合材质在接近其后方实体几何的那段距离内逐渐淡出，而不是留下一条生硬的交线：软粒子、薄雾、光锥都用得上。两种粒子发射器都接受这个参数。只要有可见的混合材质需要它，渲染器就把不透明三角形的深度绘制到与输出同样大小的纹理中。这次额外的深度绘制采用相机视图的面剔除规则和材质的多边形偏移。
+`material.softness` 让混合材质在接近其后方实体几何的那段距离内逐渐淡出，而不是留下一条生硬的交线：软粒子、薄雾、光锥都用得上。两种粒子发射器都接受这个参数。只要有可见的混合材质需要它，渲染器就把不透明三角形的深度绘制到与输出同样大小的纹理中。这次额外的深度绘制采用相机视图的面剔除规则和材质的多边形偏移。后处理链绘制场景时，若没有开多重采样、视口和裁剪面，而不透明三角形又很多（WebGPU 约 20 万，WebGL2 约 200 万），就直接取用场景自己画不透明物体时留下的深度，画面不变。开了时间抗锯齿时，软边贴着镂空贴图在画面上实际显示的边缘，和额外绘制的深度相差不到一个像素。
 
 `createVolumetricFog3D({color, density, height, falloff, distance, anisotropy, sunStrength, ambientStrength, lightStrength})` 是受光照的雾。把它加到场景根节点下：每次绘制前它会自己移到相机前方，每个像素的视线分 24 步走到其后方的实体场景。每一步的雾都会散射到达那里的光：平行光通过各自的阴影贴图（包括级联），因此无论太阳是否在画面内，空气中都会出现光柱和影柱；聚光灯带有光锥和阴影；另有点光源和环境光。它不需要后处理。它是取代而不是叠加 `scene.fog`，点光源不会在雾中投下阴影，密度没有噪声和局部体积，开销是每个像素 24 步、每步读取所有光源。
 

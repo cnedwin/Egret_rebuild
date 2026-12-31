@@ -60,6 +60,7 @@ await play({
 | `width`、`height` | 舞台大小，使用游戏自己的单位：大于 0 的整数。画布会缩放以适应页面，并保持这个比例 | 必填 |
 | `background` | 每帧清除成的颜色。舞台铺满窗口时，画布后面也是这个颜色 | 黑色 |
 | `transparent` | `true` 时每帧清为透明，页面上位于画布下面的内容会透出来 | 绘制背景色 |
+| `passThroughTo` | 配合 `transparent: true` 指定接收界面空白处指针事件的下层画布 | 浏览器中由 Play 接收输入 |
 | `audio` | 内置音效和音乐；`true` 要求 Web Audio，`false` 交给游戏自行管理 | 有可用实时 Web Audio 构造器时自动启用 |
 | `setup(game)` | 搭建游戏；可以是 `async` | 什么都不搭建 |
 | `update(seconds, game)` | 游戏的一步 | 没有这一步 |
@@ -173,6 +174,19 @@ setup(g) {
 游戏可以显式声明只在游戏过程中接管的浏览器快捷键：`const release = game.keys.claim('Tab', () => playing)`。谓词为真且游戏有键盘焦点时，该键进入游戏键盘快照，不用于非模态视图切焦或页面导航。已打开的模态视图或提问优先于声明。谓词为假时，原生视图焦点及普通嵌入页面导航不变。调用返回的函数可注销声明；重新开始或销毁也会清除游戏的声明。
 
 嵌入的画布没有 `tabindex` 时，游戏会在运行期间补上 `0`；已有的值（如 `-1`）会保留。如果舞台只作装饰、交互全部由 HTML 控件负责，可给舞台容器设置 `inert`。`transparent: true` 会让渲染表面和引擎创建的容器都透出页面背景。调用方提供的画布保留自有样式。
+
+在浏览器中，只设 `transparent: true` 时，指针事件仍由 Play 接收。要让玩家从界面空白处拖动场景，先把 Play 画布放在场景画布上方，再将 `PlayOptions.passThroughTo` 设为下层画布。两块画布要分开，下层必须是已接入同一文档的 `HTMLCanvasElement`。
+
+```js
+const game = await play({
+  width: 960, height: 540, canvas: uiCanvas,
+  transparent: true, passThroughTo: sceneCanvas
+});
+```
+
+在两块画布重叠的范围内，按在界面空白处，事件会转给下层画布。按在控件上，事件留给 Play。拖动始终由按下时的那一层处理，即使指针经过按钮也不会换层。Play 弹窗打开时也会拦住传向场景的输入。转发的是事件副本，`isTrusted === false`。浏览器要求真实用户手势的操作需用原始事件触发。
+
+[原生桌面 WebGPU](world3d-pc-webgpu.md) 已自动把空白处的输入交给主画布，省略此选项即可。小游戏、`play3d` 和 `play3dAttached` 不接受该选项。
 
 固定比例的游戏可以使用 `fit: 'contain'` 留边，再用 `@egret/engine/web/semantics` 的 `createBrowserSemantics({ semantics, canvas: game.canvas, width, height })` 传入舞台逻辑宽高。语义投影按留边区域内的画布实测位置和尺寸换算。祖先支持沿坐标轴的正向 CSS 缩放和平移。如果只改了祖先的 CSS 变换，尺寸未发生变化，请调用 `projection.sync()`。页面自己加上的旋转、倾斜、镜像和透视会被拒绝。引擎因 [`orientation`](screen-fit.md#只为一个方向做的游戏) 转过来的画布，投影会跟着转。
 

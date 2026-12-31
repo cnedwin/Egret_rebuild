@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-30",
+  "en": {
+    "title": "World3D ground takes sixteen layers that meet along their stones, with cliffs, rain and snow",
+    "body": "`createTerrainLayersMaterial3D` draws one to sixteen ground materials, each with colour, bumps, roughness and height. Borders follow the stones, steep ground is projected from its sides, repeats are broken up, and `scene.weather` wets the ground, fills puddles and lays snow. `createTerrainWeights3D` makes the weight map from height, slope and patches, `packTerrainLayer3D` packs the pictures, and `setTerrainLayers3D` changes the settings while the game runs. The layers need WebGPU; WebGL2 and native players draw a small picture of the whole ground in their place. Existing terrain materials are unchanged. See [ground of many layers](docs/world3d-terrain-layers.md)."
+  },
+  "zh": {
+    "title": "World3D 地面最多可以铺十六层，沿着石头相接，并支持悬崖、雨和雪",
+    "body": "`createTerrainLayersMaterial3D` 绘制一到十六种地面，每种都有颜色、凹凸、粗糙度和高度。交界沿着石头走，陡坡从侧面投影，重复的贴图会被打散；`scene.weather` 能打湿地面、积水和盖雪。`createTerrainWeights3D` 按高度、坡度和成片规则生成权重图，`packTerrainLayer3D` 合并贴图，`setTerrainLayers3D` 可以在运行时改设置。各层需要 WebGPU；WebGL2 和原生播放器改画一张代表整块地面的小图。已有的地形材质没有变化。详见[多层地面](docs/world3d-terrain-layers.md)。"
+  },
+  "guide": [
+    "terrain-layers"
+  ]
+}

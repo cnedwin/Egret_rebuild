@@ -1,0 +1,46 @@
+---
+id: cutscene-file
+title: Write the JSON of a cutscene: shots, clips, faces and events
+applies: [world3d]
+triggers: [parseCutscene3D, "cutscene json", "camera shot", "dolly shot", "handheld camera shake", "depth of field in a shot", "过场 JSON", "推镜头", "手持晃动", "分镜表"]
+local: [json]
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-cutscene.md, line: 34, commit: 17ec108ea9cbd2510fb315fe1ae6cf136928352a, pin: 17ec108ea9cbd2510fb315fe1ae6cf136928352a }
+engine: 17ec108ea9cbd2510fb315fe1ae6cf136928352a
+---
+
+# Write the JSON of a cutscene: shots, clips, faces and events
+
+```js
+import { parseCutscene3D } from '@egret/engine/world3d';
+
+const cutscene = parseCutscene3D({
+  format: 'egret-cutscene', // CUTSCENE_FORMAT_3D
+  version: 1, // CUTSCENE_VERSION_3D
+  duration: 12,
+  poses: { smile: { mouthSmileLeft: 0.7, mouthSmileRight: 0.7 } },
+  tracks: [
+    { type: 'camera', blendOut: 0.8, shots: [
+      { time: 0, focalLength: 32, lookAt: [0, 1.3, 0],
+        position: [{ time: 0, value: [2, 2, 8], ease: 'smooth' }, { time: 4, value: [1, 1.6, 5] }] },
+      { time: 4, position: [-1, 1.7, 0.5], lookAt: { object: 'heroHead' }, focus: { object: 'heroHead' },
+        aperture: 1.8, shake: { seed: 3 } }
+    ] },
+    { type: 'animation', actor: 'hero', clips: [{ clip: 'walk', time: 0, duration: 3.5, fadeOut: 0.5 }] },
+    { type: 'face', face: 'hero', layer: 'expression', cues: [{ pose: 'smile', time: 4, duration: 3, fadeIn: 0.4 }] },
+    { type: 'object', object: 'door', keep: true, visible: [{ time: 2, value: false }] },
+    { type: 'subtitle', cues: [{ text: 'At last.', time: 4, duration: 2 }] },
+    { type: 'event', events: [{ name: 'letter-given', time: 9, catchUp: true }] }
+  ]
+});
+```
+
+- `effect` and `sound` tracks have `cues` too. Angles are radians; only the camera's `fov` is degrees.
+- A shot cuts in at once. An ease belongs to the key it starts from; `spline` passes through keys without stopping.
+- If a track outlasts its clip, the clip loops back to its first pose. Use `loop: false` to hold the last pose. At the very end of the cutscene a whole cycle ends in its last pose.
+- Later clips and tracks play over earlier ones. `mask` keeps a track to some bones.
+- A mistake names its track, its key and the reason. Limits: `CUTSCENE3D_LIMITS`.
+
+Types: `Cutscene3D`, `CutsceneDocument3D`, `CutsceneTrack3D`, `CutsceneCameraTrack3D`, `CutsceneShot3D`, `CutsceneFollow3D`, `CutsceneShake3D`, `CutsceneVector3D`, `CutsceneKey3D`, `CutsceneCurve3D`, `CutsceneEase3D`, `CutsceneAnimationTrack3D`, `CutsceneClip3D`, `CutsceneFaceTrack3D`, `CutscenePose3D`, `CutsceneObjectTrack3D`, `CutsceneEffectTrack3D`, `CutsceneSoundTrack3D`, `CutsceneSound3D`, `CutsceneSubtitleTrack3D`, `CutsceneSubtitle3D`, `CutsceneEventTrack3D`, `CutsceneEvent3D`.
+
+中文补充：切镜不插值；想要推镜，就在同一个镜头里给 `position` 写两个关键帧。
