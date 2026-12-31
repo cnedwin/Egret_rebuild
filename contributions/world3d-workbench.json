@@ -58,6 +58,10 @@
     {
       "path": "knowledge-base/Cns/docs/world3d-workbench.md",
       "originRole": "First-party Chinese guide to camera fitting, lofted geometry and hand contact, developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/world3d-workbench.txt",
+      "originRole": "First-party topic card for fitting a shot, lofting a prop and checking contact. AI-assisted under Apache-2.0."
     }
   ],
   "documents": [
