@@ -21,7 +21,7 @@ The planner visits visible branches, considers every LOD candidate and uses the 
 
 - The draw path supplies the feature selection, vertex input layout, pipeline key, descriptor and device cache. Candidates cover opaque, masked, blended and transmitting surfaces, explicit instances with optional colors, matrix batches, shadow casters and receivers, soft-particle depth, and the material passes for canvas, render targets, HDR MSAA and untoned overlays.
 - The planner can compile extra variants. Keep the scene and settings stable while preparing. Repeat after changes to layout, visibility, shader keys, winding, lighting, material state or output. Geometry generated only by callbacks and subsequent edits may require first-use compilation. Use distinct keys for different custom shaders.
-- Skyboxes, mip generation, full-screen effects, depth resolve, outline masks and dedicated reflection passes are outside this API. Resource uploads, bind groups and driver work can still cost time on the first frame.
+- Ordinary 2D material maps can trigger compilation of mip pipelines. Uploads still generate the levels. Warmup also considers the skybox and post-processing chain. Prepare outline masks and dedicated reflection passes separately. Resource uploads, bind groups and driver work can still cost time on the first frame.
 
 ## Failure and recovery
 

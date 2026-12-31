@@ -10,6 +10,7 @@ import {
   Bone3D,
   Geometry3D,
   InstancedMesh3D,
+  Lod3D,
   mat4Compose,
   Mesh3D,
   Object3D,
@@ -627,6 +628,317 @@ test('VS04 normal and color uploads are independent, including same-version repl
   }
 });
 
+test('geometry staging shares ordinary, automatic and explicit instance layouts with the first draw', async t => {
+  const { canvas, device, writes, draws, submits } = gpuStandIn(t);
+  const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+  const geometry = fullGeometry(),
+    material = fullMaterial(),
+    normal = geometry.getAttribute('normal');
+  normal.dynamic = true;
+  const { scene, camera } = view(...Array.from({ length: 8 }, () => new Mesh3D(geometry, material)));
+  t.after(() => {
+    renderer.dispose();
+    geometry.dispose();
+    material.dispose();
+  });
+  writes.length = 0;
+  const yields = [];
+  const options = { yieldFrame: async () => yields.push(writes.length), maxPerSlice: 1 };
+  await renderer.prepareSceneGeometry(scene, camera, options);
+  assert.equal(yields[0], 0);
+  assert.equal(yields.at(-1), writes.length);
+  assert.ok(
+    yields.some(n => n > 0 && n < writes.length),
+    'automatic layouts crossed a frame'
+  );
+  assert.equal(submits(), 0);
+  assert.equal(draws.length, 0);
+  const staged = new Set(writes.map(write => write.buffer));
+  const verify = () => {
+    writes.length = 0;
+    draws.length = 0;
+    assert.equal(renderer.render(scene, camera), true);
+    assert.ok(draws.length);
+    for (const draw of draws) {
+      const streams = readOf(draw).buffers;
+      streams.forEach(({ instance }, i) => {
+        if (!instance) assert.ok(staged.has(draw.vertices[i]));
+      });
+    }
+    assert.ok(!writes.some(w => staged.has(w.buffer) || w.buffer.usage & 16));
+  };
+  verify();
+  assert.equal(draws.length, 1);
+  renderer.autoInstancing = false;
+  scene.addChild(new InstancedMesh3D(geometry, material, 2));
+  verify();
+  assert.equal(draws.length, 9);
+  // Version checks must not reuse the last draw's serial or a previous preparation.
+  for (let i = 0; i < 2; i++) {
+    writes.length = 0;
+    normal.touch();
+    await renderer.prepareSceneGeometry(scene, camera, options);
+    assert.ok(writes.some(w => staged.has(w.buffer)));
+  }
+  verify();
+  geometry.dispose();
+  for (const buffer of staged) assert.equal(buffer.destroyed, 1);
+});
+
+test('geometry staging culls by view, respects LOD and skips draw hooks, retaining offscreen shadow casters', async t => {
+  const { canvas, device, writes, draws } = gpuStandIn(t);
+  const renderer = await createWebGPURenderer3D({ canvas, device });
+  const material = createUnlitMaterial3D({});
+  const meshes = Array.from({ length: 7 }, () => new Mesh3D(createBoxGeometry3D(), material));
+  t.after(() => {
+    renderer.dispose();
+    for (const mesh of meshes) mesh.geometry.dispose();
+    material.dispose();
+  });
+  const [near, far, hidden, outside, other, distant, caster] = meshes;
+  for (const mesh of meshes) mesh.castShadow = false;
+  const lod = new Lod3D();
+  lod.addLevel(near, 0).addLevel(far, 20);
+  near.beforeRender = () => assert.fail('must not run draw hooks');
+  hidden.visible = false;
+  outside.setPosition(100, 0, 0);
+  other.layers = 2;
+  distant.cullDistance = 1;
+  caster.castShadow = true;
+  caster.setPosition(100, 0, 0);
+  const { scene, camera } = view(lod, hidden, outside, other, distant, caster);
+  camera.layerMask = 1;
+  const boundaries = [];
+  const indices = () => writes.filter(w => w.buffer.usage & 16).length;
+  await renderer.prepareSceneGeometry(scene, camera, {
+    yieldFrame: async () => boundaries.push(indices()),
+    maxBytesPerSlice: 1
+  });
+  assert.equal(indices(), 2);
+  assert.deepEqual([...new Set(boundaries)], [0, 1, 2]);
+  assert.equal(lod.currentLevel, -1);
+  assert.equal(draws.length, 0);
+  const owns = mesh => writes.some(w => w.memory === mesh.geometry.getAttribute('position').data.buffer);
+  assert.deepEqual(meshes.map(owns), [true, false, false, false, false, false, true]);
+});
+
+test('staging includes the level retained by hysteresis without changing the selection', async t => {
+  const { canvas, device, writes, draws } = gpuStandIn(t);
+  const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+  const material = createUnlitMaterial3D({});
+  const near = new Mesh3D(createBoxGeometry3D(), material);
+  const far = new Mesh3D(createBoxGeometry3D(), material);
+  t.after(() => {
+    renderer.dispose();
+    near.geometry.dispose();
+    far.geometry.dispose();
+    material.dispose();
+  });
+  const lod = new Lod3D();
+  lod.addLevel(near, 0).addLevel(far, 20);
+  lod.hysteresis = 0.1;
+  const { scene, camera } = view(lod);
+  lod.select(0, 0, 8, camera);
+  camera.setPosition(0, 0, 20.5).lookAt(0, 0, 0);
+  assert.equal(lod.levelFor(0, 0, 20.5, camera), 1);
+  const selection = () => [lod.currentLevel, near.visible, far.visible];
+  assert.deepEqual(selection(), [0, true, false]);
+  writes.length = 0;
+  await renderer.prepareSceneGeometry(scene, camera, { yieldFrame: async () => {} });
+  assert.deepEqual(selection(), [0, true, false]);
+  const position = writes.find(w => w.memory === near.geometry.getAttribute('position').data.buffer);
+  assert.ok(position, 'the previous level can remain visible up to distance 21');
+  writes.length = 0;
+  assert.equal(renderer.render(scene, camera), true);
+  assert.deepEqual(selection(), [0, true, false]);
+  assert.equal(draws.length, 1);
+  assert.equal(draws[0].vertices[0], position.buffer);
+  assert.ok(!writes.some(w => w.buffer.usage & (16 | 32)));
+});
+
+test('a rejected attribute edit between staging slices must not reach the device', async t => {
+  const { canvas, device, writes } = gpuStandIn(t);
+  const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+  const material = createUnlitMaterial3D({});
+  const a = createBoxGeometry3D(),
+    b = createBoxGeometry3D();
+  const { scene, camera } = view(new Mesh3D(a, material), new Mesh3D(b, material));
+  t.after(() => {
+    renderer.dispose();
+    a.dispose();
+    b.dispose();
+    material.dispose();
+  });
+  const position = b.getAttribute('position');
+  const before = position.data[0];
+  let edited = false;
+  const yieldFrame = async () => {
+    if (edited || !writes.some(w => w.buffer.usage & 16)) return;
+    edited = true;
+    position.data[0] = NaN;
+    assert.throws(() => position.touch(), { code: 'WORLD3D_INPUT_INVALID' });
+  };
+  await assert.rejects(renderer.prepareSceneGeometry(scene, camera, { maxPerSlice: 1, yieldFrame }), {
+    code: 'WORLD3D_INPUT_INVALID'
+  });
+  assert.equal(edited, true);
+  assert.ok(!writes.some(w => w.memory === position.data.buffer));
+  position.data[0] = before;
+  position.touch();
+  await renderer.prepareSceneGeometry(scene, camera, { yieldFrame });
+  assert.equal(writes.filter(w => w.buffer.usage & 16).length, 2);
+});
+
+for (const reason of ['abort', 'resource', 'renderer', 'replace']) {
+  test(`staging stops after one slice on ${reason} and never writes to a replacement device`, async t => {
+    const first = gpuStandIn(t),
+      loss = Promise.withResolvers();
+    first.device.lost = loss.promise;
+    const renderer = await createWebGPURenderer3D({ canvas: first.canvas, device: first.device, shadows: false });
+    const material = createUnlitMaterial3D({});
+    const a = createBoxGeometry3D(),
+      b = createBoxGeometry3D();
+    const { scene, camera } = view(new Mesh3D(a, material), new Mesh3D(b, material));
+    t.after(() => {
+      renderer.dispose();
+      a.dispose();
+      b.dispose();
+      material.dispose();
+    });
+    const controller = new AbortController();
+    const code =
+      reason === 'abort'
+        ? 'WORLD3D_RESOURCE_FAILED'
+        : reason === 'replace'
+          ? 'WORLD3D_CONTEXT_LOST'
+          : 'WORLD3D_DISPOSED';
+    const indices = gpu => gpu.writes.filter(w => w.buffer.usage & 16).length;
+    let second;
+    const yieldFrame = async () => {
+      if (!indices(first)) return;
+      if (reason === 'abort') controller.abort('left');
+      if (reason === 'resource') b.dispose();
+      if (reason === 'renderer') renderer.dispose();
+      if (reason === 'replace') {
+        loss.resolve({ message: 'device lost' });
+        await loss.promise;
+        second = gpuStandIn(t);
+        await renderer.restoreDevice(second.device);
+      }
+    };
+    await assert.rejects(
+      renderer.prepareSceneGeometry(scene, camera, { maxPerSlice: 1, signal: controller.signal, yieldFrame }),
+      { code }
+    );
+    assert.equal(indices(first), 1);
+    if (second) assert.equal(indices(second), 0);
+    if (reason === 'abort' || second) {
+      await renderer.prepareSceneGeometry(scene, camera, { yieldFrame: async () => {} });
+      assert.equal(indices(second ?? first), 2);
+    }
+  });
+}
+
+test('geometry staging validates input, ends on a frame boundary and lets a failed upload retry', async t => {
+  const { canvas, device, writes, submits } = gpuStandIn(t);
+  const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+  const material = createUnlitMaterial3D({});
+  const a = createBoxGeometry3D(),
+    b = createBoxGeometry3D();
+  const { scene, camera } = view(new Mesh3D(a, material), new Mesh3D(b, material));
+  t.after(() => {
+    renderer.dispose();
+    a.dispose();
+    b.dispose();
+    material.dispose();
+  });
+  const boundaries = [];
+  const yieldFrame = async () => boundaries.push(writes.filter(w => w.buffer.usage & 16).length);
+  await renderer.prepareSceneGeometry(new Scene3D(), camera, { yieldFrame });
+  for (const bad of [
+    { budgetMs: NaN },
+    { budgetMs: 0 },
+    { maxPerSlice: 65 },
+    { maxPerSlice: 0.5 },
+    { maxBytesPerSlice: 0 },
+    { maxBytesPerSlice: Infinity },
+    { signal: {} },
+    { signal: { aborted: false } },
+    { yieldFrame: true }
+  ]) {
+    await assert.rejects(renderer.prepareSceneGeometry(scene, camera, { yieldFrame, ...bad }), {
+      code: 'WORLD3D_INPUT_INVALID'
+    });
+  }
+  await assert.rejects(renderer.prepareSceneGeometry(scene, camera, { yieldFrame, signal: AbortSignal.abort() }), {
+    code: 'WORLD3D_RESOURCE_FAILED'
+  });
+  assert.deepEqual(boundaries, []);
+  assert.equal(renderer.memory.byCategory.geometry.count, 0);
+  const write = device.queue.writeBuffer;
+  device.queue.writeBuffer = () => {
+    throw Error('refused upload');
+  };
+  await assert.rejects(renderer.prepareSceneGeometry(scene, camera, { yieldFrame }), /refused upload/);
+  assert.equal(renderer.memory.byCategory.geometry.count, 0);
+  let once = true;
+  device.queue.writeBuffer = (...args) => {
+    write(...args);
+    if (once) {
+      once = false;
+      const start = performance.now();
+      while (performance.now() - start < 1) {
+        // The first indivisible upload crosses the elapsed budget by itself.
+      }
+    }
+  };
+  await renderer.prepareSceneGeometry(scene, camera, { budgetMs: 0.25, yieldFrame });
+  assert.deepEqual([...new Set(boundaries)], [0, 1, 2]);
+  assert.equal(submits(), 0);
+  const last = writes.length;
+  await renderer.prepareSceneGeometry(scene, camera, { yieldFrame });
+  assert.equal(writes.length, last);
+});
+
+test('geometry staging defaults to animation frames and observes cancellation after its final write', async t => {
+  const { canvas, device, writes, submits } = gpuStandIn(t);
+  const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+  const geometry = createBoxGeometry3D(),
+    material = createUnlitMaterial3D({});
+  const { scene, camera } = view(new Mesh3D(geometry, material));
+  const controller = new AbortController();
+  const frames = [];
+  for (const [key, value] of [
+    [
+      'requestAnimationFrame',
+      callback => {
+        const staged = writes.some(w => w.buffer.usage & 16);
+        frames.push(staged);
+        queueMicrotask(() => (staged ? controller.abort('leaving') : callback(performance.now())));
+        return frames.length;
+      }
+    ],
+    ['cancelAnimationFrame', () => {}]
+  ]) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => (old ? Object.defineProperty(globalThis, key, old) : Reflect.deleteProperty(globalThis, key)));
+  }
+  t.after(() => {
+    renderer.dispose();
+    geometry.dispose();
+    material.dispose();
+  });
+  await assert.rejects(renderer.prepareSceneGeometry(scene, camera, { signal: controller.signal }), {
+    code: 'WORLD3D_RESOURCE_FAILED'
+  });
+  assert.equal(frames[0], false);
+  assert.equal(frames.at(-1), true);
+  assert.equal(submits(), 0);
+  assert.equal(renderer.render(scene, camera), true);
+  assert.equal(writes.filter(w => w.buffer.usage & 16).length, 1);
+});
+
 test('VS05 shared geometry respects each draw budget and gives a dynamic normal the spare slot', async t => {
   for (const limit of [2, 3, 4]) {
     const { canvas, device, draws, writes } = gpuStandIn(t, { ...DEFAULT_LIMITS, maxVertexBuffers: limit });
@@ -1027,4 +1339,26 @@ test('matrix composition reads the translation before writing an overlapping des
   second.set([3, 4, 5]);
   mesh.setTransformAt(1, second, undefined, [1, 2, 3]);
   assert.deepEqual(second, matrix);
+});
+
+test('staging screen levels avoids custom sizing and keeps the current selection', async t => {
+  const { canvas, device, writes } = gpuStandIn(t);
+  const renderer = await createWebGPURenderer3D({ canvas, device, shadows: false });
+  const material = createUnlitMaterial3D({});
+  const near = new Mesh3D(createBoxGeometry3D(), material),
+    far = new Mesh3D(createBoxGeometry3D(), material);
+  t.after(() => {
+    renderer.dispose();
+    near.geometry.dispose();
+    far.geometry.dispose();
+    material.dispose();
+  });
+  const lod = new Lod3D();
+  lod.addScreenLevel(near, 0.3).addScreenLevel(far, 0.05);
+  lod.radius = 2;
+  lod.screenSizeFor = () => assert.fail('custom selector called during staging');
+  const { scene, camera } = view(lod);
+  await renderer.prepareSceneGeometry(scene, camera, { yieldFrame: async () => {} });
+  assert.equal(lod.currentLevel, -1);
+  for (const m of [near, far]) assert(writes.some(w => w.memory === m.geometry.getAttribute('position').data.buffer));
 });

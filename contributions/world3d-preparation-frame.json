@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/web/world3d/preparationFrame3D.ts",
+      "originRole": "First-party World3D frame boundary for cancellable loading work. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/before.rs",
+      "originRole": "First-party WebGPU callback interval, upload and timer diagnostics for native desktop reports. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/world3d-preparation-frame.test.mjs",
+      "originRole": "First-party World3D tests for loading callbacks, task boundaries and cancellation. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

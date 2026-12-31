@@ -29,7 +29,7 @@ const UNSHADED = ['compileShader2D createShader2D createShaderFilter2D createSha
 const RENDERER = ['the player draws the world itself', 'wingPlay3d() gives the scene and the camera that it draws'];
 const ABSENT_3D = [
   ['WebGL2Renderer3D createWebGL2Renderer3D World3DView createWorld3DView createWorld3DApp createWorld3DHost createWorld3DOverlay ' +
-    'createWorld3DStats startWorld3DLoop prepareFirstFrame3D pickWorld3DBackend pickWorld3DQuality isSoftwareRendered3D', ...RENDERER],
+    'createWorld3DStats startWorld3DLoop prepareFirstFrame3D yieldPreparationFrame3D pickWorld3DBackend pickWorld3DQuality isSoftwareRendered3D', ...RENDERER],
   ['captureCubeTexture3D Atmosphere3D createAtmosphere3D createPostPass3D postPassFromCustom3D POST_PASS_LIMITS_3D', ...RENDERER],
   ['bakeInBackground3D pictureAlbedo3D', 'they bake between the frames of a page and read pictures through a canvas',
     'startLightProbeBake3D() bakes in steps of its own, though a native game draws the plain light of the sky'],

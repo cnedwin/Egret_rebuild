@@ -53,6 +53,7 @@ try {
       Mesh3D,
       InstancedMesh3D,
       RenderTarget3D,
+      Texture3D,
       createBoxGeometry3D,
       createStandardMaterial3D,
       createDirectionalLight3D,
@@ -66,6 +67,11 @@ try {
     const geometry = createBoxGeometry3D({}),
       solid = createStandardMaterial3D({ color: [1, 0.04, 0.02] }),
       glass = createStandardMaterial3D({ color: [0, 1, 0], opacity: 0.55 });
+    const albedo = new Texture3D(
+      { width: 8, height: 8, data: new Uint8Array(8 * 8 * 4).fill(255) },
+      { colorSpace: 'srgb', mipmaps: true }
+    );
+    solid.map = albedo;
     const box = new Mesh3D(geometry, solid),
       crowd = new InstancedMesh3D(geometry, solid, 2, 4);
     crowd.setTransformAt(0, [-1.6, 0, 0]);
@@ -87,10 +93,14 @@ try {
     }
     let device = await acquire();
     const renderer = await createWebGPURenderer3D({ canvas, device, shadowAtlasSize: 512 });
-    const prepare = async () => {
+    let reference;
+    const prepare = async (geometryWarmup = true) => {
       const frame = renderer.info.frame;
       for (const output of [undefined, target])
         if (!(await renderer.preparePipelines(scene, camera, output))) throw Error('No async pipelines');
+      if (geometryWarmup) {
+        await renderer.prepareSceneGeometry(scene, camera, { maxPerSlice: 1 });
+      }
       if (renderer.info.frame !== frame) throw Error('Warmup drew a frame');
       window.result = new Promise((resolve, reject) => {
         canvas.addEventListener(
@@ -103,6 +113,9 @@ try {
               const { drawCalls, shadowMaps } = renderer.info;
               if (!renderer.render(scene, camera, target)) throw Error('Offscreen draw failed');
               const pixels = await renderer.readRenderTargetPixels(target);
+              if (!reference) reference = pixels.slice();
+              else if (reference.length !== pixels.length || !reference.every((channel, i) => pixels[i] === channel))
+                throw Error('Prepared and restored pixels differ from the unprepared geometry');
               const red = x => pixels[(64 * 192 + x) * 4];
               const green = pixels[(32 * 192 + 96) * 4 + 1];
               resolve({
@@ -133,11 +146,12 @@ try {
       renderer.dispose();
       target.dispose();
       geometry.dispose();
+      albedo.dispose();
       solid.dispose();
       glass.dispose();
       device.destroy();
     };
-    await prepare();
+    await prepare(false);
     const info = device.adapterInfo;
     return {
       vendor: info?.vendor,

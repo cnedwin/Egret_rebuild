@@ -2,6 +2,9 @@
 //! A scene with the browser renderer, from its start through its frames, and
 //! the loop of a run without a window.
 use super::{Page, Work};
+
+#[path = "before.rs"]
+mod before;
 use crate::{control, gpu, js, pads, pointer, typing, Measure, Options, SceneFile};
 use std::time::{Duration, Instant};
 use winit::keyboard::ModifiersState;
@@ -51,6 +54,7 @@ pub struct Session {
     pub runtime: js::Runtime,
     pub page: Page,
     costs: Costs,
+    before: Option<Box<before::BeforeFrames>>,
 }
 
 impl Session {
@@ -67,25 +71,75 @@ impl Session {
         let focused = attach(&mut runtime);
         let page = Page::install(&mut runtime, gpu, options.power, size, density, search, focused)?;
         crate::run_scene(options, &mut runtime)?;
-        Ok(Self { runtime, page, costs: Costs::default() })
+        // A paused control loop can inspect a frame indefinitely. In a window its
+        // injection also comes after the boundary. Keep its existing report.
+        let before = (options.report.is_some() && options.control_dir.is_none()).then(Box::default);
+        Ok(Self { runtime, page, costs: Costs::default(), before })
     }
 
     /// Runs due timers and delivers what has finished. True if a script ran.
     pub fn turn(&mut self) -> Result<bool, String> {
-        let ran = self.runtime.pump() | self.page.turn(&mut self.runtime)?;
+        let ran = if let Some(report) = self.before.as_mut() {
+            let start = Instant::now();
+            let t = &mut report.pending;
+            let ran = self.runtime.pump_with_timers(Some(&mut |id, ms| t.timer(id, ms)));
+            let fired = Instant::now();
+            t.pump_ms += crate::ms(fired - start);
+            let page = self.page.turn(&mut self.runtime)?;
+            t.page_ms += gpu::elapsed_ms(fired);
+            ran | page
+        } else {
+            self.runtime.pump() | self.page.turn(&mut self.runtime)?
+        };
         match &self.runtime.state.borrow().failure {
             Some(failure) => Err(failure.clone()),
             None => Ok(ran),
         }
     }
 
+    /// Keep work in the same start-to-start interval as the normal turn.
+    /// Do not pump completions, network, audio or V8 platform jobs here.
+    fn one_timer_before_sleep(&mut self) -> Result<(), String> {
+        if let Some(report) = self.before.as_mut() {
+            let start = Instant::now();
+            let t = &mut report.pending;
+            let result = self.runtime.fire_due_timer(Some(&mut |id, ms| {
+                t.timer(id, ms);
+                t.before_sleep_id = Some(id);
+            }));
+            t.pump_ms += gpu::elapsed_ms(start);
+            result?;
+        } else {
+            self.runtime.fire_due_timer(None)?;
+        }
+        match &self.runtime.state.borrow().failure {
+            Some(failure) => Err(failure.clone()),
+            None => Ok(()),
+        }
+    }
+
+    /// Loading may already have run any number of uncounted animation frames.
+    /// Keep the original interval clock, but start a fresh sample of bridge work.
+    pub(super) fn report_ready(&mut self) {
+        if let Some(report) = self.before.as_mut() {
+            self.page.take_work();
+            report.ready(self.page.state.borrow().pipeline_wait_ms.get());
+        }
+    }
+
     /// Runs one frame of the page and notes what it took.
-    pub fn frame(&mut self, measure: &mut Measure) -> Result<(), String> {
-        self.page.take_work();
+    pub fn frame(&mut self, measure: &mut Measure, shown: Option<bool>) -> Result<(), String> {
+        let preceding = self.page.take_work();
+        if let Some(report) = self.before.as_mut() {
+            report.record(measure, preceding, self.page.state.borrow().pipeline_wait_ms.get(), shown);
+        }
         let started = Instant::now();
         self.page.frame(&mut self.runtime)?;
         measure.capture.push(gpu::elapsed_ms(started));
         self.costs.add(self.page.take_work());
+        if let Some(report) = self.before.as_mut() {
+            report.pipeline_start = self.page.state.borrow().pipeline_wait_ms.get();
+        }
         match &self.runtime.state.borrow().failure {
             Some(failure) => Err(failure.clone()),
             None => Ok(()),
@@ -119,7 +173,8 @@ impl Session {
     }
 
     pub fn describe(&self) -> String {
-        format!("{{{},{}}}", self.page.json(), self.costs.json())
+        let extra = self.before.as_ref().map_or_else(String::new, |report| report.json());
+        format!("{{{},{}{}}}", self.page.json(), self.costs.json(), extra)
     }
 }
 
@@ -208,6 +263,25 @@ pub fn run_headless(options: Options, scene: SceneFile, process_start: Instant) 
     if failure.is_some() { 1 } else { 0 }
 }
 
+/// Only the ordinary headless clock has an idle slot. Leave sub-millisecond
+/// margins alone. Even a single JS callback can overrun the deadline.
+fn can_use_idle_slot(index: u32, paced: bool, fixed: bool, controlled: bool, remaining: Duration) -> bool {
+    index > 0 && paced && !fixed && !controlled && remaining >= Duration::from_millis(1)
+}
+
+#[cfg(test)]
+#[test]
+fn idle_timer_requires_a_regular_paced_gap_and_a_previous_frame() {
+    let idle = Duration::from_millis(6);
+    assert!(can_use_idle_slot(1, true, false, false, idle));
+    assert!(!can_use_idle_slot(0, true, false, false, idle));
+    assert!(!can_use_idle_slot(1, false, false, false, idle));
+    assert!(!can_use_idle_slot(1, true, true, false, idle));
+    assert!(!can_use_idle_slot(1, true, false, true, idle));
+    assert!(!can_use_idle_slot(1, true, false, false, Duration::from_micros(999)));
+    assert!(!can_use_idle_slot(2, true, false, false, Duration::ZERO));
+}
+
 fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure: &mut Measure, size: (u32, u32), frame_rate: f64,
     process_start: Instant) -> Result<(), String> {
     let interval = Duration::from_secs_f64(1.0 / frame_rate);
@@ -221,6 +295,7 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
     session.page.take_over(gpu);
     measure.phases.push(("sceneReady", gpu::elapsed_ms(started)));
     measure.ready_ms = Some(since_start());
+    session.report_ready();
     measure.virtual_ready_ms = session.runtime.state.borrow().virtual_ms;
     let scene_size = Some(size);
     let (mut size, mut density) = ((size.0 as f64, size.1 as f64), options.scale);
@@ -257,9 +332,17 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
             next = next.max(Instant::now());
         }
         if options.paced {
-            let now = Instant::now();
+            let mut now = Instant::now();
+            if can_use_idle_slot(index, options.paced, options.fixed_step, controller.is_some(), next.saturating_duration_since(now)) {
+                session.one_timer_before_sleep()?;
+                // If the callback overran, keep the original deadline and the full gap.
+                now = Instant::now();
+            }
             if next > now {
                 std::thread::sleep(next - now);
+                if let Some(report) = session.before.as_mut() {
+                    report.pending.sleep_ms += gpu::elapsed_ms(now);
+                }
             }
             next += interval;
         }
@@ -303,7 +386,7 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
         if let Some(last) = measure.last_frame.replace(frame_start) {
             measure.interval.push(crate::ms(frame_start - last));
         }
-        session.frame(measure)?;
+        session.frame(measure, None)?;
         let waited = Instant::now();
         session.page.wait();
         measure.gpu.push(gpu::elapsed_ms(waited));

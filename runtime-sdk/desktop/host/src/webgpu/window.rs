@@ -671,7 +671,8 @@ impl App {
             let place = pointer::Place { x: 0.0, y: 0.0, width: w * ratio, height: h * ratio };
             ctl.inject(&mut session.runtime, &mut self.measure, ((ratio, ratio), ratio), place)?;
         }
-        session.frame(&mut self.measure)?;
+        // None in reveal means set_visible has returned. This is not scan-out.
+        session.frame(&mut self.measure, Some(self.reveal.is_none()))?;
         let presented = self.present(false)?;
         #[cfg(windows)]
         if presented && self.lock.loading.get() { self.retire_card(); }
@@ -902,6 +903,7 @@ impl App {
             self.ready = true;
             self.pads.changed = true;
             self.measure.ready_ms = Some(crate::ms(self.process_start.elapsed()));
+            session.report_ready();
             if self.reveal.is_none() { self.update_hidden(); }
         }
         if self.method.types() {

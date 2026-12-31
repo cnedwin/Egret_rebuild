@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 56 个入口、2371 个导出，其中 90 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 56 个入口、2373 个导出，其中 90 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -1283,6 +1283,7 @@
 | `World3DViewKind` | 类型 | Which view a pass drew: the main one, a reflection, or offscreen. |
 | `World3DViewOptions` | 接口 | A 3D view to make: its renderer, scene and camera, its mixers and controls, its update, and how it resizes. |
 | `World3DViewTiming` | 接口 | CPU phases of a World3D view tick; a rendered result is not GPU completion. |
+| `yieldPreparationFrame3D` | 函数 | Resume a loading job in a task after the next animation callback. |
 
 ## `@egret/engine/webgpu/world3d`
 
@@ -1456,6 +1457,7 @@
 | `World3DView` | 类 | Draws a scene from a camera on each tick of the Engine, updating its mixers and controls. |
 | `World3DViewOptions` | 接口 | A 3D view to make: its renderer, scene and camera, its mixers and controls, its update, and how it resizes. |
 | `World3DViewTiming` | 接口 | CPU phases of a World3D view tick; a rendered result is not GPU completion. |
+| `yieldPreparationFrame3D` | 函数 | Resume a loading job in a task after the next animation callback. |
 
 ## `@egret/engine/resources`
 

@@ -3,6 +3,7 @@
 // list, frame block and shadow plan as the WebGL2 backend and mirrors its
 // passes: shadow atlas, sorted opaque draws, skybox, back-to-front blending.
 // Scene matrices keep OpenGL clip conventions; the shaders remap depth.
+import { yieldPreparationFrame3D } from './preparationFrame3D.js';
 import { preparationDraws3D, writesSceneDepth3D, type PassKind, type PreparedDraw3D } from './pipelinePreparation3D.js';
 import { deviceSource3D, requireSameFaces3D, samplesFormat3D } from './deviceSource3D.js';
 import { streamBackendWebGPU3D } from './streamUpload3D.js';
@@ -29,7 +30,8 @@ import {
   type CustomShader3D,
   type Material3D
 } from '../../rendering/world3d/Material3D.js';
-import { linearToSrgb, mat4Invert } from '../../rendering/world3d/math3D.js';
+import { Lod3D, chooseLod3D } from '../../rendering/world3d/helpers3D.js';
+import { frustumIntersectsSphere, linearToSrgb, mat4Invert } from '../../rendering/world3d/math3D.js';
 import { instanceEdits3D, instanceStreamRevisions3D } from '../../rendering/world3d/Mesh3D.js';
 import { MassRows3D } from './massRows3D.js';
 import { NO_TURN3D, tangentsTurn3D } from '../../rendering/world3d/tangentSide3D.js';
@@ -51,7 +53,8 @@ import { manyMorphsAsked3D } from '../../rendering/world3d/morphInfluences3D.js'
 import {
   type AnimationTexture3D,
   SkinnedInstancedMesh3D,
-  drawnInstances3D
+  drawnInstances3D,
+  worldRenderSphere3D
 } from '../../rendering/world3d/AnimationTexture3D.js';
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import { MASS_RANGE_STRIDE_3D } from '../../rendering/world3d/massCull3D.js';
@@ -59,7 +62,7 @@ import type { MassView3D } from '../../rendering/world3d/massCull3D.js';
 import type { MassInstances3D } from '../../rendering/world3d/MassInstances3D.js';
 import { eachMassDraw3D, isMass3D, massSource3D, mostMassDraws3D } from '../../rendering/world3d/massSource3D.js';
 import { MASS_ROWS_3D } from '../../rendering/world3d/massShader3D.js';
-import type { Scene3D } from '../../rendering/world3d/Object3D.js';
+import type { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
 import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
 import { AutoBatchMesh3D, RenderList3D, requireDrawRange3D } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
@@ -770,6 +773,7 @@ export class WebGPURenderer3D implements Renderer3D {
   #rayCamera: Camera3D | undefined;
   #drawing: RenderTarget3D | undefined;
   #serial = 0;
+  #geometrySlice: { bytes: number } | undefined;
   #shadowCount = 0;
   #lost = false;
   #restoring: Promise<void> | undefined;
@@ -1104,6 +1108,9 @@ export class WebGPURenderer3D implements Renderer3D {
     length: number,
     start: number
   ): void {
+    // Count submitted ranges, not allocation capacity. A reused buffer may receive only a subrange.
+    if (this.#geometrySlice)
+      this.#geometrySlice.bytes += Math.ceil(((length - start) * data.BYTES_PER_ELEMENT) / 4) * 4;
     // Uint16 index data may end on a 2-byte boundary; pad the final write to 4 bytes.
     if ((length * data.BYTES_PER_ELEMENT) % 4 === 0)
       this.device.queue.writeBuffer(
@@ -1210,18 +1217,22 @@ export class WebGPURenderer3D implements Renderer3D {
     );
     return gpu;
   }
+  private describeMipmaps(format: GPUTextureFormat): GPURenderPipelineDescriptor {
+    const module = this.device.createShaderModule({ code: MIPMAP_WGSL_3D });
+    return {
+      label: 'mipmap/' + format,
+      layout: 'auto',
+      vertex: { module, entryPoint: 'vertexMain' },
+      fragment: { module, entryPoint: 'fragmentMain', targets: [{ format }] },
+      primitive: { topology: 'triangle-list' }
+    };
+  }
   private generateMipmaps(texture: GPUTexture, layers: number, first = 0): void {
     const device = this.device,
       format = texture.format;
     let pipeline = this.#mipPipelines.get(format);
     if (!pipeline) {
-      const module = device.createShaderModule({ code: MIPMAP_WGSL_3D });
-      pipeline = device.createRenderPipeline({
-        layout: 'auto',
-        vertex: { module, entryPoint: 'vertexMain' },
-        fragment: { module, entryPoint: 'fragmentMain', targets: [{ format }] },
-        primitive: { topology: 'triangle-list' }
-      });
+      pipeline = device.createRenderPipeline(this.describeMipmaps(format));
       this.#mipPipelines.set(format, pipeline);
     }
     const encoder = device.createCommandEncoder();
@@ -1772,8 +1783,7 @@ export class WebGPURenderer3D implements Renderer3D {
     return Math.max(1, slots - 1 - skin - Number(instanced));
   }
 
-  private surfaceStreams(mesh: Mesh3D, geometry: Geometry3D, gpu: GeometryGpu): StreamGpu[] {
-    const budget = this.surfaceBudget(mesh, gpu, mesh.isInstanced);
+  private surfaceStreams(geometry: Geometry3D, gpu: GeometryGpu, budget: number): StreamGpu[] {
     let plan = gpu.surfaces.get(budget);
     if (!plan) {
       plan = { streams: this.planSurface(geometry, budget, gpu.hints, []), serial: -1 };
@@ -2624,6 +2634,177 @@ export class WebGPURenderer3D implements Renderer3D {
     return entry.group;
   }
   /**
+   * Stage geometry for the next view in the normal draw cache. Keep the scene and camera stable until
+   * completion. Matrices and bounds are refreshed, but no draw, user draw hook or LOD selection runs.
+   * Includes potential shadow casters and instance layouts. Does not prepare textures, per-instance data,
+   * pipelines or extension views. Reissue after device replacement. This does not wait for GPU completion.
+   *
+   * Yield before the first slice, between slices and after the last upload. Limits are soft: one geometry
+   * or stream layout may exceed a slice. Completed entries follow their geometry's lifetime even after cancellation.
+   */
+  async prepareSceneGeometry(
+    scene: Scene3D,
+    camera: Camera3D,
+    options: {
+      /** CPU milliseconds per slice, 0.25 to 16. Defaults to 2. */
+      budgetMs?: number;
+      /** Buffer writes per slice in bytes, including padding. Defaults to 2 MiB. */
+      maxBytesPerSlice?: number;
+      /** Geometry layouts per slice, 1 to 64. Defaults to 16. */
+      maxPerSlice?: number;
+      /** Resume after a loading frame. By default wait for a task following the next animation callback. */
+      yieldFrame?: () => Promise<void>;
+      /** Stop at a frame boundary. A custom yieldFrame must arrange its own cancellation while suspended. */
+      signal?: AbortSignal;
+    } = {}
+  ): Promise<void> {
+    if (scene?.kind !== 'scene' || camera?.kind !== 'camera' || !options || typeof options !== 'object')
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'geometry preparation options');
+    const { budgetMs = 2, maxBytesPerSlice = 2097152, maxPerSlice = 16, signal, yieldFrame } = options;
+    if (
+      !Number.isFinite(budgetMs) ||
+      budgetMs < 0.25 ||
+      budgetMs > 16 ||
+      !Number.isSafeInteger(maxBytesPerSlice) ||
+      maxBytesPerSlice < 1 ||
+      !Number.isInteger(maxPerSlice) ||
+      maxPerSlice < 1 ||
+      maxPerSlice > 64 ||
+      (yieldFrame !== undefined && typeof yieldFrame !== 'function') ||
+      (signal !== undefined &&
+        (!signal ||
+          typeof signal.aborted !== 'boolean' ||
+          typeof signal.addEventListener !== 'function' ||
+          typeof signal.removeEventListener !== 'function'))
+    )
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'geometry preparation options');
+    const device = this.#device;
+    const check = (): void => {
+      if (this.#disposed) throw new World3DError('WORLD3D_DISPOSED', 'renderer');
+      if (this.#lost || this.#device !== device) throw new World3DError('WORLD3D_CONTEXT_LOST', 'geometry preparation');
+      if (signal?.aborted)
+        throw new World3DError('WORLD3D_RESOURCE_FAILED', 'geometry preparation cancelled', signal.reason);
+    };
+    const pause = yieldFrame ?? (() => yieldPreparationFrame3D(signal));
+    const prepared = new Map<Geometry3D, number>();
+    const levels = new Map<Lod3D, Set<number>>();
+    const slice = { bytes: 0 };
+    check();
+    if (!scene.children.length) return;
+    await pause();
+    check();
+    // A new version-check epoch, independent of the draw list and the frame counters.
+    this.#serial++;
+    let started = performance.now(),
+      steps = 0,
+      count = 0;
+    camera.updateViewMatrices();
+    for (const draw of preparationDraws3D(
+      scene,
+      camera,
+      'canvas',
+      undefined,
+      this.shadowsEnabled,
+      this.#list.autoInstanceThreshold
+    )) {
+      // Include traversal (even empty steps) in the time budget. Keep a bound with a coarse clock.
+      if (
+        steps >= 256 ||
+        count >= maxPerSlice ||
+        slice.bytes >= maxBytesPerSlice ||
+        performance.now() - started >= budgetMs
+      ) {
+        await pause();
+        check();
+        this.#serial++;
+        started = performance.now();
+        slice.bytes = 0;
+        steps = count = 0;
+      }
+      steps++;
+      if (!draw) continue;
+      const { item, kind, batch } = draw;
+      const { geometry, mesh, material } = item;
+      if (geometry.isDisposed || material.isDisposed)
+        throw new World3DError('WORLD3D_DISPOSED', 'geometry preparation input');
+      if (!this.inPreparationView(mesh, camera, kind === 'depth', levels)) continue;
+      requireDrawRange3D(item);
+      this.#geometrySlice = slice;
+      try {
+        const gpu = this.geometry(geometry);
+        if (!gpu.position) continue;
+        const budget = this.surfaceBudget(mesh, gpu, mesh.isInstanced || batch);
+        // Bits 1..3 identify vertex stream layouts. Bit zero covers the extra index buffer for wireframe.
+        const wire = material.wireframe && kind !== 'depth' && geometry.topology === 'triangles';
+        const prior = prepared.get(geometry) ?? 0;
+        const needed = (1 << budget) | Number(wire);
+        if ((prior & needed) === needed) continue;
+        this.surfaceStreams(geometry, gpu, budget);
+        if (wire && !(prior & 1)) this.wireframe(geometry, gpu);
+        prepared.set(geometry, prior | needed);
+        count++;
+      } finally {
+        this.#geometrySlice = undefined;
+      }
+    }
+    // Do not make the caller stack its first real draw on top of the final upload.
+    if (slice.bytes) {
+      await pause();
+      check();
+    }
+  }
+
+  private inPreparationView(mesh: Mesh3D, camera: Camera3D, shadow: boolean, levels: Map<Lod3D, Set<number>>): boolean {
+    mesh.updateWorldMatrix();
+    const eye = camera.matrixWorld;
+    for (let node: Object3D = mesh; node.parent; node = node.parent) {
+      const parent = node.parent;
+      if (!(parent instanceof Lod3D)) continue;
+      const level = parent.levels.findIndex(entry => entry.object === node);
+      if (level < 0) continue;
+      // A custom selector is a draw hook. Do not invoke it to guess which level it will choose.
+      if (parent.select !== Lod3D.prototype.select || parent.levelFor !== Lod3D.prototype.levelFor) continue;
+      let chosen = levels.get(parent);
+      if (chosen === undefined) {
+        // Do not traverse a complete subtree or call a custom screen-size hook within a slice.
+        // With no constant radius, consider each visible candidate as the traversal reaches it.
+        const first = parent.levels[0]!;
+        if (
+          first.screenSize !== undefined &&
+          (parent.radius === undefined || parent.screenSizeFor !== Lod3D.prototype.screenSizeFor)
+        )
+          continue;
+        // Cover both RenderList3D's tier and its full-detail subject/near-view fallback without
+        // changing the camera's protection history. Secondary choices never write visibility.
+        const tier = detailTier3D(this);
+        const scale = tier === 'low' ? 1.6 : tier === 'medium' ? 1.25 : 1;
+        const full = parent.levelFor(eye[12]!, eye[13]!, eye[14]!, camera);
+        chosen = new Set([full]);
+        if (scale > 1) chosen.add(chooseLod3D(parent, eye[12]!, eye[13]!, eye[14]!, camera, scale, false));
+        // Hysteresis may retain the current level or an intermediate one across close thresholds.
+        const band = parent.hysteresis ?? (first.screenSize === undefined ? 0 : 0.1);
+        const current = parent.currentLevel;
+        if (camera.choosesLevels && band > 0 && current >= 0 && current < parent.levels.length) {
+          const last = Math.max(current, ...chosen);
+          for (let i = Math.min(current, ...chosen); i <= last; i++) chosen.add(i);
+        }
+        levels.set(parent, chosen);
+      }
+      if (!chosen.has(level)) return false;
+    }
+    // A pose or a draw hook can replace these bounds on the first actual draw.
+    if (mesh.skeleton || mesh.beforeRender) return true;
+    const bounds = worldRenderSphere3D(mesh);
+    if (!bounds || bounds[3]! < 0) return true;
+    if (
+      mesh.cullDistance < Infinity &&
+      Math.hypot(bounds[0]! - eye[12]!, bounds[1]! - eye[13]!, bounds[2]! - eye[14]!) - bounds[3]! > mesh.cullDistance
+    )
+      return false;
+    return shadow || !mesh.frustumCulled || frustumIntersectsSphere(camera.frustum, bounds);
+  }
+
+  /**
    * Prepare material pipelines for a stable scene and output without drawing or running callbacks.
    * Returns false when the device has no async compiler. A lost or disposed renderer rejects the request.
    * Reissue after device restoration or a change to the scene's variants. `settings` are the post settings to prepare
@@ -2695,17 +2876,19 @@ export class WebGPURenderer3D implements Renderer3D {
         track(pending ?? this.compilePipeline(key, this.skyboxPipeline(key, color, outputs), false));
       }
     }
+    const mipFormats = new Set<GPUTextureFormat>();
+    const seeMap = (texture: Texture3D | undefined): void => {
+      if (!texture?.mipmaps || texture.isDisposed || texture instanceof StreamedTexture3D) return;
+      const source = texture.source;
+      // Only the plain color path in texture2d generates levels. Never unpack a fallback to predict work.
+      if (source instanceof RenderTarget3D || isBlockPixels3D(source) || isHalfFloatPixels3D(source)) return;
+      const [width, height] = isTexturePixels3D(source) ? [source.width, source.height] : hostSize(source);
+      if (Math.max(width, height) > 1) mipFormats.add(texture.colorSpace === 'srgb' ? 'rgba8unorm-srgb' : 'rgba8unorm');
+    };
     let steps = 0;
-    for (const draw of preparationDraws3D(
-      scene,
-      camera,
-      color,
-      after,
-      this.shadowsEnabled,
-      this.#list.autoInstanceThreshold
-    )) {
+    const waitForSlot = async (): Promise<void> => {
       // Bound submission and traversal separately. An unrelated draw never waits for this work.
-      if (++steps >= 128 || submitted >= 8) {
+      if (steps >= 128 || submitted >= 8) {
         await pause();
         check();
         if (failed) throw failed;
@@ -2718,6 +2901,16 @@ export class WebGPURenderer3D implements Renderer3D {
         check();
         if (failed) throw failed;
       }
+    };
+    for (const draw of preparationDraws3D(
+      scene,
+      camera,
+      color,
+      after,
+      this.shadowsEnabled,
+      this.#list.autoInstanceThreshold
+    )) {
+      if (++steps >= 128 || submitted >= 8 || jobs.size >= 8) await waitForSlot();
       if (!draw) continue;
       const { item, kind, mirrored } = draw;
       const { geometry, material } = item;
@@ -2739,6 +2932,21 @@ export class WebGPURenderer3D implements Renderer3D {
       const budget = this.surfaceBudget(item.mesh, gpu, item.mesh.isInstanced || draw.batch === true);
       const surfaces = surfaceLayouts3D(geometry, budget, surfaceHints3D(geometry)).map(layout => ({ layout }));
       this.pipeline(built, item, gpu, surfaces, kind, turned, wire, track, chosen.outputs);
+      // Match the bound slots, including terrain layers. Only two formats can be generated here.
+      if (mipFormats.size < 2) {
+        for (const texture of materialSlots3D(material)) {
+          seeMap(texture);
+          if (mipFormats.size === 2) break;
+        }
+      }
+    }
+    for (const format of mipFormats) {
+      if (submitted >= 8 || jobs.size >= 8) await waitForSlot();
+      if (this.#mipPipelines.has(format)) continue;
+      const key = 'mipmap/' + format;
+      const pending = this.#pendingPipelines.get(key);
+      if (pending === 'refused') throw new World3DError('WORLD3D_SHADER_FAILED', key);
+      track(pending ?? this.compilePipeline(key, this.describeMipmaps(format), false, format));
     }
     await Promise.all(Array.from(jobs, job => job.done));
     check();
@@ -2785,7 +2993,12 @@ export class WebGPURenderer3D implements Renderer3D {
   }
 
   /** Resolve waiters even when the driver never settles. A late driver callback holds only the detached job. */
-  private compilePipeline(key: string, descriptor: GPURenderPipelineDescriptor, hook: boolean): PipelineJob3D {
+  private compilePipeline(
+    key: string,
+    descriptor: GPURenderPipelineDescriptor,
+    hook: boolean,
+    mipFormat?: GPUTextureFormat
+  ): PipelineJob3D {
     let resolve!: (failure: World3DError | undefined) => void;
     const done = new Promise<World3DError | undefined>(finish => {
       resolve = finish;
@@ -2797,7 +3010,9 @@ export class WebGPURenderer3D implements Renderer3D {
         this.#pendingPipelines.delete(key);
         if (pipeline) {
           // A synchronous draw may already have populated the cache while this job was in flight.
-          if (!this.#pipelines.has(key)) this.#pipelines.set(key, pipeline);
+          if (mipFormat !== undefined) {
+            if (!this.#mipPipelines.has(mipFormat)) this.#mipPipelines.set(mipFormat, pipeline);
+          } else if (!this.#pipelines.has(key)) this.#pipelines.set(key, pipeline);
         } else if (hook) this.#pendingPipelines.set(key, 'refused');
         resolve(pipeline ? undefined : new World3DError('WORLD3D_SHADER_FAILED', key, cause));
       }
@@ -3285,7 +3500,7 @@ export class WebGPURenderer3D implements Renderer3D {
     const instances = instanced ? drawnInstances3D(mesh as InstancedMesh3D) : 1;
     const wide = gpu.morph !== undefined && manyMorphs3D(mesh, geometry);
     if (instances <= 0 || this.#objectCount + (wide ? 2 : 1) > this.#objectCapacity) return;
-    const surfaces = this.surfaceStreams(mesh, geometry, gpu);
+    const surfaces = this.surfaceStreams(geometry, gpu, this.surfaceBudget(mesh, gpu, instanced));
     const skinned = mesh.skeleton !== undefined && gpu.skin !== undefined;
     // Shadow maps draw both faces, and the members of a folded batch never mirror.
     const winding =
@@ -4960,6 +5175,7 @@ export class WebGPURenderer3D implements Renderer3D {
     this.#instances.clear();
     this.#bones.clear();
     this.#pipelines.clear();
+    this.#mipPipelines.clear();
     this.#modules.clear();
     this.#memory.destroy(this.#frameBuffer);
     this.#memory.destroy(this.#tiledBuffer);
