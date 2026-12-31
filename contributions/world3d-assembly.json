@@ -192,6 +192,111 @@
       "path": "tests/world3d/atelier-textures.test.mjs",
       "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
       "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/cues.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/drape.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/dress.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/epidermis.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/features.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/ferrule.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/folds.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/grip.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/history.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/jaw.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/profile.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/roster.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/seat.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/strands.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "examples/open-world/atelier/traverse.mjs",
+      "originRole": "First-party world3d-assembly sample, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-equipment.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-framing.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-history.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-production.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-rollback.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/world3d/atelier-roster.test.mjs",
+      "originRole": "First-party world3d-assembly regression coverage, developed with AI assistance under Apache-2.0.",
+      "criticalComment": true
     }
   ],
   "documents": [

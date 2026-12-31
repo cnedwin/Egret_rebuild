@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-Hans"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>山河绘 · 角色工坊</title>
+<title>山河绘 · 照影</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111b20;color:#edede0;font:14px/1.5 "Microsoft Yahei UI",system-ui,sans-serif}
 :root{color-scheme:dark;--brass:#dfbd85;--dim:#94acaa;--edge:#314348}
@@ -16,7 +16,7 @@ section:after{content:"";pointer-events:none;position:absolute;inset:0;backgroun
 #num{color:var(--brass);font:italic 19px Georgia}article{top:5%;right:4%;gap:4px;padding:3px;background:#101c20aa}
 footer{bottom:2.4%;left:4%;right:4%}footer button{flex:none;padding:6px 16px}
 #msg{top:72%;width:100%;text-align:center;color:#ffdbb5;pointer-events:none;white-space:pre-wrap;text-shadow:0 2px 4px #000}#line{color:#ffe8c3}
-aside{border-left:1px solid var(--edge);padding:clamp(18px,2vw,42px);overflow:auto;scrollbar-width:thin;background:#162227}
+aside{scroll-padding-top:56px;border-left:1px solid var(--edge);padding:clamp(18px,2vw,42px);overflow:auto;scrollbar-width:thin;background:#162227}
 h3{color:var(--brass);font-size:16px;display:flex;align-items:center;gap:13px;margin:21px 0 11px}
 h3:first-child{margin-top:0}h3:after{content:'';flex:1;background:var(--edge);height:1px}
 button,select,.file,input[type=text]{background:#101b20;border:1px solid #304145;color:#cad6ce;font:inherit;padding:8px 6px;cursor:pointer;white-space:nowrap;min-width:0;flex:1;text-align:center;border-radius:3px}
@@ -30,22 +30,70 @@ input[type=range]{flex:1;width:0;min-width:40px}
 details{border-top:1px solid var(--edge);margin-top:18px;padding-top:15px}summary{cursor:pointer;color:var(--brass);letter-spacing:.1em}
 .dial{display:flex;align-items:center;margin:9px 0;gap:8px}.dial span{width:68px}.dial output{color:#bccdc6;font:13px Georgia;width:48px;text-align:right}
 #stats{margin-top:19px;line-height:1.9}#seed{width:0;min-width:50px;flex:1.45;cursor:text}
-@media(max-width:800px){header{height:54px}h1{font-size:19px}header span{display:none}main{display:block}section{height:63dvh;min-height:420px}aside{border:none}article{top:auto;bottom:13%;right:3%;flex-direction:column}#legend{display:none}#name{top:4%}footer{gap:6px}article button,footer button{padding:5px 7px}#line{font-size:11px}#cast button{font-size:17px}}
+@media(max-width:800px){header{height:54px}h1{font-size:19px}header span{display:none}main{display:block}aside{border:none}article{top:auto;bottom:17%;right:3%;flex-direction:column}#legend{display:none}#name{top:4%}footer{gap:6px}article button,footer button{padding:5px 7px}#line{font-size:11px}#cast button{font-size:17px}}
+footer{gap:5px}footer button{padding:6px 12px} @media(max-width:480px){footer button{padding:6px 7px}#name small,#line{display:none}#cast button{font-size:15px}aside{padding:15px}}#part,#types{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}#part button{border:none;border-radius:0;border-bottom:2px solid transparent;padding:8px 1px;background:none}#part button[aria-pressed=true]{border-color:var(--brass)}
+#types button{padding-inline:2px}#detail output{width:39px}.partrow{display:flex;align-items:center;gap:9px;margin:12px 0}#undoPart{margin-left:auto;flex:none;border:0;color:#c4d6c8;background:none;padding:0;font-size:12px}#family{color:var(--brass)}#fine{color:#8dcbbb;font-size:12px}
+#features{margin-top:13px;padding-top:12px}#features summary{display:list-item}#features small{letter-spacing:0}
+@media(max-width:800px){main{height:auto}section{position:sticky;top:0;z-index:2}aside{overflow:visible}#name h2{font-size:22px}}
+#part{grid-template-columns:repeat(5,minmax(0,1fr))}#part button{letter-spacing:.03em}
+#features .dial span{width:78px}
+button:disabled{cursor:default;opacity:.48;background:#101b20;color:#cad6ce}
+#history{position:sticky;top:0;background:#162227;z-index:1;padding:5px 0;border-bottom:1px solid var(--edge)}
+#before{flex:1.8;touch-action:none;user-select:none;-webkit-touch-callout:none}
+#before[aria-busy=true]{color:var(--brass)}
+#speak{flex:1.55}
+#part button{position:relative}
+#part button[data-locked=true]:after{content:"";position:absolute;right:3px;top:4px;width:5px;height:5px;border-radius:50%;background:var(--brass)}
+.partlock{display:flex;align-items:center;gap:5px;cursor:pointer;min-height:32px;color:#becdc7}
+#lockInfo{margin-left:auto;font-size:12px;color:var(--brass)}
+#features .dial{min-height:30px}
+@media(max-width:800px){
+  html{--stage:clamp(220px,46dvh,510px);scroll-padding-top:calc(var(--stage) + 60px)}
+  section{min-height:0;height:var(--stage)}
+  #history{top:var(--stage)}
+  aside{min-width:0}
+  .dial input{min-height:30px}
+  #part button,#types button{min-height:40px}
+}
+@media(max-width:380px){
+  aside{padding:12px}#generate,#save,#open{flex:auto;padding-inline:4px}
+  #moves button{padding-inline:2px;font-size:13px}
+  #light button,#emote button{padding-inline:2px}
+  #num{font-size:14px}
+  #features .dial{margin:4px 0}
+  .partrow{margin:6px 0}
+}
+@media(max-width:800px) and (max-height:500px){
+  html{--stage:42dvh}
+  article{flex-direction:row;top:5%;bottom:auto}
+  footer button,article button{padding:3px 6px}
+  #line,#legend{display:none}
+}
 </style>
-<header><b>山</b><h1>山河绘 · 角色工坊</h1><span>EGRET　 /　 WORLD 3D　　01</span></header>
+<header><b>山</b><h1>山河绘 · 照影</h1><span>洛邑人物志　/　卷五</span></header>
 <main><section><canvas aria-label="拖动转身，滚轮缩放"></canvas>
 <div id="name"><div id="num"></div><h2></h2><small id="legend">拖动环视　·　滚轮缩放</small></div>
 <article id="views"></article><div id="msg" role="status">正在装配角色…</div>
-<footer><button id="play">暂停</button><button id="step">单步</button><button id="reset">正面</button><span id="line"></span></footer>
+<footer><button id="play">暂停</button><button id="step">单步</button><button id="reset">正面</button><button id="turn">斜面</button><button id="side">侧面</button><span id="line"></span></footer>
 </section><aside>
 <h3>人物</h3><nav id="cast"></nav>
-<div class="row"><input id="seed" aria-label="生成种子" type="text" value="柳岸" maxlength="42"><button id="generate">下一位</button><button id="save">保存配方</button><button id="open">读取</button><input id="file" type="file" accept=".json" hidden></div>
-<h3>动作与持具</h3><nav id="moves"></nav>
-<div class="row"><label><input type="checkbox" id="silk"> 织锦外袍</label><label><input type="checkbox" id="orn" checked> 配饰</label><label><input type="checkbox" id="wind" checked> 风</label></div>
-<h3>神态</h3><nav id="emote"></nav>
+<nav id="history" aria-label="配方历史">
+<button id="undo" disabled>撤销</button><button id="redo" disabled>重做</button>
+<button id="before" aria-pressed="false" disabled>按住看改前</button>
+</nav>
+<div id="note" style="font-size:12px;color:#b8c8c9"></div><div class="row"><input id="seed" aria-label="生成种子" type="text" value="柳岸" maxlength="42"><button id="generate">同系生成</button><button id="save" disabled>保存配方</button><button id="open">读取</button><input id="file" type="file" accept=".json" hidden></div>
+<details id="features"><summary>五官选配与微调</summary>
+<nav id="part" aria-label="五官部位"></nav>
+<div class="partrow"><span id="family"></span><span id="fine"></span><button id="undoPart">全部还原</button></div>
+<nav id="types" aria-label="部位预设"></nav><div id="detail"></div>
+<label class="partlock"><input id="lockPart" type="checkbox">同系生成时锁定<span id="lockName"></span><span id="lockInfo"></span></label>
+<small>选原型仅还原当前部位。松开滑杆查看效果。</small></details>
+<h3>动作与持具</h3><nav id="moves"></nav><label class="row">播放速度　<select id="pace" style="padding:3px 14px"><option value="1">原速</option><option value="0.5">半速</option><option value="0.25">四分之一速</option></select></label>
+<div class="row"><label><input type="checkbox" id="silk"> 外袍</label><label><input type="checkbox" id="orn" checked> 成衣与配饰</label><label><input type="checkbox" id="wind" checked> 风</label></div>
+<h3>神态</h3><label><input type="checkbox" id="follow"> 近景看向镜头</label><nav id="emote"></nav>
 <div class="row"><button id="speak">口型 · 风起，渡口见。</button><button id="track">导入口型</button><input type="file" id="speech" accept=".json" hidden></div>
-<details><summary>五官与轮廓</summary><div id="face"></div></details>
-<details><summary>身材与比例</summary><div id="shape"></div></details>
+<details><summary>脸型、颧骨与眼睛</summary><div id="face"></div></details>
+<details><summary>身材、腰窝与比例</summary><div style="margin:11px 0"><label><input type="checkbox" id="lock" checked> 保持原型比例</label> <small>取消后自由调节</small></div><div id="shape"></div></details>
 <h3>画面</h3><nav id="light"></nav><nav id="quality"></nav>
 <label class="dial"><span>风格化</span><input id="style" type="range" value=".35" min="0" max="1" step=".01"><output>.35</output></label>
 <div id="stats"></div></aside></main>

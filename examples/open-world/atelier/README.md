@@ -15,7 +15,7 @@ node examples/open-world/atelier/pack.mjs ./node_modules/esbuild ./atelier.html
 
 Open the generated HTML in a browser with graphics acceleration. The player tries WebGPU and falls back to WebGL2. Append `?gl2` to request WebGL2. [index.html](index.html) is the template. [pack.mjs](pack.mjs) bundles [app.mjs](app.mjs) and embeds [worker.mjs](worker.mjs) as a classic worker. The page creates a Blob URL for it. A host with a restrictive worker policy can supply its own worker factory or omit the factory and run preparation on the calling thread.
 
-1. Choose a portrait or enter a seed and press **下一位** for the next member of the cast. Adjust **五官与轮廓** for facial features or **身材与比例** for body proportions. Use **保存配方** and **读取** to save and reload the selected appearance.
+1. Choose a study and adjust **五官选配与微调**. Lock a feature, enter a seed and press **同系生成** to vary the rest. Hold **按住看改前** to compare, or use **撤销** and **重做**. Check **保存配方** and **读取** after changing the body proportions.
 2. Switch between body, bust and face views. Drag to rotate and scroll to zoom. Pause and step through a pose. Check both three-quarter views, with and without ornaments, in soft light and backlight.
 3. Try walking, running, bowing, swinging a sword or hammer and holding a spear. Switch the brocade coat while walking. For speech, choose the sample line or import a mouth track.
 
@@ -31,15 +31,16 @@ const edited = makeIdentity({
   face: { ...original.face, jaw: -0.18 },
   shape: { ...original.shape, height: 1.74 }
 });
-const save = new Map([[key, writeIdentity(edited)]]);
+const save = new Map([[key, writeIdentity(edited, { pinRevision: true })]]);
 const recipe = readIdentity(save.get(key));
 ```
 
-The seed and nonnegative index identify a cast member independently of generation order. An integer seed and a text seed are distinct. Keep this game key separate from portrait `id` (0–3). Store the edited recipe and pin the generator version in the game. Recipe version 1 omits defaults. The reader accepts a version 0 face-only recipe and rejects unknown fields, unsupported versions and out-of-range values. Recipes are immutable. Save equipment, action and story state separately.
+The seed and nonnegative index identify a cast member independently of generation order. An integer seed and a text seed are distinct. Keep this game key separate from portrait `id` (0–3). Save the edited recipe separately from equipment, action and story state. `writeIdentity` omits defaults and keeps version 1 for legacy edits. A nonzero new face control, a nonzero `shape.lumbar` or `pinRevision: true` writes version 2 with `revision: "atelier-2"`. Use `readIdentity` for all saves, including version 0 face-only imports. It validates the revision, fields and ranges, then returns an immutable in-memory recipe. Pin again when resaving a legacy-compatible recipe.
 
 | Section | Fields and ranges |
 | --- | --- |
-| Face | `width`, `jaw`, `cheek`, `eyes`, `spacing`, `nose`, `mouth` from −1 to 1. Zero preserves the chosen base. |
+| Face | All keys in `faceControls` range from −1 to 1. Zero preserves the study. |
+| Lower back | `shape.lumbar` from −1 to 1, omitted at zero |
 | Height | `shape.height` in metres, 1.48–2.08, excluding hair, shoes and ornaments |
 | Body multipliers | `shoulders` 0.82–1.22, `chest` 0.80–1.28, `waist` 0.76–1.30, `hips` 0.82–1.22, `legs` 0.90–1.10, `build` 0.80–1.25 |
 
@@ -47,17 +48,20 @@ The seed and nonnegative index identify a cast member independently of generatio
 
 For a named role, choose one of the four adult studies before generating details. In `identity.mjs`, use `castFromStudy(seed, index, 3, { height: 1.84 })` to keep study 3's head, shoulders, chest, waist and hips together. Only the face controls vary with the seed and index. Set any explicit body edits in the last argument. Keep the result for all distances, outfits and workers. Replacing just the id on an unrestricted `castIdentity` result retains the old random measurements.
 
-Save the resolved recipe with `writeIdentity` and keep the game key separate. Loaded saves and the two-argument `castIdentity` are unchanged. Check the silhouette without the brocade coat and ornaments first, then with the final clothing in a deep bow. A costume can change how the same body reads.
+For a family of related characters, [profile.mjs](profile.mjs) provides `choose(seed, index, 3, "male").recipe`. It varies proportions within the study limits. Match `female` to 0–1 and `male` to 2–3. [features.mjs](features.mjs) offers `withFeature(recipe, "jaw", 2)` for one preset. Choose index 0 to reset only that group. The five keys are `nose`, `lips`, `brows`, `ears` and `jaw`.
+
+Use [history.mjs](history.mjs) to apply `retainParts(current, generated, new Set(["jaw"]))` after generation. This keeps even the preset’s hidden controls. `createRecipeHistory(initial, present)` records up to 50 undo steps for accepted edits. Locks, camera, quality and clothes stay outside the saved appearance and history.
 
 ## Choose texture dimensions
 
 Add `?pot` to the offline player or use `?gl2&pot` for WebGL2. The built-in sample loader accepts independent options.
 
 ```js
-const loader = createActorLoader(W, { worker, powerOfTwo: true, prepareBody: true })
+const worker = () => new Worker(new URL('./worker.mjs', import.meta.url), { type: 'module' });
+const loader = createActorLoader(W, { worker, powerOfTwo: true, prepareBody: true, prepareOutfit: true });
 ```
 
-Both flags default to false. The first chooses each sampling grid before generating pixels. The second moves body preparation to the supplied worker. The distant stand-in uses neither. Original dimensions, recipes and image bytes remain the default. Values below are square edge lengths in pixels.
+All three options default to false and skip the `far` stand-in. `powerOfTwo` selects each sampling grid before generating pixels. `prepareBody` sends body mesh generation to the supplied worker. `prepareOutfit` generates the brocade atlas during portrait preparation, even if the coat is never worn. Enabling both options with a worker also transfers the sewn garment in bind pose. This uses additional memory. Without a worker, the calling thread generates the atlas. Equipping still requires `outfit(true)`. The table gives square edges in pixels.
 
 | Map | play default | play optional | hero default | hero optional |
 | --- | ---: | ---: | ---: | ---: |
@@ -66,8 +70,12 @@ Both flags default to false. The first chooses each sampling grid before generat
 | Threads / strands | 288 / 192 | 256 / 256 | 768 / 512 | 512 / 512 |
 | Sparkle / eye | 96 / 192 | 128 / 256 | 256 / 512 | 256 / 512 |
 | Pigment / outer coat | 384 / 768 | 512 / 512 | 1024 / 768 | 1024 / 1024 |
+| Skin normal | None | None | 1024 | 1024 |
+| Cloth tile | 128 | 128 | 256 | 256 |
 
-Custom workers should forward both flags to `preparePortrait(recipe, quality, { powerOfTwo, prepareBody })`. If you also weave the coat in advance, pass the same atlas edge to `weave(palette, size)` and `tailor(W, source, fullness, size)`. Both use the same rounded boundaries. `tailor` insets the UVs by two pixels on each side. A missing or mismatched requested texture profile fails the load and keeps the visible actor. Normal mip generation already works at the original dimensions. This option does not stream textures. Check close-up detail and memory on target devices, especially the larger hero coat.
+This factory creates a fresh module worker for each request. The offline page embeds a worker script and opts into body preparation when workers are available. It weaves on demand. If a custom worker returns a body and atlas without `garment`, equipping still sews on the scene thread.
+
+Custom workers should call `preparePortrait(recipe, quality, { powerOfTwo, prepareBody, prepareOutfit })` and transfer the result once with `self.postMessage({ job, atelierRevision }, buffers(job))`. Import the worker’s own `atelierRevision` from [identity.mjs](identity.mjs). With `strictWorker: true`, a missing or incompatible revision or a missing requested body or atlas rejects the reply. The single loader defaults to compatibility mode. Original dimensions already support mipmaps. Check memory on target devices, especially for the larger hero atlas.
 
 ## Check body shape and movement
 
@@ -113,11 +121,63 @@ export function spawn(scene, recipe, worker) {
 ```
 
 - [stream.mjs](stream.mjs) shows a 64-bone `far` stand-in on the first load. It has its own simple head and gait. Subsequent detailed loads keep the visible actor while [prepare.mjs](prepare.mjs) generates head geometry, five facial morphs and image data. Each worker request transfers its buffers, then terminates. The scene thread builds the rig and creates render resources. `hero` and `play` share 160 body bones. The play quality also samples a coarser surface grid. `play` lowers portrait texture resolution.
-- When the game can prefetch, use `createActorLoader(W, { worker, prepareBody: true })` to build the body mesh, indices, joints and skin weights in the sample worker. In a custom worker, use `const job = preparePortrait(recipe, quality, { prepareBody: true })` and transfer all buffers once with `self.postMessage({ job }, buffers(job))`. Do not reuse the detached buffers. Cancellation and replacement stop the previous worker. The option defaults to off. Without a worker or when receiving an older job, the scene thread still builds the body.
-- The body adds about 2 MiB to the transfer. The scene thread still binds the skeleton, creates render resources and handles outfit changes. Brocade generation remains separate. Measure main-thread stalls and request-to-visible time separately. The latter may increase.
-- `load` resolves to true when the request takes effect and false when superseded or cancelled. Preparation errors reject the active request. On a detail change, reapply the game transform, motion and equipment to the new object. No distance policy runs automatically.
-- On a detailed actor, await `a.outfit(true)` to equip the coat and `a.outfit(false)` to remove it. This keeps the skeleton. Use `a.ornaments(false)` to hide accessories and `a.head.style(0.35)` to adjust stylization. `a.actions.set` accepts `idle`, `walk`, `run`, `bow`, `slash`, `work` or `spear`. The game moves the actor using its own motor and `a.actions.speed`. The spear uses a second-hand IK target. `handGap` measures wrist-to-target distance in world units while equipped.
-- [speech.mjs](speech.mjs) accepts one JSON face track from `node tools/lip-sync.mjs line.json --face actor --out mouth.json`. Sample at absolute cutscene seconds, including any track offset. Speech overrides the jaw, rounding and smile channels. Set `a.options.speech = null` to restore the expression. The 2.4-second sample contains timed mouth movement only. The game supplies narration audio and its clock.
+- `load` resolves to true on success and false on cancellation or replacement. A failed active load rejects. Switching quality replaces the actor. Restore its transform, action and equipment. Body preparation adds about 2 MiB of transfer. Measure request-to-visible time separately from scene-thread work.
+
+## Fit clothes, grip a prop and follow the ground
+
+On a detailed actor, `await a.outfit(true)` fits the brocade and robe together on the existing skeleton. Check the boolean before proceeding. `a.ornaments(false)` shows the simpler brocade without accessories. `await a.outfit(false)` removes both pieces. `a.head.style(0.35)` adjusts stylization.
+
+Use `a.actions.set(name)` to blend between the 19 poses and movements in [app.mjs](app.mjs), including `guard`, `crawl` and `climb`. The game controls travel and collision. Use `a.actions.speed` for gait speed. Only `idle`, `walk` and `run` sample the ground. Supply actor-local height offsets in metres at local X/Z, within ±0.18. Nullish samples mean zero. Clear with `a.actions.setGround(null)`.
+
+```js
+a.actions.setGround((x, z, side) => side === 'L' ? 0.06 : -0.04);
+a.actions.set('walk');
+const mount = a.actions.hold(model, {
+  position: [0, 1.12, 0.27],
+  primary: { position: [-0.13, 0, 0], rotation: [-1.1, 0.23, -0.29] },
+  secondary: { position: [0.13, 0, 0], rotation: [-1.02, -0.19, 0.25], radius: 0.02 }
+});
+```
+
+Pass a detached model. Top-level `position` places the mount in actor space and lets both wrists follow it. Without it the primary hand drives the prop. Grip positions are in the mount frame, with the right hand primary by default. After updating, inspect `a.actions.handGap` for the largest IK miss. `a.actions.hold(null)` detaches the borrowed model. The caller owns its resources.
+
+## Blend expression and speech
+
+[Speech](speech.mjs) accepts one face track from `node tools/lip-sync.mjs line.json --face actor --out mouth.json`. Sample absolute cutscene seconds including the track offset. Set `a.options.expression = { smile: 0.8, blink: 0 }` and `a.options.gaze = [1, -0.2]` before updating. `speechWeight` on the same options object blends articulation from 0 to 1 (default 1). Speech shapes the jaw and rounding while retaining part of the smile. Set `a.options.speech = null` to stop. The 2.4-second sample is silent. Supply audio and its clock separately.
+
+## Schedule several actors
+
+```js
+import { createActorRoster } from './roster.mjs';
+
+const roster = createActorRoster(W, {
+  worker, prepareBody: true, prepareOutfit: true,
+  maxActive: 2, perFrame: 1, splitAssembly: true,
+  async stage(key, next, cancelled) {
+    if (next.quality !== 'far' && !cancelled()) return next.outfit(true);
+  },
+  commit(key, next, previous) {
+    scene.addChild(next.object);
+  }
+});
+roster.set(key, recipe, { quality: 'auto', distance: 12 });
+roster.view(key, { distance: 3, focus: true, visible: true });
+roster.update(dt);
+```
+
+Call `update(dt)` once per frame, including while work is pending. [The roster](roster.mjs) defaults to `play` and strict worker replies. In `auto`, approach within 16 m for `play` and 4 m for `hero`. Retreat to 5 m to leave `hero` and 20 m for `far`. Supply visibility and distance yourself. Visibility, focus and proximity determine priority. Visible focused or hero actors normally update every frame, play every two frames and far every four.
+
+`maxActive` limits active requests. `perFrame` counts operations such as assembly and publication, without a time guarantee. Fit equipment in asynchronous `stage` and check cancellation after waits. Restore live game state in synchronous `commit` before the old actor retires. Inspect `roster.error(key)`, call `roster.retry(key)` after fixing a failure, and release with `roster.remove(key)` or `roster.dispose()`.
+
+Opt into `splitAssembly` to spread the rig, face, hair, trim, then base outfit and actions across separate grants. The detailed actor’s `stage` also takes a grant. The old actor stays live until publication. Cancellation releases unfinished resources. This increases lead time and cannot cap a single upload or driver compilation. Request the next detail level ahead of a conversation. The option defaults to false.
+
+A single `createActorLoader` also accepts `splitAssembly: true`. Call `loader.advance()` once per frame while continuing to update the current actor. It returns true for one granted step or false when idle. Grants do not accumulate. With a custom `createActorStream`, forward the schedule using `assemble: (job, schedule) => assembleActor(W, job, { schedule })`. Start the frame loop before awaiting `load`. A roster uses its own `update(dt)` loop and needs no separate `advance`.
+
+For a first close-up, use an isolated staging scene with the target lights, shadows and materials. In `stage`, await `renderer.preparePipelines(scene, camera)` when available, then detach the actor before publication. Recheck cancellation after each wait. Compilation does not cover every first draw or resource upload. Give custom workers a timeout and cancel stalled requests by removing the key.
+
+To spread texture uploads after pipeline preparation, import `prepareActorTextures` from `roster.mjs` and return `prepareActorTextures(W, renderer, next, cancelled, grant)` from the roster’s `stage(key, next, cancelled, grant)`. Enable `splitAssembly`. Each grant prepares up to three atelier textures by default. An optional final argument sets the batch size. This adds one draw per map to a private 8 × 8 target on the same renderer, plus any mip generation. The real geometry, lighting and material variants still need preparation. The helper releases its own material and target. The actor owns the maps.
+
+The desktop player waits for asynchronous pipelines in `--fixed-step` mode for reproducible simulation. Keep both fixed-step and real-time measurements. Record request-to-visible latency separately from frame intervals.
 
 The coat uses bones and the hair uses secondary motion. Inspect contact and clipping in each outfit and action. Symmetric mouth controls approximate lip roll and asymmetric stretch. Measure package size, first detailed frame, swap cost and resident memory separately on target hardware.
 

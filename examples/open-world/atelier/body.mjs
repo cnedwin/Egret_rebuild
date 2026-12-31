@@ -5,6 +5,7 @@ const limits = {
   shoulders: [1, 0.82, 1.22],
   chest: [1, 0.8, 1.28],
   waist: [1, 0.76, 1.3],
+  lumbar: [0, -1, 1],
   hips: [1, 0.82, 1.22],
   legs: [1, 0.9, 1.1],
   build: [1, 0.8, 1.25]
@@ -26,7 +27,8 @@ export function resolveBodyShape(shape = {}) {
   for (const [name, [fallback, min, max]] of Object.entries(limits)) {
     const v = Object.hasOwn(shape, name) ? shape[name] : fallback;
     if (!Number.isFinite(v) || v < min || v > max) throw new RangeError(name + ' outside ' + min + ' to ' + max);
-    out[name] = v;
+    // Keep the original shape contract when a signed lumbar offset isn't supplied.
+    if (name !== 'lumbar' || v !== 0) out[name] = v;
   }
   return Object.freeze(out);
 }
@@ -61,7 +63,7 @@ export function fitBodyShape(shape, { tailored = false } = {}) {
     ankleY: 0.09,
     strideScale
   });
-  const base = Object.entries(limits).every(([key, [v]]) => recipe[key] === v);
+  const base = Object.entries(limits).every(([key, [v]]) => (recipe[key] ?? (key === 'lumbar' ? 0 : undefined)) === v);
   if (base && !tailored) return { recipe, measurements, map: null };
 
   const armScale = 1 + (0.64 * lift) / 1.825;
@@ -104,7 +106,11 @@ export function fitBodyShape(shape, { tailored = false } = {}) {
     const wide = mix(mix(belt, chestWidth, front), shoulders, high);
     const deep = mix(mix(belt, mix(breadth, chestDepth, blend(-0.01, 0.09, z)), front), breadth, high);
     const cap = rise * blend(1.33, 1.44, y) * (1 - blend(1.44, 1.54, y));
-    return [x * mix(wide, 1, collar), up + cap, z * mix(deep, 1, collar)];
+    // Local back-waist hollow above the belt. At and below the pelvis, the
+    // original attachment points, leg and side seams retain their coordinates.
+    const pad = (recipe.lumbar ?? 0) * blend(0.014, 0.081, -z) * blend(1.118, 1.204, y) * (1 - blend(1.21, 1.367, y));
+    const depth = pad * (0.013 + 0.006 * Math.exp(-(((Math.abs(x) - 0.049) / 0.033) ** 2)));
+    return [x * mix(wide, 1, collar), up + cap, z * mix(deep, 1, collar) + depth];
   }
   return { recipe, measurements, map };
 }

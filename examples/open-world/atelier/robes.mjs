@@ -94,10 +94,14 @@ export function robes(g, p) {
     const larynx = bell((d - 132) / 11) * bell(k / 0.23);
     const x = sin(a),
       f = cos(a);
-    const tendon = (p.male ? 3.7 : 2.55) * h * muscle;
+    const tendon = (p.male ? 2.53 : 2.04) * h * muscle;
     const hollow = bell(k / 0.28) * bell((d - 158) / 12);
-    const ridge = (2.4 * bell((d - 157 + 12 * k) / 5) - 1.56 * bell((d - 148 + 7 * k) / 5)) * sin(min(PI, k * 2.52));
-    return [x * (w + tendon), -d, z + f * (r + tendon + ridge - 4.1 * hollow) + (p.male ? 3.25 : 0.9) * larynx];
+    const ridge = (1.74 * bell((d - 157 + 12 * k) / 5) - 0.91 * bell((d - 148 + 7 * k) / 5)) * sin(min(PI, k * 2.52));
+    return [
+      x * (w + tendon + (p.male ? 4.2 : 0) * fade(80, 113, d) * (1 - fade(134, 166, d))),
+      -d,
+      z + f * (r + tendon + ridge - 4.1 * hollow) + (p.male ? 1.64 : 0.9) * larynx
+    ];
   }
   p.neck = neck;
   // A few millimetres of thickness allow even the close collar to clear the neck.
@@ -140,8 +144,46 @@ export function robes(g, p) {
     // Bias creases towards the fastening side, never across the full chest.
     const cinch = bell((d - 505 + sin(a) * 64) / 113);
     dr += cinch * (1.5 * sin(0.058 * d - 4.2 * a) + 0.56 * sin(0.091 * d - 7.3 * a));
-    const x = (w + dr) * sin(a);
     const f = cos(a);
+    if (p.longCoat && !p.male) {
+      // Fit the outer cloth under the arm and over the ribs. Blend out
+      // above the waistband and leave the neck and head anchors untouched.
+      const upper = fade(155, 236, d) * (1 - fade(430, 540, d));
+      const width =
+        w +
+        dr -
+        12 * bell((d - 288) / 55) +
+        2.2 * bell((d - 352) / 51) -
+        5 * bell((d - 438) / 79) -
+        7 * bell((d - 526) / 97) * (1 - fade(522, 619, d));
+      const x = width * sin(a);
+      const side = abs(x);
+      const arch = d - 218 + 0.148 * side;
+      const shoulder = fade(149, 203, d) * (1 - fade(228, 323, d));
+      const lift = shoulder * (16 - 11 * fade(87, 160, side)) * fade(23, 74, side);
+      // A slight ridge below the standing collar, then a gentle hollow.
+      const ridge =
+        (3.1 * bell(arch / 16) - 2.7 * bell((arch - 27) / 21)) * fade(10, 46, side) * (1 - fade(117, 154, side));
+      const line = d - (id === 0 ? 347 : 348) + 36 * ((side - 68) / 65) ** 2;
+      const span = line < 0 ? 94 : 72;
+      const underarm = 1 - fade(94, 151, side);
+      const bridge = 0.18 + 0.82 * (bell((x - 72) / 49) + bell((x + 72) / 49));
+      // Carry the increase outwards in the cloth, with a soft transition to the sternum.
+      const fit = p.frontEase || 0;
+      const front =
+        (id === 0 ? 53 : 50) * bell(line / span) * bridge * underarm +
+        fit * 21 * bell((d - 341) / (d < 341 ? 89 : 82)) * (0.21 + 0.79 * bell((side - 63) / 61)) * underarm;
+      const ease = 6 * bell((d - 448) / 58);
+      const crease = side - 79 + (d - 417) * 0.21;
+      const drape = (2.6 * bell(crease / 14) - 2.2 * bell((crease - 16) / 9)) * bell((d - 471) / 79);
+      const relief =
+        f > 0
+          ? (front + ridge - ease + drape - 6 * bell((d - 280) / 59) + 5.5 * bell((d - 378) / 91) * bell(x / 35)) * f
+          : 0;
+      const back = 9 * bell((d - 515) / 84) * max(0, -f) ** 2;
+      return [x, -d + lift, z + (r + dr - 4 * upper) * f + relief + back];
+    }
+    const x = (w + dr) * sin(a);
     const chest = p.male ? 9 * bell((d - 320) / 76) : 18 * bell((d - 367) / 79);
     const rise = chest * max(0, f) * (0.3 + 0.84 * (bell((x - 65) / 51) + bell((x + 65) / 51)));
     const hollow = 9 * bell((d - 515) / 84) * max(0, -f) ** 2;

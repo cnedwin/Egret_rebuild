@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+import { moreJawKeys } from './jaw.mjs';
 // A saved recipe contains controls only. Rig state, outfit, camera, animation and
 // the game's persistent actor key are independent of the authored appearance.
 import { resolveBodyShape } from './body.mjs';
 
-export const faceControls = Object.freeze(['width', 'jaw', 'nose', 'spacing', 'mouth', 'cheek', 'eyes']);
+import { featureKeys, details } from './features.mjs';
+// Keep the runtime and the portrait worker on the same generation.
+export const atelierRevision = 'atelier-2';
+const legacyControls = Object.freeze(['width', 'jaw', 'nose', 'spacing', 'mouth', 'cheek', 'eyes']);
+export const faceControls = Object.freeze([
+  ...new Set([...legacyControls, ...featureKeys, 'chinWidth', 'cheekHeight', ...moreJawKeys])
+]);
 const heights = [1.72, 1.67, 1.82, 1.89];
 const keys = ['version', 'id', 'face', 'shape'];
 
@@ -47,15 +54,16 @@ export const studyIdentity = id =>
   makeIdentity({
     id,
     shape: [
-      { shoulders: 0.94, waist: 0.91, legs: 1.03, build: 0.96 },
-      { shoulders: 0.92, chest: 1.04, waist: 0.93, hips: 1.07, build: 0.95 },
+      { shoulders: 0.94, chest: 1.12, waist: 0.91, legs: 1.03, build: 0.96 },
+      { shoulders: 0.92, chest: 1.16, waist: 0.93, hips: 1.07, build: 0.95 },
       { shoulders: 1.04, waist: 0.96, legs: 1.03 },
       { shoulders: 1.14, chest: 1.12, build: 1.09 }
     ][id]
   });
 
 /** Version 1 stores changed fields in canonical order. Do not derive saved controls from a new seed on load. */
-export function writeIdentity(options) {
+export function writeIdentity(options, { pinRevision = false } = {}) {
+  if (typeof pinRevision !== 'boolean') throw new TypeError('Expected a boolean pinRevision');
   const { version, id, face, shape } = makeIdentity(options);
   const base = makeIdentity({ id });
   const saved = { version, id };
@@ -63,9 +71,18 @@ export function writeIdentity(options) {
     ['face', face],
     ['shape', shape]
   ]) {
-    for (const key of Object.keys(base[section])) {
+    for (const key of Object.keys(values)) {
       if (values[key] !== base[section][key]) (saved[section] ??= {})[key] = values[key];
     }
+  }
+  // Preserve compact legacy bytes by default. New controls and committed game
+  // saves identify the generator explicitly so an old worker cannot reinterpret them.
+  if (
+    pinRevision ||
+    saved.shape?.lumbar !== undefined ||
+    Object.keys(saved.face ?? {}).some(key => !legacyControls.includes(key))
+  ) {
+    return JSON.stringify({ ...saved, version: 2, revision: atelierRevision });
   }
   return JSON.stringify(saved);
 }
@@ -73,6 +90,13 @@ export function writeIdentity(options) {
 export function readIdentity(text) {
   if (typeof text !== 'string' || text.length > 4096) throw new TypeError('identity JSON');
   const data = JSON.parse(text);
+  if (data?.version === 2) {
+    fields(data, [...keys, 'revision'], 'identity');
+    if (!Object.hasOwn(data, 'revision') || data.revision !== atelierRevision)
+      throw new RangeError('Unknown atelier revision');
+    delete data.revision;
+    data.version = 1;
+  }
   fields(data, keys, 'identity');
   if (!Object.hasOwn(data, 'id') || !Object.hasOwn(data, 'version')) throw new TypeError('identity header');
   // Face-only import schema. Resolve the stature for this specific portrait.
@@ -106,7 +130,7 @@ export function castIdentity(seed, index) {
   const key = castKey(seed, index);
   const id = ((hash(JSON.stringify(seed)) & 3) + (index % 4)) % 4;
   const dial = field => ((hash(key + '/' + field) % 161) - 80) / 100;
-  const face = Object.fromEntries(faceControls.map(field => [field, dial(field)]));
+  const face = Object.fromEntries(legacyControls.map(field => [field, dial(field)]));
   const shape = { height: Math.round(heights[id] * 100 + dial('height') * 12) / 100 };
   for (const field of ['shoulders', 'chest', 'waist', 'hips', 'legs', 'build']) {
     shape[field] = Math.round(100 + dial(field) * (field === 'legs' ? 8 : 14)) / 100;
@@ -132,6 +156,7 @@ export function shapeFace(p, face) {
       w: p.w,
       jaw: p.jaw,
       nose: p.nose,
+      brow: p.brow,
       bridge: p.bridge,
       eye: p.eye,
       span: p.span,
@@ -168,15 +193,16 @@ export function shapeFace(p, face) {
       return point;
     };
   }
-  p.nose += v.nose * 2.1;
-  p.bridge *= 1 + v.nose * 0.095;
+  details(p, v);
+  p.mandible = moreJawKeys.some(k => v[k] !== 0) ? v : null;
+  p.chinWidth = v.chinWidth * (p.male ? 0.157 : 0.15);
+  p.cheekRise = v.cheekHeight * (p.male ? 6.9 : 6.25);
   p.eye += v.spacing * 1.95 + v.width * 0.95;
   p.span *= 1 + v.eyes * 0.053;
   p.high *= 1 + v.eyes * 0.094;
   p.low *= 1 + v.eyes * 0.073;
   p.iris *= 1 + v.eyes * 0.048;
-  p.lip *= 1 + v.mouth * 0.089;
-  p.full *= 1 + v.mouth * 0.063;
+
   p.cheek += v.cheek * 1.28;
   return p;
 }

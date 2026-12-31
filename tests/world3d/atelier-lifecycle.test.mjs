@@ -186,6 +186,11 @@ function resources(actor) {
 }
 
 const input = { id: 0, face: { eyes: 0.75, width: -0.45 }, shape: { height: 1.69, shoulders: 0.91 } };
+// The default port speaks the original full seven-control wire format for these inputs.
+function originalRecipe(recipe) {
+  const { width, jaw, nose, spacing, mouth, cheek, eyes } = recipe.face;
+  return { ...recipe, face: { width, jaw, nose, spacing, mouth, cheek, eyes } };
+}
 let transferred;
 function prepared() {
   if (!transferred) {
@@ -212,7 +217,8 @@ test('prepared mesh transfer, silhouette upgrade, animation, clothing, expressio
   const scene = new W.Scene3D();
   scene.addChild(far.object);
   const job = prepared();
-  assert.deepEqual(job.recipe, list[0].message.recipe);
+  assert.deepEqual(originalRecipe(job.recipe), list[0].message.recipe);
+  assert.deepEqual(job.recipe, makeIdentity(list[0].message.recipe));
   list[0].onmessage({ data: { job } });
   assert.equal(await loaded, true);
   assert.equal(far.object.parent, undefined);
@@ -410,7 +416,7 @@ test('bad body data cannot retire a live actor and worker bodies require explici
   t.after(() => loader.dispose());
   const job = prepared();
   const done = loader.load(input, 'play');
-  assert.deepEqual(list[0].message, { recipe: job.recipe, quality: 'play' });
+  assert.deepEqual(list[0].message, { recipe: originalRecipe(job.recipe), quality: 'play' });
   list[0].onmessage({ data: { job } });
   assert.equal(await done, true);
   const live = loader.current;
@@ -465,5 +471,131 @@ test('invalid preparation flags fail before dispatch or sampling', () => {
   for (const key of ['powerOfTwo', 'prepareBody']) {
     assert.throws(() => createActorLoader(W, { [key]: 'false' }), TypeError);
     assert.throws(() => preparePortrait(input, 'play', { [key]: 1 }), TypeError);
+  }
+});
+
+const settleAssembly = () => new Promise(resolve => setImmediate(resolve));
+
+test('manual assembly grants are opt-in, never banked and cannot leak to a successor', async t => {
+  const produce = (recipe, quality) => ({ recipe, quality });
+  const standard = createActorStream({
+    produce,
+    assemble(job) {
+      assert.equal(arguments.length, 1);
+      return piece(job.recipe);
+    }
+  });
+  t.after(() => standard.dispose());
+  assert.ok(await standard.load({}));
+  assert.equal(standard.advance(), false);
+  assert.throws(() => createActorLoader(W, { splitAssembly: 1 }), TypeError);
+  let calls = 0,
+    held;
+  const stream = createActorStream({
+    produce,
+    splitAssembly: true,
+    async assemble(job, schedule) {
+      calls++;
+      held = schedule;
+      if (job.recipe.id === 2) throw Error('assembly fault');
+      if (!(await schedule.grant()) || schedule.cancelled()) return;
+      return piece(job.recipe);
+    }
+  });
+  t.after(() => stream.dispose());
+  const skipped = stream.load({});
+  assert.equal(stream.advance(), false);
+  await settleAssembly();
+  assert.equal(stream.advance(), true);
+  assert.equal(stream.advance(), false);
+  const second = stream.load({ id: 1 });
+  assert.equal(await skipped, false);
+  assert.equal(calls, 0);
+  await settleAssembly();
+  assert.equal(stream.advance(), true);
+  await settleAssembly();
+  assert.equal(calls, 1);
+  const old = held;
+  const third = stream.load({ id: 3 });
+  assert.equal(await second, false);
+  assert.ok(old.cancelled());
+  await settleAssembly();
+  assert.equal(await old.grant(), false);
+  assert.equal(stream.advance(), true);
+  await settleAssembly();
+  assert.equal(stream.advance(), true);
+  assert.ok(await third);
+  assert.equal(stream.current.recipe.id, 3);
+  assert.equal(stream.advance(), false);
+  const failed = stream.load({ id: 2 });
+  await settleAssembly();
+  assert.equal(stream.advance(), true);
+  await assert.rejects(failed, /assembly fault/);
+  assert.equal(stream.current.recipe.id, 3);
+  assert.equal(stream.pending, false);
+  const waiting = stream.load({});
+  await settleAssembly();
+  stream.dispose();
+  assert.equal(await waiting, false);
+  assert.equal(stream.advance(), false);
+});
+
+test('single actor loader and custom assembly each take five grants and release a half-built portrait on cancellation', async t => {
+  const job = { ...prepared(), body: prepareAtelierBody(prepared().recipe.shape) };
+  for (const custom of [false, true]) {
+    const images = [];
+    class Texture3D extends W.Texture3D {
+      constructor(...args) {
+        super(...args);
+        images.push(this);
+      }
+    }
+    const kit = { ...W, Texture3D };
+    const { worker, list } = ports();
+    const options = { worker, prepareBody: true, splitAssembly: true };
+    const stream = custom
+      ? createActorStream({ ...options, assemble: (job, schedule) => assembleActor(kit, job, { schedule }) })
+      : createActorLoader(kit, options);
+    t.after(() => stream.dispose());
+    const load = () => {
+      const pending = stream.load(input, 'play');
+      assert.equal(stream.advance(), false);
+      list.at(-1).onmessage({ data: { job } });
+      return pending;
+    };
+    const initial = load();
+    const previous = stream.current;
+    if (!custom) assert.equal(previous.quality, 'far');
+    await settleAssembly();
+    for (let step = 1; step <= 5; step++) {
+      assert.equal(stream.current, previous);
+      assert.ok(stream.pending);
+      assert.equal(stream.advance(), true);
+      assert.equal(stream.advance(), false);
+      await settleAssembly();
+      assert.equal(!!images.length, step >= 2);
+    }
+    assert.ok(await initial);
+    const live = stream.current;
+    assert.equal(live.quality, 'play');
+    assert.equal(stream.advance(), false);
+    const count = images.length;
+    const next = load();
+    await settleAssembly();
+    for (let step = 0; step < 2; step++) {
+      assert.ok(stream.advance());
+      await settleAssembly();
+    }
+    assert.equal(stream.current, live);
+    assert.equal(images.length, 2 * count);
+    const firstPartial = images[count];
+    firstPartial.onDispose(() => {
+      throw Error('discard observer');
+    });
+    stream.dispose();
+    assert.equal(await next, false);
+    assert.ok(images.every(x => x.isDisposed));
+    assert.match(stream.lastReleaseError.message, /discard observer/);
+    assert.equal(stream.advance(), false);
   }
 });

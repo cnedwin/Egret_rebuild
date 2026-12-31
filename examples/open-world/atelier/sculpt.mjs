@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { fitMandible } from './jaw.mjs';
 // Four individually authored adult portraits. Distances are in mm, measured from eye height.
 const { abs, min, max, cos, sin, sqrt, pow, PI, exp, sign } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -12,19 +13,19 @@ export const profiles = [
     w: 72,
     h: 116,
     chin: 94,
-    skin: 0xf1b69a,
+    skin: 0xeebda6,
     eye: 32.07,
-    span: 16.16,
-    high: 6.88,
-    low: 5.87,
-    slant: 2.19,
-    bridge: 0.61,
+    span: 15.73,
+    high: 5.78,
+    low: 4.02,
+    slant: 1.99,
+    bridge: 0.76,
     nose: 14.08,
     lip: 22.19,
     lipY: -56.5,
     full: 1.05,
     brow: 0.89,
-    iris: 7.92,
+    iris: 7.25,
     cheek: 3.17,
     jaw: 0.933,
     earY: -7
@@ -34,65 +35,65 @@ export const profiles = [
     w: 73,
     h: 114,
     chin: 102,
-    skin: 0xeba787,
+    skin: 0xe8ae95,
     eye: 31.4,
     span: 16.29,
     high: 5.3,
     low: 4.06,
     slant: 2.18,
     bridge: 0.98,
-    nose: 18,
+    nose: 16.4,
     lip: 23.25,
-    lipY: -54,
+    lipY: -55.5,
     full: 1.04,
     brow: 1.24,
-    iris: 6.33,
+    iris: 6.89,
     cheek: 3,
-    jaw: 0.965,
+    jaw: 0.952,
     earY: -8
   },
   {
     id: 2,
-    w: 75,
-    h: 119,
-    chin: 109,
-    skin: 0xe0a583,
+    w: 74.9,
+    h: 123,
+    chin: 105,
+    skin: 0xdba58a,
     eye: 31.52,
     span: 15.88,
     high: 4.95,
     low: 3.82,
     slant: 0.83,
     bridge: 1.09,
-    nose: 19.3,
-    lip: 24.6,
-    lipY: -58,
+    nose: 16.2,
+    lip: 24.3,
+    lipY: -59,
     full: 0.88,
     brow: 1.29,
-    iris: 6.13,
+    iris: 6.47,
     cheek: 1.95,
     jaw: 1.047,
     earY: -8
   },
   {
     id: 3,
-    w: 79,
-    h: 119,
-    chin: 111,
-    skin: 0xb47853,
-    eye: 32.8,
-    span: 15.5,
-    high: 4.42,
-    low: 3.46,
-    slant: 0.62,
-    bridge: 1.32,
-    nose: 22.5,
-    lip: 26.8,
-    lipY: -60.5,
-    full: 0.91,
-    brow: 1.68,
-    iris: 5.77,
-    cheek: 3.1,
-    jaw: 1.13,
+    w: 75.3,
+    h: 121,
+    chin: 102.8,
+    skin: 0xc79e87,
+    eye: 32.2,
+    span: 16.21,
+    high: 4.76,
+    low: 3.69,
+    slant: 1.62,
+    bridge: 1.08,
+    nose: 17.25,
+    lip: 25.3,
+    lipY: -59.4,
+    full: 0.965,
+    brow: 1.65,
+    iris: 6.33,
+    cheek: 3.52,
+    jaw: 1.04,
     earY: -9
   }
 ];
@@ -152,35 +153,86 @@ export function design(id) {
 }
 function eyeAt(p, x) {
   const t = (abs(x) - p.eye) / p.span;
-  const shape = pow(max(0, 1 - t * t), 0.786) * (1 - 0.061 * t);
-  const incline = p.slant * t + 0.82 * t * t;
-  const upper = incline + shape * (p.high + 0.41 * t),
+  const shape = pow(max(0, 1 - t * t), p.male ? 0.867 : 0.81) * (1 - 0.052 * t);
+  const incline = 0.78 * p.slant * t + (p.id === 3 ? 0.1 : 0.36) * t * t;
+  const upper = incline + shape * (p.high - (p.male ? 0.44 : 0.31) * t),
     lower = incline - shape * p.low;
   return { t, upper, lower, shape, incline };
 }
-function lid(p, x, k, s) {
-  const { t, upper, lower, shape, incline } = eyeAt(p, x);
-  const close = incline - 1.99 * shape,
+function cheekLift(eye, smile) {
+  return eye.shape * smile * (1.17 + 0.44 * eye.t);
+}
+function lid(p, x, k, s, eye = eyeAt(p, x)) {
+  const { t, upper, lower, shape, incline } = eye;
+  const close = incline - (2.24 - 0.29 * t) * shape,
     smile = s.smile || 0,
     blink = s.blink || 0;
   return (
-    lerp(k > 0 ? upper - 0.64 * shape * smile : lower + 1.62 * shape * smile, close, blink) +
-    shape * (s.brow || 0) * (k > 0 ? 0.86 : -0.15)
+    // Smile and blink are separate additive targets. Lift both margins
+    // equally so a complete blink also seals on a smiling face.
+    lerp(k > 0 ? upper : lower, close, blink) + cheekLift(eye, smile) + shape * (s.brow || 0) * (k > 0 ? 0.86 : -0.15)
   );
 }
 function dome(p, x, y) {
   const t = abs(x) - p.eye;
-  return 81.1 - 0.0202 * (t * t + y * y) - 0.306 * t + 0.178 * t * B(t, 10.2) + 0.28 * p.male;
+  return (
+    81.1 - 0.0202 * (t * t + y * y) - 0.306 * t + 0.178 * t * B(t, 10.2) + (p.id === 3 ? -0.12 : p.male ? 0.76 : -0.18)
+  );
+}
+// Radius of the bridge and projection are independent. The tip rolls into
+// a short columella, the wings sit behind it and the alar groove dissolves
+// into the nasolabial plane.
+const nasalProfile = [
+  [-55, 0],
+  [-12, 2.7],
+  [0, 5.24],
+  [8, 7.5],
+  [17, 11.3],
+  [24, 14.5],
+  [29, 16.21],
+  [31, 16.15],
+  [34, 14.3],
+  [36.5, 10.56],
+  [39, 6.63],
+  [42, 3.2],
+  [48, 0.79],
+  [63, 0]
+];
+// Warp only the lower nose. Both nostril pigment and relief use the
+// same inverse chart so that the crease stays attached when the tip turns.
+function nasalX(p, x, y) {
+  return x / (1 + (p.alaScale - 1) * B(y + 31, 12));
+}
+function nasalY(p, x, y) {
+  return y - p.tipLift * B(x, 11.8) * B(y + 30, 11);
 }
 function nose(p, x, y) {
-  const q = y * (p.male ? 0.93 : 0.845),
+  if (p.alaScale !== undefined) {
+    x = nasalX(p, x, y);
+    y = nasalY(p, x, y);
+  }
+  if (p.id === 3) {
+    const d = -y,
+      arch = curve(nasalProfile, d, 1);
+    const side = B(x - 11.2, 5.4) + B(x + 11.2, 5.4);
+    const width = 11.8 - 1.56 * B(d - 30, 8.7) - 5.3 * B(d - 42, 7.7);
+    const bridge = (arch * (p.nose / 17.25) + (p.bridge - 1.08) * 6.5 * B(d - 5, 21)) * B(x, width);
+    const wing = (4.9 * side + 0.81 * B(x, 18)) * B(d - 32.7, 6.2);
+    const ala =
+      0.94 * B(abs(x) - 16, 2.36) * B(d - 34.5, 4) +
+      1.02 * B(abs(x) - 8.9, 3.2) * B(d - 37 + 0.36 * (abs(x) - 8), 1.47);
+    return bridge + wing - ala;
+  }
+  const q = y * (p.id === 3 ? 0.824 : p.male ? 0.871 : 0.845),
     ax = abs(x);
   return (
-    p.bridge * (6.78 * B(q + 5, 22) * B(x, 10.55) + 3.7 * B(q + 16, 13) * B(x, 7.72)) +
-    (p.nose - 5) * B(q + 23.95, 8.24) * B(x, 9.3) +
-    3.5 * B(x, 5.58) * B(q + 30.5, 4.47) +
-    (4.15 + p.male * 1.14) * B(ax - 10.29, 4.85) * B(q + 26.89, 5.44) -
-    1.05 * B(ax - 8.22, 3.9) * B(q + 29.51 - 0.22 * (ax - 8), 1.6)
+    p.bridge * ((p.id === 3 ? 7.65 : 6.78) * B(q + 5, 22) * B(x, 10.55) + 3.7 * B(q + 16, 13) * B(x, 7.72)) +
+    (p.nose - 5) * B(q + 23.95, p.id === 3 ? 9.4 : 8.24) * B(x, 9.3) +
+    (p.id === 3 ? 2.32 : p.male ? 2.94 : 3.48) * B(x, 5.58) * B(q + 30.5, 4.47) +
+    (4.15 + p.male * 1.14) *
+      (p.id === 3 ? B(x - 11.3, 5.26) + B(x + 11.3, 5.26) : B(ax - 10.29, 4.85)) *
+      B(q + 26.89, 5.44) -
+    (p.id === 3 ? 0.73 : 1.05) * B(ax - 8.22, 3.9) * B(q + 29.51 - 0.22 * (ax - 8), 1.6)
   );
 }
 function relief(p, x, y) {
@@ -189,16 +241,27 @@ function relief(p, x, y) {
     m = y - p.lipY;
   return (
     nose(p, x, y) +
-    (3.6 + p.male * 2.8) * B(dx, 22) * B(y - 15, 10) -
-    3.05 * B(dx, 22) * B(y - 1, 12) +
-    p.cheek * B(ax - 42, 20) * B(y + 19, 18) +
+    (p.id === 3
+      ? 1.23 * (B(x - 13, 12) + B(x + 13, 12)) * B(y - 14, 14) -
+        1.07 * B(ax - 52, 13) * B(y + 39, 18) -
+        0.33 * B(ax - 17 + 0.36 * (y + 35), 5.5) * B(y + 42, 10) +
+        1.91 * B(x, 24) * B(m + 31, 13) -
+        0.43 * B(x, 5) * B(m + 36, 8) +
+        1.72 * (B(x - 10, 14) + B(x + 10, 14)) * B(m, 16)
+      : 0) +
+    (3.6 + p.male * 2.8) * B(dx, 22) * B(y - 15, p.id === 3 ? 11 : 10) -
+    (p.id === 3 ? 3.73 : p.male ? 2.69 : 3.3) * B(dx, 22) * B(y - 1, 12) +
+    p.cheek * B(ax - 42, 20) * B(y + 19 - (p.cheekRise ?? 0), 18) +
     1.02 * B(ax - 29, 22) * B(y + 13, 14) +
-    0.85 * B(ax - 38, 19) * B(y + 37, 16) +
+    (p.male ? 0.25 : 0.98) * B(ax - 38, 19) * B(y + 37, 16) -
+    (p.id === 3 ? 1.08 : p.male ? 0.81 : 0.18) * B(ax - 48, 14) * B(y + 46, 16) +
     2.17 * B(x, 26) * B(m, 16) -
-    0.45 * B(x, 2.96) * B(m - 12, 6) +
-    0.52 * B(ax - 4, 2.9) * B(m - 10, 6.8) -
+    (p.id === 3 ? 0.88 : p.male ? 1.08 : 1.31) * B(ax - 32 + 0.34 * m, 13) * B(m + 3, 21) +
+    0.77 * (B(x - 9, 8) + B(x + 9, 8)) * B(y + 16, 15) -
+    (p.id === 3 ? 0.43 : 0.63) * B(x, 2.96) * B(m - 12, 6) +
+    0.6 * (B(x - 4, 2.9) + B(x + 4, 2.9)) * B(m - 10, 6.8) -
     1.36 * B(x, 15) * B(m + 13, 6.26) +
-    (2.1 + 1.15 * p.male) * B(x, 17) * B(m + 31, 12)
+    (1.68 + (p.id === 3 ? 0.37 : 1.26 * p.male)) * B(x, 17) * B(m + 31, 12)
   );
 }
 function baseZ(p, x, y, row = p.ring(y)) {
@@ -209,8 +272,14 @@ function baseZ(p, x, y, row = p.ring(y)) {
 function contour(p, x) {
   const t = abs(x) / p.lip;
   const b = max(0, 1 - t ** 2.17);
-  const line = 0.28 * B(t - 0.42, 0.38) - 0.16 * B(t, 0.21) + [1.1, 0.73, 1.12, -0.37][p.id] * pow(min(1, t), 2.1);
-  const top = p.full * (4.82 + 0.94 * B(t - 0.37, 0.26) - 0.25 * B(t, 0.22)) * b;
+  const line =
+    (p.corner ?? 0) * ss(t) +
+    (p.id === 3 ? 0.17 * t * B(t - 0.9, 0.36) : 0) +
+    0.54 * B(t - 0.39, 0.31) -
+    0.23 * B(t, 0.21) +
+    [1.54, 1.27, 1.18, 0.79][p.id] * pow(min(1, t), 2.1);
+  const top =
+    p.full * (4.82 + (0.94 + (p.cupid ?? 0)) * B(t - 0.37, 0.26) - (0.25 + 0.5 * (p.cupid ?? 0)) * B(t, 0.22)) * b;
   const lower = p.full * 7.85 * b ** 1.23;
   return { t, b, line, top, lower };
 }
@@ -238,16 +307,23 @@ function skinPoint(p, a, y, k, row, s) {
     const e = eyeAt(p, x);
     const sided = y > 0 || (y === 0 && k > 0) ? 1 : -1;
     const tilt = e.incline * ss((p.span + 7 - abs(eye)) / 7);
-    const diff = abs(e.t) < 1 ? lid(p, x, sided, s) : tilt;
+    const diff = abs(e.t) < 1 ? lid(p, x, sided, s, e) : tilt;
     const h = abs(y),
       fall = 1 - ss(h / 18.5);
     Y += diff * fall + raise * 3.7 * B(y - 19, 9) * B(eye, 18);
-    const ball = dome(p, x, Y) + 1.06 + 0.27 * B(h - 0.87, 2.7) + 0.0197 * Y * Y * ss(h / 10);
-    const pad = 1 - ss((Math.hypot(eye * 0.69, h * 0.75) - 6.4) / 14.82);
+    // A common depth offset keeps the opposing rims together when
+    // blink and smile deltas are composed on the GPU.
+    const lift = cheekLift(e, smile) * fall;
+    const ball = dome(p, x, Y - lift) + 1.06 + 0.27 * B(h - 0.87, 2.7) + 0.0197 * Y * Y * ss(h / 10);
+    const pad = 1 - ss((Math.hypot(eye * 0.69, h * 0.75) - 6.4) / (p.id === 3 ? 15 : 13.89));
     z = lerp(z, ball, pad * ss((ax - 10) / 10));
-    if (sided === 1) z -= 0.68 * B(h - 4.85, 1.53) * B(eye, 15) * (1 - blink);
-    shade -= (0.39 * B(h, 3.65) + 0.22 * B(h - 4.8, 1.31) * (sided === 1) + 0.018 * B(y + 8, 5)) * B(eye, 18);
-    red += 0.62 * B(eye, 22) * B(h, 9);
+    if (sided === 1) z -= 0.91 * B(h - 4.85, 1.53) * B(eye, 15) * (1 - blink);
+    shade -=
+      ((p.id === 3 ? 0.25 : 0.39) * B(h, 3.65) +
+        (p.male ? 0.255 : 0.315) * B(h - 4.8, 1.31) * (sided === 1) +
+        0.018 * B(y + 8, 5)) *
+      B(eye, 18);
+    red += (p.male ? 0.226 : 0.58) * B(eye, 22) * B(h, 9);
   }
   if (abs(m) < 32 && t < 1.72) {
     const up = m > 0 || (m === 0 && k > 0),
@@ -255,46 +331,79 @@ function skinPoint(p, a, y, k, row, s) {
     const near = ss((1.7 - t) / 0.7);
     Y +=
       line * near * B(m, 14) +
-      smile * (2.79 * pow(min(t, 1), 1.83) * ss((1.7 - t) / 0.7) + 1.63 * B(t, 0.91)) * B(m, 15) +
-      purse * 0.7 * B(m, 10);
-    Y += Math.max(0, b) ** 0.74 * (up ? 1 : -1) * (smile * 0.116 + jaw * 3.92 + purse * 3.43) * B(m, 13);
-    X += sign(x) * (smile * 2.19 * ss(t) - purse * 5.6 * t) * B(m, 20) * near;
-    z += near * (-1.5 * smile * B(t - 1.47, 0.48) * B(m, 14) + purse * 7 * B(m, 14) * B(t, 0.81));
+      smile * (1.26 + (1.41 + (0.39 * (p.id % 2 ? 1 : -1) * x) / p.lip) * ss((t - 0.26) / 0.74)) * near * B(m, 15) -
+      purse * (0.48 + 1.02 * ss(t)) * near * B(m, 10);
+    // Round the central opening and keep the commissures in contact.
+    const funnel = b ** 1.89 * (1 - 0.67 * t * t);
+    Y += (up ? 1 : -1) * (jaw * 1.66 * b ** 1.56 + purse * 2.13 * funnel) * B(m, 13);
+    X += sign(x) * (smile * 1.17 * ss(t) - purse * 6.47 * ss(t)) * B(m, 20) * near;
+    z += near * (-1.28 * smile * B(t - 1.16, 0.32) * B(m, 11) + purse * 3.77 * B(m, 15.9) * B(t, 0.94));
     if (b > 0) {
       const h = abs(m),
         v = h / (rim + 0.01);
       lip = ss((rim + 3.66 - h) / 6.55) * ss(b * 3.4);
-      z += (up ? 2.85 : 3.79) * p.full * B(v - 0.48, 0.62) * pow(b, 0.71) - 0.87 * B(h, 1.39);
-      shade -= 0.48 * B(h, 1.35) * b;
+      // Leave a fine relief at contact for the wet line. A completely
+      // welded edge averages the two opposing lip normals.
+      const volume = lerp(up ? 3.12 : 3.51, up ? 2.85 : 3.79, ss(h / 1.66));
+      z += volume * p.full * B(v - 0.48, 0.62) * pow(b, 0.71) - 0.87 * B(h, 1.39);
+      shade -= (p.male ? 0.426 : 0.524) * B(h, 1.18) * b;
     }
-    shade -= 0.295 * B(t - 0.965, 0.165) * B(m - 1.19, 2.1);
+    shade -= 0.29 * B(t - 0.965, 0.165) * B(m - 1.19, 2.1);
   }
-  const fold = B(ax - 42, 15) * B(y + 22, 15);
+  if (p.id === 3) {
+    const infra = B(eye, 16);
+    const bag = y + 9.4 - 0.0072 * eye * eye - 0.067 * eye;
+    z += (0.65 * B(bag - 2.4, 4.2) - 0.39 * B(bag, 1.83)) * infra;
+    shade -= 0.092 * B(bag, 1.51) * infra + 0.037 * B(ax - 17 + 0.38 * (y + 35), 3.6) * B(y + 44, 11);
+    const beard = ss((abs(x) - 23) / 19) * ss((-y - 55 + 0.33 * ax) / 21) * ss((front - 0.04) / 0.25);
+    shade *= 1 - 0.082 * beard;
+  }
+  const fold = B(ax - 42, 15) * B(y + 22 - (p.cheekRise ?? 0), 15);
+  // Malar pad, modiolus and the sides of the mouth follow the mouth
+  // morphs on a fixed topology. Fall off before reaching the eyelid.
+  const sideWall = B(ax - 30, 13) * B(m - 9, 17) * ss((-y - 8) / 14) * vis;
+  const midCheek = B(ax - 38, 18) * B(y + 26, 15) * ss((-y - 9) / 16) * vis;
+  X += sign(x) * ((-0.48 * jaw - 1.56 * purse + 0.57 * smile) * sideWall - 0.83 * jaw * midCheek);
+  z += (-1.29 * jaw - 0.87 * purse + 1.46 * smile) * midCheek + (0.39 * jaw + 0.79 * purse - 0.32 * smile) * sideWall;
+  Y += (-0.93 * jaw - 0.48 * purse + 1.54 * smile) * midCheek + (0.73 * smile - 0.4 * purse) * sideWall;
+  const crease = B(ax - 21 + 0.39 * (m - 9), 3.9) * B(m - 10.5, 13.2);
+  z -= crease * (0.73 * smile + 0.23 * jaw);
+
+  // Lift the lateral cheek crest as well as the anterior pad. A difference
+  // of bells keeps the zygoma on the cheek, below the eye and off the ear.
+  if (p.cheekRise) {
+    const crest = B(y + 20 - p.cheekRise, 14) - B(y + 20, 14);
+    X += sign(x) * 3.72 * crest * B(ax - 58, 13) * ss(front / 0.47) * ss((-y - 3) / 12);
+  }
   const asym = [0.014, -0.012, 0.011, -0.017][p.id];
   X *= 1 + asym * sign(x) * B(y + 19, 48) * vis;
   Y += Math.tanh(x / 18) * asym * 42 * B(y + 42, 24) * vis;
-  Y += smile * 2.7 * fold;
+  Y += smile * 2.07 * fold;
   z += smile * 1.61 * fold;
+  // The maxilla stays still. Follow the mandible with the lower lip
+  // while the upper lip stays anchored just below the philtrum.
   const amount = ss((-y - 21) / 52) * ss(front * 1.8);
   if (jaw) {
-    const o = jaw * amount * 0.143,
+    const fixed = m > 0 || (m === 0 && k > 0) ? 0.93 : 0.28;
+    const o = jaw * amount * (1 - fixed * b ** 1.47 * B(m, 18)) * 0.143,
       az = z + 8,
       ay = Y + 20;
     z = -8 + az * cos(o) + ay * sin(o);
     Y = -20 + ay * cos(o) - az * sin(o);
   }
-  const q = y * (p.male ? 0.93 : 0.845);
-  const nostril = B(ax - 7.7, 3.6) * B(q + 29.98 + 0.25 * (ax - 8), 1.17);
-  shade -= 0.46 * nostril + 0.128 * B(q + 30, 3.5) * B(ax, 14) + 0.083 * B(m + 13, 5) * B(x, 20);
-  shade *= 0.79 + 0.21 * ss(front * 1.7);
+  const nx = p.alaScale === undefined ? ax : nasalX(p, ax, y);
+  const q = (p.tipLift === undefined ? y : nasalY(p, nx, y)) * (p.id === 3 ? 0.824 : p.male ? 0.871 : 0.845);
+  const nostril = B(nx - (p.id === 3 ? 8.8 : 7.7), p.id === 3 ? 3.32 : 3.18) * B(q + 29.98 + 0.32 * (nx - 8), 1.17);
+  shade -= (p.id === 3 ? 0.61 : 0.596) * nostril + 0.128 * B(q + 30, 3.5) * B(ax, 14) + 0.083 * B(m + 13, 5) * B(x, 20);
+  shade *= 0.78 + 0.22 * ss(front * 1.7);
   shade *= 1 - 0.29 * ss((y - 24) / 35);
-  red += 0.51 * fold + 0.48 * B(ax, 13) * B(q + 25, 9);
+  red += (p.male ? 0.3 : 0.48) * fold + 0.48 * B(ax, 13) * B(q + 25, 9);
   const base = [shade, shade * (1 - 0.237 * red), shade * (1 - 0.186 * red)];
   const pigment = [
-    [0.69, 0.311, 0.368],
-    [0.63, 0.138, 0.155],
-    [0.73, 0.382, 0.365],
-    [0.79, 0.518, 0.46]
+    [0.69, 0.274, 0.319],
+    [0.59, 0.16, 0.18],
+    [0.735, 0.436, 0.387],
+    [0.713, 0.492, 0.463]
   ][p.id];
   return [X, Y, z, ...base.map((c, i) => lerp(c, pigment[i] * shade, lip * vis))];
 }
@@ -310,17 +419,26 @@ function jawStrip(p, a, s) {
     jaw = s.jaw || 0;
   const m = -p.lipY,
     r0 = p.ring(-m);
-  const h0 = 62.3 + (p.chin - 63.1) * f ** 2.26 + 7.5 * back;
+  const outer = p.male ? m + (p.id === 3 ? 10.9 : 14.6) : m + (p.id === 0 ? 8.1 : 12);
+  const angleWidth = p.male ? r0[0] * (p.id === 2 ? 0.849 : 0.914) : p.id === 1 ? 46.8 : 45.2;
+  const h0 =
+    outer + (p.chin - 0.8 - outer) * f ** (p.id === 3 ? 2.6 : p.male ? 2.23 : 2.2) + (p.male ? 1.1 : 7.5) * back;
+  // Change the chin pad only, taper beneath the jaw before the throat.
+  const chinScale = 1 + (p.chinWidth ?? 0) * ss((f - 0.44) / 0.56);
   const jawAt = v => {
     const h = lerp(m, h0, v);
-    const w = lerp(r0[0], 45.19 - 3.45 * f * f, v) - 1.63 * f * sin(v * PI);
+    const w =
+      (p.id === 3 ? (1.63 + 3.2 * f * f) * sin(PI * v) : 0) +
+      lerp(r0[0], angleWidth - (p.male ? 2.3 : 3.45) * f * f, v) -
+      1.63 * f * sin(v * PI);
     const c = lerp(r0[2], -1.81, ss(v));
     const full = p.ring(-min(h, p.chin - 2.43))[1];
-    const F = lerp(full, 62.1, ss((v - 0.84) / 0.207));
+    const F = lerp(full, p.id === 3 ? 64.1 : p.male ? 65.9 : 62.1, ss((v - 0.84) / 0.207));
     const R = lerp(r0[3], -64.57, v * (1.47 - 0.47 * v));
     const skin = skinPoint(p, a, -h, -1, [w, F, c, R], s);
+    skin[0] *= 1 + (chinScale - 1) * ss((v - 0.23) / 0.73);
     // A broad value transition below the gonion follows the angle of the jaw.
-    for (let j = 3; j < 6; j++) skin[j] = lerp(skin[j], 0.828 - 0.04 * f - 0.009 * (j - 3), ss(v) * 0.74);
+    for (let j = 3; j < 6; j++) skin[j] = lerp(skin[j], 0.9 - 0.064 * f - 0.009 * (j - 3), ss(v) * 0.74);
 
     return skin;
   };
@@ -328,9 +446,9 @@ function jawStrip(p, a, s) {
     const [x, y, z] = p.neck(a, depth),
       weight = 1 - ss((depth - 100) / 50);
     const tuck = 10 * ss((depth - 184) / 7);
-    const shade = 0.093 + 0.157 * weight + 0.13 * B(depth - 145, 19) * B(abs(a) - 1.12, 0.42);
+    const shade = 0.076 + 0.099 * weight + 0.063 * B(depth - 145, 19) * B(abs(a) - 1.12, 0.42);
     return [
-      x * (1 - 0.111 * weight) - sn * tuck,
+      x * (1 - (p.male ? -0.021 : 0.09) * weight) - sn * tuck,
       y + 6,
       z - 4.2 * weight + 3.42 * weight * back - cs * tuck,
       1 - 0.91 * shade,
@@ -341,12 +459,16 @@ function jawStrip(p, a, s) {
   const floor = (w, sideD, apexD, center, tip, rear, dark, open) => {
     const z = lerp(center, cs > 0 ? tip : rear, abs(cs)),
       d =
-        lerp(sideD, apexD + ((p.chin - 94) * (118 - apexD)) / (118 - 95.57), f ** 2.42) +
-        back * 6.2 * (1 - ss((sideD - 65) / 35));
+        lerp(
+          sideD + (outer - 62.3) * Math.max(0, (110 - sideD) / (110 - 62.3)),
+          apexD + ((p.chin - 94) * (118 - apexD)) / (118 - 95.57),
+          f ** (p.id === 3 ? 2.44 : p.male ? 2.34 : 2.38)
+        ) +
+        back * (p.male ? 1.1 : 6.2) * (1 - ss((sideD - 65) / 35));
     const tendon = 1.7 * B(abs(a) - (1.45 - 0.01 * (d - 67)), 0.28);
-    const shade = 0.15 + dark * (0.075 + 0.56 * f) - 0.03 * tendon;
+    const shade = 0.096 + dark * (0.033 + 0.35 * f) - 0.03 * tendon;
     return [
-      (w + tendon) * sn,
+      (w + tendon + (angleWidth - 45.19) * Math.max(0, (100 - sideD) / 36)) * sn,
       -d - open * jaw * (0.32 + 0.68 * f),
       z - 0.47 * open * jaw * f,
       1 - shade,
@@ -354,16 +476,49 @@ function jawStrip(p, a, s) {
       1 - shade * 1.11
     ];
   };
+  // Use the same collar anchor as the torso. The submental curve
+  // follows jaw opening at the front, tapering continuously into the throat.
+  function underChin(i, legacy) {
+    if (p.id !== 3 && p.id !== 2) return legacy;
+    const side = 1 - f;
+    const sunken = [0.31, 0.48, 0.58, 0.53, 0.34, 0.19, 0.1][i];
+    const section = neck([102, 107, 112, 117, 124, 134, 144][i]);
+    const anchor = neck(154);
+    const frontDistance = Math.max(20, -anchor[1] - p.chin - 0.53);
+    const atChin = p.chin + 0.53 + [0, 0.073, 0.185, 0.335, 0.508, 0.678, 0.827][i] * frontDistance;
+    const frontZ = [51.4, 42.2, 36.1, 32.6, 31.2, 31.15, 33.4][i] - (p.id === 2 ? 2.6 : 0);
+    const height =
+      [76.5, 82.3, 89.3, 99.3, 109.8, 118.2, 128.1][i] + (outer - 70.3) * [0.95, 0.74, 0.5, 0.23, 0.06, 0, 0][i];
+    const d =
+      lerp(height, atChin, pow(f, 2.38)) + [10.25, 9.63, 8.95, 7.55, 5.44, 3.39, 1.45][i] * jaw * (0.11 + 0.89 * f);
+    const center = [-5.6, -9.6, -13.1, -16.4, -18.4, -19.4, -20.2][i];
+    const w = (p.id === 3 ? [51.5, 49.8, 48.5, 47.9, 47.7, 47.95, 49.4] : [45.2, 43.7, 42.2, 41.4, 41.7, 42.5, 44.3])[
+      i
+    ];
+    const drift = (angleWidth - (p.id === 3 ? 55.3 : 50)) * [0.78, 0.6, 0.37, 0.14, 0, 0, 0][i];
+    const blend = [0.0, 0.0, 0.0, 0.02, 0.082, 0.13, 0.28][i];
+    const shadow = 0.14 + sunken * (0.075 + 0.275 * f) - 0.021 * B(abs(a) - 1.16, 0.28);
+    const measured = [
+      (w + drift + 0.81 * B(abs(a) - 1.14, 0.28)) * sn,
+      -d,
+      center + (frontZ - center) * f - jaw * f * [5.6, 4.2, 2.9, 1.4, 0.5, 0.25, 0][i],
+      1 - shadow,
+      1 - shadow * 1.07,
+      1 - shadow * 1.1
+    ];
+    const influence = ss((cs + 0.52) / 0.77);
+    return legacy.map((v, n) => lerp(v, lerp(measured[n], section[n], n === 1 && i >= 4 ? 0.03 : blend), influence));
+  }
   const lower = [
     jawAt(0.924),
     jawAt(1),
-    floor(40.2, 69.5, 95.57, -5.8, 51.11, -62.76, 0.26, 8.59),
-    floor(36.7, 76.3, 97.55, -11.8, 41.36, -61.41, 0.391, 7.26),
-    floor(34.8, 85.2, 101.75, -15.6, 33.65, -60.77, 0.446, 5.9),
-    floor(34.4, 99.8, 109.9, -17.8, 28.26, -61.75, 0.317, 3.4),
-    neck(124),
-    neck(134),
-    neck(144),
+    underChin(0, floor(40.2, 69.5, 95.57, -5.8, 51.11, -62.76, 0.26, 8.59)),
+    underChin(1, floor(36.7, 76.3, 97.55, -11.8, 41.36, -61.41, 0.391, 7.26)),
+    underChin(2, floor(34.8, 85.2, 101.75, -15.6, 33.65, -60.77, 0.446, 5.9)),
+    underChin(3, floor(34.4, 99.8, 109.9, -17.8, 28.26, -61.75, 0.317, 3.4)),
+    underChin(4, neck(124)),
+    underChin(5, neck(134)),
+    underChin(6, neck(144)),
     neck(154),
     neck(164),
     neck(172),
@@ -372,6 +527,7 @@ function jawStrip(p, a, s) {
     neck(187),
     neck(191)
   ];
+  for (let i = 2; i < 6; i++) lower[i][0] *= 1 + (chinScale - 1) * [0.91, 0.59, 0.25, 0.05][i - 2];
   // Interpolate with shared end tangents. No duplicate vertices beneath the jaw.
   return i => {
     if (i < 30) return jawAt(i / 30);
@@ -404,7 +560,7 @@ function fairProfile(row, a) {
     const zone = ss((-p[1] - 26) / 24) * (1 - ss((-p[1] - 104) / 38));
     const mix = zone * max(side, ss((-p[1] - 70) / 15));
     if (mix < 0.001) return p;
-    const radius = 3.91 + side * 5.34;
+    const radius = ss((-p[1] - 96) / 15) * 1.6 + 3.91 + side * 5.34;
     const next = [0, 0, 0, 0, 0, 0];
     let total = 0;
     for (let j = 1; j < n - 1; j++) {
@@ -467,10 +623,31 @@ function skin(g, p, s) {
     iEye = rows.indexOf(0);
   const profiles = angles.map((angle, j) => {
     const strip = Array.from({ length: count + 1 }, (_, k) => strips[j](count - k));
+    fitMandible(strip, p, angle);
     const top = rows.slice(iLip, iEye + 1).map((y, k) => skinPoint(p, angle, y, k === 0 ? 1 : -1, rings[iLip + k], s));
     const curve = fairProfile([...strip, ...top.slice(1)], angle);
     return { curve, lip: abs(sin(angle) * lipRow[0]) > p.lip || cos(angle) < 0 ? curve[count] : top[0] };
   });
+  if (p.id === 3) {
+    // Jaw colour is defined over the curved surface. The chin and the sides
+    // of the face can map to the same point in front projection.
+    for (let j = 0; j <= n; j++) {
+      const a = abs(angles[j]),
+        row = profiles[j].curve;
+      for (let i = 0; i < row.length; i++) {
+        const q = row[i],
+          x = abs(q[0]),
+          h = -q[1],
+          z = q[2];
+        const crown = ss((i - 16) / 16) * ss((2 - a) / 0.48);
+        const chin = ss((h - 77 + 0.18 * x) / 19) * ss((z - 19) / 35);
+        const temple = ss((0.86 - abs(a - 1.15)) / 0.5) * ss((h - 59 + 0.32 * x) / 21);
+        const burn = ss((a - 0.83) / 0.43) * ss((h + 4) / 29);
+        const ink = (0.114 * chin + 0.162 * temple + 0.09 * burn) * crown;
+        for (let c = 3; c < 6; c++) q[c] *= 1 - ink * (1 - (c - 3) * 0.165);
+      }
+    }
+  }
   g.grid(m, n, count, (u, v) => profiles[Math.round(n * u)].curve[Math.round(count * v)]);
   g.grid(m, n, iEye - iLip, (u, v) => {
     const row = profiles[Math.round(n * u)];
@@ -483,8 +660,8 @@ function skin(g, p, s) {
 }
 function eyes(g, p, s) {
   const iris = { ...g.mat(0xffffff, 0.36), tag: 'eye', eye: p.eye },
-    lash = g.mat(p.id === 3 ? 0x211a18 : 0x1c0d14, 0.64);
-  const brow = g.mat(p.male ? 0x20171a : 0x4d3030, 0.76),
+    lash = g.mat(p.id === 3 ? 0x38251f : 0x1c0d14, 0.64);
+  const brow = g.mat(p.male ? 0x322525 : 0x573636, 0.76),
     glow = g.mat(0xfff4da, 0.12, 0, 0.6);
   for (const side of [-1, 1]) {
     const xAt = t => side * (p.eye + t * p.span) * (1 + side * [0.014, -0.012, 0.011, -0.017][p.id] * 0.86);
@@ -495,7 +672,7 @@ function eyes(g, p, s) {
         h = eyeAt(p, x),
         y = lerp(h.lower - 0.42, h.upper + 1.05, v);
 
-      const rim = clamp(0.94 - 0.43 * abs(t) ** 2 - 0.57 * B(y - h.upper, 4.52) - 0.11 * B(y - h.lower, 1.6));
+      const rim = clamp(0.87 - 0.43 * abs(t) ** 2 - 0.55 * B(y - h.upper, 3.68) - 0.047 * B(y - h.lower, 1.6));
       return [
         x,
         y,
@@ -515,7 +692,7 @@ function eyes(g, p, s) {
       lash,
       64,
       upper,
-      u => (p.male ? 0.79 : 1.32) * (0.02 + 0.97 * pow(sin(PI * u), 0.57)) * (0.43 + u * 1.22),
+      u => (p.male ? 0.48 : 1.08) * (0.02 + 0.97 * pow(sin(PI * u), 0.57)) * (0.43 + u * 1.22),
       0.64
     );
     const lower = u => {
@@ -529,12 +706,12 @@ function eyes(g, p, s) {
     for (let k = 0; k < 44; k++) {
       const u = 0.084 + k * 0.02087 + 0.006 * sin(k * 5),
         [x, y, z] = upper(u);
-      const r = (0.41 + 0.71 * u) * (0.84 + 0.2 * sin(k * 3.43));
+      const r = (p.male ? 0.49 : 0.955) * (0.41 + 0.71 * u) * (0.84 + 0.2 * sin(k * 3.43));
       g.strand(
         k % 3 === 1 ? root : lash,
         5,
         t => [
-          x + side * r * (u - 0.19) * 4.72 * t,
+          x + side * r * (u - 0.19) * 4.01 * t,
           y + r * (3.13 * t * t - 1.05 * t * t * t) - (s.blink || 0) * t * 3.4,
           z + r * (4 * t - 1.14 * t * t)
         ],
@@ -546,7 +723,7 @@ function eyes(g, p, s) {
     for (let k = 0; k < 33; k++) {
       const u = 0.129 + k * 0.0254 + 0.00787 * sin(k * 1.74),
         [x, y, z] = lower(u);
-      const r = pow(sin(PI * u), 0.44) * (0.79 + 0.22 * sin(k * 5.71));
+      const r = (p.male ? 0.29 : 0.59) * pow(sin(PI * u), 0.44) * (0.79 + 0.22 * sin(k * 5.71));
       g.strand(
         k % 4 === 0 ? root : fringe,
         4,
@@ -564,24 +741,28 @@ function eyes(g, p, s) {
     g.strand(
       lash,
       11,
-      t => [ox + side * t * 5, oy + 2.6 * t * t - 1.1 * t, oz - 4 * t],
+      t => [ox + side * t * (p.male ? 1.6 : 4.1), oy + (p.male ? 0.55 : 2.45) * t * t - 1.1 * t, oz - 4 * t],
       t => 1.05 * (1 - t) ** 0.91,
       0.44,
       5
     );
     // Individual brush tapers along a curved supraorbital ridge.
     const row = (u, v) => {
-      const x = side * lerp(p.eye - p.span - 1.68, p.eye + p.span + 8, u);
+      const x = side * lerp(p.eye - p.span - (p.id === 3 ? 3 : 1.68), p.eye + p.span + (p.id === 3 ? 10 : 8), u);
       const thick =
-        (2.6 - 1.12 * u) *
+        (2.58 - 1.24 * u) *
         p.brow *
-        (1 - (p.id === 3 && side === -1 ? 0.97 * B(u - 0.66, 0.036) : 0)) *
-        (0.12 + 0.88 * pow(sin(PI * u ** 0.82), 0.6));
+        (p.male ? 1.09 : 0.96) *
+        (1 - (p.id === 3 && side === -1 ? 0.86 * B(u - 0.608, 0.022) : 0)) *
+        (0.045 + 0.955 * pow(sin(PI * u ** 0.82), 0.72));
       const y =
+        (p.browLift ?? 0) * sin(PI * u ** 1.29) +
+        (p.tailRise ?? 0) * ss((u - 0.18) / 0.82) +
         side * [0.22, -0.41, -0.26, 0.36][p.id] +
-        [15.15, 14.8, 14.1, 10.5][p.id] +
-        [5.7, 8.85, 6.87, 10.2][p.id] * u +
-        [2.1, 2.2, 1.9, 0.64][p.id] * sin(PI * u) -
+        [13.6, 13, 12.7, 10.88][p.id] +
+        [6.6, 8.85, 6.87, 9.34][p.id] * u +
+        ((p.male ? 1.52 : 0.96) + 2.01 * (s.smile || 0)) * (1 - u) ** 1.57 +
+        [2.1, 2.2, 1.9, 1.56][p.id] * sin(PI * u) -
         [5.31, 3.3, 4.2, 3.6][p.id] * u ** 5 +
         v * thick +
         4.34 * (s.brow || 0) * (1 - 0.61 * u) -
@@ -598,10 +779,34 @@ function eyes(g, p, s) {
       }
       return [surface[0], y, surface[2] + 0.51 + 0.41 * (1 - v * v)];
     };
-    g.grid(brow, 46, 6, (u, v) => row(u, 1.4 * v - 0.7));
-    for (let i = 0; i < 77; i++) {
-      const t = i / 82,
-        dy = (i % 5) * 0.24 - 0.94;
+    if (p.id === 3) {
+      const core = g.mat(0x513a31, 0.83),
+        accent = g.mat(0x382622, 0.84);
+      const hairTone = g.mat(0x251a18, 0.76);
+      g.grid(core, 56, 5, (u, v) => row(u, (v - 0.5) * 1.27));
+      for (let k = 0; k < 192; k++) {
+        const t = k / 207,
+          drift = sin(5.2163 * k) * 0.75 + cos(2.147 * k) * 0.19;
+        const z0 = 0.14 + 0.07 * Math.cos(81 * k);
+        const tilt = (0.93 - 0.84 * t) * (0.91 + 0.37 * sin(k * 0.733));
+        g.strand(
+          k % 3 ? hairTone : accent,
+          4,
+          j => {
+            const [x, y, z] = row(min(1, t + 0.084 * j), drift * 0.89 + tilt * (j - 0.56));
+            return [x, y, z + z0 + 0.39 * sin(PI * j)];
+          },
+          j => (0.196 + 0.042 * cos(21 * k)) * (1 - 0.96 * j),
+          0.67,
+          3
+        );
+      }
+      continue;
+    }
+    g.grid(brow, 46, 6, (u, v) => row(u, 1.17 * v - 0.585));
+    for (let i = 0; i < 108; i++) {
+      const t = i / 115,
+        dy = sin(i * 2.41) * 0.49 + 0.11 * cos(i * 0.684) - 0.22;
       g.strand(
         brow,
         3,
@@ -609,7 +814,7 @@ function eyes(g, p, s) {
           const [x, y, z] = row(t + k * 0.058, dy + (0.56 - 0.35 * t) * k);
           return [x, y, z + 0.1];
         },
-        u => 0.104 * (1 - u * 0.93),
+        u => (0.108 + 0.018 * sin(i * 3.51)) * (1 - u * 0.93),
         0.6,
         4
       );
@@ -621,7 +826,7 @@ function mouth(g, p, s) {
     smile = s.smile || 0,
     purse = s.round || 0;
   const cavity = g.mat(0x391421, 0.85),
-    bone = g.mat(0xd6b5a3, 0.55);
+    bone = g.mat(0xe1ccbf, 0.55);
   // Dental arch behind the lip opening, with a separate lower jaw.
   const depth = x => baseZ(p, x, p.lipY) - 6.85;
   g.grid(cavity, 42, 16, (u, v) => {
@@ -635,8 +840,8 @@ function mouth(g, p, s) {
       return [
         x,
         p.lipY +
-          (lower ? -11 - 12 * jaw : 0.13 - 4.84 * jaw - 0.2 * smile) +
-          r * r * 1.53 +
+          (lower ? -11 - 12 * jaw : -2.09 + 0.31 * smile + 0.85 * purse) +
+          r * r * 1.86 +
           0.14 * cos((PI * x) / 3.8) +
           6.3 * v,
         depth(x) + 2.06 - (lower ? 3 + 7 * jaw : 0)
@@ -673,12 +878,13 @@ export function ears(g, p) {
     [26, 0.06, -3.3, 2.3]
   ];
   for (const side of [-1, 1]) {
-    const top = p.earY + 0.44 * side;
+    const top = p.earY + 2 + 0.44 * side;
     const sample = (a, t) => {
-      const r = curve(rows, t, 1),
+      const pearl = (p.earPearl ?? 0) * B(t + 20, 7);
+      const r = curve(rows, t, 1) * (1 + pearl),
         e = curve(rows, t, 2),
         depth = curve(rows, t, 3);
-      const y = top + t,
+      const y = top + t * (p.earSpan ?? 1) - 5.1 * pearl,
         v = t / 26,
         c = cos(a),
         s = sin(a),
@@ -696,18 +902,19 @@ export function ears(g, p) {
       const tragus = B(u - 0.485, 0.176) * B(v + 0.188, 0.192);
       const tail = B(u + 0.27, 0.21) * B(v + 0.501, 0.138);
       const rim =
-        2.45 * helix -
+        3.96 * helix -
         0.99 * groove +
-        1.94 * ridge +
+        2.96 * ridge +
         2.23 * crus -
         2.16 * bowl -
         1.18 * nook +
         2.73 * tragus +
-        1.42 * tail;
+        1.67 * tail;
       const lobule = B(v + 0.81, 0.234);
       const lateral =
         root +
-        depth * 0.44 +
+        (p.earStand ?? 0) * ss((0.61 - u) / 1.35) * (0.72 + 0.28 * B(t - 9, 12)) +
+        depth * (0.56 + pearl * 0.67) +
         depth * 0.73 * c -
         u * 3.46 +
         face * rim +
@@ -716,13 +923,13 @@ export function ears(g, p) {
         4.6 * ss((u - 0.63) / 0.37);
       const shade =
         1 -
-        0.18 * groove -
-        0.24 * bowl -
-        0.36 * nook -
+        0.354 * groove -
+        0.419 * bowl -
+        0.47 * nook -
         0.07 * lobule -
         0.11 * ss((u - 0.41) / 0.33) -
         0.12 * (1 - face);
-      return [side * lateral, y, z, shade, shade * (0.865 - 0.21 * bowl), shade * (0.794 - 0.15 * bowl)];
+      return [side * lateral, y, z, shade * 0.91, shade * (0.767 - 0.22 * bowl), shade * (0.743 - 0.135 * bowl)];
     };
     g.grid(skin, 54, 52, (u, v) => sample(-side * (u - 0.5) * 2 * PI, 25.98 * sin(PI * (v - 0.5))));
     const [x, y, z] = sample(0.29, -20.42);
