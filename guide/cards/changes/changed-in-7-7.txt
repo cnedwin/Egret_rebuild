@@ -1,0 +1,43 @@
+---
+id: changed-in-7-7
+title: What changes in 7.7 for World3D and interactive games
+applies: [engine, web, world3d]
+triggers: ["7.7", "7.7.0", "7.7 release notes", "升级到 7.7", "升级到 7.7.0", "7.7 有什么变化", "7.7 新功能"]
+local: []
+baseline: 7.7.0
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: packages/engine/src/preparation.ts, line: 3, commit: fa06a55ca57e9854bf353d78536da265ad8900d8, pin: fa06a55ca57e9854bf353d78536da265ad8900d8 }
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-assembly.md, line: 5, commit: fa06a55ca57e9854bf353d78536da265ad8900d8, pin: fa06a55ca57e9854bf353d78536da265ad8900d8 }
+engine: fa06a55ca57e9854bf353d78536da265ad8900d8
+---
+
+# What changes in 7.7 for World3D and interactive games
+
+Engine 7.7.0 adds tools for large 3D scenes, animated characters and preparing the next interaction. Check the installed engine first. Use the topic ids below with the offline guide.
+
+## Start with the player
+
+- Change clothes without stopping the walk cycle with `createCharacterAssembly3D`. See `world3d-assembly`, `character-materials` and `character-motion`. Check face deformation with `face-shapes` and `morph-influences`.
+- Play a shot with `createCutscenePlayer3D`. See `cutscene` for playback and `cutscene-file` for the timeline.
+- Use `createTiledNavMesh3D` for terrain around the player. See `world3d-navigation-tiles` for obstacles and replays. Keep a single mesh for small fixed levels.
+
+## Build a scene and check its cost
+
+- For a river winding through a forest, see `terrain-layers`, `world3d-water`, `world3d-rocks` and `world3d-grove`. Create a channel with `createRiver3D`, sample its current and build the banks separately.
+- Check a mesh with `model-in-code` and inspect the scene with `world3d-workbench`. See `world3d-mass-instances` for repeated objects and `world3d-desktop-textures` for streaming.
+- Read BC5, BC6H and RGBA16F with `parseKtx2Desktop3D` or `parseKtx2DesktopCube3D`. For the six original block formats and RGBA8, keep `parseKtx23D` and `parseKtx2Cube3D`.
+- For light and shadows, start with `world3d-lights-shadows` and `indirect-light`. Compare offline work in `world3d-baking` with the runtime options in `world3d-live-rays`.
+- Check the target renderer before adding effects. See `shader-textures`, `post-effects`, `post-passes` and `temporal-antialiasing`. The desktop WebGPU path needs a matching host and explicit opt-in. See `world3d-pc-webgpu` and `desktop-player-control`.
+
+## Prepare the next action
+
+Import `createPreparationQueue`, `createPreparationWorkers` and `createFrameStallMonitor` from `@egret/engine/preparation`. See `fast-startup`, `prepare-programs` and `frame-budget`. Measure both loading and the first real interaction. Check the HUD with `play-resolution`, `gestures` and `play-page-controls`. Test existing progress with `save-data`.
+
+For an existing game check `choose-entry`, `vendor-engine`, `wing-engine-selection`, `wing-mobile-runtime` and `migrate-web` before changing its engine pin.
+
+## 7.7.0 升级指引
+
+- 用 `world3d-assembly` 在角色行走时换装，用 `cutscene` 编排镜头和表情。大地图按 `world3d-navigation-tiles` 分块寻路，小型固定关卡可保留单张导航网格。
+- 按 `world3d-water` 沿河道取水流速度，河岸需要单独建模。用 `world3d-grove` 布置树林。按目标设备核对贴图、光照和后处理，桌面 WebGPU 原型需要匹配的播放器并显式启用。
+- 从 `@egret/engine/preparation` 引入准备队列和卡顿监测。分别测量加载和首次真实操作。已有项目先检查锁定版本、宿主能力和存档，再升级。
+- 读取 BC5、BC6H 和 RGBA16F 时，用 `parseKtx2Desktop3D` 或 `parseKtx2DesktopCube3D`。释放分层地形时，用 `disposeSubtreeWithArrays3D` 查看 `textureArrays`。要查看含计算步骤的完整 WebGPU 记录，读取 `frame.allPasses ?? frame.passes`。

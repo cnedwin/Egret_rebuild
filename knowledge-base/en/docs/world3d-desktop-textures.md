@@ -4,6 +4,14 @@ English | [简体中文](../../Cns/docs/world3d-desktop-textures.md)
 
 Large, realistic open worlds need more texture detail than graphics memory holds. World3D offers three things for it: BC5 normal maps, BC6H light, and textures whose large levels are read while the game runs. Nothing changes for a game that uses none of them.
 
+`parseKtx23D` and `parseKtx2Cube3D` still return RGBA8 or one of the six original `CompressedFormat3D` formats. For a game that already has a table of those six formats, the original readers remain safe. A desktop-only file needs the desktop reader or, for a 2D texture, a transcoder that returns one of the original formats.
+
+The original `COMPRESSED_BLOCK_BYTES_3D` table still enumerates, copies with spread and serializes to JSON with six keys. Its new read-only members `bc5` and `bc6h` are non-enumerable, so a spread copy omits them. Their types are optional. Both names are included in `keyof typeof COMPRESSED_BLOCK_BYTES_3D`, so code assigning that type to `CompressedFormat3D` can fail to compile. Type an exhaustive six-format table as `Record<CompressedFormat3D, number>` and its keys as `CompressedFormat3D`. Use `BLOCK_BYTES_3D` and `BlockFormat3D` for all eight.
+
+The desktop reader unpacks BC5, BC6H and half-float levels directly when the built-in Basis adapter is installed. A custom decoder still takes precedence on supercompressed files. Return one representation per texture, either a block chain or pixel data.
+
+For all eight block formats, including BC5 and BC6H, use `BlockFormat3D`, `BlockPixels3D` and `isBlockPixels3D`. The wider readers return `DesktopKtx2Result3D` and `DesktopKtx2CubeResult3D`. Test for `isHalfFloatPixels3D` before treating uncompressed data as bytes. `loadTexture3D` and the glTF loader already use the wider reader.
+
 ## BC5 normal maps
 
 A BC5 file stores the two slopes of a normal map, and the shader works out the third direction. It takes a quarter of the memory of RGBA8. Use it as any normal map:
@@ -20,11 +28,13 @@ const stone = createStandardMaterial3D({ normalMap, normalScale: 0.8 });
 
 ## BC6H light
 
-BC6H stores light above 1 at one byte a texel. `parseKtx23D` reads such a file, and `parseKtx2Cube3D` reads six faces for `CubeTexture3D`, which `scene.background` and `scene.environment` take. A material reads it as `map`, `emissiveMap` or `lightMap`. Textures also take half floats, `{ width, height, data: Uint16Array }` with four values a texel, and KTX2 files that hold them.
+BC6H stores light above 1 at one byte a texel. `parseKtx2Desktop3D` reads such a file, and `parseKtx2DesktopCube3D` reads six faces for `CubeTexture3D`, which `scene.background` and `scene.environment` take. A material reads it as `map`, `emissiveMap` or `lightMap`. Textures also take half floats, `{ width, height, data: Uint16Array }` with four values a texel, and KTX2 files that hold them.
 
 BC5, BC6H and half floats hold linear data. Leave `colorSpace` out or give `'linear'`; `'srgb'` is refused.
 
-Where a card has neither format, the renderer decodes the blocks: BC5 to RGBA8, and BC6H to half floats, which keep light above 1. It starts at the level 1024 texels wide, so the texture is softer and never missing. `renderer.supportsCompressedFormat('bc5')` says which way it goes, and `decodeBlockTexture3D` does the same on request.
+Where a card has neither format, the renderer decodes the blocks: BC5 to RGBA8, and BC6H to half floats, which keep light above 1. It starts at the level 1024 texels wide, so the texture is softer and never missing. `renderer.supportsBlockFormat?.('bc5')` says which way it goes, and `decodeBlockTexture3D` does the same on request.
+
+Keep `supportsCompressedFormat` for the original six formats. Both built-in renderers provide `supportsBlockFormat` for all eight. A custom renderer can omit it. If it does, do not assume native support for BC5 or BC6H.
 
 ## Encode the files
 

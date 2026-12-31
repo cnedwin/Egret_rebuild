@@ -14,8 +14,10 @@ renderer.pollFrameTimings();
 const span = frame.gpuTime;
 if (span.status === 'ready') console.log(span.milliseconds);
 console.log(frame.gpuCoverage);
-for (const pass of frame.passes) console.log(pass.viewIndex, pass.stage, pass.gpuTime);
+for (const pass of frame.allPasses ?? frame.passes) console.log(pass.viewIndex, pass.stage, pass.gpuTime);
 ```
+
+沿用 7.6 阶段和类别的统计表可以继续读取 `frame.passes`。要按提交顺序查看所有步骤，请读取 `frame.allPasses ?? frame.passes`。完整列表还包括自定义后期处理（`stage` 为 `post-pass`，`label` 为处理的键）、引擎效果、放大、扩展绘制和计算。绘制次数、三角形数、覆盖率和整帧计时始终按完整测量计算。
 
 开始下一次测量时也会轮询。请保留帧对象，轮询后重新读取属性。每次取得的计时值都是不可变快照。入口导出 `WebGPUFrameMetrics3D`、`WebGPUFramePass3D`、`WebGPUTiming3D` 和 `WebGPUStage3D` 四个类型。
 

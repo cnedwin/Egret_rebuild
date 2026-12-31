@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "changes/world3d-disposal-arrays.json",
+      "originRole": "First-party bilingual note on keeping and releasing texture arrays in World3D. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tests/types/world3d-disposal.json",
+      "originRole": "First-party strict compiler settings for a World3D disposal consumer. Independently authored with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tests/types/world3d-disposal.ts",
+      "originRole": "First-party consumer checks for the 7.6 disposal types and layered terrain. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

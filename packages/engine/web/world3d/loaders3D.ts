@@ -6,7 +6,7 @@ import { World3DError } from '../../rendering/world3d/core3D.js';
 import { keepEncodedImage3D } from '../../rendering/world3d/EncodedImages3D.js';
 import { loadGltf3D } from '../../rendering/world3d/Gltf3D.js';
 import type { GltfAsset3D, GltfImageRequest3D, GltfLoadOptions3D } from '../../rendering/world3d/Gltf3D.js';
-import { isKtx23D, parseKtx23D } from '../../rendering/world3d/Ktx23D.js';
+import { isKtx23D, parseKtx2Desktop3D } from '../../rendering/world3d/Ktx23D.js';
 import type { Ktx2Options3D } from '../../rendering/world3d/Ktx23D.js';
 import { createStreamedTexture3D } from '../../rendering/world3d/StreamedTexture3D.js';
 import type {
@@ -172,7 +172,7 @@ export async function loadTexture3D(url: string, options: TextureLoadOptions3D =
     // KTX2 rows are stored top-down and cannot be flipped once block-compressed. A colour space the caller chose
     // reaches the transcoder, which picks a format the device samples in it.
     const parsed = await decodeStep(options, () =>
-      parseKtx23D(bytes, {
+      parseKtx2Desktop3D(bytes, {
         ...(options.transcodeKtx2 ? { transcode: options.transcodeKtx2 } : {}),
         ...(options.maxKtx2Edge === undefined ? {} : { maxEdge: options.maxKtx2Edge }),
         ...(options.colorSpace === undefined ? {} : { colorSpace: options.colorSpace })

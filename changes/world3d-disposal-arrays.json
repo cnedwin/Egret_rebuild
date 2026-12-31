@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-31",
+  "en": {
+    "title": "World3D reports released texture arrays separately",
+    "body": "When a terrain tile leaves, use `disposeSubtreeWithArrays3D(tile, { keep: [colors, surfaces] })` to keep shared arrays alive. Read `textureArrays` for the arrays released. The existing `disposeSubtree3D` retains its 7.6 signature and four lists. Both functions list ordinary and cube textures in `textures`. See [layered terrain](docs/world3d-terrain-layers.md)."
+  },
+  "zh": {
+    "title": "World3D 单独列出释放的纹理数组",
+    "body": "移除地块时，可用 `disposeSubtreeWithArrays3D(tile, { keep: [colors, surfaces] })` 保留共用纹理数组，在返回值的 `textureArrays` 中查看本次释放的数组。原有的 `disposeSubtree3D` 保留 7.6 的函数签名和四个列表。两种结果中的 `textures` 都只列出普通纹理和立方体纹理。详见[多层地面](docs/world3d-terrain-layers.md)。"
+  },
+  "guide": [
+    "terrain-layers"
+  ]
+}

@@ -3,6 +3,7 @@
 // what it binds, what changes while it runs, what stands in for it on WebGL2, and what it refuses. Pixels need a
 // browser: examples/open-world/ground.mjs draws them.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import * as w from '@egret/engine/world3d';
 import * as webgl2 from '@egret/engine/webgl2/world3d';
@@ -175,11 +176,72 @@ test('a target, a lost device and disposal leave nothing behind', async t => {
   assert.equal(new Float32Array(next.bound(draw, 1, PARAMS).data)[0], 5);
 });
 
+test('a strict 7.6 consumer can still read every entry while new code can keep texture arrays', () => {
+  const result = spawnSync(
+    process.execPath,
+    ['node_modules/typescript/bin/tsc', '--project', 'tests/types/world3d-disposal.json', '--pretty', 'false'],
+    { cwd: new URL('../..', import.meta.url), encoding: 'utf8' }
+  );
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test('only the last tile releases shared arrays, separately from its ordinary map', () => {
+  const input = parts(),
+    { scene, terrain: first } = stage(w.createTerrainLayersMaterial3D(input)),
+    { terrain: last } = stage(w.createTerrainLayersMaterial3D(input));
+  last.parent.removeChild(last);
+  scene.addChild(last);
+  const one = w.disposeSubtreeWithArrays3D(first);
+  assert.deepEqual(one.textures, [first.material.map]);
+  assert.deepEqual(one.textureArrays, [first.material.extension.textures.groundWeights]);
+  assert.equal(input.colors.isDisposed, false);
+  assert.equal(input.surfaces.isDisposed, false);
+  const order = [last.material.map, input.colors, input.surfaces, last.material.extension.textures.groundWeights];
+  const calls = [];
+  for (const texture of order) texture.onDispose(() => calls.push(texture));
+  const two = w.disposeSubtreeWithArrays3D(last);
+  assert.deepEqual(calls, order);
+  assert.deepEqual(two.textures, [last.material.map]);
+  assert.equal(two.textureArrays.length, 3);
+  for (const array of [input.colors, input.surfaces, last.material.extension.textures.groundWeights]) {
+    assert.ok(two.textureArrays.includes(array));
+    assert.equal(array.isDisposed, true);
+  }
+  const empty = w.disposeSubtree3D(scene);
+  assert.deepEqual(w.disposeSubtreeWithArrays3D(scene), { ...empty, textureArrays: [] });
+  assert.deepEqual(empty, { geometries: [], materials: [], textures: [], animations: [] });
+});
+
+test('the original disposal report keeps exactly four lists even when a tile owns arrays', () => {
+  const input = parts(),
+    { terrain } = stage(w.createTerrainLayersMaterial3D(input));
+  const result = w.disposeSubtree3D(terrain);
+  assert.deepEqual(Object.keys(result), ['geometries', 'materials', 'textures', 'animations']);
+  assert.deepEqual(result.textures, [terrain.material.map]);
+  assert.ok(input.colors.isDisposed && input.surfaces.isDisposed);
+});
+
 test('disposing of a tile spares the layers it shares when they are kept', () => {
   const input = parts(),
     { terrain } = stage(w.createTerrainLayersMaterial3D(input)),
     { map, extension } = terrain.material;
-  w.disposeSubtree3D(terrain, { keep: [input.colors, input.surfaces] });
+  const result = w.disposeSubtree3D(terrain, { keep: [input.colors, input.surfaces] });
+  assert.deepEqual(result.textures, [map]);
+  assert.equal('textureArrays' in result, false);
+  assert.deepEqual(
+    [map, extension.textures.groundWeights, input.colors, input.surfaces].map(texture => texture.isDisposed),
+    [true, true, false, false]
+  );
+});
+
+test('the detailed report lists just the released arrays and accepts an explicit keep list', () => {
+  const input = parts(),
+    { scene, terrain } = stage(w.createTerrainLayersMaterial3D(input)),
+    { map, extension } = terrain.material;
+  const result = w.disposeSubtreeWithArrays3D(terrain, { keep: [input.colors, input.surfaces], detach: false });
+  assert.equal(terrain.parent, scene);
+  assert.deepEqual(result.textures, [map]);
+  assert.deepEqual(result.textureArrays, [extension.textures.groundWeights]);
   assert.deepEqual(
     [map, extension.textures.groundWeights, input.colors, input.surfaces].map(texture => texture.isDisposed),
     [true, true, false, false]

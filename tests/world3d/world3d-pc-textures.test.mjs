@@ -3,8 +3,13 @@
 // each renderer uploads, which shader a two-channel map gets, and how far the encoder is from its pictures.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
+import { deflateSync } from 'node:zlib';
 import {
+  BLOCK_BYTES_3D,
+  COMPRESSED_BLOCK_BYTES_3D,
+  createBasisTranscoder3D,
   CubeTexture3D,
   Mesh3D,
   Scene3D,
@@ -15,10 +20,14 @@ import {
   createUnlitMaterial3D,
   decodeBlockTexture3D,
   deserializeScene3D,
+  isBlockPixels3D,
+  isCompressedPixels3D,
   isHalfFloatPixels3D,
-  loadGltf3D,
   parseKtx23D,
   parseKtx2Cube3D,
+  loadGltf3D,
+  parseKtx2Desktop3D,
+  parseKtx2DesktopCube3D,
   serializeScene3D
 } from '@egret/engine/world3d';
 import { createWebGL2Renderer3D } from '@egret/engine/webgl2/world3d';
@@ -75,7 +84,7 @@ function sceneOf(material) {
 test('PT01 a BC5 normal map keeps its directions, level by level, in a quarter of the bytes', async () => {
   const pixels = bumps(),
     file = encodeNormalMap(pixels, SIZE, SIZE),
-    { source, colorSpace } = await parseKtx23D(file),
+    { source, colorSpace } = await parseKtx2Desktop3D(file),
     { mean, largest } = await normalError(pixels, false, file);
   assert.equal(source.format, 'bc5');
   assert.equal(colorSpace, 'linear');
@@ -88,7 +97,7 @@ test('PT01 a BC5 normal map keeps its directions, level by level, in a quarter o
     for (let i = 0; i < data.length; i += 3)
       assert.ok(Math.abs(Math.hypot(data[i], data[i + 1], data[i + 2]) - 1) < 1e-5);
   const turned = decodeBlockTexture3D(
-    (await parseKtx23D(encodeNormalMap(pixels, SIZE, SIZE, { invertY: true }))).source
+    (await parseKtx2Desktop3D(encodeNormalMap(pixels, SIZE, SIZE, { invertY: true }))).source
   );
   assert.ok(Math.abs(turned.data[5] + pixels[5] - 255) < 6);
 });
@@ -96,7 +105,7 @@ test('PT01 a BC5 normal map keeps its directions, level by level, in a quarter o
 test('PT02 BC6H keeps light above 1, and its decoder agrees with the half floats it was made from', async () => {
   const data = light(128, 64),
     file = await encodeLightMap(data, 128, 64),
-    { source } = await parseKtx23D(file),
+    { source } = await parseKtx2Desktop3D(file),
     decoded = decodeBlockTexture3D(source);
   assert.equal(source.format, 'bc6h');
   assert.ok(isHalfFloatPixels3D(decoded));
@@ -133,20 +142,20 @@ test('PT03 every BC6H layout decodes to the end values it stores', () => {
 });
 
 test('PT04 cube maps in BC6H and textures in half floats are read from KTX2', async () => {
-  const cube = await parseKtx2Cube3D(await encodeLightCube(light(64, 32), 64, 32, 16));
+  const cube = await parseKtx2DesktopCube3D(await encodeLightCube(light(64, 32), 64, 32, 16));
   assert.equal(cube.faces.length, 6);
   assert.ok(cube.faces.every(face => face.format === 'bc6h' && face.levels.length === 5));
   assert.equal(new CubeTexture3D(cube.faces).colorSpace, 'linear');
   assert.throws(() => new CubeTexture3D(cube.faces, { colorSpace: 'srgb' }), /linear/);
   const plain = writeKtx2('bc7', 4, 4, [new Uint8Array(128), new Uint8Array(32), new Uint8Array(8)]);
   new DataView(plain.buffer).setUint32(12, 97, true);
-  const { source } = await parseKtx23D(plain);
+  const { source } = await parseKtx2Desktop3D(plain);
   assert.ok(isHalfFloatPixels3D(source));
   assert.equal(source.data.length, 64);
   assert.equal(source.mips.length, 2);
   for (const signed of [142, 144]) {
     new DataView(plain.buffer).setUint32(12, signed, true);
-    await assert.rejects(async () => parseKtx23D(plain), /signed BC5 and BC6H/);
+    await assert.rejects(async () => parseKtx2Desktop3D(plain), /signed BC5 and BC6H/);
   }
 });
 
@@ -181,8 +190,14 @@ async function renderers(t, { without = false } = {}) {
 test('PT06 the shader works out the third direction for BC5 maps alone', async t => {
   const pixels = bumps(),
     flat = new Texture3D({ width: SIZE, height: SIZE, data: pixels }, { colorSpace: 'linear' }),
-    paired = new Texture3D((await parseKtx23D(encodeNormalMap(pixels, SIZE, SIZE))).source);
+    paired = new Texture3D((await parseKtx2Desktop3D(encodeNormalMap(pixels, SIZE, SIZE))).source);
   for (const [name, renderer, recorder] of await renderers(t)) {
+    assert.equal(renderer.supportsBlockFormat('bc5'), true, name);
+    assert.equal(renderer.supportsBlockFormat('bc6h', 'linear'), true, name);
+    assert.equal(renderer.supportsBlockFormat('bc5', 'srgb'), false, name);
+    for (const fmt of Object.keys(COMPRESSED_BLOCK_BYTES_3D)) {
+      assert.equal(renderer.supportsBlockFormat(fmt), renderer.supportsCompressedFormat(fmt), name);
+    }
     assert.equal(renderer.supportsCompressedFormat('bc5'), true, name);
     assert.equal(renderer.supportsCompressedFormat('bc6h', 'linear'), true, name);
     assert.equal(renderer.supportsCompressedFormat('bc5', 'srgb'), false, name);
@@ -213,8 +228,8 @@ test('PT06 the shader works out the third direction for BC5 maps alone', async t
 });
 
 test('PT07 blocks go to the device as they are, or decoded where it lacks the format', async t => {
-  const bc5 = (await parseKtx23D(encodeNormalMap(bumps(), SIZE, SIZE))).source,
-    bc6h = (await parseKtx23D(await encodeLightMap(light(64, 64), 64, 64))).source;
+  const bc5 = (await parseKtx2Desktop3D(encodeNormalMap(bumps(), SIZE, SIZE))).source,
+    bc6h = (await parseKtx2Desktop3D(await encodeLightMap(light(64, 64), 64, 64))).source;
   for (const without of [false, true])
     for (const [name, renderer, recorder] of await renderers(t, { without })) {
       assert.equal(renderer.supportsCompressedFormat('bc5'), !without, name);
@@ -268,7 +283,7 @@ test('PT08 a glTF material takes a BC5 file as its normal map', async () => {
 });
 
 test('PT09 a scene with BC5 maps is saved and read back', async () => {
-  const normalMap = new Texture3D((await parseKtx23D(encodeNormalMap(bumps(16), 16, 16))).source),
+  const normalMap = new Texture3D((await parseKtx2Desktop3D(encodeNormalMap(bumps(16), 16, 16))).source),
     saved = JSON.parse(JSON.stringify(serializeScene3D(sceneOf(createStandardMaterial3D({ normalMap }))))),
     read = deserializeScene3D(saved).root.children[0].material.normalMap;
   assert.equal(read.source.format, 'bc5');
@@ -290,4 +305,141 @@ test('PT11 the encoder explains an argument it does not take', () => {
   assert.throws(() => readArguments(['a.png', '--format', 'bc7', '--cube', '64']), /bc6h/);
   assert.equal(readArguments(['a.hdr', '--format', 'bc6h', '--cube', '64']).options.cube, 64);
   assert.ok(fs.existsSync(new URL('../../tools/encode-textures3d.mjs', import.meta.url)));
+});
+
+test('PT12 a 7.6 consumer keeps exhaustive format tables and byte-only KTX2 results', () => {
+  const result = spawnSync(
+    process.execPath,
+    ['node_modules/typescript/bin/tsc', '--project', 'tests/types/world3d-ktx2.json', '--pretty', 'false'],
+    { cwd: new URL('../..', import.meta.url), encoding: 'utf8' }
+  );
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test('PT13 the original KTX2 readers never return desktop-only blocks or half floats', async () => {
+  for (const format of ['bc5', 'bc6h', 'rgba16f']) {
+    const file = faces => {
+      const bytes = writeKtx2(
+        format === 'rgba16f' ? 'bc7' : format,
+        4,
+        4,
+        [new Uint8Array((format === 'rgba16f' ? 128 : 16) * faces)],
+        faces
+      );
+      if (format === 'rgba16f') new DataView(bytes.buffer).setUint32(12, 97, true);
+      return bytes;
+    };
+    const plain = file(1),
+      cube = file(6);
+    await assert.rejects(parseKtx23D(plain), { code: 'WORLD3D_GLTF_UNSUPPORTED', message: /parseKtx2Desktop3D/ });
+    await assert.rejects(parseKtx2Cube3D(cube), {
+      code: 'WORLD3D_GLTF_UNSUPPORTED',
+      message: /parseKtx2DesktopCube3D/
+    });
+    const { source } = await parseKtx2Desktop3D(plain);
+    assert.equal(isCompressedPixels3D(source), false);
+    assert.equal(isBlockPixels3D(source), format !== 'rgba16f');
+    assert.equal(isHalfFloatPixels3D(source), format === 'rgba16f');
+    const { faces } = await parseKtx2DesktopCube3D(cube);
+    assert.equal(faces.length, 6);
+    for (const face of faces) assert.deepEqual(face, source);
+    const bytes = { source: { width: 4, height: 4, data: new Uint8Array(64) }, colorSpace: 'linear' };
+    assert.equal(await parseKtx23D(plain, { transcode: () => bytes }), bytes);
+    await assert.rejects(parseKtx23D(plain, { transcode: () => ({ source, colorSpace: 'linear' }) }), {
+      code: 'WORLD3D_GLTF_UNSUPPORTED'
+    });
+  }
+  const classic = writeKtx2('bc7', 4, 4, [new Uint8Array(16)]);
+  const { source } = await parseKtx23D(classic);
+  assert.ok(isCompressedPixels3D(source) && isBlockPixels3D(source));
+  assert.deepEqual((await parseKtx2Desktop3D(classic)).source, source);
+  assert.equal(isBlockPixels3D({ ...source, format: 'toString' }), false);
+  assert.throws(() => new Texture3D({ ...source, format: 'bogus' }), { code: 'WORLD3D_INPUT_INVALID' });
+});
+
+test('PT14 the original table enumerates six formats and the desktop table enumerates all eight', () => {
+  const six = {
+    bc1: 8,
+    bc3: 16,
+    bc7: 16,
+    'etc2-rgb8': 8,
+    'etc2-rgba8': 16,
+    'astc-4x4': 16
+  };
+  const original = COMPRESSED_BLOCK_BYTES_3D;
+  assert.ok(Object.isFrozen(original));
+  assert.deepEqual(Object.keys(original), Object.keys(six));
+  assert.deepEqual({ ...original }, six);
+  assert.equal(JSON.stringify(original), JSON.stringify(six));
+  for (const key of ['bc5', 'bc6h']) {
+    assert.equal(original[key], 16);
+    assert.deepEqual(Object.getOwnPropertyDescriptor(original, key), {
+      value: 16,
+      enumerable: false,
+      writable: false,
+      configurable: false
+    });
+    assert.equal(isCompressedPixels3D({ format: key, levels: [new Uint8Array(16)] }), false);
+  }
+  assert.deepEqual(BLOCK_BYTES_3D, { ...six, bc5: 16, bc6h: 16 });
+  assert.equal(Object.keys(BLOCK_BYTES_3D).length, 8);
+  assert.ok(Object.isFrozen(BLOCK_BYTES_3D));
+});
+
+test('PT15 an injected decoder cannot smuggle a desktop block or half float through the byte reader', async () => {
+  const file = writeKtx2('bc5', 4, 4, [new Uint8Array(16)]);
+  const { source } = await parseKtx2Desktop3D(file);
+  // Old decoders can return extra metadata. Keep six-format or byte-only data when neither side is desktop-only.
+  for (const extra of [
+    { ...source, format: 'bc7', data: new Uint8Array(64) },
+    { width: 4, height: 4, data: new Uint8Array(64), levels: [] }
+  ]) {
+    const result = { source: extra, colorSpace: 'linear' };
+    assert.equal(await parseKtx23D(file, { transcode: () => result }), result);
+  }
+  for (const mixed of [
+    { ...source, data: new Uint8Array(64) },
+    { ...source, format: 'bc6h', data: new Uint8Array(64) },
+    { ...source, format: 'bc7', data: new Uint16Array(64) }
+  ]) {
+    await assert.rejects(parseKtx23D(file, { transcode: () => ({ source: mixed, colorSpace: 'linear' }) }), {
+      code: 'WORLD3D_GLTF_UNSUPPORTED'
+    });
+  }
+});
+
+test('PT16 desktop supercompressed levels bypass only the built-in Basis adapter', async () => {
+  const basis = createBasisTranscoder3D(
+    {
+      KTX2File: class {
+        constructor() {
+          assert.fail('a desktop file reached Basis');
+        }
+      },
+      initializeBasis() {
+        assert.fail('a desktop file initialized Basis');
+      }
+    },
+    () => false
+  );
+  for (const format of ['bc5', 'bc6h', 'rgba16f']) {
+    const bytes = new Uint8Array(format === 'rgba16f' ? 128 : 16).fill(42);
+    const raw = writeKtx2(format === 'rgba16f' ? 'bc7' : format, 4, 4, [bytes]);
+    const header = new DataView(raw.buffer);
+    if (format === 'rgba16f') header.setUint32(12, 97, true);
+    const at = Number(header.getBigUint64(80, true)),
+      payload = deflateSync(bytes);
+    const file = new Uint8Array(at + payload.length);
+    file.set(raw.subarray(0, at));
+    file.set(payload, at);
+    const view = new DataView(file.buffer);
+    view.setUint32(44, 3, true);
+    view.setBigUint64(88, BigInt(payload.length), true);
+    const original = await parseKtx2Desktop3D(raw);
+    assert.deepEqual(await parseKtx2Desktop3D(file), original);
+    assert.deepEqual(await parseKtx2Desktop3D(file, { transcode: basis }), original);
+    await assert.rejects(parseKtx23D(file, { transcode: basis }), { code: 'WORLD3D_GLTF_UNSUPPORTED' });
+    const replacement = { source: { width: 4, height: 4, data: new Uint8Array(64) }, colorSpace: 'linear' };
+    assert.equal(await parseKtx2Desktop3D(file, { transcode: () => replacement }), replacement);
+  }
 });

@@ -7,6 +7,7 @@ import type { Renderer3D } from './frame3D.js';
 type Timing = { readonly status: string; readonly milliseconds?: number };
 interface Snapshot {
   readonly passes: readonly { readonly gpuTime: Timing; readonly kind: string }[];
+  readonly allPasses?: Snapshot['passes'];
   readonly gpuTime?: Timing;
 }
 interface MeasuredRenderer extends Renderer3D {
@@ -86,10 +87,11 @@ export class AdaptiveFrame3D {
         this.#pending = pending;
         return undefined;
       }
-      if ((span && span.status !== 'ready') || !pending.passes.length) return undefined;
+      const passes = pending.allPasses ?? pending.passes;
+      if ((span && span.status !== 'ready') || !passes.length) return undefined;
       let total = 0,
         post = 0;
-      for (const pass of pending.passes) {
+      for (const pass of passes) {
         const timing = pass.gpuTime;
         if (timing.status === 'pending') {
           this.#pending = pending;

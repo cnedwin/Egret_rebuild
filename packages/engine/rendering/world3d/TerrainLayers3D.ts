@@ -7,7 +7,7 @@ import { type Material3D, type StandardMaterialOptions3D, createStandardMaterial
 import { createMaterialExtension3D } from './MaterialExtension3D.js';
 import type { HeightField3D } from './Terrain3D.js';
 import { TERRAIN_LAYERS_PROGRAM_3D, TERRAIN_LAYER_UNIFORMS_3D } from './terrainLayersShader3D.js';
-import { Texture3D, isCompressedPixels3D, isTexturePixels3D } from './Texture3D.js';
+import { Texture3D, isBlockPixels3D, isTexturePixels3D } from './Texture3D.js';
 import { TextureArray3D } from './TextureArray3D.js';
 import { linearToSrgb, srgbToLinear } from './math3D.js';
 
@@ -367,7 +367,7 @@ function averageColor(colors: TextureArray3D, layer: number): readonly [number, 
   let { width, height } = colors,
     data: Uint8Array;
   if (isTexturePixels3D(source)) data = source.data;
-  else if (isCompressedPixels3D(source) && ['bc1', 'bc3', 'bc7'].includes(source.format)) {
+  else if (isBlockPixels3D(source) && ['bc1', 'bc3', 'bc7'].includes(source.format)) {
     const last = source.levels.length - 1;
     width = Math.max(1, width >> last);
     height = Math.max(1, height >> last);

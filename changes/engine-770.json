@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-31",
+  "en": {
+    "title": "Egret Engine 7.7.0 adds tiled navigation, animated outfits and cutscenes",
+    "body": "Use `createTiledNavMesh3D` to build walkable ground near the player. Change a character’s outfit during a walk with `createCharacterAssembly3D`, direct a scene with `createCutscenePlayer3D` and sample a river’s current with `createRiver3D`. Prepare the next interaction with `@egret/engine/preparation` and measure frame stalls. See the [7.7.0 upgrade notes](docs/release-archives.md) for examples and host requirements."
+  },
+  "zh": {
+    "title": "白鹭引擎 7.7.0 新增分块寻路、动画中换装和过场演出",
+    "body": "用 `createTiledNavMesh3D` 在玩家附近生成可行走区域。角色行走时可用 `createCharacterAssembly3D` 换装，用 `createCutscenePlayer3D` 编排过场，用 `createRiver3D` 建立河道并采样水流。通过 `@egret/engine/preparation` 提前准备下一次交互并监测卡顿。示例与宿主要求见 [7.7.0 升级说明](docs/release-archives.md)。"
+  }
+}

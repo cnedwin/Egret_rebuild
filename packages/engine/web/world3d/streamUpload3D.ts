@@ -3,12 +3,12 @@
 // block-compressed levels, so there every level of a replacement comes from the file again.
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import type { StreamedTexture3D } from '../../rendering/world3d/StreamedTexture3D.js';
-import { COMPRESSED_BLOCK_BYTES_3D } from '../../rendering/world3d/Texture3D.js';
+import { BLOCK_BYTES_3D } from '../../rendering/world3d/Texture3D.js';
 import type { StreamBackend3D, StreamUpload3D } from './textureStreaming3D.js';
 import type { WebGPUMemoryTracker3D } from './webgpuMemory3D.js';
 
 function blockBytes(texture: StreamedTexture3D): number {
-  return COMPRESSED_BLOCK_BYTES_3D[texture.format];
+  return BLOCK_BYTES_3D[texture.format];
 }
 /** Rows of blocks as the upload calls take them: whole blocks, and texels where a small level ends inside a block. */
 function region(texture: StreamedTexture3D, level: number, row: number, rows: number) {

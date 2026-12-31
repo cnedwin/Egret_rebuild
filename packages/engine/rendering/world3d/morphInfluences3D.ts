@@ -3,6 +3,8 @@
 
 /** The morph targets a mesh blends at once unless it asks for more; the ordinary shaders hold as many. */
 export const DEFAULT_MORPH_INFLUENCES_3D = 8;
+/** Upper bound shared by the face solver and the two renderer backends. */
+export const MAX_MORPH_INFLUENCES_3D = 32;
 
 let asked = false;
 /** A mesh has asked for more than the default. */

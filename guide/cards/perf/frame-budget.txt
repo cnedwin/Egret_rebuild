@@ -47,4 +47,5 @@ Check the hints.
 - A 3D game made with `createWorld3DApp` can show `createWorld3DStats` instead: frame time, the game's laps, draw calls, triangles and lights dropped.
 - In the World3D example, use `?trace=1` for bounded timing. Align loading, input, 3D and HUD callbacks on the same clock. A CPU submission does not establish GPU completion or presentation. Repeat without tracing for the comparison.
 - Compare before and after on the same device, quality and scene, and write both numbers in the commit. A desktop number says nothing about a phone.
+- On WebGPU, `WebGPUFrameMetrics3D.allPasses` lists every pass in submission order. Read `frame.allPasses ?? frame.passes` across versions. `frame.passes` keeps the original stage and kind keys. Frame totals and GPU coverage count all passes.
 - For WebGPU `overflow` above 64 passes, try `renderer.measureFrame(draw, { gpuTiming: true, gpuPassLimit: 128 })` (limit 1–256). Later call `renderer.pollFrameTimings()`. Only `ready` spans give GPU time.

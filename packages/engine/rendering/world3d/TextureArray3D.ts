@@ -2,7 +2,7 @@
 // Pictures of one size in the layers of one texture, for shaders that choose among many without a binding for each,
 // such as ground with sixteen kinds of soil.
 import { World3DError, requireCount3D } from './core3D.js';
-import { TextureBase3D, checkSource, compressedChainLayout3D, isCompressedPixels3D } from './Texture3D.js';
+import { TextureBase3D, checkSource, compressedChainLayout3D, isBlockPixels3D } from './Texture3D.js';
 import type { TextureOptions3D, TextureSource3D } from './Texture3D.js';
 
 /** The most layers and bytes a texture array takes. */
@@ -50,11 +50,11 @@ export class TextureArray3D extends TextureBase3D {
         'WORLD3D_INPUT_INVALID',
         described + ' is ' + width + 'x' + height + ', but every layer must be ' + this.width + 'x' + this.height
       );
-    if (isCompressedPixels3D(first) !== isCompressedPixels3D(source))
+    if (isBlockPixels3D(first) !== isBlockPixels3D(source))
       throw new World3DError('WORLD3D_INPUT_INVALID', described + ': compressed and plain layers cannot be mixed');
     if (
-      isCompressedPixels3D(first) &&
-      isCompressedPixels3D(source) &&
+      isBlockPixels3D(first) &&
+      isBlockPixels3D(source) &&
       (first.format !== source.format || first.levels.length !== source.levels.length)
     )
       throw new World3DError(
@@ -75,7 +75,7 @@ export class TextureArray3D extends TextureBase3D {
   get byteLength(): number {
     const first = this.#layers[0]!;
     let bytes = 0;
-    if (isCompressedPixels3D(first))
+    if (isBlockPixels3D(first))
       for (const level of compressedChainLayout3D(first, true).levels) bytes += level.byteLength;
     else {
       let width = this.width,

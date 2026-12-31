@@ -17,7 +17,7 @@ import { DEFAULT_MORPH_INFLUENCES_3D } from './morphInfluences3D.js';
 import { Object3D, Scene3D } from './Object3D.js';
 import { ParticleEmitter3D } from './Particles3D.js';
 import { StreamedTexture3D } from './StreamedTexture3D.js';
-import { RenderTarget3D, Texture3D, isCompressedPixels3D, isTexturePixels3D } from './Texture3D.js';
+import { RenderTarget3D, Texture3D, isBlockPixels3D, isTexturePixels3D } from './Texture3D.js';
 import { Weather3D, weatherOptions3D } from './Weather3D.js';
 
 /** The format name of a saved scene document. */
@@ -237,7 +237,7 @@ export function serializeScene3D(root: Object3D, options: SerializeOptions3D = {
     else if (isTexturePixels3D(source) && source.data.byteLength <= SERIALIZE3D_LIMITS.maxEmbeddedTextureBytes) {
       entry['pixels'] = { width: source.width, height: source.height, data: encodeBase64(source.data) };
     } else if (
-      isCompressedPixels3D(source) &&
+      isBlockPixels3D(source) &&
       !(value instanceof StreamedTexture3D) &&
       source.levels.reduce((sum, level) => sum + level.byteLength, 0) <= SERIALIZE3D_LIMITS.maxEmbeddedTextureBytes
     ) {

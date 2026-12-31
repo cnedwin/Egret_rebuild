@@ -16,9 +16,9 @@ import { Material3D } from './Material3D.js';
 import { Bone3D, InstancedMesh3D, MESH3D_LIMITS, Mesh3D, Skeleton3D } from './Mesh3D.js';
 import { Object3D } from './Object3D.js';
 import { keepEncodedImage3D } from './EncodedImages3D.js';
-import { isKtx23D, parseKtx23D } from './Ktx23D.js';
+import { isKtx23D, parseKtx2Desktop3D } from './Ktx23D.js';
 import type { Ktx2Options3D } from './Ktx23D.js';
-import { Texture3D, isCompressedPixels3D } from './Texture3D.js';
+import { Texture3D, isBlockPixels3D } from './Texture3D.js';
 import type { TextureColorSpace3D, TextureSource3D, TextureWrap3D } from './Texture3D.js';
 import { mat4Compose, mat4Identity } from './math3D.js';
 
@@ -493,7 +493,7 @@ class GltfReader {
       pending = (async (): Promise<TextureSource3D> => {
         const bytes = embeddedBytes ?? (await this.options.loadBuffer!(def.uri));
         const maxEdge = this.options.maxKtx2Edge;
-        const result = await parseKtx23D(bytes, {
+        const result = await parseKtx2Desktop3D(bytes, {
           ...(transcode ? { transcode } : {}),
           ...(maxEdge === undefined ? {} : { maxEdge })
         });
@@ -549,7 +549,7 @@ class GltfReader {
     const min = sampler.minFilter as number | undefined;
     const image = await this.image(imageIndex, def.extensions?.KHR_texture_basisu?.source !== undefined);
     // A compressed chain carries its own mip levels; none can be generated for it.
-    const storedLevels = isCompressedPixels3D(image) ? image.levels.length : 0;
+    const storedLevels = isBlockPixels3D(image) ? image.levels.length : 0;
     const texture = new Texture3D(image, {
       name: def.name ?? '',
       colorSpace,

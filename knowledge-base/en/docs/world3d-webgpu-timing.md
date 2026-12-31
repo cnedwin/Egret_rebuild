@@ -14,8 +14,10 @@ renderer.pollFrameTimings();
 const span = frame.gpuTime;
 if (span.status === 'ready') console.log(span.milliseconds);
 console.log(frame.gpuCoverage);
-for (const pass of frame.passes) console.log(pass.viewIndex, pass.stage, pass.gpuTime);
+for (const pass of frame.allPasses ?? frame.passes) console.log(pass.viewIndex, pass.stage, pass.gpuTime);
 ```
+
+Use `frame.passes` for tables keyed by the 7.6 set of stages and kinds. For every submitted pass in order, use `frame.allPasses ?? frame.passes`. The complete list also covers custom post passes (`stage` is `post-pass`, `label` is the key), effects, upscaling, features and compute. Draw calls, triangle counts, coverage and the frame interval always cover the full measurement.
 
 Starting another measurement also polls. Keep the frame and read its properties again. Each timing value is an immutable snapshot. The entry exports the types `WebGPUFrameMetrics3D`, `WebGPUFramePass3D`, `WebGPUTiming3D` and `WebGPUStage3D`.
 

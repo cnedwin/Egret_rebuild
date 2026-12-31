@@ -6,6 +6,7 @@ import test from 'node:test';
 import { createWebGL2Renderer3D } from '@egret/engine/webgl2/world3d';
 import {
   createCustomPost3D,
+  createPostProcessSettings3D,
   createPostPass3D,
   createWebGPURenderer3D,
   postPassFromCustom3D
@@ -33,6 +34,13 @@ async function webgpu(t, { scene: content, ...size } = {}) {
   return { ...recorder, renderer, post, scene, camera, frame, chain };
 }
 
+test('built-in post settings fill in both fields that older adapters can omit', () => {
+  const first = createPostProcessSettings3D();
+  assert.deepEqual(first.passes, []);
+  assert.equal(first.renderScale, 1);
+  assert.notEqual(first.passes, createPostProcessSettings3D().passes);
+});
+
 test('with nothing asked for, the chain runs the passes it always had and says nothing', async t => {
   const { chain, post, renderer, passes } = await webgpu(t);
   assert.deepEqual(post.passes, []);
@@ -49,6 +57,22 @@ test('with nothing asked for, the chain runs the passes it always had and says n
   assert.ok(passes.every(pass => pass.width === 32 && pass.height === 16));
   assert.deepEqual(renderer.info.features, {});
   assert.deepEqual([renderer.info.internalWidth, renderer.info.internalHeight], [32, 16]);
+});
+
+test('extended WebGPU timing keeps pass keys and sizes while an ordinary frame shares one list', async t => {
+  const { frame, post, renderer } = await webgpu(t);
+  const plain = renderer.measureFrame(() => frame());
+  assert.equal(plain.passes, plain.allPasses);
+  post.renderScale = 0.5;
+  post.passes = [makePass('mist', 'scene')];
+  const measured = renderer.measureFrame(() => frame());
+  assert.deepEqual(
+    measured.passes.map(pass => pass.stage),
+    ['color', 'composite']
+  );
+  const mist = measured.allPasses.find(pass => pass.stage === 'post-pass');
+  assert.deepEqual([mist.label, mist.width, mist.height], ['mist', 16, 8]);
+  assert.ok(measured.allPasses.some(pass => pass.stage === 'upscale'));
 });
 
 test('passes run by stage and then by order, whatever their place in the list', async t => {

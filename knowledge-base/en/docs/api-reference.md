@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 56 entries, 2361 exports; 90 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 56 entries, 2370 exports; 90 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -374,6 +374,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `BATCH3D_LIMITS` | value | The most items, vertices and line points a batch holds. |
 | `BatchedMesh3D` | class | Many geometries drawn as one mesh with one material and one draw call. |
 | `Blending3D` | type | How a material's color mixes with what is behind it. |
+| `BLOCK_BYTES_3D` | value | Bytes per 4x4 block for all eight formats, including BC5 and unsigned BC6H. |
+| `BlockFormat3D` | type | Block-compressed GPU formats that can be uploaded without transcoding. |
+| `BlockPixels3D` | interface | A pre-compressed mip chain, largest level first. |
 | `BodyType3D` | type | Whether a body never moves, is moved by code, or is moved by the simulation. |
 | `Bone3D` | class | A bone of a skeleton. |
 | `box3Empty` | function | Sets a box to empty. |
@@ -413,9 +416,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `colorFromHex` | function | Decode a 0xRRGGBB sRGB color into linear RGB in [0, 1]. |
 | `ColorInput3D` | type | A color as 0xRRGGBB sRGB hex or linear RGB components. |
 | `CompoundChild3D` | interface | One part of a compound shape, placed in the body's local frame. |
-| `COMPRESSED_BLOCK_BYTES_3D` | value | Bytes per 4x4 block of each compressed format. |
-| `CompressedFormat3D` | type | Block-compressed GPU formats that can be uploaded without transcoding. |
-| `CompressedPixels3D` | interface | A pre-compressed mip chain, largest level first. |
+| `COMPRESSED_BLOCK_BYTES_3D` | value | Bytes per 4x4 block, with six enumerable formats and optional, non-enumerable BC5 and BC6H members. |
+| `CompressedFormat3D` | type | The six block formats returned by the original KTX2 readers. |
+| `CompressedPixels3D` | interface | A block-compressed mip chain in one of the six original formats. |
 | `COMPRESSION3D_LIMITS` | value | The most bytes a decompression gives. |
 | `computeObjectBounds3D` | function | World-space bounds of an object and its descendants as [minX, minY, minZ, maxX, maxY, maxZ]. |
 | `connectPhysics3D` | function | Connects to a physics world run in a worker, through a message port. |
@@ -610,10 +613,13 @@ For which entry to import from, see [What to import](entry-points.md).
 | `DeserializedScene3D` | interface | A scene loaded back: its root, cameras, geometries, materials and textures. |
 | `DeserializeOptions3D` | interface | How a scene is loaded back: how each texture key is turned into a texture. |
 | `deserializeScene3D` | function | Rebuild a subtree from data produced by serializeScene3D. |
+| `DesktopKtx2CubeResult3D` | interface | Six desktop KTX2 faces, including half-float pixels, BC5 and BC6H. |
+| `DesktopKtx2Result3D` | interface | A desktop KTX2 texture, including half-float pixels, BC5 and BC6H. |
 | `DisposedResources3D` | interface | What disposing a subtree disposed. |
 | `DisposeListener3D` | type | Called when something is disposed of. |
 | `disposeSubtree3D` | function | Dispose the geometries, materials and textures a scene or subtree owns, then take it out of its parent. |
 | `DisposeSubtreeOptions3D` | interface | How a subtree is disposed: what to leave alone, and whether it leaves its parent. |
+| `disposeSubtreeWithArrays3D` | function | Dispose a subtree as `disposeSubtree3D` does, accepting texture arrays in `keep` and listing released arrays in `textureArrays`. |
 | `DracoModule3D` | interface | The parts of an initialized Draco decoder module (`await DracoDecoderModule()`) this adapter calls. |
 | `EPSILON_3D` | value | How close two numbers must be to count as equal. |
 | `EquirectOptions3D` | interface | How an equirectangular image is turned into a cube: its size, exposure and brightest value. |
@@ -693,8 +699,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `InstanceBlendOptions3D` | interface | How an instance blends two baked clips: from when, how fast, whether they loop and stay in step. |
 | `InstanceClipOptions3D` | interface | How an instance plays a baked clip: from when, how fast, whether it loops and how long it fades. |
 | `InstancedMesh3D` | class | Draw one geometry many times in a single call with per-instance transforms and colors. |
+| `isBlockPixels3D` | function | Whether a value has the shape of a block chain, including BC5 and BC6H. |
 | `isBuiltinWaterMaterial3D` | function | True only for the unmodified first-party water shader source. |
-| `isCompressedPixels3D` | function | Whether a value holds compressed pixels. |
+| `isCompressedPixels3D` | function | Whether the value holds a block chain in one of the six original formats. |
 | `isHalfFloatPixels3D` | function | Whether a value holds half-float pixels. |
 | `isKtx23D` | function | True when `bytes` starts with the KTX 2.0 file identifier. |
 | `isTexturePixels3D` | function | Whether a value holds plain pixels. |
@@ -800,8 +807,10 @@ For which entry to import from, see [What to import](entry-points.md).
 | `OwnedResource3D` | type | A resource that a subtree can own. |
 | `packTerrainLayer3D` | function | Pack the pictures of a layer into the two that layered ground reads: `color` with the height in its alpha, and `surface` with the bumps in red and green, the roughness in blue and the occlusion in alpha. |
 | `parseCutscene3D` | function | Check a cutscene document, given as an object or as JSON text, and make it ready to play. |
-| `parseKtx23D` | function | Read a KTX 2.0 file holding one 2D texture and its mip chain. |
-| `parseKtx2Cube3D` | function | Read a KTX 2.0 file holding one cube map: an RGBA8, half-float or block-compressed payload, stored as it is or in Zstandard or zlib supercompression. |
+| `parseKtx23D` | function | Read one KTX2 texture as RGBA8 or one of the six original block formats. |
+| `parseKtx2Cube3D` | function | Read six KTX2 faces as RGBA8 or one of the six original block formats. |
+| `parseKtx2Desktop3D` | function | Read one KTX2 texture, also accepting half-float pixels, BC5 normals and unsigned BC6H light. |
+| `parseKtx2DesktopCube3D` | function | Read a KTX 2.0 file holding one cube map: an RGBA8, half-float or block-compressed payload, stored as it is or in Zstandard or zlib supercompression. |
 | `parseRgbe3D` | function | Decode a Radiance .hdr file (flat or run-length encoded, -Y +X orientation). |
 | `parseTrueTypeFont3D` | function | Read a TrueType font: a .ttf file, an OpenType file with TrueType (glyf) outlines, or the first font of a .ttc collection. |
 | `parseTypefaceFont3D` | function | Read a font in the typeface JSON format (the `*.typeface.json` files used with web 3D libraries). |

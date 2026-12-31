@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-31",
+  "en": {
+    "title": "World3D keeps the original KTX2 result types",
+    "body": "The original table still enumerates six formats. Its new optional, non-enumerable members `bc5` and `bc6h` widen `keyof typeof COMPRESSED_BLOCK_BYTES_3D`. If this breaks your six-format checks, use `CompressedFormat3D` for the keys. Use `BLOCK_BYTES_3D` for all eight. Existing renderer adapters can keep their six-format `supportsCompressedFormat`. Both built-in renderers offer `supportsBlockFormat` for all eight. For BC5, unsigned BC6H and half floats, use `parseKtx2Desktop3D` or `parseKtx2DesktopCube3D`. The glTF and web loaders select the wider reader automatically. See [desktop textures](docs/world3d-desktop-textures.md)."
+  },
+  "zh": {
+    "title": "World3D 保留原 KTX2 返回类型",
+    "body": "原表仍枚举六种格式。新增的可选成员 `bc5`、`bc6h` 不可枚举，但会扩展 `keyof typeof COMPRESSED_BLOCK_BYTES_3D`。若旧代码穷举六种格式时编译失败，请直接用 `CompressedFormat3D` 声明键类型。自定义渲染器可沿用查询六种格式的 `supportsCompressedFormat`。需要全部八种格式时使用 `BLOCK_BYTES_3D` 和内置渲染器的 `supportsBlockFormat`。读取 BC5、无符号 BC6H 和半精度浮点数据时，使用 `parseKtx2Desktop3D` 或 `parseKtx2DesktopCube3D`。glTF 与网页贴图加载器会自动选用新读取器。详见[电脑显卡贴图](docs/world3d-desktop-textures.md)。"
+  },
+  "guide": [
+    "world3d-desktop-textures"
+  ]
+}

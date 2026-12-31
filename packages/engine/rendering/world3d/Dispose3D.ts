@@ -13,7 +13,7 @@ import { CubeTexture3D, RenderTarget3D, Texture3D } from './Texture3D.js';
 import { TextureArray3D } from './TextureArray3D.js';
 
 /** A resource that a subtree can own. */
-export type OwnedResource3D = Geometry3D | Material3D | Texture3D | CubeTexture3D | TextureArray3D | AnimationTexture3D;
+export type OwnedResource3D = Geometry3D | Material3D | Texture3D | CubeTexture3D | AnimationTexture3D;
 /** How a subtree is disposed: what to leave alone, and whether it leaves its parent. */
 export interface DisposeSubtreeOptions3D {
   /**
@@ -28,9 +28,18 @@ export interface DisposeSubtreeOptions3D {
 export interface DisposedResources3D {
   readonly geometries: readonly Geometry3D[];
   readonly materials: readonly Material3D[];
-  readonly textures: readonly (Texture3D | CubeTexture3D | TextureArray3D)[];
+  readonly textures: readonly (Texture3D | CubeTexture3D)[];
   readonly animations: readonly AnimationTexture3D[];
 }
+
+// Keep the 7.6 resource union and records closed. Only calls that use layered textures need the wider input.
+type LayeredOptions = Omit<DisposeSubtreeOptions3D, 'keep'> & {
+  readonly keep?: readonly (Object3D | OwnedResource3D | TextureArray3D)[];
+};
+type DisposalReport = DisposedResources3D & {
+  /** The arrays released by this call, in disposal order. */
+  readonly textureArrays: readonly TextureArray3D[];
+};
 
 interface Uses {
   readonly impostors: Set<Impostor3D>;
@@ -102,8 +111,18 @@ function addNode(node: Object3D, into: Uses): void {
  * game clones from or a material kept in a variable: name those in `keep`. Render-target textures stay with their
  * target, the quad all sprites share stays, and nodes that made resources of their own, such as terrain or water,
  * release those through their own `dispose()`. Disposing is final for each resource and repeats harmlessly.
+ * This also disposes of owned texture arrays. Use `disposeSubtreeWithArrays3D` to keep or list them explicitly.
  */
 export function disposeSubtree3D(root: Object3D, options: DisposeSubtreeOptions3D = {}): DisposedResources3D {
+  const { geometries, materials, textures, animations } = disposeSubtreeWithArrays3D(root, options);
+  return { geometries, materials, textures, animations };
+}
+
+/**
+ * Dispose a subtree as `disposeSubtree3D` does, accepting texture arrays in `keep` and listing released arrays in `textureArrays`.
+ * The four original lists are unchanged. Each texture is disposed once, in the order it was found.
+ */
+export function disposeSubtreeWithArrays3D(root: Object3D, options: LayeredOptions = {}): DisposalReport {
   if (!(root instanceof Object3D)) throw new World3DError('WORLD3D_INPUT_INVALID', 'root');
   if (typeof options !== 'object' || options === null || (options.keep !== undefined && !Array.isArray(options.keep)))
     throw new World3DError('WORLD3D_INPUT_INVALID', 'dispose options');
@@ -129,14 +148,23 @@ export function disposeSubtree3D(root: Object3D, options: DisposeSubtreeOptions3
   }
   const owned = <T extends object>(mine: Set<T>, theirs: Set<T>): T[] =>
     [...mine].filter(resource => !theirs.has(resource) && !isSharedResource3D(resource));
-  const disposed: DisposedResources3D = {
+  // Partition the report without changing the order in which texture disposal listeners run.
+  const allTextures = owned(inside.textures, outside.textures);
+  const textures: (Texture3D | CubeTexture3D)[] = [];
+  const textureArrays: TextureArray3D[] = [];
+  for (const texture of allTextures) {
+    if (texture instanceof TextureArray3D) textureArrays.push(texture);
+    else textures.push(texture);
+  }
+  const disposed: DisposalReport = {
     geometries: owned(inside.geometries, outside.geometries),
     materials: owned(inside.materials, outside.materials),
-    textures: owned(inside.textures, outside.textures),
+    textures,
+    textureArrays,
     animations: owned(inside.animations, outside.animations)
   };
   for (const material of disposed.materials) material.dispose();
-  for (const texture of disposed.textures) texture.dispose();
+  for (const texture of allTextures) texture.dispose();
   for (const geometry of disposed.geometries) geometry.dispose();
   for (const animation of disposed.animations) animation.dispose();
   // A level or a single atlas can still be in use elsewhere. Finish the owner only after all its parts are gone.

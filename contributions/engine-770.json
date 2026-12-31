@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "guide/cards/changes/changed-in-7-7.txt",
+      "originRole": "First-party offline guide to Engine 7.7.0 covering World3D scenes, animated characters and interaction preparation. Independently authored with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

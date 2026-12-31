@@ -40,13 +40,8 @@ import {
   requireDrawRange3D
 } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
-import {
-  CubeTexture3D,
-  RenderTarget3D,
-  TEXTURE3D_LIMITS,
-  isCompressedPixels3D
-} from '../../rendering/world3d/Texture3D.js';
-import type { CompressedFormat3D, TextureColorSpace3D } from '../../rendering/world3d/Texture3D.js';
+import { CubeTexture3D, RenderTarget3D, TEXTURE3D_LIMITS, isBlockPixels3D } from '../../rendering/world3d/Texture3D.js';
+import type { BlockFormat3D, CompressedFormat3D, TextureColorSpace3D } from '../../rendering/world3d/Texture3D.js';
 import {
   FRAME_BLOCK_FLOATS_3D,
   FRAME_OFFSETS_3D,
@@ -2099,7 +2094,7 @@ export class WebGL2Renderer3D implements Renderer3D {
       // A texture can change its source without changing the material version.
       if (!depthOnly && material.map?.source instanceof RenderTarget3D) variant |= V.mapFromTarget;
       const normals = depthOnly ? undefined : material.normalMap?.source;
-      if (isCompressedPixels3D(normals) && normals.format === 'bc5') variant |= V.normalTwoChannel;
+      if (isBlockPixels3D(normals) && normals.format === 'bc5') variant |= V.normalTwoChannel;
     }
     if (material.vertexColors && geometry.getAttribute('color') && !baked) variant |= V.color;
     if (skinned) variant |= V.skin;
@@ -2451,12 +2446,16 @@ export class WebGL2Renderer3D implements Renderer3D {
     for (const entry of this.#materialPrograms.values()) entry.unsubscribe();
     this.#materialPrograms.clear();
   }
+  /** Check one of the six original compressed formats, with the same color space rules as supportsBlockFormat. */
+  supportsCompressedFormat(format: CompressedFormat3D, colorSpace?: TextureColorSpace3D): boolean {
+    return this.supportsBlockFormat(format, colorSpace);
+  }
   /**
    * True when textures in this compressed format can be used on this device, in `colorSpace`, or in both colour
    * spaces when it is left out. BC1 and BC3 need an extension of their own for sRGB textures, which some devices
    * lack while offering the linear formats. BC5 and BC6H have no sRGB variant and count as usable without it.
    */
-  supportsCompressedFormat(format: CompressedFormat3D, colorSpace?: TextureColorSpace3D): boolean {
+  supportsBlockFormat(format: BlockFormat3D, colorSpace?: TextureColorSpace3D): boolean {
     const resources = this.#resources;
     return samplesFormat3D((name, srgb) => resources.compressedFormat(name, srgb) !== undefined, format, colorSpace);
   }

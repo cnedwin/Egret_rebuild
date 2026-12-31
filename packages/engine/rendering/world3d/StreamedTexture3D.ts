@@ -4,7 +4,7 @@
 import { World3DError } from './core3D.js';
 import { isKtx23D, storedKtx2Format3D, storedLevelBytes3D } from './Ktx23D.js';
 import { TEXTURE3D_LIMITS, Texture3D } from './Texture3D.js';
-import type { CompressedFormat3D, CompressedPixels3D, TextureColorSpace3D } from './Texture3D.js';
+import type { BlockFormat3D, BlockPixels3D, TextureColorSpace3D } from './Texture3D.js';
 import type { TextureOptions3D, TextureSource3D } from './Texture3D.js';
 
 /** Says that bytes asked for are no longer needed; a page's `AbortSignal` is one. */
@@ -27,8 +27,8 @@ export interface StreamedTextureOptions3D extends TextureOptions3D {
    * default.
    */
   readonly detailScale?: number;
-  /** Refuse a file whose format the device cannot draw: give the renderer's `supportsCompressedFormat`. */
-  readonly supports?: (format: CompressedFormat3D, colorSpace: TextureColorSpace3D) => boolean;
+  /** Refuse a file whose format the device cannot draw: give the renderer's `supportsBlockFormat`. */
+  readonly supports?: (format: BlockFormat3D, colorSpace: TextureColorSpace3D) => boolean;
   readonly signal?: TextureReadSignal3D;
 }
 
@@ -40,10 +40,10 @@ interface StreamedFile {
   readonly read: TextureRangeReader3D;
   readonly width: number;
   readonly height: number;
-  readonly format: CompressedFormat3D;
+  readonly format: BlockFormat3D;
   readonly levels: readonly StoredLevel[];
   readonly tailLevel: number;
-  readonly tail: CompressedPixels3D;
+  readonly tail: BlockPixels3D;
 }
 /** Bytes read at first: the header, the index and the small levels of a usual file. */
 const HEAD_BYTES = 65536;
@@ -67,7 +67,7 @@ export class StreamedTexture3D extends Texture3D {
   /** Size of the largest level in the file. */
   readonly width: number;
   readonly height: number;
-  readonly format: CompressedFormat3D;
+  readonly format: BlockFormat3D;
   readonly levelCount: number;
   /** The first level that is always in memory; 0 when the whole file is small. */
   readonly tailLevel: number;
@@ -184,7 +184,7 @@ export async function createStreamedTexture3D(
     invalid(
       'vkFormat ' + vkFormat + ' is not block-compressed for a graphics card; encode with tools/encode-textures3d.mjs'
     );
-  const format = known.format as CompressedFormat3D;
+  const format = known.format as BlockFormat3D;
   const longest = Math.max(width, height);
   if (width === 0 || height === 0 || longest > TEXTURE3D_LIMITS.maxEdge) invalid('size ' + width + ' x ' + height);
   if (levelCount < 1 || levelCount > 1 + Math.floor(Math.log2(longest))) invalid('level count ' + levelCount);
@@ -238,7 +238,7 @@ export async function createStreamedTexture3D(
       ? wanted.map(level => head.subarray(level.offset, level.offset + level.byteLength))
       : await readStored(read, wanted, signal);
   checkRead(signal);
-  const tail: CompressedPixels3D = {
+  const tail: BlockPixels3D = {
     width: width >> tailLevel,
     height: height >> tailLevel,
     format,

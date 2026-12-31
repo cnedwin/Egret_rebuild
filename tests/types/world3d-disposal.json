@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "noEmit": true, "lib": ["ES2022", "DOM", "DOM.Iterable"], "composite": false, "declaration": true, "declarationMap": false },
+  "include": ["world3d-disposal.ts"]
+}

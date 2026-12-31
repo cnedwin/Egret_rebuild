@@ -183,3 +183,14 @@ test('a long capture keeps only the newest events and correctly paired samples',
   );
   assert.equal(report.p95Ms, 1);
 });
+
+test('a trace accounts for the timing of every pass, including compute', () => {
+  const trace = createFrameTrace3D();
+  const color = { kind: 'color', gpuTime: { status: 'ready', milliseconds: 2 } };
+  const compute = { kind: 'compute', gpuTime: { status: 'ready', milliseconds: 3 } };
+  trace.record(
+    { frameMs: 6 },
+    { drawCalls: 1, triangles: 1, cpuSubmissionMs: 1, passes: [color], allPasses: [compute, color] }
+  );
+  assert.equal(trace.report().frames[0].gpuMs, 5);
+});

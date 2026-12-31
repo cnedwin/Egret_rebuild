@@ -11,12 +11,7 @@ import {
   type TextureStreamingSettings3D
 } from './textureStreaming3D.js';
 import type { RenderList3D } from '../../rendering/world3d/RenderList3D.js';
-import {
-  COMPRESSED_BLOCK_BYTES_3D,
-  isCompressedPixels3D,
-  Texture3D,
-  type CompressedPixels3D
-} from '../../rendering/world3d/Texture3D.js';
+import { BLOCK_BYTES_3D, isBlockPixels3D, Texture3D, type BlockPixels3D } from '../../rendering/world3d/Texture3D.js';
 
 // These are logical material allocations, not a guess at free physical memory. Leave room for both copies.
 const MiB = 1024 * 1024;
@@ -44,7 +39,7 @@ interface Page {
   readonly width: number;
   readonly height: number;
   readonly levels: number;
-  readonly format: CompressedPixels3D['format'];
+  readonly format: BlockPixels3D['format'];
   seen: number;
   protectedUntil: number;
   retry: number;
@@ -59,9 +54,9 @@ interface Transfer {
 }
 
 function byteSize(width: number, height: number, levels: number, source: Texture3D['source']): number {
-  const compressed = isCompressedPixels3D(source);
+  const compressed = isBlockPixels3D(source);
   const edge = compressed ? 4 : 1;
-  const block = compressed ? COMPRESSED_BLOCK_BYTES_3D[source.format] : 4;
+  const block = compressed ? BLOCK_BYTES_3D[source.format] : 4;
   let bytes = 0;
   for (let level = 0; level < levels; level++) {
     bytes += Math.ceil(width / edge) * Math.ceil(height / edge) * block;
@@ -80,7 +75,7 @@ function recoverable(texture: Texture3D, bytes: number): boolean {
     bytes <= uploadLimit &&
     !texture.flipY &&
     detailTexture3D(texture) &&
-    isCompressedPixels3D(source) &&
+    isBlockPixels3D(source) &&
     source.levels.length > 1 &&
     source.width >= 512 &&
     source.height >= 512 &&
@@ -94,7 +89,7 @@ function recoverable(texture: Texture3D, bytes: number): boolean {
 function sourceIntact(page: Page): boolean {
   const source = page.texture.source;
   if (
-    !isCompressedPixels3D(source) ||
+    !isBlockPixels3D(source) ||
     source.width !== page.width ||
     source.height !== page.height ||
     source.format !== page.format ||
@@ -139,7 +134,7 @@ export class TextureResidency3D {
 
   constructor(
     readonly owner: object,
-    readonly prepare: (texture: Texture3D, source: CompressedPixels3D) => TextureReplacement3D,
+    readonly prepare: (texture: Texture3D, source: BlockPixels3D) => TextureReplacement3D,
     readonly evict: (texture: Texture3D) => void,
     stream: StreamBackend3D,
     settings: TextureStreamingSettings3D
@@ -191,7 +186,7 @@ export class TextureResidency3D {
     counts.residentBytes += entry.bytes;
     counts.fullBytes += entry.bytes;
     counts.peakBytes = Math.max(counts.peakBytes, counts.residentBytes + counts.pendingBytes);
-    if (recoverable(texture, entry.bytes) && isCompressedPixels3D(texture.source)) {
+    if (recoverable(texture, entry.bytes) && isBlockPixels3D(texture.source)) {
       this.#pages.set(texture, {
         texture,
         entry,
@@ -350,7 +345,7 @@ export class TextureResidency3D {
       !this.#underPressure ||
       this.#frame <= page.protectedUntil ||
       !recoverable(texture, full) ||
-      !isCompressedPixels3D(source)
+      !isBlockPixels3D(source)
     )
       return 0;
     return detailMip3D(this.owner, source.width, source.height, source.levels.length - 1);
@@ -358,7 +353,7 @@ export class TextureResidency3D {
 
   private start(page: Page, first: number): void {
     const source = page.texture.source;
-    if (!isCompressedPixels3D(source)) return;
+    if (!isBlockPixels3D(source)) return;
     const counts = this.#counts;
     const width = source.width >> first,
       height = source.height >> first;

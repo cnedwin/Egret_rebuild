@@ -23,7 +23,7 @@ scene.traverse(node => {
 await renderer.preparePipelines(scene, camera);
 ```
 
-- `Mesh3D.maxMorphInfluences` takes whole numbers from 8 to `MESH3D_LIMITS.maxMorphInfluences`, 32. `FACE3D_LIMITS.maxInfluences` is the default, 8. Other numbers throw a `World3DError`.
+- `Mesh3D.maxMorphInfluences` takes whole numbers from 8 to `MESH3D_LIMITS.maxMorphInfluences`, 32. Saved 7.6 tables may omit this field. `FACE3D_LIMITS.maxInfluences` is the default, 8. Other numbers throw a `World3DError`.
 - Set it when the model is loaded. It chooses the shader; the weights never do, so an expression brings no new one.
 - `preparePipelines` has the shaders ready before the first frame, on both backends. If a game switches the number while it runs, call it once in each state.
 - `createFacePlayer3D` follows it, and `face.leftOut` counts what still does not fit.

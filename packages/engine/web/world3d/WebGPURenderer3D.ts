@@ -71,14 +71,15 @@ import {
   Texture3D,
   compressedChainLayout3D,
   halfFloatLevels3D,
-  isCompressedPixels3D,
+  isBlockPixels3D,
   isHalfFloatPixels3D,
   isTexturePixels3D,
   linearOnlyFormat3D
 } from '../../rendering/world3d/Texture3D.js';
 import type {
+  BlockFormat3D,
+  BlockPixels3D,
   CompressedFormat3D,
-  CompressedPixels3D,
   HalfFloatPixels3D,
   TextureColorSpace3D
 } from '../../rendering/world3d/Texture3D.js';
@@ -469,7 +470,7 @@ function materialSlots3D(material: Material3D): readonly (Texture3D | undefined)
 /** Whether the normal map stores its two slopes only, and the shader works out the third direction. */
 function twoChannelNormal3D(material: Material3D): boolean {
   const source = material.normalMap?.source;
-  return isCompressedPixels3D(source) && source.format === 'bc5';
+  return isBlockPixels3D(source) && source.format === 'bc5';
 }
 /** Which of those slots hold a target drawn before, one bit each. The mirror image has a place on screen instead. */
 function targetSlots3D(material: Material3D): number {
@@ -1330,7 +1331,7 @@ export class WebGPURenderer3D implements Renderer3D {
     if (texture instanceof Texture3D) this.#residency.release(texture, entry);
     this.#memory.destroy(entry.texture);
   }
-  private createCompressedTexture(texture: Texture3D, source: CompressedPixels3D): GPUTexture {
+  private createCompressedTexture(texture: Texture3D, source: BlockPixels3D): GPUTexture {
     const format = this.compressedFormat(source.format, texture.colorSpace === 'srgb');
     if (!format)
       throw new World3DError(
@@ -1352,7 +1353,7 @@ export class WebGPURenderer3D implements Renderer3D {
     this.writeCompressedChain(gpu, source, 0);
     return gpu;
   }
-  private prepareChain(texture: Texture3D, source: CompressedPixels3D): TextureReplacement3D {
+  private prepareChain(texture: Texture3D, source: BlockPixels3D): TextureReplacement3D {
     const device = this.device;
     const entry = this.#textures.get(texture)!;
     // Close the scopes synchronously so a game's next draw is never captured. A late completion
@@ -1426,7 +1427,7 @@ export class WebGPURenderer3D implements Renderer3D {
           format => this.compressedFormat(format, srgb) !== undefined,
           texture instanceof StreamedTexture3D
         );
-      if (isCompressedPixels3D(image)) {
+      if (isBlockPixels3D(image)) {
         const gpu = this.createCompressedTexture(texture, image);
         return { texture: gpu, view: gpu.createView() };
       }
@@ -1452,7 +1453,7 @@ export class WebGPURenderer3D implements Renderer3D {
     let minLod = 0;
     if (adaptive && detailTexture3D(texture)) {
       // A partial edge block rounds the GPU allocation up, but does not add any authored texels.
-      const extent = isCompressedPixels3D(source) ? source : entry.texture;
+      const extent = isBlockPixels3D(source) ? source : entry.texture;
       minLod = Math.max(0, detailMip3D(this, extent.width, extent.height, entry.maxMip) - entry.firstMip);
     }
     return {
@@ -1468,7 +1469,7 @@ export class WebGPURenderer3D implements Renderer3D {
    * never smaller than the chain's. Where rounding the base up gives a level one more block than the chain stores, as
    * for an 18-texel edge at its 4- and 5-texel level, that block stays zero.
    */
-  private writeCompressedChain(gpu: GPUTexture, source: CompressedPixels3D, layer: number): void {
+  private writeCompressedChain(gpu: GPUTexture, source: BlockPixels3D, layer: number): void {
     const layout = compressedChainLayout3D(source, true);
     source.levels.forEach((level, mipLevel) => {
       const { bytesPerRow, rows, uploadWidth, uploadHeight } = layout.levels[mipLevel]!;
@@ -1480,8 +1481,8 @@ export class WebGPURenderer3D implements Renderer3D {
       );
     });
   }
-  private compressedFormat(format: CompressedFormat3D, srgb: boolean): GPUTextureFormat | undefined {
-    const table: Record<CompressedFormat3D, [GPUFeatureName, string]> = {
+  private compressedFormat(format: BlockFormat3D, srgb: boolean): GPUTextureFormat | undefined {
+    const table: Record<BlockFormat3D, [GPUFeatureName, string]> = {
       'bc1': ['texture-compression-bc', 'bc1-rgba-unorm'],
       'bc3': ['texture-compression-bc', 'bc3-rgba-unorm'],
       'bc7': ['texture-compression-bc', 'bc7-rgba-unorm'],
@@ -1495,12 +1496,16 @@ export class WebGPURenderer3D implements Renderer3D {
     if (!entry || !this.device.features.has(entry[0]) || (srgb && linearOnlyFormat3D(format))) return undefined;
     return (entry[1] + (srgb ? '-srgb' : '')) as GPUTextureFormat;
   }
+  /** Check one of the six original compressed formats, with the same color space rules as supportsBlockFormat. */
+  supportsCompressedFormat(format: CompressedFormat3D, colorSpace?: TextureColorSpace3D): boolean {
+    return this.supportsBlockFormat(format, colorSpace);
+  }
   /**
    * True when textures in this compressed format can be used on this device, in `colorSpace`, or in both colour
    * spaces when it is left out. Each WebGPU feature carries the sRGB and linear variants together. BC5 and BC6H have
    * no sRGB variant and count as usable without it.
    */
-  supportsCompressedFormat(format: CompressedFormat3D, colorSpace?: TextureColorSpace3D): boolean {
+  supportsBlockFormat(format: BlockFormat3D, colorSpace?: TextureColorSpace3D): boolean {
     return samplesFormat3D((name, srgb) => this.compressedFormat(name, srgb) !== undefined, format, colorSpace);
   }
   private textureCube(texture: CubeTexture3D): TextureGpu {
@@ -1514,7 +1519,7 @@ export class WebGPURenderer3D implements Renderer3D {
         const gpu = this.createHalfFloatTexture(faces);
         return { texture: gpu, view: gpu.createView({ dimension: 'cube' }) };
       }
-      if (isCompressedPixels3D(first)) {
+      if (isBlockPixels3D(first)) {
         // Faces of one compressed format, as a KTX2 cube map holds them: every stored level is uploaded, none made.
         const format = this.compressedFormat(first.format, texture.colorSpace === 'srgb');
         if (!format)
@@ -1522,7 +1527,7 @@ export class WebGPURenderer3D implements Renderer3D {
             'WORLD3D_RESOURCE_FAILED',
             'compressed format ' + first.format + ' is not supported by this device'
           );
-        const blocks = requireSameFaces3D(faces.filter(isCompressedPixels3D));
+        const blocks = requireSameFaces3D(faces.filter(isBlockPixels3D));
         const edge = compressedChainLayout3D(first, true).width;
         const gpu = this.#memory.texture(this.device, 'textures', {
           size: [edge, edge, 6],
@@ -1545,7 +1550,7 @@ export class WebGPURenderer3D implements Renderer3D {
     const { layers } = texture,
       write = (gpu: GPUTexture, layer: number): void => {
         const source = layers[layer]!;
-        if (isCompressedPixels3D(source)) this.writeCompressedChain(gpu, source, layer);
+        if (isBlockPixels3D(source)) this.writeCompressedChain(gpu, source, layer);
         else this.uploadSource(gpu, source, layer, texture.flipY);
       };
     let versions = this.#layerVersions.get(texture);
@@ -1558,7 +1563,7 @@ export class WebGPURenderer3D implements Renderer3D {
           if (versions.layers[layer] === version) continue;
           versions.layers[layer] = version;
           write(known.texture, layer);
-          if (known.maxMip > 0 && !isCompressedPixels3D(layers[layer]!)) this.generateMipmaps(known.texture, 1, layer);
+          if (known.maxMip > 0 && !isBlockPixels3D(layers[layer]!)) this.generateMipmaps(known.texture, 1, layer);
         }
       }
       return known;
@@ -1566,7 +1571,7 @@ export class WebGPURenderer3D implements Renderer3D {
     const entry = this.textureEntry(texture, () => {
       const first = layers[0]!;
       let gpu: GPUTexture;
-      if (isCompressedPixels3D(first)) {
+      if (isBlockPixels3D(first)) {
         const format = this.compressedFormat(first.format, texture.colorSpace === 'srgb');
         if (!format)
           throw new World3DError(
@@ -1582,7 +1587,7 @@ export class WebGPURenderer3D implements Renderer3D {
         });
       } else gpu = this.createColorTexture(texture.width, texture.height, layers.length, texture);
       for (let layer = 0; layer < layers.length; layer++) write(gpu, layer);
-      if (gpu.mipLevelCount > 1 && !isCompressedPixels3D(first)) this.generateMipmaps(gpu, layers.length);
+      if (gpu.mipLevelCount > 1 && !isBlockPixels3D(first)) this.generateMipmaps(gpu, layers.length);
       return { texture: gpu, view: gpu.createView({ dimension: '2d-array' }) };
     });
     versions = { revision: texture.revision, layers: layers.map((_, layer) => texture.layerVersion(layer)) };

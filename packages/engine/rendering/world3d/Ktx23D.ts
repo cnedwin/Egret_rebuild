@@ -9,9 +9,10 @@ import { Ktx2ContainerError, isKtx2File, readKtx2Container } from '../ktx2Contai
 import type { Ktx2Container } from '../ktx2Container.js';
 import { decompressZstd3D, inflate3D } from './Compression3D.js';
 import { World3DError } from './core3D.js';
-import { COMPRESSED_BLOCK_BYTES_3D } from './Texture3D.js';
+import { BLOCK_BYTES_3D, isCompressedPixels3D, isHalfFloatPixels3D, isTexturePixels3D } from './Texture3D.js';
 import type {
-  CompressedFormat3D,
+  BlockFormat3D,
+  BlockPixels3D,
   CompressedPixels3D,
   HalfFloatPixels3D,
   TextureColorSpace3D,
@@ -41,7 +42,12 @@ export interface Ktx2Info3D {
 }
 /** A transcoded KTX2 texture: its pixels and color space. */
 export interface Ktx2Result3D {
-  readonly source: TexturePixels3D | HalfFloatPixels3D | CompressedPixels3D;
+  readonly source: TexturePixels3D | CompressedPixels3D;
+  readonly colorSpace: TextureColorSpace3D;
+}
+/** A desktop KTX2 texture, including half-float pixels, BC5 and BC6H. */
+export interface DesktopKtx2Result3D {
+  readonly source: TexturePixels3D | HalfFloatPixels3D | BlockPixels3D;
   readonly colorSpace: TextureColorSpace3D;
 }
 /** How a KTX2 file is transcoded for the GPU in use. */
@@ -58,13 +64,18 @@ export interface Ktx2Options3D {
 }
 /** A KTX2 cube map: its six faces in +X, -X, +Y, -Y, +Z, -Z order, as `CubeTexture3D` takes them, and their color space. */
 export interface Ktx2CubeResult3D {
+  readonly faces: readonly (TexturePixels3D | CompressedPixels3D)[];
+  readonly colorSpace: TextureColorSpace3D;
+}
+/** Six desktop KTX2 faces, including half-float pixels, BC5 and BC6H. */
+export interface DesktopKtx2CubeResult3D {
   /** RGBA8 faces hold their largest level; half-float and block-compressed faces hold every stored level. */
-  readonly faces: readonly (TexturePixels3D | HalfFloatPixels3D | CompressedPixels3D)[];
+  readonly faces: readonly (TexturePixels3D | HalfFloatPixels3D | BlockPixels3D)[];
   readonly colorSpace: TextureColorSpace3D;
 }
 
 /** What a stored level holds: blocks, or whole texels. */
-export type StoredFormat3D = CompressedFormat3D | 'rgba8' | 'rgba16f';
+export type StoredFormat3D = BlockFormat3D | 'rgba8' | 'rgba16f';
 const FORMATS: Readonly<Record<number, { format: StoredFormat3D; colorSpace: TextureColorSpace3D }>> = Object.freeze({
   97: { format: 'rgba16f', colorSpace: 'linear' },
   141: { format: 'bc5', colorSpace: 'linear' },
@@ -129,7 +140,7 @@ export function storedLevelBytes3D(format: StoredFormat3D, width: number, height
     ? w * h * 4
     : format === 'rgba16f'
       ? w * h * 8
-      : Math.ceil(w / 4) * Math.ceil(h / 4) * COMPRESSED_BLOCK_BYTES_3D[format];
+      : Math.ceil(w / 4) * Math.ceil(h / 4) * BLOCK_BYTES_3D[format];
 }
 /** Unpack Zstandard or zlib levels in place, after checking each stated size against the format. */
 function unpackLevels(container: Ktx2Container, format: StoredFormat3D, first: number): void {
@@ -177,16 +188,65 @@ function selectLevel(container: Ktx2Container, maxEdge: number | undefined): num
   throw new World3DError('WORLD3D_BUDGET', 'ktx2: no stored level fits maxEdge');
 }
 
-/** Read a KTX 2.0 file holding one 2D texture and its mip chain. */
+// A pre-7.7 game can have an exhaustive table of the six compressed formats or a byte-only pixel consumer.
+// Keep the old decoder contract even for a JavaScript transcoder, which might hand us a desktop-only format.
+function originalPixels(source: DesktopKtx2Result3D['source']): source is Ktx2Result3D['source'] {
+  // Texture upload checks block metadata before bytes. Do not let a second representation hide a desktop format.
+  if (isHalfFloatPixels3D(source)) return false;
+  if (
+    typeof source === 'object' &&
+    source !== null &&
+    'levels' in source &&
+    Array.isArray(source.levels) &&
+    'format' in source &&
+    typeof source.format === 'string'
+  )
+    return isCompressedPixels3D(source);
+  return isTexturePixels3D(source);
+}
+function desktopRequired(cube = false): never {
+  const reader = cube ? 'parseKtx2DesktopCube3D' : 'parseKtx2Desktop3D';
+  throw new World3DError('WORLD3D_GLTF_UNSUPPORTED', 'ktx2: use ' + reader + ' for half-float, BC5 or BC6H data');
+}
+function requireOriginal(result: DesktopKtx2Result3D): asserts result is Ktx2Result3D {
+  if (!originalPixels(result.source)) desktopRequired();
+}
+function originalResult(result: DesktopKtx2Result3D): Ktx2Result3D {
+  requireOriginal(result);
+  return result;
+}
+function desktopOnly(vkFormat: number): boolean {
+  return vkFormat === 97 || vkFormat === 141 || vkFormat === 143;
+}
+
+// Basis has no part in unpacking desktop blocks. Recognise only this package's own adapter, so user callbacks
+// still get the first chance to decode a supercompressed file. Weak references leave their module lifetime alone.
+const basisAdapters = new WeakSet<NonNullable<Ktx2Options3D['transcode']>>();
+export function registerBasisAdapter3D(
+  adapter: (info: Ktx2Info3D) => Ktx2Result3D
+): (info: Ktx2Info3D) => Ktx2Result3D {
+  basisAdapters.add(adapter);
+  return adapter;
+}
+
+/** Read one KTX2 texture as RGBA8 or one of the six original block formats. */
 export async function parseKtx23D(bytes: Uint8Array, options: Ktx2Options3D = {}): Promise<Ktx2Result3D> {
+  return originalResult(await parseTexture(bytes, options, false));
+}
+
+/** Read one KTX2 texture, also accepting half-float pixels, BC5 normals and unsigned BC6H light. */
+export function parseKtx2Desktop3D(bytes: Uint8Array, options: Ktx2Options3D = {}): Promise<DesktopKtx2Result3D> {
+  return parseTexture(bytes, options, true);
+}
+async function parseTexture(bytes: Uint8Array, options: Ktx2Options3D, desktop: boolean): Promise<DesktopKtx2Result3D> {
   const container = readContainer(bytes, 1);
   const { vkFormat, levelCount, supercompression, levels } = container;
   const firstLevel = selectLevel(container, options.maxEdge);
   const colorSpace = options.colorSpace;
   if (colorSpace !== undefined && colorSpace !== 'srgb' && colorSpace !== 'linear') fail('colorSpace');
   const known = FORMATS[vkFormat];
-  if (supercompression !== 0 || !known) {
-    if (options.transcode) {
+  if (supercompression !== 0 || !known || (!desktop && desktopOnly(vkFormat))) {
+    if (options.transcode && !(desktop && desktopOnly(vkFormat) && basisAdapters.has(options.transcode))) {
       const result = await options.transcode({
         vkFormat,
         width: container.width,
@@ -203,6 +263,7 @@ export async function parseKtx23D(bytes: Uint8Array, options: Ktx2Options3D = {}
       return result;
     }
   }
+  if (!desktop && desktopOnly(vkFormat)) desktopRequired();
   return readStored(container, firstLevel);
 }
 
@@ -210,7 +271,7 @@ export async function parseKtx23D(bytes: Uint8Array, options: Ktx2Options3D = {}
  * The stored texture of a file in a format this reader knows, from `firstLevel`: levels wrapped in Zstandard or zlib
  * are unwrapped, and a payload that needs a transcoder is refused.
  */
-function readStored(container: Ktx2Container, firstLevel: number): Ktx2Result3D {
+function readStored(container: Ktx2Container, firstLevel: number): DesktopKtx2Result3D {
   const { vkFormat, supercompression, levels } = container;
   const width = Math.max(1, container.width >> firstLevel),
     height = Math.max(1, container.height >> firstLevel);
@@ -253,7 +314,18 @@ function readStored(container: Ktx2Container, firstLevel: number): Ktx2Result3D 
 export function readStoredKtx23D(bytes: Uint8Array, firstLevel = 0): Ktx2Result3D {
   const container = readContainer(bytes, 1);
   if (!Number.isSafeInteger(firstLevel) || firstLevel < 0 || firstLevel >= container.levelCount) fail('firstLevel');
-  return readStored(container, firstLevel);
+  if (desktopOnly(container.vkFormat)) desktopRequired();
+  return originalResult(readStored(container, firstLevel));
+}
+
+/** Read six KTX2 faces as RGBA8 or one of the six original block formats. */
+export async function parseKtx2Cube3D(
+  bytes: Uint8Array,
+  options: Pick<Ktx2Options3D, 'maxEdge'> = {}
+): Promise<Ktx2CubeResult3D> {
+  const { faces, colorSpace } = await parseCube(bytes, options, false);
+  if (!faces.every(originalPixels)) desktopRequired(true);
+  return { faces, colorSpace };
 }
 
 /**
@@ -261,11 +333,20 @@ export function readStoredKtx23D(bytes: Uint8Array, firstLevel = 0): Ktx2Result3
  * zlib supercompression. Basis Universal cube maps are refused, as no transcoder is given faces to transcode. Each
  * level holds the six faces in turn; RGBA8 faces keep their largest level, and `CubeTexture3D` makes their mipmaps.
  */
-export async function parseKtx2Cube3D(
+export function parseKtx2DesktopCube3D(
   bytes: Uint8Array,
   options: Pick<Ktx2Options3D, 'maxEdge'> = {}
-): Promise<Ktx2CubeResult3D> {
+): Promise<DesktopKtx2CubeResult3D> {
+  return parseCube(bytes, options, true);
+}
+
+async function parseCube(
+  bytes: Uint8Array,
+  options: Pick<Ktx2Options3D, 'maxEdge'>,
+  desktop: boolean
+): Promise<DesktopKtx2CubeResult3D> {
   const container = readContainer(bytes, 6);
+  if (!desktop && desktopOnly(container.vkFormat)) desktopRequired(true);
   const { vkFormat, levelCount, supercompression, levels } = container;
   const first = selectLevel(container, options.maxEdge);
   const width = Math.max(1, container.width >> first);

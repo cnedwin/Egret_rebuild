@@ -362,7 +362,7 @@ export async function prepareFirstFrame3D(
   const device = gpu.device;
   const current = (): boolean => !signal?.aborted && gpu.device === device;
   // An unsupported async compiler still permits a normal draw during loading.
-  await renderer.preparePipelines(scene, camera);
+  await renderer.preparePipelines?.(scene, camera);
   if (!current() || !renderer.render(scene, camera)) return false;
   if (device) await device.queue.onSubmittedWorkDone();
   return current();

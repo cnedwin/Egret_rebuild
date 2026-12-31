@@ -38,6 +38,14 @@ function fixture() {
   return { renderer, scene, camera, calls, pipelines, submitted, work };
 }
 
+test('a renderer from 7.6 can submit a loading picture without a preparation method', async () => {
+  const { renderer, scene, camera, calls } = fixture();
+  delete renderer.preparePipelines;
+  delete renderer.device;
+  assert.equal(await prepareGL(renderer, scene, camera), true);
+  assert.deepEqual(calls, ['draw']);
+});
+
 test('WebGL2 draws once after preparation even when no program was prepared', async () => {
   const { renderer, scene, camera, calls, pipelines } = fixture();
   delete renderer.device;

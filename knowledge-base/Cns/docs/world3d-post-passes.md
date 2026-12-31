@@ -73,11 +73,15 @@ mist.uniforms[0] = 2; // 下一帧就按新的数画
 
 ## 在游戏运行中打开
 
+通过 `createWebGL2Renderer3D` 或 `createWebGPURenderer3D` 得到的渲染器可直接调用 `preparePipelines`。`World3DApp` 使用的 `Renderer3D` 接口也允许旧适配器接入。通过此接口调用时，请用 `await renderer.preparePipelines?.(scene, camera)`。在 TypeScript 库中单独导出绑定后的方法时，可先确认方法存在，再将它标注为 `NonNullable<Renderer3D['preparePipelines']>`。
+
+`createPostProcessSettings3D()` 提供空列表和缩放比例 `1`。同一变量也可接收从 7.6 工程载入的设置。读取这类设置时可用 `settings.passes ?? []` 和 `settings.renderScale ?? 1`。测试替身可以继续使用 `typeof createWorld3DApp` 和 `typeof createPostProcessSettings3D`。
+
 处理、次序、数字和 `renderScale` 都可以在任意两帧之间改；除了新尺寸的画面，没有东西要重建。新着色器的第一帧要等它的管线，所以请在显示菜单时先备好。`preparePipelines` 的第四个参数是要预备的设置，正在使用的设置不受影响：
 
 ```js
 const later = { ...renderer.postProcess, passes: [mist], renderScale: 0.75 };
-await renderer.preparePipelines(scene, camera, undefined, later);
+await renderer.preparePipelines?.(scene, camera, undefined, later);
 ```
 
 在 WebGL2 上，这会备好场景的程序；各遍处理和天空的程序在它们的第一帧备好。原生播放器启动时就备好了自己的管线，在那里调用得到 `false`。

@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
-import { decodeBlockTexture3D, parseKtx23D, parseRgbe3D } from '@egret/engine/world3d';
+import { decodeBlockTexture3D, parseKtx2Desktop3D, parseRgbe3D } from '@egret/engine/world3d';
 import {
   colorChain,
   encodeColorMap,
@@ -102,7 +102,7 @@ export async function encodePicture(file, bytes, options) {
 
 /** Degrees between the directions of a normal map and those its BC5 file gives back. */
 export async function normalError(pixels, invertY, ktx2) {
-  const { width, height, data } = decodeBlockTexture3D((await parseKtx23D(ktx2)).source),
+  const { width, height, data } = decodeBlockTexture3D((await parseKtx2Desktop3D(ktx2)).source),
     before = normalsOf(pixels, width, height, invertY).data,
     after = normalsOf(data, width, height).data;
   let sum = 0,
@@ -121,7 +121,7 @@ async function normalReport(pixels, invertY, ktx2) {
 }
 /** The mean difference of a light map from its BC6H file, as a share of the mean light. */
 export async function lightError(light, ktx2) {
-  const { data } = decodeBlockTexture3D((await parseKtx23D(ktx2)).source);
+  const { data } = decodeBlockTexture3D((await parseKtx2Desktop3D(ktx2)).source);
   let off = 0,
     all = 0;
   for (let i = 0; i < light.length / 3; i++)

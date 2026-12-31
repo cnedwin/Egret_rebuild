@@ -171,16 +171,17 @@ const samePasses = (one, two) =>
   one.length === two.length &&
   one.every((pass, i) => ['view', 'kind', 'width', 'height'].every(key => pass[key] === two[i][key]));
 function gpuOf(metrics) {
-  if (metrics.passes.length === 0) return { status: 'unavailable' };
+  const passes = metrics.allPasses ?? metrics.passes;
+  if (passes.length === 0) return { status: 'unavailable' };
   let sum = 0,
     status = 'ready';
-  for (const pass of metrics.passes) {
+  for (const pass of passes) {
     if (pass.gpuTime.status === 'ready') sum += pass.gpuTime.milliseconds;
     // Two equal stamps are a pass too short for the clock, not a missing one.
     else if (pass.gpuTime.status !== 'equal') status = pass.gpuTime.status;
   }
   // The whole frame's span; the engine gives none when passes ran over one another, as they do on tile-based GPUs.
-  const span = metrics.passes.length === 1 && status === 'ready' ? sum : metrics.gpuTime?.milliseconds;
+  const span = passes.length === 1 && status === 'ready' ? sum : metrics.gpuTime?.milliseconds;
   return { status, sum, span };
 }
 
@@ -231,9 +232,10 @@ function measure({ frames = 60, warm = 8, gpuFrames = 12 } = {}) {
         metrics = renderer.measureFrame(draw, { gpuTiming: true });
       await gpuIdle();
       alone.push(performance.now() - start);
+      const submitted = metrics.allPasses ?? metrics.passes;
       const pending = () => {
         renderer.pollFrameTimings();
-        return metrics.passes.some(pass => pass.gpuTime.status === 'pending');
+        return submitted.some(pass => pass.gpuTime.status === 'pending');
       };
       for (let wait = 0; wait < 120 && pending(); wait++) await nextFrame();
       const result = gpuOf(metrics);
@@ -244,7 +246,7 @@ function measure({ frames = 60, warm = 8, gpuFrames = 12 } = {}) {
         if (result.span !== undefined) span.push(result.span);
       }
       const earlier = passes;
-      passes = metrics.passes.map(pass => ({
+      passes = submitted.map(pass => ({
         view: pass.view,
         kind: pass.stage ?? pass.kind,
         width: pass.width,
