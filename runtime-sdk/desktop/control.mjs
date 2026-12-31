@@ -10,7 +10,7 @@ import {parseArgs} from 'node:util';
 import {encodeRecording} from './control-video.mjs';
 
 const LIMIT = 16384;
-const actions = new Set(['tap', 'mouse', 'wheel', 'key', 'pad', 'compose', 'commit', 'resize']);
+const actions = new Set(['tap', 'mouse', 'wheel', 'key', 'keyFocused', 'pad', 'compose', 'commit', 'resize']);
 const simple = new Set(['pause', 'resume', 'inspect', 'screenshot', 'release', 'stop']);
 const backends = new Set(['auto', 'dx12', 'vulkan', 'gl', 'metal']);
 function need(value, reason) { if (!value) throw Error(reason); }
@@ -365,6 +365,7 @@ export const playerUsage = [
   'The first reply is ready and paused. Send one JSON object per line on stdin. EOF closes the player.',
   'Input goes to the next frame. Use release then advance to reset. Use pause for reproducible checks.',
   'Input actions: tap X:Y, mouse move:X:Y or down:X:Y:left or up:X:Y:left or leave, wheel X:Y:DX:DY,',
+  'keyFocused down:KeyW or up:KeyW requires a focused window. Match keyId to inspect.report.controlKeys.recent.',
   'key down:KeyW or up:KeyW, pad a=1 or lx=-0.5, compose text, commit text, resize W:H[:scale].',
   '{"op":"input","action":"key","value":"down:KeyW"}',
   '{"op":"advance","frames":2}',

@@ -134,10 +134,17 @@ The first reply has `protocol: "egret.player/1"`, frame 1 and `paused: true`. Se
 | `tap` | `200:120` |
 | `mouse` | `move:30:40`, `down:30:40:left`, `up:30:40:left`, `leave` |
 | `wheel` | `30:40:0:120` |
+| `keyFocused` | `down:KeyW`, `up:KeyW` |
 | `key` | `down:ShiftLeft`, `down:KeyW`, `up:KeyW`, `up:ShiftLeft` |
 | `pad` | `a=1`, `r2=0.75`, `lx=-0.5`, `ry=0` |
 | `compose`, `commit` | `nihao`, `你好` |
 | `resize` | `960:540`, `960:540:1.25` |
+
+For a foreground test use `{"op":"input","action":"keyFocused","value":"down:KeyW"}` in window mode. This never activates a window. A hidden, unfocused or absent window refuses the request. Losing focus between queueing and dispatch invalidates the press even if the window later regains focus. Release held keys on blur and start a new press after recovery. Use ordinary `key` for background or headless replay. A game may ignore background events.
+
+A positive reply with `keyId` and `queued: true` acknowledges queueing. Advance a frame before checking delivery. Match the ID to `inspect.report.controlKeys.recent[].id` or use the final report after timing. The last 256 receipts omit key values. Check `dropped` for older receipts. A delivered key has its dispatch frame and focus, including `null` without a window. Check the immediate reply for malformed input or a full queue. A key refused for focus or invalidated by a focus change is `blocked`, a discarded request is `cancelled`, and a dispatch error is `failed`. See `report.inputFocus` for the current focused and hidden flags and their change count.
+
+The game's WebGPU event handler may call `event.egretConsume?.()` synchronously after accepting a controlled action. Only that explicit acknowledgment sets `consumed: true`. Otherwise it stays `null`. A true `taken` can mean the default was prevented or an editor handled the key. Verify game state or an image at each checkpoint. Keep captures and inspections outside timed intervals.
 
 Use stage coordinates in classic scenes. For WebGPU use logical window coordinates in CSS pixels from the top left. A tap lifts two frames after pressing. Mouse buttons include left, middle, right, back and forward. Wheel values are x, y, horizontal and vertical deltas. Use one scripted standard pad with button values 0–1 and axes lx, ly, rx and ry in −1…1. Empty composition cancels preedit. A scripted commit tests the game's handling of text. Test real input devices and IME candidate selection separately.
 

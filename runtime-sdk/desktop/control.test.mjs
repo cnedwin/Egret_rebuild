@@ -94,6 +94,11 @@ function recordSession(t, scenario, script, expectedExit = 0) {
     send(0);
     for await (const line of createInterface({input:process.stdin})) {
       const [number, op, arg] = line.split('\\t'), id = Number(number);
+      if (scenario === 'keys' && (op === 'keyFocused' || op === 'key')) {
+        const accepted = op === 'key';
+        send(id, {ok:accepted, queued:accepted, keyId:id});
+        continue;
+      }
       if (op === 'record') recording = id;
       if (op === 'advance') frame += Number(arg);
       if (op === 'endRecord') {
@@ -128,6 +133,25 @@ function recordSession(t, scenario, script, expectedExit = 0) {
 }
 
 const record = {op: 'record', every: 2}, step = {op: 'advance', frames: 4};
+
+test('foreground input keeps request and delivery IDs separate without logging keys', t => {
+  const {rows, out} = recordSession(t, 'keys', [
+    {op: 'input', id: 'client', action: 'keyFocused', value: 'down:KeyQ'},
+    {op: 'input', id: 'background', action: 'key', value: 'up:KeyQ'},
+    {op: 'stop'}
+  ], 1);
+  assert.equal(rows[1].id, 'client');
+  assert.equal(rows[1].ok, false);
+  assert.equal(rows[1].queued, false);
+  assert.equal(rows[1].keyId, 1);
+  assert.equal(rows[2].id, 'background');
+  assert.equal(rows[2].ok, true);
+  assert.equal(rows[2].queued, true);
+  assert.equal(rows[2].keyId, 2);
+  const log = fs.readFileSync(path.join(out, 'commands.jsonl'), 'utf8');
+  assert.doesNotMatch(log, /KeyQ|client|background/);
+  assert.equal(JSON.parse(log.split('\n')[0]).nativeId, rows[1].keyId);
+});
 
 test('EOF preserves a truncated recording receipt without an unsolicited success reply', t => {
   const {rows, read} = recordSession(t, 'resize', [record, step]);

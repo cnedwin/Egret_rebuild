@@ -144,12 +144,30 @@ export function normals(pos, idx, weld, field = null) {
   }
   // Duplicate vertices at sealed sections of the lid and lip rims must share normals.
   if (weld) {
-    const found = new Map();
+    // Index the first vertex of each rounded triplet without creating
+    // 3 decimal strings per vertex and pose. A hash collision alone never
+    // welds vertices. Keep both the precision and the original sum order.
+    let size = 1;
+    while (size < (2 * a.length) / 3) size *= 2;
+    const first = new Uint32Array(size);
     for (let i = 0; i < a.length; i += 3) {
-      const key = Math.round(pos[i] * 1e4) + '/' + Math.round(pos[i + 1] * 1e4) + '/' + Math.round(pos[i + 2] * 1e4),
-        other = found.get(key);
-      if (other === undefined) found.set(key, i);
-      else for (let j = 0; j < 3; j++) a[other + j] = a[i + j] += a[other + j];
+      const x = Math.round(pos[i] * 1e4),
+        y = Math.round(pos[i + 1] * 1e4),
+        z = Math.round(pos[i + 2] * 1e4);
+      let slot = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (size - 1);
+      while (first[slot]) {
+        const other = first[slot] - 1;
+        if (
+          Math.round(pos[other] * 1e4) === x &&
+          Math.round(pos[other + 1] * 1e4) === y &&
+          Math.round(pos[other + 2] * 1e4) === z
+        ) {
+          for (let j = 0; j < 3; j++) a[other + j] = a[i + j] += a[other + j];
+          break;
+        }
+        slot = (slot + 1) & (size - 1);
+      }
+      if (!first[slot]) first[slot] = i + 1;
     }
   }
   for (let i = 0; i < a.length; i += 3) {
@@ -228,14 +246,20 @@ export function compile(draw, poses = [], chin = 94, reduced = false) {
         { pos, idx } = b;
       const base = data.positions;
       if (pos.length !== base.length || !pos.every(Number.isFinite)) throw Error('morph layout ' + key + ' ' + name);
-      const moved = Float32Array.from(pos);
-      if (moved.every((v, i) => v === base[i])) continue;
-      const normal = data.normals;
-      targets.push({
-        name,
-        position: moved.map((v, i) => v - base[i]),
-        normal: normals(pos, idx, !!relief, relief).map((v, i) => v - normal[i])
-      });
+      let changed = false;
+      for (let i = 0; i < pos.length; i++)
+        if (Math.fround(pos[i]) !== base[i]) {
+          changed = true;
+          break;
+        }
+      if (!changed) continue;
+      const position = new Float32Array(pos.length),
+        normal = normals(pos, idx, !!relief, relief);
+      for (let i = 0; i < pos.length; i++) {
+        position[i] = Math.fround(pos[i]) - base[i];
+        normal[i] -= data.normals[i];
+      }
+      targets.push({ name, position, normal });
     }
   }
   for (const part of meshes) {

@@ -64,7 +64,7 @@ pub(super) fn call_fullscreen(scope: &mut v8::PinScope, args: v8::FunctionCallba
     if args.length() == 0 {
         return rv.set_bool(window.fullscreen().is_some());
     }
-    rv.set_bool(change_fullscreen(args.get(0).is_true(), !lock.loading.get() && window.has_focus(), window.is_visible(), |mode| window.set_fullscreen(mode)));
+    rv.set_bool(change_fullscreen(args.get(0).is_true(), !lock.loading.get() && control::foreground(window), window.is_visible(), |mode| window.set_fullscreen(mode)));
 }
 
 pub(super) fn call_pointer_lock(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
@@ -75,7 +75,7 @@ pub(super) fn call_pointer_lock(scope: &mut v8::PinScope, args: v8::FunctionCall
     } else if !lock.active.get() {
         // Some systems (notably X11) offer confinement only. Raw motion still
         // comes from the device there, even at the edge of the window.
-        if lock.loading.get() || !window.has_focus() || window.is_visible() == Some(false)
+        if lock.loading.get() || !control::foreground(window) || window.is_visible() == Some(false)
             || window.set_cursor_grab(CursorGrabMode::Locked)
                 .or_else(|_| window.set_cursor_grab(CursorGrabMode::Confined)).is_err()
         {
@@ -308,6 +308,10 @@ impl App {
         }
         #[cfg(windows)]
         drop(self.splash.take());
+        if let Some(ctl) = self.control.as_mut() {
+            self.measure.control_keys.observe(self.focused, self.paused);
+            ctl.cancel(&mut self.measure);
+        }
         self.measure.webgpu = self.session.as_ref().map(Session::describe);
         let shown = self.session.as_ref().and_then(|session| session.page.shown_size());
         let text = crate::report(&self.options, self.gpu.as_ref(), self.session.as_mut().map(|session| &mut session.runtime),
@@ -417,7 +421,8 @@ impl App {
         let held = self.keys_down.iter().position(|held| *held == code);
         // On focus winit presses the keys already held, which the game never
         // saw go down. Only a key the scene holds is released.
-        if (down && synthetic) || (!down && held.is_none()) || !self.ready || self.paused {
+        if !crate::accept_key(down, repeat, synthetic, held.is_some(), self.focused)
+            || !self.ready || self.paused || self.closing.is_some() {
             return;
         }
         if down && code == "Escape" {
@@ -458,6 +463,10 @@ impl App {
     /// A window that loses focus never hears the releases of the keys held.
     fn release_input(&mut self) {
         self.unlock();
+        self.modifiers = ModifiersState::empty();
+        if let (Some(ctl), Some(session)) = (self.control.as_mut(), self.session.as_mut()) {
+            let _ = ctl.blur(&mut session.runtime, &mut self.measure);
+        }
         self.flush_mouse();
         let cancelled = self.mouse.cancel();
         self.tell_mouse(cancelled);
@@ -466,6 +475,32 @@ impl App {
         for code in std::mem::take(&mut self.keys_down) {
             self.send_key(&code, &crate::key_of_code(&code), false, false);
         }
+    }
+
+    fn focus(&mut self, focused: bool) {
+        if self.focused == focused { return; }
+        self.focused = focused;
+        self.pads.changed = true;
+        if self.control.is_some() {
+            self.measure.control_keys.observe(focused, self.paused);
+        }
+        if focused {
+            if let (Some(ctl), Some(session)) = (self.control.as_mut(), self.session.as_mut()) {
+                let _ = ctl.regain(&mut session.runtime, &mut self.measure);
+            }
+            self.notch = pointer::notch();
+        } else {
+            // Keep the page's key owners until the synthetic releases arrive,
+            // but do not let those handlers observe a still-focused document.
+            if let Some(session) = self.session.as_mut() {
+                let _ = session.runtime.call_void("EgretPage", "beginBlur", &[]);
+            }
+            self.release_input();
+        }
+        if let Some(session) = self.session.as_mut() {
+            let _ = session.runtime.call_void("EgretPage", "focused", &[js::Arg::Bool(focused)]);
+        }
+        self.guide_typing();
     }
 
     fn send_pads(&mut self) {
@@ -489,7 +524,12 @@ impl App {
         if !self.ready || hidden == self.paused {
             return;
         }
+        if self.control.is_some() { self.measure.control_keys.observe(self.focused, hidden); }
         if hidden {
+            // A minimize can precede the native focus notification.
+            if let Some(session) = self.session.as_mut() {
+                let _ = session.runtime.call_void("EgretPage", "beginHide", &[]);
+            }
             self.release_input();
         }
         let Some(session) = self.session.as_mut() else { return };
@@ -747,7 +787,11 @@ impl App {
         // A window opened in the background may never receive an initial
         // Focused(false). Give the host and the scene the same snapshot.
         let mut session = Session::open(&self.options, &self.scene, gpu, size, ratio, prepared, |runtime| {
-            self.focused = window.has_focus();
+            self.focused = control::foreground(&window);
+            if self.control.is_some() {
+                self.measure.control_keys.attach(&window);
+                self.measure.control_keys.observe(self.focused, self.paused);
+            }
             runtime.with_global(|scope, _| {
                 scope.set_slot(PageWindow(window, self.lock.clone()));
             });
@@ -769,7 +813,7 @@ impl App {
         let (Some(ctl), Some(session)) = (self.control.as_mut(), self.session.as_mut()) else { return Ok(true) };
         let frame = self.measure.frames;
         if let Some(window) = &self.window { ctl.window_scale(window.scale_factor()); }
-        match ctl.poll(frame, false)? {
+        match ctl.poll(&mut self.measure, false)? {
             control::Action::Run if self.paused => ctl.interrupt(frame, "The window is hidden")?,
             control::Action::Run => {
                 if let (Some(window), Some(gpu), Some(((width, height), _))) =
@@ -840,6 +884,9 @@ impl App {
             let opened = opened.or_else(|error| gpu::remaining(self.options.backend, self.options.software, self.options.compiler,
                 self.options.power, self.window.as_ref(), Some((job.started, error))))?;
             self.start_session(opened, job.source)?;
+        }
+        if let Some(window) = self.window.as_ref() {
+            self.focus(control::foreground(window));
         }
         let Some(session) = self.session.as_mut() else { return Ok(()) };
         session.turn()?;
@@ -946,6 +993,8 @@ impl ApplicationHandler for App {
             WindowEvent::ScaleFactorChanged { .. } => self.resized(event_loop),
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.flush_mouse();
+                // On Windows this can precede Focused(true). Keep the
+                // current physical modifiers, never the previous press list.
                 self.modifiers = modifiers.state();
             }
             WindowEvent::CursorMoved { .. } | WindowEvent::CursorLeft { .. } if self.lock.active.get() => {}
@@ -970,23 +1019,15 @@ impl ApplicationHandler for App {
                 let scale = self.window.as_ref().map_or(1.0, |window| window.scale_factor());
                 self.mouse.turn(pointer::scrolled(delta, scale, self.notch, self.modifiers.shift_key()));
             }
-            WindowEvent::Focused(focused) => {
-                self.focused = focused;
-                self.pads.changed = true;
-                if focused {
-                    self.notch = pointer::notch();
-                } else {
-                    self.release_input();
-                }
-                if let Some(session) = self.session.as_mut() {
-                    let _ = session.runtime.call_void("EgretPage", "focused", &[js::Arg::Bool(focused)]);
-                }
-            }
-            WindowEvent::Ime(event) if self.method.types() => {
+            WindowEvent::Focused(focused) => self.focus(focused && self.window.as_ref().is_some_and(|w| control::foreground(w))),
+            WindowEvent::Ime(event) if self.focused && self.method.types() => {
                 let told = self.method.hear(event);
                 self.tell_typing(told);
             }
             WindowEvent::KeyboardInput { event, is_synthetic, .. } => {
+                if self.focused && !self.window.as_ref().is_some_and(|w| control::foreground(w)) {
+                    self.focus(false);
+                }
                 if let PhysicalKey::Code(code) = event.physical_key {
                     self.key(crate::dom_code(code), &crate::dom_key(&event.logical_key), event.state == ElementState::Pressed, event.repeat, is_synthetic);
                 }

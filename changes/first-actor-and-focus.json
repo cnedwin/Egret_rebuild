@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-31",
+  "en": {
+    "title": "Prepare the first actor sooner and verify focused keyboard input",
+    "body": "The atelier reuses face calculations. WebGPU fills available material pipeline slots without waiting for a whole batch. The desktop development player adds optional foreground-only keyboard input and delivery receipts. Use [the control guide](runtime-sdk/desktop/README.md) to distinguish delivery from an acknowledged game action."
+  },
+  "zh": {
+    "title": "缩短首个角色的准备等待，核验前台键盘输入",
+    "body": "角色工坊复用面部计算。WebGPU 材质管线有空位就继续准备，无需等整批完成。桌面开发播放器可选仅在前台派发按键，逐次记录结果。如何区分派发与游戏确认，见[控制指南](runtime-sdk/desktop/README.zh-CN.md)。"
+  },
+  "guide": [
+    "world3d-assembly",
+    "desktop-player-control"
+  ]
+}

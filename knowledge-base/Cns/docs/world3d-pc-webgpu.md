@@ -140,6 +140,8 @@ egret-desktop --scene packed --headless --fixed-step --frames 60 --audio-out mix
 
 自动回放输入、检查帧和采集画面时，请使用可信源码目录和配套的开发版宿主。在仓库根目录执行 `node runtime-sdk/desktop/control.mjs --host <player> --scene <prepared-dir> --out <new-dir> --fixed-step --audio`。输出目录须为场景外的新目录。`node Wing/bin/egret-wing.mjs player` 接受相同的参数和命令。播放器完成第 1 帧后暂停，每行发送一个 JSON 对象。
 
+在窗口模式验证前台按键时用 `keyFocused`，推进后按 `keyId` 查 `report.controlKeys.recent`。失焦可能使已排队的按键失效。还要核对游戏状态，后台和无头回放继续用 `key`。在计时区间外读取最终报告。
+
 ```jsonl
 {"op":"input","action":"tap","value":"200:120"}
 {"op":"advance","frames":4}

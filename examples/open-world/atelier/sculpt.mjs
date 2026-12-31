@@ -283,14 +283,13 @@ function contour(p, x) {
   const lower = p.full * 7.85 * b ** 1.23;
   return { t, b, line, top, lower };
 }
-function skinPoint(p, a, y, k, row, s) {
+function skinPoint(p, a, y, k, row, s, color = true) {
   const front = cos(a),
     x = sin(a) * row[0],
     ax = abs(x),
     eye = ax - p.eye;
   if (front < 0) return [x, y, row[2] + front * (row[2] - row[3]), 0.795, 0.786, 0.78];
-  const vis = ss(front * 2.1),
-    { t, b, line, top, lower } = contour(p, x);
+  const vis = ss(front * 2.1);
   const m = y - p.lipY,
     smile = s.smile || 0,
     jaw = s.jaw || 0,
@@ -325,7 +324,11 @@ function skinPoint(p, a, y, k, row, s) {
       B(eye, 18);
     red += (p.male ? 0.226 : 0.58) * B(eye, 22) * B(h, 9);
   }
+  // Only the lip band needs the full contour. Jaw rotation elsewhere
+  // uses the same attenuation, independent of the upper and lower rims.
+  const t = ax / p.lip;
   if (abs(m) < 32 && t < 1.72) {
+    const { b, line, top, lower } = contour(p, x);
     const up = m > 0 || (m === 0 && k > 0),
       rim = up ? top : lower;
     const near = ss((1.7 - t) / 0.7);
@@ -384,6 +387,7 @@ function skinPoint(p, a, y, k, row, s) {
   // while the upper lip stays anchored just below the philtrum.
   const amount = ss((-y - 21) / 52) * ss(front * 1.8);
   if (jaw) {
+    const b = max(0, 1 - t ** 2.17);
     const fixed = m > 0 || (m === 0 && k > 0) ? 0.93 : 0.28;
     const o = jaw * amount * (1 - fixed * b ** 1.47 * B(m, 18)) * 0.143,
       az = z + 8,
@@ -391,6 +395,8 @@ function skinPoint(p, a, y, k, row, s) {
     z = -8 + az * cos(o) + ay * sin(o);
     Y = -20 + ay * cos(o) - az * sin(o);
   }
+  // Morph targets and brow fitting consume coordinates only.
+  if (!color) return [X, Y, z, 0, 0, 0];
   const nx = p.alaScale === undefined ? ax : nasalX(p, ax, y);
   const q = (p.tipLift === undefined ? y : nasalY(p, nx, y)) * (p.id === 3 ? 0.824 : p.male ? 0.871 : 0.845);
   const nostril = B(nx - (p.id === 3 ? 8.8 : 7.7), p.id === 3 ? 3.32 : 3.18) * B(q + 29.98 + 0.32 * (nx - 8), 1.17);
@@ -411,7 +417,7 @@ function skinPoint(p, a, y, k, row, s) {
 // The lids and lips have two rims. Only their middle portion opens.
 // Single skin sheet, with a sloping jaw, the floor of the mouth,
 // then a soft arc through the throat to the fixed collar.
-function jawStrip(p, a, s) {
+function jawStrip(p, a, s, color) {
   const cs = cos(a),
     sn = sin(a),
     f = max(0, cs),
@@ -435,7 +441,7 @@ function jawStrip(p, a, s) {
     const full = p.ring(-min(h, p.chin - 2.43))[1];
     const F = lerp(full, p.id === 3 ? 64.1 : p.male ? 65.9 : 62.1, ss((v - 0.84) / 0.207));
     const R = lerp(r0[3], -64.57, v * (1.47 - 0.47 * v));
-    const skin = skinPoint(p, a, -h, -1, [w, F, c, R], s);
+    const skin = skinPoint(p, a, -h, -1, [w, F, c, R], s, color);
     skin[0] *= 1 + (chinScale - 1) * ss((v - 0.23) / 0.73);
     // A broad value transition below the gonion follows the angle of the jaw.
     for (let j = 3; j < 6; j++) skin[j] = lerp(skin[j], 0.9 - 0.064 * f - 0.009 * (j - 3), ss(v) * 0.74);
@@ -563,9 +569,13 @@ function fairProfile(row, a) {
     const radius = ss((-p[1] - 96) / 15) * 1.6 + 3.91 + side * 5.34;
     const next = [0, 0, 0, 0, 0, 0];
     let total = 0;
-    for (let j = 1; j < n - 1; j++) {
+    // Distances increase along this profile. Keep the original summation
+    // order, including both ends of the kernel and coincident rows.
+    let start = i;
+    while (start > 1 && distances[i] - distances[start - 1] <= 3.2 * radius) start--;
+    for (let j = max(1, start); j < n - 1; j++) {
       const d = distances[i] - distances[j];
-      if (abs(d) > 3.2 * radius) continue;
+      if (-d > 3.2 * radius) break;
       const weight = exp(-0.5 * (d / radius) ** 2) * (distances[j + 1] - distances[j - 1]);
       total += weight;
       for (let c = 0; c < 6; c++) next[c] += weight * row[j][c];
@@ -573,7 +583,7 @@ function fairProfile(row, a) {
     return next.map((value, c) => lerp(p[c], value / total, mix));
   });
 }
-function skin(g, p, s) {
+function skin(g, p, s, color) {
   const m = { ...g.surface('skin', p.skin, 0.67), tag: 'skin' };
   const angles = [];
   for (let i = 0; i <= 212; i++) {
@@ -610,30 +620,33 @@ function skin(g, p, s) {
   const lipRow = rings[rows.indexOf(p.lipY)];
   const lipAngles = angles.filter(a => abs(a) <= Math.asin(p.lip / lipRow[0]) + 0.018);
   for (const k of [-1, 1]) {
+    const rim = [];
     g.grid(g.surface('standard', 0x551c21, 0.86), lipAngles.length - 1, 4, (u, v) => {
-      const a = lipAngles[Math.round(u * (lipAngles.length - 1))];
-      const [x, y, z] = skinPoint(p, a, p.lipY, k, lipRow, s);
+      const i = Math.round(u * (lipAngles.length - 1)), a = lipAngles[i];
+      const [x, y, z] = (rim[i] ??= skinPoint(p, a, p.lipY, k, lipRow, s, false));
       return [x * (1 + 0.14 * v), y + k * 1.4 * v, z - 0.04 - v * (17 + 10 * (s.jaw || 0))];
     });
   }
   // Duplicate the lip and eye rows without stitching edges across an opening.
-  const strips = angles.map(a => jawStrip(p, a, s));
   const count = 30 + 14 * 3;
   const iLip = rows.indexOf(p.lipY) + 1,
     iEye = rows.indexOf(0);
-  const profiles = angles.map((angle, j) => {
-    const strip = Array.from({ length: count + 1 }, (_, k) => strips[j](count - k));
+  // A profile is smoothed along one meridian only. The two lower grids
+  // request the same columns, and play never requests the other meridians.
+  const profiles = [];
+  function profile(j) {
+    if (profiles[j]) return profiles[j];
+    const angle = angles[j];
+    const at = jawStrip(p, angle, s, color);
+    const strip = Array.from({ length: count + 1 }, (_, k) => at(count - k));
     fitMandible(strip, p, angle);
-    const top = rows.slice(iLip, iEye + 1).map((y, k) => skinPoint(p, angle, y, k === 0 ? 1 : -1, rings[iLip + k], s));
+    const top = rows.slice(iLip, iEye + 1).map((y, k) => skinPoint(p, angle, y, k === 0 ? 1 : -1, rings[iLip + k], s, color));
     const curve = fairProfile([...strip, ...top.slice(1)], angle);
-    return { curve, lip: abs(sin(angle) * lipRow[0]) > p.lip || cos(angle) < 0 ? curve[count] : top[0] };
-  });
-  if (p.id === 3) {
-    // Jaw colour is defined over the curved surface. The chin and the sides
-    // of the face can map to the same point in front projection.
-    for (let j = 0; j <= n; j++) {
-      const a = abs(angles[j]),
-        row = profiles[j].curve;
+    if (color && p.id === 3) {
+      // Jaw colour is defined over the curved surface. The chin and the sides
+      // of the face can map to the same point in front projection.
+      const a = abs(angle),
+        row = curve;
       for (let i = 0; i < row.length; i++) {
         const q = row[i],
           x = abs(q[0]),
@@ -647,15 +660,18 @@ function skin(g, p, s) {
         for (let c = 3; c < 6; c++) q[c] *= 1 - ink * (1 - (c - 3) * 0.165);
       }
     }
+    const lip = abs(sin(angle) * lipRow[0]) > p.lip || cos(angle) < 0 ? curve[count] : top[0];
+    profiles[j] = { curve, lip };
+    return profiles[j];
   }
-  g.grid(m, n, count, (u, v) => profiles[Math.round(n * u)].curve[Math.round(count * v)]);
+  g.grid(m, n, count, (u, v) => profile(Math.round(n * u)).curve[Math.round(count * v)]);
   g.grid(m, n, iEye - iLip, (u, v) => {
-    const row = profiles[Math.round(n * u)];
+    const row = profile(Math.round(n * u));
     return v === 0 ? row.lip : row.curve[count + Math.round(v * (iEye - iLip))];
   });
   g.grid(m, n, l - iEye - 1, (u, v) => {
     const i = iEye + 1 + Math.round(v * (l - iEye - 1));
-    return skinPoint(p, angles[Math.round(n * u)], rows[i], 1, rings[i], s);
+    return skinPoint(p, angles[Math.round(n * u)], rows[i], 1, rings[i], s, color);
   });
 }
 function eyes(g, p, s) {
@@ -774,7 +790,7 @@ function eyes(g, p, s) {
       for (let n = 0; n < 4; n++) {
         const ring = p.ring(sy),
           a = Math.asin(x / ring[0]);
-        surface = skinPoint(p, a, sy, 1, ring, s);
+        surface = skinPoint(p, a, sy, 1, ring, s, false);
         sy += y - surface[1];
       }
       return [surface[0], y, surface[2] + 0.51 + 0.41 * (1 - v * v)];
@@ -853,8 +869,8 @@ function mouth(g, p, s) {
     return [x, p.lipY - 4.7 - jaw * 5 - v * 5.8, depth(x) - 0.45 - jaw * 7];
   });
 }
-export function features(g, p, s) {
-  skin(g, p, s);
+export function features(g, p, s, color = true) {
+  skin(g, p, s, color);
   eyes(g, p, s);
   mouth(g, p, s);
 }

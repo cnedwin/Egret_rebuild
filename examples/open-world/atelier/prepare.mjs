@@ -139,7 +139,7 @@ export function preparePortrait(
       }
       data.normals = normals(v, data.indices, false);
     }
-  const face = compile((g, s) => features(g, p, s), ['blink', 'smile', 'jaw', 'round', 'brow'], p.chin, reduced);
+  const face = compile((g, s) => features(g, p, s, !Object.keys(s).length), ['blink', 'smile', 'jaw', 'round', 'brow'], p.chin, reduced);
   const ornaments = compile(g => ears(g, p), [], p.chin, reduced),
     locks = compile(g => hair(g, p), [], p.chin, reduced);
   const body = prepareBody ? prepareAtelierBody(recipe.shape) : undefined;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as W from '@egret/engine/world3d';
 import { assembleActor } from '../../examples/open-world/atelier/actor.mjs';
-import { compile, drawing } from '../../examples/open-world/atelier/batch.mjs';
+import { compile, drawing, normals } from '../../examples/open-world/atelier/batch.mjs';
 import { hair } from '../../examples/open-world/atelier/hair.mjs';
 import { studyIdentity } from '../../examples/open-world/atelier/identity.mjs';
 import { wardrobe } from '../../examples/open-world/atelier/looks.mjs';
@@ -130,4 +130,36 @@ test('recolouring before assembly preserves ear visibility, hair weights and the
   const clay = await head(old, true);
   assert.equal(clay.parts.length, 4); // Face, eyes, inside of the mouth and ears.
   assert.deepEqual(await head(job, true), clay);
+});
+
+test('only coincident rounded rims weld, even when distant vertex keys share a bucket', () => {
+  // The first and second triangles meet at the rounded origin. The third
+  // starts 20,000 quantization steps away and its normal must stay separate.
+  const positions = [
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+    -0.00004, 0, 0, -0.00004, 1, 0, -0.00004, 0, 1,
+    2, 0, 0, 2, 0, 1, 3, 0, 0
+  ];
+  const indices = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  const result = normals(positions, indices, true);
+  const diagonal = Math.fround(Math.SQRT1_2);
+  assert.deepEqual([...result.slice(0, 3)], [diagonal, 0, diagonal]);
+  assert.deepEqual([...result.slice(9, 12)], [diagonal, 0, diagonal]);
+  assert.deepEqual([...result.slice(18, 21)], [0, 1, 0]);
+});
+
+test('a position-only expression preserves the painted study coordinates and topology', () => {
+  const p = design(3);
+  robes(drawing(true), p); // The collar defines the neck chart.
+  const pose = { blink: 1, jaw: 0.74, smile: 0.83, round: 0.22, brow: 0.5 };
+  const painted = drawing(true);
+  const morph = drawing(true);
+  features(painted, p, pose);
+  features(morph, p, pose, false);
+  assert.deepEqual([...morph.batches.keys()], [...painted.batches.keys()]);
+  for (const [key, mesh] of painted.batches) {
+    const part = morph.batches.get(key);
+    assert.deepEqual(part.pos, mesh.pos);
+    assert.deepEqual(part.idx, mesh.idx);
+  }
 });

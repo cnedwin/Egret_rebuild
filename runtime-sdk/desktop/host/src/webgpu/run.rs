@@ -238,7 +238,7 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
     'frames: for index in 0..limit {
         if let Some(ctl) = controller.as_mut() {
             loop {
-                match ctl.poll(measure.frames, true)? {
+                match ctl.poll(measure, true)? {
                     control::Action::Run => break,
                     control::Action::Wait => continue,
                     control::Action::Stop => break 'frames,

@@ -507,7 +507,7 @@
     get hidden() { return hidden; }
     get visibilityState() { return hidden ? 'hidden' : 'visible'; }
     get baseURI() { return location.href; }
-    hasFocus() { return focused; }
+    hasFocus() { return focused && !hidden; }
     exitPointerLock() {
       if (!locked) return;
       native.pointerLock(false);
@@ -1056,8 +1056,14 @@
       return heard + (click ? pointer('click', {...init, detail: 1}, target)[0] : 0) > 0;
     },
     cancelTouches() { for (const [id, target] of [...pressed]) cancelPress(id, target); },
-    /** Whether the game took the key, which is when it prevented what a page does with it. */
-    keyEvent(phase, sample) {
+    // Only explicit, synchronous acknowledgement counts. preventDefault
+    // and an editor retaining the key still set only the existing taken bit.
+    controlKey(phase, sample) {
+      let consumed = false;
+      const taken = scene.keyEvent(phase, sample, () => { consumed = true; });
+      return (taken ? 1 : 0) | (consumed ? 2 : 0);
+    },
+    keyEvent(phase, sample, acknowledge) {
       if (phase === 'down') escaping = sample.code === 'Escape';
       if (phase === 'down' && escaping && (fullscreen || switching)) document.exitFullscreen().catch(() => {});
       if (phase === 'down' && escaping && locked) {
@@ -1067,6 +1073,9 @@
       }
       const event = new KeyboardEvent(`key${phase}`, {...sample, isComposing: composing, location: /^(Shift|Control|Alt|Meta)(Left|Right)$/.exec(sample.code)?.[2] === 'Right' ? 2 : /^(Shift|Control|Alt|Meta)Left$/.test(sample.code) ? 1 : /^Numpad/.test(sample.code) ? 3 : 0,
         bubbles: true, cancelable: true, composed: true, view: window});
+      if (acknowledge) Object.defineProperty(event, 'egretConsume', {
+        value() { if (event.eventPhase) acknowledge(); }
+      });
       // An editor's key must not also trigger an existing window shortcut.
       // Keep its release private if keydown closed the editor.
       const editing = overlay && fieldTarget === overlay.canvas;
@@ -1121,15 +1130,18 @@
     gameKeys.clear();
     last = lastTarget = null;
   }
+  let reportedHidden = hidden;
   function show(away) {
-    if (hidden === away) return;
     hidden = away;
+    if (reportedHidden === away) return;
+    reportedHidden = away;
     if (away) releaseInput();
     send(document, new Event('visibilitychange', {bubbles: true}));
   }
 
   // ---- What the host calls ----------------------------------------------------------------------------------
 
+  let reportedFocus = focused;
   const page = {
     /** What the scene's `start` gave, with its `dispose`. */
     running: null,
@@ -1141,9 +1153,14 @@
       for (const observer of [...observers]) observer.notify();
       send(window, new Event('resize'));
     },
+    // Releases still belong to the canvas or editor that saw the press.
+    // Expose focus loss immediately, then retire those owners and emit blur.
+    beginBlur() { focused = false; },
+    beginHide() { hidden = true; },
     focused(has) {
-      if (focused === has) return;
       focused = has;
+      if (reportedFocus === has) return;
+      reportedFocus = has;
       if (!has) releaseInput();
       readFullscreen();
       send(window, new FocusEvent(has ? 'focus' : 'blur'));

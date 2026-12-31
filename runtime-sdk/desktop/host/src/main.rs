@@ -702,6 +702,7 @@ struct Measure {
     /// arrows, Space, Tab and the keys a game claims.
     keys_sent: u32,
     keys_taken: u32,
+    control_keys: control::KeyHistory,
     /// What the scene was told of an input method, and what a field took.
     typing_sent: u32,
     typing_heard: u32,
@@ -869,6 +870,7 @@ fn report(options: &Options, gpu: Option<&gpu::Gpu>, runtime: Option<&mut js::Ru
     fields.push(format!("\"taps\":{{\"sent\":{},\"accepted\":{}}}", measure.taps_sent, measure.taps_accepted));
     fields.push(format!("\"mouse\":{{\"sent\":{},\"heard\":{}}}", measure.mouse_sent, measure.mouse_heard));
     fields.push(format!("\"wheel\":{{\"sent\":{},\"taken\":{}}}", measure.wheel_sent, measure.wheel_taken));
+    if options.control_dir.is_some() { fields.push(measure.control_keys.fields()); }
     fields.push(format!("\"keys\":{{\"sent\":{},\"taken\":{}}}", measure.keys_sent, measure.keys_taken));
     fields.push(format!("\"typing\":{{\"sent\":{},\"heard\":{}}}", measure.typing_sent, measure.typing_heard));
     fields.push(format!("\"gamepads\":{{\"reader\":{},\"error\":{},\"most\":{},\"updates\":{}}}",
@@ -1199,7 +1201,7 @@ fn run_headless(options: Options, process_start: Instant) -> i32 {
         'frames: for index in 0..frames {
             if let Some(ctl) = control.as_mut() {
                 loop {
-                    match ctl.poll(measure.frames, true)? {
+                    match ctl.poll(&mut measure, true)? {
                         control::Action::Run => break,
                         control::Action::Wait => continue,
                         control::Action::Stop => break 'frames,
@@ -1516,7 +1518,7 @@ impl App {
         let frame = self.measure.frames;
         let ratio = self.window.as_ref().map_or(1.0, |window| window.scale_factor());
         ctl.window_scale(ratio);
-        match ctl.poll(frame, false)? {
+        match ctl.poll(&mut self.measure, false)? {
             Action::Run => {
                 if self.paused {
                     ctl.interrupt(frame, "The window is hidden")?;
@@ -1595,6 +1597,10 @@ impl App {
             return event_loop.exit();
         }
         self.ended = true;
+        if let Some(ctl) = self.control.as_mut() {
+            self.measure.control_keys.observe(self.focused, self.paused);
+            ctl.cancel(&mut self.measure);
+        }
         if let Some(post) = self.post.as_ref() {
             self.measure.post = Some(post.describe());
         }
@@ -1652,7 +1658,7 @@ impl App {
     fn guide_typing(&mut self) {
         let (Some(runtime), Some(window), Some(place), Some(logical)) =
             (self.runtime.as_ref(), self.window.as_ref(), self.stage_place(), self.logical) else { return };
-        let field = runtime.state.borrow().field;
+        let field = runtime.state.borrow().field.filter(|_| self.focused);
         let typed = self.method.types();
         if self.method.follow(field.map(|field| field.id)) {
             if typed {
@@ -1672,7 +1678,7 @@ impl App {
     }
 
     fn tell_typing(&mut self, told: Option<typing::Told>) {
-        if let Some(runtime) = self.runtime.as_mut().filter(|_| self.published && !self.paused) {
+        if let Some(runtime) = self.runtime.as_mut().filter(|_| self.focused && self.published && !self.paused) {
             let _ = tell_typing(runtime, &self.method, told, &mut self.measure);
         }
     }
@@ -1734,6 +1740,10 @@ impl App {
         let hidden = self.occluded || self.minimized;
         if let Some(runtime) = self.runtime.as_mut() {
             if self.published && hidden != self.paused {
+                if let Some(ctl) = self.control.as_mut() {
+                    self.measure.control_keys.observe(self.focused, hidden);
+                    if hidden { let _ = ctl.blur(runtime, &mut self.measure); }
+                }
                 let method = if hidden { "pause" } else { "resume" };
                 if runtime.call_void("EgretDesktopScene", method, &[]).is_ok() {
                     self.paused = hidden;
@@ -1742,6 +1752,7 @@ impl App {
                     // A paused game lets go of its keys and of the mouse; a
                     // resumed one is told of the pads again.
                     self.keys_down.clear();
+                    self.modifiers = ModifiersState::empty();
                     self.mouse.cancel();
                     self.pads.changed = true;
                 }
@@ -1943,7 +1954,8 @@ impl App {
         let held = self.keys_down.iter().position(|held| *held == code);
         // On focus winit presses the keys already held, which the game never
         // saw go down. Only a key the scene holds is released.
-        if (down && synthetic) || (!down && held.is_none()) || !self.published || self.paused {
+        if !accept_key(down, event.repeat, synthetic, held.is_some(), self.focused)
+            || !self.published || self.paused || self.closing.is_some() {
             return;
         }
         self.flush_mouse();
@@ -1977,6 +1989,33 @@ impl App {
         }
     }
 
+    fn focus(&mut self, focused: bool) {
+        if self.focused == focused { return; }
+        self.focused = focused;
+        self.pads.changed = true;
+        if self.control.is_some() {
+            self.measure.control_keys.observe(focused, self.paused);
+        }
+        if focused {
+            if let (Some(ctl), Some(runtime)) = (self.control.as_mut(), self.runtime.as_mut()) {
+                let _ = ctl.regain(runtime, &mut self.measure);
+            }
+            self.notch = pointer::notch();
+        } else {
+            self.modifiers = ModifiersState::empty();
+            self.flush_mouse();
+            let cancelled = self.mouse.cancel();
+            self.tell_mouse(cancelled);
+            let left = self.mouse.leave();
+            self.tell_mouse(left);
+            self.release_keys();
+            if let (Some(ctl), Some(runtime)) = (self.control.as_mut(), self.runtime.as_mut()) {
+                let _ = ctl.blur(runtime, &mut self.measure);
+            }
+        }
+        self.guide_typing();
+    }
+
     /// Gives the scene the pads as they are now, at rest without focus, as a
     /// browser gives a page in the background none of their presses.
     fn send_pads(&mut self) {
@@ -1992,6 +2031,12 @@ impl App {
             self.measure.pad_updates += 1;
         }
     }
+}
+
+/// A key already held when focus returns must not start a new action. Ignore
+/// both the synthetic press and subsequent auto-repeats until a fresh press.
+fn accept_key(down: bool, repeat: bool, synthetic: bool, held: bool, focused: bool) -> bool {
+    focused && if down { !synthetic && (!repeat || held) } else { held }
 }
 
 /// The DOM `code` of a key: winit names its key codes as the web does, but
@@ -2082,6 +2127,11 @@ impl ApplicationHandler for App {
             Ok(window) => Arc::new(window),
             Err(error) => return self.fail(event_loop, format!("window: {error}")),
         };
+        self.focused = control::foreground(&window);
+        if self.control.is_some() {
+            self.measure.control_keys.attach(&window);
+            self.measure.control_keys.observe(self.focused, self.paused);
+        }
         icon::show_on(&window, self.icon.as_deref());
         self.reveal = Some(Instant::now() + Duration::from_secs(3));
         self.measure.phases.push(("window", gpu::elapsed_ms(started)));
@@ -2161,6 +2211,8 @@ impl ApplicationHandler for App {
             }
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.flush_mouse();
+                // On Windows this can precede Focused(true). Keep the
+                // current physical modifiers, never the previous press list.
                 self.modifiers = modifiers.state();
             }
             WindowEvent::CursorMoved { position, .. } => {
@@ -2185,22 +2237,14 @@ impl ApplicationHandler for App {
                 let scale = self.window.as_ref().map_or(1.0, |window| window.scale_factor());
                 self.mouse.turn(pointer::scrolled(delta, scale, self.notch, self.modifiers.shift_key()));
             }
-            WindowEvent::Focused(focused) => {
-                self.focused = focused;
-                self.pads.changed = true;
-                if focused {
-                    self.notch = pointer::notch();
-                } else {
-                    self.flush_mouse();
-                    let cancelled = self.mouse.cancel();
-                    self.tell_mouse(cancelled);
-                    let left = self.mouse.leave();
-                    self.tell_mouse(left);
-                    self.release_keys();
+            WindowEvent::Focused(focused) => self.focus(focused && self.window.as_ref().is_some_and(|w| control::foreground(w))),
+            WindowEvent::KeyboardInput { event, is_synthetic, .. } => {
+                if self.focused && !self.window.as_ref().is_some_and(|w| control::foreground(w)) {
+                    self.focus(false);
                 }
+                self.key(&event, is_synthetic);
             }
-            WindowEvent::KeyboardInput { event, is_synthetic, .. } => self.key(&event, is_synthetic),
-            WindowEvent::Ime(event) => {
+            WindowEvent::Ime(event) if self.focused => {
                 let told = self.method.hear(event);
                 self.tell_typing(told);
             }
@@ -2216,6 +2260,9 @@ impl ApplicationHandler for App {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if self.ended {
             return;
+        }
+        if let Some(window) = self.window.as_ref() {
+            self.focus(control::foreground(window));
         }
         let Some(runtime) = self.runtime.as_mut() else { return };
         let started = Instant::now();
@@ -2393,7 +2440,7 @@ fn main() {
         adapt: (mode == Supersample::Auto).then(Adapt::default), parts: None, pump_ms: 0.0, resolve: None,
         viewport: None, logical: None, published: false, epoch: 1, tick: 0, next_frame: Instant::now(),
         mouse: pointer::Mouse::default(), notch: pointer::notch(), keys_down: Vec::new(),
-        method: typing::Method::default(), caret: None, focused: true, pads, paused: false, occluded: false, minimized: false,
+        method: typing::Method::default(), caret: None, focused: false, pads, paused: false, occluded: false, minimized: false,
         modifiers: Default::default(),
         closing: None, measure: Measure { supersample_mode: Some(mode.name()), pad_reader, pad_error, ..Measure::default() },
         failure: None, exit_code: 0, ended: false, reveal: None, proxy: event_loop.create_proxy(),
