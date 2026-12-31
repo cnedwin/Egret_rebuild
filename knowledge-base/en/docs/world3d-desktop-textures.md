@@ -6,7 +6,7 @@ Large, realistic open worlds need more texture detail than graphics memory holds
 
 `parseKtx23D` and `parseKtx2Cube3D` still return RGBA8 or one of the six original `CompressedFormat3D` formats. For a game that already has a table of those six formats, the original readers remain safe. A desktop-only file needs the desktop reader or, for a 2D texture, a transcoder that returns one of the original formats.
 
-The original `COMPRESSED_BLOCK_BYTES_3D` table still enumerates, copies with spread and serializes to JSON with six keys. Its new read-only members `bc5` and `bc6h` are non-enumerable, so a spread copy omits them. Their types are optional. Both names are included in `keyof typeof COMPRESSED_BLOCK_BYTES_3D`, so code assigning that type to `CompressedFormat3D` can fail to compile. Type an exhaustive six-format table as `Record<CompressedFormat3D, number>` and its keys as `CompressedFormat3D`. Use `BLOCK_BYTES_3D` and `BlockFormat3D` for all eight.
+The six keys of `COMPRESSED_BLOCK_BYTES_3D` still match `CompressedFormat3D`. Reading any of those keys returns a number. A spread copy and a JSON round trip keep all six entries. For the full eight-format table use `BLOCK_BYTES_3D` with `BlockFormat3D`. The built-in original table also supports non-enumerable JavaScript reads of `bc5` and `bc6h` for development builds that used them. Those properties do not travel with copies.
 
 The desktop reader unpacks BC5, BC6H and half-float levels directly when the built-in Basis adapter is installed. A custom decoder still takes precedence on supercompressed files. Return one representation per texture, either a block chain or pixel data.
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Compile the same exhaustive format table and byte-only consumers as a game written for Engine 7.6.
 import {
-  BLOCK_BYTES_3D, COMPRESSED_BLOCK_BYTES_3D, MESH3D_LIMITS, type Texture3D, createBasisTranscoder3D, isCompressedPixels3D, parseKtx23D, parseKtx2Cube3D,
+  BLOCK_BYTES_3D, COMPRESSED_BLOCK_BYTES_3D, MESH3D_LIMITS, MAX_MORPH_INFLUENCES_3D, type Texture3D, createBasisTranscoder3D, isCompressedPixels3D, parseKtx23D, parseKtx2Cube3D,
   parseKtx2Desktop3D, parseKtx2DesktopCube3D,
   type BasisModule3D, type BlockFormat3D, type CompressedFormat3D, type CompressedPixels3D,
   type Ktx2Result3D, type Ktx2CubeResult3D, type TexturePixels3D
@@ -18,8 +18,12 @@ const table: typeof COMPRESSED_BLOCK_BYTES_3D = {
 };
 const bytes = (key: CompressedFormat3D): number => table[key];
 const desktopBytes = (key: BlockFormat3D): number => BLOCK_BYTES_3D[key];
-const optional = (key: keyof typeof COMPRESSED_BLOCK_BYTES_3D): number | undefined => table[key];
-void [bytes, desktopBytes, optional];
+// A 7.6 game can derive both the keys and the non-optional value from the exported table.
+const format = (key: keyof typeof COMPRESSED_BLOCK_BYTES_3D): CompressedFormat3D => key;
+const byteCount = (key: keyof typeof COMPRESSED_BLOCK_BYTES_3D): number => COMPRESSED_BLOCK_BYTES_3D[key];
+const originalKeys = Object.keys(table) as (keyof typeof table)[];
+const largest = Math.max(...originalKeys.map(key => table[key]));
+void [bytes, desktopBytes, format, byteCount, largest];
 type Pixels = TexturePixels3D | CompressedPixels3D;
 const pixels = (result: Ktx2Result3D): Pixels => result.source;
 const faces = (result: Ktx2CubeResult3D): readonly Pixels[] => result.faces;
@@ -64,4 +68,8 @@ if ('data' in texture.source) {
 }
 if ('levels' in texture.source) supported[texture.source.format];
 const limits: typeof MESH3D_LIMITS = { maxBones: 1024, maxInstances: 1048576, maxMaterials: 64 };
-void limits;
+const labels: Record<keyof typeof MESH3D_LIMITS, string> = {
+  maxBones: 'bones', maxInstances: 'instances', maxMaterials: 'materials'
+};
+const morphLimit: 32 = MAX_MORPH_INFLUENCES_3D;
+void [limits, labels, morphLimit];

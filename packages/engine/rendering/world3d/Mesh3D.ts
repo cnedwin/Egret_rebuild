@@ -21,19 +21,12 @@ import { Object3D, WORLD3D_LIMITS, afterClone3D, cloneSubtree3D } from './Object
 import { createQuadGeometry3D } from './primitives3D.js';
 import { turnOf3D } from './turn3D.js';
 
-/** The most bones, instances and materials a mesh has, and the most morph targets it may ask to blend at once. */
-export const MESH3D_LIMITS: Readonly<{
-  maxBones: 1024;
-  maxInstances: 1048576;
-  maxMaterials: 64;
-  /** Present on the built-in table. A saved 7.6 limits table may omit it. */
-  maxMorphInfluences?: 32;
-}> = Object.freeze({
-  maxBones: 1024,
-  maxInstances: 1048576,
-  maxMaterials: 64,
-  maxMorphInfluences: MAX_MORPH_INFLUENCES_3D
-} as const);
+/** The most bones, instances and materials a mesh has. See MAX_MORPH_INFLUENCES_3D for blending. */
+export const MESH3D_LIMITS = Object.freeze(
+  Object.defineProperty({ maxBones: 1024, maxInstances: 1048576, maxMaterials: 64 } as const, 'maxMorphInfluences', {
+    value: MAX_MORPH_INFLUENCES_3D
+  })
+);
 
 /** A bone of a skeleton. */
 export class Bone3D extends Object3D {
