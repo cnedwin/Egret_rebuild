@@ -175,6 +175,148 @@ const wanted = pickQualityFiles(bundle.index.entries.map(e => e.name), app.quali
 
 `pickQualityVariant` takes the tier asked for, or else the nearest tier below it, or else the nearest above. `pickQualityFiles` groups names of the form `<base>-<tier>.<ext>` and keeps one of each group for the quality, with names that have no tier passed through, so a bundle or a folder with `hero-high.glb`, `hero-medium.glb` and `hero-low.glb` loads only one hero. `app.quality` from `createWorld3DApp` names the tier.
 
+## Preparing the next screen
+
+Start with the resources needed to show the first screen. While it loads, keep drawing and let the queue start a little work each frame. During play, predict the next screen and keep tile 0 available as a fallback while the next tile loads.
+
+### A loading screen and a frame budget
+
+This browser example uses one queue per WebGPU device. Each numbered tile is a 256 × 256 single-channel texture. Save this dedicated worker as `map-worker.js` beside the page. It fills the tile with a test pattern and sends back the same buffer.
+
+```js
+self.onmessage = ({ data: { id, buffer } }) => {
+  const pixels = new Uint8Array(buffer);
+  for (let i = 0; i < pixels.length; i++) {
+    pixels[i] = ((i & 255) ^ (i >>> 8) ^ id) & 255;
+  }
+  self.postMessage(buffer, [buffer]);
+};
+```
+
+Call `const maps = prepareMaps(device)` once and `maps.frame(draw)` at the start of each animation callback. Supply a synchronous `draw(texture, failed)` that shows a loading screen while `texture` is `undefined`, and offers a fallback on failure. Keep the callback running while `boot.ready` is pending. The queue starts tasks only when you call `advance`.
+
+```js
+import { createPreparationQueue, createPreparationWorkers, createFrameStallMonitor } from '@egret/engine/kit';
+
+export function prepareMaps(device) {
+  const now = () => performance.now();
+  const stalls = createFrameStallMonitor({ now, warnMs: 1000 / 30, blockMs: 50 });
+  const queue = createPreparationQueue({
+    now, maxBytes: 8 * 1024 * 1024, maxActive: 2, keepFrames: 120,
+    frameMs: 1000 / 60, reserveMs: 2, budgetMs: 1, loadingMs: 6,
+    uploadBytesPerFrame: 32 * 1024
+  });
+  const workers = createPreparationWorkers({
+    createWorker: () => new Worker('./map-worker.js'),
+    concurrency: 2, maxQueued: 4, timeoutMs: 3000,
+    schedule(fn, ms) {
+      const id = setTimeout(fn, ms);
+      return () => clearTimeout(id);
+    }
+  });
+  const maps = new Map();
+  function tile(id) {
+    const key = 'map-v1/' + id;
+    const side = 256, rows = 64, size = side * side;
+    let data, texture, y = 0;
+    return {
+      key, bytes: 2 * size, uploadBytes: rows * side,
+      run(signal) {
+        if (!data) {
+          const buffer = new ArrayBuffer(size);
+          return workers.run({ id, buffer }, { signal, transfer: [buffer] }).then(reply => {
+            if (signal.aborted || !(reply instanceof ArrayBuffer) || reply.byteLength !== size) return false;
+            data = new Uint8Array(reply);
+            return 'more';
+          });
+        }
+        texture ??= device.createTexture({
+          size: [side, side], format: 'r8unorm',
+          usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING
+        });
+        device.queue.writeTexture({ texture, origin: [0, y] }, data,
+          { offset: y * side, bytesPerRow: side }, [side, rows]);
+        y += rows;
+        if (y < side) return 'more';
+        maps.set(key, texture);
+        return true;
+      },
+      dispose() {
+        if (maps.get(key) === texture) maps.delete(key);
+        texture?.destroy();
+        data = undefined;
+      }
+    };
+  }
+
+  const boot = queue.warmup([tile(0)]);
+  let selected, failed = false;
+  boot.ready.then(ok => { failed = !ok; });
+  return {
+    frame(draw) {
+      const start = now();
+      const loading = !boot.complete && !failed;
+      stalls.frame(loading ? 'Loading' : 'play');
+      const visible = selected?.state === 'ready' ? selected : boot.tickets[0];
+      stalls.measure('draw', () => draw(boot.complete ? maps.get(visible.key) : undefined,
+        failed || selected?.state === 'failed'));
+      stalls.measure('prepare', () => queue.advance(now() - start, loading));
+    },
+    approach(id, etaMs) {
+      return queue.forecast([{ task: tile(id), etaMs, leadMs: 800, likelihood: 0.8 }]);
+    },
+    open(id) {
+      const previous = selected;
+      selected = queue.request(tile(id), 10);
+      previous?.release();
+      queue.forecast([]);
+      return selected.ready;
+    },
+    leave() {
+      queue.forecast([]);
+      selected?.release();
+      selected = undefined;
+    },
+    report: () => ({ queue: queue.status(), frames: stalls.report() }),
+    dispose() {
+      selected?.release();
+      boot.release();
+      queue.dispose();
+      workers.close();
+    }
+  };
+}
+```
+
+`warmup` requests a batch of required tasks. A failure releases the batch and resolves `ready` to `false`. Check `complete` again when drawing. Keep the batch until the last use of the first tile, here the fallback for all other views.
+
+During loading, `advance(spentMs, true)` allows up to `loadingMs` for starting work. During play the allowance is the smaller of `budgetMs` and `frameMs - reserveMs - spentMs`. A nonpositive allowance starts nothing. Call `advance` once per frame, even if several systems share the queue. A synchronous call can overrun the allowance. Split large jobs and return `'more'` for another invocation on a later frame. Return `true` on success or `false` on failure.
+
+The example reserves 128 KiB per tile for the pixels and the texture. Each invocation reserves 16 KiB of the upload budget, so the 32 KiB frame limit admits at most two such slices, even if a slice only starts a worker. The queue accounts for declared bytes. Device allocations and driver overhead need separate measurement. Here `true` means the game has submitted all four writes. GPU completion and presentation require separate signals.
+
+### Predicting, opening and leaving
+
+- As a player approaches tile 7, call `maps.approach(7, 500)`. Pass all current hints in one `forecast` call. It replaces the previous forecast, ignores zero likelihood and arrivals beyond `leadMs`, and ranks eligible keys by `likelihood / (1 + etaMs / leadMs)`. The return value counts admitted keys. For an independent prediction, use `queue.predict(tile(7), 0.5)` inside `prepareMaps`. It survives `forecast([])`.
+- When the player opens the tile, call `maps.open(7)`. An admitted `request` pins the entry and outranks predictions. Check for a false result if the queue is full. The first task admitted for a key supplies its callbacks. Use matching `bytes` and `uploadBytes` for that key and change it when the content or quality changes. Recheck `ticket.state` before use, even if `ticket.ready` resolved to `true` earlier.
+- Call `maps.leave()` on exit. Withdrawing a forecast and releasing the last ticket cancels pending work unless an independent prediction remains. Unpinned results can be evicted under pressure or expire after `keepFrames`. `queue.invalidate(key)` retires even a pinned entry. The draw function borrows the texture. Only the queue destroys it. When leaving the scene or losing the device, stop the frame callback and call `maps.dispose()`. Recreate the instance after recovery. A cancelled task keeps its reservation until its current invocation settles. The queue then calls its `dispose` once.
+
+### Workers and frame reports
+
+A worker handles one request at a time. Send exactly one reply, without greeting or progress messages. Validate replies in the game. The pool passes application errors through as data. A transfer happens at dispatch, so keep queued buffers intact. The timeout starts at dispatch. Cancellation of a running job, a timeout or a worker error retires that worker. The pool never retries transferred input. On hosts without workers supply another task that processes a few rows per invocation.
+
+Read `maps.report()` outside the frame loop.
+
+```js
+const { queue, frames } = maps.report();
+console.log(queue.bytes, queue.refused, queue.overruns, frames.peakFrame, frames.peakMs);
+console.table(frames.recent.map(({ frame, label, intervalMs, unattributedMs }) =>
+  ({ frame, label, intervalMs, unattributedMs })));
+```
+
+`queue.refused` counts requests or predictions that could not fit. `queue.overruns` counts calls to `advance` that did work and exceeded the budget. `frames.peakFrame` identifies the first interval at the peak, counting from 1. `frame(label)` opens an interval that the next callback closes. An interval strictly over `warnMs` counts as a warning, and one strictly over `blockMs` also counts as a block. `recent` keeps the last 60 warnings by default. Totals cover all completed intervals since `reset()`.
+
+`measure` counts synchronous time, excluding nested measurements. A returned promise contributes only the time until it is returned. `unattributedMs` covers the rest of the callback interval. Use a nonnegative monotonic millisecond clock throughout. To diagnose display timing or a GPU bottleneck, collect presentation feedback or GPU timestamps separately.
+
 ## Playing the rules without a page
 
 ```js
@@ -257,6 +399,12 @@ A local `compilerOptions.paths` replaces the inherited table. If you already use
 | `ASSET_BUNDLE_RANGE_INVALID` | The host answered a different range than asked |
 | `ASSET_BUNDLE_FETCH_FAILED` | The host answered with an error; `cause` has its status |
 | `QUALITY_VARIANT_INVALID`, `QUALITY_VARIANT_MISSING` | A tier that is not low, medium or high; no variant at all |
+| `PREPARATION_INVALID`, `PREPARATION_CLOSED` | Invalid task, options, clock or advance, or admission after disposal |
+| `PREPARATION_CAPACITY`, `PREPARATION_INCOMPLETE` | A request could not fit, or a task failed to confirm readiness |
+| `PREPARATION_WORKER_INVALID`, `PREPARATION_WORKER_FULL` | Invalid worker settings or request options, or no room to dispatch or queue a job |
+| `PREPARATION_WORKER_FAILED`, `PREPARATION_WORKER_TIMEOUT`, `PREPARATION_WORKER_CLOSED` | Worker creation, dispatch or execution failed, a deadline elapsed, or the pool closed |
+| `FRAME_STALL_INVALID`, `FRAME_STALL_CLOCK_INVALID` | Invalid monitor options, label or callback, or a nonfinite, negative or decreasing clock reading |
+| `FRAME_STALL_NOT_STARTED`, `FRAME_STALL_BUSY` | Measurement before the first frame, or a conflicting call during a clock read or measurement |
 | `HEADLESS_RUN_INVALID` | Missing functions, or a bad step, limit or seed list |
 | `BROWSER_STORAGE_UNAVAILABLE`, `BROWSER_STORAGE_WRITE_FAILED`, `BROWSER_STORAGE_CLOSED` | No IndexedDB; a write the database refused; a write after `close` |
 | `AUDIO_WAV_INVALID` | Channels of different lengths, no samples, or a sample rate out of range |

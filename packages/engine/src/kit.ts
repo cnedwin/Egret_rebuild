@@ -33,3 +33,29 @@ export { QUALITY_TIERS, pickQualityFiles, pickQualityVariant, runHeadless } from
 export type { HeadlessGame, HeadlessRunOptions, HeadlessRunResult, QualityTier } from './kit/gameRun.js';
 export { createTextTable, pickLanguage } from './kit/textTable.js';
 export type { TextTable, TextTableOptions, TextTableWords } from './kit/textTable.js';
+export { createPreparationQueue } from './kit/preparationQueue.js';
+export type {
+  PreparationTask,
+  PreparationQueue,
+  PreparationOptions,
+  PreparationResult,
+  PreparationState,
+  PreparationTicket,
+  PreparationStatus
+} from './kit/preparationQueue.js';
+export { createFrameStallMonitor } from './kit/frameStalls.js';
+export type {
+  FrameStallOptions,
+  FrameStallMonitor,
+  FrameStallReport,
+  FrameStallSample,
+  FrameStallStage
+} from './kit/frameStalls.js';
+export { createPreparationWorkers } from './kit/preparationWorkers.js';
+export type {
+  PreparationWorkers,
+  PreparationWorker,
+  PreparationWorkersOptions,
+  PreparationWorkerRunOptions
+} from './kit/preparationWorkers.js';
+export type { PreparationHint, PreparationBatch } from './kit/preparationQueue.js';

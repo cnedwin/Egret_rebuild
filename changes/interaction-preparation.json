@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-31",
+  "en": {
+    "title": "Prepare game interactions before the first click",
+    "body": "Use `createPreparationQueue` in `@egret/engine/kit` to wait for essential work, limit new steps and uploads per frame and retire unused predictions. Run CPU jobs with `createPreparationWorkers`. Record callback intervals and synchronous stages with `createFrameStallMonitor`. All three are opt-in."
+  },
+  "zh": {
+    "title": "在首次操作前准备游戏资源",
+    "body": "可按需使用 `@egret/engine/kit` 的 `createPreparationQueue` 等待关键任务、限制每帧新启动的步骤和上传量、回收未用的预测资源。用 `createPreparationWorkers` 在后台执行计算，用 `createFrameStallMonitor` 记录回调间隔和同步阶段耗时。"
+  },
+  "guide": [
+    "fast-startup"
+  ]
+}
