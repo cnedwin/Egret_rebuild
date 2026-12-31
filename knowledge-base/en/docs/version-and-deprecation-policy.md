@@ -108,9 +108,20 @@ The API compatibility check accepts additions. The same command also runs the gu
 
 The check runs in `tools/verify.mjs`, and so in `node tools/prepush.mjs` and in the Windows merge job of CI; in the pre-push hook's `tools/check-push.mjs`, after it builds; and in `tools/check-incremental.mjs` after the build of every route that compiles. A change to documentation only does not run it.
 
-It records nothing and compares no bytes, so it is not part of the [evidence lane](evidence-lane.md). Rewriting a declaration without changing its names and members passes the name comparison.
+The ordinary name check records nothing and compares no bytes, so it is not part of the [evidence lane](evidence-lane.md). Rewriting a declaration without changing its names and members passes the name comparison.
 
-### What it does not check
+### Restoring a published table
+
+Adding even an optional key to a closed table changes `keyof` and can break an exhaustive mapping or turn a numeric lookup into `number | undefined`. Put new capabilities on a separate API. The deprecation period and announcement rules apply to **every published key**, including a key present only in an older version.
+
+A correction may withdraw optional development keys from a read-only numeric table only when it restores the public type of **every** published version. It takes two changes.
+
+1. Independently review the entry, tables, numeric types, keys to withdraw, release commits and npm integrity records. Merge the review in `tools/api-table-review.json` with state `pending` first. Include the complete registry history, including prereleases and any empty staging placeholder. A change cannot supply its own approval.
+2. Restore the declarations, keep the runtime behaviour and test old and new consumers. Change only the review's state to `applied`. The check reads the review from the comparison base. It requires the exact set of public optional value members, with no deprecated keys in that set, unrelated removals or changes to the verifier. The comparison still reports every removal. The same review cannot be used again.
+
+Only this second step needs a full checkout with release tags and public npm access. The verifier checks all stable tags and registry prerelease tags, looks for missing or additional versions and verifies archive integrity. It reads the packed public declarations without installing or running them. The installed TypeScript compiler checks each released table and the proposed one, including literal values, optionality and read-only fields. Missing history, an unavailable registry or a mismatch blocks the correction. Fetch the full history or restore access and rerun the same check. No exception applies to an unverified key.
+
+### What the ordinary name check does not check
 
 - Types and signatures. A changed parameter or result type can break consumers without removing a name. Review covers it, and the type lanes hold the consumer types of fourteen features exactly.
 - Behaviour, which the behaviour tests hold.

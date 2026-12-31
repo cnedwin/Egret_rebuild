@@ -2,7 +2,8 @@
 // The public API of the published packages may grow. It may lose a name or a member only when the base of the change
 // already marked that name or member @deprecated, and a waiting changelog entry announces the removal. A new
 // deprecation starts its tag with the version and names its replacement, and is announced too. The rules are in
-// knowledge-base/en/docs/version-and-deprecation-policy.md.
+// knowledge-base/en/docs/version-and-deprecation-policy.md. A separately reviewed restoration can only
+// withdraw optional table keys proven absent from every public package.
 //
 //   node tools/check-api-compatibility.mjs [--base <commit>]
 //
@@ -23,6 +24,7 @@ import { apiName, readChanges } from './changelog.mjs';
 import { isolatedGitEnvironment } from './contribution-metadata.mjs';
 import { samePhysicalPath } from './lib/file-identity.mjs';
 import { checkUpdates, reportUpdates } from './lib/agent-guidance.mjs';
+import { matchesReview } from './lib/api-table-history.mjs';
 import { RELEASE_PACKAGES } from './pack-release.mjs';
 
 const repository = fileURLToPath(new URL('..', import.meta.url));
@@ -383,6 +385,8 @@ export function readSurface(root, packages = RELEASE_PACKAGES) {
               name: symbol.name,
               member,
               side,
+              access,
+              optional: (property.flags & SymbolFlags.Optional) !== 0,
               label:
                 symbol.name +
                 '.' +
@@ -500,6 +504,65 @@ export function judgeCompatibility({ removed, deprecated }, changes) {
   return refusals;
 }
 
+// Only a prior review on the comparison base can request the extra check. Keep the complete
+// comparison available to callers, including the guide check and the CLI report.
+function verifyRestoration(root, commit, packages, removed) {
+  if (!removed.length) return null;
+  const file = 'tools/api-table-review.json';
+  const [[, bytes] = []] = baseFiles(root, commit, [file]);
+  const current = path.join(root, file);
+  if (!bytes || !fs.existsSync(current)) return null;
+  const review = JSON.parse(bytes);
+  if (!matchesReview(review, JSON.parse(fs.readFileSync(current, 'utf8')), removed)) return null;
+
+  const read = args => {
+    const result = git(root, ['--no-replace-objects', ...args]);
+    if (result.status !== 0) throw new Error('Cannot establish release history: ' + result.stderr);
+    return result.stdout.trim();
+  };
+  if (read(['rev-parse', '--is-shallow-repository']) !== 'false') throw new Error('Fetch the full release history.');
+  if (
+    git(root, [
+      'diff',
+      '--quiet',
+      '--no-ext-diff',
+      '--no-textconv',
+      commit,
+      '--',
+      'tools/check-api-compatibility.mjs',
+      'tools/lib/api-table-history.mjs',
+      'tools/verify-clean-consumer.mjs',
+      'tools/lib/file-identity.mjs',
+      'tools/contribution-metadata.mjs'
+    ]).status !== 0
+  )
+    throw new Error('Review the history check separately from a restoration.');
+  const tags = {};
+  const refs = read(['for-each-ref', '--format=%(refname:strip=2) %(objectname) %(*objectname)', 'refs/tags/v[0-9]*']);
+  for (const row of refs.split('\n').filter(Boolean)) {
+    const [tag, object, peeled] = row.split(' ');
+    const version = tag.slice(1);
+    // All stable tags, plus registry prereleases. Older local-only preview tags do not describe stable versions.
+    if (!version.includes('-') || Object.hasOwn(review.releases, version)) tags[version] = peeled || object;
+  }
+  if (!Object.keys(tags).length) throw new Error('No release tags. Fetch the full release history.');
+  const declarations = readEntries(root, packages).filter(row => row.entry === review.entry);
+  if (declarations.length !== 1) throw new Error('Expected one restored public entry.');
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (FOREIGN.test(key)) delete env[key];
+  const history = fileURLToPath(new URL('./lib/api-table-history.mjs', import.meta.url));
+  const proof = spawnSync(process.execPath, [history], {
+    input: JSON.stringify({ review, tags, declaration: declarations[0].file }),
+    encoding: 'utf8',
+    windowsHide: true,
+    cwd: root,
+    env
+  });
+  if (proof.error) throw proof.error;
+  if (proof.status !== 0 || !proof.stdout.trim()) throw new Error('No proof of unpublished keys: ' + proof.stderr);
+  return { report: proof.stdout.trim(), keys: new Set(removed.map(item => item.key)) };
+}
+
 /**
  * The whole check for one tree. Builds the base in a temporary directory unless the packages are as the base has them;
  * reads the working tree from its built declarations.
@@ -526,6 +589,8 @@ export function checkApiCompatibility({ root = repository, base, packages = RELE
   }
   const after = readSurface(root, packages);
   const comparison = compareSurfaces(before, after);
+  const initial = judgeCompatibility(comparison, waiting);
+  const restoration = verifyRestoration(root, resolved.commit, packages, comparison.removed);
   const count = surface => ({ entries: surface.entries, exports: surface.exports, members: surface.members });
   return {
     base: resolved,
@@ -534,7 +599,11 @@ export function checkApiCompatibility({ root = repository, base, packages = RELE
     before: count(before),
     current: count(after),
     comparison,
-    refusals: judgeCompatibility(comparison, waiting)
+    restoration,
+    initial,
+    refusals: initial.filter(
+      refusal => refusal.reason !== 'not-deprecated' || !refusal.items.every(item => restoration?.keys.has(item.key))
+    )
   };
 }
 
@@ -570,6 +639,7 @@ if (process.argv[1] && samePhysicalPath(path.resolve(process.argv[1]), fileURLTo
       console.log(
         '  removed      ' + item.entry + ' ' + item.label + (item.deprecated !== null ? ' (deprecated)' : '')
       );
+    if (result.restoration) console.log('  restored     ' + result.restoration.report);
     for (const item of deprecated) console.log('  deprecated   ' + item.entry + ' ' + item.label);
     if (result.refusals.length) {
       for (const refusal of result.refusals) {

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tools/api-table-review.json",
+      "originRole": "First-party review of the numeric tables and development keys in the World3D entry. Release commit identifiers come from Egret tags and package integrity records from the public npm registry for @egret/engine. Independently assembled with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tools/lib/api-table-history.mjs",
+      "originRole": "First-party verification of a separately reviewed restoration of numeric tables against the complete registry inventory, release tags and public declarations with the installed TypeScript compiler. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

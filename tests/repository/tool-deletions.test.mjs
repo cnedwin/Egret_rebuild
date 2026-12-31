@@ -279,6 +279,7 @@ const SITES = [
     'temporary',
     'the folder of a study or a review that failed; it must not exist when the run begins'
   ],
+  ['tools/lib/api-table-history.mjs', 'fs.rmSync(directory, { recursive: true, force: true });', 'temporary', MKDTEMP],
   [
     'tools/lib/owned-files.mjs',
     'fs.rmSync(temporary, { force: true });',
