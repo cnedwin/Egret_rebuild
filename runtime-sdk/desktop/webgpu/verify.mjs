@@ -166,6 +166,20 @@ for (const backend of values.backends.split(',').filter(Boolean)) {
     try { run(backend, 'gone', scenes.courtyard, ['--frames', '40', '--lose-device', '39']); } catch (reason) { error = reason.message; }
     expect(/ended with 1:[^]*the GPU device was lost/.test(error), `The host should say why there is no picture: ${error}`);
   });
+  check(backend, 'only the surviving device retains native objects', () => {
+    const {report, picture, log} = run(backend, 'retire', scenes.check, ['--frames', '5', '--search', '?retire=3']);
+    const match = /check: retire 3 timestamp=(true|false) published=(\d+)/.exec(log);
+    expect(match && match[2] === '0', 'A late pipeline was published or the device check did not complete');
+    expect(!/Uncaptured/.test(log), 'Unexpected validation error during device retirement');
+    const timed = match[1] === 'true';
+    const counts = {buffers: 1, samplers: 1, bindGroupLayouts: 2, pipelineLayouts: 1, bindGroups: 1,
+      shaderModules: 1, pipelines: 1, querySets: timed ? 1 : 0};
+    for (const [kind, wanted] of Object.entries(counts))
+      expect(report.webgpu.live[kind] === wanted, kind + ' live after loss: ' + report.webgpu.live[kind] + ', expected ' + wanted);
+    const at = (Math.floor(picture.height / 2) * picture.width + Math.floor(picture.width / 2)) * 4;
+    expect(picture.pixels[at + 1] > 240 && picture.pixels[at] < 16, 'The unaffected device did not draw its green triangle');
+    return {live: report.webgpu.live, timestampQuery: timed};
+  });
   check(backend, '80 lost devices give their memory back', () => {
     const bytes = [1, 80].map(count => run(backend, `lose-${count}`, scenes.check, ['--frames', '40', '--search', `?word=${encodeURIComponent('白鹭')}&lose=${count}`]).report.processPrivateBytes);
     expect(bytes[1] - bytes[0] < 128 * 1024 * 1024, `${bytes[0] >> 20} MiB grew to ${bytes[1] >> 20}`);

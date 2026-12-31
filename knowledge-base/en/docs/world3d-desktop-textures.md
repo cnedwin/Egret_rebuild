@@ -58,11 +58,16 @@ The file is plain KTX2 without supercompression, so the server needs only range 
 | `budgetBytes` | Memory for all streamed textures, replacements under way included | 256 MiB |
 | `uploadBytesPerFrame` | Most bytes handed to the card in one frame, but at least one row of 4 x 4 blocks | 4 MiB |
 | `uploadMsPerFrame` | Uploading stops for the frame after this time | 1 |
-| `maxReads` | Reads at one time | 4 |
+| `maxReads` | Textures reading finer levels or waiting to upload them | 4 |
+| `readTimeoutMs` | Streaming time allowed for one range of levels, in milliseconds. Set to 0 to disable | 30000 |
 | `fadeSeconds` | How long a level takes to come in | 0.3 |
 | `detailBias` | Levels coarser, or finer when below 0 | 0 |
 
 `detailScale` on a texture asks for more or less detail for it alone.
+
+The renderer checks `readTimeoutMs` only when streaming advances. Each update counts at most 100 ms, even after a long pause. The limit covers reads the renderer starts after opening the texture. It excludes the initial load, direct calls to `readLevels`, upload time and GPU fences. Set a separate network timeout in your reader and honour its cancellation signal.
+
+At the limit, the renderer asks the reader to stop, keeps the current levels and frees the replacement budget. If the view still needs the data, the first retry can start after one second. Late replies cannot replace a newer result. Readers that ignore cancellation still count until they settle. Two outstanding reads for one texture hold up further reads for it. Across textures, the renderer stops starting reads for finer levels at `maxReads + 2` outstanding calls, including cancelled ones.
 
 `renderer.info.textureStreaming` says what happens. `residentBytes` and `pendingBytes` are the memory held and on its way. `budgetBias` is above 0 while the budget is too small for the view, and every texture is then that many levels coarser. `unsupported` counts BC textures that the card cannot read: their small levels are decoded and they stay at those. An ETC2 or ASTC file on a card without its format stops the render with an error, as any texture in that format does. Give `supports: renderer.supportsCompressedFormat.bind(renderer)` to have either refused at loading. `failures` and `lastError` describe reads that failed; they are tried again after a pause that grows to 30 seconds. Read the counters from `renderer.info` each time, because a restored WebGL2 context brings new ones.
 

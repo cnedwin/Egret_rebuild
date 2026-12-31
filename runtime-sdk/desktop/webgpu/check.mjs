@@ -252,7 +252,81 @@ async function reader(device, texture) {
   return (x, y) => [...bytes.subarray(y * 256 + x * 4, y * 256 + x * 4 + 4)];
 }
 
+const RETIRE_SHADER = `
+@group(0) @binding(0) var<uniform> color: vec4f;
+@vertex fn vert(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
+  return vec4f(array<vec2f, 3>(vec2f(-1, -1), vec2f(3, -1), vec2f(-1, 3))[index], 0, 1);
+}
+@fragment fn frag() -> @location(0) vec4f { return color; }`;
+
+// This run deliberately retains *all* wrappers. No collection or timing
+// heuristics can substitute for releasing the lost device's native slots.
+async function retirement(canvas, count) {
+  if (!Number.isInteger(count) || count < 1 || count > 8) throw Error('retire takes 1 to 8 devices');
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  const adapter = await navigator.gpu.requestAdapter();
+  const timestamps = adapter.features.has('timestamp-query');
+  async function make() {
+    const device = await adapter.requestDevice({requiredFeatures: timestamps ? ['timestamp-query'] : []});
+    const buffer = device.createBuffer({size: 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.UNIFORM});
+    const sampler = device.createSampler();
+    const bindings = device.createBindGroupLayout({entries: [{binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: {}}]});
+    const layout = device.createPipelineLayout({bindGroupLayouts: [bindings]});
+    const group = device.createBindGroup({layout: bindings, entries: [{binding: 0, resource: {buffer}}]});
+    const module = device.createShaderModule({code: RETIRE_SHADER});
+    const spec = {layout, vertex: {module}, fragment: {module, targets: [{format}]}};
+    const pipeline = await device.createRenderPipelineAsync(spec);
+    const derived = pipeline.getBindGroupLayout(0);
+    const queries = timestamps ? device.createQuerySet({type: 'timestamp', count: 2}) : null;
+    return {device, buffer, sampler, bindings, layout, group, module, spec, pipeline, derived, queries};
+  }
+  const survivor = await make(), held = [];
+  let published = 0;
+  for (let i = 0; i < count; i++) {
+    const old = await make();
+    held.push(old);
+    const {device, spec} = old;
+    old.read = device.createBuffer({size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST});
+    await old.read.mapAsync(GPUMapMode.READ);
+    device.pushErrorScope('validation');
+    old.sync = device.createRenderPipeline(spec);
+    // The event pump cannot deliver completion until after this turn's destroy.
+    const late = device.createRenderPipelineAsync(spec).then(pipeline => {
+      old.late = pipeline;
+      published++;
+    }, error => {
+      if (!(error instanceof GPUPipelineError)) throw error;
+    });
+    device.destroy();
+    await device.lost;
+    await late;
+    old.read.unmap();
+    old.read.destroy();
+    if (i === 0) same(await device.popErrorScope(), null, 'a scope closed on loss');
+  }
+  const {device, buffer, pipeline, group} = survivor;
+  const context = canvas.getContext('webgpu');
+  context.configure({device, format});
+  device.queue.writeBuffer(buffer, 0, new Float32Array([0, 1, 0, 1]));
+  function draw() {
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginRenderPass({colorAttachments: [{view: context.getCurrentTexture().createView(),
+      loadOp: 'clear', storeOp: 'store', clearValue: [1, 0, 0, 1]}]});
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, group);
+    pass.draw(3);
+    pass.end();
+    device.queue.submit([encoder.finish()]);
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+  console.info('check: retire ' + count + ' timestamp=' + timestamps + ' published=' + published);
+  return {survivor, held};
+}
+
 export async function start(canvas) {
+  const retire = new URLSearchParams(location.search).get('retire');
+  if (retire !== null) return retirement(canvas, Number(retire));
   for (const [name, check] of Object.entries(checks)) {
     const adapter = await navigator.gpu.requestAdapter(), device = await adapter.requestDevice();
     const events = [];

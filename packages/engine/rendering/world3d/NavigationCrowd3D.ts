@@ -183,6 +183,9 @@ export class TiledNavCrowd3D {
     const index = this.agents.indexOf(agent);
     if (index < 0) return;
     this.agents.splice(index, 1);
+    // The spatial buckets keep their original indices until the next update.
+    const slot = this.#sorted.indexOf(agent, index);
+    if (slot >= 0) this.#sorted[slot] = undefined;
     if (agent.request) this.navMesh.cancel(agent.request);
     agent.request = 0;
   }
@@ -223,7 +226,10 @@ export class TiledNavCrowd3D {
     );
   }
 
-  /** Advance every agent by `deltaSeconds`. Call the mesh's own `update` as well. */
+  /**
+   * Advance every agent by `deltaSeconds`. Call the mesh's own `update` as well.
+   * Removal during a link callback takes effect at once. New agents first move on the next update.
+   */
   update(deltaSeconds: number): void {
     const dt = requireFinite3D(deltaSeconds, 'deltaSeconds'),
       agents = this.agents,
@@ -239,9 +245,11 @@ export class TiledNavCrowd3D {
       if (++asks === ASKS) this.#turn = (this.#turn + i + 1) % count;
     }
     this.#sort();
-    // The game's callbacks may add or remove agents.
-    for (let i = 0; i < agents.length; i++) {
-      const agent = agents[i]!;
+    // Use the same slots for walking and neighbour queries, even when a link callback changes membership.
+    const step = this.#sorted;
+    for (let i = 0; i < count; i++) {
+      const agent = step[i];
+      if (!agent) continue;
       if (agent.use) {
         if (!agent.taken) this.#cross(agent, dt);
         continue;
@@ -249,18 +257,22 @@ export class TiledNavCrowd3D {
       this.#walk(agent, i, dt);
     }
     if (this.separation > 0) {
-      // Agents were added or removed meanwhile.
-      if (this.#sorted !== agents.length) this.#sort();
-      for (let i = 0; i < agents.length; i++) if (!agents[i]!.use) this.#part(agents[i]!);
+      for (let i = 0; i < count; i++) {
+        const agent = step[i];
+        if (agent && !agent.use) this.#part(agent);
+      }
     }
     // The game moves the nodes of the agents it took over.
-    for (let i = 0; i < agents.length; i++) if (!agents[i]!.taken) this.#sync(agents[i]!, dt);
+    for (let i = 0; i < count; i++) {
+      const agent = step[i];
+      if (agent && !agent.taken) this.#sync(agent, dt);
+    }
   }
-  #sorted = 0;
+  readonly #sorted: (NavTileAgent3D | undefined)[] = [];
   /** Sort agents into squares wide enough that neighbors lie in the nine around each. */
   #sort(): void {
     const agents = this.agents;
-    this.#sorted = agents.length;
+    this.#sorted.length = agents.length;
     let reach = 0;
     for (let i = 0; i < agents.length; i++) reach = Math.max(reach, agents[i]!.radius);
     const cell = Math.max(reach * 4, 0.5);
@@ -272,6 +284,7 @@ export class TiledNavCrowd3D {
     this.#heads.fill(-1);
     for (let i = 0; i < agents.length; i++) {
       const agent = agents[i]!;
+      this.#sorted[i] = agent;
       agent.cellX = Math.floor(agent.position[0] / cell);
       agent.cellZ = Math.floor(agent.position[2] / cell);
       const at = this.#bucket(agent.cellX, agent.cellZ);
@@ -403,7 +416,7 @@ export class TiledNavCrowd3D {
           const x = agent.cellX + cx,
             z = agent.cellZ + cz;
           for (let i = this.#heads[this.#bucket(x, z)]!; i >= 0; i = this.#chain[i]!) {
-            const other = this.agents[i];
+            const other = this.#sorted[i];
             if (!other || other === agent || other.cellX !== x || other.cellZ !== z || other.use || other.ghost > 0)
               continue;
             const dx = p[0] - other.position[0],
@@ -501,7 +514,7 @@ export class TiledNavCrowd3D {
         const x = agent.cellX + cx,
           z = agent.cellZ + cz;
         for (let i = this.#heads[this.#bucket(x, z)]!; i >= 0; i = this.#chain[i]!) {
-          const other = this.agents[i];
+          const other = this.#sorted[i];
           if (!other || other === agent || other.cellX !== x || other.cellZ !== z || other.use || other.ghost > 0)
             continue;
           if (Math.abs(p[1] - other.position[1]) > 2) continue;

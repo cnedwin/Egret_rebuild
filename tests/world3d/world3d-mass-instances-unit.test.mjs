@@ -8,6 +8,7 @@ import {
   MassInstances3D,
   World3DError,
   createBoxGeometry3D,
+  createGeometry3D,
   createImpostor3D,
   createMassInstances3D,
   createPerspectiveCamera3D,
@@ -265,6 +266,41 @@ test('MI03 UNIT moving, hiding and adding instances shows in the next frame, and
   assert.ok(Math.abs(row[place * 8 + 3] - 1.5) < 1e-6);
   for (let i = 0; i < 65; i++) mass.setInstance(i, placed[i].position, undefined, placed[i].scale, named(i));
   assert.equal(source.edits(version, out), -1, 'too many changes to list are uploaded as a whole');
+});
+
+test('MI14 UNIT a hidden row keeps its exact scale through edits, sorting and cloning', () => {
+  const point = createGeometry3D({ positions: new Float32Array(9) });
+  assert.equal(point.boundingSphere[3], 0);
+  for (const [geometry, size] of [
+    [point, 3.25],
+    [box(1, 1), 1e-10],
+    [box(1, 1), 0.1173]
+  ]) {
+    const mass = createMassInstances3D({ levels: [{ geometry, material }], capacity: 2 });
+    const scale = node => {
+      const words = new Float32Array(massSource3D(node).rows.buffer);
+      return words[words[0] === 120 ? 3 : 11];
+    };
+    mass.setInstance(0, [120, 0, 0], undefined, size);
+    mass.setInstance(1, [-120, 0, 0], undefined, 2);
+    const original = scale(mass);
+    assert.equal(original, Math.fround(size));
+    mass.setVisible(0, false);
+    mass.build();
+    assert.equal(scale(mass), 0);
+    const copy = mass.clone();
+    copy.build();
+    copy.setVisible(0, true);
+    assert.equal(scale(copy), original);
+    assert.equal(scale(mass), 0);
+    mass.setInstance(0, [120, 1, 0], undefined, size * 2);
+    assert.equal(scale(mass), 0);
+    for (let i = 0; i < 4; i++) {
+      mass.setVisible(0, true);
+      assert.equal(scale(mass), Math.fround(size * 2));
+      mass.setVisible(0, false);
+    }
+  }
 });
 
 test('MI04 UNIT an unchanged view writes nothing, and a changed one never leaves another with stale rows', () => {

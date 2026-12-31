@@ -67,12 +67,18 @@
 
   const BUFFER = 0, TEXTURE = 1, VIEW = 2, SAMPLER = 3, GROUP_LAYOUT = 4, PIPELINE_LAYOUT = 5, GROUP = 6, MODULE = 7, PIPELINE = 8,
     QUERY_SET = 9, ENCODER = 10, COMMANDS = 11, PASS = 12, ADAPTER = 13;
-  // A native object goes once no script holds the object with its number.
-  // Words of a pass may still name it, so those run first.
-  const registry = new FinalizationRegistry(held => {
-    catchUp();
-    native.release(held % 16, Math.floor(held / 16));
-  });
+  // The collector never plays a pass or reports a command error. Recorded
+  // words may still name these numbers until the next ordered boundary.
+  const collected = [];
+  const registry = new FinalizationRegistry(held => { collected.push(held); });
+  function drainCollected(failure = null) {
+    for (const held of collected) {
+      try { native.release(held % 16, Math.floor(held / 16)); }
+      catch (error) { failure ??= {error}; }
+    }
+    collected.length = 0;
+    if (failure) throw failure.error;
+  }
   const keep = (object, kind, id) => registry.register(object, id * 16 + kind, object);
   function illegal(key) {
     if (key !== KEY) throw TypeError('Illegal constructor');
@@ -130,15 +136,16 @@
     else later.push(work);
   }
   function catchUp() {
-    flush();
-    if (later === null) return;
-    const kept = later;
-    later = null;
     let failure = null;
-    for (const work of kept) {
-      try { work(); } catch (error) { failure ??= {error}; }
+    try { flush(); } catch (error) { failure = {error}; }
+    if (later !== null) {
+      const kept = later;
+      later = null;
+      for (const work of kept) {
+        try { work(); } catch (error) { failure ??= {error}; }
+      }
     }
-    if (failure) throw failure.error;
+    if (collected.length || failure) drainCollected(failure);
   }
   /** Where the next `count` words of a pass go. */
   function room(pass, count) {
@@ -413,8 +420,8 @@
     }
     destroy() {
       if (this.#id < 0) return;
-      registry.unregister(this);
       catchUp();
+      registry.unregister(this);
       native.destroyQuerySet(this.#id);
       this.#id = -1;
     }
@@ -610,7 +617,11 @@
       const id = this.#ready();
       registry.unregister(this);
       this.#id = -1;
-      catchUp();
+      // The encoder number was consumed even if replay fails before finish.
+      try { catchUp(); } catch (error) {
+        native.release(ENCODER, id);
+        throw error;
+      }
       return new GPUCommandBuffer(KEY, native.finish(id), text(descriptor.label));
     }
   }
@@ -633,8 +644,13 @@
     }
     submit(commandBuffers) {
       const ids = [];
-      for (const commands of commandBuffers) ids.push(commandsOf(commands));
-      catchUp();
+      try {
+        for (const commands of commandBuffers) ids.push(commandsOf(commands));
+        catchUp();
+      } catch (error) {
+        for (const id of ids) native.release(COMMANDS, id);
+        throw error;
+      }
       native.submit(this.#device, ids);
     }
     onSubmittedWorkDone() {
@@ -1002,6 +1018,8 @@
   native.isWaiting = () => waiting.size > 0;
   /** Settles what threads and the GPU have finished. Tells whether there was anything. */
   native.settle = () => {
+    // A paused page can pump events for a long time without drawing.
+    if (collected.length && !used && !later?.length) drainCollected();
     const events = native.events();
     if (events === undefined) return false;
     for (let at = 0; at < events.length; at += 4) {

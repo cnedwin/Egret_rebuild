@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-31",
+  "en": {
+    "title": "Keep props beside a panel, build them from sections and check a grip",
+    "body": "World3D adds `fitCamera3D` for a fixed-direction shot inside a visible rectangle. It reports clipped landmarks and leaves the camera in place. `createLoftGeometry3D` joins matching cross-sections, and `appendLoft3D` combines parts in one geometry builder. The character atelier example tracks hand and sleeve gaps and identifies the worst frame. Try the [three workbench examples](docs/world3d-workbench.md)."
+  },
+  "zh": {
+    "title": "在卷页面板旁取景，用截面制作道具，检查角色握持动作",
+    "body": "World3D 新增 `fitCamera3D`，在可见矩形内按指定方向求出机位，列出被裁掉的标记点，并保留相机原姿态。`createLoftGeometry3D` 连接相互对应的截面，`appendLoft3D` 可将多个部件加入同一几何构建器。角色工坊示例还能测量手和袖口的间隙，定位余量最小的帧。详见[三个工台示例](docs/world3d-workbench.md)。"
+  },
+  "guide": [
+    "world3d-workbench"
+  ]
+}

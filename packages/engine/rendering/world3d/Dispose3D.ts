@@ -4,6 +4,7 @@
 import { AnimationTexture3D, SkinnedInstancedMesh3D } from './AnimationTexture3D.js';
 import { World3DError, isSharedResource3D } from './core3D.js';
 import { Geometry3D } from './Geometry3D.js';
+import type { Impostor3D } from './Impostor3D.js';
 import { MassInstances3D } from './MassInstances3D.js';
 import { Material3D } from './Material3D.js';
 import { Mesh3D } from './Mesh3D.js';
@@ -32,12 +33,14 @@ export interface DisposedResources3D {
 }
 
 interface Uses {
+  readonly impostors: Set<Impostor3D>;
   readonly geometries: Set<Geometry3D>;
   readonly materials: Set<Material3D>;
   readonly textures: Set<Texture3D | CubeTexture3D | TextureArray3D>;
   readonly animations: Set<AnimationTexture3D>;
 }
 const uses = (): Uses => ({
+  impostors: new Set(),
   geometries: new Set(),
   materials: new Set(),
   textures: new Set(),
@@ -76,6 +79,7 @@ function addNode(node: Object3D, into: Uses): void {
     if (node instanceof SkinnedInstancedMesh3D) into.animations.add(node.animations);
     if (node instanceof MassInstances3D)
       for (const { geometry, material, impostor } of node.levels) {
+        if (impostor) into.impostors.add(impostor);
         into.geometries.add(impostor?.geometry ?? geometry!);
         const materials = impostor?.material ?? material!;
         for (const each of Array.isArray(materials) ? materials : [materials]) addMaterial(each, into);
@@ -135,6 +139,17 @@ export function disposeSubtree3D(root: Object3D, options: DisposeSubtreeOptions3
   for (const texture of disposed.textures) texture.dispose();
   for (const geometry of disposed.geometries) geometry.dispose();
   for (const animation of disposed.animations) animation.dispose();
+  // A level or a single atlas can still be in use elsewhere. Finish the owner only after all its parts are gone.
+  for (const impostor of inside.impostors) {
+    if (
+      !outside.impostors.has(impostor) &&
+      impostor.geometry.isDisposed &&
+      impostor.material.isDisposed &&
+      impostor.color.isDisposed &&
+      impostor.normalDepth.isDisposed
+    )
+      impostor.dispose();
+  }
   if (options.detach ?? true) root.parent?.removeChild(root);
   return disposed;
 }

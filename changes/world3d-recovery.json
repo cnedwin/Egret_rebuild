@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-31",
+  "en": {
+    "title": "Recover stalled texture reads and retire lost-device resources",
+    "body": "Set `renderer.textureStreaming.readTimeoutMs` to limit the streaming time for a level read. Zero disables the limit. Releasing a request restores its prediction score. Desktop WebGPU retires resources by device and ignores late pipeline results. World3D also preserves instance scale across visibility changes, keeps shared impostors alive, visits each remaining crowd member once after a link callback and separates near and far surfaces in orthographic motion blur. Custom velocity hooks keep nested material fields."
+  },
+  "zh": {
+    "title": "恢复停滞的贴图读取，按设备回收资源",
+    "body": "用 `renderer.textureStreaming.readTimeoutMs` 限制贴图层级读取的等待时间，设为零可关闭限制。释放实际请求后恢复预测分数。桌面 WebGPU 按设备回收旧资源并丢弃迟到的管线。实例显隐保留缩放，替身释放时保留共享资源，导航链接回调移除成员时不再跳过下一人。正交视图的运动模糊区分远近，速度着色器保留自定义结构中的嵌套材质字段。"
+  },
+  "guide": [
+    "world3d-desktop-textures",
+    "fast-startup",
+    "post-effects"
+  ]
+}

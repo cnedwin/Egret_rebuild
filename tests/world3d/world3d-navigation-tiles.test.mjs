@@ -757,6 +757,48 @@ test('agents that meet at a corner from both sides do not hold each other there'
   }
 });
 
+for (const event of ['onLinkStart', 'onLinkEnd']) {
+  test(event + ' can remove agents without skipping their neighbours or advancing a newcomer', () => {
+    const mesh = make();
+    mesh.addGeometry(square(8, 0, -10, 0));
+    mesh.addGeometry(square(8, 0, 10, 0));
+    const from = [-2.5, 0, 0],
+      to = [2.5, 0, 0];
+    mesh.addLink({ from, to, type: 'teleport' });
+    finish(mesh);
+    const crowd = createTiledNavCrowd3D(mesh),
+      seen = [];
+    crowd.separation = 0;
+    const agents = [0, 1, 2, 3].map(userData => {
+      const agent = crowd.addAgent({ position: from, userData });
+      agent.setTarget(to);
+      return agent;
+    });
+    let newcomer;
+    crowd[event] = agent => {
+      seen.push(agent.userData);
+      if (agent === agents[event === 'onLinkStart' ? 0 : 1]) {
+        crowd.removeAgent(agents[0]);
+        crowd.removeAgent(agents[2]);
+        newcomer = crowd.addAgent({ position: [-8, 0, 0] });
+        newcomer.velocity[0] = 2;
+      }
+    };
+    try {
+      play(mesh, crowd, 10, () => seen.length > 0);
+      assert.deepEqual(seen, [0, 1, 3]);
+      assert.deepEqual(crowd.agents, [agents[1], agents[3], newcomer]);
+      assert.equal(newcomer.velocity[0], 2);
+      play(mesh, crowd, 1);
+      assert.ok(newcomer.velocity[0] < 2);
+      assert.deepEqual(seen, [0, 1, 3]);
+    } finally {
+      crowd.dispose();
+      mesh.dispose();
+    }
+  });
+}
+
 test('an agent hands over to the game at a connection and walks on when it is done', () => {
   const mesh = make();
   mesh.addGeometry(square(8, 0, -10, 0));

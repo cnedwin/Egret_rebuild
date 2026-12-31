@@ -64,8 +64,34 @@ test('MS02 disposing a scene releases every level and the impostor, and leaves w
   assert.ok(near.isDisposed && bark.isDisposed && bark.map.isDisposed);
   assert.ok(pictures.geometry.isDisposed && pictures.material.isDisposed);
   assert.ok(pictures.color.isDisposed && pictures.normalDepth.isDisposed);
+  assert.ok(pictures.isDisposed);
   assert.ok(!far.isDisposed && !plain.isDisposed);
   assert.equal(disposed.geometries.length, 2);
+});
+
+test('MS02b shared impostors stay live and notify once when their last owned resources go', () => {
+  const { mass, pictures } = row(),
+    scene = new w.Scene3D(),
+    other = mass.clone();
+  scene.addChild(mass);
+  scene.addChild(other);
+  let calls = 0;
+  pictures.onDispose(() => {
+    calls++;
+  });
+  w.disposeSubtree3D(mass);
+  for (const part of [pictures, pictures.geometry, pictures.material, pictures.color, pictures.normalDepth])
+    assert.equal(part.isDisposed, false);
+  w.disposeSubtree3D(other, { keep: [pictures.color] });
+  assert.ok(!pictures.isDisposed && !pictures.color.isDisposed);
+  assert.ok(pictures.material.isDisposed && pictures.normalDepth.isDisposed && pictures.geometry.isDisposed);
+  assert.equal(calls, 0);
+  w.disposeSubtree3D(other);
+  assert.ok(pictures.color.isDisposed && pictures.isDisposed);
+  assert.equal(calls, 1);
+  w.disposeSubtree3D(other);
+  pictures.dispose();
+  assert.equal(calls, 1);
 });
 
 test('MS03 a saved scene and a .glb name the mass they leave out', () => {

@@ -14,13 +14,13 @@ engine: 1c41ce58eeb4d1c4c590109fa42fc23d307b05bb
 
 # A short way from opening the page to playing
 
-SnowTemple on Windows cut cold load to first movement from 3485 to 996 ms and GLB data before movement from 12.1 to 5.5 MB. Measure both cold and repeat starts on your devices. Track time and bytes to first accepted input and to first use of deferred art.
+SnowTemple on Windows went from 3485 to 996 ms to first movement. Measure cold and repeat load time and bytes to first input and deferred use.
 
-1. Show HTML and CSS before scripts. Report failures with copyable text and a retry. Wulin opens with a playable prologue.
-2. Preload the first screen's files in `index.html` alongside code. Use platform decoders. Lantern Shadows checked an iPhone fix against manifest checksums.
+1. Show HTML and CSS first. Offer a copyable error and retry.
+2. Preload the first screen in `index.html`. Use platform decoders and verify checksums.
 3. Bundle code for release (Lantern Shadows packed 260 modules with `tools/bundle.mjs`). Group small assets with `writeAssetBundle` and read with `openBrowserAssetBundle`. Pack shared models once. See `asset-loading`.
-4. Draw the first frame with the engine, renderer and hero. Bound concurrent requests for later assets and prepare programs before use (see `prepare-programs`). Let a fight wait for its roles while the player can still walk.
-5. Before `app.show`, size and pose a static World3D view. Import `prepareFirstFrame3D` from the WebGPU or WebGL2 World3D entry. Await `prepareFirstFrame3D(renderer, scene, camera, signal)` for one real draw. Keep game updates out of draw hooks. WebGPU waits for queued work. WebGL2 confirms submission. Check for false on abort, device change or failed draw. Measure total loading time.
+4. Start with the hero. Limit concurrent loads and prepare programs before use (see `prepare-programs`).
+5. Before `app.show`, pose a static view. Await `prepareFirstFrame3D(renderer, scene, camera, signal)` from the WebGPU or WebGL2 World3D entry. Keep draw hooks free of game updates. Check for false. WebGPU waits for queued work. WebGL2 confirms submission.
 
 ## Prepare the next interaction
 
@@ -28,5 +28,6 @@ Check the installed `@egret/engine/preparation` exports first.
 
 - `createPreparationQueue` takes `PreparationOptions`. Start required `PreparationTask` entries with `warmup`. Call `advance` once per frame. Check `PreparationBatch` success or offer a fallback. Return `'more'` to split work. A budget cannot interrupt a call.
 - Pass `PreparationHint` values to `forecast`. Request the same versioned key on demand. Keep the `PreparationTicket` while using the result. Release tickets and batches. Compare `PreparationStatus` to measured memory. See `PreparationResult`, `PreparationState` and `PreparationQueue`.
+- Releasing the last ticket restores prediction priority. Cancelled calls keep their slot and bytes until settled.
 - `createPreparationWorkers` needs a `PreparationWorker` factory in `PreparationWorkersOptions`. Use `PreparationWorkers` for CPU jobs, one reply per job. Supply cancellation and transfers in `PreparationWorkerRunOptions`. On exit call `queue.dispose()` then `workers.close()`.
 - Use `createFrameStallMonitor` with `FrameStallOptions`. Call `frame` every update and `measure` around synchronous steps. The `FrameStallMonitor` gives a `FrameStallReport` with `FrameStallSample` and `FrameStallStage` records. Check actual presentation separately.
