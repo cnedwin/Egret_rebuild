@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile, readFile, readdir, symlink, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { binary, server, connect } from './support.mjs';
 
@@ -20,6 +21,13 @@ test('independent editable game, reproducible private package and public allowli
   run('new',project,'--template','buzzer');
   assert.throws(()=>run('new',project));
   // New projects inherit the matching engine and client. Rebuilding keeps local edits to all three.
+  const clientModule = name => import(pathToFileURL(join(project, 'client', name)).href);
+  const studio = await clientModule('engine.mjs');
+  const { GameRoom } = await clientModule('GameClient.mjs');
+  for (const name of ['Event', 'EventDispatcher', 'EgretError', 'createEventType']) {
+    assert.equal(typeof studio[name], 'function', name);
+  }
+  assert.ok(GameRoom.prototype instanceof studio.EventDispatcher);
   const customized = new Map();
   for (const name of ['engine.mjs', 'GameClient.mjs', 'scene.mjs']) {
     const source = name === 'engine.mjs' ? '../vendor/egret2d.mjs' : '../client/' + name;

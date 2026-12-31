@@ -533,8 +533,10 @@ export class GameRoom extends EventDispatcher {
     let cleanup;
     try { this.#detach(); }
     catch (cause) { cleanup = new EgretError('ROOM_CLEANUP_FAILED', { cause }); }
-    // A synchronous close callback can replace even a reconnecting attempt.
-    return { superseded: this.#state !== state || this.#connection !== connection, cleanup };
+    // A replacement can reach ready before close returns, restoring both state
+    // and connection. Any socket attached after #detach belongs to the replacement.
+    const superseded = this.#socket !== undefined || this.#state !== state || this.#connection !== connection;
+    return { superseded, cleanup };
   }
 
   #lost(session = false) {

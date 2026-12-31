@@ -2,6 +2,8 @@
 
 English | [简体中文](MILESTONES.zh-CN.md) · [Project](README.md) · [Design](docs/design.md)
 
+**0.8.5** Both client packages and new games use Engine 7.7.0. A custom transport can finish reconnecting while the previous socket is still closing. After a connection loss or a protocol error, the old socket can no longer disconnect the replacement or start another retry. Protocol 1, server rules and the database schema are unchanged.
+
 **0.8.4** Both client packages and new games use Engine 7.6.0. A join or reconnect can receive a first frame and still fail if the scene closes, pauses or loses the connection. The client now checks the room again before reporting success. The release record identifies the Studio module by engine version, source commit and SHA-256. Protocol 1, server rules and the database schema are unchanged.
 
 **0.8.3** Both client packages and new projects use Engine 7.5.0. Packaging checks the Studio module. Installation tests check scene `Scope` and event identity. Leaving a room, a failed join or a drawing error releases the room’s dedicated client from the scene scope. If the client closes after the first view but before the join completes, the join rejects with `ROOM_DISPOSED`. On Windows the first build uses a shorter temporary path and keeps the existing executable cache layout. Protocol 1, server rules and the database schema are unchanged.
