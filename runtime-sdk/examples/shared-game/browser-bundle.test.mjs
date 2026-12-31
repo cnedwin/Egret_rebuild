@@ -22,7 +22,7 @@ test('a page mixes the colours of a 2D game of Wing as the web build does, and t
   const flat={width:320,height:200,nativeCapabilities:{required:['ui']}},deep={...flat,nativeCapabilities:{required:['ui','world3d']}};
   const spaceOf=async(project,code)=>{
     writeFileSync(entry,code);
-    const {blendSpace,...rest}=await manifestOf(project,entry);
+    const {blendSpace,enableEffects,...rest}=await manifestOf(project,entry);
     assert.deepEqual(rest,project);
     return blendSpace;
   };
@@ -34,4 +34,24 @@ test('a page mixes the colours of a 2D game of Wing as the web build does, and t
   assert.equal(await spaceOf(flat,'play({blendSpace:"linear"})'),'linear');
   assert.equal(await spaceOf(flat,'play({blendSpace:"srgb"})'),'srgb');
   assert.equal(await spaceOf(deep,'await play3d({setup});'),'linear');
+});
+
+test('page effects follow a Wing session or an explicit effect requirement, not a manifest switch',async t=>{
+  const dir=mkdtempSync(path.join(tmpdir(),'egret-page-effects-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const entry=path.join(dir,'game.mjs');
+  const manifest=(required,enableEffects=false)=>manifestOf({nativeCapabilities:{required},enableEffects},entry);
+  writeFileSync(entry,'export function openGame(){}');
+  assert.equal((await manifest(['ui'],true)).enableEffects,false);
+  assert.equal((await manifest(['world3d'])).enableEffects,false);
+  for(const effect of ['ui.alphaMask','ui.affineClip','ui.spineTintScreen','ui.groupErase'])
+    assert.equal((await manifest([effect])).enableEffects,true);
+  writeFileSync(path.join(dir,'wing-session.mjs'),'');
+  for(const space of ['srgb','linear']){
+    writeFileSync(entry,"play({blendSpace:'"+space+"'})");
+    const page=await manifest(['ui']);
+    assert.equal(page.blendSpace,space);
+    assert.equal(page.enableEffects,true);
+  }
+  assert.equal((await manifest(['world3d'])).enableEffects,true);
 });

@@ -26,7 +26,7 @@ async function launch() {
   if(current||closing)return;
   start.disabled=true;stop.disabled=false;observe.phase='opening';observe.frames=0;observe.state=null;
   const life=new AbortController();const run={life};current=run;
-  const contacts=new Map();let frameId=0,request=0;
+  const contacts=new Map();let frameId=0,request=0,frameView;
   function cancel() {
     const held=[...contacts];contacts.clear();
     for(const [id,p] of held)run.game?.input?.({type:'cancel',id,...p,dx:0,dy:0});
@@ -54,15 +54,15 @@ async function launch() {
     run.adapter=await createReferenceBrowserHost(project,life.signal,new URL('./',location.href),backend);
     life.signal.throwIfAborted();
     const alpha=worldMode?'premultiplied':'opaque';
-    const effects=project.nativeCapabilities.required.some(id=>id==='ui.alphaMask'||id==='ui.affineClip'||id==='ui.spineTintScreen'||id==='ui.groupErase');
-    const options={canvas:hud,pixelRatio:1,outputAlpha:alpha,blendSpace:project.blendSpace,enableEffects:effects,enableReadback:true};
+    const options={canvas:hud,pixelRatio:1,outputAlpha:alpha,blendSpace:project.blendSpace,enableEffects:project.enableEffects,enableReadback:true};
     run.hud=backend==='webgpu'?createSharedWebGPUHost(options):createSharedWebGL2Host(options);
     await run.hud.start();
     life.signal.throwIfAborted();
     const capabilities=[...run.adapter.host.capabilities,...(project.blendSpace==='srgb'?['ui.srgbBlend']:[])];
     run.game=await openGame(run.adapter.host,{capabilities,...(worldMode&&{world3D:{kind:'browser'}}),
       // A host of the engine draws the frames as they are captured. A Wing game changes its own for a native player.
-      present:frame=>frame,
+      // Reading the live Wing camera twice would also advance its frame counter twice.
+      present:(frame,view)=>{frameView=view;return frame;},
       state:value=>{observe.state=structuredClone(value);}});
     life.signal.throwIfAborted();
     if(worldMode) {
@@ -101,10 +101,11 @@ async function launch() {
       if(document.hidden||run.hud.getStatus().pendingFrames!==0)return;
       try {
         run.adapter.tick();
+        frameView=undefined;
         const id=frameId++,captured=run.game.present?.(id)??run.game.capture(id);
         let worldAccepted=true;
         if(run.renderer) {
-          const drawn=drawReferenceWorld(run.renderer,run.game.currentWorld3D(),project,run.output);
+          const drawn=drawReferenceWorld(run.renderer,frameView??run.game.currentWorld3D(),project,run.output);
           // A transient unavailable world renderer must not inflate benchmark counts.
           // Keep the prior HUD submission behavior; this counter is not presentation FPS.
           worldAccepted=drawn!==undefined;

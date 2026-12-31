@@ -27,7 +27,7 @@ GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发�
 
 ## 7.7.0 更新内容
 
-用引擎 7.7.0 打包原生移动项目，请选用 [RSDK 1.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.4.0)，检查目标平台的 `kit.json` 中 `engineVersion` 是否为 `7.7.0`。Wing 1.9.0 的内置模板仍使用引擎 7.6.0。
+用引擎 7.7.0 打包原生移动项目，请选用 [RSDK 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.4.1)，检查目标平台的 `kit.json` 中 `engineVersion` 是否为 `7.7.0`。Wing 1.9.0 的内置模板仍使用引擎 7.6.0。
 
 Migrate 1.7.1 的新工程默认使用引擎 7.7.0。`rebuild` 沿用原工程锁定的引擎。升级已有工程时，用 `upgrade` 输出到新目录，再在同一来源下核对存档。
 
