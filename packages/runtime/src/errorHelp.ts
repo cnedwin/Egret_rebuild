@@ -44,6 +44,7 @@ const AREAS: readonly (readonly [string, string])[] = [
   ['EVENT', 'an event'],
   ['FONT_CONTENT', 'font content'],
   ['FRAME_LOOP', 'the frame loop'],
+  ['FRAME_STALL', 'the frame stall monitor'],
   ['FRAME', 'a frame'],
   ['GAMEPAD', 'gamepad input'],
   ['GESTURE', 'gestures'],
@@ -76,6 +77,8 @@ const AREAS: readonly (readonly [string, string])[] = [
   ['PHYSICS', 'the physics world'],
   ['PLAY', 'play'],
   ['POINTER_INPUT', 'pointer input'],
+  ['PREPARATION_WORKER', 'the preparation worker pool'],
+  ['PREPARATION', 'the preparation queue'],
   ['QUALITY_VARIANT', 'the quality variants'],
   ['RANDOM', 'the random number generator'],
   ['SAVE_STORE', 'the save store'],
@@ -419,6 +422,26 @@ const WRITTEN: Readonly<Record<string, string>> = {
   CLOCK_REENTRANT: 'engine.advanceTime was called from inside a tick or while a frame was being captured.',
   CLOCK_TIME_SCALE_INVALID:
     'The time scale given to engine.clock.setTimeScale is not a finite number from 0 to 16; 1 runs game time as the host gives it.',
+  FRAME_STALL_BUSY: 'Wait for the clock read to finish and call frame or reset outside measured work.',
+  FRAME_STALL_CLOCK_INVALID: 'The frame monitor needs finite, nonnegative millisecond readings that never decrease.',
+  FRAME_STALL_INVALID:
+    'Check the frame monitor options, callback and labels. Labels can contain at most 128 UTF-16 code units.',
+  FRAME_STALL_NOT_STARTED: 'Call frame before measuring the first stage of a frame.',
+  PREPARATION_CAPACITY:
+    'The request exceeds the preparation queue limits. Check the entry count, reserved bytes and upload budget.',
+  PREPARATION_CLOSED: 'The preparation queue was disposed. Create a new queue to accept more work.',
+  PREPARATION_INCOMPLETE:
+    'The task did not confirm readiness. Return true on success or the string "more" to continue on a later frame.',
+  PREPARATION_INVALID:
+    'Check the preparation options, task, forecast and clock. Do not call advance while it is running.',
+  PREPARATION_WORKER_CLOSED: 'The preparation worker pool was closed. Create a new pool to run more jobs.',
+  PREPARATION_WORKER_FAILED:
+    'The worker could not start, receive a request or deliver its reply. See cause for the original error.',
+  PREPARATION_WORKER_FULL: 'All preparation workers are busy and the waiting queue is full. Wait for a job to finish.',
+  PREPARATION_WORKER_INVALID:
+    'Check the worker factory, pool limits and request options. A timeout requires a scheduler.',
+  PREPARATION_WORKER_TIMEOUT:
+    'The worker missed its deadline and was terminated. Start a new request with fresh input if needed.',
   FRAME_LOOP_CLOSED: 'The frame loop was disposed. Create a new one.',
   ASSET_LOAD_FAILED: 'A provider failed to load the asset. What it threw is in cause.',
   ASSET_PROVIDER_MISSING:

@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 55 个入口、2330 个导出，其中 90 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 56 个入口、2351 个导出，其中 90 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -2077,6 +2077,32 @@
 | `ScreenRect` | 接口 | A rectangle in stage units. |
 | `ScreenSize` | 接口 | A width and a height above 0. |
 | `ScreenUiScale` | 接口 | Bounds on the screen's CSS pixels per unit of an independently laid-out interface. |
+
+## `@egret/engine/preparation`
+
+| 名字 | 种类 | 说明 |
+| --- | --- | --- |
+| `createFrameStallMonitor` | 函数 | Observe callback intervals and synchronous work. |
+| `createPreparationQueue` | 函数 | A pull-driven queue. |
+| `createPreparationWorkers` | 函数 | Start workers on demand. |
+| `FrameStallMonitor` | 接口 | Frame and stage labels are strings of at most 128 UTF-16 code units. |
+| `FrameStallOptions` | 接口 | Limits for a sequence of frame callbacks. |
+| `FrameStallReport` | 接口 | Totals over all completed intervals since reset, even after old samples have been overwritten. |
+| `FrameStallSample` | 接口 | The interval beginning with the named callback. |
+| `FrameStallStage` | 接口 | Synchronous calls under one label, in order of first use. |
+| `PreparationBatch` | 接口 | A group of holds required to enter a scene or open a panel. |
+| `PreparationHint` | 接口 | One possible next interaction. |
+| `PreparationOptions` | 接口 | CPU, upload and reservation limits for a single game or scene. |
+| `PreparationQueue` | 接口 | Share required work and use spare time for likely next interactions. |
+| `PreparationResult` | 类型 | true confirms readiness. |
+| `PreparationState` | 类型 | State of a single caller's interest in one resource. |
+| `PreparationStatus` | 接口 | Counts and declared byte reservations, including unsettled cancelled work. |
+| `PreparationTask` | 接口 | A key names one immutable variant including the device and quality revision. |
+| `PreparationTicket` | 接口 | A hold on a preparation, independent of other callers for the same key. |
+| `PreparationWorker` | 接口 | The part of a dedicated Worker that a preparation pool owns. |
+| `PreparationWorkerRunOptions` | 接口 | Cancelling a waiting request withdraws it. |
+| `PreparationWorkers` | 接口 | A pool owns its workers until closed. |
+| `PreparationWorkersOptions` | 接口 | Factory for dedicated workers and limits for the requests they serve. |
 
 ## `@egret/engine/kit`
 

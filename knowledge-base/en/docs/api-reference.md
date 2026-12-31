@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 55 entries, 2330 exports; 90 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 56 entries, 2351 exports; 90 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -2077,6 +2077,32 @@ For which entry to import from, see [What to import](entry-points.md).
 | `ScreenRect` | interface | A rectangle in stage units. |
 | `ScreenSize` | interface | A width and a height above 0. |
 | `ScreenUiScale` | interface | Bounds on the screen's CSS pixels per unit of an independently laid-out interface. |
+
+## `@egret/engine/preparation`
+
+| Name | Kind | What the sources say |
+| --- | --- | --- |
+| `createFrameStallMonitor` | function | Observe callback intervals and synchronous work. |
+| `createPreparationQueue` | function | A pull-driven queue. |
+| `createPreparationWorkers` | function | Start workers on demand. |
+| `FrameStallMonitor` | interface | Frame and stage labels are strings of at most 128 UTF-16 code units. |
+| `FrameStallOptions` | interface | Limits for a sequence of frame callbacks. |
+| `FrameStallReport` | interface | Totals over all completed intervals since reset, even after old samples have been overwritten. |
+| `FrameStallSample` | interface | The interval beginning with the named callback. |
+| `FrameStallStage` | interface | Synchronous calls under one label, in order of first use. |
+| `PreparationBatch` | interface | A group of holds required to enter a scene or open a panel. |
+| `PreparationHint` | interface | One possible next interaction. |
+| `PreparationOptions` | interface | CPU, upload and reservation limits for a single game or scene. |
+| `PreparationQueue` | interface | Share required work and use spare time for likely next interactions. |
+| `PreparationResult` | type | true confirms readiness. |
+| `PreparationState` | type | State of a single caller's interest in one resource. |
+| `PreparationStatus` | interface | Counts and declared byte reservations, including unsettled cancelled work. |
+| `PreparationTask` | interface | A key names one immutable variant including the device and quality revision. |
+| `PreparationTicket` | interface | A hold on a preparation, independent of other callers for the same key. |
+| `PreparationWorker` | interface | The part of a dedicated Worker that a preparation pool owns. |
+| `PreparationWorkerRunOptions` | interface | Cancelling a waiting request withdraws it. |
+| `PreparationWorkers` | interface | A pool owns its workers until closed. |
+| `PreparationWorkersOptions` | interface | Factory for dedicated workers and limits for the requests they serve. |
 
 ## `@egret/engine/kit`
 
