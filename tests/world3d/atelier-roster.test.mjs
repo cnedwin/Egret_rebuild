@@ -7,7 +7,7 @@ import * as W from '@egret/engine/world3d';
 import { atelierRevision, castIdentity } from '../../examples/open-world/atelier/identity.mjs';
 import { createActorStream } from '../../examples/open-world/atelier/stream.mjs';
 import { preparePortrait } from '../../examples/open-world/atelier/prepare.mjs';
-import { actorLod, createActorRoster } from '../../examples/open-world/atelier/roster.mjs';
+import { prepareActorTextures, actorLod, createActorRoster } from '../../examples/open-world/atelier/roster.mjs';
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
@@ -91,7 +91,12 @@ test('hysteresis tracks requested detail before arrival, with no extra workers a
     list.map(p => p.stops),
     [1, 0]
   );
-  for (const invalid of [{ perFrame: 0 }, { maxActive: Infinity }, { strictWorker: 'false' }])
+  for (const invalid of [
+    { perFrame: 0 },
+    { maxActive: Infinity },
+    { strictWorker: 'false' },
+    { splitAssembly: 'false' }
+  ])
     assert.throws(() => createActorRoster(W, invalid));
 });
 
@@ -398,4 +403,255 @@ test('cancellation between delivery and the build grant, and a refused fitting, 
   roster.dispose();
   assert.ok(roster.lastReleaseError);
   assert.equal(roster.get('a'), undefined);
+});
+
+// Inspect only instances constructed by this example with the test's SDK.
+function splitKit() {
+  const owned = new Set();
+  class Mesh3D extends W.Mesh3D {
+    constructor(...args) {
+      super(...args);
+      owned.add(this.geometry);
+      owned.add(this.material);
+    }
+  }
+  class Texture3D extends W.Texture3D {
+    constructor(...args) {
+      super(...args);
+      owned.add(this);
+    }
+  }
+  return { kit: { ...W, Mesh3D, Texture3D }, owned };
+}
+
+let fitted;
+function deliverFit(port, changes = {}) {
+  fitted ??= preparePortrait({}, 'play', { prepareBody: true, prepareOutfit: true });
+  port.deliver({ data: { job: { ...fitted, ...changes }, atelierRevision } });
+}
+
+test('split assembly shares one grant across all parts, fitting and publication, reprioritizing between parts', async t => {
+  const { list, worker } = ports();
+  const { kit, owned } = splitKit();
+  const events = [];
+  let tick = 0;
+  const roster = createActorRoster(kit, {
+    worker,
+    maxActive: 2,
+    perFrame: 1,
+    splitAssembly: true,
+    prepareBody: true,
+    prepareOutfit: true,
+    async stage(key, next) {
+      events.push([tick, key, 'stage']);
+      assert.ok(await next.outfit(true));
+    },
+    commit(key, next) {
+      assert.ok(next.dress.get('atelierRobe').visible);
+      events.push([tick, key, 'commit']);
+    }
+  });
+  t.after(() => roster.dispose());
+  roster.set('a', {});
+  roster.set('b', {});
+  roster.update(0);
+  for (const port of list) deliverFit(port);
+  await settle();
+  assert.equal(owned.size, 0);
+  for (tick = 1; tick <= 14; tick++) {
+    if (tick === 2) roster.view('b', { focus: true });
+    const before = owned.size;
+    roster.update(0);
+    await settle();
+    assert.equal(roster.error('a') ?? roster.error('b'), undefined);
+    // First a's body, then all of b, then the remainder of a. These
+    // grants actually construct the rig, face, hair and trim respectively.
+    if ([1, 2, 3, 4, 5, 9, 10, 11].includes(tick)) assert.ok(owned.size > before, 'construction grant ' + tick);
+    assert.equal(!!roster.get('b'), tick >= 8);
+    assert.equal(!!roster.get('a'), tick >= 14);
+  }
+  assert.deepEqual(events, [
+    [7, 'b', 'stage'],
+    [8, 'b', 'commit'],
+    [13, 'a', 'stage'],
+    [14, 'a', 'commit']
+  ]);
+  assert.equal(roster.pending, 0);
+  roster.dispose();
+  assert.ok([...owned].every(r => r.isDisposed));
+});
+
+test('every suspended build can be retired without another update or a leaked mesh', async t => {
+  for (let stop = 1; stop <= 5; stop++) {
+    const { list, worker } = ports();
+    const { kit, owned } = splitKit();
+    let stages = 0;
+    const roster = createActorRoster(kit, {
+      worker,
+      splitAssembly: true,
+      prepareBody: true,
+      prepareOutfit: true,
+      stage() {
+        stages++;
+      }
+    });
+    t.after(() => roster.dispose());
+    roster.set(0, {});
+    roster.update(0);
+    deliverFit(list[0]);
+    await settle();
+    for (let i = 0; i < stop; i++) {
+      roster.update(0);
+      await settle();
+    }
+    assert.ok(owned.size && [...owned].every(r => !r.isDisposed));
+    if (stop === 2)
+      [...owned][0].onDispose(() => {
+        throw Error('failed cleanup observer');
+      });
+    // Also cover a grant consumed by update but cancelled before the
+    // continuation gets a turn to run.
+    if (stop === 3) roster.update(0);
+    const count = owned.size;
+    roster.remove(0);
+    await settle();
+    assert.equal(owned.size, count);
+    assert.ok(
+      [...owned].every(r => r.isDisposed),
+      'cancel after grant ' + stop
+    );
+    assert.equal(stages, 0);
+    assert.equal(roster.pending, 0);
+    assert.equal(!!roster.lastReleaseError, stop === 2);
+  }
+});
+
+test('a cancellation inside the final plain-coat transaction reports late cleanup failures', async t => {
+  const { list, worker } = ports();
+  const { kit, owned } = splitKit();
+  const roster = createActorRoster(kit, { worker, splitAssembly: true, prepareBody: true, prepareOutfit: true });
+  t.after(() => roster.dispose());
+  roster.set(0, {});
+  roster.update(0);
+  deliverFit(list[0]);
+  await settle();
+  for (let i = 0; i < 4; i++) {
+    roster.update(0);
+    await settle();
+  }
+  [...owned][0].onDispose(() => {
+    throw Error('late cleanup observer');
+  });
+  // Grant five starts the plain-coat transaction before removal.
+  roster.update(0);
+  queueMicrotask(() => roster.remove(0));
+  await settle();
+  assert.ok([...owned].every(r => r.isDisposed));
+  assert.ok(roster.lastReleaseError);
+  assert.equal(roster.pending, 0);
+  assert.equal(roster.get(0), undefined);
+});
+
+test('a late split failure keeps the live actor and a retry resumes after visible preemption', async t => {
+  const { list, worker } = ports();
+  const { kit, owned } = splitKit();
+  const reports = [];
+  const roster = createActorRoster(kit, {
+    worker,
+    splitAssembly: true,
+    prepareBody: true,
+    prepareOutfit: true,
+    onError(key, error) {
+      reports.push([key, error]);
+    }
+  });
+  t.after(() => roster.dispose());
+  async function grants(count) {
+    for (let i = 0; i < count; i++) {
+      roster.update(0);
+      await settle();
+    }
+  }
+  roster.set('lead', {}, { quality: 'far' });
+  await grants(2);
+  const live = roster.get('lead');
+  assert.ok(live);
+  owned.clear();
+  roster.view('lead', { quality: 'play' });
+  roster.update(0);
+  deliverFit(list[0], { locks: null });
+  await settle();
+  await grants(3);
+  assert.ok(roster.error('lead') instanceof TypeError);
+  assert.equal(roster.get('lead'), live);
+  assert.ok(owned.size && [...owned].every(r => r.isDisposed));
+  await grants(1);
+  assert.deepEqual(reports, [['lead', roster.error('lead')]]);
+  roster.retry('lead');
+  roster.update(0);
+  deliverFit(list[1]);
+  await settle();
+  await grants(2);
+  roster.view('lead', { visible: false });
+  roster.set('near', {}, { quality: 'far' });
+  await grants(2);
+  assert.equal(roster.get('near').quality, 'far');
+  assert.equal(roster.get('lead'), live);
+  assert.equal(live.figure.meshes.coat.geometry.isDisposed, false);
+  roster.view('lead', { visible: true });
+  await grants(1);
+  assert.equal(list.length, 3);
+  deliverFit(list[2]);
+  await settle();
+  await grants(6);
+  assert.equal(roster.get('lead').quality, 'play');
+  assert.ok(live.figure.meshes.coat.geometry.isDisposed);
+  assert.equal(reports.length, 1);
+  assert.equal(roster.pending, 0);
+});
+
+test('texture staging draws bounded batches to an isolated target and only releases the helper resources', async () => {
+  for (const mode of ['complete', 'cancel', 'refuse', 'throw']) {
+    const textures = Array.from({ length: 6 }, () => new W.Texture3D({ width: 1, height: 1, data: new Uint8Array(4) }));
+    const actor = {
+      head: { images: [...textures.slice(0, 5), textures[0]] },
+      dress: { get: () => ({ material: { map: textures[5] } }) }
+    };
+    let grants = 0,
+      target,
+      material,
+      geometry;
+    const seen = [];
+    const renderer = {
+      async preparePipelines(scene, camera, t) {
+        target = t;
+        return false;
+      },
+      render(scene, eye, t) {
+        assert.equal(t, target);
+        const plane = scene.children.find(o => o.kind === 'mesh');
+        material = plane.material;
+        geometry = plane.geometry;
+        seen.push(material.map);
+        if (mode === 'throw') throw Error('upload failure');
+      }
+    };
+    const run = prepareActorTextures(
+      W,
+      renderer,
+      actor,
+      () => mode === 'cancel' && grants === 2,
+      async () => ++grants !== 2 || mode !== 'refuse',
+      2
+    );
+    if (mode === 'throw') await assert.rejects(run, /upload failure/);
+    else assert.equal(await run, mode === 'complete');
+    assert.equal(seen.length, mode === 'throw' ? 1 : mode === 'complete' ? 6 : 2);
+    assert.ok(seen.every((map, i) => map === textures[i]));
+    assert.ok(target.isDisposed && geometry.isDisposed && material.isDisposed);
+    for (const map of textures) {
+      assert.equal(map.isDisposed, false);
+      map.dispose();
+    }
+  }
 });

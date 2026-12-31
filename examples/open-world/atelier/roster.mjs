@@ -26,6 +26,7 @@ export function createActorRoster(
     strictWorker = true,
     prepareBody = false,
     prepareOutfit = false,
+    splitAssembly = false,
     powerOfTwo = false,
     maxActive = 1,
     perFrame = 1,
@@ -35,7 +36,7 @@ export function createActorRoster(
   } = {}
 ) {
   for (const n of [maxActive, perFrame]) if (!Number.isSafeInteger(n) || n < 1) throw RangeError('Actor roster budget');
-  for (const flag of [strictWorker, prepareBody, prepareOutfit, powerOfTwo])
+  for (const flag of [strictWorker, prepareBody, prepareOutfit, powerOfTwo, splitAssembly])
     if (typeof flag !== 'boolean') throw TypeError('Actor roster flag');
   for (const fn of [worker, stage, commit, onError])
     if (fn !== undefined && typeof fn !== 'function') throw TypeError('Actor roster callback');
@@ -105,6 +106,23 @@ export function createActorRoster(
 
   async function start(slot, job) {
     const cancelled = () => slot.job !== job;
+    // Each continuation uses the same per-update budget and fresh priority
+    // as the first build. A superseded job must never park another waiter.
+    function grant() {
+      if (cancelled()) return false;
+      return new Promise(resolve => {
+        job.resume = resolve;
+      });
+    }
+    function discard(dispose) {
+      // A partially assembled rig has not reached stream.current yet.
+      try {
+        dispose();
+      } catch (error) {
+        lastReleaseError = error;
+      }
+    }
+    const schedule = splitAssembly ? { grant, cancelled, discard } : undefined;
     try {
       const stream = (job.stream = createActorStream({
         worker,
@@ -116,14 +134,17 @@ export function createActorRoster(
         preview: job.quality === 'far' ? recipe => createDistantActor(W, recipe) : undefined,
         async assemble(data) {
           // Several workers may reply together. Only update can grant a rig build.
-          const granted = await new Promise(resolve => {
-            job.resume = resolve;
-          });
-          if (granted && !cancelled()) return assembleActor(W, data);
+          if ((await grant()) && !cancelled()) return assembleActor(W, data, { schedule });
         }
       }));
       if (!(await stream.load(slot.recipe, job.quality)) || cancelled()) return;
-      if ((await stage?.(slot.key, stream.current, cancelled)) === false) throw Error('Actor staging failed');
+      if (schedule && stage && job.quality !== 'far' && (!(await grant()) || cancelled())) return;
+      if (stage) {
+        const result = schedule
+          ? await stage(slot.key, stream.current, cancelled, grant)
+          : await stage(slot.key, stream.current, cancelled);
+        if (result === false) throw Error('Actor staging failed');
+      }
       if (!cancelled()) job.ready = true;
     } catch (error) {
       fail(slot, job, error);
@@ -252,4 +273,54 @@ export function createActorRoster(
       for (const key of slots.keys()) remove(key);
     }
   };
+}
+
+// Optional warm-up for a detached detailed actor. Draw only to a private
+// target so the old actor and the game's current frame stay untouched.
+// This consumes extra passes and memory. The game's normal draw follows.
+export async function prepareActorTextures(W, renderer, actor, cancelled, grant, batchSize = 3) {
+  if (typeof cancelled !== 'function' || typeof grant !== 'function')
+    throw TypeError('Expected a split assembly stage');
+  if (!Number.isSafeInteger(batchSize) || batchSize < 1) throw RangeError('Actor texture batch size');
+  if (cancelled()) return false;
+  if (!actor.head) return true;
+  const maps = new Set(Object.values(actor.head.images));
+  const fabric = actor.dress.get('atelierRobe')?.material?.map;
+  if (fabric) maps.add(fabric);
+  if (!maps.size) return true;
+  let plane, material, target, mesh;
+  try {
+    const scene = new W.Scene3D();
+    const eye = scene.addChild(W.createPerspectiveCamera3D({ aspect: 1, fov: 40, near: 0.1, far: 10 }));
+    eye.setPosition(0, 0, 2).lookAt(0, 0, 0);
+    target = new W.RenderTarget3D(8, 8);
+    plane = W.createPlaneGeometry3D({ width: 1, height: 1 });
+    material = W.createUnlitMaterial3D({ map: maps.values().next().value });
+    mesh = scene.addChild(new W.Mesh3D(plane, material));
+    if (renderer.preparePipelines) await renderer.preparePipelines(scene, eye, target);
+    let count = 0;
+    for (const map of maps) {
+      if (cancelled()) return false;
+      if (count++ % batchSize === 0 && (!(await grant()) || cancelled())) return false;
+      if (map.isDisposed) throw Error('Retired actor texture');
+      material.map = map;
+      renderer.render(scene, eye, target);
+    }
+    return true;
+  } finally {
+    // Only the plane, material and render target belong to this helper.
+    try {
+      mesh?.removeFromParent();
+    } finally {
+      try {
+        material?.dispose();
+      } finally {
+        try {
+          plane?.dispose();
+        } finally {
+          target?.dispose();
+        }
+      }
+    }
+  }
 }

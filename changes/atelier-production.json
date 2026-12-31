@@ -2,11 +2,11 @@
   "date": "2026-12-31",
   "en": {
     "title": "Edit, equip and stream a cast of procedural characters",
-    "body": "The [character atelier](docs/world3d-assembly.md) adds versioned appearance edits, two-hand grips, foot contact, speech blending and distance-based loading. A worker can also prepare the brocade and garment mesh. Existing recipe files remain readable."
+    "body": "The [character atelier](docs/world3d-assembly.md) adds versioned appearance edits, two-hand grips, foot contact, speech blending and distance-based loading. Binding can span frames and a worker can prepare the brocade and garment mesh. Existing recipe files remain readable."
   },
   "zh": {
     "title": "角色工坊支持分部位编辑、握持和多人分级加载",
-    "body": "[角色工坊](docs/world3d-assembly.md) 可保存带版本的外观配方，支持双手握持、脚底接地、口型混合和按距离调度角色。可选后台生成织锦和衣料网格，保留旧配方读取。"
+    "body": "[角色工坊](docs/world3d-assembly.md) 可保存带版本的外观配方，支持双手握持、脚底接地、口型混合和按距离调度角色。可分帧绑定并在后台生成织锦和衣料网格，保留旧配方读取。"
   },
   "guide": [
     "world3d-assembly"

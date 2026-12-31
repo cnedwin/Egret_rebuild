@@ -20,7 +20,7 @@
 
 工坊的 `choose` 将头部和身体保持在同一原型内。可以锁定局部特征、撤销编辑并对照效果。用 `writeIdentity(recipe, { pinRevision: true })` 保存版本 2 配方，旧存档也用 `readIdentity` 读取。用 `actions.hold` 指定双手握点，`actions.setGround` 设置小幅局部地面高差，`options.speechWeight` 调整口型强度。
 
-多人场景用 `createActorRoster` 创建调度器，每帧推进一次。给配套工作线程传入 `prepareBody` 和 `prepareOutfit` 可后台生成身体、衣料网格和织锦。在 `stage` 中换装与预热，在同步 `commit` 中接入场景。每帧配额限制操作次数，需分别测量绑定、首次绘制和总等待。
+多人场景用 `createActorRoster` 创建调度器，每帧推进一次。给配套工作线程传入 `prepareBody` 和 `prepareOutfit` 可后台生成身体、衣料网格和织锦。在 `stage` 中换装与预热，在同步 `commit` 中接入场景。启用可选的 `splitAssembly` 将近景绑定拆到多帧，并预留更长的出场准备时间。每帧配额限制操作次数，需分别测量绑定、首次绘制和总等待。
 
 ## 穿上外衣并佩剑
 

@@ -20,7 +20,7 @@ The single loader shows a proxy during the first close-up request. With the rost
 
 In the sample, `choose` keeps head and body in one study. Lock individual features, undo edits and compare the result. Save with `writeIdentity(recipe, { pinRevision: true })` for version 2. Read old saves with `readIdentity`. Use `actions.hold` for two grips, `actions.setGround` for small local offsets and `options.speechWeight` for articulation.
 
-For a crowd, call `createActorRoster` and update it once per frame. Pass `prepareBody` and `prepareOutfit` to a matching worker to move body, robe and atlas generation off the scene thread. Fit and prewarm in `stage` before a synchronous `commit`. The frame quota counts operations. Measure binding, first draw and total wait independently.
+For a crowd, call `createActorRoster` and update it once per frame. Pass `prepareBody` and `prepareOutfit` to a matching worker to move body, robe and atlas generation off the scene thread. Fit and prewarm in `stage` before a synchronous `commit`. Opt into `splitAssembly` for incremental binding and allow extra frames before publication. The frame quota counts operations. Measure binding, first draw and total wait independently.
 
 ## Put on a coat and draw a sword
 

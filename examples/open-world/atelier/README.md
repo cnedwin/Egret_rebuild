@@ -152,7 +152,7 @@ import { createActorRoster } from './roster.mjs';
 
 const roster = createActorRoster(W, {
   worker, prepareBody: true, prepareOutfit: true,
-  maxActive: 2, perFrame: 1,
+  maxActive: 2, perFrame: 1, splitAssembly: true,
   async stage(key, next, cancelled) {
     if (next.quality !== 'far' && !cancelled()) return next.outfit(true);
   },
@@ -169,7 +169,15 @@ Call `update(dt)` once per frame, including while work is pending. [The roster](
 
 `maxActive` limits active requests. `perFrame` counts operations such as assembly and publication, without a time guarantee. Fit equipment in asynchronous `stage` and check cancellation after waits. Restore live game state in synchronous `commit` before the old actor retires. Inspect `roster.error(key)`, call `roster.retry(key)` after fixing a failure, and release with `roster.remove(key)` or `roster.dispose()`.
 
+Opt into `splitAssembly` to spread the rig, face, hair, trim, then base outfit and actions across separate grants. The detailed actor’s `stage` also takes a grant. The old actor stays live until publication. Cancellation releases unfinished resources. This increases lead time and cannot cap a single upload or driver compilation. Request the next detail level ahead of a conversation. The option defaults to false.
+
+A single `createActorLoader` also accepts `splitAssembly: true`. Call `loader.advance()` once per frame while continuing to update the current actor. It returns true for one granted step or false when idle. Grants do not accumulate. With a custom `createActorStream`, forward the schedule using `assemble: (job, schedule) => assembleActor(W, job, { schedule })`. Start the frame loop before awaiting `load`. A roster uses its own `update(dt)` loop and needs no separate `advance`.
+
 For a first close-up, use an isolated staging scene with the target lights, shadows and materials. In `stage`, await `renderer.preparePipelines(scene, camera)` when available, then detach the actor before publication. Recheck cancellation after each wait. Compilation does not cover every first draw or resource upload. Give custom workers a timeout and cancel stalled requests by removing the key.
+
+To spread texture uploads after pipeline preparation, import `prepareActorTextures` from `roster.mjs` and return `prepareActorTextures(W, renderer, next, cancelled, grant)` from the roster’s `stage(key, next, cancelled, grant)`. Enable `splitAssembly`. Each grant prepares up to three atelier textures by default. An optional final argument sets the batch size. This adds one draw per map to a private 8 × 8 target on the same renderer, plus any mip generation. The real geometry, lighting and material variants still need preparation. The helper releases its own material and target. The actor owns the maps.
+
+The desktop player waits for asynchronous pipelines in `--fixed-step` mode for reproducible simulation. Keep both fixed-step and real-time measurements. Record request-to-visible latency separately from frame intervals.
 
 The coat uses bones and the hair uses secondary motion. Inspect contact and clipping in each outfit and action. Symmetric mouth controls approximate lip roll and asymmetric stretch. Measure package size, first detailed frame, swap cost and resident memory separately on target hardware.
 

@@ -20,9 +20,11 @@ export function createActorStream({
   strictWorker = false,
   prepareBody = false,
   prepareOutfit = false,
+  splitAssembly = false,
   powerOfTwo = false,
   preview
 }) {
+  if (typeof splitAssembly !== 'boolean') throw new TypeError('Expected boolean splitAssembly option');
   if (typeof strictWorker !== 'boolean') throw new TypeError('Expected boolean strictWorker');
   if (typeof prepareOutfit !== 'boolean') throw new TypeError('Expected boolean prepareOutfit option');
   if (typeof powerOfTwo !== 'boolean' || typeof prepareBody !== 'boolean')
@@ -32,9 +34,35 @@ export function createActorStream({
     lastReleaseError,
     disposed = false,
     stop,
+    resume,
     current;
+  // Never bank a grant. Even two calls in one stack can wake only the
+  // continuation that was waiting at the start of that stack.
+  function wake(granted) {
+    const waiting = resume;
+    resume = undefined;
+    waiting?.(granted);
+    return !!waiting;
+  }
+  function scheduleFor(ticket) {
+    const cancelled = () => serial !== ticket || active !== ticket;
+    return {
+      cancelled,
+      grant() {
+        if (cancelled()) return false;
+        if (resume) throw Error('Actor assembly already waiting');
+        return new Promise(resolve => {
+          resume = resolve;
+        });
+      },
+      discard(dispose) {
+        retire({ dispose });
+      }
+    };
+  }
   function cancel() {
     serial++;
+    wake(false);
     const old = stop;
     stop = undefined;
     old?.();
@@ -130,7 +158,12 @@ export function createActorStream({
         writeIdentity(job.recipe) !== writeIdentity(recipe)
       )
         throw Error('Mismatched portrait job');
-      const next = await assemble(job);
+      let next;
+      if (splitAssembly) {
+        const schedule = scheduleFor(ticket);
+        if (!(await schedule.grant()) || schedule.cancelled()) return false;
+        next = await assemble(job, schedule);
+      } else next = await assemble(job);
       if (ticket !== serial) {
         retire(next);
         return false;
@@ -141,11 +174,19 @@ export function createActorStream({
       if (ticket !== serial) return false;
       throw error;
     } finally {
-      if (active === ticket) active = undefined;
+      if (active === ticket) {
+        active = undefined;
+        wake(false);
+      }
     }
   }
   return {
     load,
+    // True grants one waiting step. Its continuation runs as a microtask.
+    // Keep calling once per frame while load is pending, including during a worker job.
+    advance() {
+      return wake(true);
+    },
     get lastReleaseError() {
       return lastReleaseError;
     },

@@ -152,7 +152,7 @@ import { createActorRoster } from './roster.mjs';
 
 const roster = createActorRoster(W, {
   worker, prepareBody: true, prepareOutfit: true,
-  maxActive: 2, perFrame: 1,
+  maxActive: 2, perFrame: 1, splitAssembly: true,
   async stage(key, next, cancelled) {
     if (next.quality !== 'far' && !cancelled()) return next.outfit(true);
   },
@@ -169,7 +169,15 @@ roster.update(dt);
 
 `maxActive` 限制并发请求数，`perFrame` 限制每帧组装、发布等操作次数，无法保证耗时。异步 `stage` 中准备装备，等待后检查是否已取消。在同步 `commit` 中读取游戏当前状态并恢复到新角色，之后旧角色才释放。失败时查看 `roster.error(key)`，修复后用 `roster.retry(key)` 重试。离场调用 `roster.remove(key)` 或 `roster.dispose()`。
 
+想减少角色首次出现时的停顿，可打开 `splitAssembly`。默认关闭，开启后装配骨架、脸、头发、装饰、基础服装和动作会分次占用每帧名额，详细角色的 `stage` 另占一次。只有确认所有步骤成功才切换，旧角色在此期间仍可见。取消会释放半成品。操作次数上限无法限制单次上传或驱动编译耗时。分步会增加准备帧数，应在走近或进入对白前申请。
+
+单人 `createActorLoader` 也可开启 `splitAssembly: true`。开启后每帧调用一次 `loader.advance()`，同时让当前角色正常更新。返回 true 表示刚刚放行一个等待中的步骤，空闲时返回 false，不攒次数。自定义 `createActorStream` 用 `assemble: (job, schedule) => assembleActor(W, job, { schedule })` 传递调度。不要在开始帧循环前等待 `load` 完成。多人调度器由 `roster.update(dt)` 推进，无需另调 `advance`。
+
 首次进入近景前，可创建独立的准备场景，匹配实际灯光、阴影和材质。在 `stage` 中按后端支持情况等待 `renderer.preparePipelines(scene, camera)`，完成后移出角色再交给游戏。每次等待后检查取消状态。预编译仍可能遗漏首次绘制和上传成本。自定义工作线程应自设超时，超时后移除对应角色键以取消请求。
+
+需要分摊首次贴图上传时，在独立准备场景预编译之后，可从 `roster.mjs` 导入 `prepareActorTextures`，在多人调度器的 `stage(key, next, cancelled, grant)` 中返回 `prepareActorTextures(W, renderer, next, cancelled, grant)`。必须打开 `splitAssembly`。每次放行最多准备三张工坊贴图，最后一个可选参数可改批量。每张图都需要用同一个渲染器向私有的 8 × 8 目标额外绘制一次，还可能生成多级纹理。它不替代真实场景的几何、灯光和材质准备。暂存材质与目标由助手释放，原贴图由角色持有。
+
+桌面播放器的 `--fixed-step` 为保证时间步可复现，会等候异步管线。测试时同时保留固定步和正常时钟的结果，分别记录角色申请到可见的等待与帧间隔。
 
 衣摆由骨骼驱动，头发带有跟随摆动。需逐套检查各动作中的接触和穿插。对称口型只能近似表现下唇内卷和左右不对称的嘴角拉伸。请在目标设备上分开测量包体、首个精模画面、替换开销和常驻内存。
 

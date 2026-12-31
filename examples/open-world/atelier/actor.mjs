@@ -94,7 +94,7 @@ function releaseImages(ownedImages) {
   cleanup(...ownedImages.splice(0).map(texture => () => texture.dispose()));
 }
 
-function portrait(W, figure, job, clay, panels, ownedImages) {
+function* portrait(W, figure, job, clay, panels, ownedImages) {
   const p = shapeFace(design(job.recipe.id), job.recipe.face),
     materials = [],
     poses = [],
@@ -196,6 +196,7 @@ function portrait(W, figure, job, clay, panels, ownedImages) {
   }
   add(job.collar, detail, 'body');
   add(job.face, scalp, 'face');
+  yield;
   add(job.locks, hair, 'hair');
   add(job.ornaments, pivot, 'ears');
   const mask = W.createCharacterHead3D(pivot, { materials });
@@ -235,7 +236,7 @@ function portrait(W, figure, job, clay, panels, ownedImages) {
   };
 }
 
-export async function assembleActor(W, job, { clay = false } = {}) {
+export async function assembleActor(W, job, { clay = false, schedule } = {}) {
   if (typeof clay !== 'boolean') throw new TypeError('Expected boolean clay option');
   checkPortraitMaps(job);
   const atlasSize = job.powerOfTwo ? (job.quality === 'hero' ? 1024 : 512) : 768;
@@ -286,11 +287,24 @@ export async function assembleActor(W, job, { clay = false } = {}) {
       () => releaseImages(ownedImages)
     );
   };
-  try {
-    head = portrait(W, figure, job, clay, panels, ownedImages);
+  // The first grant built the rig. Pause before face, hair, trim and the
+  // final binding. Direct loaders exhaust these steps synchronously so
+  // their first await is still the original plain-coat transaction.
+  function* parts() {
+    yield;
+    head = yield* portrait(W, figure, job, clay, panels, ownedImages);
+    yield;
     trim = addTrim(W, figure, recipe.id);
     retire = ownRig(W, object);
+    yield;
+  }
+  try {
+    const build = parts();
+    while (!build.next().done) {
+      if (schedule && (!(await schedule.grant()) || schedule.cancelled())) return schedule.discard(dispose);
+    }
     await dress.equip('plain', { node: base.removeFromParent(), skin: true, bindMatrix: base.bindMatrix });
+    if (schedule?.cancelled()) return schedule.discard(dispose);
     actions = createActions(W, figure, {
       profile: recipe.id < 2 ? 'slender' : 'broad',
       longFront: recipe.id === 0 || recipe.id === 2
@@ -454,15 +468,24 @@ export async function assembleActor(W, job, { clay = false } = {}) {
 
 export function createActorLoader(
   W,
-  { worker, prepareBody = false, prepareOutfit = false, powerOfTwo = false, strictWorker = false, clay = false } = {}
+  {
+    worker,
+    prepareBody = false,
+    prepareOutfit = false,
+    splitAssembly = false,
+    powerOfTwo = false,
+    strictWorker = false,
+    clay = false
+  } = {}
 ) {
   return createActorStream({
     worker,
     strictWorker,
     prepareBody,
     prepareOutfit,
+    splitAssembly,
     powerOfTwo,
     preview: recipe => proxy(W, recipe),
-    assemble: job => assembleActor(W, job, { clay })
+    assemble: (job, schedule) => assembleActor(W, job, { clay, schedule })
   });
 }
