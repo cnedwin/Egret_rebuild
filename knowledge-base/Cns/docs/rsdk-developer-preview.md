@@ -14,6 +14,8 @@ Wing 1.9.0 默认使用引擎 7.6.0，请保留 [RSDK 1.3.1](https://github.com/
 
 如果游戏把场景划分成多个区域，可从 `@egret/native-play3d-session` 导入 `createRegionHandoff3D`，异步准备数据。先调用 `focus` 选定区域，再逐帧调用 `pump`，分别限制每帧新开始准备和替换的区域数。对已选区域调用 `invalidate` 后，旧句柄在新内容挂接成功前仍可使用。
 
+套件使用 TypeScript 7.0.2。若已有游戏仍使用 TypeScript 5.9.3，其内置 DOM 类型缺少 3D 声明引用的 WebGPU 名称。请在游戏工程中将 `@webgpu/types@0.1.69` 安装为开发依赖，并在纳入编译的声明文件开头写入 `/// <reference types="@webgpu/types" />`。这只补充类型，无需更改套件的编译器。
+
 TypeScript 和 JavaScript 游戏都能从这个入口导入 `createTemporalAA3D`、`createAutoExposure3D` 等效果设置。Wing 原生适配层会用 `temporal-as-single-frames` 提示时域抗锯齿退回逐帧渲染，用 `screen-effect-left-out` 提示已跳过的屏幕效果。可查看 `renderer.info.features`，确认当前帧有哪些效果不可用。
 
 运行 Wing 导出的游戏时，请查看播放器警告。地形块可切换细节层级。可见的 `MassInstances3D` 转成普通实例组，每个细节层级最多绘制 4,096 个实例（`mass-as-plain-instances`）。若出现 `mass-in-part` 警告，表示播放器已省略该层中距离最远的实例。皮肤和头发使用底层标准材质（`engine-shader-base-material`），体积雾退回距离雾（`volume-as-distance-fog`）。请在目标设备上对照画面。
