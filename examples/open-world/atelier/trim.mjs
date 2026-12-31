@@ -11,7 +11,7 @@ const colors = [
   [0x163342, 0x457384, 0xb7cfd1, 0x359d95, 0x1a202a],
   [0x272b32, 0x65362a, 0xc79a57, 0x9d4332, 0x261d1c]
 ];
-const linear = rgb => [16, 8, 0].map(n => (((rgb >> n) & 255) / 255) ** 2.2);
+const linear = (rgb) => [16, 8, 0].map((n) => (((rgb >> n) & 255) / 255) ** 2.2);
 
 // Weld the seam of each loop. Each batch needs a single material and one draw.
 function surface() {
@@ -50,7 +50,8 @@ export function addTrim(W, figure, id) {
   const [silk, weave, metal, gem, leather] = colors[id].map(linear);
   const { map } = fitBodyShape(figure.shape, { tailored: figure.measurements.tailored });
   const bones = figure.bones,
-    parts = [];
+    parts = [],
+    covered = new Set();
   const material = W.createStandardMaterial3D({
     color: 0xffffff,
     roughness: 0.48,
@@ -58,11 +59,12 @@ export function addTrim(W, figure, id) {
     side: 'double',
     vertexColors: true
   });
-  function attach(name, parent, sheet) {
+  function attach(name, parent, sheet, underRobe = false) {
     const mesh = parent.addChild(new W.Mesh3D(W.createGeometry3D(sheet.data), material));
     mesh.name = name;
     mesh.castShadow = mesh.receiveShadow = true;
     parts.push(mesh);
+    if (underRobe) covered.add(mesh);
     return mesh;
   }
   // Share the rest skeleton. Bind in the unposed support's own frame so
@@ -72,7 +74,7 @@ export function addTrim(W, figure, id) {
       n = p.length / 3;
     const joints = new Uint16Array(4 * n),
       weights = new Float32Array(4 * n);
-    const index = supports.map(b => figure.skeleton.bones.indexOf(b));
+    const index = supports.map((b) => figure.skeleton.bones.indexOf(b));
     for (let i = 0; i < n; i++) {
       const value = Math.min(index.length - 1, Math.max(0, blend(p[i * 3], p[i * 3 + 1], i)));
       const a = Math.min(index.length - 2, Math.floor(value));
@@ -165,7 +167,7 @@ export function addTrim(W, figure, id) {
     sash.stone(x + 0.029 * Math.sin(a), y + 0.021 * Math.cos(a), z + 0.014, 0.009, 0.007, 0.004, metal, 8);
   }
   sash.stone(x, y, z + 0.018, 0.017, 0.016, 0.009, gem);
-  const beltMesh = attach('sash', bones.hips, sash);
+  const beltMesh = attach('sash', bones.hips, sash, true);
   const lower = bones.spine1.position[1],
     higher = bones.spine2.position[1];
   bind(beltMesh, [0, figure.measurements.hipY, 0], [bones.hips, bones.spine1, bones.spine2], (_, height, i) => {
@@ -258,7 +260,12 @@ export function addTrim(W, figure, id) {
     const armTop = [s * 0.18, 1.44, -0.01];
     const origin = map ? map('arm', armTop, side) : armTop;
     const upper = bones['upperArm' + side];
-    bind(attach('mantle' + side, upper, mantle), origin, [bones['clavicle' + side], upper], (_, __, i) => weights[i]);
+    bind(
+      attach('mantle' + side, upper, mantle, true),
+      origin,
+      [bones['clavicle' + side], upper],
+      (_, __, i) => weights[i]
+    );
 
     const cuff = surface();
     const arm = wrap(cuff, 'arm', [s * 0.25, 1.16, -0.01], side, 24);
@@ -290,7 +297,7 @@ export function addTrim(W, figure, id) {
     const m = wrist(0.48, 0.002);
     cuff.stone(...arm.at(m[3], m[0], m[4] + m[2]), 0.012, 0.018, 0.005, metal, 8);
     cuff.stone(...arm.at(m[3], m[0], m[4] + m[2] + 0.004), 0.008, 0.012, 0.006, gem, 8);
-    attach('bracer' + side, bones['foreArm' + side], cuff);
+    attach('bracer' + side, bones['foreArm' + side], cuff, true);
 
     // A leather shaft tapers through the calf, compresses in two folds
     // above the heel and fits under the vamp. The lining rolls over at the top.
@@ -423,8 +430,8 @@ export function addTrim(W, figure, id) {
   // The new shoes replace the proxy boot geometry instead of stacking over it.
   const proxy = figure.meshes.boots,
     previous = proxy.visible;
-  function visible(show) {
-    for (const part of parts) part.visible = show;
+  function visible(show, robe = false) {
+    for (const part of parts) part.visible = show && !(robe && covered.has(part));
     proxy.visible = previous && !show;
   }
   visible(true);

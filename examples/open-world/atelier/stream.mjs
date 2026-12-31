@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { makeIdentity, writeIdentity } from './identity.mjs';
+import { atelierRevision, makeIdentity, writeIdentity } from './identity.mjs';
 import { preparePortrait } from './prepare.mjs';
+
+// Older workers reject unknown face keys, even when their value is zero.
+// Preserve every authored control when the original schema cannot express it.
+function compatibleRecipe(recipe) {
+  const { width, jaw, nose, spacing, mouth, cheek, eyes, ...extra } = recipe.face;
+  if (recipe.shape.lumbar !== undefined || Object.values(extra).some((v) => v !== 0)) return recipe;
+  const face = Object.freeze({ width, jaw, nose, spacing, mouth, cheek, eyes });
+  return Object.freeze({ ...recipe, face });
+}
 
 // Stage off-scene while the current actor keeps playing. A stale or failed job
 // cannot publish a partial outfit. One worker per active request, no orphan jobs.
@@ -8,10 +17,14 @@ export function createActorStream({
   produce = preparePortrait,
   assemble,
   worker,
+  strictWorker = false,
   prepareBody = false,
+  prepareOutfit = false,
   powerOfTwo = false,
   preview
 }) {
+  if (typeof strictWorker !== 'boolean') throw new TypeError('Expected boolean strictWorker');
+  if (typeof prepareOutfit !== 'boolean') throw new TypeError('Expected boolean prepareOutfit option');
   if (typeof powerOfTwo !== 'boolean' || typeof prepareBody !== 'boolean')
     throw new TypeError('Expected boolean powerOfTwo and prepareBody options');
   let serial = 0,
@@ -31,6 +44,7 @@ export function createActorStream({
       const ticket = serial;
       return Promise.resolve().then(() => {
         if (ticket !== serial) return null;
+        if (prepareOutfit) return produce(recipe, quality, { prepareOutfit, powerOfTwo });
         return powerOfTwo ? produce(recipe, quality, { powerOfTwo }) : produce(recipe, quality);
       });
     }
@@ -51,13 +65,24 @@ export function createActorStream({
         else resolve(value);
       }
       stop = () => finish(null);
-      w.onmessage = ({ data }) => (data?.job ? finish(data.job) : finish(null, Error(data?.failure ?? 'Empty actor')));
-      w.onerror = e => finish(null, Error(e.message || 'Portrait worker failed'));
+      w.onmessage = ({ data }) => {
+        if (!data?.job) return finish(null, Error(data?.failure ?? 'Empty actor'));
+        if ((strictWorker || Object.hasOwn(data, 'atelierRevision')) && data.atelierRevision !== atelierRevision)
+          return finish(null, Error('Incompatible portrait worker revision'));
+        if (strictWorker && prepareOutfit && !data.job.outfitMap)
+          return finish(null, Error('Portrait worker omitted prepared outfit'));
+        if (strictWorker && prepareBody && !data.job.body)
+          return finish(null, Error('Portrait worker omitted prepared body'));
+        finish(data.job);
+      };
+      w.onerror = (e) => finish(null, Error(e.message || 'Portrait worker failed'));
       w.onmessageerror = () => finish(null, Error('Portrait transfer failed'));
       try {
         w.postMessage({
-          recipe,
+          recipe: strictWorker ? recipe : compatibleRecipe(recipe),
           quality,
+          ...(strictWorker ? { atelierRevision } : {}),
+          ...(prepareOutfit ? { prepareOutfit } : {}),
           ...(prepareBody ? { prepareBody } : {}),
           ...(powerOfTwo ? { powerOfTwo } : {})
         });

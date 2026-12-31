@@ -16,7 +16,11 @@ Check the final resource list and compressed bytes. Measure the first frame, pea
 
 The character atelier sample in `examples/open-world/atelier/README.md` builds faces, hair, ears, body proportions and clothing from four adult portraits. Generate a cast by seed and index, save edits as recipes and try actions, props and speech. The modules ship in the sample source and use public engine APIs.
 
-A first close-up request shows a distant proxy while loading. The proxy has no detailed expressions. A worker can prepare head geometry, morphs and textures for the scene thread to upload. Swapping a coat preserves the rig. Changing detail replaces the actor, so the game should reapply actions and equipment.
+The single loader shows a proxy during the first close-up request. With the roster, request `far` first if you need a stand-in. The proxy has no detailed expressions. A worker can prepare head geometry, morphs and textures for the scene thread to upload. Swapping a coat preserves the rig. Changing detail replaces the actor, so the game should reapply actions and equipment.
+
+In the sample, `choose` keeps head and body in one study. Lock individual features, undo edits and compare the result. Save with `writeIdentity(recipe, { pinRevision: true })` for version 2. Read old saves with `readIdentity`. Use `actions.hold` for two grips, `actions.setGround` for small local offsets and `options.speechWeight` for articulation.
+
+For a crowd, call `createActorRoster` and update it once per frame. Pass `prepareBody` and `prepareOutfit` to a matching worker to move body, robe and atlas generation off the scene thread. Fit and prewarm in `stage` before a synchronous `commit`. The frame quota counts operations. Measure binding, first draw and total wait independently.
 
 ## Put on a coat and draw a sword
 

@@ -94,35 +94,35 @@ export function createSpeech(track) {
 // Generated offline with trackFromTiming. The test contains the source labels.
 // No waveform, dictionary or text analysis is needed in the game.
 export const sampleLine = {
-  'type': 'face',
-  'name': '风起，渡口见。',
-  'face': 'actor',
-  'layer': 'mouth',
-  'curves': {
-    'times': [
+  type: 'face',
+  name: '风起，渡口见。',
+  face: 'actor',
+  layer: 'mouth',
+  curves: {
+    times: [
       0, 0.05, 0.148, 0.185, 0.253, 0.358, 0.425, 0.569, 0.643, 0.79, 0.87, 1.14, 1.212, 1.255, 1.327, 1.46, 1.52,
       1.608, 1.664, 1.744, 1.8, 1.861, 1.952, 2.015, 2.095, 2.158, 2.22, 2.35, 2.4
     ],
-    'shapes': {
-      'jawOpen': [
+    shapes: {
+      jawOpen: [
         0, 0, 0.08, 0.08, 0.3, 0.3, 0.1, 0.1, 0.14, 0.14, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.36, 0.36, 0.1, 0.1, 0.1,
         0.14, 0.14, 0.7, 0.7, 0.1, 0, 0
       ],
-      'mouthFunnel': [
+      mouthFunnel: [
         0, 0, 0, 0, 0.05, 0.05, 0, 0, 0, 0, 0, 0, 0, 0, 0.3, 0.3, 0, 0.7, 0.7, 0.3, 0.3, 0, 0, 0, 0, 0, 0, 0, 0
       ],
-      'mouthPucker': [
+      mouthPucker: [
         0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.8, 0.8, 0, 0.15, 0.15, 0.8, 0.8, 0, 0, 0, 0, 0, 0, 0, 0
       ],
-      'mouthStretchLeft': [
+      mouthStretchLeft: [
         0, 0, 0.1, 0.1, 0.05, 0.05, 0.18, 0.18, 0.5, 0.5, 0, 0, 0.18, 0.18, 0, 0, 0.18, 0, 0, 0, 0, 0.18, 0.5, 0.5,
         0.05, 0.05, 0.18, 0, 0
       ],
-      'mouthStretchRight': [
+      mouthStretchRight: [
         0, 0, 0.1, 0.1, 0.05, 0.05, 0.18, 0.18, 0.5, 0.5, 0, 0, 0.18, 0.18, 0, 0, 0.18, 0, 0, 0, 0, 0.18, 0.5, 0.5,
         0.05, 0.05, 0.18, 0, 0
       ],
-      'mouthRollLower': [0, 0, 0.6, 0.6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+      mouthRollLower: [0, 0, 0.6, 0.6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     }
   }
 };

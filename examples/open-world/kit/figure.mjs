@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// A person made in code: head, hands, clothes, a long coat and hair over a skeleton with finger, coat and hair bones.
-// Each surface is a sheet of points bent into a tube, so its triangle count can be set, and each point follows the
-// bones nearest to it. The rest pose stands with the arms down and faces +Z; the figure is 1.8 metres tall.
+// Rest pose faces +Z, arms down. Tube panels follow the skeleton.
 
 import { fitBodyShape } from '../atelier/body.mjs';
 
@@ -100,8 +98,10 @@ function sleeveRows(s) {
     [0.1, s * 0.171, 1.44, -0.01, 0.052, 0.062],
     [0.185, s * 0.191, 1.39, -0.01, 0.051, 0.061],
     [0.3, s * 0.21, 1.32, -0.01, 0.046, 0.056],
-    [0.44, s * 0.233, 1.23, -0.009, 0.041, 0.048],
-    [0.55, s * 0.25, 1.16, -0.01, 0.038, 0.042],
+    [0.44, s * 0.233, 1.23, -0.009, 0.043, 0.049],
+    [0.504, s * 0.243, 1.189, -0.013, 0.042, 0.045],
+    [0.55, s * 0.25, 1.16, -0.015, 0.043, 0.046],
+    [0.592, s * 0.256, 1.132, -0.01, 0.041, 0.044],
     [0.658, s * 0.264, 1.094, -0.003, 0.04, 0.044],
     [0.82, s * 0.283, 1.01, 0.006, 0.035, 0.039],
     [1, s * 0.297, 0.92, 0.012, 0.031, 0.036]
@@ -222,7 +222,7 @@ function tube(rows, detail) {
   };
 }
 /** The same tube, closed at its end by drawing the last tenth in to a round tip. */
-function finger(rows) {
+function finger(rows, palmSide = 0, digitSide = 0) {
   const open = tube(rows);
   return (u, v) => {
     const body = Math.min(v / 0.85, 1),
@@ -230,7 +230,27 @@ function finger(rows) {
       point = open(u, body),
       middle = curve(rows, body),
       shrink = Math.sqrt(Math.max(0, 1 - tip * tip));
-    return [mix(middle[0], point[0], shrink), point[1] - tip * middle[3] * 0.9, mix(middle[2], point[2], shrink)];
+    const x = mix(middle[0], point[0], shrink), y = point[1] - tip * middle[3] * 0.9, z = mix(middle[2], point[2], shrink);
+    if (digitSide) {
+      // Broader knuckles, softer pads, flatter backs at the nail. Use the
+      // existing rings so the worker and main thread retain the same budget.
+      const back = Math.max(0, digitSide * Math.sin(u * TAU));
+      const ridge = 0.00063 * bump(body, 0.59, 0.081) + 0.0004 * bump(body, 0.85, 0.061);
+      const nail = 0.00082 * back ** 4 * bump(body, 0.961, 0.084);
+      return [x + digitSide * shrink * (back * ridge - nail), y, z];
+    }
+    if (!palmSide) return [x, y, z];
+    // The thenar pad grows from the heel into the thumb. Cup the margins
+    // without changing the positions of the knuckles or their grip targets.
+    const flank = Math.cos(u * TAU);
+    const mound = Math.max(0, flank) * bump(body, 0.54, 0.18);
+    const arch = flank * flank * bump(body, 0.56, 0.19);
+    const back = Math.max(0, palmSide * Math.sin(u * TAU));
+    const knuckle = bump(body, 0.84, 0.13) * (0.5 + 0.5 * Math.cos((z - 0.014) * TAU / 0.019));
+    return [
+      x + palmSide * (back * 0.00135 * knuckle - 0.005 * mound - 0.0025 * arch),
+      y - 0.0015 * knuckle, z + 0.004 * mound
+    ];
   };
 }
 
@@ -245,6 +265,14 @@ function frame(name) {
 
 function sheets(rows, fit, headless) {
   const list = [];
+  const sleeveFold = (u,v) => {
+    // Bias the diagonal gathers toward the inside of the elbow.
+    const a = u * TAU, tuck = v + 0.023 * Math.sin(a) + 0.007 * Math.cos(2*a);
+    const fold = 0.068 * bump(tuck,0.481,0.021) - 0.026 * bump(tuck,0.517,0.014) +
+      0.078 * bump(v - 0.026 * Math.sin(a),0.574,0.024) +
+      0.038 * bump(tuck,0.623,0.021);
+    return sleeveWeave(u,v) + fold * (0.71 + 0.29 * Math.cos(a));
+  };
   const named = (...parts) =>
     rows.map((row, i) => (parts.some(part => row.name.startsWith(part)) ? i : -1)).filter(i => i >= 0);
   const add = (material, share, aspect, bones, point, root = bones[0]) => {
@@ -283,6 +311,7 @@ function sheets(rows, fit, headless) {
   const wrinkle = (scale, depth) => (u, v) =>
     depth *
     (Math.sin(v * scale + Math.sin(u * TAU * 2) * 1.7) + 0.5 * Math.sin(v * scale * 2.3 + Math.sin(u * TAU * 3 + 1)));
+  const sleeveWeave = wrinkle(27, 0.012);
   add(
     'coat',
     0.13,
@@ -335,7 +364,7 @@ function sheets(rows, fit, headless) {
               [0.7, s * 0.268, 1.07, -0.003, 0.046, 0.05],
               [1, s * 0.297, 0.92, 0.012, 0.04, 0.044]
             ],
-        wrinkle(headless ? 27 : 48, headless ? 0.012 : 0.035)
+        headless ? sleeveFold : wrinkle(48, 0.035)
       ),
       'upperArm' + side
     );
@@ -349,18 +378,19 @@ function sheets(rows, fit, headless) {
         headless
           ? [
               [0, s * 0.292, 0.95, 0.01, 0.02, 0.026],
-              [0.27, s * 0.3, 0.909, 0.015, 0.017, 0.027],
-              [0.47, s * 0.3, 0.881, 0.018, 0.019, 0.036],
-              [0.65, s * 0.305, 0.855, 0.01, 0.018, 0.039],
-              [0.82, s * 0.31, 0.835, 0.006, 0.015, 0.039],
-              [1, s * 0.311, 0.824, 0.005, 0.011, 0.034]
+              [0.23, s * 0.298, 0.914, 0.014, 0.0207, 0.0285],
+              [0.34, s * 0.299, 0.898, 0.016, 0.0205, 0.033],
+              [0.47, s * 0.299, 0.881, 0.02, 0.022, 0.039],
+              [0.65, s * 0.306, 0.855, 0.012, 0.019, 0.042],
+              [0.82, s * 0.312, 0.835, 0.006, 0.0148, 0.041],
+              [1, s * 0.313, 0.824, 0.005, 0.009, 0.038]
             ]
           : [
               [0, s * 0.292, 0.95, 0.01, 0.02, 0.026],
               [0.35, s * 0.302, 0.89, 0.016, 0.017, 0.036],
               [0.8, s * 0.31, 0.835, 0.012, 0.015, 0.041],
               [1, s * 0.313, 0.812, 0.012, 0.011, 0.038]
-            ]
+            ], headless ? s : 0
       )
     );
     // The metacarpals rotate with the wrist. Attaching their outer surface
@@ -380,19 +410,25 @@ function sheets(rows, fit, headless) {
           headless
             ? [
                 0,
-                a[0] - s * 0.004,
-                a[1] + (f === 0 ? 0.012 : 0.014),
-                a[2] - (f === 0 ? 0.023 : (2.5 - f) * 0.005),
-                size * 0.81,
-                size * 0.89
+                a[0] - s * (f === 0 ? 0.001 : 0.004),
+                a[1] + (f === 0 ? 0.021 : 0.022),
+                a[2] - (f === 0 ? 0.025 : (2.5 - f) * 0.005),
+                size * 0.92,
+                size * 0.96
               ]
             : [0, a[0] - s * 0.002, a[1] + 0.022, a[2] - (f === 0 ? 0.014 : 0), size, size],
-          row(0.3, a, headless ? 1.046 : 1.02),
-          row(0.6, b, 0.95),
-          row(0.85, c, 0.86),
-          row(1, [c[0], c[1] - (headless && f === 4 ? 0.016 : 0.02), c[2]], headless ? 0.733 : 0.8)
-        ])
+          ...(headless && f === 0 ? [row(0.12, [a[0] + s * 0.001, a[1] + 0.012, a[2] - 0.015], 1.17)] : []),
+          row(0.3, a, headless ? f === 0 ? 1.147 : 1.065 : 1.02),
+          ...(headless ? [row(0.46, b.map((v,i) => mix(a[i], v, 0.53)), 0.935)] : []),
+          row(0.6, b, headless ? 0.996 : 0.95),
+          ...(headless ? [row(0.728, c.map((v,i) => mix(b[i], v, 0.51)), 0.841)] : []),
+          row(0.85, c, headless ? 0.888 : 0.86),
+          row(1, [c[0], c[1] - (headless ? [0.0175,0.018,0.02,0.018,0.0135][f] : 0.02), c[2]], headless ? 0.72 : 0.8)
+        ], 0, headless ? s : 0)
       );
+      if (headless) {
+        list.at(-1).web = ['hand' + side, 'finger' + f + '0' + side].map(name=>rows.findIndex(row=>row.name===name));
+      }
     }
     add(
       'trousers',
@@ -505,6 +541,13 @@ function fill(sheet, triangles, rows, ends, out) {
         }
         continue;
       }
+      // Keep each finger base inside the palm as the knuckle rolls.
+      if (sheet.web && v < 0.255) {
+        const w = v / 0.255, t = w * w * (3 - 2 * w);
+        out.joints.push(sheet.web[0], sheet.web[1], 0, 0);
+        out.weights.push(1-t,t,0,0);
+        continue;
+      }
       if (sheet.limb) {
         const { joints, start, end, bend } = sheet.limb;
         const k = v < bend - 0.17 || joints[1] === joints[2] ? 0 : 1;
@@ -550,6 +593,187 @@ function fill(sheet, triangles, rows, ends, out) {
     }
 }
 
+// One continuous surface per fitted hand. All loops use the same direction
+// around the body, including on the mirrored hand. Distances are in metres.
+function joinHand(out, panels, rows, side, map) {
+  const sign = side === 'L' ? 1 : -1;
+  const start = out.positions.length / 3, firstIndex = out.indices.length;
+  const bone = name => rows.findIndex(r => r.name === name + side);
+  const hand = bone('hand'), fore = bone('foreArm');
+  function put(p, u, v, joints, weights) {
+    const id = out.positions.length / 3;
+    out.positions.push(...p);
+    out.normals.push(0,0,0);
+    out.tangents.push(1,0,0,-1);
+    out.uvs.push(u,2*v);
+    out.joints.push(...joints);
+    out.weights.push(...weights);
+    return id;
+  }
+  const tri = (a,b,c) => sign > 0 ? out.indices.push(a,b,c) : out.indices.push(a,c,b);
+  function bridge(a,b) {
+    for (let i=0; i<b.length; i++) {
+      const j=(i+1)%b.length;
+      tri(a[i],b[i],a[j]);
+      tri(a[j],b[i],b[j]);
+    }
+  }
+  const point = i => out.positions.slice(3*i,3*i+3);
+  const lerp = (a,b,t) => a.map((x,i)=>mix(x,b[i],t));
+  const palm = [];
+  const cuff = [0,.049,.097,.14,.18,.218,.257,.29,.322,.36,.41,.46,.51,.57,.61,.65,.69,.72,.744,.761,.775];
+  // The radial opening sits over the thenar pad, away from the wrist.
+  for (let r=0;r<cuff.length;r++) {
+    const v=cuff[r], row=[];
+    for (let k=0;k<20;k++) {
+      if (r>8 && r<12 && (k>=18 || k===0)) continue;
+      const h=Math.min(k,20-k), dorsal=k<=10?1:-1;
+      const t=Math.min(1,Math.max(0,(r-13)/7));
+      const ease=t*t*(3-2*t);
+      const knuckle = h%2===0 && h>0 && h<10;
+      const z = h === 0 ? 0.0427 : h === 10 ? -0.0325 : 0.052 - h * 0.0095;
+      const x = h===0 || h===10 ? .312 : .312 + dorsal * (knuckle ? 0.0118 : 0.0081);
+      const y = .828 + (h>=7 ? .00045*(h-7) : 0) + (knuckle?0:.0011);
+      const goal=map('arm',[sign*x,y,z],side);
+      const raw=panels[0].point(sign*k/20,v);
+      const p=lerp(raw,goal,ease);
+      if (r>13) p[1]=mix(panels[0].point(sign*k/20,cuff[13])[1],goal[1],t);
+      p[2]-=.016 * bump(h,0,3.5) * bump(r,10.8,4.1);
+      // Shallow extensor ridges broaden into the knuckles. Leave the
+      // underside and the thumb opening free of the dorsal relief.
+      if (k>=2 && k<=8) {
+        const tendon = bump(r,15,3.4)*.00068 + bump(r,19.4,1.8)*.00105;
+        p[0]+=sign*(knuckle ? tendon : -.35*tendon);
+        p[1]+=knuckle ? 0 : .00052*bump(r,19,2.2);
+      }
+      // A broad cuff blend keeps the inner wrist from folding on steep holds.
+      const w = Math.min(1, v / 0.5), bend = w * w * (3 - 2 * w);
+      const f=Math.min(4,Math.max(1,Math.floor(h/2)));
+      const g=Math.min(4,Math.max(1,Math.ceil(h/2)));
+      const flex=Math.max(0,(r-15)/5)*.28;
+      row[k]=put(p,k/20,v,[hand,fore,bone('finger'+f+'0'),bone('finger'+g+'0')],[bend-flex,1-bend,flex*.5,flex*.5]);
+    }
+    if (r>0) for (let i=0;i<20;i++) {
+      if(r>8 && r<=12 && (i>=17 || i===0))continue;
+      const j=(i+1)%20,prev=palm[r-1];
+      tri(prev[i],row[i],prev[j]);tri(prev[j],row[i],row[j]);
+    }
+    palm.push(row);
+  }
+  // The three webs belong equally to adjacent digits. Their two outer
+  // vertices are shared with the palmar and dorsal knuckle lines.
+  const rim=palm.at(-1), web=[rim[0]];
+  for(let f=1;f<4;f++){
+    const i=2*f+1, p=lerp(point(rim[i]),point(rim[20-i]),.5);
+    p[1]+=.001;
+    web.push(put(p,i/20,.76,[hand,bone('finger'+f+'0'),bone('finger'+(f+1)+'0'),0],[.72,.14,.14,0]));
+  }
+  web.push(rim[10]);
+  for(let f=0;f<5;f++) {
+    const panel = panels[f+1], joints = panel.bones;
+    const n = 2*f;
+    let last;
+    if (f) {
+      last = [web[f-1],rim[n-1],rim[n],rim[n+1],web[f],rim[19-n],rim[20-n],rim[21-n]];
+    } else {
+      last = [palm[8][19],palm[8][0],palm[8][1],palm[9][1],palm[10][1],palm[11][1],palm[12][1],palm[12][0],
+        palm[12][19],palm[12][18],palm[12][17],palm[11][17],palm[10][17],palm[9][17],palm[8][17],palm[8][18]];
+      const saddle = [];
+      for (let i=0; i<16; i++) {
+        const a=i*TAU/16;
+        const p=map('arm',[sign*(.290+Math.sin(a)*.012),.874+Math.cos(a)*.007,.056+Math.cos(a)*.009],side);
+        saddle.push(put(p,i/16,.22,[hand,joints[0],0,0],[.48,.52,0,0]));
+      }
+      bridge(last,saddle);
+      last=saddle;
+    }
+    // Place rings around both bending axes, the nail fold and the free edge.
+    // End before the pole so the cap is a single fan, without a pinched ring.
+    const rings = [f ? .274 : .338, .382,.441,.479,.501,.525,.553,.602,.656,.688,
+      .71,.736,.756,.777,.794,.811,.833,.855,.89,.925,.955,.979,.994];
+    if (f) rings.splice(1,0,.321);
+    const ramp = x => {
+      const t=Math.max(0,Math.min(1,.5+.5*x));
+      return t*t*(3-2*t);
+    };
+    const origin=rows[joints[0]].at, middle=rows[joints[1]].at, distal=rows[joints[2]].at;
+    for (const v of rings) {
+      const next=[];
+      for (let i=0; i<16; i++) {
+        const u=sign*i/16, p=panel.point(u,v);
+        const back=Math.sin(i*TAU/16), across=Math.cos(i*TAU/16);
+        const root=1-ramp((v-.306)/.087), inside=Math.max(0,-back);
+        if (f) {
+          p[2]=mix(origin[2],p[2],1-.17*root);
+          p[0]-=sign*.0036*inside**3*root;
+          p[1]+=(f===2 ? .00334 : .0003)*inside**3*root;
+        }
+        // Keep the contour convex when the broad proximal and narrower distal
+        // joints roll. Weight by distance along the digit, never by proximity to
+        // the nearest bone across its width (which would shear a bent ring).
+        const b=ramp((middle[1]-p[1])/(.0115+.002*inside));
+        const c=ramp((distal[1]-p[1])/(.0095+.002*inside));
+        const a=ramp((origin[1]-p[1])/(f ? .017 : .023)) - (f ? .19*inside*root : 0);
+        const distalBack=f?back:-back;
+        const plate=nailShape(distalBack,v);
+        const vol=Math.max(0,back)*(.00036*bump(v,.512,.055)+.00021*bump(v,.722,.041));
+        const pad=bump(v,.85,.093)*Math.max(0,-distalBack);
+        const flat=plate*(.00019-.00048*distalBack**6);
+        p[0]+=sign*(vol+(f?1:-1)*(flat-.00019*pad));
+        p[2]+=.00041*across*(bump(v,.857,.081)+.44*bump(v,.713,.039));
+        next.push(put(p,(u+1)%1,v,[joints[0],joints[1],joints[2],hand],[a-b,b-c,c,1-a]));
+      }
+      if (last.length === next.length) bridge(last,next);
+      else {
+        // One shared web edge serves two half-steps of the first finger ring.
+        for (let i=0;i<8;i++) {
+          const a=last[i], b=last[(i+1)%8], k=2*i;
+          tri(a,next[k],next[k+1]); tri(a,next[k+1],b); tri(b,next[k+1],next[(k+2)%16]);
+        }
+      }
+      last=next;
+    }
+    const tip=put(panel.point(0,1),0,1,[joints[2],0,0,0],[1,0,0,0]);
+    for (let i=0;i<16;i++) tri(last[i],tip,last[(i+1)%16]);
+  }
+  // Round the interdigital saddle and the proximal crease using the
+  // connected one-ring. Preserve the sampled shaft contact and nail beds.
+  const neighbours = new Map();
+  for(let i=firstIndex;i<out.indices.length;i+=3) {
+    for(let j=0;j<3;j++){
+      const a=out.indices[i+j];
+      if(out.joints[4*a]!==hand || out.weights[4*a+1]>.98)continue;
+      const adj=neighbours.get(a)??[];
+      adj.push(out.indices[i+(j+1)%3]);neighbours.set(a,adj);
+    }
+  }
+  for(let k=0;k<4;k++){
+    const before=out.positions.slice();
+    for(const [a,adj] of neighbours){
+      for(let d=0;d<3;d++){
+        let x=0;
+        for(const b of adj)x+=before[3*b+d];
+        out.positions[3*a+d]=mix(before[3*a+d],x/adj.length,.48);
+      }
+    }
+  }
+  // Smooth over the shared topology, including the thumb saddle.
+  const P=out.positions,N=out.normals,T=out.tangents,I=out.indices;
+  for(let i=firstIndex;i<I.length;i+=3){
+    const a=3*I[i],b=3*I[i+1],c=3*I[i+2];
+    const x=P[b]-P[a],y=P[b+1]-P[a+1],z=P[b+2]-P[a+2],u=P[c]-P[a],v=P[c+1]-P[a+1],w=P[c+2]-P[a+2];
+    for(const k of [a,b,c]){
+      N[k]+=y*w-z*v;N[k+1]+=z*u-x*w;N[k+2]+=x*v-y*u;
+    }
+  }
+  for(let i=start;i<P.length/3;i++){
+    const j=i*3,t=i*4,d=Math.hypot(N[j],N[j+1],N[j+2])||1;
+    const x=N[j]/=d,y=N[j+1]/=d,z=N[j+2]/=d;
+    const h=Math.hypot(x,z);
+    if(h>1e-6){T[t]=z/h;T[t+2]=-x/h;}
+  }
+}
+
 function fitRows(rest, fit) {
   return fit
     ? rest.map(row => ({
@@ -570,6 +794,7 @@ function cut(rest, rows, fit, triangles, headless) {
   });
   const total = list.reduce((sum, sheet) => sum + sheet.share, 0),
     parts = {};
+  let palmCount = 0;
   for (const sheet of list) {
     const out = (parts[sheet.material] ??= {
       positions: [],
@@ -580,12 +805,19 @@ function cut(rest, rows, fit, triangles, headless) {
       weights: [],
       indices: []
     });
-    fill(sheet, (triangles * sheet.share) / total, rows, ends, out);
+    if (headless && triangles === atelierRig.triangles && sheet.material === 'skin') {
+      if (!sheet.web) {
+        const i = list.indexOf(sheet);
+        joinHand(out, list.slice(i,i+6), rows, palmCount++ ? 'R' : 'L', fit);
+      }
+    } else fill(sheet, (triangles * sheet.share) / total, rows, ends, out);
   }
   return parts;
 }
 
 export const atelierRig = Object.freeze({ triangles: 42000, bones: 160, headless: true });
+
+export const atelierRows = map => fitRows(boneRows(atelierRig.bones), map);
 
 export function prepareAtelierBody(shape) {
   const { recipe, map } = fitBodyShape(shape, { tailored: true });
@@ -608,7 +840,9 @@ function checkBody(body, shape, triangles, count, headless) {
     triangles !== atelierRig.triangles ||
     count !== atelierRig.bones ||
     body?.version !== 1 ||
-    Object.keys(shape).some(key => body.shape?.[key] !== shape[key])
+    !body.shape ||
+    Object.keys(body.shape).length !== Object.keys(shape).length ||
+    Object.keys(shape).some(key => !Object.hasOwn(body.shape, key) || body.shape[key] !== shape[key])
   )
     invalid();
   const parts = body.parts;
@@ -676,6 +910,38 @@ function checkBody(body, shape, triangles, count, headless) {
   }
 }
 
+// Rounded rectangular plate tapering towards the cuticle. The opposed thumb
+// has its pad on the side facing the handle, opposite the other four fingers.
+function nailShape(dorsal,v) {
+  if (dorsal<.48 || v<.755 || v>.967) return 0;
+  const length=(v-.863)/.087;
+  const width=(1-dorsal)/(.295+.035*length);
+  return Math.max(0,Math.min(1,(1.36-length**4-width**2)*1.68));
+}
+
+// Derive restrained warmth and the nail bed from the existing ring UVs.
+// This keeps both hands in one skinned draw, including bodies
+// prepared offline. Only a fitted figure has skin exclusively on its hands.
+function handTones(out, rows) {
+  const colors = new Float32Array(out.positions.length).fill(1);
+  for (let i = 0; i < colors.length / 3; i++) {
+    const name = rows[out.joints[i * 4]].name;
+    if (!name.startsWith('finger')) continue;
+    const u = Math.fround(out.uvs[2 * i]), v = Math.fround(out.uvs[2 * i + 1]) / 2;
+    const back = (name.endsWith('L') ? 1 : -1) * Math.sin(TAU * u);
+    const dorsal = name[6] === '0' ? -back : back;
+    const nail = nailShape(dorsal,v);
+    const edge = nail * (bump(v,.925,.018) + .4*bump(v,.794,.017));
+    const fold = Math.max(0,dorsal)*bump(v,.776,.012) + .7*(1-Math.abs(back))*bump(v,.315,.061);
+    const pad = (.76*bump(v,.91,.132)+.39*bump(v,.505,.065)+.26*bump(v,.727,.048)+
+      .23*bump(v,.306,.087)) * (1-.76*nail);
+    colors[3 * i] = 1 + .126*nail + .124*edge - .042*fold;
+    colors[3 * i + 1] = 1 - .182*pad + .052*nail + .192*edge - .127*fold;
+    colors[3 * i + 2] = 1 - .142*pad + .183*nail + .20*edge - .117*fold;
+  }
+  return colors;
+}
+
 const models = new WeakMap();
 function model(W, triangles, count, fit, headless, owned, prepared) {
   if (!models.has(W)) models.set(W, new Map());
@@ -686,7 +952,7 @@ function model(W, triangles, count, fit, headless, owned, prepared) {
   const rows = fitRows(rest, fit);
   const parts = prepared ? prepared.parts : cut(rest, rows, fit, triangles, headless);
   const geometries = Object.entries(parts).map(([material, out]) => {
-    const geometry = W.createGeometry3D(out);
+    const geometry = W.createGeometry3D(headless && material === 'skin' ? { ...out, colors: handTones(out, rows) } : out);
     geometry.setAttribute('tangent', new W.Attribute3D(new Float32Array(out.tangents), 4));
     geometry.setAttribute('joints', new W.Attribute3D(new Uint16Array(out.joints), 4));
     geometry.setAttribute('weights', new W.Attribute3D(new Float32Array(out.weights), 4));
@@ -752,7 +1018,7 @@ export function createFigure(
   object.updateWorldMatrices();
   const skeleton = new W.Skeleton3D(bones);
   for (const { material, geometry } of geometries) {
-    const mesh = new W.Mesh3D(geometry, W.createStandardMaterial3D({ metallic: 0, ...looks[material] }));
+    const mesh = new W.Mesh3D(geometry, material === 'skin' && headless && W.createSkinMaterial3D ? W.createSkinMaterial3D({color:skin,vertexColors:true,roughness:.76,stylization:.35,contour:.7,rim:.85,rimColor:0xbdd6ff,rimWidth:.074,shadowSoftness:.221,thickness:.021,curvature:24}) : W.createStandardMaterial3D({ metallic: 0, ...looks[material] }));
     mesh.name = material;
     mesh.castShadow = mesh.receiveShadow = true;
     object.addChild(mesh);

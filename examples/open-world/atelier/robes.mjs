@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Garments on a shared neck and shoulder loft, expressed in millimetres.
 const { sin, cos, PI, abs, min, max, exp, sqrt, asin } = Math;
-const cl = x => min(1, max(0, x));
-const smooth = x => cl(x) ** 2 * (3 - 2 * cl(x));
+const cl = (x) => min(1, max(0, x));
+const smooth = (x) => cl(x) ** 2 * (3 - 2 * cl(x));
 const fade = (from, to, x) => smooth((x - from) / (to - from));
-const bell = t => exp(-t * t);
+const bell = (t) => exp(-t * t);
 const tau = 2 * PI;
 
 // Neck, trapezius, shoulder and upper torso. Each row gives the depth
@@ -94,10 +94,14 @@ export function robes(g, p) {
     const larynx = bell((d - 132) / 11) * bell(k / 0.23);
     const x = sin(a),
       f = cos(a);
-    const tendon = (p.male ? 3.7 : 2.55) * h * muscle;
+    const tendon = (p.male ? 2.53 : 2.04) * h * muscle;
     const hollow = bell(k / 0.28) * bell((d - 158) / 12);
-    const ridge = (2.4 * bell((d - 157 + 12 * k) / 5) - 1.56 * bell((d - 148 + 7 * k) / 5)) * sin(min(PI, k * 2.52));
-    return [x * (w + tendon), -d, z + f * (r + tendon + ridge - 4.1 * hollow) + (p.male ? 3.25 : 0.9) * larynx];
+    const ridge = (1.74 * bell((d - 157 + 12 * k) / 5) - 0.91 * bell((d - 148 + 7 * k) / 5)) * sin(min(PI, k * 2.52));
+    return [
+      x * (w + tendon + (p.male ? 4.2 : 0) * fade(80, 113, d) * (1 - fade(134, 166, d))),
+      -d,
+      z + f * (r + tendon + ridge - 4.1 * hollow) + (p.male ? 1.64 : 0.9) * larynx
+    ];
   }
   p.neck = neck;
   // A few millimetres of thickness allow even the close collar to clear the neck.
@@ -140,15 +144,53 @@ export function robes(g, p) {
     // Bias creases towards the fastening side, never across the full chest.
     const cinch = bell((d - 505 + sin(a) * 64) / 113);
     dr += cinch * (1.5 * sin(0.058 * d - 4.2 * a) + 0.56 * sin(0.091 * d - 7.3 * a));
-    const x = (w + dr) * sin(a);
     const f = cos(a);
+    if (p.longCoat && !p.male) {
+      // Fit the outer cloth under the arm and over the ribs. Blend out
+      // above the waistband and leave the neck and head anchors untouched.
+      const upper = fade(155, 236, d) * (1 - fade(430, 540, d));
+      const width =
+        w +
+        dr -
+        12 * bell((d - 288) / 55) +
+        2.2 * bell((d - 352) / 51) -
+        5 * bell((d - 438) / 79) -
+        7 * bell((d - 526) / 97) * (1 - fade(522, 619, d));
+      const x = width * sin(a);
+      const side = abs(x);
+      const arch = d - 218 + 0.148 * side;
+      const shoulder = fade(149, 203, d) * (1 - fade(228, 323, d));
+      const lift = shoulder * (16 - 11 * fade(87, 160, side)) * fade(23, 74, side);
+      // A slight ridge below the standing collar, then a gentle hollow.
+      const ridge =
+        (3.1 * bell(arch / 16) - 2.7 * bell((arch - 27) / 21)) * fade(10, 46, side) * (1 - fade(117, 154, side));
+      const line = d - (id === 0 ? 347 : 348) + 36 * ((side - 68) / 65) ** 2;
+      const span = line < 0 ? 94 : 72;
+      const underarm = 1 - fade(94, 151, side);
+      const bridge = 0.18 + 0.82 * (bell((x - 72) / 49) + bell((x + 72) / 49));
+      // Carry the increase outwards in the cloth, with a soft transition to the sternum.
+      const fit = p.frontEase || 0;
+      const front =
+        (id === 0 ? 53 : 50) * bell(line / span) * bridge * underarm +
+        fit * 21 * bell((d - 341) / (d < 341 ? 89 : 82)) * (0.21 + 0.79 * bell((side - 63) / 61)) * underarm;
+      const ease = 6 * bell((d - 448) / 58);
+      const crease = side - 79 + (d - 417) * 0.21;
+      const drape = (2.6 * bell(crease / 14) - 2.2 * bell((crease - 16) / 9)) * bell((d - 471) / 79);
+      const relief =
+        f > 0
+          ? (front + ridge - ease + drape - 6 * bell((d - 280) / 59) + 5.5 * bell((d - 378) / 91) * bell(x / 35)) * f
+          : 0;
+      const back = 9 * bell((d - 515) / 84) * max(0, -f) ** 2;
+      return [x, -d + lift, z + (r + dr - 4 * upper) * f + relief + back];
+    }
+    const x = (w + dr) * sin(a);
     const chest = p.male ? 9 * bell((d - 320) / 76) : 18 * bell((d - 367) / 79);
     const rise = chest * max(0, f) * (0.3 + 0.84 * (bell((x - 65) / 51) + bell((x + 65) / 51)));
     const hollow = 9 * bell((d - 515) / 84) * max(0, -f) ** 2;
     return [x, -d, z + (r + dr) * f + rise + hollow];
   }
   function tube(m, n, fn, r, k = 5) {
-    strand(m, n, fn, t => (typeof r === 'number' ? r : r(t)), 1, k);
+    strand(m, n, fn, (t) => (typeof r === 'number' ? r : r(t)), 1, k);
   }
   function bead(m, [x, y, z], w, h = w, b = w) {
     grid(m, id === 3 ? 8 : 10, id === 3 ? 4 : 6, (u, v) => {
@@ -279,8 +321,8 @@ export function robes(g, p) {
         tube(
           gold,
           56,
-          t => stitch(0.48 + 0.51 * t, 0),
-          t => 0.38 + 0.1 * sin(PI * t),
+          (t) => stitch(0.48 + 0.51 * t, 0),
+          (t) => 0.38 + 0.1 * sin(PI * t),
           5
         );
         for (let i = 0; i < 7; i++) {
@@ -289,7 +331,7 @@ export function robes(g, p) {
           leaf(gold, (q, k) => stitch(at + q, sign * (q * 129 + k)), 0.039, 2.95);
           leaf(gold, (q, k) => stitch(at + q * 0.9, -sign * (q * 103 + k)), 0.033, 2.37);
         }
-        if (s === 1) tube(gold, 24, t => stitch(0.99 + 0.74 * t, 0.0), 0.45);
+        if (s === 1) tube(gold, 24, (t) => stitch(0.99 + 0.74 * t, 0.0), 0.45);
         // An unpatterned secondary silk panel folds over the shoulder. The
         // root tucks inside the diagonal lapel, the edge turns into the back.
         const drape = mat(0x416c61, 0.72);
@@ -311,8 +353,8 @@ export function robes(g, p) {
         tube(
           binding,
           59,
-          u => silk(u, 0.923, 0.44),
-          u => 0.79 * fade(0.015, 0.2, u) * (1 - fade(0.81, 0.99, u)),
+          (u) => silk(u, 0.923, 0.44),
+          (u) => 0.79 * fade(0.015, 0.2, u) * (1 - fade(0.81, 0.99, u)),
           5
         );
       } else {
@@ -327,7 +369,7 @@ export function robes(g, p) {
     const stone = [tip[0], tip[1], tip[2] + 2.7];
     bead(jewel, stone, 5.1 * size, 6 * size, 3 * size);
     if (id === 0) {
-      tube(gold, 6, t => [stone[0], stone[1] - 18 * t, stone[2] + 2 + 6 * t], 0.64);
+      tube(gold, 6, (t) => [stone[0], stone[1] - 18 * t, stone[2] + 2 + 6 * t], 0.64);
       bead(light, [stone[0], stone[1] - 18, stone[2] + 8], 2.66, 4.25, 2.66);
     }
   } else {
@@ -340,13 +382,15 @@ export function robes(g, p) {
     if (id === 1)
       grid(lapel, 5, 22, (u, v) => band((u - 0.5) * 23 + 48 * fade(179, 269, 292 - 112 * v), 292 - 112 * v, 3.16));
     for (const s of [-1, 1]) {
-      if (id === 1) tube(gold, 18, t => band(11.5 * s + 48 * fade(179, 269, 180 + 110 * t), 180 + 110 * t, 3.84), 0.97);
+      if (id === 1)
+        tube(gold, 18, (t) => band(11.5 * s + 48 * fade(179, 269, 180 + 110 * t), 180 + 110 * t, 3.84), 0.97);
       if (id === 1)
         for (const b of [clasp, clasp + 42]) {
           tube(
             gold,
             13,
-            t => band(s * (2 + 21 * sin(PI * t)) + 48 * fade(179, 269, b), b + 4 * sin(tau * t), b === clasp ? 6.3 : 5),
+            (t) =>
+              band(s * (2 + 21 * sin(PI * t)) + 48 * fade(179, 269, b), b + 4 * sin(tau * t), b === clasp ? 6.3 : 5),
             1.28
           );
         }
@@ -376,8 +420,8 @@ export function robes(g, p) {
         };
         grid(j === 0 ? lapel : binding, 30, 6, (u, v) => plate(s === 1 ? 1 - u : u, v));
         grid(lapel, 30, 1, (u, v) => plate(u, 1, -8 * v));
-        for (const t of [0.04, 0.88]) tube(gold, 25, u => plate(u, t, 1.1), t < 0.1 ? 2.6 : 1.62);
-        tube(binding, 24, u => plate(u, 0.22, 1.5), 2, 4);
+        for (const t of [0.04, 0.88]) tube(gold, 25, (u) => plate(u, t, 1.1), t < 0.1 ? 2.6 : 1.62);
+        tube(binding, 24, (u) => plate(u, 0.22, 1.5), 2, 4);
         for (const u of [0.245, 0.371, 0.498, 0.624, 0.751]) {
           const [x, y, z] = plate(u, 0.54, 0.86);
           bead(gold, [x, y, z], 2.7, 2.7, 2.7);
@@ -392,10 +436,10 @@ export function robes(g, p) {
       }
       // Lacing across the cuirass, with a scalloped throat-guard above it.
       for (let i = 0; i < 2; i++) {
-        tube(gold, 22, t => clothPoint(s * (0.038 + 0.73 * t), 215 + 7 * i + 14 * t - 4 * sin(PI * t), 4.4), 1.28);
+        tube(gold, 22, (t) => clothPoint(s * (0.038 + 0.73 * t), 215 + 7 * i + 14 * t - 4 * sin(PI * t), 4.4), 1.28);
       }
       // Continuous rolled trim round the gorget, tangent at the back and centre.
-      tube(gold, 80, u => edge(s, u, 27.4 + 2.85 * cos(u * 9 * PI), 8.6), 1.31);
+      tube(gold, 80, (u) => edge(s, u, 27.4 + 2.85 * cos(u * 9 * PI), 8.6), 1.31);
     }
     const front = (x, d, z = 0) => {
       const half = clothPoint(PI / 2, d)[0];
@@ -424,11 +468,11 @@ export function robes(g, p) {
         tube(
           gold,
           62,
-          t => {
+          (t) => {
             const [x, y, z] = vine(t, k);
             return [x + 0.96 * s * sin(1.47 * t), y, z + 0.96 * cos(1.47 * t)];
           },
-          t => 0.94 - 0.22 * t
+          (t) => 0.94 - 0.22 * t
         );
       for (let j = 0; j < 7; j++) {
         const a = 0.079 + 0.086 * j;

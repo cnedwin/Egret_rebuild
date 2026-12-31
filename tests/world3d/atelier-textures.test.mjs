@@ -4,21 +4,21 @@ import { Buffer } from 'node:buffer';
 import test from 'node:test';
 import * as W from '@egret/engine/world3d';
 import { assembleActor, createActorLoader } from '../../examples/open-world/atelier/actor.mjs';
-import { preparePortrait } from '../../examples/open-world/atelier/prepare.mjs';
+import { preparePortrait, buffers } from '../../examples/open-world/atelier/prepare.mjs';
 
 const input = { id: 0 };
-// Each entry pairs play and hero. The RGB samples come from the original fields
+// Each entry pairs play and hero. The RGB samples come from the authored fields
 // at the glint in UV space. Allow a rounding step across math libraries.
 const maps = {
-  thicknessMap: { original: [48, 128], power: [64, 128], play: [250, 22, 0], hero: [250, 22, 0] },
+  thicknessMap: { original: [48, 128], power: [64, 128], play: [247, 44, 0], hero: [247, 43, 0] },
   faceShadowMap: { original: [72, 192], power: [64, 256], play: [162, 97, 255], hero: [161, 99, 255] },
-  metallicRoughnessMap: { original: [192, 512], power: [128, 512], play: [255, 237, 0], hero: [255, 232, 0] },
-  threads: { original: [288, 768], power: [256, 512], play: [218, 212, 208], hero: [219, 214, 210] },
-  strandMap: { original: [192, 512], power: [256, 512], play: [135, 232, 255], hero: [163, 233, 255] },
+  metallicRoughnessMap: { original: [192, 512], power: [128, 512], play: [255, 242, 0], hero: [255, 255, 0] },
+  threads: { original: [288, 768], power: [256, 512], play: [223, 231, 248], hero: [227, 236, 254] },
+  strandMap: { original: [192, 512], power: [256, 512], play: [168, 197, 255], hero: [159, 189, 255] },
   weave: { original: [192, 512], power: [128, 512], play: [251, 251, 251], hero: [245, 245, 245] },
-  sparkle: { original: [96, 256], power: [128, 256], play: [166, 179, 188], hero: [200, 216, 228] },
-  eyeMap: { original: [192, 512], power: [256, 512], play: [107, 107, 108], hero: [122, 122, 123] },
-  pigment: { original: [384, 1024], power: [512, 1024], play: [199, 187, 193], hero: [201, 190, 196] }
+  sparkle: { original: [96, 256], power: [128, 256], play: [133, 143, 151], hero: [200, 216, 228] },
+  eyeMap: { original: [192, 512], power: [256, 512], play: [78, 74, 71], hero: [86, 83, 81] },
+  pigment: { original: [384, 1024], power: [512, 1024], play: [219, 211, 216], hero: [220, 213, 218] }
 };
 
 function square(image, side, name) {
@@ -64,21 +64,38 @@ async function outfit(actor, side) {
   const third = Math.round(side / 3);
   const cuff = [2, side - 2, side - third + 2, side - 2];
   assert.deepEqual(
-    bounds.map(piece => piece.map(Math.round)),
+    bounds.map((piece) => piece.map(Math.round)),
     [[2, side - 2, 2, third - 2], [2, side - 2, third + 2, side - third - 2], cuff, cuff]
   );
 }
 
 for (const [index, quality] of ['play', 'hero'].entries()) {
-  test(`${quality} preserves the original portrait and brocade unless explicitly requested`, async t => {
+  const channels =
+    quality === 'play'
+      ? maps
+      : { ...maps, normalMap: { original: [0, 1024], power: [0, 1024], hero: [126, 124, 255] } };
+  test(`${quality} keeps the authored size and colors with power-of-two sizing off`, async (t) => {
     const original = preparePortrait(input, quality);
     const disabled = preparePortrait(input, quality, { powerOfTwo: false });
-    const fields = ['recipe', 'quality', 'headScale', 'eyeDrop', 'collar', 'face', 'ornaments', 'locks', 'images'];
+    const fields = [
+      'recipe',
+      'quality',
+      'headScale',
+      'eyeDrop',
+      'clothTile',
+      'collar',
+      'face',
+      'ornaments',
+      'locks',
+      'images'
+    ];
+    assert.deepEqual(disabled.clothTile, original.clothTile);
     for (const job of [original, disabled]) {
+      square(job.clothTile, index ? 256 : 128, 'embroidery');
       assert.deepEqual(Object.keys(job).sort(), fields.toSorted());
-      assert.deepEqual(Object.keys(job.images).sort(), Object.keys(maps).sort());
+      assert.deepEqual(Object.keys(job.images).sort(), Object.keys(channels).sort());
     }
-    for (const [name, expected] of Object.entries(maps)) {
+    for (const [name, expected] of Object.entries(channels)) {
       const image = original.images[name];
       square(image, expected.original[index], name);
       sample(image, 0.585, 0.552, expected[quality], 1, name);
@@ -90,15 +107,15 @@ for (const [index, quality] of ['play', 'hero'].entries()) {
     await outfit(actor, 768);
   });
 
-  test(`${quality} uses per-map power-of-two sizes and keeps the outfit panels aligned`, async t => {
+  test(`${quality} uses per-map power-of-two sizes and keeps the outfit panels aligned`, async (t) => {
     const prepareBody = quality === 'play';
     const job = preparePortrait(input, quality, { powerOfTwo: true, prepareBody });
     assert.equal(job.powerOfTwo, true);
     assert.equal(Object.hasOwn(job, 'body'), prepareBody);
-    assert.deepEqual(Object.keys(job.images).sort(), Object.keys(maps).sort());
+    assert.deepEqual(Object.keys(job.images).sort(), Object.keys(channels).sort());
     const actor = await assembleActor(W, job);
     t.after(() => actor.dispose());
-    for (const [name, expected] of Object.entries(maps)) {
+    for (const [name, expected] of Object.entries(channels)) {
       const texture = actor.head.images[name];
       assert.equal(texture.colorSpace, 'linear');
       square(texture.source, expected.power[index], name);
@@ -107,7 +124,7 @@ for (const [index, quality] of ['play', 'hero'].entries()) {
   });
 }
 
-test('inline portrait preparation honors the texture option', async t => {
+test('inline portrait preparation honors the texture option', async (t) => {
   const loader = createActorLoader(W, { powerOfTwo: true });
   t.after(() => loader.dispose());
   assert.equal(await loader.load(input, 'play'), true);
@@ -115,7 +132,7 @@ test('inline portrait preparation honors the texture option', async t => {
   await outfit(loader.current, 512);
 });
 
-test('a worker ignoring the requested texture sizes cannot displace the live actor', async t => {
+test('a worker ignoring the requested texture sizes cannot displace the live actor', async (t) => {
   let legacy;
   let stopped = 0;
   const loader = createActorLoader(W, {
@@ -149,4 +166,57 @@ test('a worker ignoring the requested texture sizes cannot displace the live act
     live.update(1 / 60);
   }
   assert.equal(stopped, 3);
+});
+
+test('background sewing survives transfer, sitting, refitting and two levels of detail', async (t) => {
+  for (const [id, quality] of [
+    [0, 'play'],
+    [3, 'hero']
+  ]) {
+    const input = { id };
+    const original = preparePortrait(input, quality, { powerOfTwo: true, prepareBody: true });
+    assert.equal(original.garment, undefined);
+    assert.equal(original.outfitMap, undefined);
+    const ref = await assembleActor(W, original);
+    t.after(() => ref.dispose());
+    const raw = preparePortrait(input, quality, { powerOfTwo: true, prepareBody: true, prepareOutfit: true });
+    const job = structuredClone(raw, { transfer: buffers(raw) });
+    assert.equal(raw.garment.positions.byteLength, 0);
+    assert.equal(raw.outfitMap.data.byteLength, 0);
+    await assert.rejects(
+      assembleActor(W, { ...job, outfitMap: { ...job.outfitMap, width: 1 } }),
+      /Invalid prepared outfit/
+    );
+    const worker = await assembleActor(W, job);
+    t.after(() => worker.dispose());
+    await Promise.all([ref.outfit(true), worker.outfit(true)]);
+    assert.equal(worker.dress.get('overcoat').material.map.source.data, job.outfitMap.data);
+    const compare = () => {
+      const a = ref.dress.get('atelierRobe').geometry,
+        b = worker.dress.get('atelierRobe').geometry;
+      for (const key of ['position', 'normal', 'color', 'uv', 'weights', 'joints']) {
+        const left = a.getAttribute(key).data,
+          right = b.getAttribute(key).data;
+        assert.equal(right.length, left.length);
+        assert.equal(
+          right.findIndex((v, i) => v !== left[i]),
+          -1,
+          quality + ' ' + key
+        );
+      }
+      assert.deepEqual(b.index.data, a.index.data);
+    };
+    compare();
+    for (const a of [ref, worker]) {
+      a.actions.set('meditate');
+      for (let i = 0; i < 12; i++) a.update(1 / 20);
+    }
+    compare();
+    for (const a of [ref, worker]) {
+      assert.ok(await a.outfit(false));
+      assert.ok(await a.outfit(true));
+      a.update(1 / 30);
+    }
+    compare();
+  }
 });

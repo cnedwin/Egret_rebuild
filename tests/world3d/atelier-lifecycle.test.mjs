@@ -186,6 +186,11 @@ function resources(actor) {
 }
 
 const input = { id: 0, face: { eyes: 0.75, width: -0.45 }, shape: { height: 1.69, shoulders: 0.91 } };
+// The default port speaks the original full seven-control wire format for these inputs.
+function originalRecipe(recipe) {
+  const { width, jaw, nose, spacing, mouth, cheek, eyes } = recipe.face;
+  return { ...recipe, face: { width, jaw, nose, spacing, mouth, cheek, eyes } };
+}
 let transferred;
 function prepared() {
   if (!transferred) {
@@ -212,7 +217,8 @@ test('prepared mesh transfer, silhouette upgrade, animation, clothing, expressio
   const scene = new W.Scene3D();
   scene.addChild(far.object);
   const job = prepared();
-  assert.deepEqual(job.recipe, list[0].message.recipe);
+  assert.deepEqual(originalRecipe(job.recipe), list[0].message.recipe);
+  assert.deepEqual(job.recipe, makeIdentity(list[0].message.recipe));
   list[0].onmessage({ data: { job } });
   assert.equal(await loaded, true);
   assert.equal(far.object.parent, undefined);
@@ -410,7 +416,7 @@ test('bad body data cannot retire a live actor and worker bodies require explici
   t.after(() => loader.dispose());
   const job = prepared();
   const done = loader.load(input, 'play');
-  assert.deepEqual(list[0].message, { recipe: job.recipe, quality: 'play' });
+  assert.deepEqual(list[0].message, { recipe: originalRecipe(job.recipe), quality: 'play' });
   list[0].onmessage({ data: { job } });
   assert.equal(await done, true);
   const live = loader.current;

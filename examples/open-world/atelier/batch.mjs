@@ -4,20 +4,20 @@
 const { sin, cos, PI, hypot } = Math,
   T = PI * 2;
 const minus = (a, b) => a.map((x, i) => x - b[i]);
-const unit = a => {
+const unit = (a) => {
   let s = hypot(...a) || 1;
-  return a.map(x => x / s);
+  return a.map((x) => x / s);
 };
 const cross = ([x, y, z], [a, b, c]) => [y * c - z * b, z * a - x * c, x * b - y * a];
 export function drawing(reduced = false) {
   const batches = new Map();
   const mat = (color, roughness = 0.6, metallic = 0, glow = 0) => ({ color, roughness, metallic, glow });
-  function grid(m, nu, nv, fn) {
+  function grid(m, nu, nv, fn, uScale = 1, uOffset = 0) {
     // Subsample the same lattice in every pose. Keep poles, seam endpoints,
     // the central meridian and the original UVs, including the eyelid rims.
     const uCount = nu,
       vCount = nv;
-    const segments = n => (n < 7 ? n : n < 12 ? 6 : 2 * Math.ceil(n * 0.27));
+    const segments = (n) => (n < 7 ? n : n < 12 ? 6 : 2 * Math.ceil(n * 0.27));
     if (reduced) {
       nu = segments(nu);
       nv = segments(nv);
@@ -32,7 +32,7 @@ export function drawing(reduced = false) {
           v = nv === vCount ? j / nv : Math.round((j * vCount) / nv) / vCount;
         const p = fn(u, v),
           k = start + j * (nu + 1) + i;
-        uv.push(u, v);
+        uv.push(uOffset + u * uScale, v);
         pos.push(p[0], p[1], p[2]);
         if (p.length > 3) col.push(p[3], p[4], p[5]);
         if (j && i) idx.push(k - nu - 2, k - nu - 1, k, k - nu - 2, k, k - 1);
@@ -61,13 +61,13 @@ export function drawing(reduced = false) {
         d = unit(minus(trace(Math.min(1, t + 0.0001)), trace(Math.max(0, t - 0.0001))));
       const a = unit(cross(d, last ?? (Math.abs(d[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1]))),
         b = unit(cross(d, a));
-      last = b.map(x => -x);
+      last = b.map((x) => -x);
       frames.push([p, a, b]);
     }
     grid(m, sides, n, (u, t) => {
       const [p, a, b] = frames[Math.round(t * n)],
         r = typeof width === 'function' ? width(t) : width;
-      return [0, 1, 2].map(i => p[i] + r * (cos(u * T) * a[i] + flat * sin(u * T) * b[i]));
+      return [0, 1, 2].map((i) => p[i] + r * (cos(u * T) * a[i] + flat * sin(u * T) * b[i]));
     });
   }
   return { mat, orb, strand, grid, batches };
@@ -77,7 +77,7 @@ export function drawing(reduced = false) {
 // below are millimetres on the REST mesh, shared by all expression targets.
 function jawPlanes(rest, colors, chin) {
   const response = new Float32Array(rest.length);
-  const smooth = u => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+  const smooth = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
   const bell = (x, r) => Math.exp(-(x * x) / (r * r));
   for (let i = 0; i < rest.length; i += 3) {
     const x = Math.abs(rest[i]),
@@ -94,7 +94,7 @@ function jawPlanes(rest, colors, chin) {
       (32 * (z + 7.5) * back) / 108.16;
     const t = (h - level) / hypot(1, slope);
     const gate = smooth((z + 15) / 23) * smooth((74 - z) / 16) * smooth((x - 6) / 19) * smooth((h - 31) / 19);
-    const turn = gate * (0.105 * bell(t + 6, 8.2) - 0.132 * bell(t - 6, 7.8));
+    const turn = gate * (0.078 * bell(t + 6, 8.2) - 0.097 * bell(t - 6, 7.8));
     // Restrict normal tilt to the cheek. Avoid a second specular rim along the chin.
     response[i + 1] = turn;
     response[i + 2] = turn * 0.09 * smooth((z + 6) / 25);
@@ -102,9 +102,9 @@ function jawPlanes(rest, colors, chin) {
     // into the changing direction of the neck muscle. This is not a screen mask.
     const neck = smooth((x - 6) / 14) * smooth((z + 27) / 17) * smooth((74 - z) / 19) * smooth((138 - h) / 24);
     const jaw =
-      gate * (0.381 * smooth((t + 1.7) / 8.15) * bell(t - 10, 24) + 0.043 * bell(t - 16, 28) - 0.075 * bell(t + 5, 10));
-    const lobe = 0.173 * bell(z - 3, 10) * bell(h - 33, 7) * smooth((h - 20) / 8);
-    const muscle = 0.118 * bell(z - 0.365 * (h - 60), 12) - 0.042 * bell(z + 15 - 0.33 * (h - 60), 10);
+      gate * (0.2 * smooth((t + 1.7) / 8.15) * bell(t - 10, 24) + 0.043 * bell(t - 16, 28) - 0.075 * bell(t + 5, 10));
+    const lobe = 0.124 * bell(z - 3, 10) * bell(h - 33, 7) * smooth((h - 20) / 8);
+    const muscle = 0.084 * bell(z - 0.365 * (h - 60), 12) - 0.042 * bell(z + 15 - 0.33 * (h - 60), 10);
     const shade =
       neck *
       (jaw +
@@ -182,8 +182,8 @@ export function compile(draw, poses = [], chin = 94, reduced = false) {
           uv[j + 1] = 0.5 + Math.max(-123, pos[i + 1]) / 260;
         }
         if (m.tag === 'eye') {
-          uv[j] = 0.5 + (pos[i] - Math.sign(pos[i]) * (m.eye - 1.08)) / 36;
-          uv[j + 1] = 0.5 + (pos[i + 1] - 0.4) / 36;
+          uv[j] = 0.5 + (pos[i] - Math.sign(pos[i]) * (m.eye - 1.14)) / 36;
+          uv[j + 1] = 0.5 + (pos[i + 1] - 0.64) / 36;
         }
       }
     if (!pos.every(Number.isFinite) || !col.every(Number.isFinite) || (col.length && col.length !== pos.length))
