@@ -324,6 +324,7 @@ test('optional browser APIs must be exported, even when strict conversion finds 
     export { createGestures as other };
   `;
   for (const sample of [
+    'export const sample=1\n!sample, createGestures = () => {}',
     'export const sample=1\nvoid 0, createGestures()',
     'export const note=`ran: ${void 0, createGestures()}`',
     'export const sample=1\nvoid 0, createGestures = () => {}',
@@ -335,7 +336,10 @@ test('optional browser APIs must be exported, even when strict conversion finds 
   for (const sample of [
     'export const first = () => {\n  return 1;\n}, createGestures = () => {};',
     'export const first =\n  42, createGestures = () => {};',
-    'export const first = () =>\n  42, createGestures = () => {};'
+    'export const first = () =>\n  42, createGestures = () => {};',
+    'export const first = 1 +\n  2, createGestures = () => {};',
+    'export const first = 1\n  + 2, createGestures = () => {};',
+    'export const first = 1\n  ? true\n  : false, createGestures = () => {};'
   ]) {
     put('engine.mjs', sample);
     assert.equal(inspectEngineBundle(args.engine).features.gestures, true, sample);

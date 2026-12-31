@@ -150,6 +150,10 @@ export function inspectEngineBundle(enginePath) {
   };
 }
 
+// sourceTokens splits most multi-character operators. Neither side of an infix
+// operator ends a declaration, even with a newline before or after it.
+const infix = new Set(', . ?. = + - * / % & | ^ < > ? : in instanceof'.split(' '));
+
 // A source filter needs the public class, the display setter and a compiler in this very file.
 // Read tokens only. A banner, a private class or a list of names in a comment is not an export.
 // A custom build with an unfamiliar compiler is unconfirmed, never a positive capability check.
@@ -174,11 +178,8 @@ function inspectExports(text) {
     if (
       !depth &&
       variableDepth === 0 &&
-      word !== ',' &&
-      word !== '=' &&
-      previous !== ',' &&
-      previous !== '=' &&
-      previous !== '>' &&
+      !infix.has(previous) &&
+      !infix.has(word) &&
       /[\r\n\u2028\u2029]/.test(text.slice(lastEnd, start))
     )
       variableDepth = undefined;
