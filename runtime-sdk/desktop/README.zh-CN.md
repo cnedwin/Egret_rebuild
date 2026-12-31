@@ -134,10 +134,17 @@ node runtime-sdk/desktop/control.mjs --host <player> --scene <prepared-dir> --ou
 | `tap` | `200:120` |
 | `mouse` | `move:30:40`, `down:30:40:left`, `up:30:40:left`, `leave` |
 | `wheel` | `30:40:0:120` |
+| `keyFocused` | `down:KeyW`, `up:KeyW` |
 | `key` | `down:ShiftLeft`, `down:KeyW`, `up:KeyW`, `up:ShiftLeft` |
 | `pad` | `a=1`, `r2=0.75`, `lx=-0.5`, `ry=0` |
 | `compose`, `commit` | `nihao`, `你好` |
 | `resize` | `960:540`, `960:540:1.25` |
+
+前台测试在窗口模式发送 `{"op":"input","action":"keyFocused","value":"down:KeyW"}`。播放器不会抢焦点。窗口隐藏、未聚焦或不存在时会拒绝请求。入队后到派发前一旦失焦，恢复前台也不会补按。失焦时释放已按住的键，恢复后重新按下。后台和无头回放沿用 `key`，游戏仍可能忽略后台事件。
+
+收到 `keyId` 和 `queued: true` 表示已排队。推进一帧后，按 ID 查 `inspect.report.controlKeys.recent[].id`，计时用例可在结束后查最终报告。只保留最近 256 条回执，省略键值，较早的丢弃数见 `dropped`。成功派发为 `delivered`，附帧号与当时的焦点，无窗口时焦点为 `null`。格式错误或队列已满时以当次响应为准。因焦点不满足被拒绝或失效为 `blocked`，撤销为 `cancelled`，派发异常为 `failed`。当前聚焦、隐藏状态及变化次数见 `report.inputFocus`。
+
+WebGPU 游戏接受受控操作后，可在按键回调中同步调用 `event.egretConsume?.()`。只有主动确认才会记为 `consumed: true`，其余保持 `null`。阻止默认行为或输入框接管也可能产生 `taken: true`。请按检查点核实游戏状态或画面，计时区间内避免截图和读取完整报告。
 
 经典场景使用舞台坐标。WebGPU 使用以窗口左上角为原点、以 CSS 像素为单位的逻辑坐标。点按在按下两帧后松开。鼠标支持左、中、右、后退和前进键。滚轮参数依次为 x、y、水平和垂直滚动量。可模拟一个标准手柄，按钮值为 0 到 1，lx、ly、rx 和 ry 四个轴的值为 −1 到 1。空的组合文字取消预编辑。脚本提交能验证游戏对文字的处理。实体输入设备和系统输入法候选窗仍需另测。
 

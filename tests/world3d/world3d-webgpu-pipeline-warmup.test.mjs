@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  CubeTexture3D,
   Lod3D,
   RenderTarget3D,
   createCustomShader3D,
@@ -300,6 +301,80 @@ test('WebGPU prewarming after a transmission change replaces the previous draw v
   material.transmission = 0;
   renderer.render(scene, camera);
   assert.equal(gpu.bound.at(-1), plain);
+});
+
+test('WebGPU fills free warmup slots without passing the slow pipeline or exceeding eight', async t => {
+  const { gpu, renderer, scene, camera, geometry } = await setup(t);
+  for (let i = 1; i <= 11; i++) {
+    const material = createStandardMaterial3D({});
+    material.polygonOffset = [i, 1];
+    scene.addChild(new Mesh3D(geometry, material));
+    t.after(() => material.dispose());
+  }
+  let ready = false;
+  const warming = renderer.preparePipelines(scene, camera).then(value => (ready = value));
+  const expectCount = async count => {
+    for (let i = 0; i < 100 && gpu.asyncCalls.length < count; i++) await new Promise(resolve => setTimeout(resolve, 3));
+    assert.equal(gpu.asyncCalls.length, count);
+    assert.equal(ready, false);
+  };
+  await expectCount(8);
+  for (let i = 1; i <= 4; i++) {
+    const slot = gpu.asyncCalls[i];
+    slot.resolve(slot);
+    await expectCount(8 + i);
+  }
+  for (const job of gpu.asyncCalls.slice(1)) job.resolve(job);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(ready, false);
+  gpu.finish();
+  assert.equal(await warming, true);
+  renderer.render(scene, camera);
+  assert.equal(gpu.syncCalls.length, 0);
+});
+
+test('Concurrent preparations both observe a refused skybox and can retry', async t => {
+  const { gpu, renderer, scene, camera, mesh } = await setup(t);
+  mesh.removeFromParent();
+  const cube = new CubeTexture3D(Array.from({ length: 6 }, () => ({ width: 1, height: 1, data: new Uint8Array(4) })));
+  t.after(() => cube.dispose());
+  scene.background = cube;
+  const warm = () => renderer.preparePipelines(scene, camera);
+  const first = warm();
+  const second = warm();
+  await started(gpu);
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(gpu.asyncCalls.length, 1);
+  const both = Promise.all([first, second].map(p => assert.rejects(p, { code: 'WORLD3D_SHADER_FAILED' })));
+  gpu.asyncCalls[0].reject(Error('skybox unavailable'));
+  await both;
+  recordCompiles(gpu);
+  assert.equal(await warm(), true);
+  assert.equal(gpu.asyncCalls.length, 2);
+});
+
+test('A refused refill stops new submissions and permits retry after late successes', async t => {
+  const { gpu, renderer, scene, camera, geometry } = await setup(t);
+  for (let i = 1; i <= 11; i++) {
+    const material = createStandardMaterial3D({});
+    material.polygonOffset = [i, 1];
+    scene.addChild(new Mesh3D(geometry, material));
+    t.after(() => material.dispose());
+  }
+  const failure = assert.rejects(renderer.preparePipelines(scene, camera), { code: 'WORLD3D_SHADER_FAILED' });
+  await started(gpu);
+  gpu.asyncCalls[2].resolve(gpu.asyncCalls[2]);
+  for (let i = 0; i < 100 && gpu.asyncCalls.length < 9; i++) await new Promise(resolve => setTimeout(resolve, 3));
+  assert.equal(gpu.asyncCalls.length, 9);
+  gpu.asyncCalls[8].reject(Error('refused'));
+  await failure;
+  assert.equal(gpu.asyncCalls.length, 9);
+  gpu.finish();
+  recordCompiles(gpu);
+  assert.equal(await renderer.preparePipelines(scene, camera), true);
+  assert.equal(gpu.asyncCalls.length, 13);
+  renderer.render(scene, camera);
+  assert.equal(gpu.syncCalls.length, 0);
 });
 
 test('WebGPU warmup is bounded and stale completions cannot populate a restored device cache', async t => {

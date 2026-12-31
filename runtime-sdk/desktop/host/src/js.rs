@@ -1044,6 +1044,21 @@ impl Runtime {
         self.call(object, method, args, |_, value| value.is_true())
     }
 
+    /// Keep cancellation of the platform's default action separate from
+    /// explicit application acknowledgement. Older scenes only report the former.
+    pub fn control_key(&mut self, args: &[Arg]) -> Result<(bool, bool), String> {
+        if !self.scene_has("controlKey") {
+            return self.call_bool("EgretDesktopScene", "keyEvent", args).map(|taken| (taken, false));
+        }
+        let flags = self.call("EgretDesktopScene", "controlKey", args, |scope, value| {
+            if value.is_uint32() { value.uint32_value(scope) } else { None }
+        })?;
+        match flags {
+            Some(bits @ 0..=3) => Ok((bits & 1 != 0, bits & 2 != 0)),
+            _ => Err("Invalid control key receipt".into()),
+        }
+    }
+
     pub fn call_void(&mut self, object: &str, method: &str, args: &[Arg]) -> Result<(), String> {
         self.call(object, method, args, |_, _| ())
     }

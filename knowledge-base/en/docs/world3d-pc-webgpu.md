@@ -140,6 +140,8 @@ The host records one frame interval of the game's native mix per frame, up to 20
 
 For automated input, frame checks and captures, use the matching development host from a trusted source checkout. At the repository root run `node runtime-sdk/desktop/control.mjs --host <player> --scene <prepared-dir> --out <new-dir> --fixed-step --audio`. Choose a fresh output directory outside the scene. The same commands work with `node Wing/bin/egret-wing.mjs player`. The player starts paused after frame 1. Send one JSON object per line.
 
+For foreground keyboard tests in window mode, send `keyFocused` and match the returned `keyId` to `report.controlKeys.recent` after advancing. A focus change can invalidate an accepted press. Verify the resulting game state as well. Keep plain `key` for background and headless replay. Read the final report outside timing windows.
+
 ```jsonl
 {"op":"input","action":"tap","value":"200:120"}
 {"op":"advance","frames":4}

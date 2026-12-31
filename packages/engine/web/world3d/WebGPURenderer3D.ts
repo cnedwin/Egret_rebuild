@@ -2665,18 +2665,31 @@ export class WebGPURenderer3D implements Renderer3D {
     // Answered below; until then a refusal is not one that nobody handles.
     chain?.catch(() => undefined);
     const inputs = new Map<Geometry3D, PipelineInputs3D>();
+    // Keep up to eight jobs in flight. One slow shader must not leave seven slots idle.
+    // A shared job gets just one observer per warmup, even when it spans many refills.
     const jobs = new Set<PipelineJob3D>();
+    let submitted = 0;
+    let wake: (() => void) | undefined;
+    let failed: World3DError | undefined;
+    const track = (job: PipelineJob3D): void => {
+      if (jobs.has(job)) return;
+      jobs.add(job);
+      submitted++;
+      void job.done.then(failure => {
+        jobs.delete(job);
+        failed ??= failure;
+        wake?.();
+        wake = undefined;
+      });
+    };
     if (scene.background instanceof CubeTexture3D && !scene.background.isDisposed) {
       const key = skyboxKey(color, outputs);
-      if (!this.#pipelines.has(key) && !this.#pendingPipelines.has(key))
-        jobs.add(this.compilePipeline(key, this.skyboxPipeline(key, color, outputs), false));
+      if (!this.#pipelines.has(key)) {
+        const pending = this.#pendingPipelines.get(key);
+        if (pending === 'refused') throw new World3DError('WORLD3D_SHADER_FAILED', key);
+        track(pending ?? this.compilePipeline(key, this.skyboxPipeline(key, color, outputs), false));
+      }
     }
-    const drain = async (): Promise<void> => {
-      const failures = await Promise.all(Array.from(jobs, job => job.done));
-      jobs.clear();
-      check();
-      for (const failure of failures) if (failure) throw failure;
-    };
     let steps = 0;
     for (const draw of preparationDraws3D(
       scene,
@@ -2687,11 +2700,18 @@ export class WebGPURenderer3D implements Renderer3D {
       this.#list.autoInstanceThreshold
     )) {
       // Bound submission and traversal separately. An unrelated draw never waits for this work.
-      if (++steps >= 128 || jobs.size >= 8) {
-        await drain();
+      if (++steps >= 128 || submitted >= 8) {
         await pause();
         check();
-        steps = 0;
+        if (failed) throw failed;
+        steps = submitted = 0;
+      }
+      if (jobs.size >= 8) {
+        await new Promise<void>(resolve => {
+          wake = resolve;
+        });
+        check();
+        if (failed) throw failed;
       }
       if (!draw) continue;
       const { item, kind, mirrored } = draw;
@@ -2713,9 +2733,11 @@ export class WebGPURenderer3D implements Renderer3D {
       const wire = material.wireframe && kind !== 'depth' && geometry.topology === 'triangles';
       const budget = this.surfaceBudget(item.mesh, gpu, item.mesh.isInstanced || draw.batch === true);
       const surfaces = surfaceLayouts3D(geometry, budget, surfaceHints3D(geometry)).map(layout => ({ layout }));
-      this.pipeline(built, item, gpu, surfaces, kind, turned, wire, jobs, chosen.outputs);
+      this.pipeline(built, item, gpu, surfaces, kind, turned, wire, track, chosen.outputs);
     }
-    await drain();
+    await Promise.all(Array.from(jobs, job => job.done));
+    check();
+    if (failed) throw failed;
     try {
       await chain;
     } catch (cause) {
@@ -2961,7 +2983,7 @@ export class WebGPURenderer3D implements Renderer3D {
     kind: PassKind,
     mirrored: boolean,
     wire: boolean,
-    jobs?: Set<PipelineJob3D>,
+    track?: (job: PipelineJob3D) => void,
     passOutputs = this.#selection.outputs
   ): {
     readonly key: string;
@@ -3028,12 +3050,12 @@ export class WebGPURenderer3D implements Renderer3D {
     if (pipeline) return { key, pipeline, streams };
     const device = this.device,
       background = features.depthHook === true && typeof device.createRenderPipelineAsync === 'function';
-    if (background || jobs) {
+    if (background || track) {
       const pending = this.#pendingPipelines.get(key);
       if (pending) {
         if (pending === 'refused') {
-          if (jobs) throw new World3DError('WORLD3D_SHADER_FAILED', key);
-        } else jobs?.add(pending);
+          if (track) throw new World3DError('WORLD3D_SHADER_FAILED', key);
+        } else track?.(pending);
         return { key, pipeline: undefined, streams };
       }
     }
@@ -3081,7 +3103,7 @@ export class WebGPURenderer3D implements Renderer3D {
     let module = this.#modules.get(featureKey);
     if (!module) {
       // Async pipeline creation reports shader validation to the caller. Never leave a scope open across a yield.
-      const scoped = (background || jobs !== undefined) && typeof device.pushErrorScope === 'function';
+      const scoped = (background || track !== undefined) && typeof device.pushErrorScope === 'function';
       if (scoped) device.pushErrorScope('validation');
       try {
         module = device.createShaderModule({ code: buildMaterialWgsl3D(features), label: featureKey });
@@ -3172,9 +3194,9 @@ export class WebGPURenderer3D implements Renderer3D {
           }
         : {})
     };
-    if (background || jobs) {
+    if (background || track) {
       const job = this.compilePipeline(key, descriptor, background);
-      jobs?.add(job);
+      track?.(job);
       return { key, pipeline: undefined, streams };
     }
     pipeline = device.createRenderPipeline(descriptor);

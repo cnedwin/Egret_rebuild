@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/desktop/host/src/control/keys.rs",
+      "originRole": "First-party foreground checks and bounded keyboard delivery receipts for the development player. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

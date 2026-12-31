@@ -13,8 +13,10 @@ function field(n, fn) {
   let j = 0;
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
-      const rgb = fn((x + 0.5) / n, (y + 0.5) / n);
-      for (const c of rgb) data[j++] = Math.round(255 * cap(c));
+      const rgb = fn((x + 0.5) / n, (y + 0.5) / n, x, y);
+      data[j++] = Math.round(255 * cap(rgb[0]));
+      data[j++] = Math.round(255 * cap(rgb[1]));
+      data[j++] = Math.round(255 * cap(rgb[2]));
       data[j++] = 255;
     }
   return { width: n, height: n, data };
@@ -105,7 +107,8 @@ export function checkPortraitMaps(job) {
 }
 
 export function patterns(p, scale = 1, profile) {
-  const image = (key, n, fn) => field(profile ? grids[profile][key] : Math.max(16, Math.round(n * scale)), fn);
+  const side = (key, n) => (profile ? grids[profile][key] : Math.max(16, Math.round(n * scale)));
+  const image = (key, n, fn) => field(side(key, n), fn);
   const portrait = (u, v) => [(u - 0.5) * 240, (v - 0.5) * 260];
   const thicknessMap = image('thicknessMap', 128, (u, v) => {
     const [x, y] = portrait(u, v);
@@ -197,14 +200,71 @@ export function patterns(p, scale = 1, profile) {
     );
   });
   // Paint characteristic landmarks in head coordinates; the map is rebuilt from strokes, not stored pixels.
-  const pigment = image('pigment', 1024, (u, v) => {
-    const x = (u - 0.5) * 240,
-      y = (v - 0.5) * 260;
-    if (Math.abs(x) >= 86 || y < -102 || y > 106) return [1, 1, 1];
-    const cheek = B(Math.abs(x) - 40, 22) * B(y + 21 - (p.cheekRise ?? 0) - 0.24 * (Math.abs(x) - 40), 16);
-    const age = p.id === 3,
+  // Sample each separable stroke once per column or row. Keep the original
+  // double-precision products, including their order, until the byte write.
+  const size = side('pigment', 1024);
+  const columns = Array.from({ length: size }, (_, i) => {
+    const x = ((i + 0.5) / size - 0.5) * 240,
       px = Math.abs(x),
       eye = px - p.eye;
+    return {
+      x,
+      px,
+      eye,
+      cheek: B(px - 40, 22),
+      lid: B(eye, 19),
+      lower: B(eye, 17),
+      corner: B(eye - 11, 11),
+      shadow: B(eye, 16),
+      line: B(eye, 15),
+      freckles: B(eye, 31),
+      under: B(eye + 10, 4.2),
+      temple: B(x + 32, 26),
+      ear: B(px - 54, 14),
+      wing: B(px - 8, 10),
+      basin: B(x, 13),
+      lip: B(x, p.lip * 0.75),
+      mouth: cap(1 - (px / p.lip) ** 3),
+      glint: B(x, 11),
+      glabella: B(x, 17),
+      cool: B(px - 51, 21),
+      bridge: B(eye + 10, 8),
+      hinge: B(eye - 8, 12)
+    };
+  });
+  const rows = Array.from({ length: size }, (_, i) => {
+    const y = ((i + 0.5) / size - 0.5) * 260;
+    return {
+      y,
+      shadow: B(y - 6, 6),
+      lip: B(y - p.lipY, 6 * p.full),
+      mouth: B((y - p.lipY) / p.full, 5.31),
+      freckles: B(y + 19, 9.7),
+      lid: B(y - 7, 6.85),
+      lower: B(y + 5, 2.8),
+      corner: B(y - 4, 8),
+      curtain: B(y - 48, 25),
+      ear: B(y - 25, 42),
+      glint: B(y - p.lipY + 4.74, 1.32),
+      brow: B(y - 16.6, 4.15),
+      line: B(y + 4.1, 1.38),
+      orbit: B(y + 7, 6),
+      wing: B(y + 31, 8),
+      basin: B(y - p.lipY + 10.6, 3.3),
+      under: B(y + 1.94, 2.9),
+      glabella: B(y - 19, 12),
+      cool: B(y + 49, 16),
+      bridge: B(y + 8, 6)
+    };
+  });
+  const pigment = field(size, (u, v, i, j) => {
+    const col = columns[i],
+      row = rows[j],
+      { x, px, eye } = col,
+      { y } = row;
+    if (Math.abs(x) >= 86 || y < -102 || y > 106) return [1, 1, 1];
+    const cheek = col.cheek * B(y + 21 - (p.cheekRise ?? 0) - 0.24 * (Math.abs(x) - 40), 16);
+    const age = p.id === 3;
     // Blue-grey beard shadow follows the mandible and breaks up around the lips.
     const stubble = age ? cap((-y - 63 + 0.52 * px) / 19) * cap((84 - px) / 25) * cap((y + 107) / 16) : 0;
     const whisker = age ? B(px - 12, 11) * B(y - p.lipY - 9, 4.2) : 0;
@@ -213,20 +273,20 @@ export function patterns(p, scale = 1, profile) {
     const scar = age ? B(line, 0.68 + 0.39 * B(y - 14, 4)) * B(y - 14, 16) : 0;
     const mole = p.id === 0 ? B(x - 43, 1.2) * B(y + 10, 1.14) : p.id === 2 ? B(x + 25, 1.14) * B(y + 45, 1.2) : 0;
     const brow = p.id === 1 ? B(x, 1.4) * B(y - 29, 3.8) : 0;
-    const shadow = B(eye, 19) * B(y - 6, 6);
-    const inLip = B((y - p.lipY) / p.full, 5.31) * cap(1 - (px / p.lip) ** 3);
+    const shadow = col.lid * row.shadow;
+    const inLip = row.mouth * col.mouth;
     const lines = 0.069 * inLip * Math.sin(2.83 * x - (0.17 * (y - p.lipY) * x) / 5 + Math.sin(4 * x));
-    const freckles = (flecks(x - 5, y + 6, 4.2) + 0.49 * flecks(x + 9, y + 16, 2.96)) * B(y + 19, 9.7) * B(eye, 31);
+    const freckles = (flecks(x - 5, y + 6, 4.2) + 0.49 * flecks(x + 9, y + 16, 2.96)) * row.freckles * col.freckles;
     const speck = hash(Math.floor(x * 4.1), Math.floor(y * 4.35)) - 0.5;
     const tone = 0.057 * (fog(x * 0.47, y * 0.47) - 0.5) + 0.061 * speck + 0.043 * (fog(x * 0.107, y * 0.12) - 0.5);
-    const lids = B(eye, 19) * B(y - 7, 6.85) + 0.29 * B(eye, 17) * B(y + 5, 2.8) + 0.33 * B(eye - 11, 11) * B(y - 4, 8);
-    const curtain = 0.21 * B(y - 48, 25) * (0.54 + 0.46 * B(x + 32, 26)) + 0.162 * B(px - 54, 14) * B(y - 25, 42);
-    const lipGlints = 0.31 * B(y - p.lipY + 4.74, 1.32) * B(x, 11) * Math.pow(fog(x * 1.51, y * 0.57), 3);
+    const lids = col.lid * row.lid + 0.29 * col.lower * row.lower + 0.33 * col.corner * row.corner;
+    const curtain = 0.21 * row.curtain * (0.54 + 0.46 * col.temple) + 0.162 * col.ear * row.ear;
+    const lipGlints = 0.31 * row.glint * col.glint * Math.pow(fog(x * 1.51, y * 0.57), 3);
     const face =
       1 -
       (p.male ? 0.36 : 0.32) * freckles -
       (p.male ? 0.16 : 0.15) * lids -
-      (p.male ? 0.155 : 0.18) * B(eye, 16) * B(y - 16.6, 4.15) -
+      (p.male ? 0.155 : 0.18) * col.shadow * row.brow -
       curtain;
 
     const wash =
@@ -237,24 +297,24 @@ export function patterns(p, scale = 1, profile) {
       0.148 * beard -
       (p.male ? 0.055 : 0.076) * shadow +
       lines -
-      0.07 * B(eye, 15) * B(y + 4.1, 1.38);
+      0.07 * col.line * row.line;
     const fade = age ? cap((y + 96) / 16) * cap((76 - px) / 22) : cap((y + 100) / 27) * cap((86 - px) / 23);
-    const orbit = B(eye, 19) * B(y + 7, 6);
+    const orbit = col.lid * row.orbit;
     // Soft cavities on either side of the nasal wings and below the vermilion.
     const nx = px / (1 + ((p.alaScale ?? 1) - 1) * B(y + 31, 12));
     const ny = y - (p.tipLift ?? 0) * B(nx, 11.8) * B(y + 30, 11);
     const notch = B(nx - (p.male ? 9.1 : 7.9), 2.81) * B(ny + 35.67 + 0.29 * (nx - 8), 1.09);
     const alar = B(nx - 14 + 0.16 * (ny + 30), 2.81) * B(ny + 32, 4.45);
-    const basin = 0.046 * B(x, 13) * B(y - p.lipY + 10.6, 3.3);
-    const cornerShadow = B(eye + 10, 4.2) * B(y + 1.94, 2.9);
+    const basin = 0.046 * col.basin * row.basin;
+    const cornerShadow = col.under * row.under;
     const under = 0.28 * notch + 0.072 * alar + basin + 0.058 * cornerShadow;
     const vascular = 0.88 + 0.24 * fog(x * 0.16, y * 0.18) + 0.09 * (fog(0.47 * x, 0.23 * y) - 0.5);
-    const warmth = vascular * ((age ? 0.098 : 0.147) * cheek + 0.11 * B(px - 8, 10) * B(y + 31, 8) + 0.062 * orbit);
-    const lip = B(x, p.lip * 0.75) * B(y - p.lipY, 6 * p.full);
+    const warmth = vascular * ((age ? 0.098 : 0.147) * cheek + 0.11 * col.wing * row.wing + 0.062 * orbit);
+    const lip = col.lip * row.lip;
     const beardLine = p.male ? 0.035 * B(px - 25, 21) * B(y + 61 - 0.36 * px, 17) : 0;
-    const hinge = B(eye - 8, 12) * B(y + 7 - 0.012 * eye * eye - 0.08 * eye, 1.64);
-    const glabella = B(x, 17) * B(y - 19, 12);
-    const cool = 0.093 * B(px - 51, 21) * B(y + 49, 16) + 0.052 * B(eye + 10, 8) * B(y + 8, 6);
+    const hinge = col.hinge * B(y + 7 - 0.012 * eye * eye - 0.08 * eye, 1.64);
+    const glabella = col.glabella * row.glabella;
+    const cool = 0.093 * col.cool * row.cool + 0.052 * col.bridge * row.bridge;
     return [
       wash * (1 - under - 0.62 * cool - 0.069 * hinge - beardLine - 0.03 * glabella - 0.09 * lip) +
         0.059 * scar -

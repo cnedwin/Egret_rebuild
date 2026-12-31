@@ -3,6 +3,8 @@
 //! stdin. Rendering, dispatch, capture and replies stay on the player's thread.
 mod capture;
 mod input;
+mod keys;
+pub(crate) use keys::{foreground, KeyHistory};
 mod profile;
 #[cfg(test)]
 mod tests;
@@ -181,7 +183,8 @@ impl Control {
 
     /// A headless run can sleep on its inbox when paused. Window callers
     /// must keep dispatching native messages and checking for input.
-    pub(crate) fn poll(&mut self, frame: u32, headless: bool) -> Result<Action, String> {
+    pub(crate) fn poll(&mut self, measure: &mut Measure, headless: bool) -> Result<Action, String> {
+        let frame = measure.frames;
         if !self.started || self.advance.is_some() { return Ok(Action::Run); }
         let message = if headless && self.paused {
             self.rx.recv().map_err(|_| TryRecvError::Disconnected)
@@ -189,7 +192,10 @@ impl Control {
             self.rx.try_recv()
         };
         let Command { id, verb, arg } = match message {
-            Err(TryRecvError::Disconnected) => return Ok(Action::Stop),
+            Err(TryRecvError::Disconnected) => {
+                self.input.cancel(measure);
+                return Ok(Action::Stop);
+            }
             Err(TryRecvError::Empty) => return Ok(self.next()),
             Ok(Err((id, reason))) => {
                 self.fail(id, frame, reason)?;
@@ -197,8 +203,10 @@ impl Control {
             }
             Ok(Ok(command)) => command,
         };
+        measure.control_keys.refresh();
         let result = match verb.as_str() {
             "stop" if arg.is_empty() => {
+                self.input.cancel(measure);
                 self.ok(id, frame)?;
                 return Ok(Action::Stop);
             }
@@ -240,13 +248,32 @@ impl Control {
                 }
                 _ => Err("Expected a visible size; only headless accepts a pixel ratio"),
             },
-            _ => self.input.enqueue(&verb, &arg),
+            _ => self.input.enqueue(id, &verb, &arg, measure),
         };
+        if matches!(verb.as_str(), "key" | "keyFocused") {
+            let ok = result.is_ok();
+            let error = result.err().map_or_else(String::new, |why| format!(",\"error\":{}", json::quote(why)));
+            self.reply(id, frame, &format!(",\"ok\":{ok},\"keyId\":{id},\"queued\":{ok}{error}"))?;
+            return Ok(self.next());
+        }
         match result {
             Ok(()) => self.ok(id, frame)?,
             Err(message) => self.fail(id, frame, message)?,
         }
         Ok(self.next())
+    }
+
+    pub(crate) fn blur(&mut self, runtime: &mut js::Runtime, measure: &mut Measure) -> Result<(), String> {
+        self.input.blur(runtime, measure)
+    }
+
+    /// End a background replay's held keys before the page gains focus.
+    pub(crate) fn regain(&mut self, runtime: &mut js::Runtime, measure: &mut Measure) -> Result<(), String> {
+        self.input.release_keys(runtime, measure)
+    }
+
+    pub(crate) fn cancel(&mut self, measure: &mut Measure) {
+        self.input.cancel(measure);
     }
 
     pub(crate) fn window_scale(&mut self, density: f64) {
@@ -259,7 +286,9 @@ impl Control {
 
     pub(crate) fn inject(&mut self, runtime: &mut js::Runtime, measure: &mut Measure,
         scale: ((f64, f64), f64), place: pointer::Place) -> Result<(), String> {
-        self.input.dispatch(runtime, measure, scale, place)
+        let result = self.input.dispatch(runtime, measure, scale, place);
+        if result.is_err() { self.input.cancel(measure); }
+        result
     }
 
     pub(crate) fn inspect(&mut self, id: u64, frame: u32, report: &str) -> Result<(), String> {

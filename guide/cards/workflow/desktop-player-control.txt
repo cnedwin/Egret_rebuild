@@ -25,4 +25,5 @@ node runtime-sdk/desktop/control.mjs --host <player> --scene <prepared-dir> --ou
 
 - Use `node Wing/bin/egret-wing.mjs player` with the same options. See `runtime-sdk/desktop/README.md` for the full protocol.
 - Send `{"op":"watch","intervalMs":500}`, then `resume`. Keep stdin open. Read metrics.jsonl for completed frames per wall second, process CPU and memory and the busiest Windows GPU engine for that process. Null means no measurement. Test actual speakers and display timing separately.
+- For a foreground check use `keyFocused` in window mode, advance, then match `keyId` to `report.controlKeys.recent`. Require focused delivery and verify game state. A queued key or `taken` count alone cannot prove success. WebGPU handlers can acknowledge an action synchronously with `event.egretConsume?.()`. Read the final report outside timed intervals.
 - Input is scoped to the child. Use `mouse`, `wheel`, `tap`, `key`, `pad`, `compose` or `commit` as the input action. Check the host log for scene failures and the final report for audio truncation.
