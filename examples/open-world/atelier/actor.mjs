@@ -126,13 +126,22 @@ function* portrait(W, figure, job, clay, panels, ownedImages) {
   const appearance = wardrobe(W, p, materials, images);
   function add(group, root, role) {
     for (const { data, m, targets } of group.meshes) {
-      if (clay && role === 'hair') continue;
-      if (clay && role === 'ears' && m.color !== p.skin) continue;
-      if (clay && role === 'face' && m.tag !== 'skin' && m.tag !== 'eye' && m.color !== 0x391421) continue;
+      // Old jobs identified bare ears and the inside of the mouth by colour.
+      const earring = role === 'ears' && (m.materialUse == null ? m.color !== p.skin : m.materialUse !== 'skin');
+      if (clay && (role === 'hair' || earring)) continue;
+      const faceUse = m.materialUse ?? m.tag;
+      if (clay && role === 'face' && faceUse !== 'skin' && faceUse !== 'eye') {
+        const cavity = m.materialUse == null ? m.color === 0x391421 : m.cavity;
+        if (!cavity) continue;
+      }
       const geo = W.createGeometry3D(data);
       const material =
         clay && (role === 'ears' || role === 'face')
-          ? W.createStandardMaterial3D({ color: m.tag === 'eye' ? 0xaaa7a2 : 0xbfbab1, side: 'double', roughness: 0.8 })
+          ? W.createStandardMaterial3D({
+              color: faceUse === 'eye' ? 0xaaa7a2 : 0xbfbab1,
+              side: 'double',
+              roughness: 0.8
+            })
           : appearance(role, m, !!data.colors);
       const mesh = root.addChild(new W.Mesh3D(geo, material));
       if (role === 'hair' && material.kind === 'hair') {
@@ -187,7 +196,7 @@ function* portrait(W, figure, job, clay, panels, ownedImages) {
         mesh.syncMorphWeights();
         poses.push({ mesh, keys: targets.map(t => t.name) });
       }
-      if (role === 'ears' && m.color !== p.skin) {
+      if (earring) {
         if (p.male) mesh.visible = false;
         else gems.push(mesh);
       }

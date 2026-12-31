@@ -574,7 +574,7 @@ function fairProfile(row, a) {
   });
 }
 function skin(g, p, s) {
-  const m = { ...g.mat(p.skin, 0.67), tag: 'skin' };
+  const m = { ...g.surface('skin', p.skin, 0.67), tag: 'skin' };
   const angles = [];
   for (let i = 0; i <= 212; i++) {
     const t = (i - 106) / 106;
@@ -610,7 +610,7 @@ function skin(g, p, s) {
   const lipRow = rings[rows.indexOf(p.lipY)];
   const lipAngles = angles.filter(a => abs(a) <= Math.asin(p.lip / lipRow[0]) + 0.018);
   for (const k of [-1, 1]) {
-    g.grid(g.mat(0x551c21, 0.86), lipAngles.length - 1, 4, (u, v) => {
+    g.grid(g.surface('standard', 0x551c21, 0.86), lipAngles.length - 1, 4, (u, v) => {
       const a = lipAngles[Math.round(u * (lipAngles.length - 1))];
       const [x, y, z] = skinPoint(p, a, p.lipY, k, lipRow, s);
       return [x * (1 + 0.14 * v), y + k * 1.4 * v, z - 0.04 - v * (17 + 10 * (s.jaw || 0))];
@@ -659,10 +659,10 @@ function skin(g, p, s) {
   });
 }
 function eyes(g, p, s) {
-  const iris = { ...g.mat(0xffffff, 0.36), tag: 'eye', eye: p.eye },
-    lash = g.mat(p.id === 3 ? 0x38251f : 0x1c0d14, 0.64);
-  const brow = g.mat(p.male ? 0x322525 : 0x573636, 0.76),
-    glow = g.mat(0xfff4da, 0.12, 0, 0.6);
+  const iris = { ...g.surface('eye', 0xffffff, 0.36), tag: 'eye', eye: p.eye },
+    lash = g.surface('standard', p.id === 3 ? 0x38251f : 0x1c0d14, 0.64);
+  const brow = g.surface('standard', p.male ? 0x322525 : 0x573636, 0.76),
+    glow = g.surface('standard', 0xfff4da, 0.12, 0, 0.6);
   for (const side of [-1, 1]) {
     const xAt = t => side * (p.eye + t * p.span) * (1 + side * [0.014, -0.012, 0.011, -0.017][p.id] * 0.86);
     // Smooth corneal caps stay put behind moving eyelids. Iris, pupil, limbal ring and wet highlights are procedural.
@@ -700,9 +700,9 @@ function eyes(g, p, s) {
         y = lid(p, x, -1, s);
       return [x, y, dome(p, x, y) + 1.39];
     };
-    g.strand(g.mat(0x7a4236), 56, lower, u => 0.24 * pow(sin(PI * u), 0.66), 0.75);
-    const root = g.mat(0x35171e, 0.72),
-      fringe = g.mat(0x3a171a, 0.74);
+    g.strand(g.surface('standard', 0x7a4236), 56, lower, u => 0.24 * pow(sin(PI * u), 0.66), 0.75);
+    const root = g.surface('standard', 0x35171e, 0.72),
+      fringe = g.surface('standard', 0x3a171a, 0.74);
     for (let k = 0; k < 44; k++) {
       const u = 0.084 + k * 0.02087 + 0.006 * sin(k * 5),
         [x, y, z] = upper(u);
@@ -780,9 +780,9 @@ function eyes(g, p, s) {
       return [surface[0], y, surface[2] + 0.51 + 0.41 * (1 - v * v)];
     };
     if (p.id === 3) {
-      const core = g.mat(0x513a31, 0.83),
-        accent = g.mat(0x382622, 0.84);
-      const hairTone = g.mat(0x251a18, 0.76);
+      const core = g.surface('standard', 0x513a31, 0.83),
+        accent = g.surface('standard', 0x382622, 0.84);
+      const hairTone = g.surface('standard', 0x251a18, 0.76);
       g.grid(core, 56, 5, (u, v) => row(u, (v - 0.5) * 1.27));
       for (let k = 0; k < 192; k++) {
         const t = k / 207,
@@ -825,8 +825,8 @@ function mouth(g, p, s) {
   const jaw = s.jaw || 0,
     smile = s.smile || 0,
     purse = s.round || 0;
-  const cavity = g.mat(0x391421, 0.85),
-    bone = g.mat(0xe1ccbf, 0.55);
+  const cavity = { ...g.surface('standard', 0x391421, 0.85), cavity: true },
+    bone = g.surface('standard', 0xe1ccbf, 0.55);
   // Dental arch behind the lip opening, with a separate lower jaw.
   const depth = x => baseZ(p, x, p.lipY) - 6.85;
   g.grid(cavity, 42, 16, (u, v) => {
@@ -848,7 +848,7 @@ function mouth(g, p, s) {
       ];
     });
   }
-  g.grid(g.mat(0x933e44), 30, 9, (u, v) => {
+  g.grid(g.surface('standard', 0x933e44), 30, 9, (u, v) => {
     const x = (u - 0.5) * 27;
     return [x, p.lipY - 4.7 - jaw * 5 - v * 5.8, depth(x) - 0.45 - jaw * 7];
   });
@@ -861,9 +861,9 @@ export function features(g, p, s) {
 // The two pinnae are continuous variable-section shells. The helix rolls into
 // the upper root. Cavum, crura and tragus share the same skin as the lobule.
 export function ears(g, p) {
-  const skin = g.mat(p.skin, 0.72),
-    gold = g.mat(0xe8b460, 0.31, 0.65),
-    jade = g.mat(0x62beaf, 0.23, 0.13);
+  const skin = g.surface('skin', p.skin, 0.72),
+    gold = g.surface('standard', 0xe8b460, 0.31, 0.65),
+    jade = g.surface('standard', 0x62beaf, 0.23, 0.13);
   const rows = [
     [-26, 0.08, 2.7, 1.6],
     [-24, 5.1, 2.3, 3.24],

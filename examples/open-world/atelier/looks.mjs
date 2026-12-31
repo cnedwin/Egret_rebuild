@@ -19,6 +19,8 @@ function field(n, fn) {
     }
   return { width: n, height: n, data };
 }
+// Compatibility with earlier portrait jobs and external drawings without
+// materialUse. Keep their original palette and precedence frozen here.
 const hairColors = [
   0x211923, 0x21151b, 0x141825, 0x191719, 0x30202b, 0x301f23, 0x1e2330, 0x272427, 0x45313b, 0x462e28, 0x30354a, 0x363031
 ];
@@ -26,6 +28,14 @@ const silks = [
   0x326b68, 0xe5e1ce, 0x82a794, 0x1a4947, 0x416c61, 0x4e998f, 0xe9ecdd, 0xb1d1b7, 0x21675e, 0x802130, 0x521f28,
   0xa33e3c, 0x2e5265, 0xe0ddcc, 0x779393, 0x18384b
 ];
+
+function legacyMaterialUse(role, m, skin) {
+  if (m.color === skin || m.tag === 'skin') return 'skin';
+  if (role === 'hair' && (m.tag === 'hair' || hairColors.includes(m.color))) return 'hair';
+  if (m.tag === 'eye') return 'eye';
+  if (role === 'body' && silks.includes(m.color)) return 'silk';
+  return 'standard';
+}
 
 const fract = v => v - Math.floor(v),
   mix = (a, b, t) => a + (b - a) * t;
@@ -317,7 +327,8 @@ export function wardrobe(W, p, materials, images) {
       vertexColors,
       ...(m.glow ? { emissive: m.color, emissiveIntensity: m.glow } : {})
     };
-    if (m.color === p.skin || m.tag === 'skin') {
+    const use = m.materialUse ?? legacyMaterialUse(role, m, p.skin);
+    if (use === 'skin') {
       const face = role === 'face';
       made = createSkinMaterial3D({
         ...b,
@@ -341,7 +352,7 @@ export function wardrobe(W, p, materials, images) {
             }
           : {})
       });
-    } else if (role === 'hair' && (m.tag === 'hair' || hairColors.includes(m.color))) {
+    } else if (use === 'hair') {
       made = createHairMaterial3D({
         ...b,
         ...shared,
@@ -349,7 +360,7 @@ export function wardrobe(W, p, materials, images) {
         strandMap,
         ...hairFinish
       });
-    } else if (m.tag === 'eye') {
+    } else if (use === 'eye') {
       made = createEyeMaterial3D({
         ...b,
         ...shared,
@@ -366,7 +377,7 @@ export function wardrobe(W, p, materials, images) {
         irisDepth: 0.24,
         caustic: 0.53
       });
-    } else if (role === 'body' && silks.includes(m.color))
+    } else if (use === 'silk')
       return createSilkMaterial3D({ ...b, map: weave, stylization: 0.15, luster: 0.12, sheen: 0.08, roughness: 0.66 });
     else return createStandardMaterial3D(b);
     materials.push(made);

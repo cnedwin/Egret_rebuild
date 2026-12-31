@@ -115,37 +115,40 @@ function cutAt(t) {
 
 // The supporting foot travels backward at exactly motor speed. Swing joins the
 // two ends of support with matching velocity. Keep the sole above ground on lift.
+function strideLength(run, scale, broad) {
+  return mix(broad ? 0.94 : 0.9, broad ? 1.43 : 1.4, run) * scale;
+}
 function gait(phase, run, scale, broad) {
-  const stance = run ? 0.39 : 0.6;
-  const stride = (run ? (broad ? 1.43 : 1.4) : broad ? 0.94 : 0.9) * scale;
+  const stance = mix(0.6, 0.39, run);
+  const stride = strideLength(run, scale, broad);
   const swing = Math.max(0, (phase - stance) / (1 - stance));
   // Recover the heel first, then bring the shin through and uncurl the
   // toe. Speed and slope meet the support curve on both sides of swing.
   const arc = Math.sin(Math.PI * swing);
-  const recovery = swing + (run ? 0.129 : 0.094) * arc;
+  const recovery = swing + mix(0.094, 0.129, run) * arc;
   const height = Math.sin(Math.PI * recovery) ** 2;
   const roll = smooth(Math.min(1, swing * 2));
   const dorsiflex = Math.sin(Math.PI * Math.max(0, (swing - 0.55) / 0.45)) ** 2;
   const heel = 1 - smooth(Math.min(1, Math.min(phase, 1 - phase) / 0.075));
   const toe = 1 - smooth(Math.min(1, Math.abs(phase - stance) / 0.065));
-  const settle = run ? Math.sin(Math.PI * Math.max(0, (swing - 0.62) / 0.38)) ** 2 : 0;
+  const settle = run * Math.sin(Math.PI * Math.max(0, (swing - 0.62) / 0.38)) ** 2;
   return {
     reach:
-      stride * (stance / 2 - phase + smooth(swing - (run ? 0.055 : 0.025) * arc ** 2)) +
-      (run ? 0.025 - 0.025 * settle : 0.009) * scale,
+      stride * (stance / 2 - phase + smooth(swing - mix(0.025, 0.055, run) * arc ** 2)) +
+      (mix(0.009, 0.025, run) - 0.025 * settle) * scale,
     lift:
-      (height * (run ? 0.203 : 0.084) +
+      (height * mix(0.084, 0.203, run) +
         settle * 0.036 +
-        (run ? 0.018 * Math.sin(Math.PI * Math.min(1, Math.min(swing, 1 - swing) / 0.165)) ** 2 : 0)) *
+        run * 0.018 * Math.sin(Math.PI * Math.min(1, Math.min(swing, 1 - swing) / 0.165)) ** 2) *
       scale,
     // Transfer pressure from heel to forefoot within the two millimetres
     // below the welt. The ankle remains locked throughout stance.
     pitch:
-      height * (run ? 0.95 - 0.59 * roll : 0.34 - 0.23 * roll) * Math.min(1, scale) -
-      dorsiflex * (run ? 0.143 : 0.19) -
-      heel * (run ? 0.013 : 0.022) +
+      height * mix(0.34 - 0.23 * roll, 0.95 - 0.59 * roll, run) * Math.min(1, scale) -
+      dorsiflex * mix(0.19, 0.143, run) -
+      heel * mix(0.022, 0.013, run) +
       0.0035 * toe,
-    outward: arc * arc * (run ? 0.015 : 0.012),
+    outward: arc * arc * mix(0.012, 0.015, run),
     stride
   };
 }
@@ -302,12 +305,29 @@ export function createActions(W, figure, { profile = 'slender', longFront = fals
     elapsed = t = 0;
   }
 
+  // A single measured step from locomotion.mjs. Keep both styles on one
+  // stride clock and use the same support curve as the unassisted clips.
+  let pending;
+  function driveStep(frame) {
+    if (dead) throw new Error('Actions disposed');
+    const { speed, grounded, run, phase } = frame;
+    const next = !grounded ? 'jump' : speed === 0 ? 'idle' : run < 0.5 ? 'walk' : 'run';
+    if ((kind === 'walk' || kind === 'run') && (next === 'walk' || next === 'run')) kind = next;
+    else set(next, 0.12);
+    if (next === 'walk' || next === 'run') {
+      frame.phase = (phase + frame.distance / strideLength(run, leg, broad)) % 1;
+    }
+    pending = frame;
+  }
+
   function update(dt) {
     if (dead) throw new Error('Actions disposed');
     if (!Number.isFinite(dt) || dt < 0) throw new RangeError('Expected nonnegative seconds');
     // Each frame starts from a fresh local pose, never the preceding IK result.
     // The gait, tool cycle and breathing have different periods. Wrapping all
     // three on a common short timer would introduce a visible step.
+    const input = pending;
+    pending = undefined;
     clock += dt;
     t += dt;
     elapsed = Math.min(duration, elapsed + dt);
@@ -316,34 +336,40 @@ export function createActions(W, figure, { profile = 'slender', longFront = fals
     const running = kind === 'run',
       moving = running || kind === 'walk';
     const period = running ? 0.68 : 1.08;
+    if (input) t = moving ? input.phase * period : (input.jumpTime ?? t);
     const phase = (t / period) % 1;
-    const swing = moving ? Math.cos(TAU * (phase - (running ? 0.022 : 0.045))) : 0;
+    const run = moving && input ? input.run : Number(running);
+    const swing = moving ? Math.cos(TAU * (phase - mix(0.045, 0.022, run))) : 0;
     const breath = Math.sin(clock * 1.76);
     const bow = kind === 'bow' ? Math.sin(t * 1.24) ** 2 : 0;
     const cut = kind === 'slash' ? cutAt(t) : null;
     const sweep = kind === 'work' ? Math.sin(t * 4.4 - 1.28) : 0;
     const thrust = kind === 'spear' ? Math.sin(t * 2.9) : 0;
     let rise = active ? 0.045 : kind === 'bow' ? 0.008 : 0.003;
-    if (running) rise = 0.062 + 0.016 * Math.cos((phase - 0.197) * 2 * TAU);
-    else if (moving) rise = 0.038 + 0.024 * Math.cos((phase - 0.04) * 2 * TAU);
+    if (moving)
+      rise = mix(
+        0.038 + 0.024 * Math.cos((phase - 0.04) * 2 * TAU),
+        0.062 + 0.016 * Math.cos((phase - 0.197) * 2 * TAU),
+        run
+      );
     else if (cut) rise = 0.064 + 0.022 * cut.coil + 0.038 * cut.shift;
     const transfer = cut ? cut.shift - cut.coil : 0;
     const yaw = cut
       ? -0.055 + 0.18 * transfer
       : moving
-        ? -(running ? 0.108 : 0.096) * Math.cos(TAU * (phase + 0.008))
+        ? -mix(0.096, 0.108, run) * Math.cos(TAU * (phase + 0.008))
         : thrust * 0.035;
     const turnChest = cut ? 0.31 * transfer : 0;
-    const drive = running ? Math.cos((phase - 0.22) * 2 * TAU) : 0;
+    const drive = run ? Math.cos((phase - 0.22) * 2 * TAU) : 0;
     const lean =
       bow * 0.74 +
-      (running ? (broad ? 0.272 : 0.251) + 0.034 * drive : moving ? 0.048 + 0.012 * Math.sin(phase * TAU * 2) : 0) +
+      (moving ? mix(0.048 + 0.012 * Math.sin(phase * TAU * 2), (broad ? 0.272 : 0.251) + 0.034 * drive, run) : 0) +
       (cut ? 0.091 + 0.154 * cut.shift - 0.044 * cut.coil : 0) +
       breath * 0.013 +
       (kind === 'work' ? 0.165 + 0.11 * sweep : 0);
-    const balance = moving ? Math.cos(TAU * (phase - (running ? 0.19 : 0.3))) : 0;
-    const transferWeight = running ? 0.019 * balance : 0.043 * balance * (1.6 - 0.6 * balance ** 2);
-    const roll = balance * (running ? 0.022 : broad ? 0.032 : 0.044);
+    const balance = moving ? Math.cos(TAU * (phase - mix(0.3, 0.19, run))) : 0;
+    const transferWeight = mix(0.043 * balance * (1.6 - 0.6 * balance ** 2), 0.019 * balance, run);
+    const roll = balance * mix(broad ? 0.032 : 0.044, 0.022, run);
     const sway =
       (moving ? transferWeight * Math.sqrt(hip) : (kind === 'idle' ? -0.006 : 0) + 0.003 * Math.sin(clock)) +
       0.018 * thrust +
@@ -353,7 +379,7 @@ export function createActions(W, figure, { profile = 'slender', longFront = fals
       // planted boot. Account for the turn of the pelvis and a trailing toe.
       const pelvisTurn = q(0, yaw, roll);
       for (const limb of limbs) {
-        const step = gait((phase + (limb.sign > 0 ? 0 : 0.5)) % 1, running, leg, broad);
+        const step = gait((phase + (limb.sign > 0 ? 0 : 0.5)) % 1, run, leg, broad);
         limb.step = step;
         const joint = W.vec3TransformQuat([0, 0, 0], limb.thigh.position, pelvisTurn);
         const dx = limb.sign * (track + step.outward) - sway - joint[0];
@@ -367,11 +393,11 @@ export function createActions(W, figure, { profile = 'slender', longFront = fals
     b.hips.setPosition(sway, hips[1] - rise * leg, cut ? 0.078 * transfer * leg : -bow * 0.07);
     b.hips.setRotation(0, yaw, roll);
     const lower = Math.min(lean * 0.46, lumbar);
-    const chestSwing = swing * (running ? 0.136 : 0.105);
+    const chestSwing = swing * mix(0.105, 0.136, run);
     b.spine1.setRotation(lower, chestSwing + turnChest * 0.32, moving ? -0.91 * roll : 0);
     b.spine2.setRotation(lean * 0.34, chestSwing + turnChest * 0.39, -sway * 0.6 - turnChest * 0.14);
     b.spine3.setRotation(lean * 0.2 + (lean * 0.46 - lower), swing * 0.051 + turnChest * 0.29, 0);
-    b.neck2.setRotation(0.1 * bow - 0.28 * lean, -swing * (running ? 0.074 : 0.052) - turnChest * 0.43, 0);
+    b.neck2.setRotation(0.1 * bow - 0.28 * lean, -swing * mix(0.052, 0.074, run) - turnChest * 0.43, 0);
     if (kind === 'idle') {
       // Transfer weight to the left leg while the chest counter-rotates.
       // The feet are planted by the same limb solve as locomotion.
@@ -389,11 +415,11 @@ export function createActions(W, figure, { profile = 'slender', longFront = fals
       kind === 'idle' ? 0.105 * Math.sin(clock * 0.94) : -yaw * 0.6 - swing * 0.079 - turnChest * 0.39,
       0
     );
-    const extra = cue(kind, t, leg, profile === 'slender');
+    const extra = cue(kind, t, leg, profile === 'slender', !!input);
     if (extra) extra.pose(b, hips);
     // Sample local ground at the intended landing point. Lower the pelvis
     // with the lower foot, keeping the other knee free to bend on a step.
-    if (ground && (moving || kind === 'idle')) {
+    if (!input && ground && (moving || kind === 'idle')) {
       let low = Infinity;
       for (const limb of limbs) {
         const x = moving ? limb.sign * (track + limb.step.outward) : limb.ankle[0];
@@ -453,19 +479,25 @@ export function createActions(W, figure, { profile = 'slender', longFront = fals
       if (moving) {
         // Opposite shoulder leads, elbow opens behind the hip and the
         // relaxed wrist trails the change of direction.
-        const pump = s * Math.cos(TAU * (phase - (running ? 0.005 : 0.034)));
-        const follow = s * Math.cos(TAU * (phase - (running ? 0.061 : 0.096)));
+        const pump = s * Math.cos(TAU * (phase - mix(0.034, 0.005, run)));
+        const follow = s * Math.cos(TAU * (phase - mix(0.096, 0.061, run)));
         const wrist = s * Math.sin(TAU * (phase - 0.096));
         const open = broad ? 0.052 : 0.036;
-        if (running) {
-          upper.setRotation(0.047 + (broad ? 0.67 : 0.63) * pump, -s * 0.136, s * (upperZ + open + 0.031));
-          fore.setRotation(-1.246 + 0.193 * follow, -s * 0.092, s * (lowerZ - 0.075));
-          hand.setRotation(0.053 - 0.062 * wrist, -s * 0.31, -s * (upperZ + lowerZ));
-        } else {
-          upper.setRotation(0.095 + (broad ? 0.327 : 0.296) * pump, -s * 0.042, s * (upperZ + open));
-          fore.setRotation(-0.309 + 0.085 * follow, -s * 0.036, s * (lowerZ - 0.038));
-          hand.setRotation(0.089 - 0.077 * wrist, -s * (0.49 + 0.08 * pump), s * 0.091);
-        }
+        upper.setRotation(
+          mix(0.095 + (broad ? 0.327 : 0.296) * pump, 0.047 + (broad ? 0.67 : 0.63) * pump, run),
+          -s * mix(0.042, 0.136, run),
+          s * (upperZ + open + 0.031 * run)
+        );
+        fore.setRotation(
+          mix(-0.309 + 0.085 * follow, -1.246 + 0.193 * follow, run),
+          -s * mix(0.036, 0.092, run),
+          s * (lowerZ - mix(0.038, 0.075, run))
+        );
+        hand.setRotation(
+          mix(0.089 - 0.077 * wrist, 0.053 - 0.062 * wrist, run),
+          -s * mix(0.49 + 0.08 * pump, 0.31, run),
+          s * mix(0.091, -upperZ - lowerZ, run)
+        );
       } else if (kind === 'idle') {
         // On the narrower stance the high skirt flares under the hanging
         // fingers. Bring the arm slightly forward before turning the palm.
@@ -487,20 +519,20 @@ export function createActions(W, figure, { profile = 'slender', longFront = fals
       }
       const closed = !!active && (s < 0 || kind === 'spear');
       for (let j = 0; j < digits.length; j++) {
-        if (!closed && !running) {
+        if (!closed) {
           const cover = kind === 'bow',
             fist = cover && s < 0;
           const bend = fist ? saluteCurl[j] : cover ? saluting[j] : idleCurl[j] * (0.88 + s * 0.04 + 0.055 * breath);
           const fan = j % 3 === 0 ? spread[j / 3] * (cover ? 0.51 : 1) : 0;
           const pitch = j < 3 ? (fist ? thumbFist : cover ? thumbCover : thumbRest)[j] : fan;
           const twist = j === 0 ? -s * (fist ? 0.371 : cover ? 0.22 : 0.43) : 0;
-          digits[j].setRotation(pitch, twist, -s * bend);
-          continue;
-        }
-        if (running) {
-          // Set the thumb over the folded index instead of driving the tip between the fingers.
-          const pitch = j === 0 ? 0.3 : j < 3 ? thumbRest[j] * 0.39 : 0;
-          digits[j].setRotation(pitch, j === 0 ? -s * 0.29 : 0, -s * (j === 0 ? 0.81 : fistCurl[j] * 0.67));
+          // Set the thumb over the folded index as the stride opens up.
+          const folded = j === 0 ? 0.3 : j < 3 ? thumbRest[j] * 0.39 : 0;
+          digits[j].setRotation(
+            mix(pitch, folded, run),
+            mix(twist, j === 0 ? -s * 0.29 : 0, run),
+            -s * mix(bend, j === 0 ? 0.81 : fistCurl[j] * 0.67, run)
+          );
           continue;
         }
         const bend = curl[j];
@@ -627,10 +659,10 @@ export function createActions(W, figure, { profile = 'slender', longFront = fals
         // links catch up after the thigh instead of rotating as one plate.
         const ripple =
           moving && i >= 2
-            ? (0.15 + 0.85 * front) * (running ? 0.063 : 0.036) * Math.sin(phase * TAU * 2 - 0.83 * i + 0.31 * side)
+            ? (0.15 + 0.85 * front) * mix(0.036, 0.063, run) * Math.sin(phase * TAU * 2 - 0.83 * i + 0.31 * side)
             : 0;
-        const hem = moving && i === 3 ? Math.max(0, support) * front * (running ? 0.21 : 0.13) : 0;
-        const train = running && longFront && i === 1 ? 0.121 * Math.max(0, -Math.cos(radial)) : 0;
+        const hem = moving && i === 3 ? Math.max(0, support) * front * mix(0.13, 0.21, run) : 0;
+        const train = run && longFront && i === 1 ? run * 0.121 * Math.max(0, -Math.cos(radial)) : 0;
         const mode = trainMode[side > 0 ? 0 : 1];
         const target = moving ? (side > 0 ? left : right) : side * carry;
         const lag =
@@ -691,7 +723,7 @@ export function createActions(W, figure, { profile = 'slender', longFront = fals
     // The incoming tool must not cut across the previous pose before the
     // palms have closed and the support hand has reached the shaft.
     if (active) active.prop.visible = !held && (retain || fade === 1);
-    speed = mix(priorSpeed, travel, fade);
+    speed = input?.speed ?? mix(priorSpeed, travel, fade);
     if (fade < 1) {
       const end = b.hips.position;
       const prone = previous === 'crawl' ? 1 - fade : kind === 'crawl' ? fade : 0;
@@ -903,6 +935,7 @@ export function createActions(W, figure, { profile = 'slender', longFront = fals
     set,
     hold,
     setGround,
+    driveStep,
     update,
     dispose,
     get name() {

@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-31",
+  "en": {
+    "title": "Keep a jump pressed just before landing and prepare returning actors",
+    "body": "Set `CharacterMotor3D.jumpBufferTime` in seconds to remember a jump press until landing. Zero preserves the original input behavior. The atelier example adds optional worker reuse, a bounded portrait cache, coordinated face presets and terrain-aware strides. It warms the visible clothing and keeps material roles through recoloring. Existing recipes retain their values. See [character motion](docs/world3d-character-motion.md)."
+  },
+  "zh": {
+    "title": "接住落地前的跳跃输入，复用回场角色的准备结果",
+    "body": "用 `CharacterMotor3D.jumpBufferTime` 设置提前按跳的保留秒数，默认零沿用原行为。角色工坊示例可选复用后台线程、限制角色缓存容量、搭配五官和让步态适应地形。预热跟随可见衣层，改色保留原材质用途，旧配方仍按原值恢复。详见[角色运动](docs/world3d-character-motion.md)。"
+  },
+  "guide": [
+    "character-motion",
+    "world3d-assembly"
+  ]
+}

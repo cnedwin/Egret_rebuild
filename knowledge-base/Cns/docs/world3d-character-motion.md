@@ -104,6 +104,10 @@ const springs = createSpringBones3D(character, {
 - 一次更新里移动超过 `teleportDistance` 时，链以静止状态跟过去。切换镜头后调用 `reset()`，游戏移动世界原点时调用 `shiftOrigin(x, y, z)`。
 - 远处的角色把 `rate` 设为 30 或 20；设为 0 则保持现有形状。低于 30 时，动得很快的腿会短暂穿过衣物。`weight` 为 0 时没有开销，显示原动画。
 
+## 落地前按跳
+
+在 `createCharacterMotor3D` 中设置 `jumpBufferTime: 0.1`，可将按下事件保留 0.1 秒。每步将按键是否按住传给 `motor.update` 的第四个参数。即使在落地前松开，时限内仍可起跳一次。长按跨过落地点不会连跳。时限按模拟秒数计算，默认零保留原有的逐步请求行为。工坊示例 `examples/open-world/atelier/locomotion-study.mjs` 可分别检查起跳和足部姿态。
+
 ## 开销和限制
 
 在 Apple M4 Pro 上用 Node 26 测量，12 个角色每帧的 JavaScript 总共约 1 毫秒。每个角色有 160 根骨头、两个混合片段、一个差值、一个注视、一条手臂、两只脚，以及 40 条六节的链对 16 个碰撞体。其中大部分是弹簧骨骼。每秒 30 帧时，每帧要走两步，约 1.3 毫秒。

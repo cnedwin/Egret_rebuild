@@ -175,10 +175,49 @@ A single `createActorLoader` also accepts `splitAssembly: true`. Call `loader.ad
 
 For a first close-up, use an isolated staging scene with the target lights, shadows and materials. In `stage`, await `renderer.preparePipelines(scene, camera)` when available, then detach the actor before publication. Recheck cancellation after each wait. Compilation does not cover every first draw or resource upload. Give custom workers a timeout and cancel stalled requests by removing the key.
 
-To spread texture uploads after pipeline preparation, import `prepareActorTextures` from `roster.mjs` and return `prepareActorTextures(W, renderer, next, cancelled, grant)` from the roster’s `stage(key, next, cancelled, grant)`. Enable `splitAssembly`. Each grant prepares up to three atelier textures by default. An optional final argument sets the batch size. This adds one draw per map to a private 8 × 8 target on the same renderer, plus any mip generation. The real geometry, lighting and material variants still need preparation. The helper releases its own material and target. The actor owns the maps.
+To spread texture uploads, import `prepareActorTextures` from `roster.mjs` and return `prepareActorTextures(W, renderer, next, cancelled, grant)` from the roster’s `stage(key, next, cancelled, grant)`. Enable `splitAssembly`. Each grant prepares up to three atelier textures by default. The sixth argument sets the batch size. This adds one draw per map to a private 8 × 8 target on the same renderer, plus any mip generation. The real geometry, lighting and material variants still need preparation. The helper releases its own material and target. The actor owns the maps.
 
 The desktop player waits for asynchronous pipelines in `--fixed-step` mode for reproducible simulation. Keep both fixed-step and real-time measurements. Record request-to-visible latency separately from frame intervals.
 
 The coat uses bones and the hair uses secondary motion. Inspect contact and clipping in each outfit and action. Symmetric mouth controls approximate lip roll and asymmetric stretch. Measure package size, first detailed frame, swap cost and resident memory separately on target hardware.
+
+## Choose faces, warm clothes and follow the ground
+
+Pass `{ faceVersion: 2 }` to `castIdentity(seed, index, options)` or `castFromStudy(seed, index, id, shape, options)`. The study selects one of six coordinated sets of nose, lip, brow, ear and jaw presets and varies features and cheek height. Body generation stays independent. Version 1 remains the default. Try a new draw with `?faces=2`. Save the resolved numbers and restore that recipe directly. Preserve the authored `materialUse` for skin, hair, eyes and silk when recoloring a descriptor. Earlier jobs without tags retain the palette fallback.
+
+```js
+import { createPortraitPool } from './stream.mjs';
+import { createActorRoster, prepareActorTextures } from './roster.mjs';
+
+const pool = createPortraitPool({ worker, maxWorkers: 1, maxQueued: 32, cacheBytes: 64 * 1024 * 1024 });
+const roster = createActorRoster(W, {
+  worker: pool.worker, prepareBody: true, prepareOutfit: true, splitAssembly: true,
+  async stage(key, next, cancelled, grant) {
+    if (next.quality === 'far') return true;
+    if (!(await next.outfit(true)) || cancelled()) return false;
+    if (!(await prepareActorTextures(W, renderer, next, cancelled, grant, 3, 'visible'))) return false;
+    if (cancelled()) return false;
+    if (!renderer.preparePipelines) return true;
+    const preview = makePreviewScene(key);
+    preview.addChild(next.object);
+    try {
+      await renderer.preparePipelines(preview, camera);
+      return !cancelled();
+    } finally {
+      next.object.removeFromParent();
+      W.disposeSubtree3D(preview);
+    }
+  },
+  commit(key, next) { scene.addChild(next.object); }
+});
+```
+
+Supply a factory that starts a fresh matching `worker.mjs` each time. Try `?pool` in the atelier. The pool defaults to one worker and zero cache bytes. Cache hits copy independent buffers from prepared CPU data. Budget temporary copies, objects and GPU storage separately from the cached buffer bytes. Inspect hits, evictions and bytes in `pool.stats`. Call `roster.update(dt)` each frame and dispose the roster before the pool.
+
+Supply `makePreviewScene(key)` from the game. Return a separate, disposable scene per request with matching lights, shadows and environment. Keep shared resources outside its ownership. After staging the maps, wait for the full actor material pipelines during loading or while the previous actor is visible. Measure preparation time separately from the intervals after first display.
+
+Dress before warming. The default selects visible clothes. Use `'atelierRobe'`, `'overcoat'` or `'both'` for specific layers you already assembled. Await grants in sequence. Discard a cancelled stage or a stage whose selected maps changed mid-upload.
+
+For an upright, uniformly scaled detailed actor, import `createActorLocomotion` from `locomotion.mjs`. Move the root to the foot plane and let `driver = createActorLocomotion(W, actor, { sample, toe: true })` own the update. Call `driver.update(dt, { speed, grounded, verticalSpeed })` once per frame with actual forward speed relative to the support in metres per second. Return world `{ height, normal }` or `null` from `sample(x, z, side)`. The up-facing normal is optional. Each foot gets a separate sample and an optional toe probe. Airborne steps skip sampling. Keep local corrections within 18 cm and slopes within 60 degrees. Handle collisions, strafing and reverse motion separately. Call `driver.restore()` before handing control back. Run the [400-step study](locomotion-study.mjs) for ledges, a slope and a tap before landing.
 
 First-party example and documentation developed with AI assistance under Apache-2.0.
