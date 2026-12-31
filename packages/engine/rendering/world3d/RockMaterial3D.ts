@@ -133,8 +133,8 @@ function normalShader(webgpu: boolean): string {
 }`;
 }
 
-const glslNormal = normalShader(false);
-const wgslNormal = normalShader(true);
+const glslNormal = /* @__PURE__ */ normalShader(false);
+const wgslNormal = /* @__PURE__ */ normalShader(true);
 
 function checked(value: number, name: string, low = 0, high = 1): number {
   if (!Number.isFinite(value) || value < low || value > high || !Number.isFinite(Math.fround(value)))
