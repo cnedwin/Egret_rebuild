@@ -235,9 +235,11 @@ export function findTools(options, folder) {
       : look('esbuild', options.esbuild, 'EGRET_MIGRATE_ESBUILD'),
     engine:
       discoverEngineBundle(options.engine, cwd)?.path ??
-      [path.join(folder, 'node_modules/@egret/2d/egret2d.mjs')].find(
-        file => fs.existsSync(file) && inspectEngineBundle(file)?.version === TARGET_ENGINE_VERSION
-      ),
+      (options.engine || process.env.EGRET_MIGRATE_ENGINE
+        ? undefined
+        : [path.join(folder, 'node_modules/@egret/2d/egret2d.mjs')].find(
+            file => fs.existsSync(file) && inspectEngineBundle(file)?.version === TARGET_ENGINE_VERSION
+          )),
     wing: findWing(options.wing, folder)
   };
 }
@@ -315,6 +317,13 @@ export async function gatherTools(options, { tell = () => {}, live = () => {}, s
   const folder = toolFolder(),
     find = () => findTools(options, folder);
   let tools = find();
+  // A selected file pins the build used for comparison. Downloading the current default cannot restore it.
+  if ((!needs || needs.includes('engine')) && !tools.engine && (options.engine || process.env.EGRET_MIGRATE_ENGINE))
+    refuseIn(
+      'AUTO_ARGUMENTS',
+      'The selected engine file is missing. Check --engine or EGRET_MIGRATE_ENGINE before resuming.',
+      '指定的引擎文件不存在。请检查 --engine 或 EGRET_MIGRATE_ENGINE 设置，再继续运行。'
+    );
   const packages = {
       typescript: `typescript@${TYPESCRIPT}`,
       playwright: `playwright-core@${PLAYWRIGHT}`,

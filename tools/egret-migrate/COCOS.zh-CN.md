@@ -20,13 +20,13 @@ Egret Migrate 也能处理 Cocos Creator 3.8 做的 2D 游戏。命令和白鹭 
 在工程的文件夹里打开终端：
 
 ```sh
-npx --yes @egret/migrate@1.7.0 auto
+npx --yes @egret/migrate@1.7.1 auto
 ```
 
 网页版放在别处时，用 `--old` 指出来：
 
 ```sh
-npx --yes @egret/migrate@1.7.0 auto --old ../boats-web
+npx --yes @egret/migrate@1.7.1 auto --old ../boats-web
 ```
 
 这样指定的，就算旧一些也照用，只告诉你哪些脚本对不上。

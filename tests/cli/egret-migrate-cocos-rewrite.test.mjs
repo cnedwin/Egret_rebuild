@@ -284,7 +284,9 @@ test('a game of Cocos Creator comes over with its scenes, prefabs, pictures and 
   assert.match(report.problems[0], /`drawSound` in `src\/kit\/tone\.ts`.*: `src\/scripts\/Sfx\.ts`$/);
   assert.match(read('src/stage.ts'), /background: 0x112233/);
   const { version, engine } = json('design/plan.json');
-  assert.deepEqual([version, engine], ['3.8.8', '7.6.0']);
+  assert.deepEqual([version, engine], ['3.8.8', '7.7.0']);
+  const project = json('wing.project.json');
+  assert.deepEqual([project.engine, project.engineVersion], ['7.7.0', '7.7.0']);
   // What an Agent reads first names the original, the order of the work and the guide to it.
   const plan = read('design.md');
   assert.match(plan, /^# quest-game: from Cocos Creator 3\.8\.8 to Egret 7$/m);
@@ -292,6 +294,15 @@ test('a game of Cocos Creator comes over with its scenes, prefabs, pictures and 
   assert.match(
     plan,
     /The first scene is `home`, of `assets\/scenes\/home\.scene`: `NEXT` in `src\/scenes\/loading\.ts` has to name it\./
+  );
+});
+
+test('an explicit older engine stays in the Cocos plan and the Wing project', compiles, async () => {
+  const { json } = await begin({ engineVersion: '7.6.0' });
+  const project = json('wing.project.json');
+  assert.deepEqual(
+    [json('design/plan.json').engine, project.engine, project.engineVersion],
+    ['7.6.0', '7.6.0', '7.6.0']
   );
 });
 

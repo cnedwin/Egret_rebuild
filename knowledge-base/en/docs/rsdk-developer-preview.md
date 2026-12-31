@@ -1,14 +1,26 @@
-# Android, iOS and HarmonyOS RSDK 1.3.1 build toolkit
+# Android, iOS and HarmonyOS RSDK 1.4.0 build toolkit
 
 English | [简体中文](../../Cns/docs/rsdk-developer-preview.md)
 
-RSDK **1.3.1** is a separately versioned SDK and build toolkit, distributed as three platform-specific source kits. The Android kit builds an arm64 player AAR and Gradle game. The iOS kit builds a Metal app and exports a development-signed IPA. The HarmonyOS kit prepares a native ARM64 Stage application for DevEco Studio. All three include the editable **Wind Pennant** game. The kit version is independent of the Egret Engine release series. These distributions contain source, example and build tooling, not prebuilt signed apps or vendor toolchains. The earlier 0.1.0-preview.1 kit was a developer preview; its version is not a browser engine release.
+RSDK **1.4.0** is a separately versioned SDK and build toolkit, distributed as three platform-specific source kits. The Android kit builds an arm64 player AAR and Gradle game. The iOS kit builds a Metal app and exports a development-signed IPA. The HarmonyOS kit prepares a native ARM64 Stage application for DevEco Studio. All three include the editable **Wind Pennant** game. The kit version is independent of the Egret Engine release series. These distributions contain source, example and build tooling, not prebuilt signed apps or vendor toolchains. The earlier 0.1.0-preview.1 kit was a developer preview; its version is not a browser engine release.
 
-## What is included in 1.3.1
+## What is included in 1.4.0
 
-All three kits use [Engine 7.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.6.0) sources. In `kit.json`, check `"engineVersion": "7.6.0"` and the RSDK build commit in `sourceCommit`. Keep [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0) for Engine 7.5.0, the default in Wing 1.8.0 and 1.8.1. Use [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1) for Engine 7.4.0, the default in Wing 1.7.0, [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for Engine 7.3.2, the default in Wing 1.6.0, and [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for Engine 7.3.1, the default in Wing 1.5.1.
+All three kits use [Engine 7.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.7.0) sources. In `kit.json`, check `"engineVersion": "7.7.0"` and the RSDK build commit in `sourceCommit`.
+
+Keep [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1) for Engine 7.6.0, the default in Wing 1.9.0. Keep [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0) for Engine 7.5.0, the default in Wing 1.8.0 and 1.8.1. Use [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1) for Engine 7.4.0, the default in Wing 1.7.0, [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for Engine 7.3.2, the default in Wing 1.6.0, and [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for Engine 7.3.1, the default in Wing 1.5.1.
 
 Choose the kit that matches the engine selected for the project. For native mobile exports from Wing, set `EGRET_RSDK_ROOT` to the absolute path of the extracted kit for that platform. If Wing reports a version mismatch, switch kits. Keep `kit.json` unchanged.
+
+For a world split into regions, import `createRegionHandoff3D` from `@egret/native-play3d-session` to prepare data asynchronously. Call `focus` to select regions, then `pump` each frame to limit how many preparations start and how many replacements enter the scene. When you call `invalidate` on a selected region, the current handle remains usable until its replacement attaches.
+
+Use TypeScript 7.0.2 for the toolkit. If an existing game uses TypeScript 5.9.3, its built-in DOM types lack the WebGPU names referenced by the 3D declarations. Install `@webgpu/types@0.1.69` as a development dependency and place `/// <reference types="@webgpu/types" />` at the top of a declaration file included in the game’s compilation. This supplies types only. Keep the toolkit’s compiler unchanged.
+
+TypeScript games can import the same effect settings as JavaScript games from this entry point, including `createTemporalAA3D` and `createAutoExposure3D`. The native Wing adapter reports `temporal-as-single-frames` for temporal anti-aliasing and `screen-effect-left-out` for unsupported screen effects. Check `renderer.info.features` to see which effects are unavailable in the current frame.
+
+Check the player’s warnings when running a game exported from Wing. Terrain chunks can switch level of detail. A visible `MassInstances3D` uses ordinary instance groups with up to 4,096 instances per level (`mass-as-plain-instances`). A `mass-in-part` warning means the player left out the farthest instances in that level. Skin and hair use their underlying standard material (`engine-shader-base-material`). Volumetric fog falls back to distance fog (`volume-as-distance-fog`). Compare the result on the target device.
+
+### Features carried over from 1.3.1
 
 Native packagers resolve `@egret/engine/display` to the portable engine implementation without bundling browser pixel readers. Use `observeDisplay` to track lifecycle events. To change draw order, first call `setSortableChildren(parent, true)` on the parent, then call `setZIndex(child, 1)` on a child. Strict mobile packaging accepts the display entry and rejects browser-only imports such as `@egret/engine/web/input`. The current native players lack the render target needed for snapshots. `createRenderTexture2D` fails before pixel readback, and `cacheAsBitmap` falls back to drawing the content directly.
 
@@ -24,7 +36,7 @@ On Android, if a public Maven endpoint returns HTTP 403 for the V8 AAR, the buil
 - **The device.** `navigator.vibrate`, the orientation and motion events and `navigator.geolocation` work for games that use them, and the packer asks for the permissions they need.
 - **Errors.** An app that cannot open its game, or whose game stops, says why.
 
-During the 1.3.0 cycle, two complete games, rewritten from Egret 5, were checked on a Galaxy Z Fold7 and an iPhone 15 Pro Max. The HarmonyOS player was built and checked on a computer, not on a device. [Mobile and PC packages](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.3.1/knowledge-base/en/docs/wing-mobile-builds.md#2d-games-and-skin-interfaces-in-a-native-player) lists what still differs from a page.
+During the 1.3.0 cycle, two complete games, rewritten from Egret 5, were checked on a Galaxy Z Fold7 and an iPhone 15 Pro Max. The HarmonyOS player was built and checked on a computer, not on a device. [Mobile and PC packages](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.4.0/knowledge-base/en/docs/wing-mobile-builds.md#2d-games-and-skin-interfaces-in-a-native-player) lists what still differs from a page.
 
 ### Features carried over from 1.2.1
 
@@ -34,7 +46,11 @@ The kit’s `wing-world.mjs` adapts objects that exceed native frame limits. Whe
 
 The shared game entry adapts to keyboard and mouse support and the text density reported by the host. All three kits include `browser-bundle.mjs` to prepare a reference browser page from the same game entry. The engine’s 2D KTX2 entry targets browsers. Check native texture support on each target host.
 
-The unsigned desktop player prototypes ship separately for Windows x64, Linux x64 and Apple silicon Macs. The mobile ZIPs and npm packages contain no desktop binaries. For PC exports with Engine 7.6.0, both Wing and the full checkout containing `runtime-sdk/desktop` need Studio 7.6.0. Follow the [Desktop Player 0.2.1 instructions](https://github.com/cnedwin/Egret_rebuild/blob/8a6b89db44346c1eac2b6a5a87b042795aefa46b/runtime-sdk/desktop/README.md) to match the source digest in `desktop-host.json`. The digest covers the embedded `fixed-step.js` script. The commit containing the 0.2.1 host still bundles Studio 7.5.0 in Wing. Use [Desktop host 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) with Wing 1.8.x and [Desktop host 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) with Wing 1.7.0.
+### Desktop players
+
+The unsigned desktop player prototypes ship separately for Windows x64, Linux x64 and Apple silicon Macs. The mobile ZIPs and npm packages contain no desktop binaries. For PC exports with Engine 7.7.0, check the [releases](https://github.com/cnedwin/Egret_rebuild/releases) for Desktop Player 0.3.0. Use Wing and a full checkout with Studio 7.7.0 and host sources matching the digest in `desktop-host.json`. The desktop player tag alone still bundles Studio 7.6.0.
+
+For PC exports with Engine 7.6.0, both Wing and the full checkout containing `runtime-sdk/desktop` need Studio 7.6.0. Follow the [Desktop Player 0.2.1 instructions](https://github.com/cnedwin/Egret_rebuild/blob/8a6b89db44346c1eac2b6a5a87b042795aefa46b/runtime-sdk/desktop/README.md) to match the source digest in `desktop-host.json`. The digest covers the embedded `fixed-step.js` script. The commit containing the 0.2.1 host still bundles Studio 7.5.0 in Wing. Use [Desktop host 0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) with Wing 1.8.x and [Desktop host 0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) with Wing 1.7.0.
 
 ### Features carried over from 1.1.0
 
@@ -42,13 +58,13 @@ Instanced World3D meshes draw and light as they do in the Engine 7.3.1 browser r
 
 For games migrated from Egret 5, Android keeps padded Bones cutouts inside their atlas region. Rebuild the migration adapter with Migrate 1.2.1 or later. Full-page sampling with sRGB filtering is reserved for supported browser hosts.
 
-Check `engineVersion` in `kit.json` against the engine selected in Wing before preparing a game. A 1.3.1 kit pairs with Engine 7.6.0. On iOS, test local media first, then exercise on-demand downloads offline and after reconnecting. Check privacy declarations and signing separately before distribution.
+Check `engineVersion` in `kit.json` against the engine selected in Wing before preparing a game. A 1.4.0 kit pairs with Engine 7.7.0. On iOS, test local media first, then exercise on-demand downloads offline and after reconnecting. Check privacy declarations and signing separately before distribution.
 
-The three kits use the World3D sources prepared for Egret Engine 7.6.0. The [portable model builder](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.3.1/knowledge-base/en/docs/world3d-offline-lod.md) can derive a distant index buffer for eligible static GLB models. On players that support resident geometry, distant objects can switch to that buffer while picking keeps the original mesh. Older players keep the full mesh.
+The three kits use the World3D sources prepared for Egret Engine 7.7.0. The [portable model builder](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.4.0/knowledge-base/en/docs/world3d-offline-lod.md) can derive a distant index buffer for eligible static GLB models. On players that support resident geometry, distant objects can switch to that buffer while picking keeps the original mesh. Older players keep the full mesh.
 
-On Android and iOS, [automatic quality](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.3.1/knowledge-base/en/docs/rsdk-native-full-runtime.md) uses confirmed frames to distinguish rendering pressure from slow game updates. On supported systems the player automatically limits cadence under thermal pressure, including in 2D games. A steady 30 FPS game can recover detail at its intended cadence. Heat limits relax gradually after cooling. The game clock and HUD resolution stay unchanged.
+On Android and iOS, [automatic quality](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.4.0/knowledge-base/en/docs/rsdk-native-full-runtime.md) uses confirmed frames to distinguish rendering pressure from slow game updates. On supported systems the player automatically limits cadence under thermal pressure, including in 2D games. A steady 30 FPS game can recover detail at its intended cadence. Heat limits relax gradually after cooling. The game clock and HUD resolution stay unchanged.
 
-Compatible Android and iOS hosts can replace eligible [ETC2 textures](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.3.1/knowledge-base/en/docs/rsdk-native-compressed-etc2.md) with smaller allocations under memory pressure, then restore the original detail for demanding views. Test sustained performance and temperature on the intended devices. HarmonyOS keeps its existing frame and texture policies.
+Compatible Android and iOS hosts can replace eligible [ETC2 textures](https://github.com/cnedwin/Egret_rebuild/blob/rsdk-v1.4.0/knowledge-base/en/docs/rsdk-native-compressed-etc2.md) with smaller allocations under memory pressure, then restore the original detail for demanding views. Test sustained performance and temperature on the intended devices. HarmonyOS keeps its existing frame and texture policies.
 
 ### Earlier 1.0.7 additions
 
@@ -99,13 +115,13 @@ The previous [GitHub Release `rsdk-v1.0.1`](https://github.com/cnedwin/Egret_reb
 
 RSDK 1.0.8 was built from [`621de691`](https://github.com/cnedwin/Egret_rebuild/commit/621de6912fe15ab8b1f11d34c89b8bc71210e73e). All 10 GitHub release attachments were checked against their SHA-256 digests. Both package variants passed installation checks on [npm](https://github.com/cnedwin/Egret_rebuild/actions/runs/49114858728) and [GitHub Packages](https://github.com/cnedwin/Egret_rebuild/actions/runs/49114185648).
 
-### Install 1.3.1
+### Install 1.4.0
 
-GitHub release assets, public npm and GitHub Packages are published separately. Check that your channel offers 1.3.1. To run the `egret-rsdk` commands below, install the build-tools package for that registry. It pulls in the matching SDK.
+GitHub release assets, public npm and GitHub Packages are published separately. Check that your channel offers 1.4.0. To run the `egret-rsdk` commands below, install the build-tools package for that registry. It pulls in the matching SDK.
 
-- From [rsdk-v1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1), download the three platform archives and `SHA256SUMS`.
-- On public npm, install the source archives with `npm install --save-exact @egret/rsdk@1.3.1`, or install the launcher with `npm install --save-exact @egret/rsdk-build-tools@1.3.1`.
-- For GitHub Packages, add `@cnedwin:registry=https://npm.pkg.github.com` to your project’s .npmrc, authenticate with an account with package-read permission, then run `npm install --save-exact @cnedwin/egret-rsdk@1.3.1` for the archives or `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.3.1` for the launcher.
+- From [rsdk-v1.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.4.0), download the three platform archives and `SHA256SUMS`.
+- On public npm, install the source archives with `npm install --save-exact @egret/rsdk@1.4.0`, or install the launcher with `npm install --save-exact @egret/rsdk-build-tools@1.4.0`.
+- For GitHub Packages, add `@cnedwin:registry=https://npm.pkg.github.com` to your project’s .npmrc, authenticate with an account with package-read permission, then run `npm install --save-exact @cnedwin/egret-rsdk@1.4.0` for the archives or `npm install --save-exact @cnedwin/egret-rsdk-build-tools@1.4.0` for the launcher.
 
 The SDK package stores the three platform ZIPs under `kits/` and `SHA256SUMS` at the package root. The launcher requires Node.js 26.7.0 and Python 3 on PATH (`python` on Windows or `python3` on Unix). Run these commands in your project after installing build-tools.
 
@@ -135,7 +151,7 @@ shasum -a 256 -c SHA256SUMS
 PLATFORM=ios
 OUT="$(mktemp -d)"
 mkdir "$OUT/kit"
-unzip -q "egret-rsdk-$PLATFORM-1.3.1.zip" -d "$OUT/kit"
+unzip -q "egret-rsdk-$PLATFORM-1.4.0.zip" -d "$OUT/kit"
 cd "$OUT/kit"
 node runtime-sdk/preview/verify.mjs
 npm install --global pnpm@11.25.0 --ignore-scripts

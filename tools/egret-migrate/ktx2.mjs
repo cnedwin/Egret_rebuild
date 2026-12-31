@@ -7,7 +7,7 @@ import { inspectKtx2Image2D } from '@egret/engine/web/ktx2';
 
 // The conversion and verification paths must agree even when a project pins an older bundle.
 export function supportsLegacyKtx2(version) {
-  return ['7.3.2', '7.4.0', '7.5.0', '7.6.0'].includes(version);
+  return ['7.3.2', '7.4.0', '7.5.0', '7.6.0', '7.7.0'].includes(version);
 }
 
 const identifier = Buffer.from('ab4b5458203230bb0d0a1a0a', 'hex');

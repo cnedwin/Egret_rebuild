@@ -239,17 +239,34 @@ test('web makes the folder beside the project, and leaves the project as it was'
   fs.mkdirSync(at('tools'));
   for (const name of ['wing', 'zip'])
     fs.copyFileSync(new URL(`../fixtures/migrate-auto/${name}.mjs`, import.meta.url), at(`tools/${name}.mjs`));
+  // As in Wing, every engine request must include a choice, even when no version was recorded.
+  const stub = fs.readFileSync(options.wing, 'utf8').replace(
+    'if (folderPath) {',
+    `if (request.url.endsWith('/engine')) fs.writeFileSync(new URL('choice.txt', import.meta.url), String(engine));
+    if (folderPath) {`
+  );
+  fs.writeFileSync(options.wing, stub);
+  const choice = () => fs.readFileSync(at('tools/choice.txt'), 'utf8');
   // Nothing is looked for but Wing: whoever only wants the folder needs no browser and no agent.
   const { files, bytes, ...report } = await runWeb(options);
   assert.deepEqual(report, { status: 'ready', project: at('boats'), web: at('boats-web') });
   assert.deepEqual(fs.readdirSync(at('boats-web')).sort(), ['.egret-web.json', 'index.html', 'wing-web.js']);
   assert.deepEqual([files, bytes > 0], [2, true]);
   assert.equal(fs.readFileSync(at('boats/wing.project.json'), 'utf8'), manifest);
+  assert.equal(choice(), '7.6.0');
   assert.match(told.join(''), /Exporting the game|正在导出游戏/);
   // The next one takes its place, and one that was named goes where it was told.
   fs.writeFileSync(at('boats-web/index.html'), 'old');
+  const reset = '{ "id": "boats", "engineVersion": "7.6.0" }';
+  fs.writeFileSync(at('boats/wing.project.json'), reset);
   assert.deepEqual((await runWeb(options)).overwritten, ['index.html']);
+  assert.equal(choice(), 'default');
+  assert.equal(fs.readFileSync(at('boats/wing.project.json'), 'utf8'), reset);
+  const unnamed = '{ "id": "boats" }';
+  fs.writeFileSync(at('boats/wing.project.json'), unnamed);
   assert.equal((await runWeb({ ...options, out: at('named') })).web, at('named'));
+  assert.equal(choice(), 'default');
+  assert.equal(fs.readFileSync(at('boats/wing.project.json'), 'utf8'), unnamed);
   await assert.rejects(runWeb({ ...options, out: at('mine') }), { code: 'WEB_OUTPUT' });
   await assert.rejects(runWeb({ ...options, project: at('mine') }), { code: 'WEB_INPUT' });
   assert.deepEqual(fs.readdirSync(at('mine')), ['a.txt']);

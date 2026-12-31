@@ -33,7 +33,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 
 | 诊断码 | 工具发现了什么 | 怎么办 |
 | --- | --- | --- |
-| `AUTO_ARGUMENTS` | 某个参数用不了：`--source` 的目录里既没有 `egretProperties.json`，也没有 Cocos Creator 3.8 工程的 `package.json`；`--run` 的目录是另一次迁移的，或者 `--steps` 的文件不存在、和别的重名、引用了它文件夹以外的文件。 | 按 `message` 改正。在旧工程的文件夹里运行时，不需要写 `--source` 和 `--out`。 |
+| `AUTO_ARGUMENTS` | `--source` 目录缺少白鹭的 `egretProperties.json` 或 Cocos Creator 3.8 的工程 `package.json`，`--run` 属于另一场迁移，或指定的引擎文件不存在。步骤文件也可能缺失、重名或从目录外导入代码。 | 按 `message` 中的提示核对路径，包括 `--engine` 和 `EGRET_MIGRATE_ENGINE`。从旧工程目录启动时可以省略 `--source` 和 `--out`。 |
 | `AUTO_OUTPUT` | 新工程的目录或迁移目录里已经有别的东西，放在了旧工程里面，或者做到一半的新工程不在原来的地方了。 | 按 `message` 说的，用 `--out` 或 `--run` 指定旧工程以外的新目录，或者把新工程搬回原处。 |
 | `AUTO_RUNNING` | 另一个进程正在做这次迁移，`message` 写着是哪个，还有它的网页地址。 | 打开那个网页看，或者先用 Ctrl+C 让它停下。如果那个进程其实是别的程序，就删掉迁移目录里的 `running.json`。 |
 | `AUTO_STATE` | 迁移目录是别的版本写的，记录格式不一样。 | 用开始时的那个版本继续，或者换一个新目录重新开始。 |
@@ -134,7 +134,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `PORT_SOURCE_MODULE` | `path` 指出的源码里有 `import` 或 `export` 语句，它因此成了模块，白鹭 5 的页面加载不了。 | 改用全局名称或 `namespace`。如果工程用自己的构建来打包模块，先用那个构建发布，再移植发布出来的目录。 |
 | `PORT_SOURCE_SYNTAX` | `path` 指出的源码有语法错误，生成的脚本无法运行。这个诊断码也可能出现在 `notes` 里，并带有行号，那表示脚本已经写出，但内容可能不对。 | 改正源码，重新移植。 |
 | `PORT_SOURCE_CYCLE` | `files` 列出的源码互相继承对方的类，没有可用的加载顺序。 | 把父类移到单独的文件里。 |
-| `PORT_ENGINE` | 找不到带版本号和移植所需接口的引擎文件。 | 用 `--engine ./egret2d.mjs` 指定本地构建，或安装 `@egret/2d@7.6.0`。 |
+| `PORT_ENGINE` | 找不到带版本号和移植所需接口的引擎文件。 | 用 `--engine ./egret2d.mjs` 指定本地构建，或安装 `@egret/2d@7.7.0`。 |
 | `PORT_ESBUILD` | 工具是从源码仓库运行的，需要先构建渲染脚本，却没有找到 esbuild。npm 包不需要这一步。 | 安装 esbuild，或用 `--esbuild <模块>` 指定。 |
 | `PORT_OUTPUT` | 输出目录已经存在，或者在工程里面。 | 换一个工程外的新目录。 |
 
@@ -301,7 +301,7 @@ egret-migrate port --source <工程或已发布的网页版> --out <新目录>
 | `LEGACY_RESOURCE_RETIRED` | 资源还在加载时，就被 `RES.destroyRes` 释放，或者它所在的组被替换。这次加载的 Promise 会被拒绝。 | 游戏不再需要它时，不用处理。否则在释放之后重新加载。 |
 | `LEGACY_SOUND_UNAVAILABLE` | 启动游戏的页面或应用没有声音加载器。工具自带的宿主都有，所以只会出现在你自己写的宿主里。 | 在宿主创建绑定的地方提供 `loadSound`。 |
 | `LEGACY_WEB_TEXTURE_UNSUPPORTED` | `Bitmap` 得到的不是这个游戏的纹理，`fillMode` 不是 `scale`、`clip` 或 `repeat`，或者九宫格与图片不符。 | 使用 `RES` 给出的纹理，并改正 `scale9Grid`。列在 `--movie-atlases` 里的图片不能用九宫格，请把九宫格图单独存成文件。 |
-| `LEGACY_TEXTURE_SOURCE_UNSUPPORTED` | 运行时的 `BitmapData` 单边超过 4096 像素或总数超过 1,048,576 像素，或传给 `BitmapData.create` 的数据不是 64 KiB 以内的 PNG。也请检查纹理是否准备好、属于本局且可读。异步快照需要显示模块，单边最多 2048 像素。 | 把大图写进 `*.res.json`，用 `RES` 加载。等纹理加载完，再从中切小图。异步快照 `drawToTextureAsync` 还需 Web 宿主和引擎 7.6 的 `display` 入口。 |
+| `LEGACY_TEXTURE_SOURCE_UNSUPPORTED` | 运行时的 `BitmapData` 单边超过 4096 像素或总数超过 1,048,576 像素，或传给 `BitmapData.create` 的数据不是 64 KiB 以内的 PNG。也请检查纹理是否准备好、属于本局且可读。异步快照需要显示模块，单边最多 2048 像素。 | 把大图写进 `*.res.json`，用 `RES` 加载。等纹理加载完，再从中切小图。异步快照 `drawToTextureAsync` 还需 Web 宿主和引擎 7.6 或更新版本的 `display` 入口。 |
 | `LEGACY_TEXT_ATLAS_UNSUPPORTED` | `RenderTexture.drawToTexture` 得到的内容，这个宿主无法画成纹理。安卓播放器只能画普通文字和容器，不能有旋转、缩放、遮罩或滤镜，裁剪范围必须是每边不超过 2048 的整数。 | 只画这样的文字并传入裁剪范围，或者把内容直接放到舞台上。浏览器也能画其他内容；在浏览器里出现这个诊断码，说明切出的小图超出了文字图集，或者带有裁掉的边。 |
 | `LEGACY_WEB_TEXT_UNSUPPORTED` | 文本框的 `textAlign` 不是 `left`、`center` 或 `right`。 | 改用这三者之一。 |
 | `LEGACY_RICH_TEXT_UNSUPPORTED` | `textFlow` 或 `HtmlTextParser` 得到了转换后的游戏没有的标签或样式。它认识 `font`、`a`、`b`、`i` 和 `u` 标签，以及以 `event:` 开头的链接，最多 256 段、16,384 个字符。 | 只用这些标签，并把每个标签都闭合。更长的文字拆成几个文本框。 |
