@@ -96,56 +96,62 @@ test('the browser imports the editable project, renews a seat and reads a save f
     const { roomId } = await post(session, 'create', { requestId: 'first' });
     await post(session, 'writeSave', { slot: 3, version: '0', data: { label: '星光🌌' } });
     const { linkCode } = await post(session, 'linkDevice', {});
-    const browser = await chromium.launch({ executablePath: process.env.EGS_BROWSER, headless: true });
-    try {
-      const page = await browser.newPage();
-      const origin = new URL(url).origin;
-      const calls = [];
-      let malformed = false;
-      await page.route('**/*', async route => {
-        const req = route.request();
-        const target = req.url();
-        if (target === origin + '/') return route.fulfill({ contentType: 'text/html', body: '<title>EGS</title>' });
-        for (const name of ['cloud.mjs', 'engine.mjs']) {
-          if (target === origin + '/' + name) return route.fulfill({
-            contentType: 'text/javascript', path: join(project, 'client', name)
-          });
-        }
-        if (!target.startsWith(url + '/') || req.method() !== 'POST') return route.abort();
-        if (malformed) return route.fulfill({ status: 200, body: Buffer.from([0xc3, 0x28]) });
-        const { authorization, cookie, referer } = await req.allHeaders();
-        assert.ok(authorization?.startsWith('Bearer ') && !cookie && !referer);
-        const { status, data } = await request(target, authorization.slice(7), req.postDataJSON());
-        calls.push(target.slice(url.length + 1));
-        await route.fulfill({ status, json: data });
-      });
-      await page.goto(origin);
-      const result = await page.evaluate(async ({ url, linkCode }) => {
-        document.cookie = 'unrelated=local; Secure';
-        const { createGameCloud } = await import('/cloud.mjs');
-        const cloud = createGameCloud({ url });
-        try {
-          const { credential } = await cloud.claimDevice(linkCode);
-          const { rooms } = await cloud.login(credential);
-          const { seat, game } = await cloud.getRoomGrant(rooms[0].roomId);
-          const slot = await cloud.readSave(3);
-          const saved = await cloud.writeSave(3, slot.version, { label: slot.data.label + '✓' });
-          await cloud.logout();
-          return { rooms, seat, game, saved };
-        } finally { cloud.dispose(); }
-      }, { url, linkCode });
-      assert.deepEqual(result, { rooms: [{ roomId, seat: 'p1', status: 'waiting' }], seat: 'p1', game: 'buzzer',
-        saved: { slot: 3, version: '2', data: { label: '星光🌌✓' } } });
-      assert.deepEqual(calls, ['claimDevice', 'login', 'grant', 'readSave', 'writeSave', 'logout']);
-      await post(session, 'readSave', { slot: 3 }, 401);
-      const fresh = await post(a, 'login', {});
-      assert.deepEqual(await post(fresh.session, 'readSave', { slot: 3 }), result.saved);
-      malformed = true;
-      assert.equal(await page.evaluate(async ({ url, phone }) => {
-        const { createGameCloud } = await import('/cloud.mjs');
-        const cloud = createGameCloud({ url });
-        try { await cloud.login(phone); } catch (error) { return error.code; }
-        finally { cloud.dispose(); }
-      }, { url, phone }), 'INVALID_CLOUD_RESPONSE');
-    } finally { await browser.close(); }
+    t.signal.throwIfAborted();
+    const launch = chromium.launch({ executablePath: process.env.EGS_BROWSER, headless: true });
+    // A test timeout need not unwind a pending page operation. Own even a late launch.
+    t.after(async () => {
+      const browser = await launch.catch(() => undefined);
+      await browser?.close();
+    });
+    const browser = await launch;
+    t.signal.throwIfAborted();
+    const page = await browser.newPage();
+    const origin = new URL(url).origin;
+    const calls = [];
+    let malformed = false;
+    await page.route('**/*', async route => {
+      const req = route.request();
+      const target = req.url();
+      if (target === origin + '/') return route.fulfill({ contentType: 'text/html', body: '<title>EGS</title>' });
+      for (const name of ['cloud.mjs', 'engine.mjs']) {
+        if (target === origin + '/' + name) return route.fulfill({
+          contentType: 'text/javascript', path: join(project, 'client', name)
+        });
+      }
+      if (!target.startsWith(url + '/') || req.method() !== 'POST') return route.abort();
+      if (malformed) return route.fulfill({ status: 200, body: Buffer.from([0xc3, 0x28]) });
+      const { authorization, cookie, referer } = await req.allHeaders();
+      assert.ok(authorization?.startsWith('Bearer ') && !cookie && !referer);
+      const { status, data } = await request(target, authorization.slice(7), req.postDataJSON(), t.signal);
+      calls.push(target.slice(url.length + 1));
+      await route.fulfill({ status, json: data });
+    });
+    await page.goto(origin);
+    const result = await page.evaluate(async ({ url, linkCode }) => {
+      document.cookie = 'unrelated=local; Secure';
+      const { createGameCloud } = await import('/cloud.mjs');
+      const cloud = createGameCloud({ url });
+      try {
+        const { credential } = await cloud.claimDevice(linkCode);
+        const { rooms } = await cloud.login(credential);
+        const { seat, game } = await cloud.getRoomGrant(rooms[0].roomId);
+        const slot = await cloud.readSave(3);
+        const saved = await cloud.writeSave(3, slot.version, { label: slot.data.label + '✓' });
+        await cloud.logout();
+        return { rooms, seat, game, saved };
+      } finally { cloud.dispose(); }
+    }, { url, linkCode });
+    assert.deepEqual(result, { rooms: [{ roomId, seat: 'p1', status: 'waiting' }], seat: 'p1', game: 'buzzer',
+      saved: { slot: 3, version: '2', data: { label: '星光🌌✓' } } });
+    assert.deepEqual(calls, ['claimDevice', 'login', 'grant', 'readSave', 'writeSave', 'logout']);
+    await post(session, 'readSave', { slot: 3 }, 401);
+    const fresh = await post(a, 'login', {});
+    assert.deepEqual(await post(fresh.session, 'readSave', { slot: 3 }), result.saved);
+    malformed = true;
+    assert.equal(await page.evaluate(async ({ url, phone }) => {
+      const { createGameCloud } = await import('/cloud.mjs');
+      const cloud = createGameCloud({ url });
+      try { await cloud.login(phone); } catch (error) { return error.code; }
+      finally { cloud.dispose(); }
+    }, { url, phone }), 'INVALID_CLOUD_RESPONSE');
   });
