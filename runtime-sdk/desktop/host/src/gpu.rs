@@ -169,8 +169,16 @@ fn device_limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
     limits
 }
 
-fn try_tier(backends: wgpu::Backends, software: bool, compiler: ShaderCompiler, power: wgpu::PowerPreference,
-    window: Option<&Arc<winit::window::Window>>) -> Result<(Gpu, Option<wgpu::Surface<'static>>), String> {
+type Opened = (Gpu, Option<wgpu::Surface<'static>>);
+
+struct Target {
+    instance: wgpu::Instance,
+    surface: Option<wgpu::Surface<'static>>,
+    compiler_name: &'static str,
+    times: OpenTimes,
+}
+
+fn target(backends: wgpu::Backends, compiler: ShaderCompiler, window: Option<&Arc<winit::window::Window>>) -> Result<Target, String> {
     let mut times = OpenTimes::default();
     let started = Instant::now();
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
@@ -187,6 +195,11 @@ fn try_tier(backends: wgpu::Backends, software: bool, compiler: ShaderCompiler, 
         None => None,
     };
     times.surface = elapsed_ms(started);
+    Ok(Target { instance, surface, compiler_name, times })
+}
+
+fn select(target: Target, software: bool, power: wgpu::PowerPreference) -> Result<Opened, String> {
+    let Target { instance, surface, compiler_name, mut times } = target;
     let started = Instant::now();
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: power,
@@ -224,14 +237,41 @@ fn try_tier(backends: wgpu::Backends, software: bool, compiler: ShaderCompiler, 
 /// between a discrete and an integrated GPU where a machine has both.
 pub fn open(choice: BackendChoice, allow_software: bool, compiler: ShaderCompiler, power: wgpu::PowerPreference,
     window: Option<&Arc<winit::window::Window>>) -> Result<(Gpu, Option<wgpu::Surface<'static>>), String> {
+    remaining(choice, allow_software, compiler, power, window, None)
+}
+
+/// Create the surface on the HWND owner. Only adapter/device selection
+/// for a native first tier is sent to a worker. GL stays on the UI thread.
+#[cfg(windows)]
+pub fn first_window(choice: BackendChoice, compiler: ShaderCompiler, power: wgpu::PowerPreference,
+    window: &Arc<winit::window::Window>) -> Option<impl FnOnce() -> Result<Opened, String> + Send + 'static> {
+    let (backend, name) = choice.order()[0];
+    if !matches!(choice, BackendChoice::Auto | BackendChoice::Dx12 | BackendChoice::Vulkan) { return None; }
     let started = Instant::now();
+    let prepared = target(backend, compiler, Some(window));
+    Some(move || {
+        let (mut gpu, surface) = select(prepared?, false, power)?;
+        gpu.attempts.push(format!("{name}: ok"));
+        gpu.times.total = elapsed_ms(started);
+        Ok((gpu, surface))
+    })
+}
+
+pub fn remaining(choice: BackendChoice, allow_software: bool, compiler: ShaderCompiler, power: wgpu::PowerPreference,
+    window: Option<&Arc<winit::window::Window>>, failed: Option<(Instant, String)>) -> Result<Opened, String> {
+    let started = failed.as_ref().map_or_else(Instant::now, |f| f.0);
+    let mut first_failure = failed.map(|f| f.1);
     let mut attempts = Vec::new();
     let tiers = choice.order();
     let passes: &[bool] = if allow_software { &[false, true] } else { &[false] };
     for &software in passes {
         for &(backends, name) in &tiers {
             let label = if software { format!("{name} software") } else { name.to_string() };
-            match try_tier(backends, software, compiler, power, window) {
+            if let Some(error) = first_failure.take() {
+                attempts.push(format!("{label}: {error}"));
+                continue;
+            }
+            match target(backends, compiler, window).and_then(|target| select(target, software, power)) {
                 Ok((mut gpu, surface)) => {
                     attempts.push(format!("{label}: ok"));
                     gpu.attempts = attempts;

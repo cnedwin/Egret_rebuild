@@ -37,6 +37,7 @@ export {
   WORLD3D_QUALITY_PRESETS,
   createDynamicResolution3D,
   createWorld3DApp,
+  prepareFirstFrame3D,
   pickWorld3DBackend,
   pickWorld3DQuality,
   isSoftwareRendered3D

@@ -107,6 +107,21 @@ async function openNavigation() {
 
 调用 `await document.exitFullscreen()` 退出。按 Escape 会退出全屏并解除指针锁定。失焦时解除指针锁定，窗口模式由系统决定。其他快捷键由游戏绑定。
 
+## 排查启动长帧
+
+Windows 上的 DX12 和 Vulkan 实窗可以在选设备时显示带游戏标题的临时加载画面。脚本仍在页面线程解析和运行。画布就绪后，播放器可在加载期间提前配置窗口表面。临时画面不接收游戏输入，不额外推进游戏，也不计作游戏帧。原有的加载回调和计时照常运行。主画布写入并首次提交到窗口后撤下临时画面。如果游戏就绪三秒后主画布仍未成功提交到窗口，播放器会让出窗口以便等待输入的游戏继续。使用控制通道时保留原有的后台窗口策略。
+
+离屏没有显窗开销。Windows 显式选择 DX12 或 Vulkan 时，选设备和解析脚本可并行。自动选择仍按原顺序尝试各后端。跳过加载界面的游戏仍要[主动预绘首帧](world3d-app.md)，才能提前上传自己的场景资源。请单列从进程启动到第一张实景、允许输入和声画就绪的时间。只看就绪后的帧间隔会漏掉这笔开销。
+
+用同一份场景、相同的输入、后端和窗口尺寸交错比较，分别记录首次运行和重复运行。不要在对照中途更换程序目录或清空缓存。WebGPU 播放器的 `--report` 报告包含以下信息。
+
+- `startupMs` 下的 `beforeReveal`、`afterReveal`、`loadingCard`、`firstPresent` 和 `loadingCardEnd` 是进程启动后的毫秒时点。没有执行的阶段可以缺省。显窗返回和窗口提交都不能证明屏幕已经显示该帧。
+- `parallelParse`、`gpuOpen`、`prepareSurface`、`preparePipeline`、`readyToDraw` 是各段耗时。选设备和解析可能重叠，不可相加。`readyToDraw` 从宿主就绪算到首次就绪回调开始。
+- `frameIntervalsMs` 按原顺序保留前 8192 个间隔，`intervalMs` 汇总整个运行。窗口在就绪前有过回调时，首项会跨过就绪边界。离屏第 i 项从第 i 帧起点算到下一帧起点，索引从零开始。
+- 离屏固定步的 `fixedStepWaitMs` 汇总每帧推进虚拟时钟前等待后台结果的耗时。第 i 帧的等待仍包含在前一个真实间隔里。不要扣掉它，也不要把固定步的耗时当成交互帧率。
+
+在可交互的 Windows 桌面上，为 `runtime-sdk/desktop/webgpu/verify.mjs` 增加 `--startup-window` 可检查窗口交接。该选项会显示真实窗口。默认离屏用例检查静态预绘、后续按键、计数及原始间隔和汇总是否一致。
+
 ## 检查窗口呈现和声音
 
 仅窗口模式的报告包含 `webgpu.windowPresents`。它统计 `queue.present` 调用总数（`calls`）、画布更新后首次呈现次数（`fresh`）、重复呈现次数（`repeats`）和就绪前调用次数（`beforeReady`）。更换或清空画布纹理，或向当前画布纹理渲染、写入或复制数据，即使像素相同也算更新。获取窗口表面失败时不计呈现。
@@ -215,7 +230,7 @@ node runtime-sdk/desktop/webgpu/verify.mjs --host <egret-desktop> --esbuild <esb
 node runtime-sdk/desktop/webgpu/compare.mjs --host <egret-desktop> --scene packed --playwright <playwright> --browser <Edge or Chrome> --time-frames 400 --out compared
 ```
 
-`verify.mjs` 不开窗口，检查 WebGPU 与网页环境的返回值、输入、两次画面是否一致、设备丢失、改变大小，以及长时间运行后 GPU 对象数量是否不变。`compare.mjs` 让宿主和无头浏览器画同一个包，写出两张图、放大八倍的差异图和耗时。
+`verify.mjs` 默认不开窗口，检查 WebGPU 与网页环境的返回值、输入、两次画面是否一致、设备丢失、改变大小，以及长时间运行后 GPU 对象数量是否不变。`compare.mjs` 让宿主和无头浏览器画同一个包，写出两张图、放大八倍的差异图和耗时。
 
 ## 测得的结果
 

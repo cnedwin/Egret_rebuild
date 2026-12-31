@@ -3,7 +3,7 @@
 // wrong, and says `check: <name>` for each answer that is right. Then it runs a World3D app of its own, with a model
 // and a picture from the packed files, and says what input it hears.
 import {createBoxGeometry3D, createDirectionalLight3D, createStandardMaterial3D, createPerspectiveCamera3D, Mesh3D, Scene3D} from '@egret/engine/world3d';
-import {createWorld3DApp, loadGltfFromUrl3D, loadTexture3D} from '@egret/engine/webgpu/world3d';
+import {createWorld3DApp, loadGltfFromUrl3D, loadTexture3D, prepareFirstFrame3D} from '@egret/engine/webgpu/world3d';
 
 const same = (value, expected, what) => {
   const [one, two] = [value, expected].map(item => JSON.stringify(item));
@@ -286,6 +286,15 @@ export async function start(canvas) {
   scene.addChild(sun);
   scene.addChild(model.scene);
   scene.addChild(box);
+  if (new URLSearchParams(location.search).has('prepare')) {
+    app.renderer.resizeToDisplaySize(1);
+    const {width, height} = app.renderer.renderSize ?? canvas;
+    camera.aspect = width / height;
+    const before = app.renderer.info.frame;
+    same(await prepareFirstFrame3D(app.renderer, scene, camera), true, 'static opening picture');
+    same([app.renderer.info.frame - before, app.view === undefined], [1, true], 'one draw before show');
+    console.info('check: prepared');
+  }
   let turn = 0;
   app.show(scene, camera, {onUpdate(delta) {
     turn += delta;

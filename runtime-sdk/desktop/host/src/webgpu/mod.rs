@@ -153,6 +153,8 @@ impl Inbox {
 }
 
 struct Device {
+    // Surface capabilities belong to this device's adapter, including after recovery.
+    adapter: Option<wgpu::Adapter>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     scopes: Vec<resources::Scope>,
@@ -307,6 +309,7 @@ impl WebGpu {
         #[cfg(egret_live_rays)]
         self.live_rays.retire(id);
         let Some(entry) = self.devices.get_mut(id as usize) else { return 0 };
+        entry.adapter = None;
         entry.scopes.iter_mut().rev().for_each(resources::Scope::close);
         if Self::still_busy(&entry.device) {
             self.draining.push((entry.device.clone(), entry.queue.clone()));
