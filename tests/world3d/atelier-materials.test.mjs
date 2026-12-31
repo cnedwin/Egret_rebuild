@@ -136,9 +136,7 @@ test('only coincident rounded rims weld, even when distant vertex keys share a b
   // The first and second triangles meet at the rounded origin. The third
   // starts 20,000 quantization steps away and its normal must stay separate.
   const positions = [
-    0, 0, 0, 1, 0, 0, 0, 1, 0,
-    -0.00004, 0, 0, -0.00004, 1, 0, -0.00004, 0, 1,
-    2, 0, 0, 2, 0, 1, 3, 0, 0
+    0, 0, 0, 1, 0, 0, 0, 1, 0, -0.00004, 0, 0, -0.00004, 1, 0, -0.00004, 0, 1, 2, 0, 0, 2, 0, 1, 3, 0, 0
   ];
   const indices = [0, 1, 2, 3, 4, 5, 6, 7, 8];
   const result = normals(positions, indices, true);

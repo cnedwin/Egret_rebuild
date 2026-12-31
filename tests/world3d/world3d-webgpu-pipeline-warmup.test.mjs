@@ -314,8 +314,7 @@ test('WebGPU fills free warmup slots without passing the slow pipeline or exceed
   let ready = false;
   const warming = renderer.preparePipelines(scene, camera).then(value => (ready = value));
   const expectCount = async count => {
-    for (let i = 0; i < 100 && gpu.asyncCalls.length < count; i++)
-      await new Promise(resolve => setTimeout(resolve, 3));
+    for (let i = 0; i < 100 && gpu.asyncCalls.length < count; i++) await new Promise(resolve => setTimeout(resolve, 3));
     assert.equal(gpu.asyncCalls.length, count);
     assert.equal(ready, false);
   };
@@ -365,8 +364,7 @@ test('A refused refill stops new submissions and permits retry after late succes
   const failure = assert.rejects(renderer.preparePipelines(scene, camera), { code: 'WORLD3D_SHADER_FAILED' });
   await started(gpu);
   gpu.asyncCalls[2].resolve(gpu.asyncCalls[2]);
-  for (let i = 0; i < 100 && gpu.asyncCalls.length < 9; i++)
-    await new Promise(resolve => setTimeout(resolve, 3));
+  for (let i = 0; i < 100 && gpu.asyncCalls.length < 9; i++) await new Promise(resolve => setTimeout(resolve, 3));
   assert.equal(gpu.asyncCalls.length, 9);
   gpu.asyncCalls[8].reject(Error('refused'));
   await failure;

@@ -622,7 +622,8 @@ function skin(g, p, s, color) {
   for (const k of [-1, 1]) {
     const rim = [];
     g.grid(g.surface('standard', 0x551c21, 0.86), lipAngles.length - 1, 4, (u, v) => {
-      const i = Math.round(u * (lipAngles.length - 1)), a = lipAngles[i];
+      const i = Math.round(u * (lipAngles.length - 1)),
+        a = lipAngles[i];
       const [x, y, z] = (rim[i] ??= skinPoint(p, a, p.lipY, k, lipRow, s, false));
       return [x * (1 + 0.14 * v), y + k * 1.4 * v, z - 0.04 - v * (17 + 10 * (s.jaw || 0))];
     });
@@ -640,7 +641,9 @@ function skin(g, p, s, color) {
     const at = jawStrip(p, angle, s, color);
     const strip = Array.from({ length: count + 1 }, (_, k) => at(count - k));
     fitMandible(strip, p, angle);
-    const top = rows.slice(iLip, iEye + 1).map((y, k) => skinPoint(p, angle, y, k === 0 ? 1 : -1, rings[iLip + k], s, color));
+    const top = rows
+      .slice(iLip, iEye + 1)
+      .map((y, k) => skinPoint(p, angle, y, k === 0 ? 1 : -1, rings[iLip + k], s, color));
     const curve = fairProfile([...strip, ...top.slice(1)], angle);
     if (color && p.id === 3) {
       // Jaw colour is defined over the curved surface. The chin and the sides

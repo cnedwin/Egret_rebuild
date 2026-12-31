@@ -204,27 +204,64 @@ export function patterns(p, scale = 1, profile) {
   // double-precision products, including their order, until the byte write.
   const size = side('pigment', 1024);
   const columns = Array.from({ length: size }, (_, i) => {
-    const x = ((i + 0.5) / size - 0.5) * 240, px = Math.abs(x), eye = px - p.eye;
+    const x = ((i + 0.5) / size - 0.5) * 240,
+      px = Math.abs(x),
+      eye = px - p.eye;
     return {
-      x, px, eye, cheek: B(px - 40, 22), lid: B(eye, 19), lower: B(eye, 17), corner: B(eye - 11, 11),
-      shadow: B(eye, 16), line: B(eye, 15), freckles: B(eye, 31), under: B(eye + 10, 4.2),
-      temple: B(x + 32, 26), ear: B(px - 54, 14), wing: B(px - 8, 10), basin: B(x, 13),
-      lip: B(x, p.lip * 0.75), mouth: cap(1 - (px / p.lip) ** 3), glint: B(x, 11),
-      glabella: B(x, 17), cool: B(px - 51, 21), bridge: B(eye + 10, 8), hinge: B(eye - 8, 12)
+      x,
+      px,
+      eye,
+      cheek: B(px - 40, 22),
+      lid: B(eye, 19),
+      lower: B(eye, 17),
+      corner: B(eye - 11, 11),
+      shadow: B(eye, 16),
+      line: B(eye, 15),
+      freckles: B(eye, 31),
+      under: B(eye + 10, 4.2),
+      temple: B(x + 32, 26),
+      ear: B(px - 54, 14),
+      wing: B(px - 8, 10),
+      basin: B(x, 13),
+      lip: B(x, p.lip * 0.75),
+      mouth: cap(1 - (px / p.lip) ** 3),
+      glint: B(x, 11),
+      glabella: B(x, 17),
+      cool: B(px - 51, 21),
+      bridge: B(eye + 10, 8),
+      hinge: B(eye - 8, 12)
     };
   });
   const rows = Array.from({ length: size }, (_, i) => {
     const y = ((i + 0.5) / size - 0.5) * 260;
     return {
-      y, shadow: B(y - 6, 6), lip: B(y - p.lipY, 6 * p.full), mouth: B((y - p.lipY) / p.full, 5.31),
-      freckles: B(y + 19, 9.7), lid: B(y - 7, 6.85), lower: B(y + 5, 2.8), corner: B(y - 4, 8),
-      curtain: B(y - 48, 25), ear: B(y - 25, 42), glint: B(y - p.lipY + 4.74, 1.32), brow: B(y - 16.6, 4.15),
-      line: B(y + 4.1, 1.38), orbit: B(y + 7, 6), wing: B(y + 31, 8), basin: B(y - p.lipY + 10.6, 3.3),
-      under: B(y + 1.94, 2.9), glabella: B(y - 19, 12), cool: B(y + 49, 16), bridge: B(y + 8, 6)
+      y,
+      shadow: B(y - 6, 6),
+      lip: B(y - p.lipY, 6 * p.full),
+      mouth: B((y - p.lipY) / p.full, 5.31),
+      freckles: B(y + 19, 9.7),
+      lid: B(y - 7, 6.85),
+      lower: B(y + 5, 2.8),
+      corner: B(y - 4, 8),
+      curtain: B(y - 48, 25),
+      ear: B(y - 25, 42),
+      glint: B(y - p.lipY + 4.74, 1.32),
+      brow: B(y - 16.6, 4.15),
+      line: B(y + 4.1, 1.38),
+      orbit: B(y + 7, 6),
+      wing: B(y + 31, 8),
+      basin: B(y - p.lipY + 10.6, 3.3),
+      under: B(y + 1.94, 2.9),
+      glabella: B(y - 19, 12),
+      cool: B(y + 49, 16),
+      bridge: B(y + 8, 6)
     };
   });
   const pigment = field(size, (u, v, i, j) => {
-    const col = columns[i], row = rows[j], { x, px, eye } = col, { y } = row;
+    const col = columns[i],
+      row = rows[j],
+      { x, px, eye } = col,
+      { y } = row;
     if (Math.abs(x) >= 86 || y < -102 || y > 106) return [1, 1, 1];
     const cheek = col.cheek * B(y + 21 - (p.cheekRise ?? 0) - 0.24 * (Math.abs(x) - 40), 16);
     const age = p.id === 3;
