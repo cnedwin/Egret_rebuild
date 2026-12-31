@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "packages/engine/src/kit/frameStalls.ts",
+      "originRole": "First-party callback interval monitoring and synchronous stage accounting. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/kit/preparationQueue.ts",
+      "originRole": "First-party preparation batches, frame budgets, resource reservations and predictive scheduling. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "packages/engine/src/kit/preparationWorkers.ts",
+      "originRole": "First-party bounded worker scheduling with cancellation and timeouts. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/kit/frame-stalls.test.mjs",
+      "originRole": "First-party tests for stall thresholds, bounded history and measurement errors. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/kit/preparation-queue.test.mjs",
+      "originRole": "First-party tests for preparation budgets, scheduling and resource ownership. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "tests/kit/preparation-workers.test.mjs",
+      "originRole": "First-party tests for task cancellation, transfer and worker reuse with the atelier. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}
