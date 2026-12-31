@@ -512,7 +512,11 @@ const QUERIES = [
   ['7.6.0', 'changed-in-7-6'],
   ['what changed in 7.6.0', 'changed-in-7-6'],
   ['7.6.0 新增了哪些 API', 'changed-in-7-6'],
-  ['what changed', 'changed-in-7-6'],
+  ['7.7.0', 'changed-in-7-7'],
+  ['what changed in 7.7.0', 'changed-in-7-7'],
+  ['7.7.0 新增了哪些 API', 'changed-in-7-7'],
+  ['what changed', 'changed-in-7-7'],
+  ['upgrade to 7.7', 'changed-in-7-7'],
   ['upgrade to 7.6', 'changed-in-7-6'],
   ['createRenderTexture2D', 'render-texture-2d'],
   ['2D 离屏纹理', 'render-texture-2d'],
@@ -555,12 +559,14 @@ const QUERIES = [
 test('GD14 a question about what a release changed finds its card, and only such a question', () => {
   for (const query of [
     'What changed in the engine?',
-    'Egret 7.6 release notes',
-    'breaking changes in 7.6',
+    'Egret 7.7 release notes',
+    'breaking changes in 7.7',
     '白鹭引擎升级后哪些默认值变了',
-    'Egret 7.6 有哪些新 API',
+    'Egret 7.7 有哪些新 API',
     'what changed?'
   ])
+    assert.equal(answer(cards, query).ids[0], 'changed-in-7-7', query);
+  for (const query of ['Egret 7.6 release notes', 'breaking changes in 7.6', 'Egret 7.6 有哪些新 API'])
     assert.equal(answer(cards, query).ids[0], 'changed-in-7-6', query);
   for (const query of ['Egret 7.5 release notes', 'breaking changes in 7.5', 'Egret 7.5 有哪些新 API'])
     assert.equal(answer(cards, query).ids[0], 'changed-in-7-5', query);
