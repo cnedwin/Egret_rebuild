@@ -4,7 +4,7 @@
 
 [World3D](world3d.md) 的网格不管有多少变形目标，平时只混合最强的八个。一张有 52 个形状的脸，一边说话一边笑，会同时动到二三十个，弱的那些就不见了：下巴合上了，一边嘴角不动。`maxMorphInfluences` 让一个网格最多同时混合 32 个。
 
-内置的 `MESH3D_LIMITS.maxMorphInfluences` 为 32。为兼容旧项目存下的上限表，该字段在类型中可省略。若按键名穷举整张表，请加入新字段，或用 `Pick` 指定原有的三个键。
+从 `@egret/engine/world3d` 导入 `MAX_MORPH_INFLUENCES_3D` 可读取上限 32。`MESH3D_LIMITS` 仍使用 `maxBones`、`maxInstances` 和 `maxMaterials` 三个键，已有的副本和标签表可继续使用。为兼容使用过开发版的 JavaScript 代码，内置表保留不可枚举的 `maxMorphInfluences` 属性。
 
 ## 用法
 
@@ -16,7 +16,7 @@ scene.traverse(node => {
 await renderer.preparePipelines(scene, camera);
 ```
 
-这个数是整数，从 8 到 `MESH3D_LIMITS.maxMorphInfluences`，也就是 32。写别的会报 `WORLD3D_INPUT_INVALID`。有权重的目标比这个数还多时，画权重最大的那些。不是有限数的权重当作 0。
+这个数是整数，从 8 到 `MAX_MORPH_INFLUENCES_3D`，也就是 32。写别的会报 `WORLD3D_INPUT_INVALID`。有权重的目标比这个数还多时，画权重最大的那些。不是有限数的权重当作 0。
 
 最后一行让着色器在第一帧之前就备好，WebGPU 和 WebGL2 上都一样。只想准备这一个网格时，WebGL2 还可以用 [`preparePrograms`](world3d.md#webgl2-程序预准备)：颜色一次，再带 `pass: 'shadow'` 一次。
 

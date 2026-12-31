@@ -100,6 +100,21 @@ function apart(draws) {
 }
 const isColor = draw => draw.pass.colors.length > 0;
 
+test('mesh limits keep the three saved keys and expose the blending limit separately', () => {
+  const saved = { maxBones: 1024, maxInstances: 1048576, maxMaterials: 64 };
+  assert.ok(Object.isFrozen(w.MESH3D_LIMITS));
+  assert.deepEqual(Object.keys(w.MESH3D_LIMITS), Object.keys(saved));
+  assert.deepEqual({ ...w.MESH3D_LIMITS }, saved);
+  assert.equal(JSON.stringify(w.MESH3D_LIMITS), JSON.stringify(saved));
+  assert.equal(w.MAX_MORPH_INFLUENCES_3D, 32);
+  assert.deepEqual(Object.getOwnPropertyDescriptor(w.MESH3D_LIMITS, 'maxMorphInfluences'), {
+    value: w.MAX_MORPH_INFLUENCES_3D,
+    enumerable: false,
+    writable: false,
+    configurable: false
+  });
+});
+
 test('W3MORPH01 a mesh blends eight targets unless it asks for more, up to 32', () => {
   const mesh = morphing(12);
   assert.equal(mesh.maxMorphInfluences, 8);

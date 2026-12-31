@@ -2,11 +2,11 @@
 id: morph-influences
 title: Blend up to 32 morph targets of one mesh at once
 applies: [world3d]
-triggers: [maxMorphInfluences, MESH3D_LIMITS, "more than eight morph targets", "morph target limit", "expression loses shapes", leftOut, "mouth stays shut while smiling", "变形目标超过八个", "表情少了形状", "同时混合更多形状"]
+triggers: [maxMorphInfluences, MESH3D_LIMITS, MAX_MORPH_INFLUENCES_3D, "more than eight morph targets", "morph target limit", "expression loses shapes", leftOut, "mouth stays shut while smiling", "变形目标超过八个", "表情少了形状", "同时混合更多形状"]
 local: [bytes, node, face, hero]
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-morph-influences.md, line: 1, commit: 0555beeff4dbe0b203396301cc4f1c9f0d08ee4c, pin: 0555beeff4dbe0b203396301cc4f1c9f0d08ee4c }
-engine: 0555beeff4dbe0b203396301cc4f1c9f0d08ee4c
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-morph-influences.md, line: 7, commit: 7de86c81b7566d7e936f312a3848817f01905542, pin: 7de86c81b7566d7e936f312a3848817f01905542 }
+engine: 7de86c81b7566d7e936f312a3848817f01905542
 ---
 
 # Blend up to 32 morph targets of one mesh at once
@@ -23,7 +23,7 @@ scene.traverse(node => {
 await renderer.preparePipelines(scene, camera);
 ```
 
-- `Mesh3D.maxMorphInfluences` takes whole numbers from 8 to `MESH3D_LIMITS.maxMorphInfluences`, 32. Saved 7.6 tables may omit this field. `FACE3D_LIMITS.maxInfluences` is the default, 8. Other numbers throw a `World3DError`.
+- `Mesh3D.maxMorphInfluences` takes whole numbers from 8 to `MAX_MORPH_INFLUENCES_3D`, 32. `MESH3D_LIMITS` keeps its three keys. `FACE3D_LIMITS.maxInfluences` is the default, 8. Other numbers throw a `World3DError`.
 - Set it when the model is loaded. It chooses the shader; the weights never do, so an expression brings no new one.
 - `preparePipelines` has the shaders ready before the first frame, on both backends. If a game switches the number while it runs, call it once in each state.
 - `createFacePlayer3D` follows it, and `face.leftOut` counts what still does not fit.

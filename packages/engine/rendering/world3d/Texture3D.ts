@@ -42,16 +42,15 @@ export const BLOCK_BYTES_3D: Readonly<Record<BlockFormat3D, number>> = Object.fr
   bc6h: 16
 });
 /**
- * Bytes per 4x4 block, with six enumerable formats and optional, non-enumerable BC5 and BC6H members.
- * Use CompressedFormat3D to name the six enumerable formats. keyof includes the two optional members.
+ * Bytes per 4x4 block for the six original formats. Use BLOCK_BYTES_3D for all eight.
+ * Keep the original key set for typed copies, enumeration and exhaustive lookups.
  */
-export const COMPRESSED_BLOCK_BYTES_3D: Readonly<Record<CompressedFormat3D, number> & { bc5?: number; bc6h?: number }> =
-  Object.freeze(
-    Object.defineProperties(originalBlockBytes, {
-      bc5: { value: BLOCK_BYTES_3D.bc5 },
-      bc6h: { value: BLOCK_BYTES_3D.bc6h }
-    })
-  );
+export const COMPRESSED_BLOCK_BYTES_3D: Readonly<Record<CompressedFormat3D, number>> = Object.freeze(
+  Object.defineProperties(originalBlockBytes, {
+    bc5: { value: BLOCK_BYTES_3D.bc5 },
+    bc6h: { value: BLOCK_BYTES_3D.bc6h }
+  })
+);
 /**
  * A pre-compressed mip chain, largest level first. Each level halves the
  * previous one and stores whole 4x4 blocks, one even for a 2x2 or 1x1 level;

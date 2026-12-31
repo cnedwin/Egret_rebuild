@@ -5,8 +5,8 @@ applies: [world3d]
 triggers: [loadStreamedTexture3D, createStreamedTexture3D, textureStreaming, decodeBlockTexture3D, "BC5 normal map", "BC6H", "texture streaming", "4K textures", "texture memory budget", "blurry until loaded", "贴图逐级加载", "贴图流式加载", "显存不够", "BC5 法线贴图", "HDR 贴图压缩"]
 local: []
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-desktop-textures.md, line: 1, commit: 2855565fbaefd434374e6c9e7379decc991d0938, pin: 2855565fbaefd434374e6c9e7379decc991d0938 }
-engine: 2855565fbaefd434374e6c9e7379decc991d0938
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-desktop-textures.md, line: 9, commit: 7de86c81b7566d7e936f312a3848817f01905542, pin: 7de86c81b7566d7e936f312a3848817f01905542 }
+engine: 7de86c81b7566d7e936f312a3848817f01905542
 ---
 
 # Use BC5 normal maps, BC6H light and 4K textures that load by level
@@ -31,7 +31,7 @@ const [map, normalMap] = await Promise.all([
 const wall = createStandardMaterial3D({ map, normalMap });
 ```
 
-- BC5 takes ¼ of RGBA8. Use `normalScale`, `invertNormalMapY`. `BLOCK_BYTES_3D` covers eight formats. Optional non-enumerable `COMPRESSED_BLOCK_BYTES_3D.bc5` and `COMPRESSED_BLOCK_BYTES_3D.bc6h` widen `keyof`. Use `CompressedFormat3D` for six.
+- BC5 takes ¼ of RGBA8. Use `normalScale`, `invertNormalMapY`. `BLOCK_BYTES_3D` covers eight formats. `keyof typeof COMPRESSED_BLOCK_BYTES_3D` is still `CompressedFormat3D`. Every key yields a number.
 - `parseKtx23D`, `parseKtx2Cube3D` read six formats and RGBA8. For BC5, BC6H or half floats use `parseKtx2Desktop3D` → `DesktopKtx2Result3D`, `parseKtx2DesktopCube3D` → `DesktopKtx2CubeResult3D`.
 - `BlockFormat3D` covers eight. Check `BlockPixels3D` with `isBlockPixels3D`, `HalfFloatPixels3D` with `isHalfFloatPixels3D`. BC6H and half floats stay linear.
 - `Renderer3D.supportsBlockFormat` is optional. Use `WebGL2Renderer3D.supportsBlockFormat` or `WebGPURenderer3D.supportsBlockFormat` for BC5/BC6H. Without support, `loadTexture3D` uses `decodeBlockTexture3D` from 1024. BC7 fails. Streams keep small levels.

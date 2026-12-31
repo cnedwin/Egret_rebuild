@@ -89,6 +89,7 @@ export {
   LIGHT3D_LIMITS
 } from './Light3D.js';
 export type { LightType3D, LightShadow3D, LightOptions3D, PointLightOptions3D, SpotLightOptions3D } from './Light3D.js';
+export { MAX_MORPH_INFLUENCES_3D } from './morphInfluences3D.js';
 export type { CharacterPart3D, CharacterSource3D, CharacterAssembly3D } from './Mesh3D.js';
 export {
   createCharacterAssembly3D,

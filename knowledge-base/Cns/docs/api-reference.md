@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 56 个入口、2370 个导出，其中 90 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 56 个入口、2371 个导出，其中 90 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -416,7 +416,7 @@
 | `colorFromHex` | 函数 | Decode a 0xRRGGBB sRGB color into linear RGB in [0, 1]. |
 | `ColorInput3D` | 类型 | A color as 0xRRGGBB sRGB hex or linear RGB components. |
 | `CompoundChild3D` | 接口 | One part of a compound shape, placed in the body's local frame. |
-| `COMPRESSED_BLOCK_BYTES_3D` | 值 | Bytes per 4x4 block, with six enumerable formats and optional, non-enumerable BC5 and BC6H members. |
+| `COMPRESSED_BLOCK_BYTES_3D` | 值 | Bytes per 4x4 block for the six original formats. |
 | `CompressedFormat3D` | 类型 | The six block formats returned by the original KTX2 readers. |
 | `CompressedPixels3D` | 接口 | A block-compressed mip chain in one of the six original formats. |
 | `COMPRESSION3D_LIMITS` | 值 | The most bytes a decompression gives. |
@@ -766,10 +766,11 @@
 | `MaterialOptions3D` | 接口 | A material to make: its color and maps, its sides and alpha, its blending and depth, and its emission, normals and occlusion. |
 | `MaterialPreset3D` | 类型 | Standard shading profiles for textured characters and outdoor scenes. |
 | `MaterialPresetOptions3D` | 接口 | Every profile accepts a standard material's textures, tint and scalar overrides. |
+| `MAX_MORPH_INFLUENCES_3D` | 值 | Upper bound shared by the face solver and the two renderer backends. |
 | `mergeGeometries3D` | 函数 | Join geometries that share the same attribute set into one. |
 | `mergeVertices3D` | 函数 | Weld vertices whose every attribute matches within `tolerance`, producing an indexed geometry. |
 | `Mesh3D` | 类 | A geometry drawn with materials, with its morph weights and skeleton. |
-| `MESH3D_LIMITS` | 值 | The most bones, instances and materials a mesh has, and the most morph targets it may ask to blend at once. |
+| `MESH3D_LIMITS` | 值 | The most bones, instances and materials a mesh has. |
 | `MESHOPT3D_LIMITS` | 值 | The largest stride and count of meshopt data. |
 | `MeshoptFilter3D` | 类型 | The filter meshopt data was encoded with. |
 | `MeshoptMode3D` | 类型 | What meshopt data encodes: vertex attributes, triangles or indices. |

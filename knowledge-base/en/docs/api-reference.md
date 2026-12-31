@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 56 entries, 2370 exports; 90 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 56 entries, 2371 exports; 90 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -416,7 +416,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `colorFromHex` | function | Decode a 0xRRGGBB sRGB color into linear RGB in [0, 1]. |
 | `ColorInput3D` | type | A color as 0xRRGGBB sRGB hex or linear RGB components. |
 | `CompoundChild3D` | interface | One part of a compound shape, placed in the body's local frame. |
-| `COMPRESSED_BLOCK_BYTES_3D` | value | Bytes per 4x4 block, with six enumerable formats and optional, non-enumerable BC5 and BC6H members. |
+| `COMPRESSED_BLOCK_BYTES_3D` | value | Bytes per 4x4 block for the six original formats. |
 | `CompressedFormat3D` | type | The six block formats returned by the original KTX2 readers. |
 | `CompressedPixels3D` | interface | A block-compressed mip chain in one of the six original formats. |
 | `COMPRESSION3D_LIMITS` | value | The most bytes a decompression gives. |
@@ -766,10 +766,11 @@ For which entry to import from, see [What to import](entry-points.md).
 | `MaterialOptions3D` | interface | A material to make: its color and maps, its sides and alpha, its blending and depth, and its emission, normals and occlusion. |
 | `MaterialPreset3D` | type | Standard shading profiles for textured characters and outdoor scenes. |
 | `MaterialPresetOptions3D` | interface | Every profile accepts a standard material's textures, tint and scalar overrides. |
+| `MAX_MORPH_INFLUENCES_3D` | value | Upper bound shared by the face solver and the two renderer backends. |
 | `mergeGeometries3D` | function | Join geometries that share the same attribute set into one. |
 | `mergeVertices3D` | function | Weld vertices whose every attribute matches within `tolerance`, producing an indexed geometry. |
 | `Mesh3D` | class | A geometry drawn with materials, with its morph weights and skeleton. |
-| `MESH3D_LIMITS` | value | The most bones, instances and materials a mesh has, and the most morph targets it may ask to blend at once. |
+| `MESH3D_LIMITS` | value | The most bones, instances and materials a mesh has. |
 | `MESHOPT3D_LIMITS` | value | The largest stride and count of meshopt data. |
 | `MeshoptFilter3D` | type | The filter meshopt data was encoded with. |
 | `MeshoptMode3D` | type | What meshopt data encodes: vertex attributes, triangles or indices. |

@@ -4,7 +4,7 @@ English | [简体中文](../../Cns/docs/world3d-morph-influences.md)
 
 A mesh of [World3D](world3d.md) blends its eight strongest morph targets, however many it has. A face with 52 shapes that speaks and smiles at once moves twenty or thirty of them, and the weak ones are then missing: the jaw closes, a corner of the mouth stays still. `maxMorphInfluences` lets a mesh blend up to 32.
 
-The built-in `MESH3D_LIMITS` reports `maxMorphInfluences` as 32. The field is optional for saved 7.6 limits. If your project lists every key, include the new field or name the original three keys with `Pick`.
+Read `MAX_MORPH_INFLUENCES_3D` from `@egret/engine/world3d` for the upper bound of 32. The keys of `MESH3D_LIMITS` stay `maxBones`, `maxInstances` and `maxMaterials`. Existing copies and labels still work. For JavaScript code that used the development build, the built-in table retains a non-enumerable `maxMorphInfluences` property.
 
 ## Use
 
@@ -16,7 +16,7 @@ scene.traverse(node => {
 await renderer.preparePipelines(scene, camera);
 ```
 
-The number is whole, from 8 to `MESH3D_LIMITS.maxMorphInfluences`, which is 32. Anything else is refused with `WORLD3D_INPUT_INVALID`. While more targets than that have a weight, the largest weights are drawn. A weight that is not a finite number counts as 0.
+The number is whole, from 8 to `MAX_MORPH_INFLUENCES_3D`, which is 32. Anything else is refused with `WORLD3D_INPUT_INVALID`. While more targets than that have a weight, the largest weights are drawn. A weight that is not a finite number counts as 0.
 
 The last line has the shaders ready before the first frame, on WebGPU and on WebGL2. To prepare one such mesh alone, WebGL2 also has [`preparePrograms`](world3d.md#webgl2-program-preparation): call it once for the color and once with `pass: 'shadow'`.
 
