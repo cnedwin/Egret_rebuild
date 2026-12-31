@@ -1,0 +1,11 @@
+{
+  "date": "2027-01-01",
+  "en": {
+    "title": "RSDK 1.4.1 fixes native World3D export checks",
+    "body": "The Android, iOS and HarmonyOS exporters now recognize the texture streaming settings used by @egret/native-world3d. In 1.4.0 this internal import could block exports, including games that declared an empty list of required capabilities. Direct imports of the browser module from games still fail the check. Use 1.4.1 with Engine 7.7.0."
+  },
+  "zh": {
+    "title": "RSDK 1.4.1 修复原生 World3D 导出误报",
+    "body": "Android、iOS 和 HarmonyOS 导出器现在能识别 @egret/native-world3d 内部引用的纹理流式加载设置。1.4.0 可能因此误拒绝导出，即使游戏声明的必需能力列表为空。游戏直接导入该浏览器模块仍会被拒绝。1.4.1 配套引擎 7.7.0。"
+  }
+}

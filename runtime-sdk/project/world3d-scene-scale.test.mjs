@@ -93,8 +93,13 @@ test('native helpers reuse host-independent code while direct browser imports re
   assert.equal(createCustomPost3D({key:'probe',glsl:'vec3 customPost(vec3 c,vec2 at){return c;}'}).uniforms.length,16);
   const root=process.cwd(),known='runtime-sdk/project/native-world3d-helpers.mjs',screen='packages/engine/dist/web/screen.js';
   function analyze(importer,path=screen){return analyzeGameCapabilities({target:'android',metafile:{inputs:{[importer]:{imports:[
-    {path,original:'./screen.js',kind:'import-statement'}]}}},workspaceRoot:root,workingDirectory:root});}
+    {path,original:path,kind:'import-statement'}]}}},workspaceRoot:root,workingDirectory:root});}
   assert.equal(analyze(known).admitted,true);
+  const streaming='packages/engine/dist/web/world3d/textureStreaming3D.js';
+  assert.equal(analyze(known,streaming).admitted,true);
+  assert.equal(analyze('game/native-world3d-helpers.mjs',streaming).admitted,false);
+  assert.equal(analyze('runtime-sdk/project/native-play3d-session.mjs',streaming).admitted,false);
+  assert.equal(analyze(known,'packages/engine/dist/web/world3d/BrowserPlay3D.js').admitted,false);
   assert.equal(analyze('runtime-sdk/project/other.mjs').admitted,false);
   assert.equal(analyze(known,'packages/engine/dist/web/play.js').admitted,false);
 });

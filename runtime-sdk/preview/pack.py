@@ -11,7 +11,7 @@ import zipfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 # Mobile kits can target a newer engine than the one bundled with a released Wing.
 ENGINE_VERSION = "7.7.0"
 README = f"""# Egret Runtime SDK build toolkit {VERSION}

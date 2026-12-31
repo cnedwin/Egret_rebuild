@@ -27,7 +27,7 @@ The 12 templates in [Wing 1.9.0](wing-mobile-builds.md) use the standard Studio 
 
 ## What's new in 7.7.0
 
-Use [RSDK 1.4.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.4.0) for native mobile projects on Engine 7.7.0. Check that `engineVersion` in the target platform’s `kit.json` is `7.7.0`. The built-in templates in Wing 1.9.0 still use Engine 7.6.0.
+Use [RSDK 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.4.1) for native mobile projects on Engine 7.7.0. Check that `engineVersion` in the target platform’s `kit.json` is `7.7.0`. The built-in templates in Wing 1.9.0 still use Engine 7.6.0.
 
 Migrate 1.7.1 uses Engine 7.7.0 for new projects. `rebuild` keeps the original engine version. Use `upgrade` to write the upgraded project to a new directory, then verify saved progress on the same origin.
 
