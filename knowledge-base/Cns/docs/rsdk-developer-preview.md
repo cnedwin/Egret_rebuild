@@ -6,7 +6,9 @@ RSDK **1.4.1** 是独立版本的 SDK 和构建工具包，由三个平台专用
 
 ## 1.4.1 包含的内容
 
-如果 1.4.0 的能力报告把 `native-world3d-helpers.mjs` 对 `textureStreaming3D.js` 的引用列为不支持，请换用 1.4.1 重新导出。即使 `nativeCapabilities.required` 为空数组，导出器也会检查游戏的导入。请从 `@egret/native-world3d` 获取 `TextureStreamingSettings3D`。游戏直接导入浏览器模块仍会被拒绝。
+如果 1.4.0 的能力报告把 `native-world3d-helpers.mjs` 对 `textureStreaming3D.js` 的引用列为不支持，请换用 1.4.1 重新导出。即使 `nativeCapabilities.required` 为空数组，导出器也会检查游戏的导入。请从 `@egret/native-world3d` 获取 `TextureStreamingSettings3D`。游戏直接导入该浏览器模块时，诊断报告会标为不支持，严格模式会拒绝导出。
+
+Wing 导出的工程包含一份 `wing-session.mjs`。请保留原件，用 1.4.1 重新导出到新目录，再运行 `runtime-sdk/examples/shared-game/prepare-browser.mjs`。浏览器对照页会启用 Wing 的界面特效，并直接绘制 3D 场景和相机视图。原生播放器仍须满足完整的几何、阴影和材质要求。
 
 三个平台套件采用[引擎 7.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.7.0) 的源码。请核对 `kit.json` 中的 `"engineVersion": "7.7.0"` 和记录 RSDK 构建提交的 `sourceCommit`。
 

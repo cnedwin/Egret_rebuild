@@ -3,7 +3,7 @@
   "files": [
     {
       "path": "changes/rsdk-141-release.json",
-      "originRole": "First-party bilingual release notes for the RSDK 1.4.1 native World3D capability check. Independently authored with AI assistance under Apache-2.0."
+      "originRole": "First-party bilingual release notes for the RSDK 1.4.1 native World3D capability check and Wing browser preview fixes. Independently authored with AI assistance under Apache-2.0."
     }
   ],
   "documents": []

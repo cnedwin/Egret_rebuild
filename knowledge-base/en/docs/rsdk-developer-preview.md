@@ -6,7 +6,9 @@ RSDK **1.4.1** is a separately versioned SDK and build toolkit, distributed as t
 
 ## What is included in 1.4.1
 
-If a 1.4.0 capability report flags the import of `textureStreaming3D.js` by `native-world3d-helpers.mjs`, export again with 1.4.1. The exporter checks imports even when `nativeCapabilities.required` is an empty array. Import `TextureStreamingSettings3D` from `@egret/native-world3d`. A direct import of the browser module from game code still fails the check.
+If a 1.4.0 capability report flags the import of `textureStreaming3D.js` by `native-world3d-helpers.mjs`, export again with 1.4.1. The exporter checks imports even when `nativeCapabilities.required` is an empty array. Import `TextureStreamingSettings3D` from `@egret/native-world3d`. If game code imports that browser module directly, the diagnostic report flags the import as unsupported and strict mode blocks the export.
+
+Wing exports include a copy of `wing-session.mjs`. Keep your previous export and use 1.4.1 to export to a new directory before running `runtime-sdk/examples/shared-game/prepare-browser.mjs`. The browser reference page enables Wing UI effects and draws the live 3D scene through its camera. Native players still need the full geometry, shadow and material capabilities.
 
 All three kits use [Engine 7.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.7.0) sources. In `kit.json`, check `"engineVersion": "7.7.0"` and the RSDK build commit in `sourceCommit`.
 
