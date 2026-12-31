@@ -51,6 +51,22 @@ test('with nothing asked for, the chain runs the passes it always had and says n
   assert.deepEqual([renderer.info.internalWidth, renderer.info.internalHeight], [32, 16]);
 });
 
+test('extended WebGPU timing keeps pass keys and sizes while an ordinary frame shares one list', async t => {
+  const { frame, post, renderer } = await webgpu(t);
+  const plain = renderer.measureFrame(() => frame());
+  assert.equal(plain.passes, plain.allPasses);
+  post.renderScale = 0.5;
+  post.passes = [makePass('mist', 'scene')];
+  const measured = renderer.measureFrame(() => frame());
+  assert.deepEqual(
+    measured.passes.map(pass => pass.stage),
+    ['color', 'composite']
+  );
+  const mist = measured.allPasses.find(pass => pass.stage === 'post-pass');
+  assert.deepEqual([mist.label, mist.width, mist.height], ['mist', 16, 8]);
+  assert.ok(measured.allPasses.some(pass => pass.stage === 'upscale'));
+});
+
 test('passes run by stage and then by order, whatever their place in the list', async t => {
   const { chain, post, renderer, passes, output } = await webgpu(t);
   const late = makePass('late', 'scene', { order: 2 }),

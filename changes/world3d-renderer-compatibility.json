@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-31",
+  "en": {
+    "title": "Existing World3D adapters and timing tables keep working",
+    "body": "Custom renderers may omit `preparePipelines`. Older post settings still work without `passes` or `renderScale`, and a custom engine context may still register a display revision without a clock. WebGPU `frame.passes` keeps the 7.6 stage and kind keys. Read `frame.allPasses ?? frame.passes` for every submitted pass, including compute. Frame totals and timing still cover the whole measurement. See [post passes](docs/world3d-post-passes.md) and [WebGPU timing](docs/world3d-webgpu-timing.md)."
+  },
+  "zh": {
+    "title": "World3D 继续兼容已有渲染适配器和计时表",
+    "body": "自定义渲染器可以省略 `preparePipelines`，旧后期处理设置可以省略 `passes` 和 `renderScale`。自定义引擎上下文仍可在注册显示修订时省略时钟。WebGPU 的 `frame.passes` 保留 7.6 的阶段和类别，`frame.allPasses ?? frame.passes` 可读取包括计算在内的所有提交步骤。整帧统计与计时仍覆盖完整测量。详见[后期处理](docs/world3d-post-passes.md)和 [WebGPU 计时](docs/world3d-webgpu-timing.md)。"
+  },
+  "guide": [
+    "frame-budget",
+    "post-passes"
+  ]
+}

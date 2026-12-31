@@ -6,7 +6,7 @@ import { World3DError } from '../../rendering/world3d/core3D.js';
 import { detailMip3D } from '../../rendering/world3d/detail3D.js';
 import type { RenderItem3D, RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import { StreamedTexture3D } from '../../rendering/world3d/StreamedTexture3D.js';
-import { isCompressedPixels3D, type Texture3D, type TextureBase3D } from '../../rendering/world3d/Texture3D.js';
+import { isBlockPixels3D, type Texture3D, type TextureBase3D } from '../../rendering/world3d/Texture3D.js';
 import { TextureView3D } from '../../rendering/world3d/textureDemand3D.js';
 
 const MiB = 1024 * 1024;
@@ -537,7 +537,7 @@ export class TextureStreaming3D {
       const { level } = transfer,
         data =
           level >= tailLevel
-            ? isCompressedPixels3D(tail)
+            ? isBlockPixels3D(tail)
               ? tail.levels[level - tailLevel]!
               : undefined
             : transfer.levels![level - transfer.first];

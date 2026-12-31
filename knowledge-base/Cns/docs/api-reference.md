@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 56 个入口、2361 个导出，其中 90 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 56 个入口、2369 个导出，其中 90 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -374,6 +374,9 @@
 | `BATCH3D_LIMITS` | 值 | The most items, vertices and line points a batch holds. |
 | `BatchedMesh3D` | 类 | Many geometries drawn as one mesh with one material and one draw call. |
 | `Blending3D` | 类型 | How a material's color mixes with what is behind it. |
+| `BLOCK_BYTES_3D` | 值 | Bytes per 4x4 block for all eight formats, including BC5 and unsigned BC6H. |
+| `BlockFormat3D` | 类型 | Block-compressed GPU formats that can be uploaded without transcoding. |
+| `BlockPixels3D` | 接口 | A pre-compressed mip chain, largest level first. |
 | `BodyType3D` | 类型 | Whether a body never moves, is moved by code, or is moved by the simulation. |
 | `Bone3D` | 类 | A bone of a skeleton. |
 | `box3Empty` | 函数 | Sets a box to empty. |
@@ -413,9 +416,9 @@
 | `colorFromHex` | 函数 | Decode a 0xRRGGBB sRGB color into linear RGB in [0, 1]. |
 | `ColorInput3D` | 类型 | A color as 0xRRGGBB sRGB hex or linear RGB components. |
 | `CompoundChild3D` | 接口 | One part of a compound shape, placed in the body's local frame. |
-| `COMPRESSED_BLOCK_BYTES_3D` | 值 | Bytes per 4x4 block of each compressed format. |
-| `CompressedFormat3D` | 类型 | Block-compressed GPU formats that can be uploaded without transcoding. |
-| `CompressedPixels3D` | 接口 | A pre-compressed mip chain, largest level first. |
+| `COMPRESSED_BLOCK_BYTES_3D` | 值 | Bytes per 4x4 block, with six enumerable formats and optional, non-enumerable BC5 and BC6H members. |
+| `CompressedFormat3D` | 类型 | The six block formats returned by the original KTX2 readers. |
+| `CompressedPixels3D` | 接口 | A block-compressed mip chain in one of the six original formats. |
 | `COMPRESSION3D_LIMITS` | 值 | The most bytes a decompression gives. |
 | `computeObjectBounds3D` | 函数 | World-space bounds of an object and its descendants as [minX, minY, minZ, maxX, maxY, maxZ]. |
 | `connectPhysics3D` | 函数 | Connects to a physics world run in a worker, through a message port. |
@@ -610,6 +613,8 @@
 | `DeserializedScene3D` | 接口 | A scene loaded back: its root, cameras, geometries, materials and textures. |
 | `DeserializeOptions3D` | 接口 | How a scene is loaded back: how each texture key is turned into a texture. |
 | `deserializeScene3D` | 函数 | Rebuild a subtree from data produced by serializeScene3D. |
+| `DesktopKtx2CubeResult3D` | 接口 | Six desktop KTX2 faces, including half-float pixels, BC5 and BC6H. |
+| `DesktopKtx2Result3D` | 接口 | A desktop KTX2 texture, including half-float pixels, BC5 and BC6H. |
 | `DisposedResources3D` | 接口 | What disposing a subtree disposed. |
 | `DisposeListener3D` | 类型 | Called when something is disposed of. |
 | `disposeSubtree3D` | 函数 | Dispose the geometries, materials and textures a scene or subtree owns, then take it out of its parent. |
@@ -693,8 +698,9 @@
 | `InstanceBlendOptions3D` | 接口 | How an instance blends two baked clips: from when, how fast, whether they loop and stay in step. |
 | `InstanceClipOptions3D` | 接口 | How an instance plays a baked clip: from when, how fast, whether it loops and how long it fades. |
 | `InstancedMesh3D` | 类 | Draw one geometry many times in a single call with per-instance transforms and colors. |
+| `isBlockPixels3D` | 函数 | Whether a value has the shape of a block chain, including BC5 and BC6H. |
 | `isBuiltinWaterMaterial3D` | 函数 | True only for the unmodified first-party water shader source. |
-| `isCompressedPixels3D` | 函数 | Whether a value holds compressed pixels. |
+| `isCompressedPixels3D` | 函数 | Whether the value holds a block chain in one of the six original formats. |
 | `isHalfFloatPixels3D` | 函数 | Whether a value holds half-float pixels. |
 | `isKtx23D` | 函数 | True when `bytes` starts with the KTX 2.0 file identifier. |
 | `isTexturePixels3D` | 函数 | Whether a value holds plain pixels. |
@@ -800,8 +806,10 @@
 | `OwnedResource3D` | 类型 | A resource that a subtree can own. |
 | `packTerrainLayer3D` | 函数 | Pack the pictures of a layer into the two that layered ground reads: `color` with the height in its alpha, and `surface` with the bumps in red and green, the roughness in blue and the occlusion in alpha. |
 | `parseCutscene3D` | 函数 | Check a cutscene document, given as an object or as JSON text, and make it ready to play. |
-| `parseKtx23D` | 函数 | Read a KTX 2.0 file holding one 2D texture and its mip chain. |
-| `parseKtx2Cube3D` | 函数 | Read a KTX 2.0 file holding one cube map: an RGBA8, half-float or block-compressed payload, stored as it is or in Zstandard or zlib supercompression. |
+| `parseKtx23D` | 函数 | Read one KTX2 texture as RGBA8 or one of the six original block formats. |
+| `parseKtx2Cube3D` | 函数 | Read six KTX2 faces as RGBA8 or one of the six original block formats. |
+| `parseKtx2Desktop3D` | 函数 | Read one KTX2 texture, also accepting half-float pixels, BC5 normals and unsigned BC6H light. |
+| `parseKtx2DesktopCube3D` | 函数 | Read a KTX 2.0 file holding one cube map: an RGBA8, half-float or block-compressed payload, stored as it is or in Zstandard or zlib supercompression. |
 | `parseRgbe3D` | 函数 | Decode a Radiance .hdr file (flat or run-length encoded, -Y +X orientation). |
 | `parseTrueTypeFont3D` | 函数 | Read a TrueType font: a .ttf file, an OpenType file with TrueType (glyf) outlines, or the first font of a .ttc collection. |
 | `parseTypefaceFont3D` | 函数 | Read a font in the typeface JSON format (the `*.typeface.json` files used with web 3D libraries). |

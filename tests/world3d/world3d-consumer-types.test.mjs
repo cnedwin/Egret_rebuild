@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-test('CT01 a strict consumer of the abilities for large scenes compiles, and its one mistake is refused', () => {
+test('CT01 strict consumers of new and legacy 3D interfaces compile, and their mistakes are refused', () => {
   const compiled = spawnSync(
     process.execPath,
     ['node_modules/typescript/bin/tsc', '--project', 'tests/types/world3d-open-world.json', '--pretty', 'false'],

@@ -11,6 +11,7 @@ import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import type { AnimationMixer3D } from '../../rendering/world3d/Animation3D.js';
 import type { Renderer3D, ToneMapping3D } from './frame3D.js';
+import type { PostProcessSettings3D } from './post3D.js';
 import { createWorld3DHost, startWorld3DLoop } from './host3D.js';
 import { AdaptiveFrame3D, adaptiveViews3D } from './adaptiveFrame3D.js';
 import { PostDemand3D, setDynamicScale3D } from './postPlan3D.js';
@@ -362,7 +363,7 @@ export async function prepareFirstFrame3D(
   const device = gpu.device;
   const current = (): boolean => !signal?.aborted && gpu.device === device;
   // An unsupported async compiler still permits a normal draw during loading.
-  await renderer.preparePipelines(scene, camera);
+  await renderer.preparePipelines?.(scene, camera);
   if (!current() || !renderer.render(scene, camera)) return false;
   if (device) await device.queue.onSubmittedWorkDone();
   return current();
@@ -413,14 +414,30 @@ const WEBGPU_NOT_IN_TIME = Symbol('webgpu not in time');
 const failedBeforeCanvas3D = (cause: unknown): boolean =>
   cause === WEBGPU_NOT_IN_TIME || (cause instanceof World3DError && cause.code === 'WORLD3D_CONTEXT_UNAVAILABLE');
 
+// The factory always supplies these. Third-party renderers and older app implementations need not do so.
+type BuiltInRenderer = Renderer3D &
+  Required<Pick<Renderer3D, 'preparePipelines'>> & {
+    readonly postProcess: PostProcessSettings3D & Required<Pick<PostProcessSettings3D, 'passes' | 'renderScale'>>;
+  };
+type BuiltInApp = World3DApp & { readonly renderer: BuiltInRenderer };
+
 /**
  * Starts a World3D game on `canvas`: an Engine, a renderer for the chosen backend and quality, and a frame loop.
  * Call `show(scene, camera)` to draw. `dispose()` ends the loop, the view, the renderer and the Engine.
  */
 export async function createWorld3DApp(
   canvas: HTMLCanvasElement | OffscreenCanvas,
+  options?: World3DAppOptions
+): Promise<BuiltInApp>;
+// Calls get the built-in defaults. Keep the original final overload for adapters typed with ReturnType.
+export async function createWorld3DApp(
+  canvas: HTMLCanvasElement | OffscreenCanvas,
+  options?: World3DAppOptions
+): Promise<World3DApp>;
+export async function createWorld3DApp(
+  canvas: HTMLCanvasElement | OffscreenCanvas,
   options: World3DAppOptions = {}
-): Promise<World3DApp> {
+): Promise<BuiltInApp> {
   if (typeof canvas !== 'object' || canvas === null) throw new World3DError('WORLD3D_INPUT_INVALID', 'canvas');
   if (
     typeof options !== 'object' ||
@@ -485,13 +502,13 @@ export async function createWorld3DApp(
     ...(options.exposure === undefined ? {} : { exposure: options.exposure })
   };
   const engine = await createEngine({ host: createWorld3DHost(canvas) });
-  let renderer: Renderer3D;
+  let renderer: BuiltInRenderer;
   // Set once the app is made: asks for another device after the WebGPU renderer's is lost.
   let restoreDevice: (() => void) | undefined;
   try {
-    let made: Renderer3D | undefined;
+    let made: BuiltInRenderer | undefined;
     // A WebGPU renderer that comes after the wait is used if WebGL2 has not taken the canvas yet, and ended if it has.
-    const late: { renderer?: Renderer3D; abandoned: boolean } = { abandoned: false };
+    const late: { renderer?: BuiltInRenderer; abandoned: boolean } = { abandoned: false };
     if (backend === 'webgpu') {
       const { createWebGPURenderer3D } = await import('./WebGPURenderer3D.js');
       const making = createWebGPURenderer3D({
@@ -713,7 +730,7 @@ export async function createWorld3DApp(
     }
   };
 
-  const app: World3DApp = {
+  const app: BuiltInApp = {
     engine,
     scope,
     renderer,

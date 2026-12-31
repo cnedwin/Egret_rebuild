@@ -16,7 +16,7 @@ import type { RenderList3D } from '../../rendering/world3d/RenderList3D.js';
 import type { TextureStreamingInfo3D, TextureStreamingSettings3D } from './textureStreaming3D.js';
 import type { FeatureStatus3D } from './featureReport3D.js';
 import type { PostProcessSettings3D } from './post3D.js';
-import type { CompressedFormat3D, RenderTarget3D, TextureColorSpace3D } from '../../rendering/world3d/Texture3D.js';
+import type { BlockFormat3D, RenderTarget3D, TextureColorSpace3D } from '../../rendering/world3d/Texture3D.js';
 
 /** How a renderer maps bright colors into the screen's range. */
 export type ToneMapping3D = 'none' | 'reinhard' | 'aces';
@@ -134,9 +134,9 @@ export interface Renderer3D extends Disposable {
   /**
    * Make ready while a loading screen shows what the scene's first frame would otherwise wait for: WebGPU's pipelines,
    * WebGL2's programs. Nothing is drawn or uploaded. `settings` are the post settings to prepare for, those in use
-   * unless given. False says that this device, or a native player, prepared nothing; the game goes on as well.
+   * unless given. Built-in renderers implement this. Custom renderers can omit it. False means nothing was prepared.
    */
-  preparePipelines(
+  preparePipelines?(
     scene: Scene3D,
     camera: Camera3D,
     target?: RenderTarget3D,
@@ -145,7 +145,7 @@ export interface Renderer3D extends Disposable {
   setSize(width: number, height: number, pixelRatio?: number): void;
   resizeToDisplaySize(pixelRatio?: number): boolean;
   /** True when textures in this compressed format can be used on this device, in `colorSpace` or else in both. */
-  supportsCompressedFormat(format: CompressedFormat3D, colorSpace?: TextureColorSpace3D): boolean;
+  supportsCompressedFormat(format: BlockFormat3D, colorSpace?: TextureColorSpace3D): boolean;
   /** RGBA8 pixels of a render target, top row first, in the sRGB encoding. */
   readRenderTargetPixels(target: RenderTarget3D): Promise<Uint8Array>;
 }

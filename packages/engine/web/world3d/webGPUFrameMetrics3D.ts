@@ -31,32 +31,12 @@ export type WebGPUStage3D =
   | 'bloom-up'
   | 'composite'
   | 'fxaa'
-  | 'after-post'
-  /** Occlusion and `postProcess.custom` put into the scene's color ahead of what reads it. */
-  | 'post-settle'
-  /** A pass of `postProcess.passes`; its key is the `label`. */
-  | 'post-pass'
-  /** A pass of an effect of the engine. */
-  | 'post-effect'
-  | 'upscale'
-  | 'depth-upscale'
-  /** What a part of the engine draws or computes between the renderer's own passes. */
-  | 'feature'
-  | 'compute';
+  | 'after-post';
 
 export interface WebGPUFramePass3D {
   readonly view: 'main' | 'reflection' | 'offscreen';
   readonly viewIndex: number;
-  readonly kind:
-    | 'mipmap'
-    | 'shadow'
-    | 'depth-prepass'
-    | 'outline-mask'
-    | 'color'
-    | 'postprocess'
-    | 'depth-resolve'
-    | 'feature'
-    | 'compute';
+  readonly kind: 'mipmap' | 'shadow' | 'depth-prepass' | 'outline-mask' | 'color' | 'postprocess' | 'depth-resolve';
   /** A post-process chain has a separate record for each full-screen pass and bloom level. */
   readonly stage: WebGPUStage3D;
   /** Tells passes of one stage apart, where a stage can hold several of different origin. */
@@ -71,13 +51,33 @@ export interface WebGPUFramePass3D {
   readonly gpuTime: WebGPUTiming3D;
 }
 
+type RecordedPass = Omit<WebGPUFramePass3D, 'kind' | 'stage'> & {
+  readonly kind: WebGPUFramePass3D['kind'] | 'feature' | 'compute';
+  readonly stage:
+    | WebGPUStage3D
+    /** Occlusion and `postProcess.custom` put into the scene's color ahead of what reads it. */
+    | 'post-settle'
+    /** A pass of `postProcess.passes`; its key is the `label`. */
+    | 'post-pass'
+    /** A pass of an effect of the engine. */
+    | 'post-effect'
+    | 'upscale'
+    | 'depth-upscale'
+    /** What a part of the engine draws or computes between the renderer's own passes. */
+    | 'feature'
+    | 'compute';
+};
+
 export interface WebGPUFrameMetrics3D {
   readonly drawCalls: number;
   readonly triangles: number;
   /** Time inside renderer view calls, excluding application code between them and timestamp readback. */
   readonly cpuSubmissionMs: number;
   readonly reflections: { readonly rendered: number; readonly reused: number };
+  /** Passes in the original stage set, for consumers with exhaustive tables. */
   readonly passes: readonly WebGPUFramePass3D[];
+  /** All submitted passes in order, including custom post passes, features and compute. Totals use this list. */
+  readonly allPasses?: readonly RecordedPass[];
   /** From the first submitted pass start to the last pass end, including gaps. */
   readonly gpuTime: WebGPUTiming3D;
   /** Positive pass samples / requested passes, including dropped attempts in the denominator. */
@@ -90,7 +90,7 @@ export interface WebGPUFrameMetrics3D {
 }
 
 type Cell = { time: WebGPUTiming3D };
-type Pass = { -readonly [K in keyof WebGPUFramePass3D]: WebGPUFramePass3D[K] };
+type Pass = { -readonly [K in keyof RecordedPass]: RecordedPass[K] };
 type Sample = { cell: Cell; index: number; pass: Pass };
 interface Batch {
   span: Cell;
@@ -166,8 +166,25 @@ function release(slot: Slot, memory: WebGPUMemoryTracker3D): void {
   memory.destroy(slot.read);
 }
 
+// Keep the original keys usable without mislabelling an extension or a compute pass as a draw.
+function originalPass(pass: RecordedPass): pass is WebGPUFramePass3D {
+  if (pass.kind === 'feature' || pass.kind === 'compute') return false;
+  switch (pass.stage) {
+    case 'post-settle':
+    case 'post-pass':
+    case 'post-effect':
+    case 'upscale':
+    case 'depth-upscale':
+    case 'feature':
+    case 'compute':
+      return false;
+    default:
+      return true;
+  }
+}
+
 function summary(
-  passes: readonly WebGPUFramePass3D[],
+  passes: readonly RecordedPass[],
   span: Cell,
   cpuSubmissionMs: number,
   reflections: { rendered: number; reused: number }
@@ -183,7 +200,8 @@ function summary(
     triangles,
     cpuSubmissionMs,
     reflections: Object.freeze(reflections),
-    passes: Object.freeze(passes),
+    passes: passes.every(originalPass) ? passes : Object.freeze(passes.filter(originalPass)),
+    allPasses: Object.freeze(passes),
     get gpuTime() {
       return span.time;
     },
@@ -355,7 +373,7 @@ export class WebGPUFrameRecorder3D {
     kind: Pass['kind'],
     width: number,
     height: number,
-    stage: WebGPUStage3D,
+    stage: Pass['stage'],
     shadowMapSizes?: number[],
     label?: string
   ): GPURenderPassEncoder {
@@ -377,7 +395,7 @@ export class WebGPUFrameRecorder3D {
     kind: Pass['kind'],
     width: number,
     height: number,
-    stage: WebGPUStage3D,
+    stage: Pass['stage'],
     shadowMapSizes: number[] | undefined,
     label: string | undefined
   ): GPURenderPassTimestampWrites | undefined {

@@ -136,10 +136,17 @@ export {
   createAxesHelper3D
 } from './helpers3D.js';
 export type { ContactShadowOptions3D, ScreenLayerOptions3D } from './helpers3D.js';
-export { isCompressedPixels3D, COMPRESSED_BLOCK_BYTES_3D } from './Texture3D.js';
-export type { CompressedFormat3D, CompressedPixels3D } from './Texture3D.js';
-export { isKtx23D, parseKtx23D, parseKtx2Cube3D } from './Ktx23D.js';
-export type { Ktx2Info3D, Ktx2Result3D, Ktx2Options3D, Ktx2CubeResult3D } from './Ktx23D.js';
+export { isCompressedPixels3D, isBlockPixels3D, COMPRESSED_BLOCK_BYTES_3D, BLOCK_BYTES_3D } from './Texture3D.js';
+export type { CompressedFormat3D, CompressedPixels3D, BlockFormat3D, BlockPixels3D } from './Texture3D.js';
+export { isKtx23D, parseKtx23D, parseKtx2Cube3D, parseKtx2Desktop3D, parseKtx2DesktopCube3D } from './Ktx23D.js';
+export type {
+  Ktx2Info3D,
+  Ktx2Result3D,
+  Ktx2Options3D,
+  Ktx2CubeResult3D,
+  DesktopKtx2Result3D,
+  DesktopKtx2CubeResult3D
+} from './Ktx23D.js';
 export type { GltfMeshoptRequest3D, GltfDracoRequest3D, GltfDracoResult3D } from './Gltf3D.js';
 export {
   SCENE_DOCUMENT_FORMAT_3D,

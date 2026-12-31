@@ -32,6 +32,8 @@ GitHub 在 2026 年 11 月 22 日核对时对两个更早版本的标签和发�
 - **大地图**　用 `createTiledNavMesh3D` 在玩家附近生成导航区块。移动障碍物时只重建受影响的区块。小型固定关卡仍可使用 `createNavMesh3D`。用 [河道和航迹](world3d-water.md) 模拟水流与船尾泡沫，河岸单独建模。
 - **角色与过场**　用 `createCharacterAssembly3D` 在角色行走时替换服装和道具，保留动作进度。用 `parseCutscene3D` 检查演出文件，再用 `createCutscenePlayer3D` 播放镜头、表情、声音和字幕。
 - **贴图与光照**　按目标显卡选择[流式贴图](world3d-desktop-textures.md)和[间接光烘焙](world3d-baking.md)。[桌面 WebGPU](world3d-pc-webgpu.md) 仍是需要匹配播放器并显式开启的原型。
+- **KTX2 读取**　RGBA8 和原有六种块压缩格式可继续用 `parseKtx23D` 和 `parseKtx2Cube3D`。读取 BC5、BC6H 或 RGBA16F 文件时，改用 `parseKtx2Desktop3D` 或 `parseKtx2DesktopCube3D`。 旧表仍枚举六个键，新增的两个可选成员会扩展 `keyof typeof COMPRESSED_BLOCK_BYTES_3D`。穷举原六种格式请使用 `CompressedFormat3D`，需要全部八种时使用 `BLOCK_BYTES_3D`。
+- **旧项目升级**　释放[分层地形](world3d-terrain-layers.md)时，除 `textures` 外，请单独检查 `textureArrays`。[WebGPU 计时报告](world3d-webgpu-timing.md)里的 `frame.passes` 仍可配合旧阶段表使用。要把计算步骤也算进去，读取 `frame.allPasses ?? frame.passes`。
 - **交互准备**　从 `@egret/engine/preparation` 导入 `createPreparationQueue`，在使用前安排任务。可通过 `createPreparationWorkers` 处理适合并行的计算，用 `createFrameStallMonitor` 分别观察首次操作和再次操作的卡顿。
 
 ## 7.6.0 更新内容

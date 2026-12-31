@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/types/world3d-ktx2.ts",
+      "originRole": "First-party strict TypeScript consumer covering the original and desktop KTX2 texture contracts. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "tests/types/world3d-ktx2.json",
+      "originRole": "First-party compiler configuration covering the original and desktop KTX2 texture contracts. Independently authored with AI assistance. Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-ktx2-contract.json",
+      "originRole": "First-party bilingual KTX2 compatibility note. Independently authored with AI assistance. Apache-2.0."
+    }
+  ],
+  "documents": []
+}

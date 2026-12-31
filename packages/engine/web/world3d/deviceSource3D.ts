@@ -3,10 +3,10 @@
 // elsewhere their blocks are decoded, so that a map drawn on a phone is a little softer and never missing.
 import { decodeBlockTexture3D, decodeColorBlocks3D } from '../../rendering/world3d/BlockDecode3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
-import { isCompressedPixels3D, linearOnlyFormat3D } from '../../rendering/world3d/Texture3D.js';
+import { isBlockPixels3D, linearOnlyFormat3D } from '../../rendering/world3d/Texture3D.js';
 import type {
-  CompressedFormat3D,
-  CompressedPixels3D,
+  BlockFormat3D,
+  BlockPixels3D,
   HalfFloatPixels3D,
   TextureColorSpace3D,
   TextureSource3D
@@ -21,10 +21,10 @@ const DECODED_EDGE = 1024;
  */
 export function deviceSource3D(
   source: TextureSource3D,
-  supported: (format: CompressedFormat3D) => boolean,
+  supported: (format: BlockFormat3D) => boolean,
   streamed = false
 ): TextureSource3D {
-  if (!isCompressedPixels3D(source) || supported(source.format)) return source;
+  if (!isBlockPixels3D(source) || supported(source.format)) return source;
   const { format, width, height, levels } = source;
   if (linearOnlyFormat3D(format)) return decodeBlockTexture3D(source, { maxEdge: DECODED_EDGE });
   if (streamed && (format === 'bc1' || format === 'bc3' || format === 'bc7'))
@@ -34,8 +34,8 @@ export function deviceSource3D(
 
 /** Whether a device samples `format` in `colorSpace`, or in every colour space the format has when it is left out. */
 export function samplesFormat3D(
-  has: (format: CompressedFormat3D, srgb: boolean) => boolean,
-  format: CompressedFormat3D,
+  has: (format: BlockFormat3D, srgb: boolean) => boolean,
+  format: BlockFormat3D,
   colorSpace: TextureColorSpace3D | undefined
 ): boolean {
   if (linearOnlyFormat3D(format)) return colorSpace !== 'srgb' && has(format, false);
@@ -44,13 +44,13 @@ export function samplesFormat3D(
 }
 
 /** Checks that a cube map holds six square faces stored alike, and gives them back. */
-export function requireSameFaces3D<Face extends CompressedPixels3D | HalfFloatPixels3D>(
+export function requireSameFaces3D<Face extends BlockPixels3D | HalfFloatPixels3D>(
   faces: readonly Face[]
 ): readonly Face[] {
   const first = faces[0]!,
     levels = (face: Face): number =>
-      isCompressedPixels3D(face) ? face.levels.length : 1 + ((face as HalfFloatPixels3D).mips?.length ?? 0),
-    format = (face: Face): string => (isCompressedPixels3D(face) ? face.format : '');
+      isBlockPixels3D(face) ? face.levels.length : 1 + ((face as HalfFloatPixels3D).mips?.length ?? 0),
+    format = (face: Face): string => (isBlockPixels3D(face) ? face.format : '');
   if (
     faces.length !== 6 ||
     faces.some(

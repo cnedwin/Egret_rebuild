@@ -11,8 +11,6 @@ engine: 2855565fbaefd434374e6c9e7379decc991d0938
 
 # Use BC5 normal maps, BC6H light and 4K textures that load by level
 
-Check desktop and phone format support.
-
 Encode mip levels. Use `--flip-y` for engine shapes, omit for glTF.
 
 ```text
@@ -33,8 +31,9 @@ const [map, normalMap] = await Promise.all([
 const wall = createStandardMaterial3D({ map, normalMap });
 ```
 
-- **BC5** uses ¼ of RGBA8. `COMPRESSED_BLOCK_BYTES_3D.bc5` and `COMPRESSED_BLOCK_BYTES_3D.bc6h` are 16 per 16 texels. The shader recovers Z. Use `normalScale` and `invertNormalMapY`.
-- **BC6H** and `HalfFloatPixels3D` (check `isHalfFloatPixels3D`) keep HDR. Use `parseKtx2Cube3D` for cubes. Use linear or get `World3DError`.
+- **BC5** uses ¼ of RGBA8. `BLOCK_BYTES_3D` lists all eight formats. `COMPRESSED_BLOCK_BYTES_3D.bc5` and `COMPRESSED_BLOCK_BYTES_3D.bc6h` (16 each) are optional, non-enumerable and widen `keyof`. Use `CompressedFormat3D` for the original six. Use `normalScale` and `invertNormalMapY`.
+- `parseKtx23D` and `parseKtx2Cube3D` keep the six original block formats and RGBA8. For BC5, BC6H and half floats use `parseKtx2Desktop3D` → `DesktopKtx2Result3D` or `parseKtx2DesktopCube3D` → `DesktopKtx2CubeResult3D`.
+- `BlockFormat3D` covers all eight formats. Use `isBlockPixels3D` to find `BlockPixels3D` and `isHalfFloatPixels3D` for half floats. Keep BC6H and `HalfFloatPixels3D` linear.
 - Check `renderer.supportsCompressedFormat('bc5')`. Without support, `loadTexture3D` decodes BC5/BC6H from 1024 like `decodeBlockTexture3D`. BC7 fails. Streams keep small levels.
 - Stream from 128 texels (`StreamedTextureOptions3D.tailEdge`) to nearest visible detail. Require byte ranges and no supercompression. `createStreamedTexture3D` accepts a `TextureRangeReader3D`. Respect `TextureReadSignal3D`.
 - **Settings**, `TextureStreamingSettings3D`, are `Renderer3D.textureStreaming`, `WebGPURenderer3D.textureStreaming` or `WebGL2Renderer3D.textureStreaming`.

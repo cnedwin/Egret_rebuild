@@ -20,23 +20,38 @@ export interface TexturePixels3D {
   readonly height: number;
   readonly data: Uint8Array;
 }
-/** Owned pixels, or a host image object carrying its own dimensions. */
+/** The six block formats returned by the original KTX2 readers. */
+export type CompressedFormat3D = 'bc1' | 'bc3' | 'bc7' | 'etc2-rgb8' | 'etc2-rgba8' | 'astc-4x4';
 /**
  * Block-compressed GPU formats that can be uploaded without transcoding. `bc5` stores two channels, for normal maps:
  * the shader works out the third. `bc6h` stores unsigned half-float RGB, for light above 1. Both hold linear data only.
  */
-export type CompressedFormat3D = 'bc1' | 'bc3' | 'bc7' | 'etc2-rgb8' | 'etc2-rgba8' | 'astc-4x4' | 'bc5' | 'bc6h';
-/** Bytes per 4x4 block of each compressed format. */
-export const COMPRESSED_BLOCK_BYTES_3D: Readonly<Record<CompressedFormat3D, number>> = Object.freeze({
+export type BlockFormat3D = CompressedFormat3D | 'bc5' | 'bc6h';
+const originalBlockBytes = {
   'bc1': 8,
   'bc3': 16,
   'bc7': 16,
   'etc2-rgb8': 8,
   'etc2-rgba8': 16,
-  'astc-4x4': 16,
-  'bc5': 16,
-  'bc6h': 16
+  'astc-4x4': 16
+};
+/** Bytes per 4x4 block for all eight formats, including BC5 and unsigned BC6H. */
+export const BLOCK_BYTES_3D: Readonly<Record<BlockFormat3D, number>> = Object.freeze({
+  ...originalBlockBytes,
+  bc5: 16,
+  bc6h: 16
 });
+/**
+ * Bytes per 4x4 block, with six enumerable formats and optional, non-enumerable BC5 and BC6H members.
+ * Use CompressedFormat3D to name the six enumerable formats. keyof includes the two optional members.
+ */
+export const COMPRESSED_BLOCK_BYTES_3D: Readonly<Record<CompressedFormat3D, number> & { bc5?: number; bc6h?: number }> =
+  Object.freeze(
+    Object.defineProperties(originalBlockBytes, {
+      bc5: { value: BLOCK_BYTES_3D.bc5 },
+      bc6h: { value: BLOCK_BYTES_3D.bc6h }
+    })
+  );
 /**
  * A pre-compressed mip chain, largest level first. Each level halves the
  * previous one and stores whole 4x4 blocks, one even for a 2x2 or 1x1 level;
@@ -44,11 +59,15 @@ export const COMPRESSED_BLOCK_BYTES_3D: Readonly<Record<CompressedFormat3D, numb
  * the device: ask the renderer with supportsCompressedFormat() before
  * choosing a format.
  */
-export interface CompressedPixels3D {
+export interface BlockPixels3D {
   readonly width: number;
   readonly height: number;
-  readonly format: CompressedFormat3D;
+  readonly format: BlockFormat3D;
   readonly levels: readonly Uint8Array[];
+}
+/** A block-compressed mip chain in one of the six original formats. */
+export interface CompressedPixels3D extends BlockPixels3D {
+  readonly format: CompressedFormat3D;
 }
 /**
  * Half-float RGBA rows, top row first, four IEEE 754 binary16 numbers a texel: linear light that may pass 1. `mips`
@@ -61,30 +80,37 @@ export interface HalfFloatPixels3D {
   readonly mips?: readonly Uint16Array[];
 }
 /** What a texture is made from: pixels, half-float pixels, compressed pixels, or an image the browser decoded. */
-export type TextureSource3D = TexturePixels3D | HalfFloatPixels3D | CompressedPixels3D | object;
+export type TextureSource3D = TexturePixels3D | HalfFloatPixels3D | BlockPixels3D | object;
 /** Whether a value holds half-float pixels. */
 export function isHalfFloatPixels3D(source: unknown): source is HalfFloatPixels3D {
   return typeof source === 'object' && source !== null && (source as HalfFloatPixels3D).data instanceof Uint16Array;
 }
 /** Whether a source stores numbers no sRGB texture format holds, so that its texture is always linear. */
 export function linearOnlySource3D(source: TextureSource3D): boolean {
-  return isHalfFloatPixels3D(source) || (isCompressedPixels3D(source) && linearOnlyFormat3D(source.format));
+  return isHalfFloatPixels3D(source) || (isBlockPixels3D(source) && linearOnlyFormat3D(source.format));
 }
 /** Whether a block format has no sRGB variant. */
-export function linearOnlyFormat3D(format: CompressedFormat3D): boolean {
+export function linearOnlyFormat3D(format: BlockFormat3D): boolean {
   return format === 'bc5' || format === 'bc6h';
 }
 /** Every level of half-float pixels, largest first. */
 export function halfFloatLevels3D(source: HalfFloatPixels3D): readonly Uint16Array[] {
   return source.mips ? [source.data, ...source.mips] : [source.data];
 }
-/** Whether a value holds compressed pixels. */
+/** Whether the value holds a block chain in one of the six original formats. */
 export function isCompressedPixels3D(source: unknown): source is CompressedPixels3D {
+  return isBlockPixels3D(source) && !linearOnlyFormat3D(source.format);
+}
+/** Whether a value has the shape of a block chain, including BC5 and BC6H. */
+export function isBlockPixels3D(source: unknown): source is BlockPixels3D {
   return (
     typeof source === 'object' &&
     source !== null &&
-    Array.isArray((source as CompressedPixels3D).levels) &&
-    typeof (source as CompressedPixels3D).format === 'string'
+    'levels' in source &&
+    Array.isArray(source.levels) &&
+    'format' in source &&
+    typeof source.format === 'string' &&
+    Object.prototype.hasOwnProperty.call(BLOCK_BYTES_3D, source.format)
   );
 }
 
@@ -147,10 +173,10 @@ export interface CompressedChainLayout3D {
  * written. Without it, as WebGL2 takes them, the texture and every upload keep the chain's own sizes.
  */
 export function compressedChainLayout3D(
-  source: Pick<CompressedPixels3D, 'width' | 'height' | 'format'> & { readonly levels: { readonly length: number } },
+  source: Pick<BlockPixels3D, 'width' | 'height' | 'format'> & { readonly levels: { readonly length: number } },
   wholeBlocks: boolean
 ): CompressedChainLayout3D {
-  const block = COMPRESSED_BLOCK_BYTES_3D[source.format];
+  const block = BLOCK_BYTES_3D[source.format];
   const width = wholeBlocks ? Math.ceil(source.width / 4) * 4 : source.width,
     height = wholeBlocks ? Math.ceil(source.height / 4) * 4 : source.height;
   const levels: CompressedLevelLayout3D[] = [];
@@ -176,9 +202,8 @@ export function compressedChainLayout3D(
 /** Refuse a source no renderer could upload. */
 export function checkSource(source: TextureSource3D): void {
   if (typeof source !== 'object' || source === null) throw new World3DError('WORLD3D_INPUT_INVALID', 'texture source');
-  if (isCompressedPixels3D(source)) {
-    const block = COMPRESSED_BLOCK_BYTES_3D[source.format];
-    if (block === undefined) throw new World3DError('WORLD3D_INPUT_INVALID', 'compressed format');
+  if ('levels' in source && Array.isArray(source.levels) && 'format' in source && typeof source.format === 'string') {
+    if (!isBlockPixels3D(source)) throw new World3DError('WORLD3D_INPUT_INVALID', 'compressed format');
     const width = requireCount3D(source.width, 'texture width', TEXTURE3D_LIMITS.maxEdge),
       height = requireCount3D(source.height, 'texture height', TEXTURE3D_LIMITS.maxEdge);
     // A chain ends at its 1x1 level: a texture has no level past it on any device.
@@ -230,7 +255,7 @@ function sourceColorSpace(
     throw new World3DError(
       'WORLD3D_INPUT_INVALID',
       'a ' +
-        (isCompressedPixels3D(source) ? source.format : 'half-float') +
+        (isBlockPixels3D(source) ? source.format : 'half-float') +
         " texture holds linear data only: leave colorSpace out or give 'linear'"
     );
   return 'linear';

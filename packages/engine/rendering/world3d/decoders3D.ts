@@ -9,7 +9,7 @@ import { BASIS_TARGETS, Ktx2TranscodeError, basisFlag, callBasis, transcodeBasis
 import type { Ktx2TranscodeTarget } from '../ktx2Basis.js';
 import { World3DError } from './core3D.js';
 import type { GltfDracoRequest3D, GltfDracoResult3D } from './Gltf3D.js';
-import { readStoredKtx23D } from './Ktx23D.js';
+import { readStoredKtx23D, registerBasisAdapter3D } from './Ktx23D.js';
 import type { Ktx2Info3D, Ktx2Result3D } from './Ktx23D.js';
 import type { CompressedFormat3D, TextureColorSpace3D } from './Texture3D.js';
 
@@ -153,7 +153,7 @@ export function createBasisTranscoder3D(
   if (!basis || typeof basis.KTX2File !== 'function' || typeof supports !== 'function')
     throw new World3DError('WORLD3D_INPUT_INVALID', 'Basis transcoder module');
   let ready = false;
-  return info => {
+  return registerBasisAdapter3D(info => {
     if (typeof info.vkFormat === 'number' && info.vkFormat !== 0) return readStoredKtx23D(info.file, info.firstLevel);
     if (!ready) {
       basis.initializeBasis();
@@ -191,5 +191,5 @@ export function createBasisTranscoder3D(
       call(file, 'close');
       call(file, 'delete');
     }
-  };
+  });
 }

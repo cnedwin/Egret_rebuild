@@ -73,6 +73,12 @@ On WebGPU a pass that reads `sceneNormal`, `sceneRoughness` or `sceneVelocity` m
 
 ## Turning things on during play
 
+The renderer from `createWorld3DApp` supports `preparePipelines` directly. If a caller supplies a `Renderer3D`, use `await renderer.preparePipelines?.(scene, camera)` because older adapters may omit it. When exporting this method separately from a TypeScript library, annotate the bound function as `NonNullable<Renderer3D['preparePipelines']>` to keep its declaration portable.
+
+For a test double that supplies only the older fields, type the object as `World3DApp` or `PostProcessSettings3D`. A mock factory can use `type MakeApp = (...args: Parameters<typeof createWorld3DApp>) => ReturnType<typeof createWorld3DApp>`. Assigning a mock to `typeof createWorld3DApp` requires all the built-in guarantees, including pipeline preparation.
+
+Older settings can omit `passes` and `renderScale`. `createPostProcessSettings3D()` supplies an empty list and a scale of `1`.
+
 Passes, their order, their numbers and `renderScale` can change between any two frames; nothing is built again but the surfaces of a new size. The first frame of a new shader waits for its pipeline, so prepare it while a menu is up. `preparePipelines` takes the settings to prepare for as its fourth argument, and leaves those in use alone:
 
 ```js

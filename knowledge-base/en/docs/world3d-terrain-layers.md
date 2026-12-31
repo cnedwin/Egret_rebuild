@@ -84,6 +84,8 @@ Three things have to run on across the border of two tiles:
 
 On the hilly ground of the example, in sixteen tiles, normals on the two sides of a border differ by up to 37.9 degrees without `seamlessNormals` and by 0 degrees with it. Share `colors` and `surfaces` between all tiles; each tile has its own weights and its own small picture. When a tile goes, `disposeSubtree3D(tile, { keep: [colors, surfaces] })` frees what is its own.
 
+The returned `textures` list contains only ordinary and cube textures, as in 7.6. Read `result.textureArrays ?? []` for the arrays the tile released, including its weights. The list is absent if no arrays were released.
+
 For terrains you lay side by side yourself, `createTerrain3D(field, material, { beyond })` takes the same function, and `terrain.refreshEdge(1, 0)` shades the east border again after its neighbour changed.
 
 ## Other backends

@@ -236,6 +236,36 @@ function fakeFeature(key, stage, order = 0) {
   return feature;
 }
 
+test('UNIT 7.6 timing tables stay exhaustive while the full trace includes compute and extension draws', async t => {
+  register(t, RENDER_FEATURES_3D, fakeFeature('pre', 'before'), fakeFeature('lit', 'opaque'));
+  register(t, POST_EFFECTS_3D, fakeEffect('filter', 'hdr'));
+  const { frame, renderer } = await open(t);
+  const result = renderer.measureFrame(() => frame(), { gpuTiming: true });
+  assert.deepEqual(
+    result.passes.map(pass => pass.stage),
+    ['color', 'composite']
+  );
+  assert.deepEqual(
+    result.allPasses.map(pass => pass.stage),
+    ['compute', 'color', 'feature', 'post-effect', 'composite']
+  );
+  assert.deepEqual(
+    result.allPasses.map(pass => pass.kind),
+    ['compute', 'color', 'feature', 'postprocess', 'postprocess']
+  );
+  assert.equal(result.gpuCoverage.total, result.allPasses.length);
+  assert.equal(
+    result.drawCalls,
+    result.allPasses.reduce((n, pass) => n + pass.drawCalls, 0)
+  );
+  assert.equal(
+    result.triangles,
+    result.allPasses.reduce((n, pass) => n + pass.triangles, 0)
+  );
+  assert.equal(result.passes[0], result.allPasses[1]);
+  assert.ok(Object.isFrozen(result.passes) && Object.isFrozen(result.allPasses));
+});
+
 test('UNIT features run around the passes of a view, and only an active one splits the color pass', async t => {
   const before = fakeFeature('before', 'before'),
     depth = fakeFeature('depth', 'depth'),

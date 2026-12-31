@@ -119,13 +119,13 @@ export interface PostProcessSettings3D {
    * Passes of your own from `createPostPass3D`, any number of them. The stage and `order` of each say where in the
    * chain it runs. Empty by default. A pass this backend has no shader for is skipped; `renderer.info.features` tells.
    */
-  passes: PostPass3D[];
+  passes?: PostPass3D[];
   /**
    * Size the scene is drawn at, as a share of the output's edges from 0.5 to 1. Below 1 the scene, its ambient
    * occlusion, `custom` and the `scene` passes run at the smaller size, and the picture is scaled up smoothly before
    * the rest of the chain. `renderer.info.internalWidth` and `internalHeight` tell the size. 1 by default.
    */
-  renderScale: number;
+  renderScale?: number;
   /**
    * Temporal anti-aliasing from `createTemporalAA3D`: every frame samples other places within its pixels, and the
    * frames are gathered into one steady picture of the output's size, in place of the smooth scaling of `renderScale`.
@@ -200,7 +200,10 @@ export function writePostParams3D(
 /** The most bloom levels. */
 export const POST3D_LIMITS = Object.freeze({ maxBloomLevels: 8 } as const);
 /** Post-processing settings with every effect off. */
-export function createPostProcessSettings3D(): PostProcessSettings3D {
+export function createPostProcessSettings3D(): PostProcessSettings3D & { passes: PostPass3D[]; renderScale: number };
+// Calls get the built-in defaults. Keep the original final overload for adapters typed with ReturnType.
+export function createPostProcessSettings3D(): PostProcessSettings3D;
+export function createPostProcessSettings3D(): PostProcessSettings3D & { passes: PostPass3D[]; renderScale: number } {
   return {
     enabled: false,
     bloom: true,

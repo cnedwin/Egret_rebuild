@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-31",
+  "en": {
+    "title": "World3D reports released texture arrays separately",
+    "body": "When a terrain tile leaves, pass shared texture arrays in `disposeSubtree3D(tile, { keep: [colors, surfaces] })`. The result lists released arrays in `textureArrays` only when there are any. `textures` continues to contain only `Texture3D` and `CubeTexture3D`. Existing games can still handle every member of `OwnedResource3D` as in 7.6. See [layered terrain](docs/world3d-terrain-layers.md)."
+  },
+  "zh": {
+    "title": "World3D 单独列出释放的纹理数组",
+    "body": "移除地块时，可用 `disposeSubtree3D(tile, { keep: [colors, surfaces] })` 保留共用纹理数组。只有释放了纹理数组时，返回结果才会在 `textureArrays` 中列出它们。`textures` 仍只包含 `Texture3D` 和 `CubeTexture3D`，已有游戏可沿用 7.6 的写法逐一处理 `OwnedResource3D`。详见[多层地面](docs/world3d-terrain-layers.md)。"
+  },
+  "guide": [
+    "terrain-layers"
+  ]
+}

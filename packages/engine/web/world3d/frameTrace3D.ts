@@ -112,7 +112,8 @@ function valid(value: number): number {
 }
 function resolveFrame(sequence: number, sample: FrameSample3D, metrics?: Metrics): FrameRecord3D {
   if (!metrics) return { ...sample, sequence, gpuMs: null, gpuStatus: 'not-measured' };
-  const { drawCalls, triangles, cpuSubmissionMs, passes } = metrics;
+  const { drawCalls, triangles, cpuSubmissionMs } = metrics;
+  const passes = 'allPasses' in metrics ? (metrics.allPasses ?? metrics.passes) : metrics.passes;
   const common = { ...sample, sequence, drawCalls, triangles, cpuSubmissionMs };
   let ms = 0;
   for (const pass of passes) {

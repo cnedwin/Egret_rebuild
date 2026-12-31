@@ -73,6 +73,12 @@ mist.uniforms[0] = 2; // 下一帧就按新的数画
 
 ## 在游戏运行中打开
 
+`createWorld3DApp` 返回的渲染器可直接调用 `preparePipelines`。如果调用方传入 `Renderer3D`，旧适配器可能没有此方法，请使用 `await renderer.preparePipelines?.(scene, camera)`。在 TypeScript 库中单独导出这个方法时，可将绑定后的函数标注为 `NonNullable<Renderer3D['preparePipelines']>`，让其他项目也能读取生成的类型声明。
+
+如果测试替身只提供旧字段，可将对象标注为 `World3DApp` 或 `PostProcessSettings3D`。模拟工厂可用 `type MakeApp = (...args: Parameters<typeof createWorld3DApp>) => ReturnType<typeof createWorld3DApp>`。若直接标注为 `typeof createWorld3DApp`，就需要提供内置工厂承诺的全部能力，包括管线预热。
+
+旧设置可以省略 `passes` 和 `renderScale`。`createPostProcessSettings3D()` 会提供空列表和缩放比例 `1`。
+
 处理、次序、数字和 `renderScale` 都可以在任意两帧之间改；除了新尺寸的画面，没有东西要重建。新着色器的第一帧要等它的管线，所以请在显示菜单时先备好。`preparePipelines` 的第四个参数是要预备的设置，正在使用的设置不受影响：
 
 ```js

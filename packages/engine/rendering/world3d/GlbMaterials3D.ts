@@ -9,7 +9,7 @@ import type { GlbEntry3D, GlbWriter3D } from './GlbWriter3D.js';
 import type { Material3D } from './Material3D.js';
 import { linearToSrgb, srgbToLinear } from './math3D.js';
 import { crc32Of3D, encodePng3D } from './Png3D.js';
-import { RenderTarget3D, TEXTURE3D_LIMITS, isCompressedPixels3D, isTexturePixels3D } from './Texture3D.js';
+import { RenderTarget3D, TEXTURE3D_LIMITS, isBlockPixels3D, isTexturePixels3D } from './Texture3D.js';
 import type { Texture3D, TextureColorSpace3D, TextureFilter3D, TextureWrap3D } from './Texture3D.js';
 
 /** Something of a model that its .glb does not hold, or holds in another form. */
@@ -201,7 +201,7 @@ export class GlbMaterials3D {
             ? 'the bytes given for its picture are not a PNG, JPEG or KTX2 file.'
             : (source instanceof RenderTarget3D
                 ? 'its picture is drawn by the renderer'
-                : isCompressedPixels3D(source)
+                : isBlockPixels3D(source)
                   ? 'its picture is held as ' + source.format + ' blocks for a graphics card'
                   : 'its picture is an image that only the browser can read') +
               '. Give its bytes or pixels through the image option.')

@@ -31,7 +31,7 @@ import type { RenderViewState } from './renderViewState.js';
 export interface EngineContext {
   /** @internal Optional stage-owned visual observation for a host that skips clean frames. */
   readonly registerDisplayRevision?: (
-    watch: (seconds: () => number) => { readonly revision: number; dispose(): void }
+    watch: (seconds?: () => number) => { readonly revision: number; dispose(): void }
   ) => void;
   /** @internal Registered once by the genuine Stage; never a caller scene callback. */
   readonly registerPreparedDisplayOperations?: (

@@ -434,7 +434,7 @@ export class PostChainWebGPU3D {
     load: boolean,
     a: readonly number[],
     b: readonly number[],
-    stage: WebGPUStage3D,
+    stage: WebGPUStage3D | 'post-settle' | 'upscale',
     width = this.#width,
     height = this.#height
   ): void {

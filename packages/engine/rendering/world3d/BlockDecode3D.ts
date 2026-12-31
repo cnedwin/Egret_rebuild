@@ -2,7 +2,7 @@
 // Reads BC blocks on the CPU, for devices without those formats and for measuring an encoder. Written from the block
 // descriptions of the Khronos Data Format Specification 1.3, sections "BC1" to "BC7".
 import { World3DError } from './core3D.js';
-import type { CompressedPixels3D, HalfFloatPixels3D, TexturePixels3D } from './Texture3D.js';
+import type { BlockPixels3D, HalfFloatPixels3D, TexturePixels3D } from './Texture3D.js';
 
 /** The eight values of one BC4 block, 0 to 255, unrounded; `out` takes them in index order. */
 function bc4Palette(a: number, b: number, out: Float64Array): void {
@@ -448,7 +448,7 @@ export function decodeColorBlocks3D(
  * chain has smaller ones. Decode while the game loads: a 1024 x 1024 level takes some tens of milliseconds.
  */
 export function decodeBlockTexture3D(
-  source: CompressedPixels3D,
+  source: BlockPixels3D,
   options: { readonly maxEdge?: number } = {}
 ): TexturePixels3D | HalfFloatPixels3D {
   if (source?.format !== 'bc5' && source?.format !== 'bc6h')

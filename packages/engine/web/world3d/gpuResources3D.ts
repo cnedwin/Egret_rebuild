@@ -25,11 +25,11 @@ import {
   RenderTarget3D,
   compressedChainLayout3D,
   halfFloatLevels3D,
-  isCompressedPixels3D,
+  isBlockPixels3D,
   isHalfFloatPixels3D,
   isTexturePixels3D
 } from '../../rendering/world3d/Texture3D.js';
-import type { CompressedFormat3D, CompressedPixels3D } from '../../rendering/world3d/Texture3D.js';
+import type { BlockFormat3D, BlockPixels3D } from '../../rendering/world3d/Texture3D.js';
 import type { CubeTexture3D, TextureBase3D, TextureSource3D } from '../../rendering/world3d/Texture3D.js';
 import type { TextureArray3D } from '../../rendering/world3d/TextureArray3D.js';
 import { ATTRIBUTE_LOCATIONS_3D, TEXTURE_UNITS_3D } from './shaders3D.js';
@@ -927,7 +927,7 @@ export class GpuResources3D {
     if (texture instanceof Texture3D) this.residency.release(texture, entry);
     this.#gl.deleteTexture(entry.texture);
   }
-  private prepareChain(texture: Texture3D, source: CompressedPixels3D): TextureReplacement3D {
+  private prepareChain(texture: Texture3D, source: BlockPixels3D): TextureReplacement3D {
     const gl = this.#gl;
     const entry = this.#textures.get(texture)!;
     const handle = gl.createTexture();
@@ -1047,7 +1047,7 @@ export class GpuResources3D {
         format => this.compressedFormat(format, srgb) !== undefined,
         texture instanceof StreamedTexture3D
       );
-    if (isCompressedPixels3D(source)) {
+    if (isBlockPixels3D(source)) {
       this.compressedImage(source, texture.colorSpace === 'srgb');
       // Sampling must stay inside the stored chain: no further levels can be generated.
       entry.width = source.width;
@@ -1075,10 +1075,10 @@ export class GpuResources3D {
     this.residency.register(texture, entry, entry.width, entry.height, entry.maxMip + 1);
   }
   /** Internal format for a compressed format on this context, or undefined when its extension is missing. */
-  compressedFormat(format: CompressedFormat3D, srgb: boolean): number | undefined {
+  compressedFormat(format: BlockFormat3D, srgb: boolean): number | undefined {
     const gl = this.#gl;
     // Enumerants are fixed by the extension specifications; the extension only has to be enabled.
-    const table: Record<CompressedFormat3D, [string[], number, number?]> = {
+    const table: Record<BlockFormat3D, [string[], number, number?]> = {
       'bc1': [['WEBGL_compressed_texture_s3tc', 'WEBGL_compressed_texture_s3tc_srgb'], 0x83f1, 0x8c4d],
       'bc3': [['WEBGL_compressed_texture_s3tc', 'WEBGL_compressed_texture_s3tc_srgb'], 0x83f3, 0x8c4f],
       'bc7': [['EXT_texture_compression_bptc'], 0x8e8c, 0x8e8d],
@@ -1094,7 +1094,7 @@ export class GpuResources3D {
     for (const name of needed) if (!gl.getExtension(name)) return undefined;
     return srgb ? entry[2] : entry[1];
   }
-  private compressedImage(source: CompressedPixels3D, srgb: boolean, target: number = this.#gl.TEXTURE_2D): void {
+  private compressedImage(source: BlockPixels3D, srgb: boolean, target: number = this.#gl.TEXTURE_2D): void {
     const gl = this.#gl,
       internal = this.compressedFormat(source.format, srgb);
     if (internal === undefined)
@@ -1134,7 +1134,7 @@ export class GpuResources3D {
       target = gl.TEXTURE_2D_ARRAY,
       { layers } = texture,
       first = layers[0]!,
-      packed = isCompressedPixels3D(first),
+      packed = isBlockPixels3D(first),
       entry = this.textureEntry(texture);
     gl.activeTexture(gl.TEXTURE0 + unit);
     const known = entry.version === texture.version ? entry.layers : undefined;
@@ -1155,7 +1155,7 @@ export class GpuResources3D {
       if (format === undefined)
         throw new World3DError(
           'WORLD3D_RESOURCE_FAILED',
-          'compressed format ' + (first as CompressedPixels3D).format + ' is not supported by this device'
+          'compressed format ' + (first as BlockPixels3D).format + ' is not supported by this device'
         );
       entry.width = texture.width;
       entry.height = texture.height;
@@ -1184,7 +1184,7 @@ export class GpuResources3D {
     const gl = this.#gl,
       target = gl.TEXTURE_2D_ARRAY,
       source = texture.layers[layer]!;
-    if (isCompressedPixels3D(source)) {
+    if (isBlockPixels3D(source)) {
       const format = this.compressedFormat(source.format, texture.colorSpace === 'srgb')!,
         layout = compressedChainLayout3D(source, false);
       source.levels.forEach((level, index) => {
@@ -1238,9 +1238,9 @@ export class GpuResources3D {
       entry.version = texture.version;
       return entry.maxMip;
     }
-    if (isCompressedPixels3D(first)) {
+    if (isBlockPixels3D(first)) {
       // Faces of one compressed format, as a KTX2 cube map holds them: every stored level is uploaded, none made.
-      requireSameFaces3D(faces.filter(isCompressedPixels3D)).forEach((face, i) =>
+      requireSameFaces3D(faces.filter(isBlockPixels3D)).forEach((face, i) =>
         this.compressedImage(face, texture.colorSpace === 'srgb', gl.TEXTURE_CUBE_MAP_POSITIVE_X + i)
       );
       gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAX_LEVEL, first.levels.length - 1);

@@ -130,7 +130,7 @@ export function recordMovingFrame(context: object, moving: MovingFrame | undefin
 /** `seconds` reads the clock of the engine, the time that the shaders of its frames are given. */
 export function watchDisplayRevision(
   context: object,
-  seconds: () => number
+  seconds?: () => number
 ): { readonly revision: number; dispose(): void } {
   const state: ObservedEngine = readObserved(context) ?? {
     revision: 0,
@@ -148,8 +148,9 @@ export function watchDisplayRevision(
       // At the same time a shader shows the same: a frame that reads the clock is out of date once that has moved on,
       // and stays good while it rests, as in a paused game.
       if (state.moving?.timed === true) {
-        const at = seconds();
-        if (at !== state.seconds) {
+        // Without a clock, keep the 7.6 behavior of invalidating a timed frame on every read.
+        const at = seconds?.();
+        if (at === undefined || at !== state.seconds) {
           state.seconds = at;
           state.revision = following(state.revision);
         }

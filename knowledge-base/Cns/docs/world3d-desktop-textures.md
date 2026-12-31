@@ -4,6 +4,14 @@
 
 大型写实开放世界需要的贴图细节，比显存放得下的多。World3D 为此提供三样东西：BC5 法线贴图、BC6H 光照数据，以及边玩边读取大级别的贴图。一样都不用的游戏没有任何变化。
 
+`parseKtx23D` 和 `parseKtx2Cube3D` 仍返回 RGBA8 或原来六种 `CompressedFormat3D` 块格式。已有游戏的六项格式表可继续使用。读电脑端新增格式时，请选用下文的电脑端读取器。二维贴图也可以向原读取器传入转码器，将数据转换为原有格式。
+
+对原表 `COMPRESSED_BLOCK_BYTES_3D` 枚举、用展开语法复制或序列化为 JSON 时，仍只得到原来的六个键。新增的只读成员 `bc5` 和 `bc6h` 不可枚举，展开复制时会丢失，类型上均为可选。它们扩展了 `keyof typeof COMPRESSED_BLOCK_BYTES_3D`，将该类型赋给 `CompressedFormat3D` 的旧代码可能无法编译。穷举六种格式时，请把表声明为 `Record<CompressedFormat3D, number>`，键的类型直接用 `CompressedFormat3D`。需要全部八种格式时使用 `BLOCK_BYTES_3D` 和 `BlockFormat3D`。
+
+即使传入内置 Basis 适配器，电脑端读取器也会直接解包 BC5、BC6H 和半精度浮点层级。遇到二次压缩文件时，自定义解码器仍有优先权。请只返回一种数据表示，选择压缩块链或像素数据。
+
+同时使用含 BC5 和 BC6H 在内的全部八种块格式时，选用 `BlockFormat3D`、`BlockPixels3D` 和 `isBlockPixels3D`。电脑端读取器返回 `DesktopKtx2Result3D` 和 `DesktopKtx2CubeResult3D`。把未压缩数据作为字节使用前，先用 `isHalfFloatPixels3D` 检查是否为半精度。`loadTexture3D` 和 glTF 加载器已自动选用电脑端读取器。
+
 ## BC5 法线贴图
 
 BC5 文件只存法线贴图的两个斜度，第三个方向由着色器算出，显存是 RGBA8 的四分之一。用法和普通法线贴图一样：
@@ -20,7 +28,7 @@ const stone = createStandardMaterial3D({ normalMap, normalScale: 0.8 });
 
 ## BC6H 光照数据
 
-BC6H 能存大于 1 的亮度，每个像素一字节。`parseKtx23D` 读取这种文件；`parseKtx2Cube3D` 读取六个面，交给 `CubeTexture3D`，再用作 `scene.background` 和 `scene.environment`。材质可以把它用作 `map`、`emissiveMap` 或 `lightMap`。贴图也接受半精度浮点数据 `{ width, height, data: Uint16Array }`，每个像素四个值，以及存有这种数据的 KTX2 文件。
+BC6H 能存大于 1 的亮度，每个像素一字节。`parseKtx2Desktop3D` 读取这种文件；`parseKtx2DesktopCube3D` 读取六个面，交给 `CubeTexture3D`，再用作 `scene.background` 和 `scene.environment`。材质可以把它用作 `map`、`emissiveMap` 或 `lightMap`。贴图也接受半精度浮点数据 `{ width, height, data: Uint16Array }`，每个像素四个值，以及存有这种数据的 KTX2 文件。
 
 BC5、BC6H 和半精度浮点存的都是线性数据。`colorSpace` 不写或写 `'linear'`；写 `'srgb'` 会被拒绝。
 
