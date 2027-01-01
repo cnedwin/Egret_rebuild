@@ -220,6 +220,34 @@ test('transport close cannot revive a disconnected room or write through a detac
   assert.equal(sockets.length, 1);
 });
 
+for (const source of ['loss', 'stop']) {
+  test('a replacement ready before close returns survives ' + source, async t => {
+    const { client, sockets } = setup(t);
+    const joining = client.joinRoom({ ...join, ticket: 'seat.test' });
+    sockets[0].onopen();
+    sockets[0].receive(view);
+    const room = await joining;
+    let replacement;
+    sockets[0].close = () => {
+      sockets[0].closed = true;
+      room.pause();
+      replacement = room.resume();
+      sockets[1].onopen();
+      sockets[1].receive({ ...view, seq: '5' });
+    };
+    if (source === 'loss') sockets[0].onerror();
+    else sockets[0].receive({});
+    await replacement;
+    assert.equal(room.state, 'ready');
+    assert.equal(room.snapshot.seq, '5');
+    await wait(260);
+    assert.equal(sockets.length, 2);
+    assert.equal(sockets[1].closed, false);
+    client.dispose();
+    assert.ok(sockets.every(socket => socket.closed));
+  });
+}
+
 for (const source of ['loss', 'stop', 'send']) {
   test('a reentrant pause and resume owns exactly one replacement after ' + source, async t => {
     const { sockets, enter, client } = setup(t);

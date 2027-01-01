@@ -2,11 +2,11 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**EGS 0.8.4 source** · [Install the CLI and client](release/README.md)
+**EGS 0.8.5 source** · [Install the CLI and client](release/README.md)
 
 Keep a table number across matches, reject stale grants and let a server referee rule without occupying a seat. Fleet can place new rooms across hosts and show capacity in the operator console. Clients can retry through configured backup endpoints. [Match lifecycle](docs/table-generations.md) · [Deployment and recovery](deploy/README.md) · [Capacity criteria](docs/density.md)
 
-Both EGS 0.8.4 clients pin `@egret/engine@7.6.0`. New projects use the matching 2D module. Use RSDK 1.3.1 for mobile builds. The scene and `joinGameRoom` must share one engine. Keep [EGS 0.8.3](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.3) and RSDK 1.3.0 for Engine 7.5.0. A client-only upgrade can keep the 0.8.3 host. See [upgrade and rollback](release/README.md).
+Both EGS 0.8.5 client packages pin `@egret/engine@7.7.0`. New projects use the matching 2D module. Use RSDK 1.4.1 for mobile builds. The scene and `joinGameRoom` must share one engine. For Wing 1.9.0 projects on Engine 7.6.0, keep [EGS 0.8.4](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.4) and RSDK 1.3.1. A client-only upgrade can keep the 0.8.4 host. See [upgrade and rollback](release/README.md).
 
 Try [Starspan](docs/agent-workflow.md), a four-by-four board for eight players. The active player places one piece. The server scores each move and keeps the legal choices private. Wing can fill unoccupied seats for a solo preview or leave them open with `--no-hold` to test a real shortage.
 
@@ -76,4 +76,4 @@ For audited custom rules, compare [private processes and opt-in stateless pools]
 - Route fresh IDs to the new build first. Keep the previous version reachable for existing rooms. When rolling back, send fresh IDs back to the previous build and retain both versions until their matches finish. Use the original seed, game and rules with `export-replay --room-id <id> --output <file>`. Follow the [deployment guide](deploy/README.md) before connecting to a network. The local example uses plaintext on a trusted network and a single database.
 - The [CI workflow](../.github/workflows/game-server.yml) contains reproducible build and test commands. Use only a disposable loopback database for fault injection. [Contributions](../CONTRIBUTING.md) follow the [project license](../LICENSE). For sensitive findings request a private contact through [the maintainers](https://github.com/cnedwin/Egret_rebuild/discussions) without posting the finding, credentials or private data publicly.
 
-EGS 0.8.4 covers four game profiles and optional player services. Independent onboarding, production hardening, cross-host automated database failover, independent review of generated designs and binary distribution review remain open for 1.0.
+EGS 0.8.5 covers four game profiles and optional player services. Independent onboarding, production hardening, cross-host automated database failover, independent review of generated designs and binary distribution review remain open for 1.0.
