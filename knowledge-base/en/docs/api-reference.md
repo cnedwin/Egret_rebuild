@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 56 entries, 2371 exports; 90 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 56 entries, 2373 exports; 90 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -1283,6 +1283,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `World3DViewKind` | type | Which view a pass drew: the main one, a reflection, or offscreen. |
 | `World3DViewOptions` | interface | A 3D view to make: its renderer, scene and camera, its mixers and controls, its update, and how it resizes. |
 | `World3DViewTiming` | interface | CPU phases of a World3D view tick; a rendered result is not GPU completion. |
+| `yieldPreparationFrame3D` | function | Resume a loading job in a task after the next animation callback. |
 
 ## `@egret/engine/webgpu/world3d`
 
@@ -1456,6 +1457,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `World3DView` | class | Draws a scene from a camera on each tick of the Engine, updating its mixers and controls. |
 | `World3DViewOptions` | interface | A 3D view to make: its renderer, scene and camera, its mixers and controls, its update, and how it resizes. |
 | `World3DViewTiming` | interface | CPU phases of a World3D view tick; a rendered result is not GPU completion. |
+| `yieldPreparationFrame3D` | function | Resume a loading job in a task after the next animation callback. |
 
 ## `@egret/engine/resources`
 

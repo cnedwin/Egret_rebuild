@@ -1,0 +1,15 @@
+{
+  "date": "2027-01-01",
+  "en": {
+    "title": "Spread opening geometry uploads across loading frames",
+    "body": "Use `yieldPreparationFrame3D` for small CPU jobs and opt into `WebGPURenderer3D.prepareSceneGeometry` for measured first-view uploads. Desktop reports can identify work before a frame. Compare [startup and first interaction](docs/world3d-app.md) together."
+  },
+  "zh": {
+    "title": "分帧准备开场几何体",
+    "body": "用 `yieldPreparationFrame3D` 分隔短任务。WebGPU 可按需用 `WebGPURenderer3D.prepareSceneGeometry` 分批上传首个视角的几何数据。桌面报告可定位帧前工作，请一并衡量[启动与首次交互](docs/world3d-app.md)。"
+  },
+  "guide": [
+    "fast-startup",
+    "geometry-warmup"
+  ]
+}

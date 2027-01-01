@@ -118,7 +118,10 @@ Windows 上的 DX12 和 Vulkan 实窗可以在选设备时显示带游戏标题�
 - `startupMs` 下的 `beforeReveal`、`afterReveal`、`loadingCard`、`firstPresent` 和 `loadingCardEnd` 是进程启动后的毫秒时点。没有执行的阶段可以缺省。显窗返回和窗口提交都不能证明屏幕已经显示该帧。
 - `parallelParse`、`gpuOpen`、`prepareSurface`、`preparePipeline`、`readyToDraw` 是各段耗时。选设备和解析可能重叠，不可相加。`readyToDraw` 从宿主就绪算到首次就绪回调开始。
 - `frameIntervalsMs` 按原顺序保留前 8192 个间隔，`intervalMs` 汇总整个运行。窗口在就绪前有过回调时，首项会跨过就绪边界。离屏第 i 项从第 i 帧起点算到下一帧起点，索引从零开始。
+- 设置 `--report` 且没有交互控制通道时，`webgpu.beforeFrame` 给出就绪后首帧、最大帧前提交、跨显窗间隔及最慢的 16 个回调间隔。用 `intervalIndex` 与原始间隔关联，`frame` 为结束端帧号。`crossedShowWindow` 只记录宿主显窗调用，不确认物理呈现。`pacedSleepMs` 只含离屏主动等待。`timerMs` 含回调及其微任务，计入 `pumpMs`。`timerSamples` 保留前八次，最长值覆盖全部回调。`pageTurnMs` 也可能含异步回包。原生调用与计时器可能重叠。`writtenBytes` 是桥收到的数据大小，可能含填充。 帧号从 0 开始，窗口的 `windowPresents.recent.frame` 则从 1 开始。
 - 离屏固定步的 `fixedStepWaitMs` 汇总每帧推进虚拟时钟前等待后台结果的耗时。第 i 帧的等待仍包含在前一个真实间隔里。不要扣掉它，也不要把固定步的耗时当成交互帧率。
+
+普通时钟、限速、无控制会话的 WebGPU 离屏播放器在上一帧结束后，若离下个截止时间还剩至少 1 毫秒，会先处理至多一个已经到期的定时器，再等待剩余时间。`beforeSleepTimerId` 记录该次调用，耗时已计入 `timerMs` 与帧间隔。原有的到期检查仍会执行。回调若安排了新的短延迟任务，且在截止时已到期，两者可能在同一次动画回调前执行。实窗、固定步和不限速回放沿用原有调度。
 
 在可交互的 Windows 桌面上，为 `runtime-sdk/desktop/webgpu/verify.mjs` 增加 `--startup-window` 可检查窗口交接。该选项会显示真实窗口。默认离屏用例检查静态预绘、后续按键、计数及原始间隔和汇总是否一致。
 

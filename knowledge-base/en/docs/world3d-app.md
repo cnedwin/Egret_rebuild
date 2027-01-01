@@ -61,6 +61,26 @@ async function openScene(app, scene, camera, pixelRatio, onUpdate, signal) {
 
 Keep the loading screen or offer a retry if preparation fails. Compare time from launch to first input and check later frames too. This extra draw can lengthen loading, and later changes of resources or settings can still cause a stall.
 
+## Spread work across loading frames
+
+Call `await yieldPreparationFrame3D(signal)` between small CPU jobs. Both World3D web entries export it. It waits for the next animation callback and resumes in a later task. Several zero-delay timers alone can run in one desktop turn. A running job cannot be interrupted. The callback does not confirm scan-out. Suspended animation can stall the wait, so abort and handle rejection on exit.
+
+On WebGPU, `WebGPURenderer3D.prepareSceneGeometry` stages vertex and index buffers in the drawing cache. Use the actual opening geometry. Keep the scene, camera, poses and layouts stable. Keep pipeline preparation and the real preview draw.
+
+WebGPU `preparePipelines` also compiles the mip generation pipeline for the formats of ordinary 2D material maps that need generated levels. Sample the actual textures over several frames and check that the preview completed before leaving the loading screen. A count of prepared assets alone cannot confirm uploads.
+
+```ts
+// Use a WebGPURenderer3D. Keep drawing the loading picture independently.
+await renderer.prepareSceneGeometry(scene, camera, {
+  budgetMs: 2, maxBytesPerSlice: 2 * 1024 * 1024, maxPerSlice: 16, signal
+})
+```
+
+- The example shows the default soft budgets. Allow 0.25 to 16 milliseconds, a positive integer number of bytes and 1 to 64 layouts per slice. On reaching any limit the next slice continues the job. A single geometry or layout can exceed a limit. A custom `yieldFrame` should return a promise for a cancellable frame boundary.
+- Preparation may update matrices and bounds. Potential shadow casters and instancing layouts can require more geometry than the final view uses. No simulation, draw hooks or draws run. Material textures, instance data and extension views need separate preparation. Completion does not wait for GPU idle.
+- Aborting, replacing the device or failing preparation rejects the promise. Existing buffers follow the normal geometry lifetime. Prepare again after device restoration. On WebGL2 keep using the explicit `prepareGeometries` list.
+- Compare loading duration, total bytes written, peak interval, first real interaction and device memory. Narrow the input or skip this step if the cost outweighs the benefit.
+
 ## Backend
 
 `backend` is `webgl2` or `webgpu`. Without it the address decides: `?backend=webgpu` asks for WebGPU, anything else gives WebGL2. When WebGPU is asked for and the browser offers no adapter, WebGL2 draws instead and `app.fellBack` is true. So it does when reading `navigator.gpu` throws, when the adapter or the renderer's device is not given within three seconds each, and when the WebGPU renderer fails before it takes the canvas, because its device is refused or the canvas gives it no context. A failure after the renderer has taken the canvas is the call's failure, since that canvas can no longer be given to WebGL2. `pickWorld3DBackend(query, fallback)` gives the same choice to a page that makes its own renderer.

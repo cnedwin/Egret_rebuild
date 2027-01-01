@@ -2,7 +2,7 @@
 id: fast-startup
 title: A short way from opening the page to playing
 applies: [engine, web, world3d, play3d]
-triggers: [prepareFirstFrame3D, "World3D first draw", "3D 首帧卡顿", createPreparationQueue, createPreparationWorkers, createFrameStallMonitor, "first interaction", "首次交互", "打开背包卡顿", writeAssetBundle, openBrowserAssetBundle, "slow startup", "slow to start", "first screen", "loading screen", "time to first frame", "cold start", "many modules", "bundle the code", "preload", "load on iphone", "stuck on loading", "启动慢", "加载慢", "首屏", "加载界面", "卡在加载", "冷启动", "苹果手机加载"]
+triggers: [yieldPreparationFrame3D, prepareFirstFrame3D, "World3D first draw", "3D 首帧卡顿", createPreparationQueue, createPreparationWorkers, createFrameStallMonitor, "first interaction", "首次交互", "打开背包卡顿", writeAssetBundle, openBrowserAssetBundle, "slow startup", "slow to start", "first screen", "loading screen", "time to first frame", "cold start", "many modules", "bundle the code", "preload", "load on iphone", "stuck on loading", "启动慢", "加载慢", "首屏", "加载界面", "卡在加载", "冷启动", "苹果手机加载"]
 local: []
 evidence:
   - { repo: cnedwin/PortedGamesEgret, path: SnowTemple/README.md, line: 107, commit: e970a0595230a23e0af9b2b68c0b6a7f4d97775b, pin: cd18d281cc5167af27f341c060a6b001edb7a5da }
@@ -21,6 +21,8 @@ SnowTemple on Windows went from 3485 to 996 ms to first movement. Measure cold a
 3. Bundle code for release (Lantern Shadows packed 260 modules with `tools/bundle.mjs`). Group small assets with `writeAssetBundle` and read with `openBrowserAssetBundle`. Pack shared models once. See `asset-loading`.
 4. Start with the hero. Limit concurrent loads and prepare programs before use (see `prepare-programs`).
 5. Before `app.show`, pose a static view. Await `prepareFirstFrame3D(renderer, scene, camera, signal)` from the WebGPU or WebGL2 World3D entry. Keep draw hooks free of game updates. Check for false. WebGPU waits for queued work. WebGL2 confirms submission.
+
+Use `await yieldPreparationFrame3D(signal)` between small loading jobs. It waits for a frame and resumes in a task. Abort on exit. Keep the loading picture active, split long calls internally and measure the first real input too.
 
 ## Prepare the next interaction
 

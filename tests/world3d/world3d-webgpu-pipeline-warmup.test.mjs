@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CubeTexture3D,
+  Texture3D,
   Lod3D,
   RenderTarget3D,
   createCustomShader3D,
@@ -24,7 +25,8 @@ function recorder() {
     indexFormats = [],
     work = [];
   const loss = Promise.withResolvers();
-  const texture = ({ size, format }) => ({
+  const texture = ({ size, format, mipLevelCount = 1 }) => ({
+    mipLevelCount,
     width: size[0],
     height: size[1],
     format,
@@ -68,12 +70,12 @@ function recorder() {
     createPipelineLayout: () => ({}),
     createShaderModule: d => d,
     createRenderPipeline(d) {
-      const p = { d };
+      const p = { d, getBindGroupLayout: () => ({}) };
       syncCalls.push(p);
       return p;
     },
     createRenderPipelineAsync(d) {
-      const job = { d, ...Promise.withResolvers() };
+      const job = { d, getBindGroupLayout: () => ({}), ...Promise.withResolvers() };
       asyncCalls.push(job);
       return job.promise;
     }
@@ -126,11 +128,125 @@ async function setup(t) {
 
 function recordCompiles(gpu) {
   gpu.device.createRenderPipelineAsync = async d => {
-    const p = { d };
+    const p = { d, getBindGroupLayout: () => ({}) };
     gpu.asyncCalls.push(p);
     return p;
   };
 }
+
+function mipMap(t, colorSpace, size = 4, mipmaps = true) {
+  const texture = new Texture3D(
+    { width: size, height: size, data: new Uint8Array(size * size * 4) },
+    { colorSpace, mipmaps }
+  );
+  t.after(() => texture.dispose());
+  return texture;
+}
+
+test('WebGPU prepares just the two generated mip formats and binds them on first upload', async t => {
+  const { gpu, renderer, scene, camera, material } = await setup(t);
+  material.map = mipMap(t, 'srgb');
+  material.normalMap = mipMap(t, 'linear');
+  recordCompiles(gpu);
+  const warm = () => renderer.preparePipelines(scene, camera);
+  await Promise.all([warm(), warm()]);
+  await warm();
+  const mips = gpu.asyncCalls.filter(p => p.d.label.startsWith('mipmap/'));
+  assert.deepEqual(mips.map(p => p.d.fragment.targets[0].format).sort(), ['rgba8unorm', 'rgba8unorm-srgb']);
+  assert.deepEqual(gpu.work, []);
+  assert.equal(renderer.render(scene, camera), true);
+  for (const p of mips) assert.equal(gpu.bound.filter(used => used === p).length, 2);
+  assert.equal(gpu.syncCalls.length, 0);
+});
+
+test('Emissive maps alone can require a mip generator', async t => {
+  const { gpu, renderer, scene, camera, material } = await setup(t);
+  material.emissiveMap = mipMap(t, 'srgb');
+  recordCompiles(gpu);
+  await renderer.preparePipelines(scene, camera);
+  const mips = gpu.asyncCalls.filter(p => p.d.label.startsWith('mipmap/'));
+  assert.equal(mips.length, 1);
+  assert.equal(mips[0].d.label, 'mipmap/rgba8unorm-srgb');
+  assert.deepEqual(gpu.work, []);
+  assert.equal(renderer.render(scene, camera), true);
+  assert.equal(gpu.syncCalls.length, 0);
+});
+
+test('WebGPU skips generated mip pipelines for single levels, supplied chains and targets', async t => {
+  const { gpu, renderer, scene, camera, material } = await setup(t);
+  recordCompiles(gpu);
+  material.map = mipMap(t, 'srgb', 4, false);
+  material.normalMap = mipMap(t, 'linear', 1);
+  await renderer.preparePipelines(scene, camera);
+  const blocks = new Texture3D({ width: 4, height: 4, format: 'bc1', levels: [new Uint8Array(8)] });
+  const target = new RenderTarget3D(4, 4);
+  t.after(() => {
+    blocks.dispose();
+    target.dispose();
+  });
+  material.map = blocks;
+  material.normalMap = target.texture;
+  await renderer.preparePipelines(scene, camera);
+  assert.ok(!gpu.asyncCalls.some(p => p.d.label.startsWith('mipmap/')));
+  assert.deepEqual(gpu.work, []);
+});
+
+test('A refused WebGPU mip pipeline can be retried without recompiling the material', async t => {
+  const { gpu, renderer, scene, camera, material } = await setup(t);
+  material.map = mipMap(t, 'linear');
+  recordCompiles(gpu);
+  const compile = gpu.device.createRenderPipelineAsync;
+  gpu.device.createRenderPipelineAsync = d =>
+    d.label.startsWith('mipmap/') ? Promise.reject(new Error('refused')) : compile(d);
+  await assert.rejects(renderer.preparePipelines(scene, camera), { code: 'WORLD3D_SHADER_FAILED' });
+  const before = gpu.asyncCalls.length;
+  gpu.device.createRenderPipelineAsync = compile;
+  assert.equal(await renderer.preparePipelines(scene, camera), true);
+  assert.equal(gpu.asyncCalls.length, before + 1);
+  assert.equal(gpu.asyncCalls.at(-1).d.label, 'mipmap/rgba8unorm');
+  assert.deepEqual(gpu.work, []);
+});
+
+test('WebGPU can synchronously generate mips after an asynchronous refusal', async t => {
+  const { gpu, renderer, scene, camera, material } = await setup(t);
+  material.map = mipMap(t, 'linear');
+  const warming = renderer.preparePipelines(scene, camera);
+  await started(gpu);
+  const job = gpu.asyncCalls.find(p => p.d.label === 'mipmap/rgba8unorm');
+  assert.ok(job);
+  job.reject(new Error('refused'));
+  gpu.finish();
+  await assert.rejects(warming, { code: 'WORLD3D_SHADER_FAILED' });
+  assert.deepEqual(gpu.work, []);
+  assert.equal(renderer.render(scene, camera), true);
+  assert.equal(gpu.syncCalls.length, 1);
+  const [fallback] = gpu.syncCalls;
+  assert.equal(fallback.d.label, job.d.label);
+  assert.equal(gpu.bound.filter(p => p === fallback).length, 2);
+});
+
+test('WebGPU keeps the synchronous mip pipeline when an asynchronous compile finishes late', async t => {
+  const { gpu, renderer, scene, camera, material } = await setup(t);
+  material.map = mipMap(t, 'srgb');
+  const warming = renderer.preparePipelines(scene, camera);
+  await started(gpu);
+  const job = gpu.asyncCalls.find(p => p.d.label === 'mipmap/rgba8unorm-srgb');
+  assert.ok(job);
+  assert.equal(renderer.render(scene, camera), true);
+  const first = gpu.syncCalls.find(p => p.d.label === job.d.label);
+  assert.ok(first);
+  assert.equal(gpu.bound.filter(p => p === first).length, 2);
+  gpu.finish();
+  assert.equal(await warming, true);
+
+  // A fresh upload of the same format must still bind the object that won the race.
+  gpu.bound.length = 0;
+  material.map = mipMap(t, 'srgb');
+  assert.equal(renderer.render(scene, camera), true);
+  assert.equal(gpu.syncCalls.filter(p => p.d.label === job.d.label).length, 1);
+  assert.equal(gpu.bound.filter(p => p === first).length, 2);
+  assert.ok(!gpu.bound.includes(job));
+});
 
 async function started(gpu) {
   for (let i = 0; i < 100 && !gpu.asyncCalls.length; i++) await new Promise(resolve => setTimeout(resolve, 2));

@@ -61,6 +61,26 @@ async function openScene(app, scene, camera, pixelRatio, onUpdate, signal) {
 
 失败时可以保留加载界面或提供重试。应对照从启动到首次响应输入的用时，并检查后续帧。额外绘制可能延长加载时间，后续资源或配置变化也可能再次引起卡顿。
 
+## 分帧准备首个视角
+
+需要显示加载动画时，可以在小块 CPU 工作之间调用 `await yieldPreparationFrame3D(signal)`。两个 World3D 网页入口都导出此函数。它等待下一次动画回调，再排入一个任务，避免多个零延时定时器在桌面端同一轮执行。它不会抢占正在运行的函数，也不保证画面已经送显。动画被暂停时它会等待。退出场景时请中止请求并处理拒绝。
+
+WebGPU 的 `WebGPURenderer3D.prepareSceneGeometry` 可以在首次绘制前分批填充顶点及索引缓冲。用首个视角的真实几何体，保持场景、相机、姿势及布局稳定，保留原先的管线预热和实际预绘。
+
+WebGPU 的 `preparePipelines` 也会为需要生成多级纹理的普通二维材质贴图，按实际格式预编译生成管线。编译成功后仍需分帧采样真实贴图，并在加载结束前确认预览完成。只有准备次数，没有成功采样数时，不能认定贴图已经上传。
+
+```ts
+// renderer 为 WebGPURenderer3D。让加载动画独立绘制。
+await renderer.prepareSceneGeometry(scene, camera, {
+  budgetMs: 2, maxBytesPerSlice: 2 * 1024 * 1024, maxPerSlice: 16, signal
+})
+```
+
+- 上例是默认软预算。每片可用 0.25 至 16 毫秒、正整数个字节和 1 至 64 个布局。超出任一预算后在下一片继续。单个几何体或布局仍可能超过预算。可用 `yieldFrame` 注入返回 Promise 的帧边界，必须保证可取消且不会一直阻塞。
+- 准备过程可以刷新矩阵和包围体，会考虑潜在投影和实例布局，可能准备多于最终可见的几何。不会推进游戏、绘制画面、运行绘制钩子或预热材质贴图、实例数据及附加视图。完成时不等待 GPU 空闲。
+- 取消、设备变更或准备失败会拒绝 Promise。已准备的缓冲仍由原几何体管理，按正常生命周期释放。设备恢复后重新准备。保留 WebGL2 的 `prepareGeometries` 显式清单路径。
+- 应同时比较加载时间、累计上传字节、最慢帧、入场后第一次操作和显存。若额外开销超过收益，缩小预热范围或跳过此步骤。
+
 ## 后端
 
 `backend` 为 `webgl2` 或 `webgpu`。不传时由地址决定：`?backend=webgpu` 请求 WebGPU，其他情况用 WebGL2。请求了 WebGPU 但浏览器没有提供适配器时，改用 WebGL2 绘制，`app.fellBack` 为 true。读取 `navigator.gpu` 抛错、适配器或渲染器的设备各自在三秒内没有给出，或者 WebGPU 渲染器在取得画布之前失败（设备被拒绝，或画布没有给它上下文）时也是如此。渲染器取得画布之后的失败就是这次调用的失败，因为那个画布已经不能再交给 WebGL2。自己创建渲染器的页面可用 `pickWorld3DBackend(query, fallback)` 得到相同的选择。

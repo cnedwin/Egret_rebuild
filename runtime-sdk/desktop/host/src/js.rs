@@ -1089,14 +1089,35 @@ impl Runtime {
 
     /// Fire due timers and deliver asset completions. Returns true if any JS ran.
     pub fn pump(&mut self) -> bool {
+        self.pump_with_timers(None)
+    }
+
+    /// Dispatch at most one live timer due on the current clock. A callback
+    /// may schedule another timer, but only the caller can take it.
+    pub fn fire_due_timer(&mut self, timed: Option<&mut dyn FnMut(i32, f64)>) -> Result<bool, String> {
+        let now = self.state.borrow().clock_ms();
+        let due = self.state.borrow_mut().take_due(now);
+        let Some(id) = due else { return Ok(false) };
+        let start = timed.as_ref().map(|_| Instant::now());
+        let result = self.call_void("EgretRuntimeTasks", "fire", &[Arg::Number(id as f64)]);
+        if let (Some(callback), Some(start)) = (timed, start) {
+            callback(id, crate::ms(start.elapsed()));
+        }
+        result.map(|_| true)
+    }
+
+    /// Observe timer callbacks, including their promise continuations, only when profiling.
+    pub fn pump_with_timers(&mut self, mut timed: Option<&mut dyn FnMut(i32, f64)>) -> bool {
         let mut ran = false;
         loop {
-            let now = self.state.borrow().clock_ms();
-            let due = self.state.borrow_mut().take_due(now);
-            let Some(id) = due else { break };
-            ran = true;
-            if self.call_void("EgretRuntimeTasks", "fire", &[Arg::Number(id as f64)]).is_err() {
-                return ran;
+            let result = match timed.as_mut() {
+                Some(callback) => self.fire_due_timer(Some(&mut **callback)),
+                None => self.fire_due_timer(None),
+            };
+            match result {
+                Ok(true) => ran = true,
+                Ok(false) => break,
+                Err(_) => return true, // call_void recorded the failure
             }
         }
         loop {
@@ -1157,4 +1178,74 @@ impl Runtime {
         let s = self.isolate.get_heap_statistics();
         [s.used_heap_size(), s.total_heap_size(), s.total_physical_size(), s.malloced_memory(), s.external_memory()]
     }
+}
+
+#[cfg(test)]
+#[test]
+fn idle_timer_can_schedule_a_second_callback_for_the_original_deadline() {
+    let assets = Assets::open(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").as_path()).unwrap();
+    let mut state = HostState::new(assets, None, false, true);
+    state.virtual_ms = Some(100.0);
+    let mut runtime = Runtime::new(state, None);
+    runtime.run_script("setup.js", r#"
+        globalThis.events = [];
+        globalThis.EgretRuntimeTasks = {
+            fire(id) {
+                events.push(id);
+                if (id === 1) {
+                    EgretDesktop.schedule(2, 5);
+                    EgretDesktop.schedule(3, 11);
+                }
+            }
+        };
+        EgretDesktop.schedule(1, 0);
+    "#).unwrap();
+    assert!(runtime.fire_due_timer(None).unwrap());
+    runtime.state.borrow_mut().virtual_ms = Some(104.0);
+    assert!(!runtime.pump());
+    runtime.state.borrow_mut().virtual_ms = Some(110.0);
+    assert!(runtime.pump());
+    runtime.run_script("deadline.js", "if (events.join() !== '1,2') throw Error('timer order')").unwrap();
+    assert_eq!(runtime.state.borrow().next_timer(), Some(111));
+}
+
+#[cfg(test)]
+#[test]
+fn one_due_timer_respects_cancellation_order_microtasks_and_future_deadlines() {
+    // Freeze just the timer queue's clock to avoid any dependency on test machine speed.
+    let assets = Assets::open(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").as_path()).unwrap();
+    let mut state = HostState::new(assets, None, false, true);
+    state.virtual_ms = Some(10.0);
+    let mut runtime = Runtime::new(state, None);
+    runtime.run_script("timer.js", r#"
+        globalThis.seen = [];
+        globalThis.EgretRuntimeTasks = {
+            fire(id) {
+                seen.push(id);
+                if (id === 2) {
+                    EgretDesktop.schedule(5, 0);
+                    Promise.resolve().then(() => EgretDesktop.cancel(3));
+                }
+                if (id === 9) throw Error('timer exception');
+            }
+        };
+        EgretDesktop.schedule(1, 0);
+        EgretDesktop.cancel(1);
+        EgretDesktop.schedule(2, 0);
+        EgretDesktop.schedule(3, 0);
+        EgretDesktop.schedule(4, 0);
+        EgretDesktop.schedule(9, 1);
+    "#).unwrap();
+    let mut timed = Vec::new();
+    assert!(runtime.fire_due_timer(Some(&mut |id, ms| timed.push((id, ms)))).unwrap());
+    assert_eq!(timed.len(), 1);
+    assert_eq!(timed[0].0, 2);
+    assert!(timed[0].1.is_finite() && timed[0].1 >= 0.0);
+    runtime.run_script("one.js", "if (seen.join() !== '2') throw Error('more than one')").unwrap();
+    assert!(runtime.pump());
+    runtime.run_script("rest.js", "if (seen.join() !== '2,4,5') throw Error('order')").unwrap();
+    assert!(!runtime.fire_due_timer(None).unwrap());
+    runtime.state.borrow_mut().virtual_ms = Some(11.0);
+    assert!(runtime.fire_due_timer(None).unwrap_err().contains("timer exception"));
+    assert!(runtime.state.borrow().failure.is_some());
 }
