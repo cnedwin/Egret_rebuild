@@ -13,7 +13,7 @@ import unittest
 import zipfile
 
 ENTRY = Path(__file__).with_name("pack.py").resolve()
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 # How a script names another file, and how a Rust source takes one in.
 REFERENCES = {
     ".mjs": re.compile(r"""(?:from|import)\s*\(?\s*['"](\.{1,2}/[^'"]+)['"]|new URL\(\s*['"](\.{1,2}/[^'"]+)['"]"""),

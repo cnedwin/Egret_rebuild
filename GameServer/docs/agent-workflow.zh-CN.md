@@ -97,6 +97,10 @@ export function joinQuiz(scene, login, updateScoreboard) {
 
 ## 使用 RSDK 网络层
 
+使用独立的 Android 或 iOS 套件时，在新的游戏工程中创建 `client/`，与 `project.json` 同级。把 0.8.5 客户端包（`@egret/egs-client` 或 `@cnedwin/egret-egs-client`）的内容连同许可文件复制进去。若直接解开归档，取出 `package/` 内的文件，确保路径为 `client/index.mjs`。保留包内的 `engine.mjs`，让套件解析同一份引擎。不要拿浏览器试玩的 Studio 文件覆盖它。
+
+从仓库复制抢答示例时，将游戏根目录下 `game.mjs` 中的 `../client/` 改为 `./client/`。Android 会检查打包输入是否属于工程或套件。RSDK 1.4.0 的 iOS 导出器会将 `@egret/egs-client` 识别为未知的工作区入口。下例的相对路径适用于两端。
+
 [原生抢答示例](../native/game.mjs)根据玩家人数调整计分条，组队模式还显示各队总分。四个答题触摸区域的位置保持不变。先完成业务登录，再启动场景。接入应用提供同步函数 `globalThis.takeGameLogin()`，从内存返回 `{roomId, grant, seat}`。传入授权对应的席位，例如 `p10`。省略 `seat` 时沿用默认值 `p1`。打包时启用网络能力，并在代码和[第 2 版网络配置](../native/network-profile.json)中同时替换两处示例来源。网络提供方须支持带授权头的 HTTPS POST，并在 WSS 连接时拒绝重定向。
 
 下例假定已取得白鹭作用域 `scope` 和 RSDK 服务 `services`。启动期间的取消与收尾逻辑见完整示例。
@@ -142,7 +146,7 @@ EGRET_PLAYER_ESBUILD="$PWD/integrations/node_modules/esbuild" node --test GameSe
 
 《星桥》使用 4×4 棋盘，每人落两子，每格值一星或两星。第二子和第一子的位置呈象棋马步时有搭桥加分。服务端负责计分，客户端显示共用棋盘和本席位当前可选的位置。观众看不到可选格和体力。
 
-用这份源码的适配器试玩时，请使用同一提交的 EGS 0.8.4 宿主、模板和完整仓库里的 Wing 服务依赖。Wing 1.8.1 的 Windows 完整安装包内置 EGS 0.8.3，应用内更新会保留原宿主。要在 Wing 里选用 0.8.4，请将 `EGS_BIN` 设为其可执行文件的绝对路径，将 `EGS_PROJECT` 设为同版工程目录的绝对路径。该目录应包含 `game.json`。使用 Wing 1.5.1 时，请在独立终端运行 CLI。只有 CLI 源码包时可按下文的独立终端流程操作。0.5.1 CLI 不支持新动作契约。开始前检查 `inspect` 是否返回 `turnActionV1`，只看版本号无法判定。宿主提前准备一次，作者只需可执行文件、相匹配的模板和 Node.js 26.7.0。新游戏不需要重编 Rust。Wing 仍需已配置的工作区。若安装的是只含源码的 npm 包，首次使用需编译工具链。
+用这份源码的适配器试玩时，请使用同一提交的 EGS 0.8.5 宿主、模板和完整仓库里的 Wing 服务依赖。Wing 1.9.0 的 Windows 完整安装包内置 EGS 0.8.4，应用内更新会保留原宿主。要在 Wing 里选用 0.8.5，请将 `EGS_BIN` 设为其可执行文件的绝对路径，将 `EGS_PROJECT` 设为同版工程目录的绝对路径。该目录应包含 `game.json`。使用 Wing 1.5.1 时，请在独立终端运行 CLI。只有 CLI 源码包时可按下文的独立终端流程操作。0.5.1 CLI 不支持新动作契约。开始前检查 `inspect` 是否返回 `turnActionV1`，只看版本号无法判定。宿主提前准备一次，作者只需可执行文件、相匹配的模板和 Node.js 26.7.0。新游戏不需要重编 Rust。Wing 仍需已配置的工作区。若安装的是只含源码的 npm 包，首次使用需编译工具链。
 
 进入空目录，变量 `adapter` 指向 `GameServer/wing/egs-wing.mjs`，`sample` 指向 `GameServer/examples/tiles`，`egs` 指向宿主可执行文件。使用绝对路径，在私有目录中操作。示例使用 POSIX shell 变量。
 

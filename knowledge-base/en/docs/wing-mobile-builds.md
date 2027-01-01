@@ -2,7 +2,9 @@
 
 English | [简体中文](../../Cns/docs/wing-mobile-builds.md)
 
-This guide covers the Wing 1.9.0 source tree. Its bundled Engine 7.6.0 requires [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1) for native mobile builds. Check the [release list](https://github.com/cnedwin/Egret_rebuild/releases) for both Wing and the kit. If Wing 1.9.0 is unavailable, use [Wing 1.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.1) with Engine 7.5.0 and [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0).
+This guide covers the Wing 1.10.0 source tree. Before installing, check the [Windows releases](https://github.com/cnedwin/Egret_rebuild/releases) or the [npm versions of `@egret/wing`](https://www.npmjs.com/package/@egret/wing?activeTab=versions) for 1.10.0. Its 12 offline templates use Engine 7.7.0. For native mobile builds, use [RSDK 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.4.1).
+
+If 1.10.0 is unavailable on your channel, keep [Wing 1.9.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.9.0) with Engine 7.6.0 and [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1). [Wing 1.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.1) pairs with Engine 7.5.0 and [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0).
 
 Keep [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1) for projects pinned to Engine 7.4.0, [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) for Engine 7.3.2 and [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1) for Engine 7.3.1. Check that `engineVersion` in `kit.json` matches your project. If several kits are installed, set `EGRET_RSDK_ROOT` to the extracted platform directory containing that file.
 
@@ -14,7 +16,11 @@ Wing automatically compresses native libraries in a standalone Android RSDK `rel
 
 ## Prepare the native kit
 
-Use a matching full engine checkout or a [native kit](rsdk-developer-preview.md) containing `runtime-sdk/project/wing-session.mjs`. Verify the extracted kit before installing tools. Set `EGRET_RSDK_ROOT` to its absolute root, or install it under `~/.egret-wing/rsdk/<target>` or `~/.egret-wing/rsdk`. A checkout next to Wing takes precedence over those two locations. An explicit root overrides all three. Use the same engine version in the project and kit. Older published kits may lack the Wing adapter.
+Use a matching full engine checkout or a [native kit](rsdk-developer-preview.md) containing `runtime-sdk/project/wing-session.mjs`. Verify the extracted kit before installing tools. For the official 1.4.1 kit, check `platform`, `version` (`1.4.1`), `engineVersion` (`7.7.0`) and `sourceCommit` (`180374ab3ec8c19efd1d534e9bdc4d716528f64e`) in `kit.json`. Older kits may lack the Wing adapter.
+
+**Replacing RSDK 1.4.0.** The original 1.4.0 kits can produce an export that fails strict native preparation, even for a 2D game. Keep the old export. It contains its own copy of `wing-session.mjs`. Set `EGRET_RSDK_ROOT` to the absolute path of the extracted 1.4.1 kit for your target, restart Wing and export from the original Wing project to a **new directory**. Changing the kit path alone leaves the old copy in place.
+
+An explicit `EGRET_RSDK_ROOT` is the only path Wing checks. Otherwise, Wing checks the checkout containing Wing, then `~/.egret-wing/rsdk/<target>` and `~/.egret-wing/rsdk`. It skips a known affected official kit during this search. Wing checks the source commit and file contents as well as the version, so a local patch can keep its version number.
 
 From that root, run the following once. Use Node 26.7.0, pnpm 11.25.0 and Rust 1.100.0. Install the relevant Rust targets and platform SDKs described in the kit.
 
@@ -28,7 +34,7 @@ If esbuild is already installed, set `EGRET_RSDK_ESBUILD` to its absolute module
 
 ## Install and build
 
-1. On Windows x64, install into a new folder or select an existing Wing installation. Exit Wing from the tray before upgrading. The installer checks the payload in a separate directory and keeps the previous installation as a sibling backup. Keep projects in your workspace outside the installation. On Windows, run the full installer for Wing 1.0.6 or later to get the Rust worker. In-app updates of earlier installations can export projects, but they leave the launcher and worker unchanged. For a local build on an older installation, install Rust or run the current installer. In a complete source checkout on macOS, use Node 26.7.0 and run `npm ci --ignore-scripts` in Wing. Double-click `Start-Egret-Wing.command`. Set `EGRET_WING_NODE` to the absolute Node executable if necessary. Building from the CLI or source requires Rust on PATH when the bundled worker is unavailable. Exporting the IDE project does not require Rust.
+1. On Windows x64, exit Wing from the tray and choose a new or existing Wing installation folder. The installer checks the files in a separate directory and saves a sibling backup of the old installation. Keep your projects outside the installation. The full 1.10.0 installer includes EGS 0.8.5. In-app updates keep the installed CLI, launcher, Rust build worker and offline EGS host, including EGS 0.8.4 from Wing 1.9.0. The full installer has included the worker since Wing 1.0.6. Without it, local builds require Rust on PATH. Exporting an IDE project does not require Rust. On macOS, use Node 26.7.0 in a complete source checkout, run `npm ci --ignore-scripts` in Wing and double-click `Start-Egret-Wing.command`. Set `EGRET_WING_NODE` to the absolute Node executable if necessary.
 2. Select **编辑上架信息**. Save the application ID, name, version and integer build number. The generated `org.example` ID is for development only. Keep the registered ID and signing identity across updates and increase the build number. For a shared native icon use an opaque 1024 × 1024 PNG in the icon slot. Otherwise check the platform default in the IDE. The HTML retains the web icon. The offline page limit is 128 MiB.
 3. **导出工程** downloads a ZIP with the portable game or offline IDE project, a README and the content digest. No local signer is needed. The desktop also checks the selected format. Review missing items, check again with **重新检测**, then select **本机构建**. Inspect the OS confirmation before proceeding. Keep Wing running. The workbench never accepts signing keys or shell commands through the web form. A plain browser session cannot start a build.
 4. **打开输出目录** opens the new folder under the Wing home directory's `packages`. Verify the file and `wing-build.json` before distributing. A signed development package does not establish store eligibility or device acceptance.
@@ -51,7 +57,7 @@ To use a separate local signer, explicitly set `WING_HARMONY_SIGN_MODE=local`. U
 
 ## PC packages (prototype)
 
-In the Wing 1.9.0 desktop app, choose **发布与测试 → PC 版 → 本机构建** to package a saved game for the current system. This is an unsigned prototype. Set `EGRET_RSDK_ROOT` to a matching full engine checkout that contains `runtime-sdk/desktop` and build it as described above. Mobile kits omit the desktop tools. For the Studio build of Engine 7.6.0, use [Egret Desktop Player 0.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.1) and match the host source digest in `desktop-host.json`. Keep [0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) with Wing 1.8.x and [0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) with Wing 1.7.0.
+In the Wing 1.10.0 desktop app, choose **发布与测试 → PC 版 → 本机构建** to package a saved game for the current system. This is an unsigned prototype. Set `EGRET_RSDK_ROOT` to a matching full engine checkout that contains `runtime-sdk/desktop` and build it as described above. Mobile kits omit the desktop tools. For the Studio build of Engine 7.7.0, use [Egret Desktop Player 0.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.3.0) with the [full Wing 1.10.0 source tree](https://github.com/cnedwin/Egret_rebuild/tree/wing-v1.10.0). The player tag still contains Studio 7.6.0. Run `node runtime-sdk/desktop/release.mjs source` from the Wing checkout root and compare the version and digest with `desktop-host.json`. Keep [0.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.1) with Wing 1.9.0 and Engine 7.6.0, [0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0) with Wing 1.8.x and [0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1) with Wing 1.7.0.
 
 For 3D, the desktop player accepts only composable World3D packets (`E3DB`). Build from the Wing project. A mobile `game.mjs` may use a different format and fail at startup on desktop. GL compatibility mode supports 2D only.
 
@@ -68,7 +74,9 @@ The executable takes the English name from the release settings, saves go in a f
 
 ## Invoke Wing from an IDE
 
-In the desktop panel, open **签名准备与命令行** and copy the command for the selected format. Run it from the game directory in PowerShell on Windows or Terminal on macOS. The command uses the installed Node and Wing paths when available. Keep it local. With a project-local npm installation, run `npx --no-install egret-wing` from the directory containing that installation and supply the game path.
+In the desktop app, open **签名准备与命令行** in the mobile panel. If the installed CLI is unavailable or its Wing version differs from the running workbench, the panel hides the command and copy button. You can still export a project or use **本机构建** when the build checks pass. To copy commands, run the full installer for the matching version.
+
+When the command appears, run it from the game directory in PowerShell on Windows or Terminal on macOS. It uses the installed Node and Wing paths. Keep it local. With a project-local npm installation, run `npx --no-install egret-wing` from the directory containing that installation and supply the game path.
 
 Use a local installation of `egret-wing` or substitute `node /path/to/Wing/bin/egret-wing.mjs`. Output is JSON. Exit code 2 means a failed readiness check and 1 means a command error. For unattended builds of trusted local projects, the CLI uses the version you installed. In-app updates do not upgrade the CLI. Install the new package or use the corresponding tagged source to update IDE tasks.
 

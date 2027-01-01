@@ -1,0 +1,15 @@
+{
+  "date": "2027-01-01",
+  "guide": [
+    "wing-engine-selection",
+    "wing-mobile-runtime"
+  ],
+  "en": {
+    "title": "Wing 1.10.0 brings Engine 7.7.0 to all 12 offline templates",
+    "body": "Pinned projects keep their engine selection. The standard Studio build omits the optional display module. Desktop and npm usage statistics are off by default and have independent controls.\n\nUse RSDK 1.4.1 with Engine 7.7.0. Keep your 1.4.0 exports and export again from the source project to a new folder to refresh the adapter. The desktop mobile panel hides commands that could run a different version of Wing.\n\nThe full Windows installer includes EGS 0.8.5. An in-app update keeps the installed server and CLI. Finish the match before updating a managed server. If the managed copy is missing its executable or reports the wrong version, Wing can set it aside once a verified replacement is ready."
+  },
+  "zh": {
+    "title": "Wing 1.10.0 的 12 款离线模板统一使用引擎 7.7.0",
+    "body": "旧工程保留指定的引擎版本。标准 Studio 预设未包含可选的 display 模块。桌面版和 npm 版默认关闭使用统计，可分别设置。\n\n引擎 7.7.0 配套 RSDK 1.4.1。请保留 1.4.0 的导出结果，从 Wing 源工程重导至新目录以更新适配器。若安装目录中的命令行与运行中的 Wing 版本不同，桌面移动发布面板会隐藏复制命令。\n\nWindows 完整安装包内置 EGS 0.8.5。应用内更新会保留原有服务端和命令行。请在对局结束后再更新受管服务。若受管目录缺少程序或程序报告的版本不符，Wing 可在新程序通过校验后将原目录移到一旁，再安装新程序。"
+  }
+}

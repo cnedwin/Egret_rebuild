@@ -647,7 +647,8 @@ export class EngineVersions {
         (!isRelease(builtin.version) || compareVersions(version, builtin.version) > 0)
     );
     const newest = this.newestCompatible();
-    const wants = newest && (!ready || compareVersions(newest, ready) > 0) ? newest : null;
+    const available = ready ?? builtin.version;
+    const wants = newest && (!isRelease(available) || compareVersions(newest, available) > 0) ? newest : null;
     if (ready)
       return { choice, builtin: false, version: ready, label: ready, dir: this.versionDir(ready), fallback: '', wants };
     return own({ wants });

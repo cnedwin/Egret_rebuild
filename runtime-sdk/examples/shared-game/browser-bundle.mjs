@@ -27,9 +27,14 @@ const portableModules={
  * How a page mixes the colours of a game. A 2D game of Wing is made for a page, which mixes their codes unless the game
  * asks for linear light. Any other portable game looks as a native player draws it, and that mixes linear light.
  */
-function blendSpaceOf(project,entry) {
-  const isFlatWing=!project.nativeCapabilities?.required?.includes('world3d')&&existsSync(path.join(path.dirname(entry),'wing-session.mjs'));
-  return isFlatWing&&!/\bblendSpace\s*:\s*(["'`])linear\1/.test(readFileSync(entry,'utf8'))?'srgb':'linear';
+function pageOptions(project,entry) {
+  const required=project.nativeCapabilities?.required??[];
+  const wing=existsSync(path.join(path.dirname(entry),'wing-session.mjs'));
+  const isFlatWing=wing&&!required.includes('world3d');
+  // A Wing session captures subtree effects on both the flat stage and a world's HUD.
+  const enableEffects=wing||required.some(id=>['ui.alphaMask','ui.affineClip','ui.spineTintScreen','ui.groupErase'].includes(id));
+  const blendSpace=isFlatWing&&!/\bblendSpace\s*:\s*(["'`])linear\1/.test(readFileSync(entry,'utf8'))?'srgb':'linear';
+  return {blendSpace,enableEffects};
 }
 
 /**
@@ -48,7 +53,7 @@ export async function bundleSharedBrowserPage(bundler,{page,outfile,project,entr
     plugins:[{name:'shared-browser',setup(builder){
       builder.onResolve({filter:/^egret-shared:game$/},()=>({path:entry}));
       builder.onResolve({filter:/^egret-shared:manifest$/},()=>({path:'manifest',namespace:'shared-manifest'}));
-      builder.onLoad({filter:/.*/,namespace:'shared-manifest'},()=>({contents:JSON.stringify({...project,blendSpace:blendSpaceOf(project,entry)}),loader:'json'}));
+      builder.onLoad({filter:/.*/,namespace:'shared-manifest'},()=>({contents:JSON.stringify({...project,...pageOptions(project,entry)}),loader:'json'}));
       builder.onResolve({filter:/^@esotericsoftware\/spine-core$/},()=>({path:spineRequire.resolve('@esotericsoftware/spine-core')}));
       builder.onResolve({filter:/^(@egret\/|#)/},args=>{const found=modules.get(args.path);return found?{path:found}:undefined;});
     }}]});

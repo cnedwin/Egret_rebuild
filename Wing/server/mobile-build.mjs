@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { releaseProject, mobileRuntime, syncNative } from './rsdk-project.mjs';
+import { releaseProject, mobileRuntime, nativeEngine, resolveKit, syncNative } from './rsdk-project.mjs';
 import { buildRsdk, rsdkTools } from './rsdk-build.mjs';
 import { androidTools, buildAndroid } from './mobile/android.mjs';
 import { publishIosEvidence } from './mobile/ios-evidence.mjs';
@@ -60,8 +60,7 @@ export function reserveSigningEnvironment() {
 }
 
 // Only the desktop status route supplies local paths. Never resolve a bare command in the game directory.
-function installedCli() {
-  const base = process.env.EGRET_WING_BASE_DIR || root;
+function installedCli(base) {
   const entry = path.join(base, 'bin', 'egret-wing.mjs');
   const win = process.platform === 'win32';
   if (!path.isAbsolute(base) || !fs.existsSync(path.join(base, 'server', 'mobile-cli.mjs')) || !fs.existsSync(entry))
@@ -72,18 +71,40 @@ function installedCli() {
   return { shell: win ? 'PowerShell' : '终端', prefix: (win ? '& ' : '') + args };
 }
 
+// The installed CLI runs its own engine and kit resolver even after a desktop update.
+// Never redirect a signing command into an update slot or fall back to a bare command.
+function matchesDesktop(base) {
+  if (!path.isAbsolute(base)) return false;
+  if (path.resolve(base) === root) return true;
+  try {
+    const version = dir => JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).version;
+    const current = version(root);
+    return typeof current === 'string' && current.length > 0 && current === version(base);
+  } catch {
+    return false;
+  }
+}
+
 export function desktopMobile(options) {
-  const cli = installedCli();
+  const base = process.env.EGRET_WING_BASE_DIR || root;
+  const cli = installedCli(base);
+  const sameVersion = matchesDesktop(base);
   let last;
   const { env, homeDir } = options;
   return {
     get busy() {
       return last?.state === 'running';
     },
-    status(project, target, format, runtime = 'native') {
+    status(project, target, format, runtime = 'native', engineVersion) {
       return {
-        ...mobileDoctor(target, format, env, runtime),
-        cli,
+        ...mobileDoctor(target, format, env, runtime, engineVersion),
+        ...(target === 'pc' || (sameVersion && cli)
+          ? { cli }
+          : {
+              cliIssue: sameVersion
+                ? '无法使用安装目录中的命令行。请在本页选择「本机构建」，或完整安装当前版本的 Wing。'
+                : '安装目录中的命令行可能使用不同的引擎。请在本页选择「本机构建」，或完整安装当前版本的 Wing 后再复制命令。'
+            }),
         job:
           last?.project === project && last.target === target && last.format === format && last.runtime === runtime
             ? last
@@ -93,7 +114,8 @@ export function desktopMobile(options) {
     },
     start(project, input, target, format, runtime = 'native', onResult) {
       if (last?.state === 'running') throw new Error('正在执行另一项移动端构建');
-      const { missing } = mobileDoctor(target, format, env, runtime);
+      const engineVersion = runtime === 'native' && target !== 'pc' ? nativeEngine(input) : undefined;
+      const { missing } = mobileDoctor(target, format, env, runtime, engineVersion);
       if (missing.length) throw new Error(missing.join(' '));
       const folder = path.join(homeDir, 'packages');
       fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -142,13 +164,13 @@ function backend(target, format, runtime) {
     throw new Error('请选择对应平台支持的格式');
   return platform;
 }
-export function mobileDoctor(target, format, env = process.env, runtime = 'native') {
+export function mobileDoctor(target, format, env = process.env, runtime = 'native', engineVersion) {
   // The PC package is built with the desktop host's own tools, not the mobile ones.
   if (target === 'pc') return pcDoctor(format, env);
   if (typeof format !== 'string') throw new Error('请指定构建格式');
   const { probe } = backend(target, format, runtime);
   const { worker, rustc } = compiler(env);
-  const { missing } = runtime === 'native' ? rsdkTools(target, format, env) : probe({ format, env });
+  const { missing } = runtime === 'native' ? rsdkTools(target, format, env, engineVersion) : probe({ format, env });
   if (!worker && !rustc)
     missing.push(
       process.platform === 'win32'
@@ -280,7 +302,13 @@ async function buildFrozen(
 ) {
   const { build } = backend(target, format, runtime);
   if (!format) throw new Error('请选择构建格式');
-  const { missing, diagnostics } = mobileDoctor(target, format, env, runtime);
+  const engineVersion = runtime === 'native' ? nativeEngine(options) : undefined;
+  if (runtime === 'native' && !env.EGRET_RSDK_ROOT) {
+    // Use the same kit for the preflight, the Wing adapter copy and the native packager.
+    const { root } = resolveKit(target, env, { engineVersion });
+    if (root) env = { ...env, EGRET_RSDK_ROOT: root };
+  }
+  const { missing, diagnostics } = mobileDoctor(target, format, env, runtime, engineVersion);
   if (missing.length) throw Object.assign(new Error(missing.join(' ')), { diagnostics });
   if (fs.existsSync(out)) throw new Error('输出目录已存在，请指定新目录');
   const { entries, receipt, directDir } = await releaseProject(options, target, runtime, env);

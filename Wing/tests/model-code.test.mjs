@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
+import { Parser } from 'acorn';
 import { unzipSync } from 'fflate';
 import { createWingServer, ROOT_DIR } from '../server/index.mjs';
 import {
@@ -27,11 +28,26 @@ import { engineNames } from '../server/model-look-bundle.mjs';
 import { findBrowser } from '../server/playtest.mjs';
 import { isolateWingHome } from './wing-home.mjs';
 
-isolateWingHome();
+const home = isolateWingHome();
 const options = { skip: !findBrowser() && 'no Edge or Chrome on this machine' };
 /** A runner that draws in software takes its time; the module that never ends has its own. */
 const pageMs = 90_000;
 const INVALID = { code: 'MODEL_PLAN_INVALID' };
+
+test('the packed Studio engine lists its exports without parsing the whole game engine', async t => {
+  const file = path.join(home, 'engine.mjs');
+  fs.copyFileSync(path.join(ROOT_DIR, 'vendor', 'egret3d', 'egret3d.mjs'), file);
+  const actual = Object.keys(await import('../vendor/egret3d/egret3d.mjs')).filter(name => name !== 'default');
+  assert.ok(actual.includes('exportGlb3D'));
+  const parse = t.mock.method(Parser, 'parse');
+  assert.deepEqual(engineNames(file).toSorted(), actual.toSorted());
+  assert.equal(parse.mock.callCount(), 0);
+
+  // Engines with separate declarations still need a module parser.
+  fs.writeFileSync(file, 'export/* API */function exportGlb3D() {}\nconst s = 1; export{s as shape};');
+  assert.deepEqual(engineNames(file), ['exportGlb3D', 'shape']);
+  assert.equal(parse.mock.callCount(), 1);
+});
 
 test('the request names only what the engine has, and the limits', () => {
   const { systemPrompt, userPrompt } = moduleRequest('灯', '一盏石灯');

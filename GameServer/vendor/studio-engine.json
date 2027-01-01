@@ -1,16 +1,16 @@
 {
-  "version": "7.6.0",
+  "version": "7.7.0",
   "profile": "studio",
-  "sourceCommit": "ebe0a1984fa517f1a98365ffd75a57297c5d5c45",
+  "sourceCommit": "8bf75d8048779bd53515ecd39a01f39942d65e81",
   "bundler": "esbuild 0.25.12",
-  "releaseJsonSha256": "30d572497fde3b96298a36b2112c3c87a7da1ac9894222e904f6362846617e25",
-  "browserZipSha256": "f5772b7f8351ebdf80335c6735c99cf7bbf09b644a51720d5ab531ae4c24938a",
+  "releaseJsonSha256": "a861239693750c5fac8373e9a2ade55b94d82c6725b2612b1952ccb3fd438196",
+  "browserZipSha256": "e9597d8063fe78915b69e8725a73e6914891d2543f8df285378d835a108a0f78",
   "packages": {
-    "@egret/contracts": "c25c022f12f68bccd0f62ce8f53460c0f7f8960ef422dc441e9e5e684e8c76ab",
-    "@egret/runtime": "5822b9eec196aa7455c9b530fabbd26369771cf7ae3b2ab22ddad06d9e1468ed",
-    "@egret/engine": "3f60bffba5043313814769b3382e5f33c538cac4682d7fbd87954e6361abce47"
+    "@egret/contracts": "443a560a15f12bdfc70dc8f4ad99f6fe9b1cdf7d34c93dcf30059da0470deda0",
+    "@egret/runtime": "f7e563b6ae6a1170a78fba07373052322841ad94b4e81235960bd42f433aa234",
+    "@egret/engine": "be2b212ac9ead607399872cb9bdb331e349bc07321b17223707d3a7165e6e3dc"
   },
   "sha256": {
-    "egret2d.mjs": "f658e7365247df0d66730a02cf36ece0414b7a7f8e479035c23ac617389804e2"
+    "egret2d.mjs": "53bd9030eccb621dea67ec85b39e6d0d86699c21ece0f1650f6888ef7af74b8c"
   }
 }

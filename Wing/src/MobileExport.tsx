@@ -123,6 +123,7 @@ type Result = {
 };
 type Check = {
   cli?: { prefix: string; shell: string };
+  cliIssue?: string;
   busy: boolean;
   job?: Result;
   missing: string[];
@@ -478,32 +479,38 @@ export function MobileExport({
               : '未签名 HAP 仅供检查。先在 DevEco Studio 配置签名，指定 WING_HARMONY_SIGN_DIR 指向本机 .sign 目录。'}{' '}
           使用新的环境变量后请重启 Wing。
         </p>
-        <div className="mobile-row">
-          <span>
-            {check?.cli
-              ? '在游戏根目录用' + check.cli.shell + '运行'
-              : '请先将支持 mobile 的 egret-wing 加入 PATH，在游戏根目录运行'}
-            ，输出到新目录
-          </span>
-          <button
-            type="button"
-            className="mobile-link"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(cmd);
-                copy(cmd);
-              } catch {
-                setProblem('请选中下方命令手动复制');
-              }
-            }}
-          >
-            {copied === cmd ? '已复制' : '复制命令'}
-          </button>
-        </div>
-        <code>{cmd}</code>
+        {check?.cliIssue ? (
+          <p>{check.cliIssue}</p>
+        ) : !desktop || check ? (
+          <>
+            <div className="mobile-row">
+              <span>
+                {check?.cli
+                  ? '在游戏根目录用' + check.cli.shell + '运行'
+                  : '请先将支持 mobile 的 egret-wing 加入 PATH，在游戏根目录运行'}
+                ，输出到新目录
+              </span>
+              <button
+                type="button"
+                className="mobile-link"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(cmd);
+                    copy(cmd);
+                  } catch {
+                    setProblem('请选中下方命令手动复制');
+                  }
+                }}
+              >
+                {copied === cmd ? '已复制' : '复制命令'}
+              </button>
+            </div>
+            <code>{cmd}</code>
+          </>
+        ) : null}
         <p>
           {native
-            ? '原生包使用 RSDK。要构建已有的可移植工程，请在 CLI 的 mobile build 命令中指定 project.json 所在目录。'
+            ? '用 mobile build 构建 Wing 导出包时，请指定 wing-mobile.json 所在的解压根目录。独立 RSDK 工程请选择 project.json 所在目录。'
             : 'H5 快速打包使用系统浏览器内核，不请求外部资源。'}
         </p>
       </details>

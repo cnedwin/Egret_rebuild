@@ -1,0 +1,11 @@
+{
+  "date": "2027-01-01",
+  "en": {
+    "title": "EGS 0.8.5 keeps a reconnected room active and uses Engine 7.7.0",
+    "body": "Both client packages and new games use Engine 7.7.0. A custom transport can finish reconnecting while the previous socket is still closing. After a connection loss or a protocol error, the old socket can no longer disconnect the replacement or start another retry. Protocol 1, server rules and the database schema are unchanged."
+  },
+  "zh": {
+    "title": "EGS 0.8.5 修复重连后再次断线的问题并适配引擎 7.7.0",
+    "body": "两个客户端包和新游戏均使用引擎 7.7.0。自定义传输层可能在旧连接关闭前完成重连。发生断线或协议错误时，旧连接的清理逻辑不再断开已就绪的新连接，也不会多发起一次重试。协议 1、服务端规则和数据库结构不变。"
+  }
+}

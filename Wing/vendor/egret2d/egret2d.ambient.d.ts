@@ -124,6 +124,11 @@ export interface PlayOptions {
     readonly background?: number;
     /** Clears a frame to nothing, so that what the page has under the canvas shows through. `background` is then not drawn. */
     readonly transparent?: boolean;
+    /**
+     * Pass pointer gestures on empty parts of a transparent interface to this underlying canvas in the same page.
+     * Omit it to keep browser input on Play. The desktop WebGPU layer already targets the main canvas.
+     */
+    readonly passThroughTo?: HTMLCanvasElement;
     /** Where the canvas goes. Without it the game fills the window. */
     readonly parent?: HTMLElement;
     /** A canvas of the page to draw on, as it is placed there. Without it one is made and fitted. */
@@ -729,7 +734,7 @@ interface PlaySessionHost {
     readonly wakePage?: BrowserWakeLockOptions;
 }
 /** Shared game logic stays in Play. The public launcher always creates a browser host. */
-export function createPlaySession(options: PlayOptions, driver?: PlaySessionHost): Promise<PlayGame>;
+export function createPlaySession(options: PlayOptions, driver?: PlaySessionHost, world3dInterface?: boolean): Promise<PlayGame>;
 }
 declare module '__egret_types_egret2d__/packages/engine/dist/index.d.ts' {
 export { Engine } from '__egret_types_egret2d__/packages/engine/dist/core/Engine.d.ts';
@@ -957,7 +962,7 @@ export type { SpriteSheet, SpriteSheetFrameInput } from "__egret_types_egret2d__
 export type { AtlasFrameLayout } from "__egret_types_egret2d__/packages/runtime/dist/atlasFrameLayout.d.ts";
 export type { RenderEffect2D, RenderGlow2D, RenderOutline2D } from "__egret_types_egret2d__/packages/runtime/dist/renderEffect.d.ts";
 export { readShaderPicture2D, registerShaderPort2D } from "__egret_types_egret2d__/packages/runtime/dist/displayShader.d.ts";
-export { recordShaderChange } from "__egret_types_egret2d__/packages/runtime/dist/displayVisualState.d.ts";
+export { recordShaderChange, requestDisplayFrame } from "__egret_types_egret2d__/packages/runtime/dist/displayVisualState.d.ts";
 export type { ObjectFilter2D, ObjectMaterial2D, ShaderPort2D, ShaderValue2D } from "__egret_types_egret2d__/packages/runtime/dist/displayShader.d.ts";
 export { attachBitmapCache } from "__egret_types_egret2d__/packages/runtime/dist/bitmapCache.d.ts";
 export { observeDisplay, getDisplayLifecycleStats } from "__egret_types_egret2d__/packages/runtime/dist/displayLifecycle.d.ts";
@@ -1836,7 +1841,7 @@ import type { RenderViewState } from '__egret_types_egret2d__/packages/runtime/d
 /** Internal instance port; runtime never imports the Engine implementation. */
 export interface EngineContext {
     /** @internal Optional stage-owned visual observation for a host that skips clean frames. */
-    readonly registerDisplayRevision?: (watch: () => {
+    readonly registerDisplayRevision?: (watch: (seconds?: () => number) => {
         readonly revision: number;
         dispose(): void;
     }) => void;
@@ -3682,13 +3687,23 @@ export interface VisualState {
     /** The last capture that visited this node; a capture visits a node once. The captures alone read and write it. */
     seenBy: number;
 }
+/** What makes a frame look different later though nothing is written to its nodes. */
+export interface MovingFrame {
+    /** Whether a shader of it reads the clock of the engine. */
+    readonly timed: boolean;
+    /** Whether a value that is changed without a call, as the uniforms of a CustomFilter, is another now. */
+    changed(): boolean;
+}
 /** A value of a custom shader changed; `program` also has every node ask again what it is drawn with. */
 export function recordShaderChange(program: boolean): void;
 /** Changes when a program became ready, failed or was replaced. */
 export function shaderProgramRevision(): number;
+/** Before any capture. It takes such a change for drawn, though what it captures may never be shown on the screen. */
+export function expectMovingFrame(context: object): void;
 /** The frame a capture just made of the stage moves by itself, or does not. Read by the watch of an engine alone. */
-export function recordMovingFrame(context: object, moving: (() => boolean) | undefined): void;
-export function watchDisplayRevision(context: object): {
+export function recordMovingFrame(context: object, moving: MovingFrame | undefined): void;
+/** `seconds` reads the clock of the engine, the time that the shaders of its frames are given. */
+export function watchDisplayRevision(context: object, seconds?: () => number): {
     readonly revision: number;
     dispose(): void;
 };
@@ -3706,6 +3721,11 @@ export function trackBitmapCache(context: object, delta: 1 | -1): void;
  * Non-display affinity values have no visual state and need no capture revision.
  */
 export function recordVisualChange(node: object, changes: number): void;
+/**
+ * Asks the loops that watch the engine of this stage for a frame: of a change that no node shows, or in place of one
+ * that was not drawn. It counts as a change of the stage, so each of those loops sees it, whichever of them draws.
+ */
+export function requestDisplayFrame(stage: DisplayObject): void;
 export function registerVisual(node: DisplayObject): void;
 export function visualOf(node: DisplayObject): VisualState;
 /** `node` takes `mask` as its shape mask. While any live node does, the mask is not drawn. */
@@ -4642,8 +4662,8 @@ export interface SaveStoreOptions<T> {
     readonly defaults: () => T;
     /**
      * Steps from an older version: `migrations[n]` turns data of version n into version n + 1. A save older than
-     * the oldest step, or newer than this build, starts again from the defaults and is kept aside under
-     * `<key>.unread` so nothing is lost.
+     * the oldest step, or newer than this build, starts again from the defaults. Its original text must be kept
+     * under `<key>.unread` before a replacement can be saved.
      */
     readonly migrations?: Readonly<Record<number, (data: unknown) => unknown>>;
     /** Checks loaded data; a save that fails it starts from the defaults. Defaults to accepting any object. */
@@ -5785,6 +5805,8 @@ export interface BrowserGameOptions {
     readonly measureSharedFrames?: boolean;
     /** WebGL2-only: single-page omits the multi-page shader at startup, trading extra draws across pages. */
     readonly webgl2PageBatching?: SharedWebGL2PageBatching;
+    /** WebGL2 loop only. Use one pending frame to reuse a full-size drawing target. Defaults to two. */
+    readonly webgl2MaxPendingFrames?: 1 | 2;
     /** WebGL2-only: `'hardware'` uses GPU `SRGB8_ALPHA8` page textures and TMU filtering; `'exact'` is the default. */
     readonly webgl2Sampling?: 'exact' | 'hardware';
     /** One step of the game, called before each frame with the seconds since the step before. */
@@ -16559,8 +16581,9 @@ export function createTouchStick(element: HTMLElement, actions: InputActions, op
 /** Makes `element` an on-screen button that holds `binding` (such as `Touch:jump`) while a finger is on it. */
 export function createTouchButton(element: HTMLElement, actions: InputActions, binding: string): TouchControl;
 /**
- * The page's local storage as a save storage, or a memory stand-in where the page has none (a private window, a
- * blocked site): every call is guarded, so a save never throws for want of storage.
+ * Uses readable local storage even when full, or session memory when access is denied.
+ * persistent identifies the backing store. Only a successful write confirms that a save fits.
+ * Storage errors propagate to createSaveStore, which reports a failed write without hiding the old save.
  */
 export function browserSaveStorage(): {
     getItem(key: string): string | null;

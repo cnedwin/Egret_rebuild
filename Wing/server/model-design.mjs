@@ -639,14 +639,15 @@ export function createModelDesigns({ byok, resolveProject, ensureWritableTarget,
         };
       } catch (e) {
         if (e instanceof ModelDesignError) throw e;
-        throw new ModelDesignError(
-          502,
+        const problem =
           e?.code !== 'MODEL_PLAN_INVALID'
             ? '未能生成可预览的模型，原模型已保留。'
             : base?.source
               ? codeProblem(e)
-              : planProblem(e, refining)
-        );
+              : planProblem(e, refining);
+        // A second failure should not hide why Wing switched from code to parts.
+        const context = instead === 'browser' ? '本机无法使用 Edge 或 Chrome 预览代码模型，已尝试改用部件建模。' : '';
+        throw new ModelDesignError(502, context + problem);
       } finally {
         fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
       }

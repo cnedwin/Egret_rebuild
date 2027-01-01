@@ -88,7 +88,9 @@ function packRegistry(work, source, product, version, sourceCommit, registry, cl
   const base = 'https://github.com/cnedwin/Egret_rebuild/blob/' + sourceCommit + '/GameServer/release/';
   for (const file of ['README.md', 'README.zh-CN.md']) {
     const guide = readFileSync(join(source, 'GameServer/release', file), 'utf8');
-    write(join(stage, file), guide.replace(/\]\(([A-Za-z0-9_./-]+)\)/g, (_, path) => '](' + new URL(path, base).href + ')'));
+    // Keep section links in both languages. Leave same-page anchors and absolute URLs unchanged.
+    const relativeLink = /\]\(([A-Za-z0-9_./-]+(?:#[^\s()]+)?)\)/g;
+    write(join(stage, file), guide.replace(relativeLink, (_, path) => '](' + new URL(path, base).href + ')'));
   }
   if (client) {
     manifest.dependencies = { '@egret/engine': engine };

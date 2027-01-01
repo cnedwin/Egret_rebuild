@@ -66,7 +66,7 @@ async function waitFor(check, what, timeoutMs = 60_000) {
 
 test('the official games, offline previews, exports and types use the same Studio build', () => {
   const { version, label } = builtinEngine();
-  assert.equal(version, '7.6.0');
+  assert.equal(version, '7.7.0');
   verifyDesktopEngine(wingDir, version);
   assert.ok(label.includes(version));
   for (const base of ['egret2d', 'egret3d']) {
@@ -390,6 +390,29 @@ test('npm unreachable, a release from GitHub requires its digest or a hash in re
   assert.ok(!served.requests.some(request => request.includes('/v7.9.3/') && request.endsWith('.tgz')));
   assert.equal(engines.readyRecord('7.9.3'), null);
   assert.equal(engines.describe('7.9.3').state, 'failed');
+});
+
+test('default projects only request a newer engine while a missing explicit pin still asks for that release', t => {
+  const root = tempDir(t, 'engines');
+  const engines = new EngineVersions({ root });
+  const { version } = builtinEngine();
+  const [major, minor, patch] = version.split('.');
+  const newer = [major, minor, Number(patch) + 1].join('.');
+  const list = versions => fs.writeFileSync(path.join(root, 'versions.json'), JSON.stringify({ versions }));
+  list(['7.6.0']);
+  assert.equal(engines.resolveChoice('default').wants, null);
+  assert.equal(engines.resolveChoice('7.6.0').wants, '7.6.0');
+  list([version, '7.6.0']);
+  assert.equal(engines.resolveChoice('default').wants, null);
+  assert.equal(engines.resolveChoice(version).wants, null);
+  list([newer, version]);
+  assert.equal(engines.resolveChoice('default').wants, newer);
+  assert.equal(engines.resolveChoice('builtin').wants, null);
+  const dir = engines.versionDir(newer);
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'engine.json'), JSON.stringify({ version: newer, verified: true }));
+  assert.equal(engines.resolveChoice('default').version, newer);
+  assert.equal(engines.resolveChoice('default').wants, null);
 });
 
 test('an unchecked cached release is unavailable to pinned and default games', t => {
@@ -858,6 +881,63 @@ test('Wing packs the repository built packages into the files the repository pac
     }
 });
 
+test('a failed pin outside the recent list can be retried only for its own editable project', async t => {
+  const served = await sources(t, [['7.5.0', { engine: 'wing' }]]);
+  const { api, home, gamesRoot } = await wingWith(t, {
+    served,
+    games: [
+      ['catch-the-moon', 'pinned'],
+      ['catch-the-moon', 'other']
+    ],
+    templates: ['five-lanterns']
+  });
+  // Releases beyond the 50 cached versions can still be downloaded by their exact version.
+  const versions = Array.from({ length: 50 }, (_, i) => '7.6.' + i);
+  const dir = path.join(home, 'engines');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'versions.json'), JSON.stringify({ versions, fetchedAt: new Date().toISOString() }));
+  for (const id of ['pinned', 'five-lanterns']) {
+    const file = path.join(gamesRoot, id, 'wing.project.json');
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), engine: '7.5.0' }));
+  }
+  const pin = { engine: '7.5.0' };
+  const retry = id => api('/api/projects/' + id + '/engine', pin);
+  assert.equal((await retry('pinned')).body.code, 'ENGINE_UNKNOWN');
+  served.state.tamper.add('@egret/engine@7.5.0');
+  const route = '/api/engines?project=pinned';
+  await waitFor(async () => {
+    const { releases } = (await api(route)).body;
+    return releases.some(item => item.version === pin.engine && item.state === 'failed');
+  }, 'the old pin to fail verification');
+  served.state.tamper.clear();
+  for (const id of ['other', 'five-lanterns']) assert.equal((await retry(id)).body.code, 'ENGINE_UNKNOWN');
+  assert.equal((await retry('pinned')).status, 202);
+  await waitFor(async () => (await api(route)).body.project.engine.version === pin.engine, 'the restored pin');
+});
+
+async function assertStageEngine(page, version) {
+  const stage = await waitFor(async () => {
+    const frame = page.frames().find(item => /\/stage\.html\?project=catch-the-moon/.test(item.url()));
+    if (!frame) return null;
+    try {
+      const engine = await frame.evaluate(async () => ({
+        meta: document.querySelector('meta[name="egret-engine"]')?.getAttribute('content') ?? null,
+        mark: (await import('/vendor/egret/egret2d.mjs')).standInMark ?? null,
+        error: window.__stageBootError ?? null,
+        canvas: document.querySelectorAll('canvas').length,
+        mounted: window.__wingController?.runtime?.rawGame?.canvas?.isConnected ?? false
+      }));
+      return engine.meta === version && (engine.mounted || engine.error) ? engine : null;
+    } catch {
+      return null;
+    }
+  }, 'the stage on ' + version);
+  assert.equal(stage.mark, 'stand-in ' + version);
+  assert.equal(stage.error, null);
+  assert.ok(stage.canvas > 0);
+  assert.ok(stage.mounted, 'the game canvas must be mounted alongside the annotation overlay');
+}
+
 test('the engine menu lists the releases, greys those Wing cannot run, and moves the stage to the one chosen', {
   skip: browserSkip
 }, async t => {
@@ -931,24 +1011,7 @@ test('the engine menu lists the releases, greys those Wing cannot run, and moves
       timeout: 90_000
     }
   );
-  const stage = await waitFor(async () => {
-    const frame = page.frames().find(item => /\/stage\.html\?project=catch-the-moon/.test(item.url()));
-    if (!frame) return null;
-    try {
-      const engine = await frame.evaluate(async () => ({
-        meta: document.querySelector('meta[name="egret-engine"]')?.getAttribute('content') ?? null,
-        mark: (await import('/vendor/egret/egret2d.mjs')).standInMark ?? null,
-        error: window.__stageBootError ?? null,
-        canvas: document.querySelectorAll('canvas').length
-      }));
-      return engine.meta === '7.9.0' ? engine : null;
-    } catch {
-      return null;
-    }
-  }, 'the stage on 7.9.0');
-  assert.equal(stage.mark, 'stand-in 7.9.0');
-  assert.equal(stage.error, null);
-  assert.ok(stage.canvas > 0);
+  await assertStageEngine(page, '7.9.0');
   if (!(await panel.isVisible())) await picker.click();
   await panel.getByTestId('engine-option-7.9.0').waitFor();
   assert.equal(await panel.getByTestId('engine-option-7.9.0').getAttribute('aria-selected'), 'true');
@@ -976,4 +1039,72 @@ test('the engine menu lists the releases, greys those Wing cannot run, and moves
   ]);
   assert.equal(pinned.status(), 200);
   assert.equal((await api('/api/engines?project=catch-the-moon')).body.project.choice, '7.9.1');
+});
+
+test('the engine menu retries a failed download without unpinning the game', { skip: browserSkip }, async t => {
+  const served = await sources(t, [['7.5.0', { engine: 'wing' }]]);
+  const { app, api, gamesRoot } = await wingWith(t, {
+    served,
+    games: [['catch-the-moon', 'catch-the-moon']],
+    templates: ['five-lanterns']
+  });
+  const file = id => path.join(gamesRoot, id, 'wing.project.json');
+  const readMeta = id => JSON.parse(fs.readFileSync(file(id), 'utf8'));
+  for (const id of ['catch-the-moon', 'five-lanterns'])
+    fs.writeFileSync(file(id), JSON.stringify({ ...readMeta(id), engine: '7.5.0' }));
+  const template = fs.readFileSync(file('five-lanterns'));
+  served.state.tamper.add('@egret/engine@7.5.0');
+  const route = '/api/engines?project=catch-the-moon';
+  const failed = await waitFor(async () => {
+    const { project, releases } = (await api(route)).body;
+    return releases[0].state === 'failed' && project;
+  }, 'the first download to fail verification');
+  assert.equal(failed.engine.builtin, true);
+  assert.equal(failed.engine.wants, '7.5.0');
+  served.state.tamper.clear();
+
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: process.env.WING_TEST_BROWSER_EXE, headless: true });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const posted = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/engine')) posted.push(new URL(request.url()).pathname);
+  });
+  await page.goto(app.url);
+  const select = page.getByTestId('project-select');
+  const picker = page.getByTestId('engine-picker');
+  const option = page.getByTestId('engine-option-7.5.0');
+  // Asking to download the same pin must not fork a protected template.
+  await select.selectOption('five-lanterns');
+  await picker.click();
+  await page
+    .getByTestId('engine-picker-panel')
+    .getByText(/官方模板是只读的/)
+    .waitFor();
+  await option.getByText(/校验值不符/).waitFor();
+  assert.doesNotMatch(await option.innerText(), /重试下载/);
+  await option.click();
+  await page.keyboard.press('Escape');
+
+  await select.selectOption('catch-the-moon');
+  await picker.click();
+  await option.getByText(/校验值不符/).waitFor();
+  assert.equal(await option.getAttribute('aria-selected'), 'true');
+  const failedText = await option.innerText();
+  assert.equal(readMeta('catch-the-moon').engine, '7.5.0');
+  const [retry] = await Promise.all([
+    page.waitForResponse(response => response.url().endsWith('/projects/catch-the-moon/engine'), { timeout: 4000 }),
+    option.press('Enter')
+  ]);
+  assert.equal(retry.status(), 202);
+  assert.deepEqual(retry.request().postDataJSON(), { engine: '7.5.0' });
+  assert.match(failedText, /重试下载/);
+  await option.getByText(/已下载（来自 npm，已校验）/).waitFor({ timeout: 90_000 });
+  assert.doesNotMatch(await option.innerText(), /重试下载/);
+  assert.deepEqual(posted, ['/api/projects/catch-the-moon/engine']);
+  assert.deepEqual(fs.readFileSync(file('five-lanterns')), template);
+  assert.equal(readMeta('catch-the-moon').engine, '7.5.0');
+  assert.equal((await api(route)).body.project.engine.version, '7.5.0');
+  await assertStageEngine(page, '7.5.0');
 });

@@ -1,0 +1,11 @@
+{
+  "date": "2027-01-01",
+  "en": {
+    "title": "RSDK 1.4.1 fixes native export checks and Wing browser previews",
+    "body": "All three kits for Engine 7.7.0 recognize the native World3D texture settings import. A direct game import of the browser module still appears as unsupported in diagnostic reports and blocks strict exports. The Wing reference page draws UI effects and the live 3D scene. Keep earlier exports and use 1.4.1 to export to a new folder."
+  },
+  "zh": {
+    "title": "RSDK 1.4.1 修复原生导出误报和 Wing 浏览器对照页",
+    "body": "引擎 7.7.0 的三端套件修复了原生 World3D 纹理设置的导入误报。游戏直接导入该浏览器模块时，诊断报告会标为不支持，严格模式会拒绝导出。Wing 浏览器对照页可绘制界面特效和实时 3D 场景。请保留原件，用 1.4.1 重新导出到新目录。"
+  }
+}

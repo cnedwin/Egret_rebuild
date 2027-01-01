@@ -741,6 +741,29 @@ test('a module goes back once with its error, and parts take over after two or w
   assert.equal(requests.length, 1);
 });
 
+test('a failed parts fallback also explains why code preview was unavailable', async t => {
+  for (const installed of [false, true]) {
+    const modules = stubModules({ browser: installed, starts: false });
+    const answers = installed ? [inBlock('first')] : [];
+    answers.push('DONE', () => {
+      throw new Error('OpenAI API HTTP 500: private service text');
+    });
+    const { requests, run, manifest } = planning(t, answers, modules);
+    const original = manifest();
+    await assert.rejects(run('preview', { prompt: '青铜飞鱼' }), error => {
+      assert.equal(error.status, 502);
+      assert.match(error.message, /Edge 或 Chrome/);
+      assert.match(error.message, /部件建模/);
+      assert.match(error.message, /无法解析完整的 JSON/);
+      assert.match(error.message, /原模型已保留/);
+      assert.doesNotMatch(error.message, /private service text/);
+      return true;
+    });
+    assert.equal(requests.length, installed ? 3 : 2);
+    assert.equal(manifest(), original);
+  }
+});
+
 test('parts have time of their own after modules that took all there was', async t => {
   let passed = 0;
   const now = Date.now;
