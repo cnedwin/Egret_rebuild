@@ -170,7 +170,11 @@ test('the EGS kit and both registry pairs are reproducible from the same Git obj
       if (row.name.endsWith('-client')) {
         assert.ok(guide.includes('@egret/engine@' + manifest.dependencies['@egret/engine']));
       }
-      assert.ok(guide.includes('https://github.com/cnedwin/Egret_rebuild/blob/' + commit + '/GameServer/'));
+      const source = 'https://github.com/cnedwin/Egret_rebuild/blob/' + commit + '/GameServer/';
+      assert.ok(guide.includes(source));
+      const section = file === 'README.md' ? 'agent-workflow.md#use-the-rsdk-network'
+        : 'agent-workflow.zh-CN.md#使用-rsdk-网络层';
+      assert.ok(guide.includes('](' + source + 'docs/' + encodeURI(section) + ')'));
       assert.doesNotMatch(guide, /\]\((?!https?:|#)/);
     }
     if (row.name.endsWith('-client')) {
