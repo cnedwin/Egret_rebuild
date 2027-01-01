@@ -17,6 +17,75 @@ function area(t) {
   return root;
 }
 
+test('native kit selection skips the affected official 1.4.0 only for a matching automatic replacement', async t => {
+  const { resolveKit } = await import('../server/rsdk-project.mjs');
+  const home = area(t);
+  const env = { EGRET_WING_HOME: home };
+  const cache = path.join(home, 'rsdk');
+  const checkout = path.join(home, 'no-source');
+  const official = {
+    engineVersion: '7.7.0',
+    version: '1.4.0',
+    sourceCommit: '60d246d0c9d3d60414a23a8a9aef29a9e246a5e0'
+  };
+  // Stand in for the two platform-independent release files, without shipping an old kit.
+  const fingerprints = {
+    'game-capabilities.mjs': '4da0c96ebeec511255890f05663841931c64b8a0f8355363dd35fbb75d42375b',
+    'native-world3d-helpers.mjs': '5fb039ef56f0c361ff464476964c1378e0d95832c36534ca3d7a348cb7f9221f'
+  };
+  const fingerprint = file => fingerprints[fs.readFileSync(file, 'utf8')];
+  const builders = {
+    android: 'android/player/build-aar.mjs',
+    ios: 'ios/package-game.py',
+    harmonyos: 'harmonyos/prepare.mjs'
+  };
+  for (const [platform, builder] of Object.entries(builders)) {
+    const perPlatform = path.join(cache, platform);
+    const prepare = (root, meta) => {
+      const runtime = path.join(root, 'runtime-sdk');
+      fs.mkdirSync(path.join(runtime, 'project'), { recursive: true });
+      fs.mkdirSync(path.dirname(path.join(runtime, builder)), { recursive: true });
+      fs.writeFileSync(path.join(runtime, builder), '');
+      fs.writeFileSync(path.join(runtime, 'project/wing-session.mjs'), '');
+      for (const name of Object.keys(fingerprints)) fs.writeFileSync(path.join(runtime, 'project', name), name);
+      fs.writeFileSync(path.join(root, 'kit.json'), JSON.stringify({ platform, ...meta }));
+    };
+    const choose = (explicit, engineVersion) =>
+      resolveKit(platform, { ...env, EGRET_RSDK_ROOT: explicit }, { checkout, fingerprint, engineVersion });
+    prepare(perPlatform, official);
+    const blocked = choose();
+    assert.equal(blocked.root, undefined);
+    assert.match(blocked.issue, /1\.4\.0.*1\.4\.1.*保留.*新目录/);
+    prepare(cache, { version: '1.3.1', engineVersion: '7.6.0' });
+    assert.equal(choose().issue, blocked.issue);
+    assert.equal(choose(undefined, '7.6.0').root, cache);
+    assert.equal(choose(undefined, '7.7.0').issue, blocked.issue);
+    assert.match(choose(perPlatform, '7.6.0').issue, /不匹配/);
+    prepare(cache, { version: '1.4.1', engineVersion: '7.7.0' });
+    assert.equal(choose().root, cache);
+    assert.equal(choose(perPlatform).issue, blocked.issue);
+    assert.equal(choose(cache).root, cache);
+    assert.equal(choose('relative').root, undefined);
+    assert.equal(choose(checkout).root, undefined);
+    for (const name of Object.keys(fingerprints)) {
+      const file = path.join(perPlatform, 'runtime-sdk/project', name);
+      fs.writeFileSync(file, 'local patch');
+      assert.equal(choose().root, perPlatform);
+      assert.equal(choose(perPlatform).root, perPlatform);
+      fs.writeFileSync(file, name);
+    }
+    prepare(perPlatform, { ...official, sourceCommit: 'local' });
+    assert.equal(choose().root, perPlatform);
+    prepare(perPlatform, { version: '1.3.1', engineVersion: '7.6.0' });
+    assert.equal(choose().root, perPlatform);
+    assert.equal(choose(undefined, '7.6.0').root, perPlatform);
+    assert.equal(choose(undefined, '7.7.0').root, cache);
+    assert.match(choose(perPlatform, '7.7.0').issue, /不匹配/);
+    fs.unlinkSync(path.join(perPlatform, 'kit.json'));
+    assert.equal(choose().root, perPlatform);
+  }
+});
+
 test('native is the default even with no installed kit and never falls back to H5', async t => {
   const root = area(t);
   const env = { PATH: '', HOME: root, EGRET_RSDK_ROOT: path.join(root, 'absent') };

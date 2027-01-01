@@ -2,7 +2,9 @@
 
 [English](../../en/docs/wing-mobile-builds.md) | 简体中文
 
-本页介绍 Wing 1.9.0 源码。内置引擎 7.6.0 打包原生移动应用需要 [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1)。请在[发行列表](https://github.com/cnedwin/Egret_rebuild/releases)核对 Wing 和套件是否都已发布。若 Wing 1.9.0 暂未发布，可使用 [Wing 1.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.1)，保留引擎 7.5.0 和 [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0)。
+本页介绍 Wing 1.10.0 源码。安装前，请在 [Windows 发行列表](https://github.com/cnedwin/Egret_rebuild/releases)或 [npm 的 `@egret/wing` 版本列表](https://www.npmjs.com/package/@egret/wing?activeTab=versions)确认所用渠道已有 1.10.0。12 款离线模板使用引擎 7.7.0，打包原生移动应用请选用 [RSDK 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.4.1)。
+
+若所用渠道尚无 1.10.0，请继续使用 [Wing 1.9.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.9.0)、引擎 7.6.0 和 [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1)。[Wing 1.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.1) 配套引擎 7.5.0 和 [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0)。
 
 已锁定引擎 7.4.0 的项目请保留 [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1)，锁定 7.3.2 的保留 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)，锁定 7.3.1 的保留 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。打包前核对 `kit.json` 中的 `engineVersion` 是否与项目一致。同机有多个套件时，将 `EGRET_RSDK_ROOT` 指向对应平台解压后含 `kit.json` 的目录。
 
@@ -14,7 +16,11 @@ Wing 在构建 Android RSDK 独立发行包 `release-apk` 时自动压缩原生�
 
 ## 准备原生套件
 
-使用配套引擎源码，或包含 `runtime-sdk/project/wing-session.mjs` 的[原生构建套件](rsdk-developer-preview.md)。解压后先校验，再安装工具。将 `EGRET_RSDK_ROOT` 设为套件根目录的绝对路径，或者放到 `~/.egret-wing/rsdk/<target>` 或 `~/.egret-wing/rsdk`。Wing 所在的完整源码目录优先于后两个位置。显式指定的根目录优先级最高。工程引擎和套件版本需一致。旧版套件可能尚未包含 Wing 适配器。
+使用配套引擎源码，或包含 `runtime-sdk/project/wing-session.mjs` 的[原生构建套件](rsdk-developer-preview.md)。解压后先校验，再安装工具。使用官方 1.4.1 套件时，请核对 `kit.json` 的目标平台 `platform`、套件版本 `version`（`1.4.1`）、引擎版本 `engineVersion`（`7.7.0`）和源码提交 `sourceCommit`（`180374ab3ec8c19efd1d534e9bdc4d716528f64e`）。旧版套件可能尚未包含 Wing 适配器。
+
+**更换 RSDK 1.4.0。** 使用官方 1.4.0 原版套件导出的工程，即使是 2D 游戏，也可能在原生准备阶段被严格检查拒绝。请保留旧工程。导出目录中有一份 `wing-session.mjs`，只切换套件路径不会替换这份副本。将 `EGRET_RSDK_ROOT` 设为目标平台 1.4.1 套件解压后的根目录绝对路径，重启 Wing，从 Wing 源工程重新导出到**新目录**。
+
+显式设置 `EGRET_RSDK_ROOT` 后，Wing 只检查这个路径。未设置时，Wing 依次检查所在的完整源码目录、`~/.egret-wing/rsdk/<target>` 和 `~/.egret-wing/rsdk`，自动跳过已知有问题的官方套件。识别时会同时核对版本、源码提交和文件内容，本地修补版可以保留原版本号。
 
 在该根目录执行一次以下命令。使用 Node 26.7.0、pnpm 11.25.0 和 Rust 1.100.0。按套件说明安装目标平台所需的 Rust 编译目标和 SDK。
 
@@ -28,7 +34,7 @@ npm install --prefix work/bundler --ignore-scripts --no-save esbuild@0.28.2
 
 ## 安装与构建
 
-1. 在 Windows x64 上选择新目录或已有的 Wing 安装目录。升级前从托盘退出 Wing。安装器在单独目录验证文件，保留上一版安装的同级备份。把游戏放在安装目录外的工作区。在 Windows 上运行 Wing 1.0.6 或更高版本的完整安装器即可获得 Rust 构建助手。旧版通过热更新可以导出工程，但启动器与构建助手不会随之更新。旧版安装目录要在本机构建，可安装 Rust 或运行新版安装器。在 Mac 上使用完整源码和 Node 26.7.0，在 Wing 下执行 `npm ci --ignore-scripts`，双击 `Start-Egret-Wing.command`。必要时将 `EGRET_WING_NODE` 设为 Node 的绝对路径。CLI 或源码版未内置助手时，本机构建需要 PATH 上有 Rust。单独导出工程无需 Rust。
+1. 在 Windows x64 上，从托盘退出 Wing，再选择新目录或已有的 Wing 安装目录。安装器在单独目录验证文件，保留上一版安装的同级备份。把游戏放在安装目录外的工作区。1.10.0 完整安装包内置 EGS 0.8.5。应用内更新保留安装目录中的 CLI、启动器、Rust 构建助手和离线 EGS 服务端，包括 Wing 1.9.0 随附的 EGS 0.8.4。从 Wing 1.0.6 起，完整安装包已包含构建助手。没有助手时，本机构建需要 PATH 上有 Rust。单独导出 IDE 工程无需 Rust。在 Mac 上使用完整源码和 Node 26.7.0，在 Wing 下执行 `npm ci --ignore-scripts`，双击 `Start-Egret-Wing.command`。必要时将 `EGRET_WING_NODE` 设为 Node 的绝对路径。
 2. 点 **编辑上架信息**，保存应用标识、名称、版本号和整数构建号。自动生成的 `org.example` 标识仅供开发。更新已发布应用时维持登记的标识和签名身份，并递增构建号。在图标槽放入不透明的 1024 × 1024 PNG 可共用移动应用图标。其他格式请在 IDE 中检查默认图标。网页仍保留游戏原图标。离线单页上限为 128 MiB。
 3. **导出工程** 可下载 ZIP，包含可移植游戏或离线 IDE 工程、说明和内容摘要，无需签名。桌面版还会检查所选格式。根据缺项提示准备环境，点 **重新检测**，再点 **本机构建**。核对操作系统的确认框后继续。构建期间请保持 Wing 运行。网页表单不接收密钥或任意命令，普通浏览器会话不能发起签名构建。
 4. 点 **打开输出目录** 进入 Wing 用户目录下 `packages` 的新文件夹。分发前检查产物及 `wing-build.json`。开发签名通过不代表已获商店许可或已通过真机验收。
@@ -51,7 +57,7 @@ npm install --prefix work/bundler --ignore-scripts --no-save esbuild@0.28.2
 
 ## PC 包（原型）
 
-在 Wing 1.9.0 桌面版的 **发布与测试 → PC 版** 中，可以用 **本机构建** 为当前系统打包已保存的游戏。这是未签名的原型。请将 `EGRET_RSDK_ROOT` 指向包含 `runtime-sdk/desktop` 的完整配套引擎源码目录，按上文步骤构建。移动套件不含桌面工具。使用引擎 7.6.0 的 Studio 版本时，请选 [白鹭桌面播放器 0.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.1)，核对宿主源码摘要与 `desktop-host.json` 一致。Wing 1.8.x 配套 [0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0)，Wing 1.7.0 配套 [0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1)。
+在 Wing 1.10.0 桌面版的 **发布与测试 → PC 版** 中，可以用 **本机构建** 为当前系统打包已保存的游戏。这是未签名的原型。请将 `EGRET_RSDK_ROOT` 指向包含 `runtime-sdk/desktop` 的完整配套引擎源码目录，按上文步骤构建。移动套件不含桌面工具。使用引擎 7.7.0 的 Studio 版本时，请选 [白鹭桌面播放器 0.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.3.0) 和 [Wing 1.10.0 完整源码](https://github.com/cnedwin/Egret_rebuild/tree/wing-v1.10.0)。播放器标签仍内置 Studio 7.6.0。在 Wing 源码根目录运行 `node runtime-sdk/desktop/release.mjs source`，核对版本和宿主源码摘要与 `desktop-host.json` 一致。Wing 1.9.0 和引擎 7.6.0 配套 [0.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.1)，Wing 1.8.x 配套 [0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0)，Wing 1.7.0 配套 [0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1)。
 
 桌面 3D 仅支持可组合的 World3D 数据包（`E3DB`）。请从 Wing 工程重新打包。移动版 `game.mjs` 可能采用其他格式，直接交给桌面播放器会导致启动失败。GL 兼容模式仅支持 2D。
 
@@ -68,7 +74,9 @@ PC 包会让亮处发光、压暗四角、加深颜色。想和网页版一样�
 
 ## 从开发工具调用 Wing
 
-在桌面版展开 **签名准备与命令行**，复制当前格式的命令。在游戏根目录运行，Windows 使用 PowerShell，macOS 使用终端。命令会优先填入已安装的 Node 与 Wing 路径，请在本机使用。通过 npm 在项目内安装时，可在安装目录执行 `npx --no-install egret-wing`，并指定游戏路径。
+在桌面版的移动应用面板展开 **签名准备与命令行**。如果安装目录中的 CLI 不可用，或其 Wing 版本与当前工作台不同，面板会隐藏命令和复制按钮。仍可导出工程，也可在构建检查通过后选择 **本机构建**。需要复制命令时，请完整安装与当前工作台匹配的版本。
+
+面板显示命令后，在游戏根目录运行，Windows 使用 PowerShell，macOS 使用终端。命令中包含已安装的 Node 和 Wing 路径，请在本机使用。通过 npm 在项目内安装时，可在安装目录执行 `npx --no-install egret-wing`，并指定游戏路径。
 
 使用本地安装的 `egret-wing`，或换成 `node /path/to/Wing/bin/egret-wing.mjs`。命令输出 JSON。检查未就绪时退出码为 2，命令执行出错时为 1。CLI 使用本地安装的版本对可信项目进行无人值守构建。热更新不升级 CLI。需要更新 IDE 任务所用的 CLI 时，请安装新版软件包或使用对应标签的源码。
 

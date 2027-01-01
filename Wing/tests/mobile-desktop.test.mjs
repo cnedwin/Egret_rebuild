@@ -20,11 +20,29 @@ const packs = {
 };
 
 // The real workbench sees a private game, an offline engine and no usable signing profile.
-async function workbench(t, desktop, inputs = {}, { missingKit = false, template, legacy = false } = {}) {
+async function workbench(
+  t,
+  desktop,
+  inputs = {},
+  { missingKit = false, template, legacy = false, pin, installation } = {}
+) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'wing-mobile-desktop-'));
   const gamesRoot = path.join(home, 'games');
   const previous = new Map();
+  const installed = path.join(home, marker);
+  if (installation) {
+    fs.mkdirSync(path.join(installed, 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(installed, 'server'));
+    const manifest = path.join(installed, 'package.json');
+    if (installation === 'missing') fs.copyFileSync(path.join(ROOT_DIR, 'package.json'), manifest);
+    else {
+      fs.writeFileSync(manifest, JSON.stringify({ version: '1.9.0' }));
+      fs.writeFileSync(path.join(installed, 'bin', 'egret-wing.mjs'), '');
+    }
+    fs.writeFileSync(path.join(installed, 'server', 'mobile-cli.mjs'), '');
+  }
   for (const [key, value] of Object.entries({
+    ...(installation && { EGRET_WING_BASE_DIR: installed }),
     EGRET_WING_HOME: home,
     EGRET_RSDK_ROOT: missingKit ? path.join(home, 'no-kit') : path.resolve(ROOT_DIR, '..'),
     EGRET_WING_DESKTOP_SHELL: desktop ? '1' : '0',
@@ -49,10 +67,11 @@ async function workbench(t, desktop, inputs = {}, { missingKit = false, template
   });
   const source = template ? path.join(ROOT_DIR, 'games', template) : path.join(ROOT_DIR, 'tests/fixtures/games', id);
   fs.cpSync(source, path.join(gamesRoot, template || id), { recursive: true });
-  if (legacy) {
+  if (legacy || pin) {
     const file = path.join(gamesRoot, template || id, 'wing.project.json');
     const meta = JSON.parse(fs.readFileSync(file, 'utf8'));
-    delete meta.mode;
+    if (legacy) delete meta.mode;
+    if (pin) meta.engine = pin;
     const original = JSON.stringify(meta);
     fs.writeFileSync(file, original);
     verifyMeta = () => assert.equal(fs.readFileSync(file, 'utf8'), original);
@@ -150,6 +169,45 @@ test('the review returns configuration presence without disclosure or a signing 
   assert.ok(!JSON.stringify(info).includes(marker));
 });
 
+test('an updated desktop does not offer the older installation CLI for mobile builds', async t => {
+  const url = await workbench(t, true, {}, { installation: 'older' });
+  for (const runtime of ['native', 'h5']) {
+    const response = await fetch(url + mobile + 'android/apk?runtime=' + runtime);
+    assert.equal(response.status, 200);
+    const status = await response.json();
+    assert.equal(status.cli, undefined);
+    assert.match(status.cliIssue, /命令行.*引擎.*本机构建/);
+    assert.ok(!status.missing.includes(status.cliIssue));
+    assert.equal(status.ready, !status.missing.length);
+    assert.ok(!JSON.stringify(status).includes(marker));
+  }
+});
+
+test('a missing desktop CLI never directs a build to a program on PATH', async t => {
+  const url = await workbench(t, true, {}, { installation: 'missing' });
+  const response = await fetch(url + mobile + 'ios/simulator?runtime=h5');
+  assert.equal(response.status, 200);
+  const status = await response.json();
+  assert.equal(status.cli, undefined);
+  assert.match(status.cliIssue, /命令行.*本机构建/);
+  assert.ok(!status.missing.includes(status.cliIssue));
+});
+
+test('desktop native preflight and export reject the same unavailable engine pin', async t => {
+  const url = await workbench(t, true, {}, { pin: '7.6.0' });
+  const info = await fetch(url + exportRoute + 'mobile?target=android&runtime=native');
+  assert.equal(info.status, 409);
+  const { error } = await info.json();
+  assert.match(error, /7\.6\.0/);
+  const endpoint = url + mobile + 'android/apk?runtime=native';
+  const status = await fetch(endpoint);
+  assert.equal(status.status, 409);
+  assert.equal((await status.json()).error, error);
+  const build = await fetch(endpoint, { method: 'POST', headers: { origin: url, 'x-wing-mobile': 'build' } });
+  assert.equal(build.status, 400);
+  assert.equal((await build.json()).error, error);
+});
+
 test('a missing RSDK blocks native export in the project summary, without affecting H5', async t => {
   const url = await workbench(t, true, {}, { missingKit: true });
   const get = async target => (await fetch(url + exportRoute + 'mobile' + target)).json();
@@ -211,7 +269,7 @@ for (const desktop of [false, true]) {
 }
 
 test('native export explains a missing kit without promising a project or switching runtime', { skip }, async t => {
-  const url = await workbench(t, true, {}, { missingKit: true });
+  const url = await workbench(t, true, {}, { missingKit: true, installation: 'older' });
   const { chromium } = await import('playwright-core');
   const browser = await chromium.launch({ headless: true, executablePath: process.env.WING_TEST_BROWSER_EXE });
   try {
@@ -238,9 +296,18 @@ test('native export explains a missing kit without promising a project or switch
     assert.ok(await button('导出工程').isDisabled());
     assert.doesNotMatch(await panel.textContent(), /仍可导出工程/);
     assert.match(await panel.textContent(), /找不到适用于 Wing 的 RSDK/);
+    const guide = panel.locator('.mobile-guide');
+    await guide.locator('summary').click();
+    async function checkUpdatedGuide() {
+      await guide.getByText(/命令行.*引擎.*本机构建/).waitFor();
+      assert.equal(await guide.locator('code, button').count(), 0);
+      assert.doesNotMatch(await guide.textContent(), /egret-wing|加入 PATH/);
+    }
+    await checkUpdatedGuide();
     const h5 = page.waitForResponse(url + mobile + 'ios/simulator?runtime=h5');
     await button('H5 快速打包').click();
     await h5;
+    await checkUpdatedGuide();
     assert.ok(await button('导出工程').isEnabled());
   } finally {
     await browser.close();

@@ -124,6 +124,11 @@ export interface PlayOptions {
     readonly background?: number;
     /** Clears a frame to nothing, so that what the page has under the canvas shows through. `background` is then not drawn. */
     readonly transparent?: boolean;
+    /**
+     * Pass pointer gestures on empty parts of a transparent interface to this underlying canvas in the same page.
+     * Omit it to keep browser input on Play. The desktop WebGPU layer already targets the main canvas.
+     */
+    readonly passThroughTo?: HTMLCanvasElement;
     /** Where the canvas goes. Without it the game fills the window. */
     readonly parent?: HTMLElement;
     /** A canvas of the page to draw on, as it is placed there. Without it one is made and fitted. */
@@ -729,7 +734,7 @@ interface PlaySessionHost {
     readonly wakePage?: BrowserWakeLockOptions;
 }
 /** Shared game logic stays in Play. The public launcher always creates a browser host. */
-export function createPlaySession(options: PlayOptions, driver?: PlaySessionHost): Promise<PlayGame>;
+export function createPlaySession(options: PlayOptions, driver?: PlaySessionHost, world3dInterface?: boolean): Promise<PlayGame>;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/index.d.ts' {
 export { Engine } from '__egret_types_egret3d__/packages/engine/dist/core/Engine.d.ts';
@@ -957,7 +962,7 @@ export type { SpriteSheet, SpriteSheetFrameInput } from "__egret_types_egret3d__
 export type { AtlasFrameLayout } from "__egret_types_egret3d__/packages/runtime/dist/atlasFrameLayout.d.ts";
 export type { RenderEffect2D, RenderGlow2D, RenderOutline2D } from "__egret_types_egret3d__/packages/runtime/dist/renderEffect.d.ts";
 export { readShaderPicture2D, registerShaderPort2D } from "__egret_types_egret3d__/packages/runtime/dist/displayShader.d.ts";
-export { recordShaderChange } from "__egret_types_egret3d__/packages/runtime/dist/displayVisualState.d.ts";
+export { recordShaderChange, requestDisplayFrame } from "__egret_types_egret3d__/packages/runtime/dist/displayVisualState.d.ts";
 export type { ObjectFilter2D, ObjectMaterial2D, ShaderPort2D, ShaderValue2D } from "__egret_types_egret3d__/packages/runtime/dist/displayShader.d.ts";
 export { attachBitmapCache } from "__egret_types_egret3d__/packages/runtime/dist/bitmapCache.d.ts";
 export { observeDisplay, getDisplayLifecycleStats } from "__egret_types_egret3d__/packages/runtime/dist/displayLifecycle.d.ts";
@@ -1836,7 +1841,7 @@ import type { RenderViewState } from '__egret_types_egret3d__/packages/runtime/d
 /** Internal instance port; runtime never imports the Engine implementation. */
 export interface EngineContext {
     /** @internal Optional stage-owned visual observation for a host that skips clean frames. */
-    readonly registerDisplayRevision?: (watch: () => {
+    readonly registerDisplayRevision?: (watch: (seconds?: () => number) => {
         readonly revision: number;
         dispose(): void;
     }) => void;
@@ -3682,13 +3687,23 @@ export interface VisualState {
     /** The last capture that visited this node; a capture visits a node once. The captures alone read and write it. */
     seenBy: number;
 }
+/** What makes a frame look different later though nothing is written to its nodes. */
+export interface MovingFrame {
+    /** Whether a shader of it reads the clock of the engine. */
+    readonly timed: boolean;
+    /** Whether a value that is changed without a call, as the uniforms of a CustomFilter, is another now. */
+    changed(): boolean;
+}
 /** A value of a custom shader changed; `program` also has every node ask again what it is drawn with. */
 export function recordShaderChange(program: boolean): void;
 /** Changes when a program became ready, failed or was replaced. */
 export function shaderProgramRevision(): number;
+/** Before any capture. It takes such a change for drawn, though what it captures may never be shown on the screen. */
+export function expectMovingFrame(context: object): void;
 /** The frame a capture just made of the stage moves by itself, or does not. Read by the watch of an engine alone. */
-export function recordMovingFrame(context: object, moving: (() => boolean) | undefined): void;
-export function watchDisplayRevision(context: object): {
+export function recordMovingFrame(context: object, moving: MovingFrame | undefined): void;
+/** `seconds` reads the clock of the engine, the time that the shaders of its frames are given. */
+export function watchDisplayRevision(context: object, seconds?: () => number): {
     readonly revision: number;
     dispose(): void;
 };
@@ -3706,6 +3721,11 @@ export function trackBitmapCache(context: object, delta: 1 | -1): void;
  * Non-display affinity values have no visual state and need no capture revision.
  */
 export function recordVisualChange(node: object, changes: number): void;
+/**
+ * Asks the loops that watch the engine of this stage for a frame: of a change that no node shows, or in place of one
+ * that was not drawn. It counts as a change of the stage, so each of those loops sees it, whichever of them draws.
+ */
+export function requestDisplayFrame(stage: DisplayObject): void;
 export function registerVisual(node: DisplayObject): void;
 export function visualOf(node: DisplayObject): VisualState;
 /** `node` takes `mask` as its shape mask. While any live node does, the mask is not drawn. */
@@ -4642,8 +4662,8 @@ export interface SaveStoreOptions<T> {
     readonly defaults: () => T;
     /**
      * Steps from an older version: `migrations[n]` turns data of version n into version n + 1. A save older than
-     * the oldest step, or newer than this build, starts again from the defaults and is kept aside under
-     * `<key>.unread` so nothing is lost.
+     * the oldest step, or newer than this build, starts again from the defaults. Its original text must be kept
+     * under `<key>.unread` before a replacement can be saved.
      */
     readonly migrations?: Readonly<Record<number, (data: unknown) => unknown>>;
     /** Checks loaded data; a save that fails it starts from the defaults. Defaults to accepting any object. */
@@ -5785,6 +5805,8 @@ export interface BrowserGameOptions {
     readonly measureSharedFrames?: boolean;
     /** WebGL2-only: single-page omits the multi-page shader at startup, trading extra draws across pages. */
     readonly webgl2PageBatching?: SharedWebGL2PageBatching;
+    /** WebGL2 loop only. Use one pending frame to reuse a full-size drawing target. Defaults to two. */
+    readonly webgl2MaxPendingFrames?: 1 | 2;
     /** WebGL2-only: `'hardware'` uses GPU `SRGB8_ALPHA8` page textures and TMU filtering; `'exact'` is the default. */
     readonly webgl2Sampling?: 'exact' | 'hardware';
     /** One step of the game, called before each frame with the seconds since the step before. */
@@ -12205,10 +12227,11 @@ import type { Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/render
 import type { Scene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
 import { type PlanarReflectionPass3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Water3D.d.ts';
 import { RenderTarget3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
-import type { CompressedFormat3D, TextureColorSpace3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import type { BlockFormat3D, CompressedFormat3D, TextureColorSpace3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
 import type { PostProcessSettings3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/post3D.d.ts';
 import type { Renderer3D, Renderer3DInfo, ToneMapping3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/frame3D.d.ts';
 import type { World3DFrameMetrics } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/webGL2FrameMetrics3D.d.ts';
+import { TextureStreamingSettings3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/textureStreaming3D.d.ts';
 /** A WebGL2 renderer to make: its canvas and context, its tone mapping and exposure, its shadows, and what is called when the context is lost and restored. */
 export interface WebGL2Renderer3DOptions {
     readonly canvas: HTMLCanvasElement | OffscreenCanvas;
@@ -12272,19 +12295,34 @@ export class WebGL2Renderer3D implements Renderer3D {
     shadowsEnabled: boolean;
     /** Bloom, color grading and FXAA; set `enabled` to turn the chain on. */
     readonly postProcess: PostProcessSettings3D;
+    /** Budget and pace of the textures made by `loadStreamedTexture3D`. */
+    readonly textureStreaming: TextureStreamingSettings3D;
     viewport: readonly [number, number, number, number] | undefined;
     autoClear: boolean;
     readonly presentationResize: 'direct' | 'stable';
     readonly info: Renderer3DInfo;
+    /** Where that image comes from. */
+    private readonly sceneDepthPlan;
     constructor(options: WebGL2Renderer3DOptions);
     get isContextLost(): boolean;
     /**
-     * Link the requested draws without rendering. With includeAutoInstancing, also warm the
+     * Link the requested draws without rendering. A request for a mass of instances links all of its levels, fading ones
+     * included. With includeAutoInstancing, also warm the
      * matrix-only batch program that eligible plain meshes may use once enough are visible.
      */
     preparePrograms(requests: readonly (WebGL2ProgramVariant3D | WebGL2PlainProgramVariant3D)[], options?: {
         readonly includeAutoInstancing?: boolean;
     }): Promise<void>;
+    /**
+     * Link the programs of a scene without drawing it, for the canvas or `target`, as WebGPU's method of this name
+     * prepares its pipelines: every material the camera may come to see, its shadows and its automatic batches.
+     * `settings` are the post settings to prepare for, those of the renderer unless given. The sky and the steps of the
+     * post chain link with their first frame. The promise is true once the programs are ready; a lost or disposed
+     * renderer rejects it.
+     */
+    preparePipelines(scene: Scene3D, camera: Camera3D, target?: RenderTarget3D, settings?: PostProcessSettings3D): Promise<boolean>;
+    /** The programs of the requested draws under these post settings. */
+    private programsOf;
     /**
      * Upload an explicit list of geometries into the normal draw cache, without a draw or
      * shader link. Yield before and between bounded slices, restoring touched GL bindings.
@@ -12358,8 +12396,15 @@ export class WebGL2Renderer3D implements Renderer3D {
     /** Draw one view; while it is drawn into `target`, materials that read that target read transparent black. */
     private renderView;
     private drawView;
+    /** Draw what the chain works on. A view with a part of the output fills all of it. */
+    private renderPart;
     /** Draw the scene into the half-float chain target, then post-process into the output. */
     private renderPost;
+    /**
+     * Point the frame's tiled lights at an output larger than the scene was drawn, for the draws after the chain: they
+     * are looked up by pixel. So is the depth image soft surfaces fade against; those draws have a hard edge instead.
+     */
+    private resizeFrame;
     /**
      * Draw what the chain must not reach over its finished picture: the scene's untoned draws, in list order, with the
      * frame's lights, fog and shadows, depth tested against the scene the chain processed and encoded for the output.
@@ -12384,7 +12429,14 @@ export class WebGL2Renderer3D implements Renderer3D {
     private ensureSceneDepth;
     /** Draw the depth of the opaque scene, as the camera sees it, into a texture of the output's size. */
     private renderSceneDepth;
+    /**
+     * Take the depth of what the scene has drawn so far for its soft surfaces, and add what the scene leaves out or draws
+     * after it. The scene's framebuffer is bound again.
+     */
+    private copySceneDepth;
     private readonly depthItem;
+    /** Apart from `drawDepth`, whose every call would otherwise make room for what the callback here holds on to. */
+    private drawMassDepth;
     private drawDepth;
     private selectProgram;
     private programRequest;
@@ -12392,6 +12444,8 @@ export class WebGL2Renderer3D implements Renderer3D {
     private applyState;
     private meshProgramVariant;
     private draw;
+    /** One draw for each run of rows of a mass: first those among all the rows, then the ones picked for the view. */
+    private drawMass;
     /** Upload the strongest morph influences; the shader blends at most a fixed number. */
     private applyMorph;
     private drawSkybox;
@@ -12402,12 +12456,14 @@ export class WebGL2Renderer3D implements Renderer3D {
     /** RGBA8 pixels of a render target, top row first. Resolves immediately on WebGL2. */
     readRenderTargetPixels(target: RenderTarget3D): Promise<Uint8Array>;
     private clearMaterialPrograms;
+    /** Check one of the six original compressed formats, with the same color space rules as supportsBlockFormat. */
+    supportsCompressedFormat(format: CompressedFormat3D, colorSpace?: TextureColorSpace3D): boolean;
     /**
      * True when textures in this compressed format can be used on this device, in `colorSpace`, or in both colour
      * spaces when it is left out. BC1 and BC3 need an extension of their own for sRGB textures, which some devices
-     * lack while offering the linear formats.
+     * lack while offering the linear formats. BC5 and BC6H have no sRGB variant and count as usable without it.
      */
-    supportsCompressedFormat(format: CompressedFormat3D, colorSpace?: TextureColorSpace3D): boolean;
+    supportsBlockFormat(format: BlockFormat3D, colorSpace?: TextureColorSpace3D): boolean;
     /** Release every GPU object and detach from the canvas. Idempotent. */
     dispose(): void;
 }
@@ -12482,8 +12538,57 @@ export class Camera3D extends Object3D {
 export function createPerspectiveCamera3D(options?: PerspectiveCameraOptions3D): Camera3D;
 /** Makes an orthographic camera. */
 export function createOrthographicCamera3D(options?: OrthographicCameraOptions3D): Camera3D;
+type Triple = readonly [number, number, number];
+/** Frame a world-space box and optional landmarks in the part of the screen left clear by the application. */
+export interface CameraFitOptions3D {
+    /** World bounds [minX, minY, minZ, maxX, maxY, maxZ]. */
+    readonly bounds: ArrayLike<number>;
+    /** Additional world points, including any outside the box. */
+    readonly points?: readonly ArrayLike<number>[];
+    /** From the eye toward the subject. Length does not matter. */
+    readonly direction: ArrayLike<number>;
+    /** As in lookAt. Defaults to world +Y. */
+    readonly up?: ArrayLike<number>;
+    /** [left, bottom, right, top] in worldToScreenPoint coordinates, from -1 to 1 with Y up. */
+    readonly visible: ArrayLike<number>;
+    /** Inset on each edge in the same coordinates. Defaults to zero. */
+    readonly padding?: number;
+    /** Minimum eye-to-target distance in world units. */
+    readonly minDistance?: number;
+    /** Maximum eye-to-target distance in world units. */
+    readonly maxDistance?: number;
+}
+/** One landmark or corner outside the usable rectangle or depth range of the proposed shot. */
+export interface CameraClip3D {
+    readonly kind: 'corner' | 'point';
+    /** Input point index or box corner. Bits 1, 2 and 4 select the high X, Y and Z respectively. */
+    readonly index: number;
+    readonly edges: readonly ('left' | 'bottom' | 'right' | 'top' | 'near' | 'far' | 'behind' | 'empty')[];
+}
+/** Proposed world pose. When it cannot fit, the pose and clipped points explain the limiting shot. */
+export interface CameraFit3D {
+    readonly fits: boolean;
+    readonly position: Triple;
+    readonly target: Triple;
+    readonly distance: number;
+    readonly clipped: readonly CameraClip3D[];
+    /** Width and height limits occur with fixed orthographic magnification. */
+    readonly reasons: readonly ('empty' | 'maxDistance' | 'far' | 'width' | 'height')[];
+}
+/**
+ * Solve a fixed-direction shot without changing the camera. The target lies in the plane through the box
+ * centre perpendicular to the view. Use setPosition(...position).lookAt(...target, up) on an unparented
+ * camera if the result suits the scene. No obstruction, motion or screen layout is inferred.
+ *
+ * Uses the camera's perspective or orthographic parameters and zoom. Custom projections are unsupported.
+ * Allow a little padding for the float precision of the camera matrices, especially far from the origin.
+ */
+export function fitCamera3D(camera: Camera3D, options: CameraFitOptions3D): CameraFit3D;
+export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts' {
+import type { IndirectLight3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/IndirectLight3D.d.ts';
+import type { Weather3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Weather3D.d.ts';
 /** What kind of node an object is. */
 export type Object3DKind = 'object' | 'scene' | 'mesh' | 'camera' | 'light' | 'bone';
 /** How deep a scene nests, how many children a node has, and how long a name is, at most. */
@@ -12614,251 +12719,222 @@ export class Scene3D extends Object3D {
      * negative side (n . p + d < 0) are not drawn. Shadows are not clipped.
      */
     clippingPlanes: readonly (readonly [number, number, number, number])[];
+    /**
+     * Wetness, snow, rain and wind, for the materials and effects that follow the weather. Only the WebGPU renderer
+     * hands it to them; without any that ask, it changes nothing.
+     */
+    weather: Weather3D | undefined;
+    /**
+     * Light probes and reflection probes, which light standard materials in place of the plain ambient light wherever
+     * they reach. The WebGPU renderer draws with them; WebGL2 keeps the plain ambient light. A scene that gets one is
+     * drawn with other shaders from then on, so set it while loading; switch it with its own `enabled`.
+     */
+    indirectLight: IndirectLight3D | undefined;
+    /**
+     * The time in seconds that moving materials and effects are drawn at. Leave it undefined and the renderer keeps its
+     * own clock; set it each frame to pause, slow down or repeat what they show, or to draw the same picture twice.
+     */
+    time: number | undefined;
     constructor();
 }
 }
-declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts' {
-import { Resource3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts';
-/** What a texture does past its edges: repeats, clamps or mirrors. */
-export type TextureWrap3D = 'repeat' | 'clamp' | 'mirror';
-/** How a texture is sampled: the nearest texel, or blended. */
-export type TextureFilter3D = 'nearest' | 'linear';
-/** Whether a texture's values are sRGB colors or linear data. */
-export type TextureColorSpace3D = 'srgb' | 'linear';
-/** The largest texture edge and size. */
-export const TEXTURE3D_LIMITS: Readonly<{
-    readonly maxEdge: 8192;
-    readonly maxBytes: 268435456;
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/IndirectLight3D.d.ts' {
+import type { Light3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Light3D.d.ts';
+import { LightProbeVolume3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LightProbes3D.d.ts';
+import type { Scene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import type { ReflectionProbe3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/ReflectionProbe3D.d.ts';
+import { SkyLight3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SkyLight3D.d.ts';
+import { type CubeTexture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+/** Frames a volume or a picture takes to come in once it is ready. */
+export const APPEAR_FRAMES_3D = 20;
+/** The light of a cube texture as nine terms, or undefined when the engine does not hold its pixels. */
+export function lightOfCubeTexture3D(texture: CubeTexture3D): SkyLight3D | undefined;
+/** The distant light of a scene as a renderer gathered it for a view; a render list is one. */
+export interface DistantLights3D {
+    readonly ambient: ArrayLike<number>;
+    readonly hemisphereSky: ArrayLike<number>;
+    readonly hemisphereGround: ArrayLike<number>;
+    readonly directionalLights: readonly Light3D[];
+}
+/** What parts of the probe buffer changed in the last update, for the renderer to copy. */
+export interface IndirectChanges3D {
+    /** True when volumes came, went or were baked again: copy everything. */
+    all: boolean;
+    /** `count` runs of probes that were lit anew: volume, first probe and probe count, three numbers each. */
+    readonly runs: Int32Array;
+    count: number;
+}
+/**
+ * Light probes and reflection probes that light a scene. Set it as `scene.indirectLight`. The sky is taken from the
+ * scene's environment, ambient and hemisphere lights, the sun from its directional lights; when they change the
+ * probes follow over a few frames. The WebGPU renderer draws with it. WebGL2 keeps the scene's plain ambient light and
+ * says `indirectLight: 'unavailable'` in `renderer.info.features`.
+ */
+export class IndirectLight3D {
+    #private;
+    /** Volumes in the order they are used: where two overlap, the first covers the second. Put fine ones first. */
+    readonly volumes: LightProbeVolume3D[];
+    readonly reflectionProbes: ReflectionProbe3D[];
+    /**
+     * Set it false to draw with the scene's plain ambient light, and true again when you like: what was baked and taken
+     * is kept, and no shader is compiled. Take the light out of the scene to give back its memory as well.
+     */
+    enabled: boolean;
+    /** Set this to light the probes with something other than the scene's own sky. */
+    skyLight: SkyLight3D | undefined;
+    /** The most probes lit anew in one frame. 4,096 take about half a millisecond. */
+    probesPerFrame: number;
+    /**
+     * Sides of reflection pictures drawn in one frame. Each draws the scene once more from its probe, and a picture has
+     * six. A loading screen can give it more.
+     */
+    facesPerFrame: number;
+    /**
+     * Edge of a side of a reflection picture in texels: 16, 32, 64, 128, 256 or 512. A picture of 128 takes a megabyte on the
+     * graphics card and every doubling four times as much. Changing it has all pictures taken again.
+     */
+    pictureSize: number;
+    /** The sky of the last update. */
+    readonly sky: SkyLight3D;
+    /**
+     * False when the scene's environment is a picture the browser holds, whose light the engine cannot read. The probes
+     * are then lit by the other lights only; make the environment with `createHdrCubeTexture3D`, or set `skyLight`.
+     */
+    skyKnown: boolean;
+    /** Reflection pictures that the renderer which drew last has still to take. */
+    picturesLeft: number;
+    /** @internal */
+    readonly changes: IndirectChanges3D;
+    /** Counts updates; and the last of them that changed any light. A renderer that missed one copies everything. @internal */
+    updates: number;
+    /** @internal */
+    changedAt: number;
+    /** Counts probes lit, and says whether some have still to follow the last change of the sky or a sun. @internal */
+    lit: number;
+    /** @internal */
+    get following(): boolean;
+    /** Goes up when volumes come, go or are baked again, which makes reflection pictures out of date. @internal */
+    arrangement: number;
+    /** The volumes' table as it lies at the start of the buffer. @internal */
+    readonly table: Float32Array<ArrayBuffer>;
+    /** How much of the sky's light the environment gives, 0 to 1: the part a material's `environmentIntensity` scales. @internal */
+    environmentShare: number;
+    /** Probes of all volumes, baked or not. */
+    get probeCount(): number;
+    /** False while a volume that was just baked waits for its first light. @internal */
+    get settled(): boolean;
+    /**
+     * Bring the probes in step with the scene. The renderer calls this once a frame with the lights it draws with.
+     * @internal
+     */
+    update(scene: Scene3D, lights: DistantLights3D): void;
+    private gather;
+    /** Give each volume its place in the buffer, and notice volumes that came, went or were baked again. */
+    private place;
+    /** Light some probes anew when the sky or the sun has changed, going round so that a moving sun reaches all. */
+    private relight;
+    private writeTable;
+    /** How bright the light around a place is, from the probes there or else the open sky. @internal */
+    brightnessAt(position: ArrayLike<number>): number;
+}
+/** Whether a scene is to be drawn with light probes or reflection probes. */
+export function usesIndirectLight3D(scene: Scene3D): boolean;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Light3D.d.ts' {
+import type { ColorInput3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+/** The kind of a light: ambient, hemisphere, directional, point or spot. */
+export type LightType3D = 'ambient' | 'hemisphere' | 'directional' | 'point' | 'spot';
+/** The most directional, point, tiled point and spot lights a scene lights, and the most shadows. */
+export const LIGHT3D_LIMITS: Readonly<{
+    readonly maxDirectional: 4;
+    readonly maxPoint: 8;
+    /** Point lights with a range lit through the tiled list, beyond the eight lit directly. */
+    readonly maxTiledPoint: 256;
+    readonly maxSpot: 4;
+    readonly maxShadows: 4;
 }>;
-/** Tightly packed straight-alpha RGBA8 rows, top row first. */
-export interface TexturePixels3D {
-    readonly width: number;
-    readonly height: number;
-    readonly data: Uint8Array;
-}
-/** Owned pixels, or a host image object carrying its own dimensions. */
-/** Block-compressed GPU formats that can be uploaded without transcoding. */
-export type CompressedFormat3D = 'bc1' | 'bc3' | 'bc7' | 'etc2-rgb8' | 'etc2-rgba8' | 'astc-4x4';
-/** Bytes per 4x4 block of each compressed format. */
-export const COMPRESSED_BLOCK_BYTES_3D: Readonly<Record<CompressedFormat3D, number>>;
-/**
- * A pre-compressed mip chain, largest level first. Each level halves the
- * previous one and stores whole 4x4 blocks, one even for a 2x2 or 1x1 level;
- * the chain may stop early but ends at 1x1 at the latest. Support depends on
- * the device: ask the renderer with supportsCompressedFormat() before
- * choosing a format.
- */
-export interface CompressedPixels3D {
-    readonly width: number;
-    readonly height: number;
-    readonly format: CompressedFormat3D;
-    readonly levels: readonly Uint8Array[];
-}
-/** What a texture is made from: pixels, compressed pixels, or an image the browser decoded. */
-export type TextureSource3D = TexturePixels3D | CompressedPixels3D | object;
-/** Whether a value holds compressed pixels. */
-export function isCompressedPixels3D(source: unknown): source is CompressedPixels3D;
-/** A texture to make: its name, wrapping and filters, its mipmaps and color space, whether it is flipped, and its anisotropy. */
-export interface TextureOptions3D {
-    readonly name?: string;
-    readonly wrapS?: TextureWrap3D;
-    readonly wrapT?: TextureWrap3D;
-    readonly magFilter?: TextureFilter3D;
-    readonly minFilter?: TextureFilter3D;
-    readonly mipmaps?: boolean;
-    readonly colorSpace?: TextureColorSpace3D;
-    readonly flipY?: boolean;
-    readonly anisotropy?: number;
-    /** Texture coordinate set to sample with: 0 for `uv`, 1 for `uv1`. */
-    readonly channel?: 0 | 1;
-}
-/** Whether a value holds plain pixels. */
-export function isTexturePixels3D(source: unknown): source is TexturePixels3D;
-/** One level of a block-compressed chain as a renderer lays it out; sizes are in texels. */
-export interface CompressedLevelLayout3D {
-    /** The level's own size: the chain's base halved once per level, down to 1. */
-    readonly width: number;
-    readonly height: number;
-    /** The level's size in the texture made for the chain. */
-    readonly allocatedWidth: number;
-    readonly allocatedHeight: number;
-    /** The extent an upload of the level names. */
-    readonly uploadWidth: number;
-    readonly uploadHeight: number;
-    /** The bytes the chain stores for the level: its whole 4x4 blocks, one block even for a 2x2 or 1x1 level. */
-    readonly byteLength: number;
-    /** Bytes in one row of those blocks. */
-    readonly bytesPerRow: number;
-    /** Rows of those blocks. */
-    readonly rows: number;
-}
-/** A block-compressed chain as a renderer lays it out. */
-export interface CompressedChainLayout3D {
-    /** Base size of the texture made for the chain. */
-    readonly width: number;
-    readonly height: number;
-    readonly levels: readonly CompressedLevelLayout3D[];
+/** How a light casts shadows: its map size, biases, range, extent, softness and cascades. */
+export interface LightShadow3D {
     /**
-     * The share of the texture's base, across and down, that the chain's texels cover: 1 unless whole blocks rounded the
-     * base up. A renderer that rounds samples the whole rounded texture, so a base whose edges are not multiples of 4 is
-     * sampled over a slightly larger area than one that does not round.
+     * The edge, in texels, of this light's square tile in the shared shadow atlas. 0, the default, takes the largest
+     * tile a light can have: a quarter of the atlas, half its edge, which the renderer's quality sets. A positive value
+     * is rounded down to whole texels and capped at that quarter, so a smaller tile draws less for a softer shadow. A
+     * point light uses it for each of its four faces, and a cascaded light for each cascade.
      */
-    readonly contentScale: readonly [number, number];
-}
-/**
- * How a renderer lays out a block-compressed chain whose size and level count are valid. With `wholeBlocks`, as WebGPU
- * requires of block formats, the texture's base is rounded up to whole blocks, its levels halve that base, and each
- * level is uploaded as the blocks the chain stores for it, counted from the level's own size; where rounding gives a
- * small level one block more than the chain stores, as for an 18-texel edge at its 5-texel level, that block is not
- * written. Without it, as WebGL2 takes them, the texture and every upload keep the chain's own sizes.
- */
-export function compressedChainLayout3D(source: Pick<CompressedPixels3D, 'width' | 'height' | 'format'> & {
-    readonly levels: {
-        readonly length: number;
-    };
-}, wholeBlocks: boolean): CompressedChainLayout3D;
-abstract class TextureBase3D extends Resource3D {
-    wrapS: TextureWrap3D;
-    wrapT: TextureWrap3D;
-    magFilter: TextureFilter3D;
-    minFilter: TextureFilter3D;
-    /** Generate a full mip chain and sample it trilinearly. */
-    mipmaps: boolean;
-    /** Color textures are 'srgb'; data textures (normal, roughness, occlusion) are 'linear'. */
-    colorSpace: TextureColorSpace3D;
+    mapSize: number;
+    /** Constant depth offset against shadow acne. */
+    bias: number;
+    /** Offset along the surface normal, in world units. */
+    normalBias: number;
+    near: number;
+    far: number;
+    /** Half extent of the orthographic volume used by directional lights. */
+    extent: number;
+    /** Percentage-closer filter radius in texels; 0 samples once. */
+    radius: number;
     /**
-     * Flip rows at upload so V = 0 addresses the bottom row. glTF textures keep this false.
-     * WebGL ignores the flag for ImageBitmap sources: decode those with `imageOrientation: 'flipY'`
-     * instead, as loadTexture3D does.
+     * Number of cascades for a directional light, 1 to 4. Each cascade takes
+     * one atlas tile and follows the camera, so `extent` is ignored above 1.
+     * Only the first cascaded directional light in a scene is split.
      */
-    flipY: boolean;
-    anisotropy: number;
-    /**
-     * Texture coordinate set used when this texture is a material's occlusion
-     * or emissive map: 0 reads `uv`, 1 reads `uv1`, the usual home of baked
-     * lighting. Other map slots always use `uv`.
-     */
-    channel: 0 | 1;
-    protected constructor(options: TextureOptions3D);
+    cascades: number;
+    /** Distance from the camera, in world units, that cascaded shadows cover. */
+    cascadeDistance: number;
+    /** Split distribution: 0 spaces cascades evenly, 1 logarithmically. */
+    cascadeLambda: number;
 }
-/** A texture for 3D materials; set its source to change its picture. */
-export class Texture3D extends TextureBase3D {
-    #private;
-    /** UV transform applied as: uv' = rotate(uv * repeat) + offset. */
-    readonly offset: Float32Array<ArrayBuffer>;
-    readonly repeat: Float32Array<ArrayBuffer>;
-    rotation: number;
-    constructor(source: TextureSource3D, options?: TextureOptions3D);
-    get source(): TextureSource3D;
-    /** Replace the pixel source and schedule a backend upload. */
-    setSource(source: TextureSource3D): void;
-    /** True when offset, repeat or rotation differ from the identity transform. */
-    get hasTransform(): boolean;
+/** A light to make: its color and intensity, and whether it casts shadows. */
+export interface LightOptions3D {
+    readonly color?: ColorInput3D;
+    readonly intensity?: number;
+    readonly castShadow?: boolean;
 }
-/** Six square faces in +X, -X, +Y, -Y, +Z, -Z order. */
-export class CubeTexture3D extends TextureBase3D {
-    readonly faces: readonly TextureSource3D[];
-    constructor(faces: readonly TextureSource3D[], options?: TextureOptions3D);
+/** A point light to make: how far it reaches. */
+export interface PointLightOptions3D extends LightOptions3D {
+    /** Distance at which the light fades to zero; 0 means unbounded inverse-square falloff. */
+    readonly range?: number;
 }
-/** Single-color 1x1 texture, useful as a placeholder or constant map. */
-export function createSolidTexture3D(r: number, g: number, b: number, a?: number, options?: TextureOptions3D): Texture3D;
-/** Color storage of a render target: 8-bit sRGB, or half-float linear for values above 1. */
-export type RenderTargetFormat3D = 'rgba8' | 'rgba16f';
-/** A render target to make: its format, its depth, and its filters and wrapping. */
-export interface RenderTargetOptions3D {
-    readonly name?: string;
-    /**
-     * 'rgba16f' keeps unclamped linear light and skips tone mapping, for
-     * post-processing. Backends without float targets fall back to 'rgba8'.
-     */
-    readonly format?: RenderTargetFormat3D;
-    /** Keep depth in a texture the post-processing chain can read, instead of a write-only buffer. */
-    readonly depthTexture?: boolean;
-    /** Attach a depth buffer so the target can be rendered with depth testing. */
-    readonly depth?: boolean;
-    readonly magFilter?: TextureFilter3D;
-    readonly minFilter?: TextureFilter3D;
-    readonly wrapS?: TextureWrap3D;
-    readonly wrapT?: TextureWrap3D;
+/** A spot light to make: its cone's angle and soft edge. */
+export interface SpotLightOptions3D extends PointLightOptions3D {
+    /** Half angle of the cone in radians. */
+    readonly angle?: number;
+    /** Fraction of the cone over which intensity falls off, in [0, 1]. */
+    readonly penumbra?: number;
 }
-/**
- * Off-screen color target. Render a scene into it, then use `texture` as any
- * material map. A backend owns the pixels; the CPU side only carries the size.
- */
-export class RenderTarget3D extends Resource3D {
-    #private;
-    readonly depth: boolean;
-    readonly format: RenderTargetFormat3D;
-    readonly depthTexture: boolean;
-    /** Sampled view of the color attachment; its source is this target. */
-    readonly texture: Texture3D;
-    constructor(width: number, height: number, options?: RenderTargetOptions3D);
-    get width(): number;
-    get height(): number;
-    /** Reallocate the attachments at a new size; previous contents are discarded. */
-    setSize(width: number, height: number): void;
-    dispose(): void;
+/** A light in a scene: its kind and its shadow. */
+export class Light3D extends Object3D {
+    readonly lightType: LightType3D;
+    readonly color: Float32Array<ArrayBuffer>;
+    intensity: number;
+    /** Lower hemisphere color for hemisphere lights. */
+    readonly groundColor: Float32Array<ArrayBuffer>;
+    range: number;
+    angle: number;
+    penumbra: number;
+    readonly shadow: LightShadow3D;
+    constructor(lightType?: LightType3D);
+    clone(recursive?: boolean): this;
+    protected copyFrom(source: this): void;
 }
-/**
- * Procedural sky cube: a vertical gradient from `ground` through `horizon` to
- * `zenith`, in sRGB. Useful as a background and a soft light probe.
- *
- * Colours are bytes, 0 to 255. Colours whose nine numbers are all from 0 to 1,
- * as the other colours of the 3D world are written, are read as fractions of
- * 255: `[0.4, 0.6, 1]` is the same sky as `[102, 153, 255]`. (Given as
- * fractions before this, a sky was nearly black.)
- */
-export function createGradientCubeTexture3D(zenith: readonly [number, number, number], horizon: readonly [number, number, number], ground: readonly [number, number, number], size?: number): CubeTexture3D;
-export {};
-}
-declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts' {
-/** What went wrong in the 3D world. */
-export type World3DErrorCode = 'WORLD3D_INPUT_INVALID' | 'WORLD3D_BUDGET' | 'WORLD3D_DISPOSED' | 'WORLD3D_HIERARCHY_INVALID' | 'WORLD3D_GLTF_INVALID' | 'WORLD3D_GLTF_UNSUPPORTED' | 'WORLD3D_RESOURCE_FAILED' | 'WORLD3D_CONTEXT_UNAVAILABLE' | 'WORLD3D_CONTEXT_LOST' | 'WORLD3D_SHADER_FAILED';
-/** Stable machine-readable code plus a human-readable detail and the original cause. */
-export class World3DError extends Error {
-    readonly code: World3DErrorCode;
-    readonly detail: string | undefined;
-    constructor(code: World3DErrorCode, detail?: string, cause?: unknown);
-}
-/** Process-unique positive integer identity for sort keys and cache lookups. */
-export function allocateId3D(): number;
-/** The number of the next build of any render list; `Mesh3D.lastDrawnBuild` holds such numbers. */
-export function nextRenderBuild3D(): number;
-/** How many render lists have been built, in all. */
-export function renderBuilds3D(): number;
-/** Mark a resource the engine itself shares between every node of a kind, such as the sprite quad. */
-export function shareResource3D<T extends object>(resource: T): T;
-/** True for a resource the engine shares between nodes; disposing a subtree leaves it alone. */
-export function isSharedResource3D(resource: object): boolean;
-export function requireFinite3D(value: unknown, field: string): number;
-export function requirePositive3D(value: unknown, field: string): number;
-export function requireCount3D(value: unknown, field: string, max: number): number;
-/** Called when something is disposed of. */
-export type DisposeListener3D = () => void;
-/**
- * CPU-side resource with a version counter and terminal disposal.
- * Backends subscribe through onDispose to retire their GPU objects; the
- * resource never references a backend, so the core stays host-independent.
- */
-export abstract class Resource3D {
-    #private;
-    readonly id: number;
-    name: string;
-    /** Increases whenever content changed and a backend copy must be refreshed. */
-    get version(): number;
-    get isDisposed(): boolean;
-    /** Mark CPU content as changed. */
-    touch(): void;
-    /** Returns an unsubscribe function. Listeners run once, in registration order. */
-    onDispose(listener: DisposeListener3D): () => void;
-    /** Idempotent. Listener failures are collected and rethrown after all have run. */
-    dispose(): void;
-    protected assertLive(): void;
-}
+/** Uniform light from every direction. */
+export function createAmbientLight3D(options?: LightOptions3D): Light3D;
+/** Sky color from above blending to a ground color from below (world Y axis). */
+export function createHemisphereLight3D(options?: LightOptions3D & {
+    readonly groundColor?: ColorInput3D;
+}): Light3D;
+/** Parallel rays, such as sunlight. Aim it with lookAt(). */
+export function createDirectionalLight3D(options?: LightOptions3D): Light3D;
+/** Makes a light that shines from a point in every direction. */
+export function createPointLight3D(options?: PointLightOptions3D): Light3D;
+/** Makes a light that shines from a point in a cone. */
+export function createSpotLight3D(options?: SpotLightOptions3D): Light3D;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts' {
 import { Resource3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts';
-import type { Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import type { MaterialExtension3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/MaterialExtension3D.d.ts';
+import { Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import { TextureArray3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/TextureArray3D.d.ts';
 /**
  * A fragment hook that post-processes a material's shaded color. Supply the
  * function in each shading language you target:
@@ -12889,6 +12965,16 @@ import type { Texture3D } from '__egret_types_egret3d__/packages/engine/dist/ren
  *   normals gives the facet's, towards the camera
  *   `objectSlopeToWorld(slope, normal)`: the slope of a height over `objectPosition` as a vector along the surface in
  *   the world, to take from the normal for relief that turns with the model
+ *
+ * With `textures`, up to four pictures of your own can be read in every hook, under names that do not change:
+ *   GLSL:  texture(customTexture0, uv) to customTexture3
+ *   WGSL:  textureSample(customTexture0, customTextureSampler, uv) to customTexture3; in a vertex hook, or after a
+ *          branch, textureSampleLevel or textureSampleGrad
+ * A TextureArray3D among them has the layer as well: texture(customTexture0, vec3(uv, 2.0)) in GLSL, and
+ * textureSample(customTexture0, customTextureSampler, uv, 2) in WGSL.
+ * WGSL has one sampler for all of them, with the wrapping, filters and anisotropy of the first, so give them the same.
+ * Coordinates are used as they are: `offset`, `repeat` and `rotation` belong to `material.map`. The picture of a
+ * RenderTarget3D has its first row at the top on WebGPU and at the bottom on WebGL2.
  */
 export interface CustomShader3D {
     /** Identifies the source; materials with the same key share compiled programs. */
@@ -12903,11 +12989,28 @@ export interface CustomShader3D {
     readonly glslNormal?: string;
     readonly mslNormal?: string;
     readonly wgslNormal?: string;
+    /** When true, customNormal in GLSL and WGSL returns a vec4. Its w multiplies roughness before clamping. */
+    readonly normalRoughness?: boolean;
     /** The fragment and normal hooks read the geometry's own coordinates, as described above. */
     readonly objectSpace?: boolean;
     /** Four vec4 parameters, written by the application (time, colors, thresholds). */
     readonly uniforms: Float32Array;
+    /**
+     * The pictures the hooks read, as described above. An entry may be replaced by another of its kind at any time; how
+     * many there are stays.
+     */
+    readonly textures?: (Texture3D | TextureArray3D)[];
 }
+/**
+ * The textures of a custom shader in one number that programs are told apart by: how many there are in the lowest three
+ * bits, and above them a bit for each that is an array.
+ * @internal
+ */
+export function customTextures3D(shader: CustomShader3D | undefined): number;
+/** @internal */
+export const customTextureCount3D: (packed: number) => number;
+/** @internal */
+export const isCustomArray3D: (packed: number, index: number) => boolean;
 /** Makes a material drawn by shaders of your own. */
 export function createCustomShader3D(input: {
     readonly key: string;
@@ -12921,8 +13024,11 @@ export function createCustomShader3D(input: {
     readonly glslNormal?: string;
     readonly mslNormal?: string;
     readonly wgslNormal?: string;
+    /** When true, customNormal in GLSL and WGSL returns a vec4. Its w multiplies roughness before clamping. */
+    readonly normalRoughness?: boolean;
     readonly objectSpace?: boolean;
     readonly uniforms?: ArrayLike<number>;
+    readonly textures?: readonly (Texture3D | TextureArray3D)[];
 }): CustomShader3D;
 /** How a material is lit: not at all, Lambert, Phong, physically based, toon, or by a matcap. */
 export type Shading3D = 'unlit' | 'lambert' | 'phong' | 'standard' | 'toon' | 'matcap';
@@ -12991,6 +13097,7 @@ export function setColor3D(out: Float32Array, input: ColorInput3D): Float32Array
  * Scalar and color edits take effect on the next draw without touch().
  */
 export class Material3D extends Resource3D {
+    #private;
     readonly shading: Shading3D;
     readonly color: Float32Array<ArrayBuffer>;
     opacity: number;
@@ -13040,6 +13147,11 @@ export class Material3D extends Resource3D {
     /** Optional fragment hook. Call touch() after assigning a different shader. */
     shader: CustomShader3D | undefined;
     /**
+     * @internal What one of the engine's own material factories adds to the WebGPU shader. WebGL2 leaves it out. Call
+     * touch() after assigning another program.
+     */
+    extension: MaterialExtension3D | undefined;
+    /**
      * Baked lighting added to the indirect light of lit materials. It is sampled
      * with the texture's `channel`, normally 1 for a second, non-overlapping UV set.
      */
@@ -13055,6 +13167,18 @@ export class Material3D extends Resource3D {
     reflectionStrength: number;
     /** How far the surface normal pushes the mirror image sideways, as a share of the screen. */
     reflectionDistortion: number;
+    /** On a standard material, multiply the planar reflection by the fragment hook's alpha. Off by default. */
+    get reflectionMask(): boolean;
+    set reflectionMask(enabled: boolean);
+    /** Soften a standard material's planar reflection with five samples spread by roughness. Off by default. */
+    get reflectionBlur(): boolean;
+    set reflectionBlur(enabled: boolean);
+    /**
+     * For transmission with scene depth (positive softness), fall back to the unshifted pixel when refraction
+     * would bring nearer geometry in front of the surface into view. Off by default.
+     */
+    get refractionDepthTest(): boolean;
+    set refractionDepthTest(enabled: boolean);
     /**
      * For blended materials such as particles and haze: the distance over which
      * the surface fades out where it comes close to the solid geometry behind
@@ -13163,6 +13287,689 @@ export function createMaterialPreset3D(kind: MaterialPreset3D, options?: Materia
 /** Camera-facing unlit quad material for Sprite3D. */
 export function createSpriteMaterial3D(options?: SpriteMaterialOptions3D): Material3D;
 }
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts' {
+/** What went wrong in the 3D world. */
+export type World3DErrorCode = 'WORLD3D_INPUT_INVALID' | 'WORLD3D_BUDGET' | 'WORLD3D_DISPOSED' | 'WORLD3D_HIERARCHY_INVALID' | 'WORLD3D_GLTF_INVALID' | 'WORLD3D_GLTF_UNSUPPORTED' | 'WORLD3D_RESOURCE_FAILED' | 'WORLD3D_CONTEXT_UNAVAILABLE' | 'WORLD3D_CONTEXT_LOST' | 'WORLD3D_SHADER_FAILED';
+/** Stable machine-readable code plus a human-readable detail and the original cause. */
+export class World3DError extends Error {
+    readonly code: World3DErrorCode;
+    readonly detail: string | undefined;
+    constructor(code: World3DErrorCode, detail?: string, cause?: unknown);
+}
+/** Process-unique positive integer identity for sort keys and cache lookups. */
+export function allocateId3D(): number;
+/** The number of the next build of any render list; `Mesh3D.lastDrawnBuild` holds such numbers. */
+export function nextRenderBuild3D(): number;
+/** How many render lists have been built, in all. */
+export function renderBuilds3D(): number;
+/** Mark a resource the engine itself shares between every node of a kind, such as the sprite quad. */
+export function shareResource3D<T extends object>(resource: T): T;
+/** True for a resource the engine shares between nodes; disposing a subtree leaves it alone. */
+export function isSharedResource3D(resource: object): boolean;
+export function requireFinite3D(value: unknown, field: string): number;
+export function requirePositive3D(value: unknown, field: string): number;
+export function requireCount3D(value: unknown, field: string, max: number): number;
+/** Called when something is disposed of. */
+export type DisposeListener3D = () => void;
+/**
+ * CPU-side resource with a version counter and terminal disposal.
+ * Backends subscribe through onDispose to retire their GPU objects; the
+ * resource never references a backend, so the core stays host-independent.
+ */
+export abstract class Resource3D {
+    #private;
+    readonly id: number;
+    name: string;
+    /** Increases whenever content changed and a backend copy must be refreshed. */
+    get version(): number;
+    get isDisposed(): boolean;
+    /** Mark CPU content as changed. */
+    touch(): void;
+    /** Returns an unsubscribe function. Listeners run once, in registration order. */
+    onDispose(listener: DisposeListener3D): () => void;
+    /** Idempotent. Listener failures are collected and rethrown after all have run. */
+    dispose(): void;
+    protected assertLive(): void;
+}
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/MaterialExtension3D.d.ts' {
+import type { CubeTexture3D, Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import type { TextureArray3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/TextureArray3D.d.ts';
+/**
+ * The places in the generator that take a piece of WGSL. A piece may read and assign the names given with its slot.
+ * Pieces of statements are blocks of their own, so what one declares ends with it: to carry a value to a later slot,
+ * write a `var<private>` in `declare`. A color module has every slot its shading has; a module of a shadow map or a
+ * depth image has only those marked (depth), and none of them unless the extension moves vertices or cuts pixels.
+ *
+ * Module scope:
+ * - `declare` (depth): functions, constants and private variables. Everywhere: `object`, `material`, `frameExt`,
+ *   `PI`, `surfacePixel`, `extensionParams`, `extensionSampler`, the extension's textures, `geometryHasUv`,
+ *   `geometryHasTangent`. Of `frame` only `viewProjection` and `view`, which in a shadow map are the light's.
+ * - `declareColor`: the same for color modules alone, which also know the whole `frame`, `Surface`, `shadowMap`,
+ *   `environmentMap` with `environmentSampler`, `probeData`, `reflectionProbes`, `tiledLights`, `sceneColor`,
+ *   `sceneDepthMap`, `shadowFactor`, `toneMap` and the rest of the lighting functions, and `mipBias()`: the levels to
+ *   add in `textureSampleBias` so that a picture gathered from several frames stays sharp, 0 without one. Derivatives
+ *   for `textureSampleGrad` are multiplied by `exp2(mipBias())`.
+ * - `varyings` (depth): members of VertexOutput, `@location(8)` to `@location(15)`, each ending in a comma. A module
+ *   carries at most 15 varyings with the engine's six, so take no more than needed. 8 and 9 are the velocity's, 10 a
+ *   fade or random number of the instance, 11 and 12 characters, 13 and 14 ground, 15 is free.
+ *
+ * Vertex stage:
+ * - `vertexLocal` (depth): `position` and `normal` of the geometry, morphed, before pose, instance and place;
+ *   `input`; `vertexUv`, `vertexColor` and `vertexTangent`, which are (0, 0), white and (1, 0, 0, 1) where the
+ *   geometry has none.
+ * - `vertexWorld` (depth): the same, and `world`, `model` and `normalMatrix`. `normal` is still the geometry's.
+ *   Where `writesVelocity`, `previousWorld` is the vertex as the last frame placed it, by its last matrix, bones,
+ *   instance, morph targets and vertex hook: a piece that moves `world` by the time moves it too, by the last frame's
+ *   time. A piece that places the vertex itself, and so calls the material's `customVertex` again where there is one,
+ *   calls `lastCustomVertex`, of the same arguments, for `previousWorld`: that is the hook with its last numbers.
+ * - `vertexOutput` (depth): `output`, complete, and all of the above. Fill the varyings here.
+ *
+ * Fragment stage, in this order:
+ * - `base`: `base`, the color and alpha of the maps; `input`; `duvx`, `duvy`, `dpx`, `dpy`, the derivatives of
+ *   `input.uv` and `input.worldPosition`. The last slot where `textureSample` may be called: later ones follow
+ *   branches and need `textureSampleGrad` or `textureSampleLevel`.
+ * - `depth` (depth): `base` and `input`. Its `discard` cuts the same pixels from the color pass, the shadow maps and
+ *   the depth image, so it may use only what all three have: `base` there is the color times the map, without the
+ *   `base` slot. A place on screen is `input.clip.xy`; in a shadow map that is the map's own.
+ * - `normal` (lit shadings): `n`, the world normal after the normal map, to be left normalized; `nearSide`; `base`.
+ * - `surface` (lit): `s`, the Surface with albedo, normal, view, f0, roughness and metallic; `occlusion`; `n`.
+ *   A change of `s.albedo` or `s.metallic` does not reach `s.f0` by itself.
+ * - `shade` (lit): the body of `fn shade(s: Surface, l: vec3f, radiance: vec3f) -> vec3f`, called for every light.
+ *   One extension of a draw may have it. `radiance` is the light before its shadow: multiply by `lightVisible`
+ *   yourself. `shadeDefault(s, l, radiance)` is what the material would have done, also without the shadow.
+ * - `irradiance` (lit): `irradiance`, the light from everywhere without the albedo; `s`, `diffuseAlbedo`.
+ * - `prefiltered` (standard, without a mirror image): `reflectedLight`, what the surroundings send along `reflected`;
+ *   `nv`, `s`, `occlusion`.
+ * - `lit`: `color`, linear light with emission, before hook, fog and tone mapping; `base`; `s` where lit.
+ * - `output`: `color`, as it is stored, and `base`.
+ */
+export const SHADER_SLOTS_3D: readonly ['declare', 'declareColor', 'varyings', 'vertexLocal', 'vertexWorld', 'vertexOutput', 'base', 'depth', 'normal', 'surface', 'shade', 'irradiance', 'prefiltered', 'lit', 'output'];
+export type ShaderSlot3D = (typeof SHADER_SLOTS_3D)[number];
+/** What a slot's texture is in WGSL, and what the material must give for it. */
+export type ExtensionTextureKind3D = '2d' | '2d-array' | 'cube';
+export type ExtensionTexture3D = Texture3D | TextureArray3D | CubeTexture3D;
+/**
+ * What a draw's geometry should supply where it has it. `normal`, `uv` and `tangent` are otherwise bound only for
+ * passes and maps that read them; `instance` gives `input.instanceIndex`.
+ */
+export type ExtensionNeed3D = 'normal' | 'uv' | 'tangent' | 'instance';
+export const SHADER_EXTENSION_LIMITS_3D: Readonly<{
+    readonly maxTextures: 4;
+    readonly maxUniforms: 128;
+    readonly maxDrawData: 5;
+}>;
+/** An addition to the shaders. Made once by `defineShaderExtension3D` and shared by all materials that use it. */
+export interface ShaderExtension3D {
+    /** Names the text. It is part of the pipelines' keys, so another text needs another key. */
+    readonly key: string;
+    /** Its name in `renderer.info.features`, where several texts are one thing to a game; `key` unless given. */
+    readonly feature?: string;
+    /** Smaller comes first where two extensions fill one slot; equal ones go by key. */
+    readonly order: number;
+    readonly wgsl: Readonly<Partial<Record<ShaderSlot3D, string>>>;
+    /** Textures under names of the extension's own, sampled with `extensionSampler`: linear, mipmapped, repeating. */
+    readonly textures: readonly {
+        readonly name: string;
+        readonly kind: ExtensionTextureKind3D;
+    }[];
+    /** How many floats `extensionParams` holds, four to a vec4f. */
+    readonly uniforms: number;
+    readonly needs: readonly ExtensionNeed3D[];
+    /**
+     * Read-only storage of one draw, for the vertex stage: `name` in WGSL and its `type`, as `array<mat4x4f>`. The
+     * renderer finds the buffers by name.
+     */
+    readonly drawData: readonly {
+        readonly name: string;
+        readonly type: string;
+    }[];
+    /**
+     * Its `vertexWorld` gives `previousWorld` where the renderer does not know the last place: for billboards, and for
+     * draws it places itself. Without one that does, the velocity of those is left out.
+     */
+    readonly moves: boolean;
+}
+/** What a material carries for an extension. */
+export interface MaterialExtension3D {
+    readonly program: ShaderExtension3D;
+    /** `program.uniforms` floats, read each time the material is drawn. */
+    readonly uniforms: Float32Array;
+    /** By name. One that is missing or disposed of reads white. */
+    readonly textures: Record<string, ExtensionTexture3D | undefined>;
+}
+/** Check, complete and freeze an extension. The same input may be given again. */
+export function defineShaderExtension3D(input: Pick<ShaderExtension3D, 'key' | 'wgsl'> & Partial<ShaderExtension3D>): ShaderExtension3D;
+/** What `material.extension` takes, with its numbers at 0 unless given. */
+export function createMaterialExtension3D(program: ShaderExtension3D, input?: {
+    readonly uniforms?: ArrayLike<number>;
+    readonly textures?: Readonly<Record<string, ExtensionTexture3D | undefined>>;
+}): MaterialExtension3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts' {
+import { Resource3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts';
+/** What a texture does past its edges: repeats, clamps or mirrors. */
+export type TextureWrap3D = 'repeat' | 'clamp' | 'mirror';
+/** How a texture is sampled: the nearest texel, or blended. */
+export type TextureFilter3D = 'nearest' | 'linear';
+/** Whether a texture's values are sRGB colors or linear data. */
+export type TextureColorSpace3D = 'srgb' | 'linear';
+/** The largest texture edge and size. */
+export const TEXTURE3D_LIMITS: Readonly<{
+    readonly maxEdge: 8192;
+    readonly maxBytes: 268435456;
+}>;
+/** Tightly packed straight-alpha RGBA8 rows, top row first. */
+export interface TexturePixels3D {
+    readonly width: number;
+    readonly height: number;
+    readonly data: Uint8Array;
+}
+/** The six block formats returned by the original KTX2 readers. */
+export type CompressedFormat3D = 'bc1' | 'bc3' | 'bc7' | 'etc2-rgb8' | 'etc2-rgba8' | 'astc-4x4';
+/**
+ * Block-compressed GPU formats that can be uploaded without transcoding. `bc5` stores two channels, for normal maps:
+ * the shader works out the third. `bc6h` stores unsigned half-float RGB, for light above 1. Both hold linear data only.
+ */
+export type BlockFormat3D = CompressedFormat3D | 'bc5' | 'bc6h';
+/** Bytes per 4x4 block for all eight formats, including BC5 and unsigned BC6H. */
+export const BLOCK_BYTES_3D: Readonly<Record<BlockFormat3D, number>>;
+/**
+ * Bytes per 4x4 block for the six original formats. Use BLOCK_BYTES_3D for all eight.
+ * Keep the original key set for typed copies, enumeration and exhaustive lookups.
+ */
+export const COMPRESSED_BLOCK_BYTES_3D: Readonly<Record<CompressedFormat3D, number>>;
+/**
+ * A pre-compressed mip chain, largest level first. Each level halves the
+ * previous one and stores whole 4x4 blocks, one even for a 2x2 or 1x1 level;
+ * the chain may stop early but ends at 1x1 at the latest. Support depends on
+ * the device: ask the renderer with supportsBlockFormat() before
+ * choosing a format.
+ */
+export interface BlockPixels3D {
+    readonly width: number;
+    readonly height: number;
+    readonly format: BlockFormat3D;
+    readonly levels: readonly Uint8Array[];
+}
+/** A block-compressed mip chain in one of the six original formats. */
+export interface CompressedPixels3D extends BlockPixels3D {
+    readonly format: CompressedFormat3D;
+}
+/**
+ * Half-float RGBA rows, top row first, four IEEE 754 binary16 numbers a texel: linear light that may pass 1. `mips`
+ * holds the smaller levels, each half the one before; without them the texture has its largest level only.
+ */
+export interface HalfFloatPixels3D {
+    readonly width: number;
+    readonly height: number;
+    readonly data: Uint16Array;
+    readonly mips?: readonly Uint16Array[];
+}
+/** What a texture is made from: pixels, half-float pixels, compressed pixels, or an image the browser decoded. */
+export type TextureSource3D = TexturePixels3D | CompressedPixels3D | object;
+/** Whether a value holds half-float pixels. */
+export function isHalfFloatPixels3D(source: unknown): source is HalfFloatPixels3D;
+/** Whether a source stores numbers no sRGB texture format holds, so that its texture is always linear. */
+export function linearOnlySource3D(source: TextureSource3D): boolean;
+/** Whether a block format has no sRGB variant. */
+export function linearOnlyFormat3D(format: BlockFormat3D): boolean;
+/** Every level of half-float pixels, largest first. */
+export function halfFloatLevels3D(source: HalfFloatPixels3D): readonly Uint16Array[];
+/** Whether the value holds a block chain in one of the six original formats. */
+export function isCompressedPixels3D(source: unknown): source is CompressedPixels3D;
+/** Whether a value has the shape of a block chain, including BC5 and BC6H. */
+export function isBlockPixels3D(source: unknown): source is BlockPixels3D;
+/** A texture to make: its name, wrapping and filters, its mipmaps and color space, whether it is flipped, and its anisotropy. */
+export interface TextureOptions3D {
+    readonly name?: string;
+    readonly wrapS?: TextureWrap3D;
+    readonly wrapT?: TextureWrap3D;
+    readonly magFilter?: TextureFilter3D;
+    readonly minFilter?: TextureFilter3D;
+    readonly mipmaps?: boolean;
+    readonly colorSpace?: TextureColorSpace3D;
+    readonly flipY?: boolean;
+    readonly anisotropy?: number;
+    /** Texture coordinate set to sample with: 0 for `uv`, 1 for `uv1`. */
+    readonly channel?: 0 | 1;
+}
+/** Whether a value holds plain pixels. */
+export function isTexturePixels3D(source: unknown): source is TexturePixels3D;
+/** One level of a block-compressed chain as a renderer lays it out; sizes are in texels. */
+export interface CompressedLevelLayout3D {
+    /** The level's own size: the chain's base halved once per level, down to 1. */
+    readonly width: number;
+    readonly height: number;
+    /** The level's size in the texture made for the chain. */
+    readonly allocatedWidth: number;
+    readonly allocatedHeight: number;
+    /** The extent an upload of the level names. */
+    readonly uploadWidth: number;
+    readonly uploadHeight: number;
+    /** The bytes the chain stores for the level: its whole 4x4 blocks, one block even for a 2x2 or 1x1 level. */
+    readonly byteLength: number;
+    /** Bytes in one row of those blocks. */
+    readonly bytesPerRow: number;
+    /** Rows of those blocks. */
+    readonly rows: number;
+}
+/** A block-compressed chain as a renderer lays it out. */
+export interface CompressedChainLayout3D {
+    /** Base size of the texture made for the chain. */
+    readonly width: number;
+    readonly height: number;
+    readonly levels: readonly CompressedLevelLayout3D[];
+    /**
+     * The share of the texture's base, across and down, that the chain's texels cover: 1 unless whole blocks rounded the
+     * base up. A renderer that rounds samples the whole rounded texture, so a base whose edges are not multiples of 4 is
+     * sampled over a slightly larger area than one that does not round.
+     */
+    readonly contentScale: readonly [number, number];
+}
+/**
+ * How a renderer lays out a block-compressed chain whose size and level count are valid. With `wholeBlocks`, as WebGPU
+ * requires of block formats, the texture's base is rounded up to whole blocks, its levels halve that base, and each
+ * level is uploaded as the blocks the chain stores for it, counted from the level's own size; where rounding gives a
+ * small level one block more than the chain stores, as for an 18-texel edge at its 5-texel level, that block is not
+ * written. Without it, as WebGL2 takes them, the texture and every upload keep the chain's own sizes.
+ */
+export function compressedChainLayout3D(source: Pick<BlockPixels3D, 'width' | 'height' | 'format'> & {
+    readonly levels: {
+        readonly length: number;
+    };
+}, wholeBlocks: boolean): CompressedChainLayout3D;
+/** Refuse a source no renderer could upload. */
+export function checkSource(source: TextureSource3D): void;
+/** What every kind of texture has. */
+export abstract class TextureBase3D extends Resource3D {
+    wrapS: TextureWrap3D;
+    wrapT: TextureWrap3D;
+    magFilter: TextureFilter3D;
+    minFilter: TextureFilter3D;
+    /** Generate a full mip chain and sample it trilinearly. */
+    mipmaps: boolean;
+    /** Color textures are 'srgb'; data textures (normal, roughness, occlusion) are 'linear'. */
+    colorSpace: TextureColorSpace3D;
+    /**
+     * Flip rows at upload so V = 0 addresses the bottom row. glTF textures keep this false.
+     * WebGL ignores the flag for ImageBitmap sources: decode those with `imageOrientation: 'flipY'`
+     * instead, as loadTexture3D does.
+     */
+    flipY: boolean;
+    anisotropy: number;
+    /**
+     * Texture coordinate set used when this texture is a material's occlusion
+     * or emissive map: 0 reads `uv`, 1 reads `uv1`, the usual home of baked
+     * lighting. Other map slots always use `uv`.
+     */
+    channel: 0 | 1;
+    protected constructor(options: TextureOptions3D);
+}
+/** A texture for 3D materials; set its source to change its picture. */
+export class Texture3D extends TextureBase3D {
+    #private;
+    /** UV transform applied as: uv' = rotate(uv * repeat) + offset. */
+    readonly offset: Float32Array<ArrayBuffer>;
+    readonly repeat: Float32Array<ArrayBuffer>;
+    rotation: number;
+    constructor(source: TextureSource3D, options?: TextureOptions3D);
+    get source(): TextureSource3D;
+    /** Replace the pixel source and schedule a backend upload. */
+    setSource(source: TextureSource3D): void;
+    /** True when offset, repeat or rotation differ from the identity transform. */
+    get hasTransform(): boolean;
+}
+/** Six square faces in +X, -X, +Y, -Y, +Z, -Z order. */
+export class CubeTexture3D extends TextureBase3D {
+    readonly faces: readonly TextureSource3D[];
+    constructor(faces: readonly TextureSource3D[], options?: TextureOptions3D);
+}
+/** Single-color 1x1 texture, useful as a placeholder or constant map. */
+export function createSolidTexture3D(r: number, g: number, b: number, a?: number, options?: TextureOptions3D): Texture3D;
+/** Color storage of a render target: 8-bit sRGB, or half-float linear for values above 1. */
+export type RenderTargetFormat3D = 'rgba8' | 'rgba16f';
+/** A render target to make: its format, its depth, and its filters and wrapping. */
+export interface RenderTargetOptions3D {
+    readonly name?: string;
+    /**
+     * 'rgba16f' keeps unclamped linear light and skips tone mapping, for
+     * post-processing. Backends without float targets fall back to 'rgba8'.
+     */
+    readonly format?: RenderTargetFormat3D;
+    /** Keep depth in a texture the post-processing chain can read, instead of a write-only buffer. */
+    readonly depthTexture?: boolean;
+    /** Attach a depth buffer so the target can be rendered with depth testing. */
+    readonly depth?: boolean;
+    readonly magFilter?: TextureFilter3D;
+    readonly minFilter?: TextureFilter3D;
+    readonly wrapS?: TextureWrap3D;
+    readonly wrapT?: TextureWrap3D;
+}
+/**
+ * Off-screen color target. Render a scene into it, then use `texture` as any
+ * material map. A backend owns the pixels; the CPU side only carries the size.
+ */
+export class RenderTarget3D extends Resource3D {
+    #private;
+    readonly depth: boolean;
+    readonly format: RenderTargetFormat3D;
+    readonly depthTexture: boolean;
+    /** Sampled view of the color attachment; its source is this target. */
+    readonly texture: Texture3D;
+    constructor(width: number, height: number, options?: RenderTargetOptions3D);
+    get width(): number;
+    get height(): number;
+    /** Reallocate the attachments at a new size; previous contents are discarded. */
+    setSize(width: number, height: number): void;
+    dispose(): void;
+}
+/**
+ * Procedural sky cube: a vertical gradient from `ground` through `horizon` to
+ * `zenith`, in sRGB. Useful as a background and a soft light probe.
+ *
+ * Colours are bytes, 0 to 255. Colours whose nine numbers are all from 0 to 1,
+ * as the other colours of the 3D world are written, are read as fractions of
+ * 255: `[0.4, 0.6, 1]` is the same sky as `[102, 153, 255]`. (Given as
+ * fractions before this, a sky was nearly black.)
+ */
+export function createGradientCubeTexture3D(zenith: readonly [number, number, number], horizon: readonly [number, number, number], ground: readonly [number, number, number], size?: number): CubeTexture3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/TextureArray3D.d.ts' {
+import { TextureBase3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import type { TextureOptions3D, TextureSource3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+/** The most layers and bytes a texture array takes. */
+export const TEXTURE_ARRAY3D_LIMITS: Readonly<{
+    readonly maxLayers: 256;
+    readonly maxBytes: 536870912;
+}>;
+/** A texture array to make: its name, wrapping, filters, mipmaps, color space, flipping and anisotropy. */
+export type TextureArrayOptions3D = Omit<TextureOptions3D, 'channel'>;
+/** Layers of one size and format. `setLayer` replaces one and uploads only that one. */
+export class TextureArray3D extends TextureBase3D {
+    #private;
+    readonly width: number;
+    readonly height: number;
+    constructor(layers: readonly TextureSource3D[], options?: TextureArrayOptions3D);
+    /** How many layers there are. */
+    get layerCount(): number;
+    /** The picture of each layer. */
+    get layers(): readonly TextureSource3D[];
+    /** What the layers take on the GPU, mip levels included. */
+    get byteLength(): number;
+    /** Increases with every `setLayer`. */
+    get revision(): number;
+    /** Increases with every `setLayer` of this layer. */
+    layerVersion(index: number): number;
+    /** Replace one layer with a picture of the same size and format. Pixels edited in place need this call too. */
+    setLayer(index: number, source: TextureSource3D): void;
+}
+/** Makes a texture whose layers are pictures of one size: plain RGBA pixels, one compressed format, or decoded images. */
+export function createTextureArray3D(layers: readonly TextureSource3D[], options?: TextureArrayOptions3D): TextureArray3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LightProbes3D.d.ts' {
+import { BakeTask3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/BakeTask3D.d.ts';
+import { type BakeSceneOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/BakeGeometry3D.d.ts';
+import { Resource3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts';
+import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import type { SkyLight3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SkyLight3D.d.ts';
+/** The most probes a volume holds, and the most volumes a scene uses at once. */
+export const LIGHT_PROBES3D_LIMITS: Readonly<{
+    readonly maxProbes: 262144;
+    readonly maxVolumes: 8;
+}>;
+/**
+ * Numbers a probe takes in `records`, in six groups of four. The graphics card gets them packed into 64 bytes.
+ *
+ * - 0: the share of the sky it sees, as a mean and a slope along x, y and z.
+ * - 1 to 3: red, green and blue of the light that surfaces around it send back now, each as a mean and a slope.
+ * - 4 and 5: how far the probe sees into each of the eight grid cells around it, one number a cell; see `packReach`.
+ */
+export const PROBE_FLOATS_3D = 24;
+/** Trust given to a probe inside something solid once it has borrowed its neighbours' light: a last resort. */
+export const BORROWED_TRUST_3D = 0.002;
+/**
+ * Trust left to a probe that lies behind a wall. It falls steeply with how far behind: where a wall runs across the
+ * grid every probe can seem hidden, and then the one on this side of the wall is hidden least.
+ */
+export const LEAST_TRUST_3D = 0.0001;
+/** What each of the eight probes around a place loses of its share, so that the many with next to none need no reading. */
+export const LEAST_SHARE_3D = 0.002;
+/** Where a grid of probes lies and how close the probes are. Metres, in the world. */
+export interface LightProbeVolumeOptions3D {
+    /** Least corner of the box to light, before turning. Take in the walls and floors: probes are put around it too. */
+    readonly min: ArrayLike<number>;
+    /** Greatest corner. */
+    readonly max: ArrayLike<number>;
+    /** Distance between probes, for all axes or one each. 1 by default: about half the width of a doorway works well. */
+    readonly spacing?: number | ArrayLike<number>;
+    /** Probes along x, y and z, 2 or more each and those around the box included, instead of `spacing`. */
+    readonly counts?: ArrayLike<number>;
+    /** Turn about the box's middle in radians, to line the grid up with a building's walls. */
+    readonly yaw?: number;
+    /** Distance outside the box over which it gives way to the open sky. One probe spacing by default. */
+    readonly fade?: number;
+    readonly name?: string;
+}
+/** How probes are baked. */
+export interface LightProbeBakeOptions3D extends BakeSceneOptions3D {
+    /** Rays each probe looks along, 32 to 1024; 128 by default. More make the light smoother and the bake longer. */
+    readonly rays?: number;
+    /** How far beyond the volume surfaces still count, in metres. 40 by default. */
+    readonly reach?: number;
+    /**
+     * Directions toward the sun to bake for, up to 64; between them the light is blended. Give the sun's own path
+     * through the day, or its one direction where it never moves, for the truest light. By default 15 directions
+     * cover the whole sky. Each adds 24 bytes a probe.
+     */
+    readonly suns?: readonly ArrayLike<number>[];
+}
+/** A sun or a moon that lights a volume: the unit direction toward it, and its linear colour times its intensity. */
+export interface ProbeSun3D {
+    readonly direction: ArrayLike<number>;
+    readonly color: ArrayLike<number>;
+}
+/** What a bake makes for all probes of a volume: sky and cells seen; and how light is passed on. */
+interface BakedProbes {
+    readonly records: Float32Array;
+    readonly transfer: Int16Array;
+    /** Unit directions, three numbers each. */
+    readonly suns: Float32Array;
+}
+/** A box of light probes, `min` to `max` with its fade. Bake it once with `startLightProbeBake3D`, or load what a bake saved. */
+export class LightProbeVolume3D extends Resource3D {
+    #private;
+    /** Place of the first probe before turning: the box's least corner, less the fade. */
+    readonly min: Float32Array;
+    /** Place of the last probe before turning. */
+    readonly max: Float32Array;
+    readonly counts: Uint32Array;
+    readonly spacing: Float32Array;
+    readonly yaw: number;
+    readonly fade: number;
+    /** 0 to 1: how much of this volume's light is used. Raise it over a few frames after a bake to avoid a jump. */
+    weight: number;
+    /** See `PROBE_FLOATS_3D`. The light in it follows `relight`. @internal */
+    readonly records: Float32Array;
+    constructor(options: LightProbeVolumeOptions3D);
+    get probeCount(): number;
+    /** True once a bake has filled it or a saved bake was loaded. Until then nothing is lit by it. */
+    get baked(): boolean;
+    /** Bytes held in memory; the graphics card holds 64 a probe. */
+    get byteLength(): number;
+    /** World position of a probe. */
+    probePosition(out: Float32Array | Float64Array | number[], index: number): void;
+    /** A point of the untouched box where the turned box puts it. */
+    private toWorld;
+    /**
+     * The volume as a shader reads it: 16 numbers. World position of the first probe and its place in the buffer;
+     * probes per metre and the fade in metres; probe counts and the weight; cosine and sine of the turn, the step off a
+     * surface in metres, and the share of a cell over which a wall cuts a probe off.
+     */
+    writeTable(out: Float32Array, offset: number, firstProbe: number): void;
+    /** The directions of the sun this volume was baked for, three numbers each. */
+    get sunDirections(): Float32Array;
+    /**
+     * Works out the light that surfaces send back under a sky and up to a few suns, for `count` probes from `first`.
+     * 8,192 probes take a few milliseconds, so a turning sun needs no new bake, only a slice of this each frame.
+     */
+    relight(sky: SkyLight3D, suns: readonly ProbeSun3D[], first?: number, count?: number): void;
+    /**
+     * Takes over what a bake or a saved file holds. Until the next `relight` the light sent back is the old one.
+     * @internal
+     */
+    adopt(probes: BakedProbes): void;
+    /** Everything a bake made, to save as a file: 136 bytes a probe and 24 more for each sun direction. It packs well. */
+    toBytes(): Uint8Array;
+    /** A volume from what `toBytes` saved. */
+    static fromBytes(bytes: Uint8Array, name?: string): LightProbeVolume3D;
+    /**
+     * The light a surface at a world position gathers, worked out as the shader does: writes red, green and blue to
+     * `out` and returns how much of the volume counts there, 0 outside it to 1. `sky` must be the light last given to
+     * `relight`, without the sun.
+     */
+    sample(out: Float32Array | Float64Array | number[], position: ArrayLike<number>, normal: ArrayLike<number>, sky: SkyLight3D): number;
+    /**
+     * What a rough surface at a place would reflect from a direction: writes the light that surfaces send from there and
+     * returns the share of the sky seen there, 0 to 1. Outside the volume nothing comes back and the sky is whole.
+     */
+    reflection(out: Float32Array | Float64Array | number[], position: ArrayLike<number>, normal: ArrayLike<number>, direction: ArrayLike<number>): number;
+    /** The mean light from all sides at a place in the air: writes red, green and blue, returns how much counts there. */
+    sampleMean(out: Float32Array | Float64Array | number[], position: ArrayLike<number>, sky: SkyLight3D): number;
+    /** Blends the eight probes around a place into `mixed`. */
+    private blend;
+}
+/**
+ * How far a probe sees into a cell is kept as a box from the probe's corner of the cell: its three sides, as shares of
+ * the cell, take 8 bits each of a whole number that a 32-bit float holds exactly. Sides begin a little below 0, for a
+ * probe that stepped out of a wall and sees nothing on its other side.
+ */
+export const REACH_STEPS = 200, REACH_BELOW = 0.2;
+/**
+ * A slope steeper than two terms can hold, as next to a bright wall, would leave the far side without any light. This
+ * share of the mean comes closest to what a surface there truly gathers.
+ */
+export const LEAST_BOUNCE_3D = 0.15;
+/**
+ * Light on a surface from one probe's record under a sky: the part of the sky it sees, and what surfaces send back.
+ * The product of what is seen and the sky's light is taken term by term up to the second order.
+ */
+export function lightOfRecord(out: Float32Array | Float64Array | number[], record: ArrayLike<number>, normal: ArrayLike<number>, sky: ArrayLike<number>): void;
+/**
+ * Start baking a volume against the still meshes under `root`. Step the task between frames. The volume lights
+ * nothing until the bake is done; one that is baked again keeps its old light until then.
+ */
+export function startLightProbeBake3D(volume: LightProbeVolume3D, root: Object3D, options?: LightProbeBakeOptions3D): BakeTask3D<LightProbeVolume3D>;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/BakeTask3D.d.ts' {
+/** How far a task has come: the share done of the stage it is in, 0 to 1. */
+export interface BakeProgress3D {
+    done: number;
+    total: number;
+}
+/**
+ * Work that runs a few milliseconds at a time. Call `step(milliseconds, now)` once a frame until it returns true, or
+ * `finish()` to do all that is left at once, as a loading screen can.
+ */
+export class BakeTask3D<T> {
+    #private;
+    constructor(work: Generator<void, T, void>, progress: BakeProgress3D);
+    /** True once the result is there. */
+    get done(): boolean;
+    /** True after `cancel()`, or after the work failed. */
+    get stopped(): boolean;
+    /** From 0 to 1. */
+    get progress(): number;
+    /** What was made, once `done`. */
+    get result(): T | undefined;
+    /**
+     * Works until about `milliseconds` have passed by the clock `now`, such as `() => performance.now()`, and returns
+     * whether the task is finished. It overruns by one small piece at most.
+     */
+    step(milliseconds: number, now: () => number): boolean;
+    /** Does all the work that is left and returns the result. */
+    finish(): T;
+    /** Stops the work and lets go of what it held. */
+    cancel(): void;
+    private advance;
+}
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/BakeGeometry3D.d.ts' {
+import type { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
+import type { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import { Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
+import type { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+/** The most triangles one bake looks at. */
+export const BAKE3D_LIMITS: Readonly<{
+    readonly maxTriangles: 4194304;
+}>;
+/** Which of a scene's meshes stop and return light in a bake. */
+export interface BakeSceneOptions3D {
+    /** Only meshes on these layers. */
+    readonly layerMask?: number;
+    /**
+     * Return false to leave a mesh out: doors, furniture that moves, thin leaves, and props smaller than the distance
+     * between probes, on which a probe that falls inside one draws an edge. Skinned and see-through meshes are
+     * always left out. Of a `Lod3D` or a terrain the finest level alone counts, and of `MassInstances3D` the coarsest
+     * model, at each of its instances.
+     */
+    readonly filter?: (mesh: Mesh3D) => boolean;
+    /**
+     * The linear colour a material sends light back in, for what the engine cannot tell by itself, such as a picture the
+     * browser decoded or a custom shader. Return undefined to use the material's own colour.
+     */
+    readonly albedo?: (material: Material3D) => ArrayLike<number> | undefined;
+}
+/** What a ray met; `BakeGeometry3D.trace` writes it. */
+export interface BakeHit3D {
+    distance: number;
+    triangle: number;
+    /** True when the ray met the side the surface faces away from: it started inside something solid. */
+    back: boolean;
+}
+/** Triangles of a scene near a box, sorted into a tree of boxes. */
+export class BakeGeometry3D {
+    #private;
+    readonly triangleCount: number;
+    constructor(triangles: Float32Array, albedo: Float32Array, doubleSided: Uint8Array, nodes: Float32Array, triangleCount: number);
+    /** Copy the sorted triangle soup for an external accelerator. Its primitive IDs match CPU hits. */
+    copyPositions(): Float32Array;
+    albedo(triangle: number, channel: number): number;
+    /** Writes the unit normal of the side the triangle faces. */
+    normal(out: Float64Array, triangle: number): void;
+    /** Finds the nearest triangle along a unit direction and returns whether there is one; with `any`, stops at the first. */
+    trace(hit: BakeHit3D, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, far: number, any: boolean): boolean;
+    /** How far along a ray a node's box begins, or infinity when the ray misses it or it lies past `far`. */
+    private enter;
+}
+/**
+ * Gathers the still, solid triangles that touch a world-space box, `[minX, minY, minZ, maxX, maxY, maxZ]`, and sorts
+ * them. World matrices are brought up to date first.
+ */
+export function gatherBakeGeometry3D(root: Object3D, box: ArrayLike<number>, options?: BakeSceneOptions3D): Generator<void, BakeGeometry3D, void>;
+/** Native ray tracing consumes plain positions. Stop before allocating another level or building a second CPU BVH. */
+export function captureLiveGeometry3D(root: Object3D, options: BakeSceneOptions3D, limit: number): {
+    positions: Float32Array<ArrayBuffer>;
+    albedo: Float32Array<ArrayBuffer>;
+};
+export function bakeDraws3D(geometry: Geometry3D, materials: Mesh3D['material']): {
+    start: number;
+    end: number;
+    material: Material3D;
+}[];
+/** A frozen scene for offline ray queries. Indices refer to this snapshot alone. */
+export interface RayScene3D {
+    /** Nine floats per world-space triangle. Changing this copy cannot affect the CPU reference. */
+    readonly positions: Float32Array;
+    /** Linear diffuse RGB per primitive, in the same order. */
+    readonly albedo: Float32Array;
+    /** Intersect both sides, returning the nearest forward hit, or undefined. */
+    intersect(origin: ArrayLike<number>, direction: ArrayLike<number>, reach: number): BakeHit3D | undefined;
+}
+/** Gather the same static geometry used by probe baking for offline CPU and native ray queries. */
+export function captureRayScene3D(root: Object3D, options?: BakeSceneOptions3D): RayScene3D;
+}
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts' {
 import { Resource3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts';
 /** An array of vertex data. */
@@ -13221,6 +14028,7 @@ export interface MorphTarget3D {
     readonly position?: Float32Array;
     readonly normal?: Float32Array;
 }
+export let glbCornerCount3D: (geometry: Geometry3D) => number;
 /** The vertices of a mesh: its attributes and indices, its groups and morph targets, and calls that compute normals and tangents. */
 export class Geometry3D extends Resource3D {
     #private;
@@ -13283,7 +14091,7 @@ import { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/renderi
 import { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
 import type { SpriteMaterialOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
 import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
-/** The most bones, instances and materials a mesh has. */
+/** The most bones, instances and materials a mesh has. See MAX_MORPH_INFLUENCES_3D for blending. */
 export const MESH3D_LIMITS: Readonly<{
     readonly maxBones: 1024;
     readonly maxInstances: 1048576;
@@ -13337,6 +14145,15 @@ export class Mesh3D extends Object3D {
     get canInstance(): boolean;
     /** Material for a geometry group index, falling back to the first slot. */
     materialAt(index: number): Material3D;
+    /**
+     * How many morph targets this mesh blends at once: a whole number from 8, the default, to 32. While more targets than
+     * that have a weight, the largest weights are drawn and the rest are left out. Above 8 a mesh with more than 8
+     * targets is drawn by a shader of its own, chosen by this number and never by how many targets move, so set it when
+     * the model is loaded; `preparePipelines` on WebGPU and `preparePrograms` on WebGL2 then have the shader ready.
+     * Targets at 0 cost nothing.
+     */
+    get maxMorphInfluences(): number;
+    set maxMorphInfluences(value: number);
     /** Keep the weight array the same length as the geometry's morph target list. */
     syncMorphWeights(): void;
     /** Attach a skeleton; the current world matrix becomes the bind matrix. */
@@ -13411,7 +14228,176 @@ export class Sprite3D extends Mesh3D {
 }
 /** Makes a sprite: a picture that always faces the camera. */
 export function createSprite3D(options?: SpriteMaterialOptions3D): Sprite3D;
+/** One detached, exclusively owned part. Geometry, textures and materials may still be shared. */
+export interface CharacterPart3D {
+    readonly node: Object3D;
+    /** Attach a rigid prop in this named bone's local space. */
+    readonly joint?: string;
+    /** Bind a single mesh to the live skeleton, without recapturing the animated pose. */
+    readonly skin?: boolean;
+    /** Bind pose in skeleton space. Defaults to the mesh's saved bind matrix. */
+    readonly bindMatrix?: ArrayLike<number>;
+    /** Supply the authored bone order to reject an incompatible skeleton. */
+    readonly jointNames?: readonly string[];
+    /** Slots to conceal while this part is visible. */
+    readonly hide?: readonly string[];
+    /** Return a detached part to its owner, including abandoned loads. */
+    release?(): void;
+}
+/** A null part removes the slot. Loaders can stop expensive work early when cancelled() becomes true. */
+export type CharacterSource3D = CharacterPart3D | null | ((request: {
+    readonly slot: string;
+    cancelled(): boolean;
+}) => CharacterPart3D | null | PromiseLike<CharacterPart3D | null>);
+/** Slot changes commit together. They resolve false when superseded and reject on failure. */
+export interface CharacterAssembly3D {
+    /** Last synchronous error from a release hook. Cleanup never changes the outcome of a swap. */
+    readonly lastReleaseError: unknown;
+    get(slot: string): Object3D | undefined;
+    equip(slot: string, source: CharacterSource3D): Promise<boolean>;
+    apply(changes: Readonly<Record<string, CharacterSource3D>>): Promise<boolean>;
+    /** Cancel pending loads and detach every part. Does not dispose the skeleton or shared resources. */
+    dispose(): void;
+}
+/** Assemble clothing and props on one existing character. No per-frame work or additional skeleton is required. */
+export function createCharacterAssembly3D(root: Object3D, skeleton: Skeleton3D): CharacterAssembly3D;
 export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SkyLight3D.d.ts' {
+/**
+ * The nine terms, each a colour with a fourth value of 0, in the order of the light they stand for along a unit
+ * direction (x, y, z): 1, x, y, z, x² - z², y² - z², 2xy, 2xz, 2yz. Written this way rather than in normalized
+ * harmonics, so that a shader needs no constants to read them.
+ */
+export const SKY_LIGHT_TERMS_3D = 9;
+/**
+ * Distant light of every direction: what light probes are lit by. Add the parts of a sky to it, and clear it before
+ * adding them again. Colours are linear, in the units of lights: a surface of colour 1 that faces a directional
+ * light of intensity 1 looks as bright as one under an ambient light of intensity 1.
+ */
+export class SkyLight3D {
+    /** Nine colours, four numbers each; see `SKY_LIGHT_TERMS_3D` for their order. */
+    readonly coefficients: Float32Array<ArrayBuffer>;
+    clear(): this;
+    copy(source: SkyLight3D): this;
+    /** Adds another sky's light, `scale` times over. */
+    add(source: SkyLight3D, scale?: number): this;
+    /** Adds the same light from everywhere, as an ambient light gives. */
+    addAmbient(r: number, g: number, b: number): this;
+    /** Adds what a hemisphere light gives: `sky` on surfaces that face up, `ground` on those that face down. */
+    addHemisphere(sky: ArrayLike<number>, ground: ArrayLike<number>, scale?: number): this;
+    /** What a diffuse surface of colour 1 that faces along the unit `normal` sends back under all of this light. */
+    irradiance(out: Float32Array | number[], normal: ArrayLike<number>): Float32Array | number[];
+}
+/** Adds one direction's share of a light to the nine terms: `weight` is its part of the whole sphere. */
+export function addRadianceSample3D(c: Float32Array | Float64Array, x: number, y: number, z: number, r: number, g: number, b: number, weight: number): void;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/ReflectionProbe3D.d.ts' {
+import { Resource3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts';
+/** The most reflection probes a scene uses at once. */
+export const REFLECTION_PROBES3D_LIMITS: Readonly<{
+    readonly maxProbes: 16;
+}>;
+/** Numbers a probe takes in the table a shader reads. */
+export const REFLECTION_PROBE_FLOATS_3D = 16;
+/** A place to take a picture of the surroundings from, and the box it stands for. Metres, in the world. */
+export interface ReflectionProbeOptions3D {
+    /** Least corner of the box, on the inner faces of the room's walls, before turning. */
+    readonly min: ArrayLike<number>;
+    /** Greatest corner. */
+    readonly max: ArrayLike<number>;
+    /** Where the picture is taken; the middle of the box by default. Keep it clear of furniture. */
+    readonly position?: ArrayLike<number>;
+    /** Turn about the box's middle in radians. */
+    readonly yaw?: number;
+    /** Distance outside the box over which the picture gives way to the next one or to the sky. 0.5 by default. */
+    readonly fade?: number;
+    readonly intensity?: number;
+    /** Where boxes overlap the higher one is used first; equal ones go smallest first. */
+    readonly priority?: number;
+    /** Which layers the picture shows; all by default. Leave out what moves, and stand-ins that only cast shadows. */
+    readonly layerMask?: number;
+    /** Nearest and farthest distance the picture shows, 0.1 and 1000 by default. */
+    readonly near?: number;
+    readonly far?: number;
+    readonly name?: string;
+}
+/** One reflection probe. Call `touch()` after moving walls or furniture to have its picture taken again. */
+export class ReflectionProbe3D extends Resource3D {
+    readonly min: Float32Array;
+    readonly max: Float32Array;
+    readonly position: Float32Array;
+    readonly yaw: number;
+    fade: number;
+    intensity: number;
+    readonly priority: number;
+    layerMask: number;
+    readonly near: number;
+    readonly far: number;
+    constructor(options: ReflectionProbeOptions3D);
+    get volume(): number;
+    /**
+     * The probe as a shader reads it: 16 numbers. Where the picture was taken and which picture it is; half the box's
+     * size and the fade; the box's middle and how much the probe counts, 0 to 1; cosine and sine of the turn and the
+     * brightness to show the picture at.
+     */
+    writeTable(out: Float32Array, offset: number, picture: number, weight: number, brightness: number): void;
+}
+/** The order probes are used in: by priority, then the smallest box, then the first made. It never changes with the view. */
+export function compareReflectionProbes3D(a: ReflectionProbe3D, b: ReflectionProbe3D): number;
+/**
+ * How much of each probe's picture a surface uses, as the shader works it out: 1 in the box, falling to 0 over the
+ * fade outside it, and nothing on the far side of the box's own walls. Rows are taken in order and each leaves the
+ * rest to the next, so every weight changes smoothly with the place. Returns what is left for the sky.
+ */
+export function weighReflectionProbes3D(out: Float32Array | Float64Array | number[], table: ArrayLike<number>, count: number, position: ArrayLike<number>, normal: ArrayLike<number>): number;
+/** Where to look in a probe's picture to see what a ray from a surface meets: the ray is followed to the box's walls. */
+export function bendReflection3D(out: Float32Array | Float64Array | number[], table: ArrayLike<number>, index: number, position: ArrayLike<number>, direction: ArrayLike<number>): void;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Weather3D.d.ts' {
+/** The weather to start with. What is left out is dry and still. */
+export interface WeatherOptions3D {
+    /** How wet surfaces are, 0 to 1. */
+    readonly wetness?: number;
+    /** How much snow lies, 0 to 1. */
+    readonly snow?: number;
+    /** How hard it rains, 0 to 1. */
+    readonly rain?: number;
+    /** Where the wind blows to over the ground, as x and z; any length but 0. */
+    readonly windDirection?: readonly [number, number];
+    /** Wind speed in meters a second: 2 stirs leaves, 10 bends branches, 25 is a storm. At most 100. */
+    readonly windStrength?: number;
+    /** How much the wind comes in gusts, 0 for a steady wind to 1. */
+    readonly gustiness?: number;
+}
+/** The weather of a scene; set `scene.weather` to it and change its fields at any time. */
+export class Weather3D {
+    #private;
+    constructor(options?: WeatherOptions3D);
+    /** How wet surfaces are, 0 to 1. Rain does not raise it: the game decides how fast the ground soaks and dries. */
+    get wetness(): number;
+    set wetness(value: number);
+    /** How much snow lies, 0 to 1. */
+    get snow(): number;
+    set snow(value: number);
+    /** How hard it rains, 0 to 1. */
+    get rain(): number;
+    set rain(value: number);
+    /** How much the wind comes in gusts, 0 for a steady wind to 1. */
+    get gustiness(): number;
+    set gustiness(value: number);
+    /** Wind speed in meters a second, 0 to 100. */
+    get windStrength(): number;
+    set windStrength(value: number);
+    /** Where the wind blows to: x and z of a vector of length 1. Change it with `setWindDirection`. */
+    get windDirection(): readonly [number, number];
+    /** Turn the wind to blow towards (x, z), of any length but 0. */
+    setWindDirection(x: number, z: number): void;
+}
+/** Makes the weather of a scene; dry and still unless told otherwise. */
+export function createWeather3D(options?: WeatherOptions3D): Weather3D;
+/** What makes the same weather again. @internal */
+export function weatherOptions3D(weather: Weather3D): WeatherOptions3D;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Water3D.d.ts' {
 import { type DetailTier3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/detail3D.d.ts';
@@ -13531,6 +14517,17 @@ export interface WaterOptions3D {
     readonly depth?: number;
     /** Grid cells per side; waves need vertices to move. Default 96. */
     readonly segments?: number;
+    /** Cells on each axis, from 1 to 1024. Each omitted axis uses segments. */
+    readonly segmentsX?: number;
+    readonly segmentsZ?: number;
+    /** Filter vertex waves by spacing on a unit-scale grid. Defaults on for per-axis grids only. */
+    readonly filterWaves?: boolean;
+    /** Attenuate the planar reflection under foam. Off by default. */
+    readonly reflectionMask?: boolean;
+    /** Soften the planar reflection according to roughness. Off by default. */
+    readonly reflectionBlur?: boolean;
+    /** Reject offset refraction taps that would sample a foreground object. Off by default. */
+    readonly refractionDepthTest?: boolean;
     /** Tint of the water, 0xRRGGBB. */
     readonly color?: number;
     /** Height of the largest wave above and below the rest level. Default 0.15. */
@@ -13541,6 +14538,8 @@ export interface WaterOptions3D {
     readonly speed?: number;
     /** Direction the main wave travels in, as [x, z]. */
     readonly direction?: readonly [number, number];
+    /** Optional short wind waves in the shading normal. Swell direction and heights remain independent. */
+    readonly windDirection?: readonly [number, number];
     /** 0 gives rounded swells, 1 pulls crests into sharper peaks. Default 0.5. */
     readonly steepness?: number;
     /** Strength of the fine surface ripples. Default 0.12. */
@@ -13577,16 +14576,16 @@ export class Water3D extends Mesh3D {
     /** Seconds the waves have been running; set it to keep several clients in step. */
     get time(): number;
     set time(value: number);
+    /** Turn short waves along the shortest arc in simulation seconds. Supply windDirection at construction. */
+    turnWind(direction: readonly [number, number], seconds: number): void;
     get amplitude(): number;
     set amplitude(value: number);
     /** Advance the waves by a time step in seconds. */
     update(deltaSeconds: number): void;
-    /**
-     * World height of the surface at a world point now, for floating objects.
-     * It ignores the sideways pull of steep waves, so it is exact at steepness 0
-     * and close otherwise.
-     */
+    /** World height at a world point. The legacy analytic surface ignores sideways pull. */
     heightAt(x: number, z: number): number;
+    /** Height relative to still water. Filtered grids sample displaced triangles at unit scale. */
+    waveHeightAt(x: number, z: number): number;
     /**
      * Draw the scene's mirror image for this frame; call it before rendering
      * the main view. Returns false, and draws nothing, when the camera is under
@@ -13652,6 +14651,13 @@ export {};
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/post3D.d.ts' {
 import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
 import type { ToneMapping3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/frame3D.d.ts';
+import type { AutoExposure3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postExposure3D.d.ts';
+import type { ColorGrade3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postLut3D.d.ts';
+import type { MotionBlur3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postMotionBlur3D.d.ts';
+import type { PostPass3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postPass3D.d.ts';
+import type { ScreenReflections3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postReflections3D.d.ts';
+import type { TemporalAA3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/temporal3D.d.ts';
+export { TEMPORAL_RESOLVE_ALPHA_WGSL_3D, TEMPORAL_RESOLVE_WGSL_3D, TEMPORAL_SHARPEN_ALPHA_WGSL_3D, TEMPORAL_SHARPEN_WGSL_3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/temporalShaders3D.d.ts';
 /**
  * A full-screen hook that runs after ambient occlusion and bloom and before
  * tone mapping. Supply the function in each shading language you target:
@@ -13730,6 +14736,24 @@ export interface PostProcessSettings3D {
     /** Optional application pass; see CustomPost3D. */
     custom: CustomPost3D | undefined;
     /**
+     * Passes of your own from `createPostPass3D`, any number of them. The stage and `order` of each say where in the
+     * chain it runs. Empty by default. A pass this backend has no shader for is skipped; `renderer.info.features` tells.
+     */
+    passes?: PostPass3D[];
+    /**
+     * Size the scene is drawn at, as a share of the output's edges from 0.5 to 1. Below 1 the scene, its ambient
+     * occlusion, `custom` and the `scene` passes run at the smaller size, and the picture is scaled up smoothly before
+     * the rest of the chain. `renderer.info.internalWidth` and `internalHeight` tell the size. 1 by default.
+     */
+    renderScale?: number;
+    /**
+     * Temporal anti-aliasing from `createTemporalAA3D`: every frame samples other places within its pixels, and the
+     * frames are gathered into one steady picture of the output's size, in place of the smooth scaling of `renderScale`.
+     * It takes the place of `msaa` and `fxaa`. WebGPU only; WebGL2 draws as without it, and `renderer.info.features`
+     * then says `temporal: 'unavailable'`. Undefined by default.
+     */
+    temporal?: TemporalAA3D | undefined;
+    /**
      * Layer bits of the objects to outline; 0 turns outlines off. Give the
      * objects one of these bits in `layers` and they are traced on screen, even
      * where something stands in front of them.
@@ -13739,6 +14763,17 @@ export interface PostProcessSettings3D {
     outlineColor: [number, number, number];
     /** Outline width in pixels. */
     outlineThickness: number;
+    /**
+     * Reflections of what the picture shows, from `createScreenReflections3D`. WebGPU, with a perspective camera; the
+     * scene is then drawn without `msaa`.
+     */
+    reflections?: ScreenReflections3D | undefined;
+    /** Exposure that follows the light of the picture, from `createAutoExposure3D`. */
+    autoExposure?: AutoExposure3D | undefined;
+    /** A color table over the finished picture, from `createColorGrade3D`. */
+    lut?: ColorGrade3D | undefined;
+    /** What moves smears along its path, from `createMotionBlur3D`. WebGPU; the scene is then drawn without `msaa`. */
+    motionBlur?: MotionBlur3D | undefined;
 }
 /** Camera values the depth-reading passes need. */
 export interface PostView3D {
@@ -13769,21 +14804,79 @@ export const POST_VERTEX_GLSL_3D = "#version 300 es\nout vec2 vUv;\nvoid main() 
 /** uA: radius, intensity, bias. Writes occlusion (1 = open) to every channel. */
 export const POST_SSAO_GLSL_3D: string;
 /** uA: xy source texel, z threshold, w knee. uB.x: 1 applies the brightness prefilter. */
+export function postDownGlsl3D(exposure?: string): string;
 export const POST_DOWN_GLSL_3D: string;
 /** uA.xy: source texel. Drawn with additive blending onto the next larger level. */
 export const POST_UP_GLSL_3D: string;
 /** uA: focus distance, sharp half-range, largest radius in pixels. Blurs by distance from the focused zone. */
 export const POST_DOF_GLSL_3D: string;
-/** uA: bloom scale, tone mapping, sRGB encode, vignette. uB: saturation, contrast, brightness. */
-export function postCompositeGlsl3D(customPost?: string): string;
+/** `exposure` and `grade` as in the WGSL below. */
+export function postCompositeGlsl3D(customPost?: string, exposure?: string, grade?: string): string;
 /** uA.xy: source texel; uA.z: 1 converts the sRGB-encoded result back to linear for an encoding target. */
 export const POST_FXAA_GLSL_3D: string;
 export const POST_SSAO_WGSL_3D: string;
+/** `exposure` declares `fn exposure() -> f32`: what is bright is then told by the light the picture is shown with. */
+export function postDownWgsl3D(exposure?: string): string;
 export const POST_DOWN_WGSL_3D: string;
 export const POST_UP_WGSL_3D: string;
 export const POST_DOF_WGSL_3D: string;
-export function postCompositeWgsl3D(customPost?: string): string;
+/**
+ * `exposure` and `grade` are what effects put in, with the functions `exposure` and `gradeOf`. A grade is looked up
+ * by the encoded color, so the outline after it is mixed encoded as well, and a target that encodes gets linear light
+ * back.
+ */
+export function postCompositeWgsl3D(customPost?: string, exposure?: string, grade?: string): string;
 export const POST_FXAA_WGSL_3D: string;
+/** Occlusion and the custom hook applied to the scene ahead of the composite, at the scene's own size. */
+export function postSettleGlsl3D(customPost?: string): string;
+export function postSettleWgsl3D(customPost?: string): string;
+export const POST_UPSCALE_GLSL_3D: string;
+export const POST_UPSCALE_WGSL_3D: string;
+/** uA.z: 1 converts the sRGB-encoded picture back to linear for an encoding target. */
+export const POST_COPY_GLSL_3D: string;
+export const POST_COPY_WGSL_3D: string;
+/** The vertex stage put before the source of an engine effect; see PostContext3D.pipeline. */
+export const POST_VERTEX_WGSL_3D = "\nstruct VertexOutput { @builtin(position) position: vec4f, @location(0) uv: vec2f }\n@vertex fn vertexMain(@builtin(vertex_index) index: u32) -> VertexOutput {\n    let p = vec2f(f32((index << 1u) & 2u), f32(index & 2u));\n    // Texture rows run top-down, so V is flipped relative to clip space.\n    return VertexOutput(vec4f(p * 2.0 - 1.0, 0.0, 1.0), vec2f(p.x, 1.0 - p.y));\n}\n";
+/** The scene's depth, read at its nearest texel, written as the depth of a larger or smaller attachment. */
+export const POST_DEPTH_COPY_GLSL_3D = "#version 300 es\nprecision highp float;\nuniform highp sampler2D uDepth;\nin vec2 vUv;\nout vec4 outColor;\nvoid main() {\n    ivec2 size = textureSize(uDepth, 0);\n    gl_FragDepth = texelFetch(uDepth, clamp(ivec2(vUv * vec2(size)), ivec2(0), size - 1), 0).r;\n    outColor = vec4(0.0);\n}";
+export const POST_DEPTH_COPY_WGSL_3D: string;
+/**
+ * What the scene pass writes beside its color, read back. Normals: world normal folded into rg by its octahedron,
+ * roughness in b, a above one half where a surface wrote them. Velocities: the part of the screen a point moved since
+ * the last frame, x right and y down; values past 2 stand where nothing was written.
+ */
+export const POST_SURFACE_WGSL_3D = "\nfn normalWritten(texel: vec4f) -> bool { return texel.a > 0.5; }\nfn unfoldNormal(texel: vec4f) -> vec3f {\n    let e = texel.rg * 2.0 - 1.0;\n    var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y));\n    if (n.z < 0.0) { n = vec3f((1.0 - abs(e.yx)) * select(vec2f(-1.0), vec2f(1.0), e >= vec2f(0.0)), n.z); }\n    return normalize(n);\n}\nfn velocityWritten(texel: vec4f) -> bool { return abs(texel.x) < 2.0; }\n";
+/** What POST_SURFACE_WGSL_3D takes for "not written", as an 8-bit normal and a half-float velocity texel. */
+export const POST_UNWRITTEN_3D: Readonly<{
+    readonly normal: 0;
+    readonly velocityHalf: 17408;
+    readonly velocity: 4;
+}>;
+/** Floats of the uniform block of a list pass, and where its members start. */
+export const POST_PASS_FLOATS_3D = 148;
+export const POST_PASS_OFFSETS_3D: Readonly<{
+    readonly custom: 0;
+    readonly viewProjection: 64;
+    readonly previousViewProjection: 80;
+    readonly cameraMatrix: 96;
+    readonly inverseProjection: 112;
+    readonly size: 128;
+    readonly resolution: 132;
+    readonly time: 136;
+    readonly cameraPosition: 140;
+    readonly output: 144;
+}>;
+/** Vectors of the block behind `postData`, whatever length a pass's data has: the rest is zero. */
+export const POST_DATA_VECTORS_3D = 256;
+/**
+ * A pass of the application's list. Its source is put between these names and the entry point; `data` when it calls
+ * postData().
+ */
+export function postPassWgsl3D(source: string, data?: boolean): string;
+/** The same for WebGL2, where no normals or velocities are written: both come from depth. */
+export function postPassGlsl3D(source: string, data?: boolean): string;
+export { EXPOSURE_ADAPT_GLSL_3D, EXPOSURE_METER_GLSL_3D, EXPOSURE_REDUCE_GLSL_3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postExposure3D.d.ts';
+export { POST_EFFECTS_3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postEffects3D.d.ts';
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/frame3D.d.ts' {
 import type { Disposable } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
@@ -13794,8 +14887,10 @@ export { cascadeSplits3D } from '__egret_types_egret3d__/packages/engine/dist/re
 import type { Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
 import type { Scene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
 import type { RenderList3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/RenderList3D.d.ts';
+import type { TextureStreamingInfo3D, TextureStreamingSettings3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/textureStreaming3D.d.ts';
+import type { FeatureStatus3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/featureReport3D.d.ts';
 import type { PostProcessSettings3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/post3D.d.ts';
-import type { CompressedFormat3D, RenderTarget3D, TextureColorSpace3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import type { BlockFormat3D, CompressedFormat3D, RenderTarget3D, TextureColorSpace3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
 /** How a renderer maps bright colors into the screen's range. */
 export type ToneMapping3D = 'none' | 'reinhard' | 'aces';
 /**
@@ -13839,6 +14934,19 @@ export interface Renderer3DInfo {
      * multisampled format on the device, 1 otherwise and before the first such frame. The built-in renderers set it.
      */
     postSamples?: number;
+    /**
+     * Size in pixels the last frame's scene was drawn at. It is smaller than the output while `postProcess.renderScale`,
+     * or dynamic resolution inside the chain, makes it so. The built-in renderers set it.
+     */
+    internalWidth?: number;
+    internalHeight?: number;
+    /**
+     * What became of the optional things the last frame asked for, by name: `renderScale`, `msaa` of a post-processed
+     * picture, `pass:` and the key of each pass of `postProcess.passes`, and the engine's larger effects and materials.
+     * A name that is absent was not asked for. A frame is drawn without what is `unavailable` or `failed` here, so a game
+     * reads this to offer another setting.
+     */
+    features?: Record<string, FeatureStatus3D>;
     /** Live logical byte counts for material 2D textures on this device. Uploads cover replacements only. */
     textureResidency?: Readonly<{
         residentBytes: number;
@@ -13850,6 +14958,8 @@ export interface Renderer3DInfo {
         failures: number;
         evictions: number;
     }>;
+    /** What the textures made by `loadStreamedTexture3D` hold and have uploaded. Absent on a backend without streaming. */
+    textureStreaming?: TextureStreamingInfo3D;
 }
 /** What both world3d backends provide; views and tools depend on this only. */
 export interface Renderer3D extends Disposable {
@@ -13863,6 +14973,8 @@ export interface Renderer3D extends Disposable {
     toneMapping: ToneMapping3D;
     exposure: number;
     shadowsEnabled: boolean;
+    /** Budget and pace of the textures made by `loadStreamedTexture3D`. Absent on a backend without streaming. */
+    readonly textureStreaming?: TextureStreamingSettings3D;
     /** Bloom, color grading and FXAA; set `enabled` to turn the chain on. */
     readonly postProcess: PostProcessSettings3D;
     /**
@@ -13880,10 +14992,18 @@ export interface Renderer3D extends Disposable {
     autoClear: boolean;
     /** Draw to the canvas, or into `target`. Returns false when the device is lost. */
     render(scene: Scene3D, camera: Camera3D, target?: RenderTarget3D): boolean;
+    /**
+     * Make ready while a loading screen shows what the scene's first frame would otherwise wait for: WebGPU's pipelines,
+     * WebGL2's programs. Nothing is drawn or uploaded. `settings` are the post settings to prepare for, those in use
+     * unless given. Built-in renderers implement this. Custom renderers can omit it. False means nothing was prepared.
+     */
+    preparePipelines?(scene: Scene3D, camera: Camera3D, target?: RenderTarget3D, settings?: PostProcessSettings3D): Promise<boolean>;
     setSize(width: number, height: number, pixelRatio?: number): void;
     resizeToDisplaySize(pixelRatio?: number): boolean;
     /** True when textures in this compressed format can be used on this device, in `colorSpace` or else in both. */
     supportsCompressedFormat(format: CompressedFormat3D, colorSpace?: TextureColorSpace3D): boolean;
+    /** Also checks BC5 and unsigned BC6H on renderers that implement desktop block formats. */
+    supportsBlockFormat?(format: BlockFormat3D, colorSpace?: TextureColorSpace3D): boolean;
     /** RGBA8 pixels of a render target, top row first, in the sRGB encoding. */
     readRenderTargetPixels(target: RenderTarget3D): Promise<Uint8Array>;
 }
@@ -13895,6 +15015,7 @@ export const FRAME_OFFSETS_3D: Readonly<{
     readonly view: 16;
     readonly cameraPosition: 32;
     readonly fogColor: 36;
+    /** The fourth float is no part of the fog: the levels off at which a picture gathered from frames reads its maps. */
     readonly fogParams: 40;
     readonly ambient: 44;
     readonly hemisphereSky: 48;
@@ -13966,96 +15087,6 @@ export const TILED_LIGHTS_3D: Readonly<{
  */
 export function writeTiledLights3D(data: Float32Array, table: Float32Array, lights: readonly Light3D[], viewProjection: ArrayLike<number>, width: number, height: number, yDown: boolean, originX?: number, originY?: number): number;
 }
-declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Light3D.d.ts' {
-import type { ColorInput3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
-import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
-/** The kind of a light: ambient, hemisphere, directional, point or spot. */
-export type LightType3D = 'ambient' | 'hemisphere' | 'directional' | 'point' | 'spot';
-/** The most directional, point, tiled point and spot lights a scene lights, and the most shadows. */
-export const LIGHT3D_LIMITS: Readonly<{
-    readonly maxDirectional: 4;
-    readonly maxPoint: 8;
-    /** Point lights with a range lit through the tiled list, beyond the eight lit directly. */
-    readonly maxTiledPoint: 256;
-    readonly maxSpot: 4;
-    readonly maxShadows: 4;
-}>;
-/** How a light casts shadows: its map size, biases, range, extent, softness and cascades. */
-export interface LightShadow3D {
-    /**
-     * The edge, in texels, of this light's square tile in the shared shadow atlas. 0, the default, takes the largest
-     * tile a light can have: a quarter of the atlas, half its edge, which the renderer's quality sets. A positive value
-     * is rounded down to whole texels and capped at that quarter, so a smaller tile draws less for a softer shadow. A
-     * point light uses it for each of its four faces, and a cascaded light for each cascade.
-     */
-    mapSize: number;
-    /** Constant depth offset against shadow acne. */
-    bias: number;
-    /** Offset along the surface normal, in world units. */
-    normalBias: number;
-    near: number;
-    far: number;
-    /** Half extent of the orthographic volume used by directional lights. */
-    extent: number;
-    /** Percentage-closer filter radius in texels; 0 samples once. */
-    radius: number;
-    /**
-     * Number of cascades for a directional light, 1 to 4. Each cascade takes
-     * one atlas tile and follows the camera, so `extent` is ignored above 1.
-     * Only the first cascaded directional light in a scene is split.
-     */
-    cascades: number;
-    /** Distance from the camera, in world units, that cascaded shadows cover. */
-    cascadeDistance: number;
-    /** Split distribution: 0 spaces cascades evenly, 1 logarithmically. */
-    cascadeLambda: number;
-}
-/** A light to make: its color and intensity, and whether it casts shadows. */
-export interface LightOptions3D {
-    readonly color?: ColorInput3D;
-    readonly intensity?: number;
-    readonly castShadow?: boolean;
-}
-/** A point light to make: how far it reaches. */
-export interface PointLightOptions3D extends LightOptions3D {
-    /** Distance at which the light fades to zero; 0 means unbounded inverse-square falloff. */
-    readonly range?: number;
-}
-/** A spot light to make: its cone's angle and soft edge. */
-export interface SpotLightOptions3D extends PointLightOptions3D {
-    /** Half angle of the cone in radians. */
-    readonly angle?: number;
-    /** Fraction of the cone over which intensity falls off, in [0, 1]. */
-    readonly penumbra?: number;
-}
-/** A light in a scene: its kind and its shadow. */
-export class Light3D extends Object3D {
-    readonly lightType: LightType3D;
-    readonly color: Float32Array<ArrayBuffer>;
-    intensity: number;
-    /** Lower hemisphere color for hemisphere lights. */
-    readonly groundColor: Float32Array<ArrayBuffer>;
-    range: number;
-    angle: number;
-    penumbra: number;
-    readonly shadow: LightShadow3D;
-    constructor(lightType?: LightType3D);
-    clone(recursive?: boolean): this;
-    protected copyFrom(source: this): void;
-}
-/** Uniform light from every direction. */
-export function createAmbientLight3D(options?: LightOptions3D): Light3D;
-/** Sky color from above blending to a ground color from below (world Y axis). */
-export function createHemisphereLight3D(options?: LightOptions3D & {
-    readonly groundColor?: ColorInput3D;
-}): Light3D;
-/** Parallel rays, such as sunlight. Aim it with lookAt(). */
-export function createDirectionalLight3D(options?: LightOptions3D): Light3D;
-/** Makes a light that shines from a point in every direction. */
-export function createPointLight3D(options?: PointLightOptions3D): Light3D;
-/** Makes a light that shines from a point in a cone. */
-export function createSpotLight3D(options?: SpotLightOptions3D): Light3D;
-}
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/ShadowPlan3D.d.ts' {
 import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
 import type { Light3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Light3D.d.ts';
@@ -14120,6 +15151,7 @@ declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/R
 import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
 import type { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
 import { Light3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Light3D.d.ts';
+import type { MassView3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/massCull3D.d.ts';
 import type { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
 import { InstancedMesh3D, Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
 import type { Object3D, Scene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
@@ -14138,7 +15170,16 @@ export interface RenderItem3D {
     order?: number;
     /** What else must match for meshes to share an instanced draw: layers, receiving shadows, being instanceable at all. */
     group?: number;
+    /** For one level of a mass of instances: what the view shows of it. */
+    mass?: MassView3D | undefined;
+    /** Twice the level, and 1 more for its instances that are fading. */
+    massPart?: number;
 }
+/**
+ * A later beforeRender hook may change a mesh already in the list. Read the geometry's validated
+ * count again before uploading, including for shadow draws assembled outside the color list.
+ */
+export function requireDrawRange3D({ geometry, start, count }: RenderItem3D): void;
 /** What building a render list counted: nodes visited, culled, and lights dropped. */
 export interface RenderStats3D {
     visited: number;
@@ -14179,6 +15220,10 @@ export class RenderList3D {
      * same way. 0 draws every mesh on its own.
      */
     autoInstanceThreshold: number;
+    /** Set while the pass writes how far things moved: a mesh that moved is drawn on its own, as a batch cannot say so. */
+    motion: {
+        moved(mesh: Mesh3D): boolean;
+    } | undefined;
     /** How many instanced draws automatic instancing made in the last build, and how many meshes they stand for. */
     readonly instancing: {
         batches: number;
@@ -14233,10 +15278,2014 @@ export class RenderList3D {
     private coneMeetsView;
     private prepareMesh;
     private addMesh;
+    /** A mass of instances: an item for each level the camera sees, and one more for those of it that are fading. */
+    private addMass;
     private push;
     /** Drop pooled references so retired scene content can be collected. */
     clear(): void;
 }
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/massCull3D.d.ts' {
+/** Bytes and 32-bit words of one instance row. */
+export const MASS_ROW_BYTES_3D = 32;
+export const MASS_ROW_WORDS_3D = 8;
+/** The most levels of one kind of instance. */
+export const MASS_MAX_LEVELS_3D = 8;
+/** Numbers of one range in `MassView3D.ranges`: level, 1 when it fades, 1 when its rows are picked, first row, rows. */
+export const MASS_RANGE_STRIDE_3D = 5;
+/** Instances in blocks. Rows and spheres are in one order, block after block. */
+export interface MassBlocks3D {
+    /** Rows of 32 bytes, as `packMassRow3D` writes them. */
+    readonly rows: Uint32Array;
+    /** Centre and radius of each row in the space of the node; a radius below 0 hides the row from single tests. */
+    readonly spheres: Float32Array;
+    /** Rows that lie in blocks. */
+    readonly placed: number;
+    readonly blocks: number;
+    /** First row of each block, and the end of the last. */
+    readonly starts: Uint32Array;
+    /** Six numbers a block: the box around its centres. */
+    readonly centers: Float32Array;
+    /** Six numbers a block: the box around its spheres. */
+    readonly bounds: Float32Array;
+}
+/**
+ * Rings around the eye and the level each shows, nearest first. Distances run from the eye to an instance's centre, in
+ * the space of the node. The picture has a ring for each level; a shadow map may have fewer.
+ */
+export interface MassBands3D {
+    count: number;
+    /** Where each ring ends. */
+    readonly ends: Float64Array;
+    /** Where each ring begins to give way to the next; equal to its end where it does not fade. */
+    readonly fades: Float64Array;
+    /** The level each ring shows, always above that of the ring before. */
+    readonly shown: Uint8Array;
+    /** Blocks of this level and beyond are drawn whole when they cross the edge of the view. */
+    loose: number;
+}
+export function createMassBands3D(): MassBands3D;
+/** Add a ring out to `end`. One that is empty is left out, and one that shows what the ring before shows widens it. */
+export function addMassBand3D(bands: MassBands3D, level: number, end: number, fade: number): void;
+/** What one view draws. `ranges` holds `rangeCount` groups of `MASS_RANGE_STRIDE_3D` numbers. */
+export class MassView3D {
+    ranges: Uint32Array<ArrayBuffer>;
+    rangeCount: number;
+    /** First row of this view among the picked rows of the frame, and how many it has. */
+    pickedFirst: number;
+    pickedCount: number;
+    /** Instances drawn, a fading one counted at both of its levels. */
+    instances: number;
+    /** How near to the eye an instance of each level may stand at most, in the space of the node. */
+    readonly nearest: Float64Array<ArrayBuffer>;
+    /** The ranges of level `l` that do not fade are those from `starts[2 * l]` to `starts[2 * l + 1]`, the fading ones follow. */
+    readonly starts: Uint32Array<ArrayBuffer>;
+    /** What the view was collected from, to find one that has not changed: 24 planes and the eye. */
+    readonly key: Float64Array<ArrayBuffer>;
+    revision: number;
+    /** The frame it was last collected in. */
+    frame: number;
+}
+/** Rows picked one by one for every view of a frame, one view after another. */
+export class MassPicked3D {
+    rows: Uint32Array<ArrayBuffer>;
+    halves: Int16Array<ArrayBuffer>;
+    used: number;
+    /** Increases whenever the rows of the frame differ from those of the frame before. */
+    version: number;
+    frame: number;
+    /** Views are collected anew after this, in any order; one that comes in its old place unchanged keeps its rows. */
+    begin(): void;
+}
+/**
+ * One instance as 32 bytes: place and scale as four floats, the turn as four signed 16-bit shares, `tint` as
+ * `packMassTint3D` gives it, and two signed 16-bit shares: how far the row has faded, written when it is picked, and a
+ * number of its own from 0 to 1.
+ */
+export function packMassRow3D(rows: Uint32Array, row: number, x: number, y: number, z: number, scale: number, qx: number, qy: number, qz: number, qw: number, tint: number, own: number): void;
+/** Three linear shares of light in one word, as square roots: eight bits then tell dark tints apart too. */
+export function packMassTint3D(red: number, green: number, blue: number): number;
+/** Six inward planes of `projection * place`, so that instances can be tested in the space of their node. */
+export function massPlanes3D(out: Float64Array, projection: ArrayLike<number>, place: ArrayLike<number>): Float64Array;
+/**
+ * Collect what a view draws. `frustum` holds six inward planes and `eye` the main camera, both in the space of the
+ * node: a shadow map passes its own planes and the main camera's eye, so that a shadow has the level its caster shows.
+ * `revision` changes with the instances and the bands. Returns false when the view would draw exactly what it drew the
+ * last time.
+ */
+export function collectMassView3D(data: MassBlocks3D, bands: MassBands3D, revision: number, frustum: ArrayLike<number>, eye: ArrayLike<number>, view: MassView3D, picked: MassPicked3D): boolean;
+/** Sort rows into square blocks of `blockSize`. Rows whose radius was never set stay behind the last block. */
+export function buildMassBlocks3D(rows: Uint32Array, spheres: Float32Array, rowOf: Uint32Array, set: Uint8Array, blockSize: number): MassBlocks3D;
+/** Widen a block so that it still holds a row whose sphere has changed. */
+export function growMassBlock3D(data: MassBlocks3D, block: number, row: number): void;
+/** Writes the matrix that places a row in the space of its node; false for a row that is hidden or was never placed. */
+export function massRowPlace3D(out: Float32Array, rows: Uint32Array, row: number): boolean;
+/**
+ * Name the rows whose sphere a ray meets, with the matrix that places each: 16 numbers that are written over for the
+ * next. The ray lies in the space of the node; its direction may have any length.
+ */
+export function castMassRows3D(data: MassBlocks3D, origin: ArrayLike<number>, direction: ArrayLike<number>, visit: (row: number, place: ArrayLike<number>) => void): void;
+/** The block a row lies in. */
+export function massBlockOf3D(data: MassBlocks3D, row: number): number;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/textureStreaming3D.d.ts' {
+import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
+import type { RenderList3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/RenderList3D.d.ts';
+import { StreamedTexture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/StreamedTexture3D.d.ts';
+import { type Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+/** What the renderer keeps for a streamed texture; `fade` holds sampling at a coarser level while it eases in. */
+export interface StreamAllocation3D {
+    fade?: number;
+}
+/** A chain being filled on the device. It replaces the one in use when finished. */
+export interface StreamUpload3D {
+    /** Write whole rows of blocks of a level of the new chain. */
+    write(level: number, data: Uint8Array, row: number, rows: number): void;
+    /** Called once, after the last write. */
+    seal(): void;
+    poll(): 'pending' | 'ready' | 'failed';
+    finish(commit: boolean): void;
+}
+/** How a renderer uploads streamed levels. */
+export interface StreamBackend3D {
+    /** Whether levels that are on the device already are copied there, rather than read again. */
+    readonly copies: boolean;
+    streams(texture: StreamedTexture3D): boolean;
+    /** Make a chain that starts at `first`; where the device copies, levels from `kept` on come from the present one. */
+    begin(texture: StreamedTexture3D, first: number, present: number, kept: number): StreamUpload3D;
+}
+/** Limits and habits of texture streaming, changed at any time. A value out of range throws where it is set. */
+export class TextureStreamingSettings3D {
+    #private;
+    /**
+     * Bytes that streamed textures may hold on the graphics card, replacements under way included; 256 MiB by default.
+     * The levels a texture is opened with are never given up for it: a texture that comes into sight brings them at once,
+     * and room is made for them after.
+     */
+    get budgetBytes(): number;
+    set budgetBytes(value: number);
+    /** Bytes uploaded in one frame at most, or one row of blocks where a row takes more; 4 MiB by default. */
+    get uploadBytesPerFrame(): number;
+    set uploadBytesPerFrame(value: number);
+    /** Milliseconds of a frame after which no further upload begins; 1 by default. */
+    get uploadMsPerFrame(): number;
+    set uploadMsPerFrame(value: number);
+    /** Textures whose levels are read or wait for their upload at the same time; 4 by default. 0 begins no more reads. */
+    get maxReads(): number;
+    set maxReads(value: number);
+    /**
+     * How long to wait for a requested level range, in milliseconds of streaming. Defaults to 30000.
+     * Each frame counts at most 100 ms, so a suspended view does not spend its whole allowance.
+     * Zero disables the deadline. Time waiting for upload or a GPU fence does not count.
+     */
+    get readTimeoutMs(): number;
+    set readTimeoutMs(value: number);
+    /** Seconds in which a new level eases in, for each level; 0.3 by default, 0 shows it at once. */
+    get fadeSeconds(): number;
+    set fadeSeconds(value: number);
+    /** Levels every texture is coarser (above 0) or finer (below 0) than the screen shows; 0 by default. */
+    get detailBias(): number;
+    set detailBias(value: number);
+}
+/** What texture streaming holds and has done on this device. The numbers are live. */
+export interface TextureStreamingInfo3D {
+    /** Streamed textures on the device. */
+    readonly textures: number;
+    /** Of them, those whose format the device cannot draw: they are shown at their small levels, decoded. */
+    readonly unsupported: number;
+    readonly residentBytes: number;
+    /** Bytes of replacements under way, which exist beside the chains they replace. */
+    readonly pendingBytes: number;
+    /** The most the two have been together. */
+    readonly peakBytes: number;
+    /** Textures seen lately that are still coarser than they should be, or easing in. 0 when all is as sharp as the budget allows. */
+    readonly waiting: number;
+    readonly loading: number;
+    /** Levels by which every texture is kept coarser than the screen shows, so that the budget holds. */
+    readonly budgetBias: number;
+    readonly uploadedBytes: number;
+    /** Bytes and CPU milliseconds of uploads in the last frame, and the longest such time. */
+    readonly frameUploadBytes: number;
+    readonly frameUploadMs: number;
+    readonly peakUploadMs: number;
+    /** Reads and uploads that failed. Each is tried again after a pause. */
+    readonly failures: number;
+    readonly lastError: string;
+}
+export class TextureStreaming3D {
+    #private;
+    readonly owner: object;
+    readonly backend: StreamBackend3D;
+    readonly settings: TextureStreamingSettings3D;
+    constructor(owner: object, backend: StreamBackend3D, settings: TextureStreamingSettings3D);
+    /** Live counters. */
+    get info(): TextureStreamingInfo3D;
+    /** A streamed texture is on the device with its small levels. */
+    register(texture: StreamedTexture3D, entry: StreamAllocation3D): void;
+    release(texture: Texture3D): void;
+    /** Forget everything. Uploads of a lost device are left as they are. */
+    clear(lost: boolean): void;
+    /** Note what a list of draws shows, for a picture `height` pixels tall. */
+    observe(list: RenderList3D, camera: Camera3D, height: number): void;
+    /** A view of the picture is about to be drawn; `opens` says that it is the first of its frame. */
+    frame(opens: boolean): void;
+    /** Move the work on by one frame. */
+    advance(now: number): void;
+}
+/**
+ * The streaming work of one drawn view, before its first binding. The view that opens a frame moves the work on; a
+ * view drawn over it, such as the second half of a split screen, only says what it shows.
+ */
+export function streamTextures3D(streaming: TextureStreaming3D, list: RenderList3D, camera: Camera3D, height: number, renderer: {
+    readonly viewport: readonly number[] | undefined;
+    readonly autoClear: boolean;
+}, main: boolean): void;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/StreamedTexture3D.d.ts' {
+import { Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import type { BlockFormat3D, BlockPixels3D, TextureColorSpace3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import type { TextureOptions3D, TextureSource3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+/** Says that bytes asked for are no longer needed; a page's `AbortSignal` is one. */
+export interface TextureReadSignal3D {
+    readonly aborted: boolean;
+    readonly reason?: unknown;
+}
+/**
+ * Reads `length` bytes of a file from `offset`, or fewer where the file ends. The array is used once and may be a view
+ * of a larger one. It is asked again later when it rejects.
+ */
+export type TextureRangeReader3D = (offset: number, length: number, signal: TextureReadSignal3D) => Promise<Uint8Array>;
+/** How a streamed texture is opened, besides how it is sampled. */
+export interface StreamedTextureOptions3D extends TextureOptions3D {
+    /** The longest edge kept in memory from the start; 128 by default. Every texture takes this room for its whole life. */
+    readonly tailEdge?: number;
+    /**
+     * How finely this texture is read against what the screen shows: 2 asks for one level more, 0.5 for one less. 1 by
+     * default.
+     */
+    readonly detailScale?: number;
+    /** Refuse a file whose format the device cannot draw: give the renderer's `supportsBlockFormat`. */
+    readonly supports?: (format: BlockFormat3D, colorSpace: TextureColorSpace3D) => boolean;
+    readonly signal?: TextureReadSignal3D;
+}
+interface StoredLevel {
+    readonly offset: number;
+    readonly byteLength: number;
+}
+interface StreamedFile {
+    readonly read: TextureRangeReader3D;
+    readonly width: number;
+    readonly height: number;
+    readonly format: BlockFormat3D;
+    readonly levels: readonly StoredLevel[];
+    readonly tailLevel: number;
+    readonly tail: BlockPixels3D;
+}
+/**
+ * A texture that a renderer sharpens and blurs with its size on the screen, within `textureStreaming.budgetBytes`. Its
+ * `source` holds the small levels only; the renderer reads the others through `readLevels`. Use it as any `Texture3D`;
+ * its pixels cannot be replaced. Made by `createStreamedTexture3D` and `loadStreamedTexture3D`.
+ */
+export class StreamedTexture3D extends Texture3D {
+    #private;
+    /** Size of the largest level in the file. */
+    readonly width: number;
+    readonly height: number;
+    readonly format: BlockFormat3D;
+    readonly levelCount: number;
+    /** The first level that is always in memory; 0 when the whole file is small. */
+    readonly tailLevel: number;
+    /** See `StreamedTextureOptions3D.detailScale`; may be changed at any time. */
+    detailScale: number;
+    /** Use `createStreamedTexture3D`. */
+    constructor(file: StreamedFile, options: StreamedTextureOptions3D);
+    setSource(_source: TextureSource3D): void;
+    /** Bytes that levels `first` and smaller take on the graphics card. */
+    chainBytes(first: number): number;
+    /** Read levels `first` to `end - 1`, largest first. */
+    readLevels(first: number, end: number, signal: TextureReadSignal3D): Promise<readonly Uint8Array[]>;
+}
+/**
+ * Open a KTX2 file for streaming: its header and small levels are read now, the others when a renderer needs them. The
+ * file holds one 2D picture in BC1, BC3, BC5, BC6H, BC7, ETC2 or ASTC 4 x 4 blocks with its mip levels and no
+ * supercompression, as `tools/encode-textures3d.mjs` writes it; its sides are best powers of two. `read` gives ranges
+ * of the file.
+ */
+export function createStreamedTexture3D(read: TextureRangeReader3D, options?: StreamedTextureOptions3D): Promise<StreamedTexture3D>;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/featureReport3D.d.ts' {
+/**
+ * What became of something the last frame asked for: `active` when it was drawn, `unavailable` when this backend, this
+ * device or another setting rules it out and the frame was drawn without it, `failed` when its shader did not compile.
+ */
+export type FeatureStatus3D = 'active' | 'unavailable' | 'failed';
+/**
+ * One owner's names in a shared record. Each frame it says them again between `begin` and `end`, and those it no
+ * longer says are taken out; names of other owners are left alone. A frame that says the same again writes nothing.
+ */
+export class FeatureReport3D {
+    #private;
+    private readonly into;
+    constructor(into: Record<string, FeatureStatus3D>);
+    begin(): void;
+    set(name: string, status: FeatureStatus3D): void;
+    end(): void;
+    /** Say nothing any more. */
+    clear(): void;
+}
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/postExposure3D.d.ts' {
+import type { PostEffect3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postEffects3D.d.ts';
+/** Automatic exposure to make. */
+export interface AutoExposureOptions3D {
+    /** The least the picture is multiplied by, in bright light. Default 0.25. */
+    readonly min?: number;
+    /** The most it is multiplied by, in the dark. Default 4. */
+    readonly max?: number;
+    /** Stops added to what is measured: 1 is twice as bright, -1 half. Default 0. */
+    readonly compensation?: number;
+    /** Seconds until most of the change is made when the scene gets brighter; 0 is at once. Default 0.35. */
+    readonly brightTime?: number;
+    /** The same when it gets darker. Default 1.2. */
+    readonly darkTime?: number;
+    /** How much more the middle of the picture counts than its corners, 0 to 1. Default 0.5. */
+    readonly centerWeight?: number;
+    /** Multiply by this and measure nothing, so that a picture always comes out the same. */
+    readonly fixed?: number;
+}
+/** Settings of automatic exposure, for `renderer.postProcess.autoExposure`. They may change at any time. */
+export class AutoExposure3D {
+    #private;
+    enabled: boolean;
+    constructor(options?: AutoExposureOptions3D);
+    get min(): number;
+    get max(): number;
+    /** The least and the most the picture is multiplied by. */
+    setRange(min: number, max: number): void;
+    get compensation(): number;
+    set compensation(value: number);
+    get brightTime(): number;
+    set brightTime(value: number);
+    get darkTime(): number;
+    set darkTime(value: number);
+    get centerWeight(): number;
+    set centerWeight(value: number);
+    /** While set, the picture is multiplied by this and nothing is measured. */
+    get fixed(): number | undefined;
+    set fixed(value: number | undefined);
+    /** Take the next frame's exposure at once, without adapting: after a cut, a teleport or a loaded save. */
+    cut(): void;
+    /** How many times `cut` was called. */
+    get cuts(): number;
+}
+/** Makes the settings of automatic exposure. */
+export function createAutoExposure3D(options?: AutoExposureOptions3D): AutoExposure3D;
+/** An eighth of the size: r, the logarithm of the light times its weight; g, the weight. */
+export const EXPOSURE_METER_WGSL_3D: string;
+/** An eighth of the size again, until one pixel is left. */
+export const EXPOSURE_REDUCE_WGSL_3D: string;
+/** One pixel. r: what the picture is multiplied by; g: its logarithm, which the next frame goes on from. */
+export const EXPOSURE_ADAPT_WGSL_3D = "\nstruct Params {\n    a: vec4f, // lowest and highest stop, the stop of middle gray, the fixed stop\n    b: vec4f, // how much of the change is made when it gets brighter, and darker; center weight; 0 follow, 1 at once, 2 fixed\n}\n@group(0) @binding(0) var<uniform> params: Params;\n@group(0) @binding(1) var measured: texture_2d<f32>;\n@group(0) @binding(2) var before: texture_2d<f32>;\n@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {\n    var stop = params.a.w;\n    if (params.b.w < 1.5) {\n        let m = textureLoad(measured, vec2i(0), 0);\n        let aim = clamp(params.a.z - m.r / max(m.g, 1e-6), params.a.x, params.a.y);\n        let last = textureLoad(before, vec2i(0), 0).g;\n        stop = select(last + (aim - last) * select(params.b.y, params.b.x, aim < last), aim, params.b.w > 0.5);\n    }\n    return vec4f(exp2(stop), stop, 0.0, 1.0);\n}";
+/** For a shader that ends the picture: declares the pixel at `binding`, and `exposure()` reads it. */
+export function exposureWgsl3D(binding: number): string;
+export const EXPOSURE_METER_GLSL_3D: string;
+export const EXPOSURE_REDUCE_GLSL_3D: string;
+export const EXPOSURE_ADAPT_GLSL_3D: string;
+export const EXPOSURE_GLSL_3D = "\nuniform highp sampler2D uExposure;\nfloat exposure() { return texelFetch(uExposure, ivec2(0), 0).r; }\n";
+/** The share of a change made in `dt` seconds by one that makes 63 percent of it in `time`. */
+export function exposureShare3D(dt: number, time: number): number;
+export function writeExposureParams3D(out: Float32Array, settings: AutoExposure3D, dt: number, atOnce: boolean): void;
+/** Automatic exposure as a part of the pass that ends the chain. Every view adapts by itself. */
+export function makeAutoExposure3D(): PostEffect3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/postEffects3D.d.ts' {
+import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
+import type { Scene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import type { PostPartWebGL23D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postPartWebGL23D.d.ts';
+import type { PostProcessSettings3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/post3D.d.ts';
+import type { PostPassStage3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postPass3D.d.ts';
+import type { WebGPUMemoryTracker3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/webgpuMemory3D.d.ts';
+/**
+ * Where an effect stands. `temporal` lies between `scene` and `hdr`: it takes the picture at the size the scene was
+ * drawn and gives it at the output's. One temporal effect runs, the first that is active; ambient occlusion and
+ * `postProcess.custom` are then in the color before it, multisampling is off and FXAA is left out. `composite` draws
+ * no picture: such an effect puts code into the pass that ends the chain, and is recorded after `hdr`, ahead of bloom.
+ */
+export type PostEffectStage3D = PostPassStage3D | 'temporal' | 'composite';
+/** Code an effect puts into the composite, which keeps its program as it is while no effect does. */
+export interface PostCompositePart3D {
+    /** Names the code. A program is kept for each combination of keys. */
+    readonly key: string;
+    /**
+     * `exposure` defines `fn exposure() -> f32`: the color is multiplied by it after `postProcess.custom` and before
+     * `brightness` and the tone curve, and bloom picks what is bright by the result. `grade` defines
+     * `fn gradeOf(c: vec3f) -> vec3f`, called with the tone mapped, sRGB encoded picture before the outline is drawn.
+     */
+    readonly place: 'exposure' | 'grade';
+    /** What it binds, in order. */
+    readonly bindings: readonly Omit<GPUBindGroupLayoutEntry, 'binding' | 'visibility'>[];
+    /** Declares those bindings in group 0 from `first` on, and defines the function. */
+    wgsl(first: number): string;
+    /** The same for WebGL2. Without it that backend leaves the effect out. */
+    readonly webgl2?: PostPartWebGL23D;
+}
+/** A frame before its scene is drawn. */
+export interface PostFrame3D {
+    readonly settings: PostProcessSettings3D;
+    readonly scene: Scene3D;
+    /** Its matrices are up to date. */
+    readonly camera: Camera3D;
+    /** Stands for the view: this camera and what it draws into. A `WeakMap` or `forgetView` lets go of what hangs on it. */
+    readonly view: object;
+    readonly innerWidth: number;
+    readonly innerHeight: number;
+    readonly outputWidth: number;
+    readonly outputHeight: number;
+    /** The view this scene is drawn over, without clearing: both pictures are one, so both are sampled alike. */
+    readonly under: object | undefined;
+    /** Write here where in a pixel the scene is sampled, in clip space. It starts at 0 each frame. */
+    readonly jitter: Float32Array;
+}
+export type MutablePostFrame3D = {
+    -readonly [K in keyof PostFrame3D]: PostFrame3D[K];
+};
+/** What surrounds the scene, as its own surfaces are lit by it. The vectors are parts of the frame's block. */
+export interface PostEnvironment3D {
+    /** The scene's environment, or white without one, when `intensity` is 0. */
+    readonly cube: GPUTextureView;
+    readonly sampler: GPUSampler;
+    /** The roughest level of the cube. */
+    readonly lastMip: number;
+    readonly intensity: number;
+    /** Linear rgb. */
+    readonly ambient: Float32Array;
+    readonly hemisphereSky: Float32Array;
+    readonly hemisphereGround: Float32Array;
+    readonly fogColor: Float32Array;
+    /** x: 0 none, 1 linear with near and far in y and z, 2 exponential squared with the density in y. */
+    readonly fog: Float32Array;
+    /** `probeData` and `reflectionProbes` of a scene that has an IndirectLight3D, whether or not it is switched on. */
+    readonly probes: {
+        readonly data: GPUBufferBinding;
+        readonly pictures: GPUTextureView;
+    } | undefined;
+}
+type MutablePostEnvironment3D = {
+    -readonly [K in keyof PostEnvironment3D]: PostEnvironment3D[K];
+};
+/** The surroundings with the vectors of this frame block, which the renderer writes for each view. */
+export function postEnvironment3D(frame: Float32Array): MutablePostEnvironment3D;
+/** Makes an effect's pipelines before its first frame. `pipeline` is that of `PostContext3D`, and gives nothing yet. */
+export interface PostWarmup3D {
+    readonly device: GPUDevice;
+    readonly settings: PostProcessSettings3D;
+    /** Whether the surroundings will have `probes`. */
+    readonly probes: boolean;
+    /** Format of every surface `write()` gives. */
+    readonly format: GPUTextureFormat;
+    readonly seeThrough: boolean;
+    pipeline(name: string, source: string, layout: GPUBindGroupLayout, format: GPUTextureFormat | readonly GPUTextureFormat[], blend?: GPUBlendState): void;
+}
+/** One effect of one renderer. A constructor makes no GPU object: the first `record` or `warm` does. */
+export interface PostEffect3D {
+    /** Its name, also in `renderer.info.features`. */
+    readonly key: string;
+    readonly stage: PostEffectStage3D;
+    /** Smaller runs first. Below 0 it runs before the application's passes of its stage, from 0 on after them. */
+    readonly order: number;
+    /** Whether these settings ask for it. Called several times a frame, by the app as well: read settings only. */
+    active(settings: PostProcessSettings3D): boolean;
+    /** Whether it can work with what this camera sees. Where it cannot it is `unavailable`, and the scene writes nothing for it. */
+    fits?(camera: Camera3D): boolean;
+    /** POST_NEEDS_3D bits. The scene is drawn with the normals and velocities some active effect or pass needs. */
+    needs(settings: PostProcessSettings3D): number;
+    /** For the `composite` stage: what it puts there. The same object for as long as the effect lives. */
+    readonly composite?: PostCompositePart3D;
+    /** Called while it is active, before the scene is drawn: the place to move the samples of a temporal effect. */
+    prepare?(frame: PostFrame3D): void;
+    /** Ask for the pipelines `record` will use with these settings, so that `preparePipelines` has them ready. */
+    warm?(maker: PostWarmup3D): void;
+    /** Encode it. Keep nothing of `context` past the call. */
+    record(context: PostContext3D): void;
+    /** A view is no longer drawn: let go of what hangs on it. `history()` does so by itself. */
+    forgetView?(view: object): void;
+    /** The device is gone: drop every GPU object without destroying it. The context's own caches are dropped already. */
+    forgetDevice(): void;
+    dispose(): void;
+}
+/** Two textures an effect fills by turns, one frame each, for one view. */
+export interface PostHistory3D {
+    /** What this view's last frame wrote. Holds nothing of use while `valid` is false. */
+    readonly read: GPUTextureView;
+    /** Draw this frame's here, all of it. */
+    readonly write: GPUTextureView;
+    /** False on the first frame, after a change of size or format, and after a frame that did not ask for it. */
+    readonly valid: boolean;
+}
+/** A texture with smaller levels, each drawn into and read by itself, and all of them as one. */
+export interface PostPyramid3D {
+    readonly view: GPUTextureView;
+    readonly mips: readonly GPUTextureView[];
+}
+export type PostResource3D = GPUTextureView | GPUSampler | GPUBufferBinding;
+/**
+ * What an effect is given: one object for the whole chain, changed between effects. Names passed to its methods belong
+ * to the effect; two effects may use the same ones.
+ */
+export interface PostContext3D {
+    readonly device: GPUDevice;
+    readonly encoder: GPUCommandEncoder;
+    readonly settings: PostProcessSettings3D;
+    readonly scene: Scene3D;
+    readonly camera: Camera3D;
+    /** The same object that `prepare` was given. */
+    readonly view: object;
+    readonly environment: PostEnvironment3D;
+    /** Makes the effect's own textures and buffers, category `post`, so that `renderer.memory` counts them. */
+    readonly memory: WebGPUMemoryTracker3D;
+    /** The picture so far. Linear light, or sRGB encoded in the `display` stage; alpha is the canvas's. */
+    readonly color: GPUTextureView;
+    /** Size of `color`. */
+    readonly width: number;
+    readonly height: number;
+    /** Format of every surface `write()` gives. */
+    readonly format: GPUTextureFormat;
+    /** The alpha of the picture is seen: the scene has no background, and the canvas or target lies over something. */
+    readonly seeThrough: boolean;
+    /** Size the scene was drawn at, which is that of depth, normals and velocities. */
+    readonly innerWidth: number;
+    readonly innerHeight: number;
+    readonly outputWidth: number;
+    readonly outputHeight: number;
+    /** Inverse of the projection used to draw the depth texture. */
+    readonly inverseProjection: Float32Array;
+    /** Stored depth, 0 near and 1 far: `texture_depth_2d`. Of this frame's jitter, where there is one. */
+    readonly depth: GPUTextureView;
+    /**
+     * World normal and roughness as the scene pass wrote them, or a texel that says "not written" where it was not asked
+     * to. The functions of POST_SURFACE_WGSL_3D read both.
+     */
+    readonly normal: GPUTextureView;
+    /** Movement on screen since the last frame, or a texel that says "not written". */
+    readonly velocity: GPUTextureView;
+    /** The frame's numbers, laid out as FRAME_EXT_OFFSETS_3D says, and the same in a uniform buffer. Read only. */
+    readonly frame: Float32Array;
+    readonly frameBuffer: GPUBufferBinding;
+    /** Clamps to the edge; `linear` filters, `nearest` does not. */
+    readonly linear: GPUSampler;
+    readonly nearest: GPUSampler;
+    /**
+     * A surface of the picture's size and format to draw the new picture into. It becomes `color` for what follows once
+     * `record` returns; in the `temporal` stage it has the output's size. An effect that only measures never calls it.
+     */
+    write(): GPUTextureView;
+    /** Make a surface of the effect's own the picture, at the size `write()` would have, as history needs no copy. */
+    replace(view: GPUTextureView): void;
+    /** A texture shared by all views, for what one frame needs. It goes back after 60 frames without use. */
+    scratch(name: string, width: number, height: number, format: GPUTextureFormat, storage?: boolean): GPUTextureView;
+    /** The same with `levels` levels, each half the size of the one before, rounded down. */
+    pyramid(name: string, width: number, height: number, format: GPUTextureFormat, levels: number): PostPyramid3D;
+    /** Ask once a frame for each name, and write all of `write`. */
+    history(name: string, width: number, height: number, format: GPUTextureFormat, storage?: boolean): PostHistory3D;
+    /** Write numbers into a uniform buffer of the effect. One name holds one content a frame, whatever reads it. */
+    uniform(name: string, data: Float32Array): GPUBufferBinding;
+    /**
+     * The bind group of these resources at bindings 0, 1, 2 and on. Groups are kept by name and made again only for
+     * resources not seen lately, so that histories that take turns, and several views, make none.
+     */
+    group(name: string, layout: GPUBindGroupLayout, resources: readonly PostResource3D[]): GPUBindGroup;
+    /**
+     * A pipeline that draws one triangle over the target. `source` holds `fn fragmentMain(input: VertexOutput)`, marked
+     * `@fragment`, with the position and top-down `uv`; the vertex stage is put in front of it. Kept by name. With several
+     * formats it has as many targets, to be drawn in a pass of `beginPass`.
+     */
+    pipeline(name: string, source: string, layout: GPUBindGroupLayout, format: GPUTextureFormat | readonly GPUTextureFormat[], blend?: GPUBlendState): GPURenderPipeline;
+    /** Draw that triangle into `target`, whose old content is cleared unless `load`. Counted and timed as `label`. */
+    fullscreen(label: string, pipeline: GPURenderPipeline, group: GPUBindGroup, target: GPUTextureView, width: number, height: number, load?: boolean): void;
+    /** A counted and timed render pass of any attachments, as for a pipeline of several formats. */
+    beginPass(label: string, descriptor: GPURenderPassDescriptor, width: number, height: number): GPURenderPassEncoder;
+    endPass(pass: GPURenderPassEncoder): void;
+    /** What the effect's part of the composite binds this frame. Without this call the frame goes without the part. */
+    compose(resources: readonly PostResource3D[]): void;
+    /** A timed compute pass. Give it back to `endCompute`. */
+    beginCompute(label: string): GPUComputePassEncoder;
+    endCompute(pass: GPUComputePassEncoder): void;
+}
+/** What makes the settings of each effect, by their name in `postProcess`, in the order the effects stand. */
+const MAKERS: {
+    readonly temporal: 'createTemporalAA3D';
+    readonly reflections: 'createScreenReflections3D';
+    readonly motionBlur: 'createMotionBlur3D';
+    readonly autoExposure: 'createAutoExposure3D';
+    readonly lut: 'createColorGrade3D';
+};
+type EffectSetting = keyof typeof MAKERS;
+/** The effects whose settings some game code has made; a renderer makes its own of each. */
+export const POST_EFFECTS_3D: (() => PostEffect3D)[];
+/**
+ * Called by the settings of an effect when one is made. The renderers do not name the effects: a game that never asks
+ * for one is not given its code and shaders when it is bundled.
+ */
+export function offerPostEffect3D(setting: EffectSetting, make: () => PostEffect3D): void;
+/** A renderer's own effects. Those offered since the last look join them. */
+export class PostEffectSet3D {
+    #private;
+    /** All of them, once the settings hold nothing that no effect would look at. */
+    for(settings: PostProcessSettings3D): readonly PostEffect3D[];
+    /** Those made so far. */
+    get list(): readonly PostEffect3D[];
+}
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/postPartWebGL23D.d.ts' {
+import type { Program3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/gpuResources3D.d.ts';
+import type { PostProcessSettings3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/post3D.d.ts';
+import type { PostViewState3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postFrame3D.d.ts';
+/** What the chain hands a part: one object, changed from frame to frame. */
+export interface PostPartContextWebGL23D {
+    readonly gl: WebGL2RenderingContext;
+    readonly settings: PostProcessSettings3D;
+    readonly view: PostViewState3D;
+    /** The frame's numbers, laid out as FRAME_EXT_OFFSETS_3D says. */
+    readonly frame: Float32Array;
+    /** The finished picture in linear light, at the output's size. */
+    readonly color: WebGLTexture;
+    readonly width: number;
+    readonly height: number;
+    /** The program of this name, whose fragment shader reads `vUv` and writes `outColor`. */
+    program(name: string, fragment: string): Program3D;
+    /** Draw it over all of `target`. Its textures and uniforms are set already. */
+    draw(target: WebGLFramebuffer, width: number, height: number): void;
+}
+export interface PostPartWebGL23D {
+    /** Declares what it reads and defines `float exposure()` or `vec3 gradeOf(vec3 c)`. */
+    readonly glsl: string;
+    /** Whether it draws into floats, which some contexts cannot. */
+    readonly floats: boolean;
+    /** Draw ahead of bloom. False leaves the part out of this frame. Texture units 0, 7, 8 and 9 are its own. */
+    record(context: PostPartContextWebGL23D): boolean;
+    /** Set what `glsl` reads for a program that is in use. */
+    bind(gl: WebGL2RenderingContext, program: Program3D): void;
+}
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/gpuResources3D.d.ts' {
+import type { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
+import type { InstancedMesh3D, Skeleton3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
+import { type AnimationTexture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/AnimationTexture3D.d.ts';
+import type { TextureStreamingSettings3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/textureStreaming3D.d.ts';
+import { TextureResidency3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/textureResidency3D.d.ts';
+import { Texture3D, RenderTarget3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import type { BlockFormat3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import type { CubeTexture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import type { TextureArray3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/TextureArray3D.d.ts';
+import type { ShaderSources3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/shaders3D.d.ts';
+export interface Program3D {
+    readonly id: number;
+    readonly program: WebGLProgram;
+    readonly uniforms: Readonly<Record<string, WebGLUniformLocation>>;
+}
+export interface ProgramRequest3D {
+    readonly key: string;
+    readonly sources: () => ShaderSources3D;
+}
+export interface GeometryGpu3D {
+    readonly vao: WebGLVertexArrayObject;
+    indexType: number;
+    indexed: boolean;
+    morph: {
+        readonly texture: WebGLTexture;
+        readonly width: number;
+        readonly attributes: number;
+        readonly vertexCount: number;
+    } | undefined;
+}
+export interface RenderTargetGpu3D {
+    readonly framebuffer: WebGLFramebuffer;
+    readonly color: WebGLTexture;
+    depth: WebGLRenderbuffer | undefined;
+    /** Depth attachment as a texture, for targets created with `depthTexture`. */
+    depthTexture: WebGLTexture | undefined;
+    version: number;
+    readonly unsubscribe: () => void;
+}
+export class GpuResources3D {
+    #private;
+    readonly residency: TextureResidency3D;
+    constructor(gl: WebGL2RenderingContext, owner: object, streaming: TextureStreamingSettings3D);
+    /**
+     * True when half-float color targets can be rendered to: the context lists float color buffers, and no half-float
+     * target has yet failed to complete on it.
+     */
+    get floatTargets(): boolean;
+    get counts(): {
+        programs: number;
+        geometries: number;
+        textures: number;
+    };
+    get hasPendingPrograms(): boolean;
+    canUsePreparedAlternative(key: string, alternativeKey: string): boolean;
+    program(key: string, sources: () => ShaderSources3D): Program3D;
+    preparePrograms(requests: readonly ProgramRequest3D[]): Promise<void>;
+    private requireProgramContext;
+    private startProgram;
+    private finishProgram;
+    private initializeProgram;
+    /** Only sampled on demand. The per-frame counts path remains constant-time. */
+    get geometryMemory(): Readonly<{
+        vertexBuffers: number;
+        vertexBytes: number;
+        indexBuffers: number;
+        indexBytes: number;
+        sharedVertexBytes: number;
+        totalBytes: number;
+    }>;
+    private releaseVertex;
+    /** Attribute identity carries the revision. Equal views with independent touch() calls must stay independent. */
+    private vertexBuffer;
+    private upload;
+    private glType;
+    private buffer;
+    /** Bind every known attribute of a geometry into the currently bound vertex array. */
+    private bindAttributes;
+    /** Create or refresh GPU buffers for a geometry and return its vertex array. */
+    geometry(geometry: Geometry3D): GeometryGpu3D;
+    private buildMorph;
+    private dataTexture;
+    /** Vertex array whose element buffer lists every triangle edge, for wireframe drawing. */
+    wireframe(geometry: Geometry3D): {
+        vao: WebGLVertexArrayObject;
+        buffer: WebGLBuffer;
+        count: number;
+        type: number;
+    };
+    /** The buffer the vertex arrays of a geometry take their indices from; null without an index. */
+    indexBuffer(geometry: Geometry3D): WebGLBuffer | null;
+    private releaseWire;
+    private releaseGeometry;
+    /** Retire only VAOs referencing this layout. The independently versioned instance streams remain reusable. */
+    private releaseInstanceArrays;
+    private instanceBuffer;
+    private uploadInstances;
+    /** Vertex array of a geometry's attributes whose instance streams the draws of a mass set themselves. */
+    massVertices(geometry: Geometry3D): WebGLVertexArrayObject;
+    /** Vertex array combining a geometry's attributes with per-instance transforms and colors. */
+    instances(mesh: InstancedMesh3D, frame: number): WebGLVertexArrayObject;
+    /** Float texture holding one 4x4 matrix per row (four RGBA texels). */
+    bones(skeleton: Skeleton3D, frame: number): WebGLTexture;
+    /** Float texture holding every baked frame: four texels per bone matrix, wrapped into rows of 2048. */
+    animations(source: AnimationTexture3D): WebGLTexture;
+    private applySampler;
+    private image;
+    private releaseTexture;
+    private prepareChain;
+    private textureEntry;
+    /**
+     * The target the renderer is drawing into, if any. A material that reads it reads transparent black instead, as
+     * sampling an attachment of the framebuffer being drawn is a feedback loop WebGL2 refuses to draw.
+     */
+    drawing: RenderTarget3D | undefined;
+    /** A 1x1 transparent black texture, made on first use, standing in for a target that is being drawn into. */
+    private clearTexture;
+    adaptiveMaps: boolean;
+    /** Bind a 2D texture to a unit, uploading new content first when its version changed. */
+    bindTexture(unit: number, texture: Texture3D): void;
+    private uploadTexture;
+    /** Internal format for a compressed format on this context, or undefined when its extension is missing. */
+    compressedFormat(format: BlockFormat3D, srgb: boolean): number | undefined;
+    private compressedImage;
+    /** Bind what a custom shader reads in place of a texture that was disposed of. */
+    bindWhite(unit: number, array: boolean): void;
+    /** Bind a texture array to a unit, uploading first what is new: all of it, or the layers that were replaced. */
+    bindTextureArray(unit: number, texture: TextureArray3D): void;
+    private arrayLayer;
+    /** Bind a cube texture and return its highest mip level (used as a roughness scale). */
+    bindCube(unit: number, texture: CubeTexture3D): number;
+    /** Create or resize the framebuffer of a render target. */
+    target(target: RenderTarget3D, encodedCanvasOutput?: boolean): RenderTargetGpu3D;
+    private releaseTarget;
+    /** Retire per-mesh and per-skeleton data that has not been drawn recently. */
+    prune(frame: number): void;
+    /** Forget every GPU handle without deleting it; used after the context was lost. */
+    reset(): void;
+    /** Delete every GPU object owned by this cache. */
+    dispose(): void;
+}
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/AnimationTexture3D.d.ts' {
+import { Resource3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts';
+import { type AnimationClip3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Animation3D.d.ts';
+import type { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
+import type { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
+import { InstancedMesh3D, type Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
+import type { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+/** The most bone matrices, clips and frames a second an animation texture holds. */
+export const ANIMATION_TEXTURE3D_LIMITS: Readonly<{
+    readonly maxMatrices: 2097152;
+    readonly maxClips: 256;
+    readonly maxFps: 240;
+}>;
+/** One clip baked into an animation texture: its name, first frame, frame count and length. */
+export interface BakedClip3D {
+    readonly name: string;
+    /** First frame of the clip in the table. */
+    readonly start: number;
+    /** Frames stored, first and last pose included. */
+    readonly frames: number;
+    readonly duration: number;
+}
+/**
+ * Bone matrices of one skinned mesh for every frame of a set of clips. The
+ * table is a run of frames, each `stride` matrices of 16 floats: one per
+ * bone, taking a vertex from the mesh's bind pose to its posed place in the
+ * mesh's own space, and a last one whose 16 floats are the frame's morph
+ * weights. Frame 0 is not a pose: its matrix for a bone holds, in the fourth
+ * column, the point that bone turns about in the bind pose.
+ */
+export class AnimationTexture3D extends Resource3D {
+    readonly boneCount: number;
+    /** Matrices per frame: the bones and one for morph weights. */
+    readonly stride: number;
+    /** Morph targets whose weights are stored, at most 16. */
+    readonly morphCount: number;
+    readonly frameCount: number;
+    readonly fps: number;
+    readonly data: Float32Array;
+    readonly clips: readonly BakedClip3D[];
+    /** How far a bone travels from the mesh origin in any frame, relative to the geometry's bounding radius; instances widen their bounds by it. */
+    readonly reach: number;
+    constructor(boneCount: number, fps: number, data: Float32Array, clips: readonly BakedClip3D[], reach?: number, morphCount?: number);
+    /** Index of the clip with this name, or -1. */
+    clipIndex(name: string): number;
+    /**
+     * The two table frames around a time in a clip and the blend between
+     * them, written to `out` as [first, second, blend].
+     */
+    framesAt(clip: number, time: number, loop: boolean, out: Float32Array | number[], offset?: number): void;
+}
+/** How many frames a second clips are baked at. */
+export interface BakeAnimationOptions3D {
+    /** Poses stored per second of each clip. Default 30. */
+    readonly fps?: number;
+}
+/**
+ * Sample clips into an animation texture. `root` is the subtree the clips
+ * animate, as for an AnimationMixer3D, and `mesh` the skinned mesh inside it
+ * whose skeleton is baked. The subtree is posed while baking and put back as
+ * it was. Bone transforms are stored, and the weights of the mesh's first 16
+ * morph targets where a clip animates them.
+ */
+export function bakeAnimationTexture3D(root: Object3D, mesh: Mesh3D, clips: readonly AnimationClip3D[], options?: BakeAnimationOptions3D): AnimationTexture3D;
+/** How an instance plays a baked clip: from when, how fast, whether it loops and how long it fades. */
+export interface InstanceClipOptions3D {
+    /** Where in the clip to start, in seconds. Default 0. */
+    readonly time?: number;
+    /** Playback rate; negative plays backwards. Default 1. */
+    readonly speed?: number;
+    /** Wrap around at the end instead of holding the last pose. Default true. */
+    readonly loop?: boolean;
+    /** Seconds to cross-fade from the clip the instance is playing now, which keeps running while it fades. Default 0. */
+    readonly fade?: number;
+}
+/** How an instance blends two baked clips: from when, how fast, whether they loop and stay in step. */
+export interface InstanceBlendOptions3D {
+    readonly time?: number;
+    readonly speed?: number;
+    readonly loop?: boolean;
+    /** Keep the second clip at the same share of its length as the first, as for a walk blended into a run. Default true. */
+    readonly sync?: boolean;
+}
+/** The poses of a crowd before any instance is left out, and which instance stands in each drawn row. */
+export interface CrowdPoses3D {
+    /** 12 floats for each instance. */
+    readonly animation: Float32Array;
+    /** Undefined while the rows are the instances in order. */
+    order: Uint32Array | undefined;
+}
+/**
+ * What a renderer needs to tell where the drawn rows were in the last frame, and undefined in the first frame that
+ * asks: from then on the crowd notes the order of its rows.
+ */
+export function crowdPoses3D(mesh: SkinnedInstancedMesh3D): CrowdPoses3D | undefined;
+/**
+ * How many instances a draw of `mesh` submits: the instances `activeInstances3D` counts, or the prepared `drawCount`
+ * of a crowd, and never more than the instance matrices, colors or crowd animation it draws from hold. Both renderers
+ * size the instance upload and the draw by this one number, so the two cannot disagree when a caller assigns a
+ * shorter color array; the native players of the runtime SDK count the same rows.
+ */
+export function drawnInstances3D(mesh: InstancedMesh3D): number;
+/**
+ * Many copies of one skinned mesh in a single draw call, each at its own
+ * place in its own clip. The geometry needs `joints` and `weights`; the mesh
+ * needs no skeleton, because poses come from the animation texture. Call
+ * `update(deltaSeconds)` once per frame.
+ *
+ * An instance plays one clip, optionally blended with a second at a weight
+ * you set (walk into run) or cross-faded from the one before. One bone,
+ * `lookBone`, can be given an extra rotation per instance, as for heads that
+ * turn toward something. Before each draw the instances outside the camera's
+ * view may be left out of the draw arrays. `count` and its alias `total`
+ * remain the number of active instances, and `drawCount` reports the visible range.
+ */
+export class SkinnedInstancedMesh3D extends InstancedMesh3D {
+    #private;
+    readonly animations: AnimationTexture3D;
+    /** Four floats per logical instance: first frame, second frame, blend and bone count. */
+    get instanceAnimation(): Float32Array;
+    /** Alias for the active instance count. */
+    get total(): number;
+    set total(value: number);
+    /** Number of entries prepared for the current draw. */
+    get drawCount(): number;
+    /** Draw matrices in the prepared instance order. */
+    get drawMatrices(): Float32Array;
+    /** Draw colors in the prepared instance order. */
+    get drawColors(): Float32Array | undefined;
+    /** Packed GPU animation data in the prepared instance order. */
+    get drawAnimation(): Float32Array;
+    /** Enables view culling when a conservative posed radius is available. */
+    cullInstances: boolean;
+    /** Extra radius multiples retained around the view. Default 3. */
+    cullPadding: number;
+    /**
+     * A sphere about the instance origin covering every used skin, morph and bone pose.
+     * Without this authored bound, drawing keeps all instances.
+     */
+    get cullRadius(): number | undefined;
+    set cullRadius(value: number | undefined);
+    constructor(geometry: Geometry3D, material: Material3D | Material3D[], animations: AnimationTexture3D, capacity: number, instanceColorSize?: 3 | 4);
+    /** The bone that per-instance rotations apply to, or -1. Vertices weighted to it turn about its joint; bones below it do not follow. */
+    get lookBone(): number;
+    set lookBone(bone: number);
+    /** Extra rotation of the look bone for one instance, as a quaternion in the mesh's own axes. */
+    setBoneRotationAt(index: number, x: number, y: number, z: number, w: number): void;
+    /** Play a clip, by index or name, on one instance. */
+    setClipAt(index: number, clip: number | string, options?: InstanceClipOptions3D): void;
+    /**
+     * Blend a second clip into an instance at a weight from 0 to 1, until
+     * changed: 0.3 shows 70% of its clip and 30% of this one. A weight of 0
+     * removes the second clip.
+     */
+    setBlendAt(index: number, clip: number | string, weight: number, options?: InstanceBlendOptions3D): void;
+    clipAt(index: number): number;
+    timeAt(index: number): number;
+    /** Weight of the instance's second clip, 0 when it has none. */
+    blendAt(index: number): number;
+    setTimeAt(index: number, seconds: number): void;
+    setSpeedAt(index: number, speed: number): void;
+    /** True once a clip that does not loop has reached its end. */
+    isFinishedAt(index: number): boolean;
+    /** Advance every instance by a time step in seconds. */
+    update(deltaSeconds: number): void;
+    /**
+     * Fill the drawn arrays from the instances a camera can see, or from all
+     * of them without one. Rendering does this by itself.
+     */
+    compact(camera: Camera3D | undefined): void;
+    clone(): this;
+    /** @internal */
+    private readPoses;
+    private place;
+    private resolve;
+    private check;
+    private write;
+    private writeLegacy;
+}
+/** A baked skin can extend beyond the available sphere, including when a bone scales in place. */
+export function worldRenderSphere3D(mesh: Mesh3D): Float32Array | undefined;
+/** Makes many skinned instances of one mesh, each playing baked clips from an animation texture. */
+export function createSkinnedInstancedMesh3D(geometry: Geometry3D, material: Material3D | Material3D[], animations: AnimationTexture3D, capacity: number, instanceColorSize?: 3 | 4): SkinnedInstancedMesh3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Animation3D.d.ts' {
+import type { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+/** What an animation track moves: a node's position, rotation, scale, or morph weights. */
+export type AnimationPath3D = 'position' | 'quaternion' | 'scale' | 'weights';
+/** How a track goes between its keys: it steps, moves in a line, or follows a cubic spline. */
+export type AnimationInterpolation3D = 'step' | 'linear' | 'cubic';
+/** How an action plays its clip: over and over, once, or back and forth. */
+export type AnimationLoop3D = 'repeat' | 'once' | 'pingpong';
+/** The most tracks, keys and actions animations hold. */
+export const ANIMATION3D_LIMITS: Readonly<{
+    readonly maxTracks: 4096;
+    readonly maxKeys: 1048576;
+    readonly maxActions: 256;
+}>;
+/** A track to make: the node it moves by name, what it moves, its key times and values, and its interpolation. */
+export interface AnimationTrackInput3D {
+    /** Name of the animated node, resolved under the mixer root. */
+    readonly targetName: string;
+    readonly path: AnimationPath3D;
+    /** Strictly increasing key times in seconds. */
+    readonly times: ArrayLike<number>;
+    /**
+     * Key values, `size` numbers per key. Cubic tracks store in-tangent,
+     * value and out-tangent for every key (3 * size numbers), as in glTF.
+     */
+    readonly values: ArrayLike<number>;
+    readonly interpolation?: AnimationInterpolation3D;
+}
+/** One track of a clip: the node it moves, what it moves, its keys and its interpolation. */
+export interface AnimationTrack3D {
+    readonly targetName: string;
+    readonly path: AnimationPath3D;
+    readonly times: Float32Array;
+    readonly values: Float32Array;
+    readonly interpolation: AnimationInterpolation3D;
+    /** Components per key: 3, 4, or the morph target count. */
+    readonly size: number;
+}
+/** A named animation: its tracks and its length in seconds. */
+export class AnimationClip3D {
+    readonly name: string;
+    readonly tracks: readonly AnimationTrack3D[];
+    readonly duration: number;
+    constructor(name: string, tracks: readonly AnimationTrackInput3D[], duration?: number);
+}
+/** Makes a clip from its name and tracks; malformed tracks are refused. */
+export function createAnimationClip3D(input: {
+    readonly name?: string;
+    readonly tracks: readonly AnimationTrackInput3D[];
+    readonly duration?: number;
+}): AnimationClip3D;
+/** Evaluate one track at `time` into `out`; `hint` caches the last key index. */
+export function sampleAnimationTrack3D(track: AnimationTrack3D, time: number, out: Float32Array, hint: {
+    index: number;
+}): void;
+/** What the last update of an action played: root motion reads it, the public entry does not have it. */
+export interface ActionPlayback3D {
+    /** Clip time before the update, and after it without folding loops, so a wrapped frame keeps its length. */
+    from: number;
+    to: number;
+    /** The clip time whose pose it wrote. A callback at the end of a clip may have moved the action on since. */
+    time: number;
+    loop: AnimationLoop3D;
+    /** The weight it blended by; 0 when it did not play. */
+    weight: number;
+    /** True when it plays over named subtrees only. */
+    overlay: boolean;
+    /** The tracks it plays; another array once its mask changes. */
+    tracks: readonly {
+        readonly track: AnimationTrack3D;
+        readonly mix: {
+            readonly target: Object3D;
+        };
+    }[];
+}
+export const readPlayback3D: (action: AnimationAction3D, out: ActionPlayback3D) => void;
+export const mixerActions3D: (mixer: AnimationMixer3D) => ReadonlyMap<AnimationClip3D, AnimationAction3D>;
+/** One clip playing on a mixer: play, stop and reset it, fade it in or out, or cross-fade to another. */
+export class AnimationAction3D {
+    #private;
+    readonly clip: AnimationClip3D;
+    /** Blend weight before fading is applied. */
+    weight: number;
+    timeScale: number;
+    loop: AnimationLoop3D;
+    /** Hold the last frame after a 'once' action ends instead of releasing the pose. */
+    clampWhenFinished: boolean;
+    paused: boolean;
+    /** Invoked once when a non-repeating action reaches its end. */
+    onFinished: ((action: AnimationAction3D) => void) | undefined;
+    /** @internal Created by AnimationMixer3D.clipAction(). */
+    constructor(clip: AnimationClip3D, bound: readonly unknown[]);
+    private readPlayback;
+    /**
+     * Blend this clip over the base actions only on named subtrees. A weight of 1 overrides
+     * the moving base pose there. Omit the mask to restore ordinary weighted blending.
+     * The subtree membership is captured now, so there is no per-frame bone lookup.
+     */
+    setOverlay(roots?: readonly string[]): this;
+    /**
+     * Number of times playback reached this clip time (seconds) in the most recent update.
+     * The start is excluded, the arrival included. A seek or reset clears the interval.
+     * Calling this again reads the same count. Even a long frame costs constant time.
+     */
+    markerCrossings(seconds: number): number;
+    get time(): number;
+    set time(value: number);
+    get isRunning(): boolean;
+    /** Weight actually applied this frame, including any fade in progress. */
+    get effectiveWeight(): number;
+    play(): this;
+    /** Stop contributing and rewind. */
+    stop(): this;
+    reset(): this;
+    fadeIn(seconds: number): this;
+    fadeOut(seconds: number): this;
+    /** Fade this action out while fading `next` in over the same interval. */
+    crossFadeTo(next: AnimationAction3D, seconds: number): this;
+    private currentFade;
+    private fade;
+    /**
+     * @internal Advance time and add this action's samples to the property mixes. Without `pose`, time, fades and the
+     * end still advance but nothing is sampled, as when the mixer's meshes were not drawn.
+     */
+    advance(delta: number, scratch: Float32Array, pose?: boolean): void;
+}
+/** Plays clips on the subtree under `root`, blending concurrent actions by weight. */
+export class AnimationMixer3D {
+    #private;
+    readonly root: Object3D;
+    timeScale: number;
+    /**
+     * Leave the pose unwritten while none of the meshes this mixer moves was drawn since its last update, by any render
+     * list: in a view, a reflection or a shadow map. Time, fades and `onFinished` still advance, so the first update
+     * after a mesh is drawn again writes the right pose. Off by default. A mixer that moves no mesh, such as one that
+     * animates a camera, a light or an empty node, always writes; so does an update with no build since the last one.
+     * The meshes are found under `root` when an action is made: a mesh that is a target or lies below one, and a skinned
+     * mesh whose skeleton has such a bone.
+     */
+    cullWhenNotDrawn: boolean;
+    constructor(root: Object3D);
+    private actions;
+    /** True when the last update left the pose unwritten because none of the mixer's meshes had been drawn. */
+    get isCulled(): boolean;
+    /** Create (or return the existing) action for a clip. Tracks whose target is missing are skipped. */
+    clipAction(clip: AnimationClip3D): AnimationAction3D;
+    /** Advance every running action by `deltaSeconds` and write the blended pose; see `cullWhenNotDrawn`. */
+    update(deltaSeconds: number): void;
+    /** Whether a mesh this mixer moves was drawn by a build after `build`; true when it moves none. */
+    private drawnAfter;
+    /** Meshes under the root that a bound property moves: targets and what lies below them, and skins on such bones. */
+    private drivenMeshes;
+    stopAll(): void;
+    /** Stop every action and restore the pose captured when each property was first bound. */
+    restorePose(): void;
+    /** Forget an action so its clip can be collected. */
+    uncache(clip: AnimationClip3D): void;
+}
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/textureResidency3D.d.ts' {
+import type { Renderer3DInfo } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/frame3D.d.ts';
+import { TextureStreaming3D, type StreamAllocation3D, type StreamBackend3D, type TextureStreamingSettings3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/textureStreaming3D.d.ts';
+import type { RenderList3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/RenderList3D.d.ts';
+import { Texture3D, type BlockPixels3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+export interface TextureAllocation3D extends StreamAllocation3D {
+    bytes: number;
+    firstMip: number;
+    revision: number;
+}
+/** Native work can become ready asynchronously. Only a later render can publish the candidate. */
+export interface TextureReplacement3D {
+    poll(): 'pending' | 'ready' | 'failed';
+    finish(commit: boolean): void;
+}
+export class TextureResidency3D {
+    #private;
+    readonly owner: object;
+    readonly prepare: (texture: Texture3D, source: BlockPixels3D) => TextureReplacement3D;
+    readonly evict: (texture: Texture3D) => void;
+    /** Textures read level by level from their files. They have a budget and counters of their own. */
+    readonly streaming: TextureStreaming3D;
+    constructor(owner: object, prepare: (texture: Texture3D, source: BlockPixels3D) => TextureReplacement3D, evict: (texture: Texture3D) => void, stream: StreamBackend3D, settings: TextureStreamingSettings3D);
+    get info(): NonNullable<Renderer3DInfo['textureResidency']>;
+    register(texture: Texture3D, entry: TextureAllocation3D, width: number, height: number, levels: number): void;
+    /** A streamed chain took the place of another: bindings made for the old one are out of date. */
+    revise(entry: TextureAllocation3D): void;
+    release(texture: Texture3D, entry: TextureAllocation3D): void;
+    /** A lost device owns its old handles. Late promises only update their detached proof, never this cache. */
+    clear(lost: boolean): void;
+    /** Read every consumer before a shadow, colour or overlay binding can use the replacement. */
+    begin(view: RenderList3D, main: boolean): void;
+    private observe;
+    private use;
+    private desired;
+    private start;
+    private failed;
+    private finish;
+}
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/shaders3D.d.ts' {
+/** Fixed vertex attribute locations shared by every program and vertex array. */
+export const ATTRIBUTE_LOCATIONS_3D: Readonly<{
+    readonly position: 0;
+    readonly normal: 1;
+    readonly uv: 2;
+    readonly tangent: 3;
+    readonly color: 4;
+    readonly joints: 5;
+    readonly weights: 6;
+    readonly uv1: 7;
+    readonly instanceMatrix: 8;
+    readonly instanceColor: 12;
+    readonly instanceAnimation: 13;
+    readonly instanceAnimation2: 14;
+    readonly instanceLook: 15;
+}>;
+/** Fixed texture units; samplers are assigned once when a program is linked. */
+export const TEXTURE_UNITS_3D: Readonly<{
+    readonly map: 0;
+    readonly normalMap: 1;
+    readonly metallicRoughnessMap: 2;
+    readonly occlusionMap: 3;
+    readonly emissiveMap: 4;
+    readonly environment: 5;
+    readonly shadow: 6;
+    readonly bones: 7;
+    readonly morph: 8;
+    readonly lightMap: 9;
+    readonly sceneColor: 10;
+    readonly reflectionMap: 11;
+    readonly sceneDepth: 12;
+    readonly tiledLights: 13;
+    /**
+     * The first of the four units of a custom shader's own textures. A fragment stage reads at most sixteen samplers:
+     * twelve of those above and these four, as the bones and the morph targets are the vertex stage's.
+     */
+    readonly customTexture: 14;
+}>;
+export const MAX_MORPH_INFLUENCES_3D = 8;
+export interface ShaderSources3D {
+    readonly vertex: string;
+    readonly fragment: string;
+}
+/** Specialize the material shader pair with a list of preprocessor symbols. */
+export function buildMaterialShader3D(defines: readonly string[], customFragment?: string, customVertex?: string, customNormal?: string): ShaderSources3D;
+/** Full-screen triangle that samples a cube map along the view ray; drawn at the far plane. */
+export const SKYBOX_SHADER_3D: ShaderSources3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/postFrame3D.d.ts' {
+import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
+import type { RenderTarget3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import type { ViewHistory3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/frameExt3D.d.ts';
+/** The part of an output that a view fills, in the output's pixels. */
+export interface PostPart3D {
+    readonly x: number;
+    /** From the top, and from the bottom. */
+    readonly y: number;
+    readonly bottom: number;
+    readonly width: number;
+    readonly height: number;
+    /** Whether what the output holds outside of it goes. */
+    readonly clear: boolean;
+}
+/**
+ * Where a chain of passes and effects leaves its picture. With a viewport each view goes through the chain alone, at
+ * the size of its part, so depth, positions and what an effect gathered are its own from edge to edge.
+ */
+export class PostParts3D {
+    #private;
+    /** The scene the chain holds is this very part's, so a view drawn without clearing goes over it. */
+    same: boolean;
+    /** Undefined where the view fills the output. */
+    of(viewport: readonly [number, number, number, number] | undefined, width: number, height: number, target: RenderTarget3D | undefined, clear: boolean): PostPart3D | undefined;
+    /** What the chain holds is no part's any more. */
+    forget(): void;
+}
+export class PostViewState3D {
+    readonly camera: Camera3D;
+    readonly target: RenderTarget3D | undefined;
+    /** It leaves what is there. The same camera may show another scene below it. */
+    readonly over: boolean;
+    /** Frames this view was drawn. */
+    count: number;
+    /** The chain's frame that last drew it. */
+    used: number;
+    /** What the view was last drawn with, for the backend whose scenes do not follow it themselves. */
+    history: ViewHistory3D | undefined;
+    /** The view whose picture this frame of it goes over, in the same output. */
+    under: PostViewState3D | undefined;
+    constructor(camera: Camera3D, target: RenderTarget3D | undefined, 
+    /** It leaves what is there. The same camera may show another scene below it. */
+    over: boolean);
+}
+export class PostViews3D {
+    #private;
+    private readonly retire?;
+    /** `retire` is told of each view that is let go. */
+    constructor(retire?: ((view: PostViewState3D) => void) | undefined);
+    /**
+     * The view's state. Call once for each frame of it, before its scene is drawn. `over` says that the scene is drawn
+     * without clearing, over what another view may have left since this one's last frame.
+     */
+    next(camera: Camera3D, target: RenderTarget3D | undefined, over?: boolean): PostViewState3D;
+    clear(): void;
+}
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/frameExt3D.d.ts' {
+import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
+import type { Scene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import { MotionHistory3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/sceneOutputs3D.d.ts';
+import type { PreviousFrame3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/velocity3D.d.ts';
+/** Floats in the block. */
+export const FRAME_EXT_FLOATS_3D = 160;
+/** Offsets in floats. Matrices are of the camera without jitter and follow OpenGL clip conventions, as `frame`'s do. */
+export const FRAME_EXT_OFFSETS_3D: Readonly<{
+    readonly viewProjection: 0;
+    readonly previousViewProjection: 16;
+    readonly inverseViewProjection: 32;
+    /** In clip space: this frame's x and y, the last frame's x and y. */
+    readonly jitter: 48;
+    /** Width and height the scene is drawn at, then those of the output. */
+    readonly size: 52;
+    /** Seconds, the last frame's seconds, number of the frame, seconds between the two. */
+    readonly time: 56;
+    /** Wetness, snow, rain, gustiness; each 0 to 1. */
+    readonly weather: 60;
+    /** Where the wind blows to, x and z of a unit vector; its speed in meters a second; phase of the gusts in radians. */
+    readonly wind: 64;
+    /** The last frame's wind. */
+    readonly previousWind: 68;
+    /** Second-order spherical harmonics of the sky's light, nine vec4f. The probe lighting writes them. */
+    readonly skyIrradiance: 72;
+    /** Eight vec4f that lay out the light probes. The probe lighting writes them. */
+    readonly probeGrid: 108;
+    /** Five vec4f nobody has yet. Whoever takes one says so here and in the struct. */
+    readonly spare: 140;
+}>;
+/** Declares `frameExt` and the other bindings a view's extended group has besides the default ones. */
+export const FRAME_EXT_WGSL_3D = "\nstruct FrameExt {\n    viewProjection: mat4x4f,           // without jitter, as the next two\n    previousViewProjection: mat4x4f,\n    inverseViewProjection: mat4x4f,\n    jitter: vec4f,                     // clip space: this frame's xy, the last frame's xy\n    size: vec4f,                       // width and height of the scene, then of the output\n    time: vec4f,                       // seconds, the last frame's seconds, frame number, seconds between them\n    weather: vec4f,                    // wetness, snow, rain, gustiness\n    wind: vec4f,                       // direction x and z, meters a second, phase of the gusts\n    previousWind: vec4f,\n    skyIrradiance: array<vec4f, 9>,\n    probeGrid: array<vec4f, 8>,\n    spare: array<vec4f, 5>,\n}\n@group(0) @binding(9) var<uniform> frameExt: FrameExt;\n";
+/** What a color module has besides; a depth pass does not bind them. */
+export const FRAME_EXT_COLOR_WGSL_3D = "@group(0) @binding(10) var<storage, read> probeData: array<vec4u>;\n@group(0) @binding(11) var reflectionProbes: texture_cube_array<f32>;\n@group(0) @binding(12) var<storage, read> previousData: array<vec4f>;\n";
+/** Gusts pass about every five seconds. The phase is a plain multiple of the time, so the same time gives the same gust. */
+export const GUST_RADIANS_A_SECOND_3D = 1.25;
+/** What a view was drawn with. */
+interface ViewMoment3D {
+    readonly viewProjection: Float32Array;
+    readonly wind: Float32Array;
+    readonly jitter: Float32Array;
+    seconds: number;
+}
+/** What one view remembers from frame to frame. */
+export class ViewHistory3D {
+    now: ViewMoment3D;
+    last: ViewMoment3D;
+    frames: number;
+    readonly motion: MotionHistory3D;
+    /** The bones, instances and the like that the last frame was drawn with, while the view writes its movement. */
+    previous: PreviousFrame3D | undefined;
+}
+/**
+ * Fills the block. Only the views of pictures that follow one another move their history on; in a mirror, or a target
+ * the game draws for itself, the last frame is this one, so nothing there appears to have moved.
+ */
+export class FrameExtWriter3D {
+    #private;
+    readonly data: Float32Array<ArrayBuffer>;
+    /**
+     * Write everything the renderer knows of a view; what others own starts at 0. Once for each view. `size` is that of
+     * the scene and then of the output.
+     */
+    write(scene: Scene3D, camera: Camera3D, history: ViewHistory3D | undefined, size: ArrayLike<number>, jitter: ArrayLike<number>): void;
+}
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/sceneOutputs3D.d.ts' {
+import { type ShaderExtension3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/MaterialExtension3D.d.ts';
+import type { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import type { Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
+import type { RenderTarget3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
+/**
+ * Bits of `outputs`. A pass has the first two. A draw has those it writes, or in their place the two that wipe out what
+ * an opaque surface behind it wrote, where it has nothing to say itself.
+ */
+export const SCENE_OUTPUTS_3D: Readonly<{
+    /**
+     * World normal folded into rg by its octahedron, roughness in the upper six of the ten bits of b. The lower four hold
+     * how much of its surroundings' reflection the material shows, by its occlusion and environmentIntensity; b as a whole
+     * is the roughness to within 1/64. The two bits of a hold 0 where nothing was written, 2/3 for a dielectric and 1 for
+     * a metal. Attachment 1.
+     */
+    readonly normal: 1;
+    /** The part of the screen a point moved since the last frame, x right and y down, without jitter. Attachment 2. */
+    readonly velocity: 2;
+    readonly noNormal: 4;
+    readonly noVelocity: 8;
+}>;
+/** Formats and clear values of attachments 1 and 2. A cleared pixel says that no surface wrote it. */
+export const SCENE_OUTPUT_TARGETS_3D: readonly {
+    readonly format: GPUTextureFormat;
+    readonly clear: GPUColor;
+}[];
+/** Carries the two places on screen. Last, so that whatever moved `world` and `previousWorld` before it counts. */
+export const VELOCITY_EXTENSION_3D: ShaderExtension3D;
+/** The same for a picture laid on the screen: it stays there however the camera moves, and is sampled as the rest is. */
+export const SCREEN_VELOCITY_EXTENSION_3D: ShaderExtension3D;
+/**
+ * The outputs of a draw in a pass that wants some. `placed` says that an extension of the draw gives `previousWorld`.
+ * What turns to the camera or follows a path in its shader has no last place the renderer knows: its pixels say that
+ * nothing was written, and are taken to move with the camera alone.
+ */
+export function drawOutputs3D(wanted: number, mesh: Mesh3D, material: Material3D, placed: boolean): number;
+/** Where the meshes of one view were in the last frame. */
+export class MotionHistory3D {
+    #private;
+    /** Another frame of the view begins. */
+    next(): void;
+    /** The matrix that placed the mesh in the last frame. */
+    previous(mesh: Mesh3D): Float32Array;
+    /** Whether it was elsewhere in the last frame. */
+    moved(mesh: Mesh3D): boolean;
+}
+/** Move what the matrix at `offset` projects by (x, y) of clip space. */
+export function jitterProjection3D(matrices: Float32Array, offset: number, x: number, y: number): void;
+/** One value for each view: a camera together with what its picture goes into, the canvas when undefined. */
+export class ViewMemory3D<T> {
+    #private;
+    private readonly make;
+    constructor(make: () => T);
+    get(camera: Camera3D, target: RenderTarget3D | undefined): T;
+    clear(): void;
+}
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/velocity3D.d.ts' {
+import type { InstancedMesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
+import type { ShaderFeatures3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/wgsl3D.d.ts';
+/** Vec4f that one drawn instance takes: its matrix, and for a crowd the frames, blends and turn of its pose. */
+export const PREVIOUS_ROW_3D: Readonly<{
+    readonly instance: 4;
+    readonly crowd: 7;
+}>;
+/**
+ * What one view draws, kept for a frame. Call `next` when another frame of the view begins, the methods that return an
+ * offset while its draws are encoded, then write the first `size` floats of `data` to the GPU before they run. `room`
+ * is the most that can be, and known from the start, so that the buffer never has to grow in the middle of a frame.
+ * Offsets count vec4f. 0 means that the object was not drawn in the last frame, or has not changed since: it then
+ * stands still but for its own matrix.
+ */
+export class PreviousFrame3D {
+    #private;
+    /** Bytes of instance snapshots kept at most; the instances of meshes past it count as standing still. */
+    static readonly maxSnapshotBytes: number;
+    /** What the draws of this frame read. */
+    get data(): Float32Array<ArrayBuffer>;
+    /** Floats of `data` in use so far. */
+    get size(): number;
+    /** The most floats this frame can come to use. */
+    get room(): number;
+    next(): void;
+    /** Keep `values`, the bones of a skeleton or the numbers of a hook, and get where the last frame's are. */
+    block(key: object, values: Float32Array): number;
+    /**
+     * Keep the morph targets that move a mesh, `count` numbers of targets in `ints` from `targets` on and their weights
+     * in `floats` from `weights` on. The answer is where the last frame's list stands, however long it was: a vec4f with
+     * its count and `place`, the offset of the last bones or instances of the same draw, then two pairs to a vec4f.
+     */
+    morph(key: object, ints: Int32Array, targets: number, floats: Float32Array, weights: number, count: number, place: number): number;
+    /**
+     * Where the last frame's rows of an instanced mesh are, in the order this frame draws them. Rows are only written
+     * for a mesh whose instances changed. The first change of a mesh that never changed before is not seen, since the
+     * matrices are written over in place and keeping a copy of every forest would cost its size again.
+     */
+    rows(mesh: InstancedMesh3D): number;
+}
+/** Whether a draw's offset leads to the list of its last morph targets, which leads on to its bones or instances. */
+export const listsPreviousMorphs3D: (f: ShaderFeatures3D) => boolean;
+/** Whether the vertex stage finds the last frame's instance by its number. */
+export const countsPreviousRows3D: (f: ShaderFeatures3D) => boolean;
+/**
+ * A copy of a vertex hook that reads the last frame's parameters: everything it declares gets another name, and
+ * `material.custom` becomes `previousCustom`. Undefined when a name of its own is also the name of a member it reads,
+ * which plain text cannot tell apart, or when the new name is taken; the hook then runs with this frame's parameters.
+ */
+export function previousHook3D(source: string): string | undefined;
+/** Module-scope text of a draw that writes velocity, after the hook itself. */
+export function previousDeclarations3D(f: ShaderFeatures3D): string;
+/**
+ * For an extension that places the vertices itself: `lastCustomVertex` is the material's vertex hook as the last frame
+ * ran it, and in a pass without velocity the hook as it is.
+ */
+export function lastCustomVertex3D(f: ShaderFeatures3D): string;
+/**
+ * Statements of the vertex stage that set `previousWorld`, a vec4f in the world: the vertex as the last frame placed
+ * it. They read what `vertexMain` has declared by the time it knows `world`, among it `morphed`, what this frame's
+ * morph targets add to the position. The normal a hook is given is this frame's.
+ *
+ * `object.bind` holds the last frame's world matrix of a mesh without a skeleton, and `object.morph.w` the offset of
+ * its morph targets, bones or instances. `material.uvRow1.w` holds the offset of the hook's last parameters.
+ */
+export function previousPlace3D(f: ShaderFeatures3D): string;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/wgsl3D.d.ts' {
+import type { ShaderExtension3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/MaterialExtension3D.d.ts';
+/** The extensions that draw masses of instances. */
+export { MASS_SHADERS_3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/massShader3D.d.ts';
+export interface ShaderFeatures3D {
+    readonly shading: 'unlit' | 'lambert' | 'phong' | 'standard' | 'toon' | 'matcap';
+    readonly depthOnly: boolean;
+    readonly normal: boolean;
+    readonly uv: boolean;
+    readonly tangent: boolean;
+    readonly vertexColor: boolean;
+    readonly skinning: boolean;
+    readonly morph: boolean;
+    readonly morphNormals: boolean;
+    /** The Object block holds the influences of many morph targets and takes two slots of its buffer. */
+    readonly manyMorphs?: boolean;
+    readonly instancing: boolean;
+    readonly instanceColor: boolean;
+    readonly billboard: boolean;
+    readonly screenSpace: boolean;
+    readonly map: boolean;
+    /** The base map is a target drawn before: its colours carry their alpha, and its first row is the top one. */
+    readonly mapFromTarget: boolean;
+    /** The same rows for a target in the slot of another map, or of a ground layer that borrows it. */
+    readonly normalFromTarget?: boolean;
+    readonly metallicRoughnessFromTarget?: boolean;
+    readonly occlusionFromTarget?: boolean;
+    readonly emissiveFromTarget?: boolean;
+    readonly lightFromTarget?: boolean;
+    readonly normalMap: boolean;
+    /** The normal map stores its two slopes only: the third direction follows from their length. */
+    readonly normalTwoChannel?: boolean;
+    readonly metallicRoughnessMap: boolean;
+    readonly occlusionMap: boolean;
+    readonly emissiveMap: boolean;
+    readonly alphaMask: boolean;
+    readonly alphaBlend: boolean;
+    /** A cut-out material drawn into a multisampled pass: its alpha covers samples instead of discarding at the cutoff. */
+    readonly alphaToCoverage?: boolean;
+    readonly premultipliedAlpha: boolean;
+    readonly flatShading: boolean;
+    readonly doubleSided: boolean;
+    /** Some instances or bones mirror, so culling is off and the shader leaves out the far side, or the near one. */
+    readonly discardFar?: boolean;
+    readonly discardNear?: boolean;
+    readonly receiveShadow: boolean;
+    readonly environment: boolean;
+    readonly fog: boolean;
+    readonly toneMapped: boolean;
+    readonly linearOutput: boolean;
+    /** The geometry's second coordinate set is bound, for occlusion or emissive maps that ask for it. */
+    readonly uv1: boolean;
+    readonly lightMap: boolean;
+    readonly lightUv1: boolean;
+    /** Standard material that lets light through and reads the stored scene behind it. */
+    readonly transmission: boolean;
+    readonly occlusionUv1: boolean;
+    readonly emissiveUv1: boolean;
+    /** Key and WGSL source of the material's fragment hook, when it has one. */
+    readonly customKey?: string;
+    readonly customWgsl?: string;
+    readonly customVertexWgsl?: string;
+    readonly customNormalWgsl?: string;
+    readonly normalRoughness?: boolean;
+    /** Standard material with a mirror image read at the pixel's place on screen. */
+    readonly rayWater?: boolean;
+    readonly rayShadow?: boolean;
+    readonly reflectionMap?: boolean;
+    readonly reflectionMask?: boolean;
+    readonly reflectionBlur?: boolean;
+    readonly refractionDepthTest?: boolean;
+    /** Instances posed from a table of baked bone matrices. */
+    readonly skinInstancing?: boolean;
+    /** Instance slots hold particle parameters and the vertex stage moves the particles. */
+    readonly gpuParticles?: boolean;
+    /** Blended surface that fades where it nears the solid scene. */
+    readonly softDepth?: boolean;
+    /** Ground layers blended by a weight map; they use the map, emissive, occlusion, metallic-roughness and light map slots. */
+    readonly splat?: boolean;
+    /** A depth-only module that runs the fragment hook, for its discard. */
+    readonly depthHook?: boolean;
+    /** The fragment or normal hook reads the geometry's own coordinates, carried in two varyings. */
+    readonly objectSpace?: boolean;
+    /** What the scene and the material add to the module, in order; composeExtensions3D makes the list. */
+    readonly extensions?: readonly ShaderExtension3D[];
+    /** The textures the material's own hooks have, customTexture0 and on, packed by customTextures3D. */
+    readonly customTextures?: number;
+    /** What the module writes besides the color, as SCENE_OUTPUTS_3D bits. Velocity comes with its extension. */
+    readonly outputs?: number;
+    /** The material's maps are read `frame.fogParams.w` levels off, for a picture gathered from several frames. */
+    readonly mipBias?: boolean;
+}
+export const MAX_MORPH_INFLUENCES_WGSL_3D = 8;
+/** Bytes of the per-draw Object uniform block; also its dynamic-offset stride. */
+export const OBJECT_BLOCK_BYTES_3D = 256;
+/** Bytes of the per-material uniform block. */
+export const MATERIAL_BLOCK_BYTES_3D = 256;
+/** Assemble the complete WGSL module for one material variant. */
+export function buildMaterialWgsl3D(features: ShaderFeatures3D): string;
+/** Stable cache key for a feature set. */
+export function shaderFeatureKey3D(features: ShaderFeatures3D): string;
+/** Full-screen triangle sampling a cube map along the view ray, drawn at the far plane. */
+export const SKYBOX_WGSL_3D = "\nstruct Sky {\n    inverseViewProjection: mat4x4f,\n    output: vec4f, // x: intensity, y: 1 keeps linear output, z: exposure, w: tone mapping\n}\n@group(0) @binding(0) var<uniform> sky: Sky;\n@group(0) @binding(1) var skyMap: texture_cube<f32>;\n@group(0) @binding(2) var skySampler: sampler;\nstruct SkyOutput {\n    @builtin(position) clip: vec4f,\n    @location(0) direction: vec3f,\n}\n@vertex\nfn vertexMain(@builtin(vertex_index) index: u32) -> SkyOutput {\n    let corner = vec2f(f32((index << 1u) & 2u), f32(index & 2u)) * 2.0 - 1.0;\n    let far = sky.inverseViewProjection * vec4f(corner, 1.0, 1.0);\n    let near = sky.inverseViewProjection * vec4f(corner, -1.0, 1.0);\n    var output: SkyOutput;\n    output.direction = far.xyz / far.w - near.xyz / near.w;\n    output.clip = vec4f(corner, 1.0, 1.0);\n    return output;\n}\n@fragment\nfn fragmentMain(input: SkyOutput) -> @location(0) vec4f {\n    var color = textureSample(skyMap, skySampler, normalize(input.direction)).rgb * sky.output.x * sky.output.z;\n    if (sky.output.w > 1.5) { color = clamp((color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14), vec3f(0.0), vec3f(1.0)); }\n    else if (sky.output.w > 0.5) { color = color / (1.0 + color); }\n    if (sky.output.y < 0.5) { color = clamp(color, vec3f(0.0), vec3f(1.0)); color = mix(color * 12.92, 1.055 * pow(color, vec3f(1.0 / 2.4)) - 0.055, step(vec3f(0.0031308), color)); }\n    return vec4f(color, 1.0);\n}\n";
+/** Downsample one mip level into the next with a linear filter. */
+export const MIPMAP_WGSL_3D = "\n@group(0) @binding(0) var source: texture_2d<f32>;\n@group(0) @binding(1) var sourceSampler: sampler;\nstruct MipOutput {\n    @builtin(position) clip: vec4f,\n    @location(0) uv: vec2f,\n}\n@vertex\nfn vertexMain(@builtin(vertex_index) index: u32) -> MipOutput {\n    let corner = vec2f(f32((index << 1u) & 2u), f32(index & 2u));\n    var output: MipOutput;\n    output.uv = vec2f(corner.x, 1.0 - corner.y);\n    output.clip = vec4f(corner * 2.0 - 1.0, 0.0, 1.0);\n    return output;\n}\n@fragment\nfn fragmentMain(input: MipOutput) -> @location(0) vec4f {\n    return textureSample(source, sourceSampler, input.uv);\n}\n";
+/**
+ * Copies the first sample of a multisampled depth image into a single-sampled depth attachment, which WebGPU cannot
+ * resolve by itself, so passes that read scene depth see the multisampled picture's depth.
+ */
+export const DEPTH_RESOLVE_WGSL_3D = "\n@group(0) @binding(0) var source: texture_depth_multisampled_2d;\n@vertex\nfn vertexMain(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {\n    let corner = vec2f(f32((index << 1u) & 2u), f32(index & 2u));\n    return vec4f(corner * 2.0 - 1.0, 0.0, 1.0);\n}\n@fragment\nfn fragmentMain(@builtin(position) at: vec4f) -> @builtin(frag_depth) f32 {\n    return textureLoad(source, vec2i(at.xy), 0);\n}\n";
+export { composeExtensions3D, reachesDepth3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/shaderExtensions3D.d.ts';
+export { SCREEN_VELOCITY_EXTENSION_3D, VELOCITY_EXTENSION_3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/sceneOutputs3D.d.ts';
+/** What the scene's capabilities add to the shaders: one line for each that SCENE_EXTENSIONS_3D holds. */
+export const SCENE_SHADER_EXTENSIONS_3D: readonly ShaderExtension3D[];
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/massShader3D.d.ts' {
+import type { ShaderExtension3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/MaterialExtension3D.d.ts';
+/** The name the storage of the rows goes by. */
+export const MASS_ROWS_3D = "massRows";
+/** Places the instances of a mass. By 1 for instances between two levels, and 2 for a material with a vertex hook. */
+export const MASS_SHADERS_3D: readonly ShaderExtension3D[];
+/** Its key, by which WebGL2 knows a material with it: the program itself comes along with the impostor only. */
+export const IMPOSTOR_SHADER_KEY_3D = "impostor";
+/** An impostor on the quad of `Impostor3D.geometry`, placed by one of the pieces above. */
+export const IMPOSTOR_SHADER_3D: ShaderExtension3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/shaderExtensions3D.d.ts' {
+import type { ExtensionNeed3D, ShaderExtension3D, ShaderSlot3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/MaterialExtension3D.d.ts';
+import type { ShaderFeatures3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/wgsl3D.d.ts';
+export { SHADER_SLOTS_3D, createMaterialExtension3D, defineShaderExtension3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/MaterialExtension3D.d.ts';
+export type { ExtensionTexture3D, ExtensionTextureKind3D, MaterialExtension3D, ShaderExtension3D, ShaderSlot3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/MaterialExtension3D.d.ts';
+/** Bindings of the material group past the default ones. */
+export const EXTENSION_BINDINGS_3D: Readonly<{
+    readonly params: 15;
+    /** The first of an extension's textures; the next ones follow it up to 19. */
+    readonly textures: 16;
+    /** The first of a custom shader's own, which follow it down: a pass that leaves out either finds the other in place. */
+    readonly customTexture0: 19;
+    readonly sampler: 20;
+    readonly customSampler: 21;
+}>;
+/** Put the extensions of a draw in order and refuse what cannot stand together. Undefined when there are none. */
+export function composeExtensions3D(extensions: readonly ShaderExtension3D[], customTextures: number): readonly ShaderExtension3D[] | undefined;
+/** Whether a pass that keeps only depth has to run the extension: it moves vertices or cuts pixels. */
+export function reachesDepth3D({ wgsl }: ShaderExtension3D): boolean;
+/** Whether an extension of the draw fills the slot. */
+export function hasSlot3D(f: ShaderFeatures3D, slot: ShaderSlot3D): boolean;
+/** Whether an extension of the draw asks for this of the geometry. */
+export function needs3D(f: ShaderFeatures3D, need: ExtensionNeed3D): boolean;
+/** The text of a slot, to be put right before the statement that follows it: empty without an extension that fills it. */
+export function slot3D(f: ShaderFeatures3D, slot: ShaderSlot3D): string;
+/**
+ * The declarations that follow the shared ones: what the extended groups bind, the constants an extension may ask,
+ * and the extensions' own module-scope text. A depth pass binds less, so it is told less.
+ */
+export function extensionDeclarations3D(f: ShaderFeatures3D): string;
+/** What a draw's extensions add to the key of its shader. */
+export function extensionKey3D(f: ShaderFeatures3D): string;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/postPass3D.d.ts' {
+import { Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import type { CustomPost3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/post3D.d.ts';
+/**
+ * Where in the chain a pass runs. `scene` sees the lit scene in linear light at the size it was drawn, before temporal
+ * antialiasing and upscaling. `hdr` sees it in linear light at the output's size, before bloom. `display` sees the
+ * finished picture, tone mapped and sRGB encoded, before FXAA.
+ */
+export type PostPassStage3D = 'scene' | 'hdr' | 'display';
+/** What a pass reads besides the picture. */
+export type PostPassInput3D = 'depth' | 'normal' | 'velocity';
+/** The most a post pass takes: numbers in `uniforms` and in `data`, and textures. */
+export const POST_PASS_LIMITS_3D: Readonly<{
+    readonly maxUniforms: 64;
+    readonly maxData: 1024;
+    readonly maxTextures: 2;
+}>;
+/** What an effect or pass needs of the scene, one bit each. */
+export const POST_NEEDS_3D: Readonly<{
+    readonly depth: 1;
+    readonly normal: 2;
+    readonly velocity: 4;
+    /** Ambient occlusion and `postProcess.custom` are to be in the color already when the effect reads it. */
+    readonly settled: 8;
+}>;
+/** A post pass to make: its shader in the languages it is to run in, and where in the chain it stands. */
+export interface PostPassOptions3D {
+    /** Names the shader; letters, digits and most signs, without spaces. Passes with one key share one program. */
+    readonly key: string;
+    readonly stage: PostPassStage3D;
+    /** Smaller runs first within its stage; equal orders run in the order of the list. Defaults to 0. */
+    readonly order?: number;
+    /** What it reads besides the picture. What its source calls for is added by itself. */
+    readonly reads?: readonly PostPassInput3D[];
+    /** `fn postPass(color: vec3f, uv: vec2f) -> vec3f`, for WebGPU. */
+    readonly wgsl?: string;
+    /** `vec3 postPass(vec3 color, vec2 uv)`, for WebGL2. */
+    readonly glsl?: string;
+    /** Up to 64 numbers, read as `params.custom[0..15]` in WGSL and `uPostCustom[0..15]` in GLSL, four to each. */
+    readonly uniforms?: ArrayLike<number>;
+    /**
+     * Up to 1024 numbers more, for the tables, curves and lists of a pass. `postData(i)` gives four of them, from
+     * `data[4 * i]` on, at full precision; past the end it gives zeros. The array itself is kept: write into it at any
+     * time, and the next frame draws with it. Its length stays.
+     */
+    readonly data?: Float32Array;
+    /** Up to two, read as `customTexture0` and `customTexture1`, in WGSL with `customTextureSampler`. */
+    readonly textures?: readonly Texture3D[];
+}
+/** A full-screen pass for `renderer.postProcess.passes`. */
+export interface PostPass3D {
+    readonly key: string;
+    readonly stage: PostPassStage3D;
+    order: number;
+    /** Set it false to skip the pass without taking it out of the list. */
+    enabled: boolean;
+    readonly reads: readonly PostPassInput3D[];
+    readonly wgsl: string | undefined;
+    readonly glsl: string | undefined;
+    /** Written by the application at any time; the next frame draws with them. */
+    readonly uniforms: Float32Array;
+    /** The array given as `data`. */
+    readonly data: Float32Array | undefined;
+    /** Entries may be replaced with other textures; the number of them stays. */
+    readonly textures: Texture3D[];
+}
+/** The pass as the chains use it. Only the two factories below make one. */
+export class PostPassNode3D implements PostPass3D {
+    #private;
+    readonly key: string;
+    readonly stage: PostPassStage3D;
+    readonly reads: readonly PostPassInput3D[];
+    readonly wgsl: string | undefined;
+    readonly glsl: string | undefined;
+    readonly uniforms: Float32Array;
+    readonly textures: Texture3D[];
+    /** The older hook this pass runs, in the program that hook was written for. */
+    readonly custom: CustomPost3D | undefined;
+    readonly data: Float32Array | undefined;
+    readonly kind = "pass";
+    enabled: boolean;
+    /** Its name in `renderer.info.features`. */
+    readonly feature: string;
+    readonly needs: number;
+    constructor(key: string, stage: PostPassStage3D, order: number, reads: readonly PostPassInput3D[], wgsl: string | undefined, glsl: string | undefined, uniforms: Float32Array, textures: Texture3D[], 
+    /** The older hook this pass runs, in the program that hook was written for. */
+    custom: CustomPost3D | undefined, data?: Float32Array | undefined);
+    get order(): number;
+    set order(value: number);
+}
+/** Whether a pass's source reads its `data`. The program then has a place for it. */
+export const readsPostData3D: (source: string | undefined) => boolean;
+/** Makes a full-screen pass of your own shader, to be put into `renderer.postProcess.passes`. */
+export function createPostPass3D(options: PostPassOptions3D): PostPass3D;
+/**
+ * Makes a pass of the list out of a `createCustomPost3D` hook, the one an `createAtmosphere3D` carries as `post`
+ * among them, so that it can stand in order with others and leaves `postProcess.custom` free. The hook keeps its own
+ * uniforms: whoever wrote them, as `atmosphere.update()` does, goes on doing so. In the `scene` stage, the default, it
+ * runs before bloom, where `postProcess.custom` runs after it.
+ */
+export function postPassFromCustom3D(custom: CustomPost3D, options?: {
+    readonly stage?: 'scene' | 'hdr';
+    readonly order?: number;
+}): PostPass3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/webgpuMemory3D.d.ts' {
+const categories: readonly ['internal', 'geometry', 'instances', 'animation', 'materials', 'textures', 'targets', 'canvas', 'shadows', 'post', 'readback'];
+/** Each renderer-owned allocation has exactly one category, including while cached. */
+export type WebGPUMemoryCategory3D = (typeof categories)[number];
+type Usage = {
+    bytes: number;
+    count: number;
+};
+/** Logical WebGPU allocation sizes in bytes. The peak spans device replacements. */
+export interface WebGPUMemory3D {
+    readonly budgetBytes: number | undefined;
+    readonly usedBytes: number;
+    readonly peakBytes: number;
+    readonly overBudget: boolean;
+    readonly excessBytes: number;
+    readonly byCategory: Readonly<Record<WebGPUMemoryCategory3D, Readonly<Usage>>>;
+}
+/** The renderer requests 2D images, arrays of them, six-face cubes among these, and 3D images of one level. */
+type TextureRequest = GPUTextureDescriptor & {
+    size: number[];
+};
+/** Account at the allocation boundary. Views, bindings and repeated draws never acquire another charge. */
+export class WebGPUMemoryTracker3D {
+    #private;
+    /** Set while views of different sizes take turns: what one is done with waits here for its next turn. */
+    parks: boolean;
+    constructor(budget: number | undefined);
+    /** Only group synchronous allocations that have no owner until the whole operation succeeds. */
+    prepare<T>(create: () => T): T;
+    buffer(device: GPUDevice, category: WebGPUMemoryCategory3D, request: GPUBufferDescriptor): GPUBuffer;
+    /** Destroy a texture of the size of a view, or keep it for a few turns when views of other sizes come between. */
+    park(texture: GPUTexture | undefined): void;
+    /** A view is drawn, into part of its output or all of it. What waited too long goes. */
+    turn(part: boolean): void;
+    /** Destroy what has waited for more than this many views. */
+    unpark(turns?: number): void;
+    private parked;
+    texture(device: GPUDevice, category: WebGPUMemoryCategory3D, request: TextureRequest): GPUTexture;
+    private charge;
+    destroy(resource: GPUBuffer | GPUTexture | undefined): void;
+    /** A pending readback may finish after restoration. Its old handle must never debit the new generation. */
+    forgetDevice(): void;
+    snapshot(): WebGPUMemory3D;
+}
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/postLut3D.d.ts' {
+import { Resource3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts';
+import type { PostEffect3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postEffects3D.d.ts';
+/** The least and most steps along an edge of a table; most grading programs write 17, 33 or 65. */
+export const COLOR_LUT_LIMITS_3D: Readonly<{
+    readonly minSize: 2;
+    readonly maxSize: 65;
+}>;
+/** A color table to make from its numbers. */
+export interface ColorLutOptions3D {
+    /** Steps along each edge, 2 to 65. */
+    readonly size: number;
+    /** size x size x size colors of three numbers, red changing fastest, then green, then blue. */
+    readonly data: ArrayLike<number>;
+    /** The color of the first step. Default [0, 0, 0]. */
+    readonly domainMin?: ArrayLike<number>;
+    /** The color of the last step. Default [1, 1, 1]. */
+    readonly domainMax?: ArrayLike<number>;
+    readonly name?: string;
+}
+/** A color for every color. Colors in between are read as a straight mix of the steps around them. */
+export class ColorLut3D extends Resource3D {
+    readonly size: number;
+    readonly data: Float32Array;
+    readonly domainMin: Float32Array;
+    readonly domainMax: Float32Array;
+    constructor(options: ColorLutOptions3D);
+    /** Writes the color this table gives `r`, `g`, `b` to `out`, as the picture is graded. */
+    sample(out: {
+        [index: number]: number;
+    }, r: number, g: number, b: number): void;
+}
+/** Makes a color table of its numbers. */
+export function createColorLut3D(options: ColorLutOptions3D): ColorLut3D;
+/**
+ * Makes a color table of a function: `grade` is given each color as the screen holds it, 0 to 1, and writes the one
+ * to show in its place to `out`.
+ */
+export function bakeColorLut3D(grade: (out: [number, number, number], r: number, g: number, b: number) => void, options?: {
+    readonly size?: number;
+    readonly name?: string;
+}): ColorLut3D;
+/** Reads the text of a .cube file with a 3D table. A file of 1D curves is refused: bake it into a 3D table first. */
+export function parseCubeLut3D(text: string, options?: {
+    readonly name?: string;
+}): ColorLut3D;
+/** The color table of the picture to make. */
+export interface ColorGradeOptions3D {
+    readonly lut: ColorLut3D;
+    /** The table `blend` fades to. */
+    readonly next?: ColorLut3D;
+    /** 0 shows `lut`, 1 shows `next`. Default 0. */
+    readonly blend?: number;
+    /** How much of the tables is seen over the ungraded picture, 0 to 1. Default 1. */
+    readonly intensity?: number;
+}
+/** Which color table the picture goes through, for `renderer.postProcess.lut`. It may change at any time. */
+export class ColorGrade3D {
+    #private;
+    enabled: boolean;
+    constructor(options: ColorGradeOptions3D);
+    get lut(): ColorLut3D;
+    set lut(value: ColorLut3D);
+    get next(): ColorLut3D | undefined;
+    set next(value: ColorLut3D | undefined);
+    get blend(): number;
+    set blend(value: number);
+    get intensity(): number;
+    set intensity(value: number);
+}
+/** Makes the choice of color tables of a picture. */
+export function createColorGrade3D(options: ColorGradeOptions3D): ColorGrade3D;
+/**
+ * For a shader that ends the picture: declares `lutParams`, the two tables and their sampler at `binding` and the
+ * three after it. `gradeOf(c)` takes a color as the screen holds it, sRGB encoded and 0 to 1.
+ */
+export function lutWgsl3D(binding: number): string;
+/** The same for the other backend, as uniforms `lutParams`, `lutTexture` and `lutNextTexture`. */
+export const LUT_GLSL_3D = "\nuniform vec4 lutParams[4];\nuniform highp sampler3D lutTexture;\nuniform highp sampler3D lutNextTexture;\nvec3 gradeOf(vec3 c) {\n    vec3 graded = textureLod(lutTexture, c * lutParams[0].xyz + lutParams[1].xyz, 0.0).rgb;\n    if (lutParams[0].w > 0.0) graded = mix(graded, textureLod(lutNextTexture, c * lutParams[2].xyz + lutParams[3].xyz, 0.0).rgb, lutParams[0].w);\n    return mix(c, graded, lutParams[1].w);\n}\n";
+export const LUT_PARAMS_FLOATS_3D = 16;
+export function writeLutParams3D(out: Float32Array, grade: ColorGrade3D, next: ColorLut3D | undefined): void;
+/** The half float nearest to a number, which is what a table's texture holds. */
+export function halfFloat3D(value: number): number;
+/** The texels of a table: rgba half floats. */
+export function lutTexels3D(lut: ColorLut3D): Uint16Array<ArrayBuffer>;
+/** Color tables as a part of the pass that ends the chain. */
+export function makeColorGrade3D(): PostEffect3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/postMotionBlur3D.d.ts' {
+import type { PostEffect3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postEffects3D.d.ts';
+/** Motion blur to make. */
+export interface MotionBlurOptions3D {
+    /** How much of the time between two frames the shutter is open, 0 to 1. Default 0.5, as film cameras have it. */
+    readonly shutter?: number;
+    /** The longest smear to either side, as a share of the picture's height, up to 0.05. Default 0.02. */
+    readonly maxLength?: number;
+}
+/** Settings of motion blur, for `renderer.postProcess.motionBlur`. They may change at any time. */
+export class MotionBlur3D {
+    #private;
+    enabled: boolean;
+    constructor(options?: MotionBlurOptions3D);
+    get shutter(): number;
+    set shutter(value: number);
+    get maxLength(): number;
+    set maxLength(value: number);
+    /** Leave the next frame of every view sharp: after a cut, a teleport or a loaded save, where nothing moved so far. */
+    cut(): void;
+    /** How many times `cut` was called. */
+    get cuts(): number;
+}
+/** Makes the settings of motion blur. */
+export function createMotionBlur3D(options?: MotionBlurOptions3D): MotionBlur3D;
+/** What the velocity image holds where nothing wrote it is this or more; there the camera alone moved the picture. */
+export const VELOCITY_WRITTEN_BELOW_3D = 2;
+export const MOTION_PARAMS_FLOATS_3D = 32;
+/** Full size. rg: half of the path each pixel takes while the shutter is open, in pixels; b: distance. */
+export const MOTION_PATH_WGSL_3D: string;
+/** Of eight by eight pixels. Every other one is read, row by row in turn, so only a dot can slip through. */
+export const MOTION_BLOCK_WGSL_3D: string;
+/** Of a tile. */
+export const MOTION_TILE_WGSL_3D: string;
+/** Of a tile and the eight around it. */
+export const MOTION_AROUND_WGSL_3D: string;
+/** Full size: the scene, smeared. */
+export const MOTION_GATHER_WGSL_3D: string;
+/** The edge of a tile that no smear reaches past, in pixels: a multiple of eight. */
+export function motionTile3D(maxLength: number, height: number): number;
+export function writeMotionParams3D(out: Float32Array, frame: Float32Array, width: number, height: number, settings: MotionBlur3D, inverseProjection: Float32Array): void;
+/** Motion blur as a step of the chain. */
+export function makeMotionBlur3D(): PostEffect3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/postReflections3D.d.ts' {
+import type { PostContext3D, PostEffect3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postEffects3D.d.ts';
+/** Screen-space reflections to make. */
+export interface ScreenReflectionsOptions3D {
+    /** How much of a found reflection takes the place of the environment's, 0 to 1. Default 1. */
+    readonly intensity?: number;
+    /** Surfaces this rough or rougher keep the environment's reflection; it fades out before. Default 0.6. */
+    readonly maxRoughness?: number;
+    /** How far a reflected ray looks, in world units. Default 60. */
+    readonly maxDistance?: number;
+    /** How thick things are taken to be behind what the camera sees of them, in world units. Default 0.4. */
+    readonly thickness?: number;
+}
+/** Settings of screen-space reflections, for `renderer.postProcess.reflections`. They may change at any time. */
+export class ScreenReflections3D {
+    #private;
+    enabled: boolean;
+    constructor(options?: ScreenReflectionsOptions3D);
+    get intensity(): number;
+    set intensity(value: number);
+    get maxRoughness(): number;
+    set maxRoughness(value: number);
+    get maxDistance(): number;
+    set maxDistance(value: number);
+    get thickness(): number;
+    set thickness(value: number);
+}
+/** Makes the settings of screen-space reflections. */
+export function createScreenReflections3D(options?: ScreenReflectionsOptions3D): ScreenReflections3D;
+export const REFLECTION_PARAMS_FLOATS_3D = 64;
+/** First level: the nearest of two by two pixels. A cell past the edge of the picture is as far as the sky. */
+export const REFLECTION_DEPTH_FIRST_WGSL_3D = "\n@group(0) @binding(0) var depthTexture: texture_depth_2d;\n@fragment fn fragmentMain(input: VertexOutput) -> @location(0) f32 {\n    let at = vec2i(input.position.xy) * 2;\n    let size = vec2i(textureDimensions(depthTexture));\n    if (at.x >= size.x || at.y >= size.y) { return 1.0; }\n    let to = min(at + 1, size - 1);\n    return min(min(textureLoad(depthTexture, at, 0), textureLoad(depthTexture, vec2i(to.x, at.y), 0)),\n        min(textureLoad(depthTexture, vec2i(at.x, to.y), 0), textureLoad(depthTexture, to, 0)));\n}";
+export const REFLECTION_DEPTH_NEXT_WGSL_3D = "\n@group(0) @binding(0) var finer: texture_2d<f32>;\n@fragment fn fragmentMain(input: VertexOutput) -> @location(0) f32 {\n    let at = vec2i(input.position.xy) * 2;\n    return min(min(textureLoad(finer, at, 0).r, textureLoad(finer, at + vec2i(1, 0), 0).r),\n        min(textureLoad(finer, at + vec2i(0, 1), 0).r, textureLoad(finer, at + vec2i(1, 1), 0).r));\n}";
+/** Half the size at a time, over a wide enough foot that enlarging a small level shows no blocks. */
+export const REFLECTION_COLOR_WGSL_3D = "\n@group(0) @binding(0) var source: texture_2d<f32>;\n@group(0) @binding(1) var linearSampler: sampler;\nfn tap(uv: vec2f) -> vec3f { return min(textureSampleLevel(source, linearSampler, uv, 0.0).rgb, vec3f(64.0)); }\n@fragment fn fragmentMain(input: VertexOutput) -> @location(0) vec4f {\n    let o = 1.0 / vec2f(textureDimensions(source));\n    let c = tap(input.uv) * 4.0 + tap(input.uv + o) + tap(input.uv - o) + tap(input.uv + vec2f(o.x, -o.y)) + tap(input.uv + vec2f(-o.x, o.y));\n    return vec4f(c * 0.125, 1.0);\n}";
+/**
+ * Half size. rgb: the reflection times how sure it is; a: how sure, 0 where something hid the way, and -1 where the
+ * ray left the picture with nothing in between, or was not looked for.
+ */
+export const REFLECTION_TRACE_WGSL_3D: string;
+/** Half size. Smooths each reflection with its neighbours on the same surface and softens the edge of what was hidden. */
+export const REFLECTION_SMOOTH_WGSL_3D: string;
+/** Full size. Puts the reflection found in the place of the one the material drew. */
+export const REFLECTION_RESOLVE_WGSL_3D: string;
+/**
+ * The same in a scene with an IndirectLight3D, whose surfaces reflect the probes around them. Taking back the open
+ * sky from a room that never showed it would leave the floor black under what was found.
+ */
+export const REFLECTION_RESOLVE_PROBES_WGSL_3D: string;
+export function writeReflectionParams3D(out: Float32Array, { frame, width, height, environment, scene }: PostContext3D, settings: ScreenReflections3D): void;
+/** Screen-space reflections as a step of the chain. */
+export function makeScreenReflections3D(): PostEffect3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/temporal3D.d.ts' {
+/** What `createTemporalAA3D` takes. */
+export interface TemporalAAOptions3D {
+    /** How much the finished picture is sharpened, from 0 to 1. Default 0.5. */
+    readonly sharpness?: number;
+}
+/**
+ * Temporal anti-aliasing, and upscaling when the scene is drawn smaller than the output. Assign one to
+ * `renderer.postProcess.temporal`. Call `reset()` when the view jumps, as at a cut between cameras.
+ */
+export class TemporalAA3D {
+    #private;
+    /** Set false to stop it without giving up the object. */
+    enabled: boolean;
+    constructor(options?: TemporalAAOptions3D);
+    /** How much the finished picture is sharpened, from 0 to 1. */
+    get sharpness(): number;
+    set sharpness(value: number);
+    /** How often `reset()` was called; every view compares it with the count it saw last. */
+    get resets(): number;
+    /** Forget the frames gathered so far, in every view: the next frame starts a new picture. */
+    reset(): void;
+}
+/** Temporal anti-aliasing for `renderer.postProcess.temporal`. */
+export function createTemporalAA3D(options?: TemporalAAOptions3D): TemporalAA3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/temporalShaders3D.d.ts' {
+/** Floats of the uniform block both passes read. */
+export const TEMPORAL_PARAMS_FLOATS_3D = 44;
+export const TEMPORAL_RESOLVE_WGSL_3D: string;
+export const TEMPORAL_RESOLVE_ALPHA_WGSL_3D: string;
+export const TEMPORAL_SHARPEN_WGSL_3D: string;
+export const TEMPORAL_SHARPEN_ALPHA_WGSL_3D: string;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/webGL2FrameMetrics3D.d.ts' {
 /** Which view a pass drew: the main one, a reflection, or offscreen. */
@@ -14337,7 +17386,7 @@ export { Atmosphere3D, createAtmosphere3D } from '__egret_types_egret3d__/packag
 export type { AtmosphereOptions3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/atmosphere3D.d.ts';
 export { createCanvasFont3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/canvasFont3D.d.ts';
 export type { CanvasFontOptions3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/canvasFont3D.d.ts';
-export { WORLD3D_QUALITY_PRESETS, createDynamicResolution3D, createWorld3DApp, pickWorld3DBackend, pickWorld3DQuality, isSoftwareRendered3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/app3D.d.ts';
+export { WORLD3D_QUALITY_PRESETS, createDynamicResolution3D, createWorld3DApp, prepareFirstFrame3D, pickWorld3DBackend, pickWorld3DQuality, isSoftwareRendered3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/app3D.d.ts';
 export type { DynamicResolution3D, DynamicResolutionOptions3D, World3DApp, World3DAppOptions, World3DBackend, World3DDeviceHints, World3DQuality, World3DQualityPreset, World3DShowOptions } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/app3D.d.ts';
 export { createScreenMarkers3D, createOverlayScreenMarkers3D, createNativeScreenMarkers3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/markers3D.d.ts';
 export type { ScreenMarker3D, ScreenMarkerOptions3D, ScreenMarkers3D, ScreenMarkersOptions3D, ScreenMarkerInsets3D, OverlayScreenMarkerOptions3D, OverlayScreenMarker3D, OverlayScreenMarkersOptions3D, OverlayScreenMarkers3D, NativeScreenMarkersOptions3D, NativeScreenMarkerTarget3D, NativeScreenMarkerOffset3D, NativeScreenMarkerInteraction3D, NativeScreenMarkerRect3D, NativeProjectedPoint3D, NativeScreenMarkerFrame3D, NativeScreenMarkerCandidate3D, NativeScreenMarkerResolver3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/markers3D.d.ts';
@@ -14345,10 +17394,30 @@ export { createWorld3DStats } from '__egret_types_egret3d__/packages/engine/dist
 export type { World3DStats, World3DStatsOptions } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/stats3D.d.ts';
 export { createWorld3DOverlay } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/overlay3D.d.ts';
 export type { World3DOverlay, World3DOverlayOptions, World3DOverlayStartupTiming } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/overlay3D.d.ts';
+export { createRegionHandoff3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/regionHandoff3D.d.ts';
+export type { RegionHandoff3D, RegionHandoffBudget3D, RegionHandoffOptions3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/regionHandoff3D.d.ts';
 export { createRegionStream3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/regionStream3D.d.ts';
 export type { StreamRegion3D, StreamFocus3D, RegionStage3D, RegionStatus3D, RegionLoad3D, RegionStreamOptions3D, RegionStream3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/regionStream3D.d.ts';
 export { createFrameTrace3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/frameTrace3D.d.ts';
 export type { FrameSample3D, FrameTraceOptions3D, FrameBudget3D, FrameRecord3D, FrameReport3D, FrameTrace3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/frameTrace3D.d.ts';
+export { bakeImpostor3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/impostorBake3D.d.ts';
+export type { BakedImpostor3D, ImpostorBakeOptions3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/impostorBake3D.d.ts';
+export { loadStreamedTexture3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/loaders3D.d.ts';
+export type { TextureStreamingInfo3D, TextureStreamingSettings3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/textureStreaming3D.d.ts';
+export { POST_PASS_LIMITS_3D, createPostPass3D, postPassFromCustom3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postPass3D.d.ts';
+export type { PostPass3D, PostPassInput3D, PostPassOptions3D, PostPassStage3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postPass3D.d.ts';
+export type { FeatureStatus3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/featureReport3D.d.ts';
+export { bakeInBackground3D, pictureAlbedo3D, type BackgroundBakeOptions3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/probeBake3D.d.ts';
+export { ScreenReflections3D, createScreenReflections3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postReflections3D.d.ts';
+export type { ScreenReflectionsOptions3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postReflections3D.d.ts';
+export { AutoExposure3D, createAutoExposure3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postExposure3D.d.ts';
+export type { AutoExposureOptions3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postExposure3D.d.ts';
+export { MotionBlur3D, createMotionBlur3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postMotionBlur3D.d.ts';
+export type { MotionBlurOptions3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postMotionBlur3D.d.ts';
+export { COLOR_LUT_LIMITS_3D, ColorGrade3D, ColorLut3D, bakeColorLut3D, createColorGrade3D, createColorLut3D, parseCubeLut3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postLut3D.d.ts';
+export type { ColorGradeOptions3D, ColorLutOptions3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/postLut3D.d.ts';
+export { createTemporalAA3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/temporal3D.d.ts';
+export type { TemporalAA3D, TemporalAAOptions3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/temporal3D.d.ts';
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/OrbitControls3D.d.ts' {
 import type { Disposable } from '__egret_types_egret3d__/packages/contracts/dist/index.d.ts';
@@ -14413,6 +17482,7 @@ declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/loaders
 import type { RegionLoad3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/regionStream3D.d.ts';
 import type { GltfAsset3D, GltfLoadOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Gltf3D.d.ts';
 import type { Ktx2Options3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Ktx23D.d.ts';
+import type { StreamedTexture3D, StreamedTextureOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/StreamedTexture3D.d.ts';
 import { CubeTexture3D, Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
 import type { TextureOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
 /** How a 3D asset is loaded: a signal that cancels it, and the most bytes it reads. */
@@ -14429,7 +17499,7 @@ export interface TextureLoadOptions3D extends TextureOptions3D, LoadOptions3D {
     readonly maxKtx2Edge?: number;
 }
 /** glTF loading options: download limits plus the optional KTX2, meshopt and Draco decoders. */
-export interface GltfUrlLoadOptions3D extends LoadOptions3D, Pick<GltfLoadOptions3D, 'transcodeKtx2' | 'maxKtx2Edge' | 'decodeMeshopt' | 'decodeDraco' | 'keepImageBytes'> {
+export interface GltfUrlLoadOptions3D extends LoadOptions3D, Pick<GltfLoadOptions3D, 'transcodeKtx2' | 'maxKtx2Edge' | 'decodeMeshopt' | 'decodeDraco' | 'keepImageBytes' | 'strictFourInfluences'> {
     /** Borrow cached root file bytes instead of downloading them. Relative URIs still resolve against the URL. */
     readonly bytes?: Uint8Array;
 }
@@ -14443,6 +17513,13 @@ export function loadTexture3D(url: string, options?: TextureLoadOptions3D): Prom
 export function loadCubeTexture3D(urls: readonly string[], options?: TextureOptions3D & LoadOptions3D): Promise<CubeTexture3D>;
 /** Load a .glb or .gltf file; relative buffer and image URIs resolve against `url`. */
 export function loadGltfFromUrl3D(url: string, options?: GltfUrlLoadOptions3D): Promise<GltfAsset3D>;
+/**
+ * Open a KTX2 file whose large levels are read from the server while the game runs, as many as the picture shows. The
+ * server must answer range requests (`Accept-Ranges: bytes`); one that sends whole files works too, but then the whole
+ * file stays in memory. `maxBytes` limits such a file. The file is stored without supercompression, as
+ * `tools/encode-textures3d.mjs` writes it.
+ */
+export function loadStreamedTexture3D(url: string, options?: StreamedTextureOptions3D & Pick<LoadOptions3D, 'maxBytes'>): Promise<StreamedTexture3D>;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/regionStream3D.d.ts' {
 /** One immutable resource identity and its footprint on the XZ plane. */
@@ -14609,143 +17686,8 @@ export interface GltfAsset3D {
 /** Parse a glTF 2.0 asset from .glb bytes, .gltf JSON bytes or an already parsed JSON object. */
 export function loadGltf3D(data: Uint8Array | object, options?: GltfLoadOptions3D): Promise<GltfAsset3D>;
 }
-declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Animation3D.d.ts' {
-import type { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
-/** What an animation track moves: a node's position, rotation, scale, or morph weights. */
-export type AnimationPath3D = 'position' | 'quaternion' | 'scale' | 'weights';
-/** How a track goes between its keys: it steps, moves in a line, or follows a cubic spline. */
-export type AnimationInterpolation3D = 'step' | 'linear' | 'cubic';
-/** How an action plays its clip: over and over, once, or back and forth. */
-export type AnimationLoop3D = 'repeat' | 'once' | 'pingpong';
-/** The most tracks, keys and actions animations hold. */
-export const ANIMATION3D_LIMITS: Readonly<{
-    readonly maxTracks: 4096;
-    readonly maxKeys: 1048576;
-    readonly maxActions: 256;
-}>;
-/** A track to make: the node it moves by name, what it moves, its key times and values, and its interpolation. */
-export interface AnimationTrackInput3D {
-    /** Name of the animated node, resolved under the mixer root. */
-    readonly targetName: string;
-    readonly path: AnimationPath3D;
-    /** Strictly increasing key times in seconds. */
-    readonly times: ArrayLike<number>;
-    /**
-     * Key values, `size` numbers per key. Cubic tracks store in-tangent,
-     * value and out-tangent for every key (3 * size numbers), as in glTF.
-     */
-    readonly values: ArrayLike<number>;
-    readonly interpolation?: AnimationInterpolation3D;
-}
-/** One track of a clip: the node it moves, what it moves, its keys and its interpolation. */
-export interface AnimationTrack3D {
-    readonly targetName: string;
-    readonly path: AnimationPath3D;
-    readonly times: Float32Array;
-    readonly values: Float32Array;
-    readonly interpolation: AnimationInterpolation3D;
-    /** Components per key: 3, 4, or the morph target count. */
-    readonly size: number;
-}
-/** A named animation: its tracks and its length in seconds. */
-export class AnimationClip3D {
-    readonly name: string;
-    readonly tracks: readonly AnimationTrack3D[];
-    readonly duration: number;
-    constructor(name: string, tracks: readonly AnimationTrackInput3D[], duration?: number);
-}
-/** Makes a clip from its name and tracks; malformed tracks are refused. */
-export function createAnimationClip3D(input: {
-    readonly name?: string;
-    readonly tracks: readonly AnimationTrackInput3D[];
-    readonly duration?: number;
-}): AnimationClip3D;
-/** Evaluate one track at `time` into `out`; `hint` caches the last key index. */
-export function sampleAnimationTrack3D(track: AnimationTrack3D, time: number, out: Float32Array, hint: {
-    index: number;
-}): void;
-/** One clip playing on a mixer: play, stop and reset it, fade it in or out, or cross-fade to another. */
-export class AnimationAction3D {
-    #private;
-    readonly clip: AnimationClip3D;
-    /** Blend weight before fading is applied. */
-    weight: number;
-    timeScale: number;
-    loop: AnimationLoop3D;
-    /** Hold the last frame after a 'once' action ends instead of releasing the pose. */
-    clampWhenFinished: boolean;
-    paused: boolean;
-    /** Invoked once when a non-repeating action reaches its end. */
-    onFinished: ((action: AnimationAction3D) => void) | undefined;
-    /** @internal Created by AnimationMixer3D.clipAction(). */
-    constructor(clip: AnimationClip3D, bound: readonly unknown[]);
-    /**
-     * Blend this clip over the base actions only on named subtrees. A weight of 1 overrides
-     * the moving base pose there. Omit the mask to restore ordinary weighted blending.
-     * The subtree membership is captured now, so there is no per-frame bone lookup.
-     */
-    setOverlay(roots?: readonly string[]): this;
-    /**
-     * Number of times playback reached this clip time (seconds) in the most recent update.
-     * The start is excluded, the arrival included. A seek or reset clears the interval.
-     * Calling this again reads the same count. Even a long frame costs constant time.
-     */
-    markerCrossings(seconds: number): number;
-    get time(): number;
-    set time(value: number);
-    get isRunning(): boolean;
-    /** Weight actually applied this frame, including any fade in progress. */
-    get effectiveWeight(): number;
-    play(): this;
-    /** Stop contributing and rewind. */
-    stop(): this;
-    reset(): this;
-    fadeIn(seconds: number): this;
-    fadeOut(seconds: number): this;
-    /** Fade this action out while fading `next` in over the same interval. */
-    crossFadeTo(next: AnimationAction3D, seconds: number): this;
-    private currentFade;
-    private fade;
-    /**
-     * @internal Advance time and add this action's samples to the property mixes. Without `pose`, time, fades and the
-     * end still advance but nothing is sampled, as when the mixer's meshes were not drawn.
-     */
-    advance(delta: number, scratch: Float32Array, pose?: boolean): void;
-}
-/** Plays clips on the subtree under `root`, blending concurrent actions by weight. */
-export class AnimationMixer3D {
-    #private;
-    readonly root: Object3D;
-    timeScale: number;
-    /**
-     * Leave the pose unwritten while none of the meshes this mixer moves was drawn since its last update, by any render
-     * list: in a view, a reflection or a shadow map. Time, fades and `onFinished` still advance, so the first update
-     * after a mesh is drawn again writes the right pose. Off by default. A mixer that moves no mesh, such as one that
-     * animates a camera, a light or an empty node, always writes; so does an update with no build since the last one.
-     * The meshes are found under `root` when an action is made: a mesh that is a target or lies below one, and a skinned
-     * mesh whose skeleton has such a bone.
-     */
-    cullWhenNotDrawn: boolean;
-    constructor(root: Object3D);
-    /** True when the last update left the pose unwritten because none of the mixer's meshes had been drawn. */
-    get isCulled(): boolean;
-    /** Create (or return the existing) action for a clip. Tracks whose target is missing are skipped. */
-    clipAction(clip: AnimationClip3D): AnimationAction3D;
-    /** Advance every running action by `deltaSeconds` and write the blended pose; see `cullWhenNotDrawn`. */
-    update(deltaSeconds: number): void;
-    /** Whether a mesh this mixer moves was drawn by a build after `build`; true when it moves none. */
-    private drawnAfter;
-    /** Meshes under the root that a bound property moves: targets and what lies below them, and skins on such bones. */
-    private drivenMeshes;
-    stopAll(): void;
-    /** Stop every action and restore the pose captured when each property was first bound. */
-    restorePose(): void;
-    /** Forget an action so its clip can be collected. */
-    uncache(clip: AnimationClip3D): void;
-}
-}
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Ktx23D.d.ts' {
-import type { CompressedPixels3D, TextureColorSpace3D, TexturePixels3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import type { BlockFormat3D, BlockPixels3D, CompressedPixels3D, HalfFloatPixels3D, TextureColorSpace3D, TexturePixels3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
 /** What a KTX2 file holds: its format, size, levels and supercompression. */
 export interface Ktx2Info3D {
     /** Vulkan format number; 0 marks a Basis Universal payload. */
@@ -14772,6 +17714,11 @@ export interface Ktx2Result3D {
     readonly source: TexturePixels3D | CompressedPixels3D;
     readonly colorSpace: TextureColorSpace3D;
 }
+/** A desktop KTX2 texture, including half-float pixels, BC5 and BC6H. */
+export interface DesktopKtx2Result3D {
+    readonly source: TexturePixels3D | HalfFloatPixels3D | BlockPixels3D;
+    readonly colorSpace: TextureColorSpace3D;
+}
 /** How a KTX2 file is transcoded for the GPU in use. */
 export interface Ktx2Options3D {
     /** Largest allowed edge in pixels. Use the largest stored mip that fits, or fail with WORLD3D_BUDGET. */
@@ -14786,25 +17733,44 @@ export interface Ktx2Options3D {
 }
 /** A KTX2 cube map: its six faces in +X, -X, +Y, -Y, +Z, -Z order, as `CubeTexture3D` takes them, and their color space. */
 export interface Ktx2CubeResult3D {
-    /** RGBA8 faces hold their largest level; block-compressed faces hold every stored level. */
     readonly faces: readonly (TexturePixels3D | CompressedPixels3D)[];
     readonly colorSpace: TextureColorSpace3D;
 }
+/** Six desktop KTX2 faces, including half-float pixels, BC5 and BC6H. */
+export interface DesktopKtx2CubeResult3D {
+    /** RGBA8 faces hold their largest level; half-float and block-compressed faces hold every stored level. */
+    readonly faces: readonly (TexturePixels3D | HalfFloatPixels3D | BlockPixels3D)[];
+    readonly colorSpace: TextureColorSpace3D;
+}
+/** What a stored level holds: blocks, or whole texels. */
+export type StoredFormat3D = BlockFormat3D | 'rgba8' | 'rgba16f';
+/** The format and colour space of a VkFormat this reader knows, or undefined. */
+export function storedKtx2Format3D(vkFormat: number): {
+    readonly format: StoredFormat3D;
+    readonly colorSpace: TextureColorSpace3D;
+} | undefined;
 /** True when `bytes` starts with the KTX 2.0 file identifier. */
 export function isKtx23D(bytes: Uint8Array): boolean;
-/** Read a KTX 2.0 file holding one 2D texture and its mip chain. */
+/** Bytes of one face image of `level` in a known format. */
+export function storedLevelBytes3D(format: StoredFormat3D, width: number, height: number, level: number): number;
+export function registerBasisAdapter3D(adapter: (info: Ktx2Info3D) => Ktx2Result3D): (info: Ktx2Info3D) => Ktx2Result3D;
+/** Read one KTX2 texture as RGBA8 or one of the six original block formats. */
 export function parseKtx23D(bytes: Uint8Array, options?: Ktx2Options3D): Promise<Ktx2Result3D>;
+/** Read one KTX2 texture, also accepting half-float pixels, BC5 normals and unsigned BC6H light. */
+export function parseKtx2Desktop3D(bytes: Uint8Array, options?: Ktx2Options3D): Promise<DesktopKtx2Result3D>;
 /**
  * Reads a file of a format this reader knows from `firstLevel`, as `parseKtx23D` does without a transcoder, for a
  * transcoder handed a file that is not a Basis Universal payload. Not part of the public entry.
  */
 export function readStoredKtx23D(bytes: Uint8Array, firstLevel?: number): Ktx2Result3D;
+/** Read six KTX2 faces as RGBA8 or one of the six original block formats. */
+export function parseKtx2Cube3D(bytes: Uint8Array, options?: Pick<Ktx2Options3D, 'maxEdge'>): Promise<Ktx2CubeResult3D>;
 /**
- * Read a KTX 2.0 file holding one cube map: an RGBA8 or block-compressed payload, stored as it is or in Zstandard or
+ * Read a KTX 2.0 file holding one cube map: an RGBA8, half-float or block-compressed payload, stored as it is or in Zstandard or
  * zlib supercompression. Basis Universal cube maps are refused, as no transcoder is given faces to transcode. Each
  * level holds the six faces in turn; RGBA8 faces keep their largest level, and `CubeTexture3D` makes their mipmaps.
  */
-export function parseKtx2Cube3D(bytes: Uint8Array, options?: Pick<Ktx2Options3D, 'maxEdge'>): Promise<Ktx2CubeResult3D>;
+export function parseKtx2DesktopCube3D(bytes: Uint8Array, options?: Pick<Ktx2Options3D, 'maxEdge'>): Promise<DesktopKtx2CubeResult3D>;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/assets3D.d.ts' {
 import type { AssetManager, AssetType } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
@@ -14874,7 +17840,11 @@ export interface SceneDocument3D {
     readonly materials: readonly Json[];
     readonly textures: readonly Json[];
     readonly skeletons: readonly Json[];
-    /** Names of nodes that were written as plain objects because their type cannot be saved. */
+    /**
+     * Names of nodes that were written as plain objects because their type cannot be saved, and, as "material" and the
+     * name, materials written without the shading their factory gave them, such as layered ground. Also
+     * "indirectLight" for a scene that has one: save its volumes with `toBytes()` and set it again after loading.
+     */
     readonly skipped: readonly string[];
 }
 /** How a scene is saved: the key each texture is saved by. */
@@ -15297,10 +18267,17 @@ export function createAudioListener3D(options?: AudioListenerOptions3D): AudioLi
 export function createPositionalAudio3D(listener: AudioListener3D, options?: PositionalAudioOptions3D): PositionalAudio3D;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/probe3D.d.ts' {
+import { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
 import type { Scene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
-import { CubeTexture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import { CubeTexture3D, RenderTarget3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
 import type { Renderer3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/frame3D.d.ts';
 export const suspendProbePost3D: WeakMap<Renderer3D, () => () => void>;
+/**
+ * Draw one view into `target` as it is, in linear light clipped at 1: post-processing, viewports, partial clears, the
+ * exposure and the tone curve belong to the main view. The settings change for this call alone. Between two calls the
+ * caller waits for pixels, and the game goes on drawing its own frames and changing its own settings.
+ */
+export function renderPlainView3D(renderer: Renderer3D, scene: Scene3D, camera: Camera3D, target: RenderTarget3D): boolean;
 /** How a cube is captured around a point: its size, near and far planes, and layers. */
 export interface CubeCaptureOptions3D {
     /** Edge of each face in texels. */
@@ -15310,6 +18287,8 @@ export interface CubeCaptureOptions3D {
     /** Camera layer mask, to leave the reflecting object itself out. */
     readonly layerMask?: number;
 }
+/** Face axes in +X, -X, +Y, -Y, +Z, -Z order with the up vector that puts each image's top row where a cube map expects it. */
+export const CUBE_VIEWS_3D: readonly (readonly [number, number, number, number, number, number])[];
 /** Render six 90-degree views from `position` and return them as a cube texture with mipmaps. */
 export function captureCubeTexture3D(renderer: Renderer3D, scene: Scene3D, position: ArrayLike<number>, options?: CubeCaptureOptions3D): Promise<CubeTexture3D>;
 }
@@ -15483,6 +18462,8 @@ export interface CharacterMotorOptions3D extends CharacterControllerOptions3D {
     readonly airControl?: number;
     /** Seconds after walking off a ledge during which a jump still works. Defaults to 0.1. */
     readonly coyoteTime?: number;
+    /** Seconds to remember a jump press before landing. Zero (default) keeps per-update requests. */
+    readonly jumpBufferTime?: number;
     /** Force used to shove dynamic bodies the character walks into. Zero disables pushing. Defaults to 40. */
     readonly pushForce?: number;
     /** Fastest fall, in units per second. Defaults to 50. */
@@ -15512,6 +18493,9 @@ export class CharacterMotor3D {
     /** True on the update in which a jump started. */
     jumped: boolean;
     constructor(world: PhysicsWorld3D, options?: CharacterMotorOptions3D);
+    /** A positive window takes a button state, remembering each rising edge once. Changing the window cancels a pending press. */
+    get jumpBufferTime(): number;
+    set jumpBufferTime(seconds: number);
     get position(): Float64Array;
     /** True when the character stands on walkable ground, including the edge of a step. */
     get isGrounded(): boolean;
@@ -15527,7 +18511,8 @@ export class CharacterMotor3D {
     /**
      * Advance the character. `wishX` and `wishZ` are the horizontal velocity
      * the player asks for in world units per second; `jump` asks for a jump
-     * this frame.
+     * this frame. With a positive jumpBufferTime, pass the held state. A press
+     * still in time at landing fires on the next step, with platform motion.
      */
     update(deltaSeconds: number, wishX: number, wishZ: number, jump?: boolean): void;
 }
@@ -16653,6 +19638,15 @@ export interface World3DApp extends Disposable {
     stop(): void;
 }
 /**
+ * Draw one static loading picture before starting the game loop. Size the renderer, set the camera aspect
+ * and populate the scene first. Keep them exclusive until this promise settles. This uploads real resources
+ * and can change the canvas, render history and counters. It does not call game updates or advance a clock.
+ * WebGPU also waits for submitted queue work. WebGL2 only confirms submission. Neither confirms scan-out.
+ * Returns false on cancellation, device replacement or a failed draw. Cancellation cannot undo submitted work.
+ * Errors from compilation, drawing or the queue propagate to the caller.
+ */
+export function prepareFirstFrame3D(renderer: Renderer3D, scene: Scene3D, camera: Camera3D, signal?: AbortSignal): Promise<boolean>;
+/**
  * Starts a World3D game on `canvas`: an Engine, a renderer for the chosen backend and quality, and a frame loop.
  * Call `show(scene, camera)` to draw. `dispose()` ends the loop, the view, the renderer and the Engine.
  */
@@ -16898,7 +19892,7 @@ export interface World3DOverlayOptions {
     readonly height: number;
     /** The 2D backend; WebGL2 by default, so the 3D renderer keeps WebGPU for itself where it uses it. */
     readonly backend?: 'auto' | BrowserGameBackend;
-    /** Canvas pixels per unit of the canvas width; the device's ratio, at most 2, by default. */
+    /** Canvas pixels per stage unit. Defaults to screen density at startup within the frame budget. */
     readonly pixelRatio?: number;
     /** Retain static UI frames in on-demand mode while clocks, input and updates keep running. Continuous by default. */
     readonly renderMode?: BrowserGameRenderMode;
@@ -17034,6 +20028,43 @@ export interface ViewportPoint3D {
 export function projectToViewport3D(camera: {
     readonly viewProjectionMatrix: ArrayLike<number>;
 }, point: ArrayLike<number>, width: number, height: number, out?: ViewportPoint3D): ViewportPoint3D;
+/** One closed ring. Give either a circle/ellipse radius or a simple polygon. */
+export interface LoftSection3D {
+    /** Position in all three axes. Changing the transverse coordinates offsets this ring. */
+    readonly center: readonly [number, number, number];
+    /** Radius or pair of semi-axes. Sampling starts at the positive first axis. */
+    readonly radius?: number | readonly [number, number];
+    /** Local counterclockwise points, without repeating the first. Match points by index between rings. */
+    readonly contour?: readonly (readonly [number, number])[];
+    /** A hex colour or linear RGB. White by default. */
+    readonly color?: ColorInput3D;
+    /** One colour per contour point, in place of color. */
+    readonly colors?: readonly ColorInput3D[];
+    /** Split the side normals across this ring. The caps always have their own normals. */
+    readonly hard?: boolean;
+    /** Side V coordinate, by default from 0 to 1 in equal steps across the rings. */
+    readonly v?: number;
+}
+/** Topology and shading choices shared by the rings of a loft. */
+export interface LoftGeometryOptions3D {
+    /** Section planes for x, y (default), z use local axes (Y,Z), (X,-Z), (X,Y), respectively. */
+    readonly axis?: 'x' | 'y' | 'z';
+    /** Points per ring, inferred from a custom contour or 16. From 3 to 256. */
+    readonly segments?: number;
+    /** Flat ends with UVs fitted to the projected bounds. Both by default. */
+    readonly caps?: 'both' | 'start' | 'end' | 'none';
+    /** Split normals along the edges joining these point indices from ring to ring. */
+    readonly hardCorners?: 'all' | readonly number[];
+}
+/**
+ * Join 2 to 2048 rings (at most 65536 input points). End farther along the axis
+ * than the start. Intermediate rings can turn back, for example inside a rim.
+ * Keep corresponding edges aligned so the surface does not fold through itself.
+ * Side U runs once around each ring and splits at point zero.
+ */
+export function createLoftGeometry3D(sections: readonly LoftSection3D[], options?: LoftGeometryOptions3D): Geometry3D;
+/** Append one loft to the same geometry as other parts. Preserve vertex colours unless keepColors is false. */
+export function appendLoft3D(builder: GeometryBuilder3D, sections: readonly LoftSection3D[], options?: LoftGeometryOptions3D, part?: GeometryPart3D): GeometryBuilder3D;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/stats3D.d.ts' {
 import type { Renderer3DInfo } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/frame3D.d.ts';
@@ -17069,6 +20100,67 @@ export interface World3DStats {
 export function createWorld3DStats(renderer: {
     readonly info: Renderer3DInfo;
 }, options?: World3DStatsOptions): World3DStats;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/regionHandoff3D.d.ts' {
+import type { StreamFocus3D, StreamRegion3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/regionStream3D.d.ts';
+type Phase = 'prepare' | 'timeout' | 'attach' | 'discard' | 'detach';
+/** Region selection, asynchronous preparation and ownership callbacks for one scene. */
+export interface RegionHandoffOptions3D<Data, Handle> {
+    readonly radius?: number;
+    readonly aheadSeconds?: number;
+    readonly maxRegions?: number;
+    /** Current preparations plus results waiting for attachment. Defaults to 3, at most 64. */
+    readonly maxPending?: number;
+    /** Checked on pump and on completion, without a timer. Defaults to 30000 ms. */
+    readonly timeoutMs?: number;
+    readonly now?: () => number;
+    /** Observe cancellation and clean up partial work on rejection. Late results go to discard. */
+    readonly prepare: (id: string, signal: AbortSignal) => Data | Promise<Data>;
+    /** Synchronous. Take ownership of data on success. On failure throw and leave previous usable. */
+    readonly attach: (id: string, data: Data, previous: Handle | undefined) => Handle;
+    /** Release a published handle. Returning the previous handle from attach keeps it alive. */
+    readonly detach: (id: string, handle: Handle) => void;
+    /** Release data never accepted by attach. Omit for garbage-collected values. */
+    readonly discard?: (id: string, data: Data) => void;
+    readonly onError?: (id: string, cause: unknown, phase: Phase) => void;
+}
+/** Limits on starting preparations and attaching their results during one pump. */
+export interface RegionHandoffBudget3D {
+    /** Defaults to maxPending. */
+    readonly maxStarts?: number;
+    /** Number of attachment attempts, including failures. Defaults to 1. */
+    readonly maxCommits?: number;
+    /** Soft limit across both kinds of work, checked between callbacks. Defaults to 2 ms. */
+    readonly budgetMs?: number;
+}
+/** A local queue for preparing, replacing and releasing the regions near a moving focus. */
+export interface RegionHandoff3D<Handle> {
+    /** Use stable logical IDs. Selection and priority follow the region stream. No byte accounting. */
+    focus(regions: readonly StreamRegion3D[], player: StreamFocus3D): void;
+    /** Prepare a fresh version of a selected ID. Keep the published handle until replacement succeeds. */
+    invalidate(id: string): boolean;
+    /** Attach ready results in launch order, then start preparations. Even sync data waits for a later pump. */
+    pump(budget?: RegionHandoffBudget3D): {
+        starts: number;
+        commits: number;
+    };
+    /** Borrow until replacement, departure or disposal. */
+    get(id: string): Handle | undefined;
+    /** Active counts published handles, including those being refreshed. */
+    stats(): {
+        wanted: number;
+        queued: number;
+        pending: number;
+        ready: number;
+        failed: number;
+        active: number;
+    };
+    /** Cancel preparations and release published handles. Does not await external producers or cleanup. */
+    dispose(): void;
+}
+/** Budget asynchronous region preparation separately from publishing replacements into a scene. */
+export function createRegionHandoff3D<Data, Handle>(options: RegionHandoffOptions3D<Data, Handle>): RegionHandoff3D<Handle>;
+export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/frameTrace3D.d.ts' {
 import type { World3DFrameMetrics } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/webGL2FrameMetrics3D.d.ts';
@@ -17166,6 +20258,8 @@ export interface WebGPUFramePass3D {
     readonly kind: 'mipmap' | 'shadow' | 'depth-prepass' | 'outline-mask' | 'color' | 'postprocess' | 'depth-resolve';
     /** A post-process chain has a separate record for each full-screen pass and bloom level. */
     readonly stage: WebGPUStage3D;
+    /** Tells passes of one stage apart, where a stage can hold several of different origin. */
+    readonly label?: string;
     readonly width: number;
     readonly height: number;
     readonly shadowMapSizes?: readonly number[];
@@ -17175,6 +20269,18 @@ export interface WebGPUFramePass3D {
     /** Poll the renderer and re-read this field for the final state. */
     readonly gpuTime: WebGPUTiming3D;
 }
+type RecordedPass = Omit<WebGPUFramePass3D, 'kind' | 'stage'> & {
+    readonly kind: WebGPUFramePass3D['kind'] | 'feature' | 'compute';
+    readonly stage: WebGPUStage3D
+    /** Occlusion and `postProcess.custom` put into the scene's color ahead of what reads it. */
+     | 'post-settle'
+    /** A pass of `postProcess.passes`; its key is the `label`. */
+     | 'post-pass'
+    /** A pass of an effect of the engine. */
+     | 'post-effect' | 'upscale' | 'depth-upscale'
+    /** What a part of the engine draws or computes between the renderer's own passes. */
+     | 'feature' | 'compute';
+};
 export interface WebGPUFrameMetrics3D {
     readonly drawCalls: number;
     readonly triangles: number;
@@ -17184,7 +20290,10 @@ export interface WebGPUFrameMetrics3D {
         readonly rendered: number;
         readonly reused: number;
     };
+    /** Passes in the original stage set, for consumers with exhaustive tables. */
     readonly passes: readonly WebGPUFramePass3D[];
+    /** All submitted passes in order, including custom post passes, features and compute. Totals use this list. */
+    readonly allPasses?: readonly RecordedPass[];
     /** From the first submitted pass start to the last pass end, including gaps. */
     readonly gpuTime: WebGPUTiming3D;
     /** Positive pass samples / requested passes, including dropped attempts in the denominator. */
@@ -17199,7 +20308,7 @@ type Cell = {
     time: WebGPUTiming3D;
 };
 type Pass = {
-    -readonly [K in keyof WebGPUFramePass3D]: WebGPUFramePass3D[K];
+    -readonly [K in keyof RecordedPass]: RecordedPass[K];
 };
 type Sample = {
     cell: Cell;
@@ -17212,6 +20321,7 @@ interface Batch {
     words?: BigUint64Array | null;
 }
 interface Slot {
+    capacity: number;
     queries: GPUQuerySet;
     resolve: GPUBuffer;
     read: GPUBuffer;
@@ -17219,6 +20329,7 @@ interface Slot {
 }
 class Capture {
     readonly slot: Slot | undefined;
+    readonly passLimit: number;
     readonly span: Cell;
     readonly passes: Pass[];
     readonly samples: Sample[];
@@ -17235,7 +20346,7 @@ class Capture {
     viewIndex: number;
     cpuMs: number;
     count: number;
-    constructor(slot: Slot | undefined, status: Missing);
+    constructor(slot: Slot | undefined, passLimit: number, status: Missing);
 }
 /** One bounded pool per renderer. Only measureFrame creates a capture or requests timestamps. */
 export class WebGPUFrameRecorder3D {
@@ -17244,54 +20355,137 @@ export class WebGPUFrameRecorder3D {
     constructor(memory: WebGPUMemoryTracker3D);
     get current(): Capture | undefined;
     private acquire;
-    capture(device: GPUDevice, lost: boolean, draw: () => void, gpu: boolean): WebGPUFrameMetrics3D;
+    capture(device: GPUDevice, lost: boolean, draw: () => void, gpu: boolean, passLimit?: number): WebGPUFrameMetrics3D;
     private discard;
     private resolve;
     poll(): void;
     reset(lost: boolean): void;
-    begin(encoder: GPUCommandEncoder, descriptor: GPURenderPassDescriptor, kind: Pass['kind'], width: number, height: number, stage: WebGPUStage3D, shadowMapSizes?: number[]): GPURenderPassEncoder;
-    record(triangles: number): void;
+    begin(encoder: GPUCommandEncoder, descriptor: GPURenderPassDescriptor, kind: Pass['kind'], width: number, height: number, stage: Pass['stage'], shadowMapSizes?: number[], label?: string): GPURenderPassEncoder;
+    /** A compute pass, timed as the render passes are. Its dispatches are not counted as draws. */
+    beginCompute(encoder: GPUCommandEncoder, label: string): GPUComputePassEncoder;
+    private open;
+    record(triangles: number, draws?: number): void;
+    endCompute(pass: GPUComputePassEncoder): void;
     end(pass: GPURenderPassEncoder, fullscreen?: boolean): void;
+    private close;
     submitted(encoder: GPUCommandEncoder): void;
 }
 export {};
 }
-declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/webgpuMemory3D.d.ts' {
-const categories: readonly ['internal', 'geometry', 'instances', 'animation', 'materials', 'textures', 'targets', 'canvas', 'shadows', 'post', 'readback'];
-/** Each renderer-owned allocation has exactly one category, including while cached. */
-export type WebGPUMemoryCategory3D = (typeof categories)[number];
-type Usage = {
-    bytes: number;
-    count: number;
-};
-/** Logical WebGPU allocation sizes in bytes. The peak spans device replacements. */
-export interface WebGPUMemory3D {
-    readonly budgetBytes: number | undefined;
-    readonly usedBytes: number;
-    readonly peakBytes: number;
-    readonly overBudget: boolean;
-    readonly excessBytes: number;
-    readonly byCategory: Readonly<Record<WebGPUMemoryCategory3D, Readonly<Usage>>>;
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/impostorBake3D.d.ts' {
+import type { ImpostorData3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Impostor3D.d.ts';
+import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import type { TexturePixels3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import type { Renderer3D } from '__egret_types_egret3d__/packages/engine/dist/web/world3d/frame3D.d.ts';
+/** How an impostor is baked. */
+export interface ImpostorBakeOptions3D {
+    /** Pictures along each edge of the atlas, 2 to 16. 8 by default: 64 directions of the upper half sphere. */
+    readonly grid?: number;
+    /** Edge of each picture in texels, a power of two. 128 by default. */
+    readonly tile?: number;
+    /** Each picture is drawn this many times too large and averaged: 1, 2, 4 or 8. 4 by default. */
+    readonly supersample?: number;
+    /** Called after each picture with the share done, from 0 to 1. */
+    readonly onProgress?: (share: number) => void;
+    readonly signal?: AbortSignal;
 }
-/** The renderer only requests 2D images and arrays of 2D images, including six-face cubes. */
-type TextureRequest = GPUTextureDescriptor & {
-    size: number[];
-};
-/** Account at the allocation boundary. Views, bindings and repeated draws never acquire another charge. */
-export class WebGPUMemoryTracker3D {
-    #private;
-    constructor(budget: number | undefined);
-    /** Only group synchronous allocations that have no owner until the whole operation succeeds. */
-    prepare<T>(create: () => T): T;
-    buffer(device: GPUDevice, category: WebGPUMemoryCategory3D, request: GPUBufferDescriptor): GPUBuffer;
-    texture(device: GPUDevice, category: WebGPUMemoryCategory3D, request: TextureRequest): GPUTexture;
-    private charge;
-    destroy(resource: GPUBuffer | GPUTexture | undefined): void;
-    /** A pending readback may finish after restoration. Its old handle must never debit the new generation. */
-    forgetDevice(): void;
-    snapshot(): WebGPUMemory3D;
+/** The pictures of a model as bytes, to give to `createImpostor3D` or to save. */
+export interface BakedImpostor3D extends ImpostorData3D {
+    readonly color: TexturePixels3D;
+    readonly normalDepth: TexturePixels3D;
 }
-export {};
+/**
+ * Bake a model into the pictures of an impostor. `source` is the model as it stands at its own origin, normally the
+ * finest level; its meshes keep their places under it, and what `source` itself is moved by is left out. Colours come
+ * from colour, map and vertex colours, normals from the geometry: normal maps, custom shaders, skinning and blended
+ * materials are not taken in. The atlas holds bytes that can be saved, as PNG for example.
+ */
+export function bakeImpostor3D(renderer: Renderer3D, source: Object3D, options?: ImpostorBakeOptions3D): Promise<BakedImpostor3D>;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Impostor3D.d.ts' {
+import { Resource3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts';
+import type { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
+import { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import { Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import type { TextureSource3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+/** The most pictures along an edge of the atlas, and the largest picture. */
+export const IMPOSTOR3D_LIMITS: Readonly<{
+    readonly maxGrid: 16;
+    readonly maxTile: 512;
+    readonly maxAtlas: 8192;
+}>;
+/** The pictures of a model, as `bakeImpostor3D` makes them. Plain values, to be saved and loaded. */
+export interface ImpostorData3D {
+    /** Pictures along each edge of the atlas. */
+    readonly grid: number;
+    /** The sphere around the model: centre and radius, in the model's own space. */
+    readonly center: readonly [number, number, number];
+    readonly radius: number;
+    /** One roughness for the whole model. */
+    readonly roughness: number;
+    /** Atlas of colours, sRGB, with coverage in alpha. */
+    readonly color: TextureSource3D;
+    /** Atlas of normals in the model's space, 0 to 255 for -1 to 1, with the height above the picture's plane in alpha. */
+    readonly normalDepth: TextureSource3D;
+}
+/** The view direction, from the model outward, of picture `column`, `row` of a grid. */
+export function impostorDirection3D(out: number[], column: number, row: number, grid: number): number[];
+/** The right and up axes of the picture seen from `direction`, six numbers; the shader builds the same ones. */
+export function impostorAxes3D(out: number[], direction: ArrayLike<number>): number[];
+/**
+ * Three pictures around a view direction with their shares: column, row and share of each. A view from below takes
+ * the pictures at the horizon.
+ */
+export function impostorFrames3D(out: number[], direction: ArrayLike<number>, grid: number): number[];
+/**
+ * Shrink one picture drawn `scale` times too large into its place in the atlases. `color`, `normal` and `surface`
+ * hold RGBA bytes, top row first; the surface picture has height in red, coverage in green and roughness in blue.
+ * Returns the sums of roughness and coverage. Texels the model does not cover take the values of the nearest ones it
+ * does, so that smaller copies of the atlas do not mix in the black around it.
+ */
+export function placeImpostorTile3D(atlasColor: Uint8Array, atlasNormal: Uint8Array, grid: number, tile: number, column: number, row: number, scale: number, color: Uint8Array, normal: Uint8Array, surface: Uint8Array): [roughness: number, covered: number];
+/** A model baked into pictures. Use it as the last level of a mass of instances. */
+export class Impostor3D extends Resource3D {
+    readonly grid: number;
+    readonly roughness: number;
+    /** Centre and radius of the model it stands for. */
+    readonly sphere: Float32Array;
+    /** Atlas of colours with coverage in alpha. */
+    readonly color: Texture3D;
+    /** Atlas of normals with height in alpha. */
+    readonly normalDepth: Texture3D;
+    /** The quad every instance is drawn on, from -1 to 1; the shader turns it to the viewer. */
+    readonly geometry: Geometry3D;
+    /** What the quad is drawn with. Its colour tints the pictures, and its roughness is the one that was baked. */
+    readonly material: Material3D;
+    constructor(data: ImpostorData3D);
+    dispose(): void;
+}
+/** Makes an impostor of saved pictures; `bakeImpostor3D` takes them from a model. */
+export function createImpostor3D(data: ImpostorData3D): Impostor3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/probeBake3D.d.ts' {
+import type { BakeTask3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/BakeTask3D.d.ts';
+import type { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+/** How a bake shares the time with the game. */
+export interface BackgroundBakeOptions3D {
+    /** Milliseconds of each frame the bake may take. 1.6 by default, so that with its last small piece it stays under 2; a loading screen can give it more. */
+    readonly milliseconds?: number;
+    /** Stops the bake when aborted; the promise is then rejected with the signal's reason. */
+    readonly signal?: AbortSignal;
+    /** Called after each frame's work, with the share done, 0 to 1. */
+    readonly onProgress?: (progress: number) => void;
+}
+/**
+ * Runs a bake a little in every frame until it is done, and resolves with what it made. Without frames, as in a
+ * hidden tab, it waits.
+ */
+export function bakeInBackground3D<T>(task: BakeTask3D<T>, options?: BackgroundBakeOptions3D): Promise<T>;
+/**
+ * The colour a material sends light back in, when its map is a picture the browser decoded. A bake cannot see into
+ * those by itself and takes them for white; pass this as its `albedo` option.
+ */
+export function pictureAlbedo3D(material: Material3D): readonly number[] | undefined;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/web/world3d/BrowserPlay3D.d.ts' {
 import type { DisplayObject } from '__egret_types_egret3d__/packages/runtime/dist/index.d.ts';
@@ -17584,13 +20778,16 @@ export interface Play3DGame extends Omit<PlayGame, 'remove' | 'near' | 'overlaps
 /**
  * A small 3D game to start: its setup and update, and the options of a 2D play game but two. It takes no `frameRate`, for
  * its world is drawn in every frame of the display, and no `orientation`.
+ * Its interface starts at screen density within the frame budget unless given a ratio or `wholeScale`.
  */
-export interface Play3DOptions extends Omit<PlayOptions, 'setup' | 'update' | 'canvas' | 'renderMode' | 'frameRate' | 'orientation'> {
+export interface Play3DOptions extends Omit<PlayOptions, 'setup' | 'update' | 'canvas' | 'renderMode' | 'frameRate' | 'orientation' | 'passThroughTo'> {
     readonly setup?: (game: Play3DGame) => void | Promise<void>;
     readonly update?: (seconds: number, game: Play3DGame) => void;
 }
-/** A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. It takes no `orientation`. */
-export interface Play3DAttachedOptions extends Omit<PlayOptions, 'transparent' | 'orientation'> {
+/** A Play interface over a caller-configured 3D surface, sharing the Play clock and Scope. It takes no `orientation`.
+ * The interface follows its displayed size at startup unless given a numeric ratio or `wholeScale`.
+ */
+export interface Play3DAttachedOptions extends Omit<PlayOptions, 'transparent' | 'orientation' | 'passThroughTo'> {
     /**
      * After optional Play setup, returns the borrowed world to draw. It may load art asynchronously before becoming
      * active, or return undefined to leave just the native interface visible (for example, a retry panel).
@@ -17660,9 +20857,13 @@ export { Material3D, setColor3D, createUnlitMaterial3D, createLambertMaterial3D,
 export type { Shading3D, MaterialPreset3D, MaterialPresetOptions3D, CustomShader3D, Side3D, AlphaMode3D, Blending3D, ColorInput3D, MaterialOptions3D, PhongMaterialOptions3D, StandardMaterialOptions3D, SpriteMaterialOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
 export { Camera3D, createPerspectiveCamera3D, createOrthographicCamera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
 export type { PerspectiveCameraOptions3D, OrthographicCameraOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
+export { fitCamera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
+export type { CameraFit3D, CameraFitOptions3D, CameraClip3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
 export { Light3D, createAmbientLight3D, createHemisphereLight3D, createDirectionalLight3D, createPointLight3D, createSpotLight3D, LIGHT3D_LIMITS } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Light3D.d.ts';
 export type { LightType3D, LightShadow3D, LightOptions3D, PointLightOptions3D, SpotLightOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Light3D.d.ts';
-export { Mesh3D, InstancedMesh3D, Sprite3D, createSprite3D, Bone3D, Skeleton3D, MESH3D_LIMITS } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
+export { MAX_MORPH_INFLUENCES_3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/morphInfluences3D.d.ts';
+export type { CharacterPart3D, CharacterSource3D, CharacterAssembly3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
+export { createCharacterAssembly3D, Mesh3D, InstancedMesh3D, Sprite3D, createSprite3D, Bone3D, Skeleton3D, MESH3D_LIMITS } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
 export { AnimationClip3D, AnimationAction3D, AnimationMixer3D, createAnimationClip3D, sampleAnimationTrack3D, ANIMATION3D_LIMITS } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Animation3D.d.ts';
 export type { AnimationPath3D, AnimationInterpolation3D, AnimationLoop3D, AnimationTrackInput3D, AnimationTrack3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Animation3D.d.ts';
 export { Raycaster3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Raycast3D.d.ts';
@@ -17675,14 +20876,14 @@ export { ParticleEmitter3D, createParticleEmitter3D, PARTICLES3D_LIMITS } from '
 export type { ParticleShape3D, ParticleEmitterOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Particles3D.d.ts';
 export { ContactShadows3D, Lod3D, ScreenLayer3D, createScreenLayer3D, createGridGeometry3D, createAxesGeometry3D, createBoxEdgesGeometry3D, createLineMaterial3D, createGridHelper3D, createAxesHelper3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/helpers3D.d.ts';
 export type { ContactShadowOptions3D, ScreenLayerOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/helpers3D.d.ts';
-export { isCompressedPixels3D, COMPRESSED_BLOCK_BYTES_3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
-export type { CompressedFormat3D, CompressedPixels3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
-export { isKtx23D, parseKtx23D, parseKtx2Cube3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Ktx23D.d.ts';
-export type { Ktx2Info3D, Ktx2Result3D, Ktx2Options3D, Ktx2CubeResult3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Ktx23D.d.ts';
+export { isCompressedPixels3D, isBlockPixels3D, COMPRESSED_BLOCK_BYTES_3D, BLOCK_BYTES_3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+export type { CompressedFormat3D, CompressedPixels3D, BlockFormat3D, BlockPixels3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+export { isKtx23D, parseKtx23D, parseKtx2Cube3D, parseKtx2Desktop3D, parseKtx2DesktopCube3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Ktx23D.d.ts';
+export type { Ktx2Info3D, Ktx2Result3D, Ktx2Options3D, Ktx2CubeResult3D, DesktopKtx2Result3D, DesktopKtx2CubeResult3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Ktx23D.d.ts';
 export type { GltfMeshoptRequest3D, GltfDracoRequest3D, GltfDracoResult3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Gltf3D.d.ts';
 export { SCENE_DOCUMENT_FORMAT_3D, SCENE_DOCUMENT_VERSION_3D, SERIALIZE3D_LIMITS, serializeScene3D, deserializeScene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Serialize3D.d.ts';
 export type { SceneDocument3D, SerializeOptions3D, DeserializeOptions3D, DeserializedScene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Serialize3D.d.ts';
-export { disposeSubtree3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Dispose3D.d.ts';
+export { disposeSubtree3D, disposeSubtreeWithArrays3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Dispose3D.d.ts';
 export type { DisposeSubtreeOptions3D, DisposedResources3D, OwnedResource3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Dispose3D.d.ts';
 export { STATE_MACHINE3D_LIMITS, AnimationStateMachine3D, createAnimationStateMachine3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/StateMachine3D.d.ts';
 export type { StateParameter3D, StateConditionOperator3D, StateCondition3D, StateBlendEntry3D, StateOptions3D, TransitionOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/StateMachine3D.d.ts';
@@ -17728,6 +20929,9 @@ export { NAVIGATION3D_LIMITS, NavMesh3D, NavAgent3D, NavCrowd3D, createNavMesh3D
 export type { NavPoint3D, NavMeshOptions3D, NavLocation3D, NavPathOptions3D, NavPath3D, NavAgentOptions3D, GridPathOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Navigation3D.d.ts';
 export { HeightField3D, Terrain3D, TerrainStream3D, createHeightField3D, createHeightFieldFromPixels3D, createTerrain3D, createTerrainMaterial3D, createTerrainStream3D, TERRAIN3D_LIMITS, type HeightFieldOptions3D, type HeightImageOptions3D, type TerrainOptions3D, type TerrainMaterialOptions3D, type TerrainStreamOptions3D, type TerrainLoadContext3D, type TerrainTile3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Terrain3D.d.ts';
 export { PlanarReflection3D, Water3D, createWater3D, createWaterMaterial3D, isBuiltinWaterMaterial3D, type PlanarReflectionPass3D, type ReflectionRenderer3D, type WaterOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Water3D.d.ts';
+export { waterPreset3D, type WaterPreset3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/WaterWind3D.d.ts';
+export { createRiver3D, type River3D, type RiverPoint3D, type RiverObstacle3D, type RiverOptions3D, type RiverSample3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/River3D.d.ts';
+export { Wake3D, createWake3D, type WakeOptions3D, type WakeContact3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Wake3D.d.ts';
 export { AnimationTexture3D, SkinnedInstancedMesh3D, bakeAnimationTexture3D, createSkinnedInstancedMesh3D, ANIMATION_TEXTURE3D_LIMITS, type BakedClip3D, type BakeAnimationOptions3D, type InstanceClipOptions3D, type InstanceBlendOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/AnimationTexture3D.d.ts';
 export { Trail3D, createTrail3D, TRAIL3D_LIMITS, type TrailOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Trail3D.d.ts';
 export { createDecalGeometry3D, createDecal3D, DECAL3D_LIMITS, type DecalOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Decal3D.d.ts';
@@ -17735,6 +20939,8 @@ export { GpuParticles3D, createGpuParticles3D, type GpuParticlesOptions3D } from
 export { VolumetricFog3D, createVolumetricFog3D, type VolumetricFogOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/VolumetricFog3D.d.ts';
 export { createGeometryBuilder3D, linearColor3D, projectToViewport3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GeometryBuilder3D.d.ts';
 export type { GeometryBuilder3D, GeometryPart3D, ViewportPoint3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GeometryBuilder3D.d.ts';
+export { appendLoft3D, createLoftGeometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GeometryBuilder3D.d.ts';
+export type { LoftGeometryOptions3D, LoftSection3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GeometryBuilder3D.d.ts';
 export { SdfShape3D, createSdfGeometry3D, sdfBox, sdfCapsule, sdfCone, sdfCylinder, sdfDisplace, sdfEllipsoid, sdfExtrude, sdfIntersect, sdfLathe, sdfMirror, sdfPattern, sdfRound, sdfShell, sdfSphere, sdfSubtract, sdfTorus, sdfUnion } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Sdf3D.d.ts';
 export type { SdfDisplaceOptions3D, SdfGroupOptions3D, SdfMeshOptions3D, SdfOptions3D, SdfPatternOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Sdf3D.d.ts';
 export { sdfSweep, type SdfSweepOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SdfSweep3D.d.ts';
@@ -17754,6 +20960,62 @@ export { FootIK3D, createBoneSocket3D, type FootIKOptions3D } from '__egret_type
 export { retargetAnimationClip3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Retarget3D.d.ts';
 export type { RetargetOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Retarget3D.d.ts';
 export { cascadeSplits3D, planShadowAtlas3D, type ShadowAtlasPlan3D, type ShadowAtlasTile3D, type ShadowCascadePlan3D, type ShadowPointPlan3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/ShadowPlan3D.d.ts';
+export { GROVE3D_LIMITS, GroveTerrainUnavailable3D, createGrovePlan3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GrovePlan3D.d.ts';
+export type { GroveAge3D, GrovePlan3D, GrovePlanOptions3D, GrovePoint3D, GroveSample3D, GroveSpecies3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GrovePlan3D.d.ts';
+export { createRockGeometry3D, type RockGeometryOptions3D, type RockKind3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/RockGeometry3D.d.ts';
+export { createRockMaterial3D, type RockMaterialOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/RockMaterial3D.d.ts';
+export { createRockPlan3D, fitRock3D, RockTerrainUnavailable3D, type RockFit3D, type RockFitOptions3D, type RockPlan3D, type RockPlanOptions3D, type RockPoint3D, type RockRule3D, type RockSample3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/RockPlan3D.d.ts';
+export { createGroveInstances3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GroveInstances3D.d.ts';
+export type { GroveInstances3D, GroveInstancesOptions3D, GroveModel3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GroveInstances3D.d.ts';
+export { MassInstances3D, createMassInstances3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/MassInstances3D.d.ts';
+export { createPlainMass3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/massPlain3D.d.ts';
+export type { PlainMass3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/massPlain3D.d.ts';
+export type { MassInstancesOptions3D, MassInstancesStats3D, MassLevel3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/MassInstances3D.d.ts';
+export { IMPOSTOR3D_LIMITS, Impostor3D, createImpostor3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Impostor3D.d.ts';
+export type { ImpostorData3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Impostor3D.d.ts';
+export { RootMotion3D, createRootMotion3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/RootMotion3D.d.ts';
+export type { RootMotionOptions3D, RootMotionParts3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/RootMotion3D.d.ts';
+export { AdditiveLayer3D, createAdditiveClip3D, createAdditiveLayer3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/AdditiveLayer3D.d.ts';
+export type { AdditiveClipOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/AdditiveLayer3D.d.ts';
+export { LookAt3D, createLookAt3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LookAt3D.d.ts';
+export type { LookAtJoint3D, LookAtOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LookAt3D.d.ts';
+export { LimbIK3D, createLimbIK3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LimbIK3D.d.ts';
+export type { LimbIKOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LimbIK3D.d.ts';
+export { SPRING_BONES3D_LIMITS, SpringBones3D, createSpringBones3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SpringBones3D.d.ts';
+export type { SpringBonesOptions3D, SpringChain3D, SpringCollider3D, SpringTuning3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SpringBones3D.d.ts';
+export { PoseStack3D, createPoseStack3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/PoseStack3D.d.ts';
+export type { PoseStep3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/PoseStack3D.d.ts';
+export { CUTSCENE3D_LIMITS, CUTSCENE_FORMAT_3D, CUTSCENE_VERSION_3D, Cutscene3D, parseCutscene3D, type CutsceneAnimationTrack3D, type CutsceneCameraTrack3D, type CutsceneClip3D, type CutsceneCurve3D, type CutsceneDocument3D, type CutsceneEase3D, type CutsceneEffectTrack3D, type CutsceneEvent3D, type CutsceneEventTrack3D, type CutsceneFaceTrack3D, type CutsceneFollow3D, type CutsceneKey3D, type CutsceneObjectTrack3D, type CutscenePose3D, type CutsceneShake3D, type CutsceneShot3D, type CutsceneSound3D, type CutsceneSoundTrack3D, type CutsceneSubtitle3D, type CutsceneSubtitleTrack3D, type CutsceneTrack3D, type CutsceneVector3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/CutsceneDocument3D.d.ts';
+export { CutscenePlayer3D, createCutscenePlayer3D, createParticleEffect3D, type CutsceneActor3D, type CutsceneEffect3D, type CutsceneEnd3D, type CutsceneLens3D, type CutsceneMoment3D, type CutscenePlayerOptions3D, type CutsceneSoundPort3D, type CutsceneState3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Cutscene3D.d.ts';
+export { FACE3D_LIMITS, FACE_SHAPES_3D, FaceLayer3D, FacePlayer3D, createFacePlayer3D, type FaceIdleOptions3D, type FaceOptions3D, type FacePose3D, type FaceShape3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Face3D.d.ts';
+export { NAV_TILES3D_LIMITS, NavLink3D, NavObstacle3D, NavSourceHandle3D, TiledNavMesh3D, createTiledNavMesh3D, type NavFieldOptions3D, type NavLinkOptions3D, type NavObstacleOptions3D, type NavPathLink3D, type NavSourceOptions3D, type NavTilePath3D, type NavTilePathOptions3D, type NavTileStats3D, type TiledNavMeshOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/NavigationTiles3D.d.ts';
+export { serveNavigation3D, type NavPort3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/navTileCore3D.d.ts';
+export { NavTileAgent3D, TiledNavCrowd3D, createTiledNavCrowd3D, type NavLinkUse3D, type NavTileAgentOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/NavigationCrowd3D.d.ts';
+export { isHalfFloatPixels3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+export type { HalfFloatPixels3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+export { decodeBlockTexture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/BlockDecode3D.d.ts';
+export { StreamedTexture3D, createStreamedTexture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/StreamedTexture3D.d.ts';
+export type { StreamedTextureOptions3D, TextureRangeReader3D, TextureReadSignal3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/StreamedTexture3D.d.ts';
+export { Weather3D, createWeather3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Weather3D.d.ts';
+export type { WeatherOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Weather3D.d.ts';
+export { TEXTURE_ARRAY3D_LIMITS, TextureArray3D, createTextureArray3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/TextureArray3D.d.ts';
+export type { TextureArrayOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/TextureArray3D.d.ts';
+export { CharacterHead3D, CharacterMaterial3D, createCharacterHead3D, createEyeMaterial3D, createHairMaterial3D, createSilkMaterial3D, createSkinMaterial3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/CharacterMaterial3D.d.ts';
+export type { CharacterHeadOptions3D, CharacterKind3D, EyeMaterialOptions3D, HairMaterialOptions3D, SilkMaterialOptions3D, SkinMaterialOptions3D, StylizationOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/CharacterMaterial3D.d.ts';
+export { TERRAIN_LAYERS3D_LIMITS, createTerrainLayersMaterial3D, createTerrainWeights3D, packTerrainLayer3D, setTerrainLayers3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/TerrainLayers3D.d.ts';
+export type { TerrainLayer3D, TerrainLayerMaps3D, TerrainLayerRule3D, TerrainLayersMaterialOptions3D, TerrainLayersSettings3D, TerrainWeights3D, TerrainWeightsOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/TerrainLayers3D.d.ts';
+export { BakeTask3D, type BakeProgress3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/BakeTask3D.d.ts';
+export { createLiveRays3D, createRayBudget3D, type RayTier3D, type RayBudget3D, type RayBudgetOptions3D, type LiveRayOptions3D, type LiveRayHost3D, type LiveRayView3D, type LiveRayStats3D, type LiveRays3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LiveRays3D.d.ts';
+export { BAKE3D_LIMITS, captureRayScene3D, type BakeSceneOptions3D, type BakeHit3D, type RayScene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/BakeGeometry3D.d.ts';
+export { HdrCubeTexture3D, createHdrCubeTexture3D, startHdrCubeTexture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/EnvironmentMap3D.d.ts';
+export type { HdrCubeLevel3D, HdrCubeOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/EnvironmentMap3D.d.ts';
+export { SkyLight3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SkyLight3D.d.ts';
+export { LIGHT_PROBES3D_LIMITS, LightProbeVolume3D, startLightProbeBake3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LightProbes3D.d.ts';
+export type { LightProbeBakeOptions3D, LightProbeVolumeOptions3D, ProbeSun3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LightProbes3D.d.ts';
+export { REFLECTION_PROBES3D_LIMITS, ReflectionProbe3D, type ReflectionProbeOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/ReflectionProbe3D.d.ts';
+export { IndirectLight3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/IndirectLight3D.d.ts';
+export { createLightMapGeometry3D, type LightMapUvOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LightMapUv3D.d.ts';
+export { bakeLightMap3D, type LightMapBakeOptions3D, type LightMapBakeResult3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LightMapBake3D.d.ts';
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/math3D.d.ts' {
 /** An array of numbers the 3D math writes into. */
@@ -17941,6 +21203,16 @@ export function createCapsuleGeometry3D(options?: CapsuleGeometryOptions3D): Geo
 /** Unit quad in XY used by sprites: corners at +-0.5, facing +Z. */
 export function createQuadGeometry3D(): Geometry3D;
 }
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/morphInfluences3D.d.ts' {
+/** The morph targets a mesh blends at once unless it asks for more; the ordinary shaders hold as many. */
+export const DEFAULT_MORPH_INFLUENCES_3D = 8;
+/** Upper bound shared by the face solver and the two renderer backends. */
+export const MAX_MORPH_INFLUENCES_3D = 32;
+/** A mesh has asked for more than the default. */
+export function askManyMorphs3D(): void;
+/** Whether any mesh ever asked for more than the default: until then a renderer need not look for such meshes. */
+export function manyMorphsAsked3D(): boolean;
+}
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Raycast3D.d.ts' {
 import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
 import { Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
@@ -17956,7 +21228,7 @@ export interface RaycastHit3D {
     readonly faceIndex: number;
     /** Interpolated texture coordinates when the geometry has a `uv` attribute. */
     readonly uv: readonly [number, number] | undefined;
-    /** Instance index for instanced meshes. */
+    /** Instance index for instanced meshes and masses of instances. */
     readonly instanceId: number | undefined;
 }
 /** How a ray is cast: its near and far distances, its layers, and whether only the first hit is wanted. */
@@ -18231,6 +21503,7 @@ import { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/renderi
 import { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
 import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
 import { CubeTexture3D, Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import { TextureArray3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/TextureArray3D.d.ts';
 /** A resource that a subtree can own. */
 export type OwnedResource3D = Geometry3D | Material3D | Texture3D | CubeTexture3D | AnimationTexture3D;
 /** How a subtree is disposed: what to leave alone, and whether it leaves its parent. */
@@ -18250,189 +21523,32 @@ export interface DisposedResources3D {
     readonly textures: readonly (Texture3D | CubeTexture3D)[];
     readonly animations: readonly AnimationTexture3D[];
 }
+type LayeredOptions = Omit<DisposeSubtreeOptions3D, 'keep'> & {
+    readonly keep?: readonly (Object3D | OwnedResource3D | TextureArray3D)[];
+};
+type DisposalReport = DisposedResources3D & {
+    /** The arrays released by this call, in disposal order. */
+    readonly textureArrays: readonly TextureArray3D[];
+};
 /**
  * Dispose the geometries, materials and textures a scene or subtree owns, then take it out of its parent.
  *
- * The subtree owns what its nodes use (a mesh's geometry and materials, the textures those materials hold, and a
- * scene's background, environment and override material) unless something outside it uses the same resource: a node
+ * The subtree owns what its nodes use (a mesh's geometry and materials, those of every level of a mass of instances
+ * with its impostor, the textures those materials hold, and a scene's background, environment and override material) unless something outside it uses the same resource: a node
  * elsewhere in the scene graph `root` belongs to (everything under its topmost ancestor), or anything named in `keep`.
  * Shared resources stay as they are. The engine cannot see what is held outside every scene graph, such as a model a
  * game clones from or a material kept in a variable: name those in `keep`. Render-target textures stay with their
  * target, the quad all sprites share stays, and nodes that made resources of their own, such as terrain or water,
  * release those through their own `dispose()`. Disposing is final for each resource and repeats harmlessly.
+ * This also disposes of owned texture arrays. Use `disposeSubtreeWithArrays3D` to keep or list them explicitly.
  */
 export function disposeSubtree3D(root: Object3D, options?: DisposeSubtreeOptions3D): DisposedResources3D;
-}
-declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/AnimationTexture3D.d.ts' {
-import { Resource3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts';
-import { type AnimationClip3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Animation3D.d.ts';
-import type { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
-import type { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
-import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
-import { InstancedMesh3D, type Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
-import type { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
-/** The most bone matrices, clips and frames a second an animation texture holds. */
-export const ANIMATION_TEXTURE3D_LIMITS: Readonly<{
-    readonly maxMatrices: 2097152;
-    readonly maxClips: 256;
-    readonly maxFps: 240;
-}>;
-/** One clip baked into an animation texture: its name, first frame, frame count and length. */
-export interface BakedClip3D {
-    readonly name: string;
-    /** First frame of the clip in the table. */
-    readonly start: number;
-    /** Frames stored, first and last pose included. */
-    readonly frames: number;
-    readonly duration: number;
-}
 /**
- * Bone matrices of one skinned mesh for every frame of a set of clips. The
- * table is a run of frames, each `stride` matrices of 16 floats: one per
- * bone, taking a vertex from the mesh's bind pose to its posed place in the
- * mesh's own space, and a last one whose 16 floats are the frame's morph
- * weights. Frame 0 is not a pose: its matrix for a bone holds, in the fourth
- * column, the point that bone turns about in the bind pose.
+ * Dispose a subtree as `disposeSubtree3D` does, accepting texture arrays in `keep` and listing released arrays in `textureArrays`.
+ * The four original lists are unchanged. Each texture is disposed once, in the order it was found.
  */
-export class AnimationTexture3D extends Resource3D {
-    readonly boneCount: number;
-    /** Matrices per frame: the bones and one for morph weights. */
-    readonly stride: number;
-    /** Morph targets whose weights are stored, at most 16. */
-    readonly morphCount: number;
-    readonly frameCount: number;
-    readonly fps: number;
-    readonly data: Float32Array;
-    readonly clips: readonly BakedClip3D[];
-    /** How far a bone travels from the mesh origin in any frame, relative to the geometry's bounding radius; instances widen their bounds by it. */
-    readonly reach: number;
-    constructor(boneCount: number, fps: number, data: Float32Array, clips: readonly BakedClip3D[], reach?: number, morphCount?: number);
-    /** Index of the clip with this name, or -1. */
-    clipIndex(name: string): number;
-    /**
-     * The two table frames around a time in a clip and the blend between
-     * them, written to `out` as [first, second, blend].
-     */
-    framesAt(clip: number, time: number, loop: boolean, out: Float32Array | number[], offset?: number): void;
-}
-/** How many frames a second clips are baked at. */
-export interface BakeAnimationOptions3D {
-    /** Poses stored per second of each clip. Default 30. */
-    readonly fps?: number;
-}
-/**
- * Sample clips into an animation texture. `root` is the subtree the clips
- * animate, as for an AnimationMixer3D, and `mesh` the skinned mesh inside it
- * whose skeleton is baked. The subtree is posed while baking and put back as
- * it was. Bone transforms are stored, and the weights of the mesh's first 16
- * morph targets where a clip animates them.
- */
-export function bakeAnimationTexture3D(root: Object3D, mesh: Mesh3D, clips: readonly AnimationClip3D[], options?: BakeAnimationOptions3D): AnimationTexture3D;
-/** How an instance plays a baked clip: from when, how fast, whether it loops and how long it fades. */
-export interface InstanceClipOptions3D {
-    /** Where in the clip to start, in seconds. Default 0. */
-    readonly time?: number;
-    /** Playback rate; negative plays backwards. Default 1. */
-    readonly speed?: number;
-    /** Wrap around at the end instead of holding the last pose. Default true. */
-    readonly loop?: boolean;
-    /** Seconds to cross-fade from the clip the instance is playing now, which keeps running while it fades. Default 0. */
-    readonly fade?: number;
-}
-/** How an instance blends two baked clips: from when, how fast, whether they loop and stay in step. */
-export interface InstanceBlendOptions3D {
-    readonly time?: number;
-    readonly speed?: number;
-    readonly loop?: boolean;
-    /** Keep the second clip at the same share of its length as the first, as for a walk blended into a run. Default true. */
-    readonly sync?: boolean;
-}
-/**
- * How many instances a draw of `mesh` submits: the instances `activeInstances3D` counts, or the prepared `drawCount`
- * of a crowd, and never more than the instance matrices, colors or crowd animation it draws from hold. Both renderers
- * size the instance upload and the draw by this one number, so the two cannot disagree when a caller assigns a
- * shorter color array; the native players of the runtime SDK count the same rows.
- */
-export function drawnInstances3D(mesh: InstancedMesh3D): number;
-/**
- * Many copies of one skinned mesh in a single draw call, each at its own
- * place in its own clip. The geometry needs `joints` and `weights`; the mesh
- * needs no skeleton, because poses come from the animation texture. Call
- * `update(deltaSeconds)` once per frame.
- *
- * An instance plays one clip, optionally blended with a second at a weight
- * you set (walk into run) or cross-faded from the one before. One bone,
- * `lookBone`, can be given an extra rotation per instance, as for heads that
- * turn toward something. Before each draw the instances outside the camera's
- * view may be left out of the draw arrays. `count` and its alias `total`
- * remain the number of active instances, and `drawCount` reports the visible range.
- */
-export class SkinnedInstancedMesh3D extends InstancedMesh3D {
-    #private;
-    readonly animations: AnimationTexture3D;
-    /** Four floats per logical instance: first frame, second frame, blend and bone count. */
-    get instanceAnimation(): Float32Array;
-    /** Alias for the active instance count. */
-    get total(): number;
-    set total(value: number);
-    /** Number of entries prepared for the current draw. */
-    get drawCount(): number;
-    /** Draw matrices in the prepared instance order. */
-    get drawMatrices(): Float32Array;
-    /** Draw colors in the prepared instance order. */
-    get drawColors(): Float32Array | undefined;
-    /** Packed GPU animation data in the prepared instance order. */
-    get drawAnimation(): Float32Array;
-    /** Enables view culling when a conservative posed radius is available. */
-    cullInstances: boolean;
-    /** Extra radius multiples retained around the view. Default 3. */
-    cullPadding: number;
-    /**
-     * A sphere about the instance origin covering every used skin, morph and bone pose.
-     * Without this authored bound, drawing keeps all instances.
-     */
-    get cullRadius(): number | undefined;
-    set cullRadius(value: number | undefined);
-    constructor(geometry: Geometry3D, material: Material3D | Material3D[], animations: AnimationTexture3D, capacity: number, instanceColorSize?: 3 | 4);
-    /** The bone that per-instance rotations apply to, or -1. Vertices weighted to it turn about its joint; bones below it do not follow. */
-    get lookBone(): number;
-    set lookBone(bone: number);
-    /** Extra rotation of the look bone for one instance, as a quaternion in the mesh's own axes. */
-    setBoneRotationAt(index: number, x: number, y: number, z: number, w: number): void;
-    /** Play a clip, by index or name, on one instance. */
-    setClipAt(index: number, clip: number | string, options?: InstanceClipOptions3D): void;
-    /**
-     * Blend a second clip into an instance at a weight from 0 to 1, until
-     * changed: 0.3 shows 70% of its clip and 30% of this one. A weight of 0
-     * removes the second clip.
-     */
-    setBlendAt(index: number, clip: number | string, weight: number, options?: InstanceBlendOptions3D): void;
-    clipAt(index: number): number;
-    timeAt(index: number): number;
-    /** Weight of the instance's second clip, 0 when it has none. */
-    blendAt(index: number): number;
-    setTimeAt(index: number, seconds: number): void;
-    setSpeedAt(index: number, speed: number): void;
-    /** True once a clip that does not loop has reached its end. */
-    isFinishedAt(index: number): boolean;
-    /** Advance every instance by a time step in seconds. */
-    update(deltaSeconds: number): void;
-    /**
-     * Fill the drawn arrays from the instances a camera can see, or from all
-     * of them without one. Rendering does this by itself.
-     */
-    compact(camera: Camera3D | undefined): void;
-    clone(): this;
-    private place;
-    private resolve;
-    private check;
-    private write;
-    private writeLegacy;
-}
-/** A baked skin can extend beyond the available sphere, including when a bone scales in place. */
-export function worldRenderSphere3D(mesh: Mesh3D): Float32Array | undefined;
-/** Makes many skinned instances of one mesh, each playing baked clips from an animation texture. */
-export function createSkinnedInstancedMesh3D(geometry: Geometry3D, material: Material3D | Material3D[], animations: AnimationTexture3D, capacity: number, instanceColorSize?: 3 | 4): SkinnedInstancedMesh3D;
+export function disposeSubtreeWithArrays3D(root: Object3D, options?: LayeredOptions): DisposalReport;
+export {};
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/StateMachine3D.d.ts' {
 import { AnimationMixer3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Animation3D.d.ts';
@@ -19750,8 +22866,14 @@ export class HeightField3D {
     contains(x: number, z: number): boolean;
     /** Surface height under a local point; points outside the grid use the nearest edge. */
     heightAt(x: number, z: number): number;
-    /** Smoothed unit surface normal at a local point, from the neighbouring samples. */
-    normalAt(x: number, z: number, out?: number[] | Float32Array): number[] | Float32Array;
+    /**
+     * Smoothed unit surface normal at a local point, from the heights one cell away on each side. Past an edge of the
+     * grid `beyond` is asked for the height at a local point; without it, or where it answers undefined, the slope is
+     * taken over the part that lies on the grid.
+     */
+    normalAt(x: number, z: number, out?: number[] | Float32Array, beyond?: (x: number, z: number) => number | undefined): number[] | Float32Array;
+    /** Height lost per unit along one axis; one of `dx` and `dz` is a cell and the other is 0. */
+    private fallAlong;
     /**
      * Distance along a unit local ray to where it first drops below the
      * surface, or -1 within `limit`. The ray is walked in half-cell steps and
@@ -19803,6 +22925,12 @@ export interface TerrainOptions3D {
      * the material to see it. `slope` is 0 on flat ground and 1 on a vertical face.
      */
     readonly colorAt?: (height: number, slope: number, x: number, z: number, out: number[]) => void;
+    /**
+     * Heights past the edges of the field, for terrains laid side by side: called with a local point up to one cell
+     * outside, and answers undefined where there is no ground. With it the normals on a shared border come from both
+     * sides, so light does not break there. After a neighbour arrives later, call `refreshEdge`.
+     */
+    readonly beyond?: (x: number, z: number) => number | undefined;
 }
 /**
  * A height field drawn as a grid of chunk meshes. Before each frame every
@@ -19837,6 +22965,11 @@ export class Terrain3D extends Object3D {
     /** Rebuild the meshes after the field's heights changed and `field.refresh()` ran. Rendering checks this by itself. */
     rebuild(): void;
     /**
+     * Rewrite the normals, and the colors made by `colorAt`, along one border after the ground beyond it changed or
+     * arrived: (1, 0) is the +X border, (0, -1) the -Z one. Only the vertices on that border are touched.
+     */
+    refreshEdge(x: -1 | 0 | 1, z: -1 | 0 | 1): void;
+    /**
      * Lay a decal on the terrain. It is cut from the full-detail heights, not
      * from whichever level a chunk happens to show, so it stays put when the
      * levels change; far away, where chunks are coarse, it can sink slightly
@@ -19849,6 +22982,10 @@ export class Terrain3D extends Object3D {
     private checkGeometryBudget;
     private select;
     private use;
+    /** Normal and color of one vertex, which stands at a sample of the field. */
+    private shade;
+    /** The vertex order is the one `build` writes: the grid, then the strips under -Z, +Z, -X and +X. */
+    private shadeEdge;
     private build;
 }
 /** Makes terrain from a height field, drawn in chunks at levels of detail. */
@@ -19901,6 +23038,12 @@ export interface TerrainStreamOptions3D {
     readonly material: Material3D | ((x: number, z: number, field: HeightField3D) => Material3D);
     /** Common terrain options or a factory for a tile and its original field. */
     readonly terrain?: TerrainOptions3D | ((x: number, z: number, field: HeightField3D) => TerrainOptions3D);
+    /**
+     * Shade the borders between tiles from the heights of both sides, so light runs across them without a line. When a
+     * neighbour arrives later, the shared border is shaded again; after it leaves, the border keeps its shading. The
+     * tiles must share the samples along their common edge. Default false: each tile is shaded from its own heights.
+     */
+    readonly seamlessNormals?: boolean;
     /** Tiles requested per update, nearest first. Default 2. */
     readonly loadsPerUpdate?: number;
     /** Called when a tile has been added to or removed from the scene, as for creating and removing its collision body. */
@@ -19937,6 +23080,11 @@ export class TerrainStream3D extends Object3D {
     /** Retire the stream and release all tile geometry. Outstanding loads cannot publish. */
     dispose(): void;
     private request;
+    /**
+     * Height at a point just outside tile (x, z), given in that tile's own space. The neighbour is named by the side
+     * that was left: on a border between rows a world position alone could name the tile diagonally across.
+     */
+    private beyondTile;
     private release;
     private recordFailure;
 }
@@ -19987,6 +23135,144 @@ export function createDecalGeometry3D(mesh: Mesh3D, options: DecalOptions3D): Ge
  * skeleton. Returns undefined when the box misses the surface.
  */
 export function createDecal3D(mesh: Mesh3D, material: Material3D, options: DecalOptions3D): Mesh3D | undefined;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/WaterWind3D.d.ts' {
+import type { WaterOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Water3D.d.ts';
+export type WaterPreset3D = 'creek' | 'river' | 'lake' | 'coast' | 'ocean';
+/** Starting points in metres. Spread into createWater3D or supply the look to createRiver3D. */
+export function waterPreset3D(kind: WaterPreset3D): WaterOptions3D;
+export function windAngle(direction: readonly [number, number]): number;
+export const GLSL_WIND = "\nvec3 customNormal(vec3 normal, vec3 worldPosition, vec2 uv) {\n    vec2 slope;\n    waterWaves(worldPosition.xz, slope);\n    vec4 a = uCustom[0], b = uCustom[1], c = uCustom[2];\n    vec2 wind = vec2(c.y, uCustom[3].y);\n    float footprint = length(fwidth(worldPosition.xz));\n    float fade = b.w / (1.0 + distance(uCameraPosition.xyz, worldPosition) * 0.012);\n    for (int i = 0; i < 8; ++i) {\n        float angle = float(i) * 0.78539816;\n        vec2 d = vec2(cos(angle), sin(angle));\n        float w = max(0.0, dot(wind, d));\n        float lengthM = c.x * (1.0 + float((i * 5) % 8) * 0.37);\n        float k = 6.2831853 / lengthM;\n        float phase = k * dot(d, worldPosition.xz) - sqrt(9.81 * k) * a.w * a.x + float(i) * 1.7;\n        slope += d * (w*w*w*w * fade * (1.0 - smoothstep(0.25, 0.5, footprint / lengthM)) * cos(phase));\n    }\n    return vec3(-slope.x, 1.0, -slope.y);\n}\n";
+export const WGSL_WIND = "\nfn customNormal(normal: vec3f, worldPosition: vec3f, uv: vec2f) -> vec3f {\n    var slope = waterWaves(worldPosition.xz).slope;\n    let a = material.custom[0];\n    let b = material.custom[1];\n    let c = material.custom[2];\n    let wind = vec2f(c.y, material.custom[3].y);\n    let footprint = length(fwidth(worldPosition.xz));\n    let fade = b.w / (1.0 + distance(frame.cameraPosition.xyz, worldPosition) * 0.012);\n    for (var i = 0; i < 8; i++) {\n        let angle = f32(i) * 0.78539816;\n        let d = vec2f(cos(angle), sin(angle));\n        let w = max(0.0, dot(wind, d));\n        let lengthM = c.x * (1.0 + f32((i * 5) % 8) * 0.37);\n        let k = 6.2831853 / lengthM;\n        let phase = k * dot(d, worldPosition.xz) - sqrt(9.81 * k) * a.w * a.x + f32(i) * 1.7;\n        slope += d * (w*w*w*w * fade * (1.0 - smoothstep(0.25, 0.5, footprint / lengthM)) * cos(phase));\n    }\n    return vec3f(-slope.x, 1.0, -slope.y);\n}\n";
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/River3D.d.ts' {
+import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
+import { type Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import { Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
+import { Object3D, type Scene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import { PlanarReflection3D, type ReflectionRenderer3D, type WaterOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Water3D.d.ts';
+/** A centreline point in world metres, ordered upstream to downstream. */
+export interface RiverPoint3D {
+    readonly x: number;
+    readonly z: number;
+    /** Bank to bank, strictly positive. */
+    readonly width: number;
+    /** Depth and speed at the centre, tapering to zero at the banks. Defaults to 1 m and 1 m/s. */
+    readonly depth?: number;
+    readonly speed?: number;
+}
+/** A fixed circular obstruction in world metres. The caller supplies the visible rock or pier. */
+export interface RiverObstacle3D {
+    readonly x: number;
+    readonly z: number;
+    readonly radius: number;
+}
+/** The steady flow and water surface in world units. An optional caller-owned sample can be reused. */
+export interface RiverSample3D {
+    /** Metres per second, suitable for integration with the simulation clock. */
+    vx: number;
+    vz: number;
+    /** Distance along the tessellated centreline from the first point, in metres. */
+    distance: number;
+    /** Distance to the nearer bank along this cross section, in metres. */
+    bankDistance: number;
+    /** Still surface height and water depth, in metres. The depth is zero inside a rock. */
+    height: number;
+    depth: number;
+    /** Static foam coverage from 0 to 1, before the animated breakup. */
+    foam: number;
+}
+/** One non-crossing river with a flat surface. Leave room for both banks around bends. */
+export interface RiverOptions3D {
+    readonly points: readonly RiverPoint3D[];
+    readonly height?: number;
+    /** Target spacing along the centreline, in metres. Default 1. At most 4096 rows in total. */
+    readonly step?: number;
+    /** Cells across the river, from 1 to 128. Default 16. */
+    readonly across?: number;
+    /** Row intervals per mesh, from 1 to 4096. Default 64. End rows are shared. */
+    readonly chunkRows?: number;
+    /** Up to 64. Choose a grid fine enough to resolve the smallest obstacle. */
+    readonly obstacles?: readonly RiverObstacle3D[];
+    /** Surface shading. No planar reflection unless reflectionSize is positive. Zero foamWidth disables foam. */
+    readonly water?: Pick<WaterOptions3D, 'color' | 'deepColor' | 'clarity' | 'depthFade' | 'thickness' | 'roughness' | 'foamWidth' | 'rippleStrength' | 'rippleLength' | 'reflectionSize' | 'reflectionMask' | 'reflectionBlur' | 'refractionDepthTest'>;
+}
+/** Attach the root without transforming it. Geometry and the flow field are authored in world space. */
+export interface River3D {
+    readonly root: Object3D;
+    readonly chunks: readonly Mesh3D[];
+    readonly material: Material3D;
+    readonly reflection: PlanarReflection3D | undefined;
+    /** Length of the sampled centreline in metres. */
+    readonly length: number;
+    /** Visual time in seconds. The simulation velocity is independent of this clock. */
+    time: number;
+    update(deltaSeconds: number): void;
+    /** Undefined outside the strip. The GPU interpolates a compact texture of this same steady field. */
+    sample(x: number, z: number, out?: RiverSample3D): RiverSample3D | undefined;
+    /** Call before the main draw. One optional mirror is shared by every chunk. */
+    renderReflection(renderer: ReflectionRenderer3D, scene: Scene3D, camera: Camera3D): boolean;
+    /** Detach the meshes and release owned geometry, material, flow texture and optional reflection. */
+    dispose(): void;
+}
+/** Make a curved river with shared two-phase surface ripples and camera-independent shoreline foam. */
+export function createRiver3D(options: RiverOptions3D): River3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Wake3D.d.ts' {
+import { type ColorInput3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import { Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
+/** One hull's contact with water at the end of a step. */
+export interface WakeContact3D {
+    /** World position of the bow, in metres. */
+    readonly x: number;
+    readonly z: number;
+    /** World velocity of the bow, in metres per second. */
+    readonly velocityX: number;
+    readonly velocityZ: number;
+    /** Zero out of water, one at full contact. */
+    readonly immersion: number;
+}
+/** A bounded history of bow waves and circular ripples. */
+export interface WakeOptions3D {
+    /** Maximum number of fronts, including ripples. Default 96, range 1–512. */
+    readonly capacity?: number;
+    /** Beam of the hull in metres. Default 2. */
+    readonly width?: number;
+    /** Lifetime of each front in seconds. Default 5. */
+    readonly lifetime?: number;
+    /** World height of the water in metres. Defaults to a flat surface at y = 0. */
+    readonly heightAt?: (x: number, z: number) => number;
+    /** Tint of the foam. */
+    readonly color?: ColorInput3D;
+}
+/**
+ * Add this mesh to the scene root at identity. Supply a single hull's contact
+ * once per simulation step, after updating the water. Positions are in world
+ * space. The mesh draws a layer of foam above the surface, without changing
+ * the underlying water height or applying forces to the hull.
+ */
+export class Wake3D extends Mesh3D {
+    #private;
+    readonly capacity: number;
+    readonly width: number;
+    readonly lifetime: number;
+    constructor(options?: WakeOptions3D);
+    /** Live fronts, from boat motion and explicit ripples together. */
+    get count(): number;
+    /**
+     * Advance by nonnegative seconds. Flow is a uniform world velocity in metres
+     * per second. Omit the hull to let its wake drift and fade on its own.
+     */
+    update(deltaSeconds: number, contact?: WakeContact3D, flowX?: number, flowZ?: number): void;
+    /** Disturb the surface at a world position. Strength is between zero and one. */
+    ripple(x: number, z: number, strength?: number): void;
+    /** Forget all fronts and pending travel, for example when teleporting. */
+    clear(): void;
+    /** Retire the owned mesh resources. */
+    dispose(): void;
+}
+/** Make a world-space wake to add directly to a scene. */
+export function createWake3D(options?: WakeOptions3D): Wake3D;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Trail3D.d.ts' {
 import { type Blending3D, type ColorInput3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
@@ -20756,6 +24042,2834 @@ export interface RetargetOptions3D {
 }
 /** A clip for the target rig that moves it as `clip` moves the source rig. */
 export function retargetAnimationClip3D(clip: AnimationClip3D, options: RetargetOptions3D): AnimationClip3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GrovePlan3D.d.ts' {
+import { World3DError } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts';
+/** One choice of age. Its meaning and the models to use for it belong to the game. */
+export interface GroveAge3D {
+    readonly age: number;
+    readonly weight: number;
+}
+/** A kind of plant. Habitat values are integer bands [low, peak, high] on the corresponding surface samples. */
+export interface GroveSpecies3D {
+    readonly kind: string;
+    readonly weight: number;
+    /** Two plants keep at least the greater of their spacings, in centimetres. */
+    readonly spacingCm: number;
+    readonly ages: readonly GroveAge3D[];
+    readonly habitat?: Readonly<Record<string, readonly [number, number, number]>>;
+}
+/** Ground at one candidate, in integer centimetres, plus integer channels named by the habitat rules. */
+export interface GroveSample3D {
+    readonly heightCm: number;
+    /** Chance per thousand, from 0 to 1000. */
+    readonly density: number;
+    readonly [channel: string]: number;
+}
+/** World identity, placement rules and deterministic ground sampling for one layer. */
+export interface GrovePlanOptions3D {
+    /** Unsigned 32-bit seed. */
+    readonly seed: number;
+    /** Change this when changing the rules, grid or ground used for a persistent world. */
+    readonly version: string;
+    /** Independent scatter within this layer. Names use 1 to 48 ASCII letters, digits, underscores or hyphens. */
+    readonly layer: string;
+    /** 10 to 100000 centimetres. The largest spacing must fit in four cells. */
+    readonly cellCm: number;
+    readonly species: readonly GroveSpecies3D[];
+    /**
+     * Supply the same answer for the same world point, independent of load order. The search includes neighbouring
+     * cells outside its bounds. Return null for bare ground and undefined for ground not yet known.
+     */
+    readonly sample: (xCm: number, zCm: number) => GroveSample3D | null | undefined;
+}
+/** An independent record. Positions and spacing are integer centimetres in world space. */
+export interface GrovePoint3D {
+    /** seed:version:layer:i:j:0, independent of tile dimensions, visibility, draw order and model. */
+    readonly id: string;
+    readonly i: number;
+    readonly j: number;
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    readonly rank: number;
+    readonly spacing: number;
+    readonly kind: string;
+    readonly age: number;
+    /** Tenths of a degree around Y. */
+    readonly heading: number;
+    /** Size and colour multipliers in thousandths. */
+    readonly scale: number;
+    readonly tint: number;
+    /** Unsigned 32-bit choice for the game to map to a model or other variation. */
+    readonly variant: number;
+}
+/** A missing surface sample, including one in the neighbour ring. No partial plan was returned. */
+export class GroveTerrainUnavailable3D extends World3DError {
+    readonly x: number;
+    readonly z: number;
+    constructor(x: number, z: number);
+}
+/** Queries take metres rounded to centimetres, and return new records in increasing cell row, then column. */
+export interface GrovePlan3D {
+    readonly prefix: string;
+    /** Half-open rectangle. Include points on its low edges and exclude points on its high edges. */
+    region(x: number, z: number, width: number, depth: number): readonly GrovePoint3D[];
+    /** Integer tile indices, an optional side in metres (default 128). */
+    tile(i: number, j: number, size?: number): readonly GrovePoint3D[];
+    /** Circle including its edge. A zero radius is a point query. */
+    query(x: number, z: number, radius: number): readonly GrovePoint3D[];
+    /** Look up an accepted point by its canonical ID, or undefined for an invalid or foreign ID. */
+    at(id: string): GrovePoint3D | undefined;
+}
+/** Maximum work for one query includes all neighbouring cells, even when no point survives. */
+export const GROVE3D_LIMITS: Readonly<{
+    readonly maxCells: 262144;
+    readonly maxCoordinateCm: 100000000;
+    readonly maxHalo: 4;
+    readonly maxSpecies: 64;
+    readonly maxAges: 32;
+}>;
+/**
+ * Reproducible placement independent of tile residency. Every cell contributes at most one candidate. Neighbours
+ * compete once by rank, including candidates that another neighbour will suppress. There is no recursive search.
+ */
+export function createGrovePlan3D(options: GrovePlanOptions3D): GrovePlan3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/RockGeometry3D.d.ts' {
+import type { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
+/** Column joints, eroded beds, stream-rounded pebbles or fractured crystalline rock. */
+export type RockKind3D = 'basalt' | 'sandstone' | 'cobble' | 'granite';
+/** Shape of a shared prototype. Place, size and tint each instance separately. */
+export interface RockGeometryOptions3D {
+    /** Granite by default. */
+    readonly kind?: RockKind3D;
+    /** Unsigned 32-bit variation, default 1. Use the same seed for every detail of a rock. */
+    readonly seed?: number;
+    /** From a distant silhouette (0) to a close-up (3). Default 2. */
+    readonly detail?: 0 | 1 | 2 | 3;
+}
+/**
+ * A closed rock centred on its bounding box, with maximum radius one. Returns owned geometry
+ * with smooth normals and linear RGB multipliers for minerals, bedding and sheltered grooves.
+ * Enable vertex colours on the material. No UV seams or texture dependency.
+ */
+export function createRockGeometry3D(options?: RockGeometryOptions3D): Geometry3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/RockMaterial3D.d.ts' {
+import type { Material3D, StandardMaterialOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import type { RockKind3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/RockGeometry3D.d.ts';
+/** A UV-free mineral surface over linear vertex and instance colours. Optional maps still need their own UVs. */
+export interface RockMaterialOptions3D extends StandardMaterialOptions3D {
+    /** Mineral profile, default granite. */
+    readonly kind?: RockKind3D;
+    /** Unsigned 32-bit pattern seed. */
+    readonly seed?: number;
+    /** Pattern density per object unit, from 0.0001 to 1000. Default 1. */
+    readonly scale?: number;
+    /** Colour variation from 0 to 1, default 0.8. */
+    readonly strength?: number;
+    /** Relief from 0 to 1, default 0.55. */
+    readonly bump?: number;
+    /** Moss coverage on upward faces from 0 to 1. Off by default. */
+    readonly moss?: number;
+    /** World Y at the water line. Omit for a dry surface. */
+    readonly waterLevel?: number;
+    /** Height of the damp margin in world units, from 0.0001 to 1000000. Default 0.22. */
+    readonly wetBand?: number;
+}
+/** Create one standard material to share across several prototypes. No textures or geometry are allocated. */
+export function createRockMaterial3D(options?: RockMaterialOptions3D): Material3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/RockPlan3D.d.ts' {
+import { World3DError } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts';
+import { type GroveSample3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GrovePlan3D.d.ts';
+import type { RockKind3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/RockGeometry3D.d.ts';
+type Triple = readonly [number, number, number];
+interface Seating {
+    /** Maximum inclination from vertical in radians, from zero to pi/2. Defaults to pi/6. */
+    readonly maxTilt?: number;
+    /** Fraction of the full local height buried on level ground, from 0 to 1. Defaults to 0.3. */
+    readonly burial?: number;
+}
+/** Fit a centred model to a height field. All lengths, including height samples, are in metres. */
+export interface RockFitOptions3D extends Seating {
+    readonly x: number;
+    readonly z: number;
+    /** Full local width, height and depth before rotation. Twice the scale of a unit-radius model. */
+    readonly size: Triple;
+    /** Rotation around Y in radians before tilting. */
+    readonly yaw?: number;
+    /** Return undefined for ground not loaded yet. */
+    readonly heightAt: (x: number, z: number) => number | undefined;
+}
+/** Centre in metres and unit quaternion in XYZW order, ready for a mesh or instance. */
+export interface RockFit3D {
+    readonly position: Triple;
+    readonly rotation: readonly [number, number, number, number];
+}
+/** A missing neighbour or support invalidates the query. Coordinates are in metres. */
+export class RockTerrainUnavailable3D extends World3DError {
+    readonly x: number;
+    readonly z: number;
+    constructor(x: number, z: number);
+}
+/** Four slope samples and five seating samples. No geometry, scene or graphics device is needed. */
+export function fitRock3D(options: RockFitOptions3D): RockFit3D;
+/** Integer centimetres and density per thousand, with optional integer surface channels. */
+export type RockSample3D = GroveSample3D;
+/** One rock family. Supply its full reference dimensions in metres and its spacing in centimetres. */
+export interface RockRule3D {
+    readonly kind: RockKind3D;
+    readonly size: Triple;
+    readonly weight: number;
+    readonly spacingCm: number;
+    /** Integer suitability bands [low, peak, high] for named sample channels. */
+    readonly habitat?: Readonly<Record<string, Triple>>;
+}
+/** The sampler must be deterministic throughout the neighbour ring and the footprints beyond the query. */
+export interface RockPlanOptions3D extends Seating {
+    readonly seed: number;
+    readonly version: string;
+    readonly layer: string;
+    readonly cellCm: number;
+    readonly rocks: readonly RockRule3D[];
+    /** Integer centimetres in and out. Return null to exclude ground and undefined to defer the query. */
+    readonly sample: (xCm: number, zCm: number) => RockSample3D | null | undefined;
+}
+/** One accepted anchor. Apply position, rotation, scale and tint to a mass of reference-sized rocks of its kind. */
+export interface RockPoint3D extends RockFit3D {
+    readonly id: string;
+    readonly i: number;
+    readonly j: number;
+    readonly kind: RockKind3D;
+    readonly variant: number;
+    /** Uniform multiplier of the model's reference dimensions. */
+    readonly scale: number;
+    readonly tint: Triple;
+}
+/** Query in metres. Rectangles are half open and circle queries include their edge. */
+export interface RockPlan3D {
+    readonly prefix: string;
+    region(x: number, z: number, width: number, depth: number): readonly RockPoint3D[];
+    tile(i: number, j: number, size?: number): readonly RockPoint3D[];
+    query(x: number, z: number, radius: number): readonly RockPoint3D[];
+    at(id: string): RockPoint3D | undefined;
+}
+/** Scatter independently of residency. A rejected footprint leaves a gap without rerolling neighbouring anchors. */
+export function createRockPlan3D(options: RockPlanOptions3D): RockPlan3D;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GroveInstances3D.d.ts' {
+import { type GrovePoint3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/GrovePlan3D.d.ts';
+import { Impostor3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Impostor3D.d.ts';
+import type { MassInstances3D, MassLevel3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/MassInstances3D.d.ts';
+import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+/** One reusable model. All of its materials, geometry and pictures stay with their owner. */
+export interface GroveModel3D {
+    /**
+     * Mesh levels, nearest first, with increasing end distances. Only the last can omit its
+     * distance, and only without an impostor. Up to eight levels including shadow and impostor.
+     */
+    readonly levels: readonly MassLevel3D[];
+    /** Optional mesh for shadow maps alone. Its distance is derived from the last mesh level. */
+    readonly shadow?: MassLevel3D;
+    /** Pictures to draw beyond the last mesh level. Never casts a shadow. */
+    readonly impostor?: Impostor3D;
+}
+/** Points, borrowed models and display choices for one group of plants. */
+export interface GroveInstancesOptions3D {
+    /** One batch of up to 262,144 points with distinct stable IDs. */
+    readonly points: readonly GrovePoint3D[];
+    readonly models: ReadonlyMap<string, GroveModel3D>;
+    /** One mass per selected key, up to the child limit of Object3D. Defaults to the point's kind. */
+    readonly modelKey?: (point: GrovePoint3D) => string;
+    /** Hide a point initially without changing instance indices. */
+    readonly visible?: (point: GrovePoint3D) => boolean;
+    /** Linear RGB multipliers in [0, 1]. Defaults to the point's tint in thousandths on all channels. */
+    readonly tint?: (point: GrovePoint3D) => ArrayLike<number>;
+    /** Added to the height in metres, after converting the point from centimetres. */
+    readonly offsetY?: number;
+    /**
+     * When a shadow mesh is supplied, cast from the nearest mesh up to this distance, then from
+     * the shadow mesh. Zero always uses the shadow mesh. Omit to use the mass's usual shadow LOD.
+     */
+    readonly shadowFrom?: number;
+    /** Maximum casting distance, in the units of the mass. Zero disables shadows. */
+    readonly shadowDistance?: number;
+    /** As in MassInstances3D, from zero (switch at once) to 0.5. */
+    readonly fade?: number;
+    readonly blockSize?: number;
+    readonly name?: string;
+}
+/** A detachable group of plant instances with stable IDs for picking and visibility. */
+export interface GroveInstances3D {
+    /** Add once to publish the whole group. Remove it from its parent to retire it without disposing shared models. */
+    readonly root: Object3D;
+    /** One per used model key in order of first use. Instance slots follow input order within each key. */
+    readonly masses: readonly MassInstances3D[];
+    /** Includes hidden points. */
+    readonly count: number;
+    /** Pass the object and instanceId of a ray hit. A hit from another group has no ID here. */
+    idAt(object: Object3D, instanceId: number | undefined): string | undefined;
+    /** False for an ID outside this group. The caller keeps any edits across reloads. */
+    setVisible(id: string, visible: boolean): boolean;
+}
+/** Build a detached group synchronously. Only publish the root once all models have been resolved and built. */
+export function createGroveInstances3D(options: GroveInstancesOptions3D): GroveInstances3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/MassInstances3D.d.ts' {
+import { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
+import type { Impostor3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Impostor3D.d.ts';
+import { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import { Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
+export { eachMassDraw3D, massSource3D, mostMassDraws3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/massSource3D.d.ts';
+/** One level of detail of a mass of instances, nearest first. */
+export interface MassLevel3D {
+    /** The model of this level. Give `impostor` instead for a level that shows baked pictures. */
+    readonly geometry?: Geometry3D;
+    /** One material, or one per geometry group. */
+    readonly material?: Material3D | Material3D[];
+    /** Pictures baked from the nearest level. Only the last level may have them. */
+    readonly impostor?: Impostor3D;
+    /**
+     * How far from the camera this level reaches, in the units of the node. The last may leave it out: it then has no end.
+     * A level that ends where the one before it does is never in the picture; shadow maps can still show it.
+     */
+    readonly distance?: number;
+}
+/** A mass of instances to make: its levels and how many places it has. */
+export interface MassInstancesOptions3D {
+    readonly levels: readonly MassLevel3D[];
+    /** The most instances it holds. */
+    readonly capacity: number;
+    /** Edge of the squares, along X and Z, that are culled as one. 64 by default. */
+    readonly blockSize?: number;
+    /** See `MassInstances3D.fade`. 0.1 by default. */
+    readonly fade?: number;
+    /** See `MassInstances3D.shadowDistance`. No limit by default. */
+    readonly shadowDistance?: number;
+    /** See `MassInstances3D.shadowLevelBias`. 0 by default, so that a shadow fits its caster. */
+    readonly shadowLevelBias?: number;
+    /** See `MassInstances3D.shadowDistances`. Those of the picture by default. */
+    readonly shadowDistances?: readonly number[];
+    readonly name?: string;
+}
+/** What the last frame drew of a mass of instances. */
+export interface MassInstancesStats3D {
+    /** Squares the instances lie in. */
+    readonly blocks: number;
+    /** Instances in the picture, one that is between two levels counted at both. */
+    readonly visible: number;
+    /** Runs of rows drawn for the picture; each takes one draw for every material of its level. */
+    readonly ranges: number;
+    /** The same for all shadow maps together. */
+    readonly shadowVisible: number;
+    readonly shadowRanges: number;
+    /** Rows written for the picture and the shadow maps, out of those that were uploaded once. */
+    readonly rowsWritten: number;
+}
+/** Very many still copies of one model, drawn by distance: near ones in full, far ones coarser, then as pictures. */
+export class MassInstances3D extends Mesh3D {
+    #private;
+    readonly levels: readonly MassLevel3D[];
+    readonly capacity: number;
+    readonly blockSize: number;
+    constructor(options: MassInstancesOptions3D);
+    /** Share of each level's distance over which it dithers into the next, 0 to 0.5; 0 switches at once. */
+    get fade(): number;
+    set fade(value: number);
+    /** Multiplies the distance of every level: 2 keeps each level twice as far, 0.5 half as far. */
+    get distanceScale(): number;
+    set distanceScale(value: number);
+    /** Beyond this distance from the camera an instance casts no shadow; its shadow dithers out before. */
+    get shadowDistance(): number;
+    set shadowDistance(value: number);
+    /** Shadow maps draw this many levels coarser than they otherwise would, down to the coarsest model. */
+    get shadowLevelBias(): number;
+    set shadowLevelBias(value: number);
+    /**
+     * How far each level reaches in the shadow maps, where that is not how far it reaches in the picture: a number for
+     * every level with a model but the last, which takes over from there. `[25, 25]` casts from the first of three levels
+     * within 25 units and from the third beyond. They are multiplied by `distanceScale` too. Assign another array to
+     * change them, undefined to go by the picture again. An impostor never casts: the coarsest model does in its place.
+     */
+    get shadowDistances(): readonly number[] | undefined;
+    set shadowDistances(value: readonly number[] | undefined);
+    /**
+     * Place one instance, in the space of this node. `rotation` is a quaternion; `scale` one number above 0; `tint` three
+     * linear shares from 0 to 1 that the colour of the materials is multiplied by. Placing one that is already there
+     * moves it at once; placing new ones after the first frame sorts all of them again.
+     */
+    setInstance(index: number, position: ArrayLike<number>, rotation?: ArrayLike<number>, scale?: number, tint?: ArrayLike<number>): void;
+    /** Hide one placed instance, or show it again. Its place is kept. */
+    setVisible(index: number, visible: boolean): void;
+    /**
+     * Sort the instances into blocks now instead of before the next frame: worth doing while a level loads, and after
+     * moving many of them far. 200,000 take some tens of milliseconds.
+     */
+    build(): void;
+    /** What the last frame drew that had this node in it. The object is kept and filled anew. */
+    get stats(): MassInstancesStats3D;
+    get worldBoundingSphere(): Float32Array;
+    clone(): this;
+}
+/**
+ * Makes a mass of still instances, such as a forest: place each with `setInstance`, and only what the camera sees is
+ * drawn, near ones in full and far ones coarser.
+ */
+export function createMassInstances3D(options: MassInstancesOptions3D): MassInstances3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/massSource3D.d.ts' {
+import type { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
+import type { MassInstances3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/MassInstances3D.d.ts';
+import type { MassPicked3D, MassView3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/massCull3D.d.ts';
+import type { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import type { ShaderExtension3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/MaterialExtension3D.d.ts';
+import type { Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
+/** What a renderer asks of a mass of instances. Kept out of the public class. */
+export interface MassSource3D {
+    /** What each level is drawn with: its model, or the quad and the material of its impostor. */
+    readonly parts: readonly MassPart3D[];
+    readonly picked: MassPicked3D;
+    /** Rows that are uploaded once; read it after collecting, as sorting replaces it. */
+    readonly rows: Uint32Array;
+    /** Increases with every change to `rows`. */
+    readonly rowsVersion: number;
+    /**
+     * Starts the views of one picture and of its shadow maps. `detail` above 1 brings the coarser levels nearer, as a
+     * lower quality tier does; `solid` puts the coarsest model where the impostor would be. `camera` is the matrix that
+     * places it. False when the node is scaled to nothing, and nothing of it can be drawn.
+     */
+    begin(camera: ArrayLike<number>, detail: number, solid: boolean): boolean;
+    /**
+     * What one view draws. Slot 0 is the picture, the slots after it are its shadow maps. The matrix has OpenGL clip
+     * conventions. The view belongs to the slot and is filled anew by the next call for it.
+     */
+    collect(slot: number, viewProjection: ArrayLike<number>): MassView3D;
+    /** The view a slot was filled with last. */
+    view(slot: number): MassView3D;
+    /** Name the instances whose sphere a ray in the space of the node meets, and the matrix that places each in it. */
+    cast(origin: ArrayLike<number>, direction: ArrayLike<number>, visit: (index: number, place: ArrayLike<number>) => void): void;
+    /** The size of the largest instance placed so far. */
+    readonly largest: number;
+    /** Rows changed since `version`, written to `out`; -1 when all of them must be uploaded. */
+    edits(version: number, out: Uint32Array): number;
+    /** What places the rows in WebGPU's shaders, as `MASS_SHADERS_3D` lists it. */
+    readonly shaders: readonly ShaderExtension3D[];
+}
+/** Called once for each mass, when it is made. */
+export function keepMassSource3D(mesh: Mesh3D, source: MassSource3D): void;
+/** Whether a mesh is a mass of instances, for files that are not to import that class. */
+export const isMass3D: (mesh: object | undefined) => mesh is MassInstances3D;
+export const massSource3D: (mesh: MassInstances3D) => MassSource3D;
+/** One level of detail as a renderer draws it. */
+export interface MassPart3D {
+    readonly geometry: Geometry3D;
+    readonly material: Material3D | Material3D[];
+    readonly impostor: boolean;
+    /** False for a level that ends where the one before it does: shadow maps alone show it. */
+    readonly pictured: boolean;
+}
+/** Name every draw of a view: each level with instances in it, once whole and once fading, for each of its materials. */
+export function eachMassDraw3D(mesh: MassInstances3D, view: MassView3D, visit: (geometry: Geometry3D, material: Material3D, start: number, count: number, part: number) => void): void;
+/** The most draws one view of a mass takes. */
+export function mostMassDraws3D(mesh: MassInstances3D): number;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/massPlain3D.d.ts' {
+import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
+import { MassInstances3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/MassInstances3D.d.ts';
+import { InstancedMesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
+/** What a camera sees of a mass of instances, held in ordinary instanced meshes. */
+export interface PlainMass3D {
+    /**
+     * One mesh for each level that has a model, in the space of the mass: give them the place the mass has in the scene,
+     * and hide the mass itself. Neighbouring levels do not dither, and the coarsest model stands where pictures would.
+     */
+    readonly meshes: readonly InstancedMesh3D[];
+    /** False when the last update found more instances than the limit and left the farthest ones out. */
+    readonly complete: boolean;
+    /** Take what this camera sees of the mass, at the levels it has there. Call it before each frame. */
+    update(camera: Camera3D): void;
+}
+/** Stand ordinary instanced meshes in for a mass, for a host that draws no masses. `limit` holds for each level. */
+export function createPlainMass3D(mass: MassInstances3D, limit?: number): PlainMass3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/RootMotion3D.d.ts' {
+import { AnimationMixer3D, AnimationClip3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Animation3D.d.ts';
+import { type NumericArray3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/math3D.d.ts';
+import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import type { PoseStep3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/PoseStack3D.d.ts';
+/** Which parts of a clip's root move the character. What is not taken stays on the bone. */
+export interface RootMotionParts3D {
+    /** Travel over the ground, along the character's X and Z. Defaults to true. */
+    readonly horizontal?: boolean;
+    /** Rise and fall. Defaults to false, so the bob of a walk stays in the pose. */
+    readonly vertical?: boolean;
+    /** Turning about the character's up axis. Defaults to true. */
+    readonly turn?: boolean;
+}
+/** The bone that carries the travel, and what is taken from it. */
+export interface RootMotionOptions3D extends RootMotionParts3D {
+    /** The bone the clips move the body with, itself or by name: a root bone, or the hips. */
+    readonly bone: Object3D | string;
+}
+/** The travel and turn of a character's clips, taken off its root bone. Update it right after the mixer. */
+export class RootMotion3D implements PoseStep3D {
+    #private;
+    readonly mixer: AnimationMixer3D;
+    readonly bone: Object3D;
+    /** How far the last update moved the character, in its own axes and units before the move. */
+    readonly deltaPosition: Float64Array<ArrayBuffer>;
+    /** How far the last update turned the character about its up axis, in radians. */
+    deltaTurn: number;
+    constructor(mixer: AnimationMixer3D, options: RootMotionOptions3D);
+    /** Take other parts from one clip than from the rest, such as the rise of a jump. Call it before the clip plays. */
+    setClipParts(clip: AnimationClip3D, parts: RootMotionParts3D): this;
+    /** Work out this frame's motion and take it off the bone. Call it once after every update of the mixer. */
+    update(_deltaSeconds?: number): void;
+    /** Nothing to undo: the mixer writes the whole of the bone's pose on every update. */
+    restore(): void;
+    /** Move and turn the character by the last update. Defaults to the root of the mixer. */
+    applyTo(character?: Object3D): void;
+    /** The last update's travel in world space, for a character that a physics capsule moves. Read it before turning. */
+    worldDelta(out: NumericArray3D): NumericArray3D;
+}
+/** Take travel and turning off a mixer's root bone, for the game to move the character by. */
+export function createRootMotion3D(mixer: AnimationMixer3D, options: RootMotionOptions3D): RootMotion3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/PoseStack3D.d.ts' {
+/** Something that adjusts the pose after sampling, and can put back the pose it was given. */
+export interface PoseStep3D {
+    /** Adjust the pose. Called once a frame, after the steps before it. */
+    update(seconds: number): void;
+    /** Put back the joints as the last update found them. Does nothing when nothing was adjusted. */
+    restore(): void;
+}
+/** One character's pose for a frame: a mixer or a state machine, then its steps in the order given. */
+export class PoseStack3D {
+    #private;
+    readonly steps: readonly PoseStep3D[];
+    constructor(source: {
+        update(seconds: number): void;
+    }, steps: readonly PoseStep3D[]);
+    /** Undo last frame's adjustments, advance the animation, then run every step. */
+    update(deltaSeconds: number): void;
+    /** Put the sampled pose back, last step first. `update` does this itself. */
+    restore(): void;
+}
+/**
+ * Runs pose steps in order after a mixer or a state machine. Order them root motion, additive layers, look-at, limb IK,
+ * foot IK, spring bones: each works on what the ones before it left.
+ */
+export function createPoseStack3D(source: {
+    update(seconds: number): void;
+}, steps: readonly PoseStep3D[]): PoseStack3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/AdditiveLayer3D.d.ts' {
+import { AnimationAction3D, AnimationClip3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Animation3D.d.ts';
+import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import type { PoseStep3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/PoseStack3D.d.ts';
+/** The pose a clip's difference is taken from. */
+export interface AdditiveClipOptions3D {
+    /** The clip that holds the reference pose, such as an aim straight ahead. Defaults to the clip itself. */
+    readonly reference?: AnimationClip3D;
+    /** The time of the reference pose, in seconds. Defaults to 0: the first frame. */
+    readonly time?: number;
+    readonly name?: string;
+}
+/**
+ * The difference of a clip from a reference pose, for `AdditiveLayer3D`. Joints that never leave the reference are
+ * left out. Share the result between the characters of one rig: making it reads every key.
+ */
+export function createAdditiveClip3D(clip: AnimationClip3D, options?: AdditiveClipOptions3D): AnimationClip3D;
+/** Plays differences on top of the pose a mixer has written. Update it after the mixer, before anything that aims. */
+export class AdditiveLayer3D implements PoseStep3D {
+    #private;
+    readonly root: Object3D;
+    constructor(root: Object3D);
+    /**
+     * The action of a clip made by `createAdditiveClip3D`: play it, weigh it, fade it and loop it as a mixer's. A mask
+     * names joints; the clip then moves only them and what hangs below them. Without one it moves everything it keys.
+     */
+    clipAction(clip: AnimationClip3D, mask?: readonly string[]): AnimationAction3D;
+    /** Advance every playing action and lay it onto the pose. */
+    update(deltaSeconds: number): void;
+    restore(): void;
+}
+/** A layer that adds differences to the pose of the rig under `root`. */
+export function createAdditiveLayer3D(root: Object3D): AdditiveLayer3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LookAt3D.d.ts' {
+import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import type { PoseStep3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/PoseStack3D.d.ts';
+/** A joint that takes part in a look. */
+export interface LookAtJoint3D {
+    readonly joint: Object3D | string;
+    /** The share of the way to the target this joint turns, 0 to 1. What all of them leave is for the eyes. */
+    readonly share: number;
+}
+/** Which joints look, how far they turn, and how quickly. Angles are in radians. */
+export interface LookAtOptions3D {
+    /** Joints from the spine up to the head, the head last. Shares may sum to at most 1. */
+    readonly joints: readonly LookAtJoint3D[];
+    /** Eye joints, moved after the head. */
+    readonly eyes?: readonly (Object3D | string)[];
+    /** What the character faces at rest, in the axes of `root`. Defaults to +Z. */
+    readonly forward?: ArrayLike<number>;
+    /** Up in the axes of `root`. Defaults to +Y. */
+    readonly up?: ArrayLike<number>;
+    /** The furthest the gaze turns to a side from where the character faces. Defaults to 1.3. */
+    readonly maxYaw?: number;
+    /** The furthest it rises or falls. Defaults to 0.7. */
+    readonly maxPitch?: number;
+    /** The furthest an eye turns from the head. Defaults to 0.4. */
+    readonly maxEye?: number;
+    /** A target further round than this is behind: the look lets go. Defaults to 2.1. */
+    readonly behind?: number;
+    /** Seconds the head takes to follow, about. 0 follows at once. Defaults to 0.25. */
+    readonly smoothTime?: number;
+    /** Seconds the eyes take. Defaults to 0.06. */
+    readonly eyeSmoothTime?: number;
+}
+/** A character's look. Create it while the rig is in its rest pose, facing `forward`. */
+export class LookAt3D implements PoseStep3D {
+    #private;
+    /** The node the limits are measured from: the character, or its chest. */
+    readonly root: Object3D;
+    /** What to look at: a world position or a node. Undefined returns to the animation. */
+    target: Object3D | ArrayLike<number> | undefined;
+    /** 0 to 1; changes ease in and out over `smoothTime`. */
+    weight: number;
+    maxYaw: number;
+    maxPitch: number;
+    maxEye: number;
+    behind: number;
+    smoothTime: number;
+    eyeSmoothTime: number;
+    constructor(root: Object3D, options: LookAtOptions3D);
+    /** How much of the look shows now, 0 to 1: it lags behind `weight` and falls to 0 for a target behind. */
+    get strength(): number;
+    /** Forget the motion, as after a cut or a teleport: the next update looks at the target at once. */
+    reset(): void;
+    restore(): void;
+    /** Turn the joints from the pose as it is now. */
+    update(deltaSeconds: number): void;
+}
+/** A look that turns the joints of the rig under `root` towards its `target`. */
+export function createLookAt3D(root: Object3D, options: LookAtOptions3D): LookAt3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LimbIK3D.d.ts' {
+import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import type { PoseStep3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/PoseStack3D.d.ts';
+/** Where a limb reaches, and how. */
+export interface LimbIKOptions3D {
+    /** What the end reaches for: a world position, or a node to follow, such as a grip on a weapon. */
+    readonly target?: Object3D | ArrayLike<number>;
+    /** A world position or a node the elbow or knee points towards. Without one it bends as in the animation. */
+    readonly pole?: Object3D | ArrayLike<number>;
+    /** 0 leaves the animation alone, 1 reaches the target. Defaults to 1. */
+    readonly weight?: number;
+    /** How far the end takes the turn of the target node, or `rotation`. Defaults to 0: it keeps its own. */
+    readonly rotationWeight?: number;
+    /** World rotation for the end when the target is a position. */
+    readonly rotation?: ArrayLike<number>;
+    /** The share of the limb's reach over which it eases into being straight. Defaults to 0.02. */
+    readonly softness?: number;
+    /** The axis the middle joint bends about, in the upper joint's own axes, for a limb the animation keeps straight. */
+    readonly hinge?: ArrayLike<number>;
+}
+/** Two-link reach with a pole, for arms and legs. One per limb; update it after the pose it corrects is complete. */
+export class LimbIK3D implements PoseStep3D {
+    #private;
+    readonly end: Object3D;
+    /** What the end reaches for. Undefined leaves the animation alone. A position is read on every update. */
+    target: Object3D | ArrayLike<number> | undefined;
+    pole: Object3D | ArrayLike<number> | undefined;
+    rotation: ArrayLike<number> | undefined;
+    weight: number;
+    rotationWeight: number;
+    softness: number;
+    /** How far the end stayed from the target in the last update, in world units: 0 within reach at full weight. */
+    gap: number;
+    /** The end's parent is the middle joint, and its grandparent the upper one. */
+    constructor(end: Object3D, options?: LimbIKOptions3D);
+    /** Put back the joints as the last update found them. */
+    restore(): void;
+    /** Reach for the target from the pose as it is now. `deltaSeconds` only limits how fast the bend may turn over. */
+    update(deltaSeconds: number): void;
+}
+/** A two-link reach for the limb that ends in `end`: a hand below a forearm and an upper arm, or a foot. */
+export function createLimbIK3D(end: Object3D, options?: LimbIKOptions3D): LimbIK3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SpringBones3D.d.ts' {
+import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import type { PoseStep3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/PoseStack3D.d.ts';
+/** The most chains, links in all, and colliders of one set of spring bones. */
+export const SPRING_BONES3D_LIMITS: Readonly<{
+    readonly maxChains: 1024;
+    readonly maxLinks: 8192;
+    readonly maxColliders: 64;
+}>;
+/** A sphere or a capsule on the body that chains stay out of. */
+export interface SpringCollider3D {
+    /** The joint it moves with. */
+    readonly joint: Object3D | string;
+    readonly radius: number;
+    /** One end of the capsule's core, or the sphere's center, in the joint's own axes. Defaults to the joint. */
+    readonly start?: ArrayLike<number>;
+    /** The other end. Without one it is a sphere. */
+    readonly end?: ArrayLike<number>;
+}
+/** How a chain moves. Every value may be changed later with `tune`. */
+export interface SpringTuning3D {
+    /** The pull back to the animated pose, in 1/s²: 0 hangs free, 40 is loose hair, 1000 holds a style up. Defaults to 40. */
+    readonly stiffness?: number;
+    /** How quickly swinging dies out, in 1/s, against the joint the link hangs from. Defaults to 3. */
+    readonly damping?: number;
+    /** How strongly the air holds it, in 1/s: it trails when the character moves and follows the wind. Defaults to 1. */
+    readonly drag?: number;
+    /** The share of gravity it feels. A style modelled as it hangs needs less. Defaults to 1. */
+    readonly gravity?: number;
+    /** The radius of the links against colliders, in the units of the rig. Defaults to 0.01. */
+    readonly radius?: number;
+    /** The share of sliding speed lost on a collider. Defaults to 0.2. */
+    readonly friction?: number;
+    /** The furthest a link may turn from its animated direction, in radians. Defaults to no limit. */
+    readonly maxAngle?: number;
+}
+/** A chain of joints: a strand of hair, a ribbon, one strip of a skirt. */
+export interface SpringChain3D extends SpringTuning3D {
+    /** The first joint that swings. It stays where its parent holds it. */
+    readonly root: Object3D | string;
+    /** The last joint. Defaults to following single children down from the root. */
+    readonly end?: Object3D | string;
+    /** How far the last joint reaches past itself, so that it swings too; 0 ends at it. Defaults to the link before. */
+    readonly tip?: number;
+    /** The colliders this chain stays out of, from those of the set. Defaults to all of them. */
+    readonly colliders?: readonly SpringCollider3D[];
+    /**
+     * The root of the chain beside this one, when both are strips of one piece of cloth. Links of the same number then
+     * stay about as they lie to each other in the rest pose, so that strips neither part nor pass each other. Let the
+     * last strip name the first to close a skirt.
+     */
+    readonly beside?: Object3D | string;
+}
+/** The chains of a character, what they stay out of, and the forces on them. */
+export interface SpringBonesOptions3D {
+    readonly chains: readonly SpringChain3D[];
+    readonly colliders?: readonly SpringCollider3D[];
+    /** World acceleration. Defaults to 9.81 down. */
+    readonly gravity?: ArrayLike<number>;
+    /** World velocity of the air. Defaults to still. */
+    readonly wind?: ArrayLike<number>;
+    /** How far the wind gusts and wavers, as a share of its speed. Defaults to 0.4. */
+    readonly turbulence?: number;
+    /** Steps a second, 10 to 240, or 0 to hold the shape. Defaults to 60. */
+    readonly rate?: number;
+    /** The share of the character's own travel the chains feel, 0 to 1. Defaults to 1. */
+    readonly travel?: number;
+    /** A character that moves further than this in one update was put there: the chains go along. Defaults to 2. */
+    readonly teleportDistance?: number;
+    /** The most steps in one update; the chains are carried over the rest of a longer frame. Defaults to 4. */
+    readonly maxSteps?: number;
+}
+/** The spring bones of one character. Create them in the rest pose; update them after everything else has moved it. */
+export class SpringBones3D implements PoseStep3D {
+    #private;
+    readonly root: Object3D;
+    /** World acceleration, and the velocity of the air. Write to them freely. */
+    readonly gravity: Float64Array<ArrayBuffer>;
+    readonly wind: Float64Array<ArrayBuffer>;
+    turbulence: number;
+    travel: number;
+    teleportDistance: number;
+    /** 0 shows the animation and costs nothing, 1 the springs. */
+    weight: number;
+    /** World positions of the far ends of the links after the last step, three numbers each, chain after chain. */
+    readonly points: Float64Array;
+    readonly chainCount: number;
+    readonly linkCount: number;
+    constructor(root: Object3D, options: SpringBonesOptions3D);
+    get rate(): number;
+    /**
+     * Steps a second. Lower it with distance: the look stays close and the cost falls with it. 0 holds each chain in
+     * the shape it has, still following its parent joint, for the price of writing it. Below 30 a body part that moves
+     * fast shows through a chain for a moment.
+     */
+    set rate(value: number);
+    /** Change how a chain moves; what is left out stays as it is. */
+    tune(chain: number, tuning: SpringTuning3D): void;
+    /** Put every chain back into the animated pose at rest, as after a cut or a change of costume. */
+    reset(): void;
+    /**
+     * Tell the chains that the game moved the origin of its world, by the offset it added to every position. They go on
+     * as if nothing had happened, which no jump in place can do.
+     */
+    shiftOrigin(x: number, y: number, z: number): void;
+    restore(): void;
+    /** Move the chains by `deltaSeconds` and write their joints. */
+    update(deltaSeconds: number): void;
+}
+/** Spring bones for the rig under `root`. Create them in its rest pose. */
+export function createSpringBones3D(root: Object3D, options: SpringBonesOptions3D): SpringBones3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/CutsceneDocument3D.d.ts' {
+import type { CompiledCurve3D, CompiledSpan3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/cutsceneCurves3D.d.ts';
+import type { FacePose3D, FaceShape3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Face3D.d.ts';
+/** What `format` says in a cutscene document. */
+export const CUTSCENE_FORMAT_3D = "egret-cutscene";
+/** The version of the document this engine reads. */
+export const CUTSCENE_VERSION_3D = 1;
+/** The longest cutscene in seconds, and the most tracks, cues in one track, and keys in one curve. */
+export const CUTSCENE3D_LIMITS: Readonly<{
+    readonly maxDuration: 36000;
+    readonly maxTracks: 256;
+    readonly maxCues: 16384;
+    readonly maxKeys: 262144;
+}>;
+/**
+ * How a value goes from its key to the next: evenly, not until the next key, softly at both ends, starting slowly,
+ * ending slowly, or along a smooth line through the keys (which rests at the first and last of them).
+ */
+export type CutsceneEase3D = 'linear' | 'step' | 'smooth' | 'in' | 'out' | 'spline';
+/** A value at a time. */
+export interface CutsceneKey3D<T> {
+    readonly time: number;
+    readonly value: T;
+    readonly ease?: CutsceneEase3D;
+}
+/** A value that stays, or keys in order of time. */
+export type CutsceneCurve3D<T> = T | readonly CutsceneKey3D<T>[];
+/** Three numbers. */
+export type CutsceneVector3D = readonly [number, number, number];
+/** A place that follows an object: its world position plus an offset along the world's axes. */
+export interface CutsceneFollow3D {
+    readonly object: string;
+    readonly offset?: CutsceneVector3D;
+}
+/** Handheld camera movement that is the same every time it plays. */
+export interface CutsceneShake3D {
+    /** A whole number; two shots with different ones do not move alike. Default 1. */
+    readonly seed?: number;
+    /** Largest turn in radians; default 0.008. */
+    readonly turn?: number;
+    /** Largest shift in world units; default 0.01. */
+    readonly shift?: number;
+    /** Swings a second; default 0.7. */
+    readonly frequency?: number;
+}
+/** One shot: it lasts until the next one, which takes over at once. The values of two shots are never mixed. */
+export interface CutsceneShot3D {
+    readonly name?: string;
+    readonly time: number;
+    /** Where the camera is, in the world, or measured from the object `from` names. */
+    readonly position: CutsceneCurve3D<CutsceneVector3D>;
+    readonly from?: string;
+    /** What the camera looks at: a point, or an object it follows. Give this, `rotation` or `quaternion`. */
+    readonly lookAt?: CutsceneCurve3D<CutsceneVector3D> | CutsceneFollow3D;
+    readonly rotation?: CutsceneCurve3D<CutsceneVector3D>;
+    readonly quaternion?: CutsceneCurve3D<readonly [number, number, number, number]>;
+    /** Tilt about the view direction, in radians. */
+    readonly roll?: CutsceneCurve3D<number>;
+    /** Vertical field of view in degrees; or give `focalLength`, in millimeters of a 24 mm high frame. */
+    readonly fov?: CutsceneCurve3D<number>;
+    readonly focalLength?: CutsceneCurve3D<number>;
+    /** What is sharp: a distance from the camera, or an object. Needs the player's `lens`. */
+    readonly focus?: CutsceneCurve3D<number> | CutsceneFollow3D;
+    /** The f-number, such as 1.8 for a very soft background or 11 for a sharp one; default 2.8. */
+    readonly aperture?: CutsceneCurve3D<number>;
+    readonly shake?: CutsceneShake3D;
+}
+interface Track {
+    /** Used in error messages. */
+    readonly name?: string;
+}
+/** The camera: at most one track of a cutscene. Before the first shot the game's own view stays. */
+export interface CutsceneCameraTrack3D extends Track {
+    readonly type: 'camera';
+    readonly shots: readonly CutsceneShot3D[];
+    /** Seconds to move from the game's view into the first shot, and from the last one back. */
+    readonly blendIn?: number;
+    readonly blendOut?: number;
+}
+/** One stretch of a clip on an actor. It fades in over what the actor does under it. */
+export interface CutsceneClip3D {
+    readonly clip: string;
+    readonly time: number;
+    readonly duration: number;
+    /** Where in the clip it starts, in seconds. */
+    readonly offset?: number;
+    readonly speed?: number;
+    /** True by default; false holds the last frame. */
+    readonly loop?: boolean;
+    readonly fadeIn?: number;
+    readonly fadeOut?: number;
+    readonly weight?: number;
+}
+/** What an actor does. Later clips, and later tracks of the same actor, play over earlier ones. */
+export interface CutsceneAnimationTrack3D extends Track {
+    readonly type: 'animation';
+    readonly actor: string;
+    /** Names of nodes: the track moves only these and what is below them. */
+    readonly mask?: readonly string[];
+    readonly clips: readonly CutsceneClip3D[];
+}
+/** An expression held for a while: a name from `poses`, or shapes. */
+export interface CutscenePose3D {
+    readonly pose: string | FacePose3D;
+    readonly time: number;
+    readonly duration: number;
+    readonly fadeIn?: number;
+    readonly fadeOut?: number;
+    readonly weight?: number;
+}
+/**
+ * One layer of a face. Tracks of one layer add up, so every spoken line can have a mouth track of its own. `idle` is
+ * the layer that blinks by itself and takes only a `weight`, in one track.
+ */
+export interface CutsceneFaceTrack3D extends Track {
+    readonly type: 'face';
+    readonly face: string;
+    readonly layer: string;
+    readonly weight?: CutsceneCurve3D<number>;
+    readonly cues?: readonly CutscenePose3D[];
+    /** Many shapes over shared times, as the lip-sync tool writes them. */
+    readonly curves?: {
+        readonly times: readonly number[];
+        readonly shapes: {
+            readonly [shape in FaceShape3D]?: readonly number[];
+        };
+    };
+}
+/** Moves, turns, scales, shows and hides an object, in the space of its parent. */
+export interface CutsceneObjectTrack3D extends Track {
+    readonly type: 'object';
+    readonly object: string;
+    readonly position?: CutsceneCurve3D<CutsceneVector3D>;
+    readonly rotation?: CutsceneCurve3D<CutsceneVector3D>;
+    readonly quaternion?: CutsceneCurve3D<readonly [number, number, number, number]>;
+    readonly scale?: CutsceneCurve3D<CutsceneVector3D>;
+    readonly visible?: boolean | readonly {
+        readonly time: number;
+        readonly value: boolean;
+    }[];
+    /** Leave the object as the cutscene ends with it, also when the cutscene is skipped. */
+    readonly keep?: boolean;
+}
+/** Effects such as particles, each on for a while. */
+export interface CutsceneEffectTrack3D extends Track {
+    readonly type: 'effect';
+    readonly cues: readonly {
+        readonly effect: string;
+        readonly time: number;
+        readonly duration: number;
+    }[];
+}
+/** A sound to play. */
+export interface CutsceneSound3D {
+    readonly sound: string;
+    readonly time: number;
+    readonly duration: number;
+    /** Where in the sound it starts, in seconds. */
+    readonly offset?: number;
+    readonly volume?: number;
+}
+/** Sounds, which the application plays. */
+export interface CutsceneSoundTrack3D extends Track {
+    readonly type: 'sound';
+    readonly cues: readonly CutsceneSound3D[];
+}
+/** A line of text on screen for a while. */
+export interface CutsceneSubtitle3D {
+    readonly text: string;
+    readonly time: number;
+    readonly duration: number;
+    readonly speaker?: string;
+    /** A key to look a translation up by. */
+    readonly id?: string;
+}
+/** Lines of text, one at a time, which the application draws. */
+export interface CutsceneSubtitleTrack3D extends Track {
+    readonly type: 'subtitle';
+    readonly cues: readonly CutsceneSubtitle3D[];
+}
+/** Something for the game to do at a moment. */
+export interface CutsceneEvent3D {
+    readonly name: string;
+    readonly time: number;
+    /** Anything JSON holds. */
+    readonly data?: unknown;
+    /** True for what must happen even if its moment is jumped over or skipped, such as receiving an item. */
+    readonly catchUp?: boolean;
+}
+/** Moments the game is told of. */
+export interface CutsceneEventTrack3D extends Track {
+    readonly type: 'event';
+    readonly events: readonly CutsceneEvent3D[];
+}
+/** Any track of a cutscene. */
+export type CutsceneTrack3D = CutsceneCameraTrack3D | CutsceneAnimationTrack3D | CutsceneFaceTrack3D | CutsceneObjectTrack3D | CutsceneEffectTrack3D | CutsceneSoundTrack3D | CutsceneSubtitleTrack3D | CutsceneEventTrack3D;
+/** A cutscene as written in JSON. */
+export interface CutsceneDocument3D {
+    readonly format: 'egret-cutscene';
+    readonly version: 1;
+    readonly name?: string;
+    /** Length in seconds; nothing may lie past it. */
+    readonly duration: number;
+    /** Expressions by name, for the face tracks. */
+    readonly poses?: Readonly<Record<string, FacePose3D>>;
+    readonly tracks: readonly CutsceneTrack3D[];
+}
+export interface CompiledFollow3D {
+    readonly object: string;
+    readonly offset: CutsceneVector3D;
+}
+export interface CompiledShot3D {
+    readonly start: number;
+    readonly position: CompiledCurve3D;
+    readonly from: string | undefined;
+    readonly lookAt: CompiledCurve3D | undefined;
+    readonly lookAtObject: CompiledFollow3D | undefined;
+    /** Quaternions, or Euler angles when `size` is 3. */
+    readonly rotation: CompiledCurve3D | undefined;
+    readonly roll: CompiledCurve3D | undefined;
+    readonly fov: CompiledCurve3D | undefined;
+    readonly focalLength: CompiledCurve3D | undefined;
+    readonly focus: CompiledCurve3D | undefined;
+    readonly focusObject: CompiledFollow3D | undefined;
+    readonly aperture: CompiledCurve3D | undefined;
+    readonly shake: {
+        seed: number;
+        turn: number;
+        shift: number;
+        frequency: number;
+    } | undefined;
+}
+export interface CompiledCamera3D {
+    readonly shots: readonly CompiledShot3D[];
+    readonly blendIn: number;
+    readonly blendOut: number;
+}
+export interface CompiledClip3D extends CompiledSpan3D {
+    readonly clip: string;
+    readonly offset: number;
+    readonly speed: number;
+    readonly loop: boolean;
+    readonly weight: number;
+    /** Where the clip was named, for the message when the actor has no such clip. */
+    readonly where: string;
+}
+export interface CompiledAnimation3D {
+    readonly actor: string;
+    readonly mask: readonly string[] | undefined;
+    readonly clips: readonly CompiledClip3D[];
+    readonly where: string;
+}
+export interface CompiledFace3D {
+    readonly face: string;
+    readonly layer: string;
+    readonly weight: CompiledCurve3D;
+    readonly cues: readonly (CompiledSpan3D & {
+        readonly weight: number;
+        readonly shapes: Uint8Array;
+        readonly values: Float32Array;
+    })[];
+    readonly curves: {
+        readonly shapes: Uint8Array;
+        readonly curve: CompiledCurve3D;
+        /** Nothing is shown before the first key and after the last. */
+        readonly quiet: boolean;
+    } | undefined;
+}
+export interface CompiledObject3D {
+    readonly object: string;
+    readonly position: CompiledCurve3D | undefined;
+    readonly rotation: CompiledCurve3D | undefined;
+    readonly scale: CompiledCurve3D | undefined;
+    readonly visible: CompiledCurve3D | undefined;
+    readonly keep: boolean;
+}
+type Timed<T> = T & {
+    readonly start: number;
+    readonly end: number;
+};
+export interface CompiledCutscene3D {
+    readonly camera: CompiledCamera3D | undefined;
+    readonly animations: readonly CompiledAnimation3D[];
+    readonly faces: readonly CompiledFace3D[];
+    readonly objects: readonly CompiledObject3D[];
+    readonly effects: readonly Timed<{
+        readonly effect: string;
+        readonly until: number;
+    }>[];
+    readonly sounds: readonly Timed<{
+        readonly cue: CutsceneSound3D;
+    }>[];
+    /** One list for each subtitle track. */
+    readonly subtitles: readonly (readonly Timed<{
+        readonly cue: CutsceneSubtitle3D;
+        readonly until: number;
+    }>[])[];
+    readonly events: readonly CutsceneEvent3D[];
+}
+/** What a parsed cutscene was compiled to. */
+export function compiledCutscene3D(cutscene: Cutscene3D): CompiledCutscene3D;
+/** A checked cutscene. It holds no state, so one of them serves any number of players. */
+export class Cutscene3D {
+    readonly name: string;
+    /** Seconds. */
+    readonly duration: number;
+    /** @internal Made by parseCutscene3D. */
+    constructor(name: string, duration: number, content: CompiledCutscene3D);
+}
+/**
+ * Check a cutscene document, given as an object or as JSON text, and make it ready to play. A mistake is refused with
+ * the track, the cue or key, and what is wrong with it, such as `cutscene tracks[2] (camera "main").shots[1].time: is
+ * 3, earlier than shot 0 at 4`.
+ */
+export function parseCutscene3D(source: string | CutsceneDocument3D): Cutscene3D;
+/** A sampled rotation as a quaternion: angles are converted, quaternions copied. */
+export function rotationOf3D(curve: CompiledCurve3D, sample: Float64Array, out: Float64Array): void;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/cutsceneCurves3D.d.ts' {
+export const EASE_NAMES_3D: readonly ['linear', 'step', 'smooth', 'in', 'out', 'spline'];
+export type EaseName3D = (typeof EASE_NAMES_3D)[number];
+/** Keys of one animated value. An ease belongs to the key it starts from. */
+export interface CompiledCurve3D {
+    readonly size: number;
+    /** Values are unit quaternions: turned between, not added. */
+    readonly turn: boolean;
+    readonly times: Float64Array;
+    readonly values: Float64Array;
+    readonly eases: Uint8Array;
+    /** Last key used: a shortcut for the search, never part of the answer. */
+    hint: number;
+}
+/** 0 to 1 with a soft start and end. */
+export function smooth3D(t: number): number;
+/** Index of the key at or before `time`, for a time inside the keys. */
+export function keyAt3D(times: ArrayLike<number>, time: number, hint: number): number;
+/** Write the value at `time` into `out`; before the first key and after the last it is that key's value. */
+export function sampleCurve3D(curve: CompiledCurve3D, time: number, out: Float64Array): void;
+/** A repeatable value in [0, 1) for a whole number, a seed and a channel. */
+export function hash3D(index: number, seed: number, channel: number): number;
+/** Smooth repeatable noise in [-1, 1], about `frequency` swings a second. */
+export function wander3D(time: number, frequency: number, seed: number, channel: number): number;
+/** When a cue plays, and how it comes and goes. */
+export interface CompiledSpan3D {
+    readonly start: number;
+    readonly end: number;
+    /** `end`, or Infinity for a cue that lasts to the end of the cutscene, whose last frame still shows it. */
+    readonly until: number;
+    readonly fadeIn: number;
+    readonly fadeOut: number;
+}
+/** How far a cue is faded in at `time`: 0 outside it, 1 in its middle. */
+export function spanWeight3D(span: CompiledSpan3D, time: number): number;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Face3D.d.ts' {
+import type { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+/** The names of the 52 face shapes, in the order `FaceLayer3D.values` holds them. Left and right are the character's. */
+export const FACE_SHAPES_3D: readonly ["eyeBlinkLeft", "eyeLookDownLeft", "eyeLookInLeft", "eyeLookOutLeft", "eyeLookUpLeft", "eyeSquintLeft", "eyeWideLeft", "eyeBlinkRight", "eyeLookDownRight", "eyeLookInRight", "eyeLookOutRight", "eyeLookUpRight", "eyeSquintRight", "eyeWideRight", "jawForward", "jawLeft", "jawRight", "jawOpen", "mouthClose", "mouthFunnel", "mouthPucker", "mouthLeft", "mouthRight", "mouthSmileLeft", "mouthSmileRight", "mouthFrownLeft", "mouthFrownRight", "mouthDimpleLeft", "mouthDimpleRight", "mouthStretchLeft", "mouthStretchRight", "mouthRollLower", "mouthRollUpper", "mouthShrugLower", "mouthShrugUpper", "mouthPressLeft", "mouthPressRight", "mouthLowerDownLeft", "mouthLowerDownRight", "mouthUpperUpLeft", "mouthUpperUpRight", "browDownLeft", "browDownRight", "browInnerUp", "browOuterUpLeft", "browOuterUpRight", "cheekPuff", "cheekSquintLeft", "cheekSquintRight", "noseSneerLeft", "noseSneerRight", "tongueOut"];
+/** One of the 52 face shapes. */
+export type FaceShape3D = (typeof FACE_SHAPES_3D)[number];
+/** Some face shapes and how far each is taken, 0 to 1. */
+export type FacePose3D = {
+    readonly [shape in FaceShape3D]?: number;
+};
+/**
+ * `maxInfluences`: how many morph targets of one mesh the renderers blend at once unless the mesh sets
+ * `maxMorphInfluences`; they leave out the weakest beyond that. `maxLayers`: the layers of one face.
+ */
+export const FACE3D_LIMITS: Readonly<{
+    readonly maxInfluences: 8;
+    readonly maxLayers: 16;
+}>;
+/** The place of a shape in `FACE_SHAPES_3D`, or undefined for a name that is not one. */
+export function faceShapeIndex3D(name: string): number | undefined;
+/** Blinking and small eye movements that run by themselves. */
+export interface FaceIdleOptions3D {
+    /** A whole number: two faces with different ones do not blink together. Default 1. */
+    readonly seed?: number;
+    /** Mean seconds from one blink to the next; default 4. */
+    readonly blinkEvery?: number;
+    /** How far the eyes wander, 0 to 1 of their full turn; default 0.12. 0 keeps them still. */
+    readonly gaze?: number;
+}
+/** How a face finds the morph targets it moves. */
+export interface FaceOptions3D {
+    /**
+     * The model's own target for a shape: a name, or several names with a share each. A shape left out is matched by
+     * name, ignoring case, punctuation, a `model.` prefix and the `_L`/`_R` way of writing a side; a model with one
+     * target for both sides, such as `mouthSmile`, takes half of it from each.
+     */
+    readonly map?: {
+        readonly [shape in FaceShape3D]?: string | Readonly<Record<string, number>>;
+    };
+    /** Blinking and eye movement: on by default; false leaves the layer out. */
+    readonly idle?: FaceIdleOptions3D | false;
+}
+/** One layer of a face: how far it takes each shape, and how much the layer counts. */
+export class FaceLayer3D {
+    readonly name: string;
+    /** 0 leaves the layer out, 1 counts it in full. */
+    weight: number;
+    /** One number for each name of `FACE_SHAPES_3D`. Values are held to 0 to 1 when the layers are mixed. */
+    readonly values: Float32Array<ArrayBuffer>;
+    constructor(name: string);
+    /** Show this pose and nothing else on the layer. */
+    set(pose: FacePose3D): this;
+    /** Take every shape of the layer to 0. */
+    clear(): this;
+}
+/**
+ * Mixes the layers of a face and moves the morph targets of its meshes. Layers add up without passing 1: two layers
+ * that both half close an eye close it by three quarters. Shapes that contradict each other give way: a closed eye is
+ * not also wide, rounded lips are not also stretched, and lips close no further than the jaw opened.
+ */
+export class FacePlayer3D {
+    #private;
+    /** Seconds the face has run, which is what its blinking follows. */
+    time: number;
+    /** Shapes of the 52 that move nothing on this model. */
+    readonly unmatched: readonly FaceShape3D[];
+    /** Uses every mesh with matching morph targets at or below `root`. */
+    constructor(root: Object3D, options?: FaceOptions3D);
+    /** The layer of this name, made at first use. `idle` blinks and moves the eyes by itself; others hold what is set. */
+    layer(name: string): FaceLayer3D;
+    /** How far a shape was taken when the face was last shown, all layers together. */
+    value(shape: FaceShape3D): number;
+    /**
+     * Targets left out of the last frame, on the mesh that lost most. The renderers blend the strongest targets of a
+     * mesh, as many as its `maxMorphInfluences`, 8 unless set; the face fades out the weaker ones before they are cut,
+     * so nothing pops. Set it to 32 on the meshes of a face that speaks and smiles at once.
+     */
+    get leftOut(): number;
+    /** Advance the face and show it. Does nothing while a cutscene has the face. */
+    update(deltaSeconds: number): void;
+    /** Show the face as its layers and `time` say now. */
+    show(): void;
+    /** @internal A cutscene takes the face: the layers are put by and emptied. */
+    borrow(): void;
+    /** @internal The layers and targets as they were before `borrow`; layers made since are emptied. */
+    giveBack(): void;
+}
+/** Makes a face player for the meshes with face morph targets at or below `root`. */
+export function createFacePlayer3D(root: Object3D, options?: FaceOptions3D): FacePlayer3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Cutscene3D.d.ts' {
+import type { AnimationClip3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Animation3D.d.ts';
+import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
+import { Cutscene3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/CutsceneDocument3D.d.ts';
+import type { CutsceneDocument3D, CutsceneEvent3D, CutsceneSound3D, CutsceneSubtitle3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/CutsceneDocument3D.d.ts';
+import { FacePlayer3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Face3D.d.ts';
+import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import type { ParticleEmitter3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Particles3D.d.ts';
+/** Someone the cutscene animates: the node its clips are bound under, and the clips by name. */
+export interface CutsceneActor3D {
+    readonly root: Object3D;
+    readonly clips: readonly AnimationClip3D[];
+}
+/** The depth-of-field part of the renderer's post-processing settings, which a cutscene with a `focus` drives. */
+export interface CutsceneLens3D {
+    dof: boolean;
+    dofFocus: number;
+    dofRange: number;
+    dofRadius: number;
+}
+/** An effect a cutscene turns on and off. */
+export interface CutsceneEffect3D {
+    /**
+     * Show the effect as it is `seconds` after it began. Called for every picture while it is on; after a jump the time
+     * may be later or earlier than the last one by any amount.
+     */
+    show(seconds: number): void;
+    /** Take it off the screen. */
+    hide(): void;
+}
+/** Plays the sounds of a cutscene. */
+export interface CutsceneSoundPort3D {
+    /**
+     * Play the sound from `from` seconds into it, at `rate` times its speed. After a pause, a jump or a change of rate
+     * a sound that should still be heard is started again from where it should be.
+     */
+    start(cue: CutsceneSound3D, from: number, rate: number): void;
+    /** Stop a sound that was started. Called at its end too. */
+    stop(cue: CutsceneSound3D): void;
+}
+/** An event as the game receives it. */
+export interface CutsceneMoment3D extends CutsceneEvent3D {
+    /** True when its moment was jumped over or skipped, and it is delivered because it has `catchUp`. */
+    readonly caughtUp: boolean;
+}
+/** Why a cutscene gave everything back: it reached its end, it was skipped, or `stop` ended it early. */
+export type CutsceneEnd3D = 'finished' | 'skipped' | 'stopped';
+/** Where a player is: not begun, running, standing still on a picture, or done and everything given back. */
+export type CutsceneState3D = 'ready' | 'playing' | 'paused' | 'ended';
+/** What a cutscene plays on, and who hears of it. */
+export interface CutscenePlayerOptions3D {
+    /** The camera a camera track drives. */
+    readonly camera?: Camera3D;
+    /** The renderer's `postProcess` settings, for shots with a `focus`. Post-processing must be on to see it. */
+    readonly lens?: CutsceneLens3D;
+    /** Height of the picture in pixels, which the size of the blur follows; default 1080. */
+    readonly screenHeight?: number;
+    /** Objects by the names the document uses. A name not given here, nor an actor's, is looked for under `root`. */
+    readonly objects?: Readonly<Record<string, Object3D>>;
+    readonly root?: Object3D;
+    readonly actors?: Readonly<Record<string, CutsceneActor3D>>;
+    readonly faces?: Readonly<Record<string, FacePlayer3D>>;
+    readonly effects?: Readonly<Record<string, CutsceneEffect3D>>;
+    readonly sound?: CutsceneSoundPort3D;
+    /** The line to show now, or undefined for none; `track` counts the subtitle tracks from 0. */
+    readonly onSubtitle?: (line: CutsceneSubtitle3D | undefined, track: number) => void;
+    readonly onEvent?: (event: CutsceneMoment3D) => void;
+    /** Called once everything has been given back. */
+    readonly onEnd?: (reason: CutsceneEnd3D) => void;
+    /** Pause on the last picture instead of giving everything back; `stop` or `skip` then ends it. */
+    readonly holdAtEnd?: boolean;
+}
+/**
+ * Plays one cutscene: `play`, then `update` once a frame after everything else that moves the scene. While it runs it
+ * has the camera, the actors, the faces and the objects its tracks name; at the end it puts each back as it was.
+ *
+ * Events: played through, each event happens once, at the first update that reaches its time. A jump delivers only the
+ * events before the new time that have `catchUp` and have not happened yet, in order and marked `caughtUp`; jumping
+ * back delivers nothing, and playing on delivers the ordinary events again but one with `catchUp` never twice. An event
+ * at exactly the time jumped to happens when playback goes on. `skip` delivers every `catchUp` event still to come,
+ * then ends; `stop` delivers none.
+ */
+export class CutscenePlayer3D {
+    #private;
+    readonly cutscene: Cutscene3D;
+    /**
+     * What the cutscene has that this player was given nothing for, and that therefore does not happen: `focus` without
+     * a `lens`, `sound`, `subtitle` and `event` without their callback.
+     */
+    readonly inactive: readonly ('focus' | 'sound' | 'subtitle' | 'event')[];
+    constructor(cutscene: Cutscene3D, options?: CutscenePlayerOptions3D);
+    get state(): CutsceneState3D;
+    /** Seconds from the start. */
+    get time(): number;
+    get duration(): number;
+    /** How fast it plays: 1 as written, 0 stands still. Sounds under way are started again at the new rate. */
+    get rate(): number;
+    set rate(value: number);
+    /** Begin, or go on after a pause. From the end, or once it has ended, it begins again. */
+    play(): this;
+    /** Stand still on this picture. Sounds stop. */
+    pause(): this;
+    /**
+     * Go to a time, held to the length of the cutscene. A player that is not running begins and stays paused there, so a
+     * slider can drive it. The picture is the one playing to that time would show.
+     */
+    seek(seconds: number): this;
+    /** Go to the end at once and give everything back. Objects with `keep` stay as the cutscene ends with them. */
+    skip(): this;
+    /** Give everything back now. Before the end nothing is kept. */
+    stop(): this;
+    /** Advance by the time since the last frame, in seconds, and show the picture. Only a playing cutscene moves. */
+    update(deltaSeconds: number): void;
+}
+/** Makes a player for a cutscene: a checked one, or a document or JSON text to check. */
+export function createCutscenePlayer3D(cutscene: Cutscene3D | CutsceneDocument3D | string, options?: CutscenePlayerOptions3D): CutscenePlayer3D;
+/**
+ * An effect for `effects` made of a particle emitter. It is simulated in fixed steps from the start of its cue, so a
+ * jump shows the particles playing would have shown; a jump far into a long cue has to simulate up to there, 60 steps
+ * a second of it. Keep the emitter still while its cue is on: particles are born where it is now. Its node is hidden
+ * between cues. To let the last particles fade, give the emitter a `duration` shorter than the cue.
+ */
+export function createParticleEffect3D(emitter: ParticleEmitter3D): CutsceneEffect3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/NavigationTiles3D.d.ts' {
+import { World3DError } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/core3D.d.ts';
+import { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
+import type { NavPoint3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Navigation3D.d.ts';
+import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import type { HeightField3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Terrain3D.d.ts';
+import { type NavPort3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/navTileCore3D.d.ts';
+import { type NavLinkRecord3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/navTileStore3D.d.ts';
+/** The most tiles, sources, connections and cells a side a tiled navigation mesh has. */
+export const NAV_TILES3D_LIMITS: Readonly<{
+    readonly maxTiles: 8192;
+    readonly maxSources: 262144;
+    readonly maxLinks: 4096;
+    readonly maxTileCells: 256;
+}>;
+/** A tiled navigation mesh to make: its tiles and cells, the body that walks on it, and where the work is done. */
+export interface TiledNavMeshOptions3D {
+    /** Side of a tile in world units; a whole number of cells. Defaults to 32. */
+    readonly tileSize?: number;
+    /** Side of a cell, the smallest detail kept. Defaults to 0.25. */
+    readonly cellSize?: number;
+    /** Radius of the bodies that walk here; the ground is drawn in by it. Defaults to 0.4. */
+    readonly agentRadius?: number;
+    /** Room a body needs overhead. Defaults to 1.8. */
+    readonly agentHeight?: number;
+    /** Highest step a body walks up or down. Defaults to 0.4. */
+    readonly stepHeight?: number;
+    /** Steepest walkable slope in radians. Defaults to 45 degrees. */
+    readonly slopeLimit?: number;
+    /** Tiles within this distance of a focus given to `update` are held. Defaults to Infinity: every tile with ground. */
+    readonly loadRadius?: number;
+    /** The most tiles held at once; the nearest are kept. Defaults to 1024. */
+    readonly maxTiles?: number;
+    /** Milliseconds `update` may use on the calling thread. Defaults to 0.5. */
+    readonly frameBudgetMs?: number;
+    /**
+     * Answer every `requestPath` alike in every run: from the changes and the focus given before it, none given after it,
+     * and all the ground near the focus. For rules played in fixed steps, replays and saved games. A path then waits
+     * until the ground near the focus is built. Defaults to false.
+     */
+    readonly replayable?: boolean;
+    /**
+     * A worker that runs `serveNavigation3D(self)`. Without one the work is done in slices by `update`. It serves one
+     * mesh at a time: give each mesh its own, or use it again after `dispose`.
+     */
+    readonly port?: NavPort3D;
+    /** How long to wait for the worker's first answer, while updates run, before doing its work here. Defaults to 5000. */
+    readonly portTimeoutMs?: number;
+    /** Told when a tile could not be built or a request not carried out. */
+    readonly onError?: (error: World3DError) => void;
+}
+/** An obstacle to put down: an upright box or cylinder, given by its middle. */
+export interface NavObstacleOptions3D {
+    readonly shape: 'box' | 'cylinder';
+    /** The middle of the shape in the world. */
+    readonly position: ArrayLike<number>;
+    /** A box's width, height and depth. */
+    readonly size?: ArrayLike<number>;
+    /** A cylinder's radius and height. */
+    readonly radius?: number;
+    readonly height?: number;
+    /** A box's turn about the vertical axis, in radians, as a node's `setEuler(0, yaw, 0)`. Defaults to 0. */
+    readonly yaw?: number;
+    /**
+     * Whether its top can be walked on, as a platform's. Defaults to false. One no higher than a step above walkable
+     * ground is walked over either way.
+     */
+    readonly walkable?: boolean;
+}
+/** Triangles or ground to add to a tiled navigation mesh. */
+export interface NavSourceOptions3D {
+    /** Where the geometry stands: a column-major 4 by 4 matrix such as `node.matrixWorld`. */
+    readonly matrix?: ArrayLike<number>;
+    /**
+     * False for things that are only in the way, such as trees: their faces cannot be walked on, unless they lie no more
+     * than a step above walkable ground. Defaults to true.
+     */
+    readonly walkable?: boolean;
+}
+/** Where a height field lies, and the height under which its ground cannot be walked. */
+export interface NavFieldOptions3D {
+    /** The middle of the field in the world. Defaults to the origin. */
+    readonly position?: ArrayLike<number>;
+    /** Ground lower than this world height is left out, as under water. */
+    readonly minHeight?: number;
+}
+/** A connection to add between two places a body cannot walk between. */
+export interface NavLinkOptions3D {
+    readonly from: ArrayLike<number>;
+    readonly to: ArrayLike<number>;
+    /** What it is, for the game to pick an action by: 'jump', 'climb', 'ladder', 'teleport' or any word. */
+    readonly type: string;
+    /** Usable from `to` to `from` as well. Defaults to false. */
+    readonly bidirectional?: boolean;
+    /** The price of using it, in units of walking distance. Defaults to its length. */
+    readonly cost?: number;
+    /** The ability a body needs, looked up in a request's `abilities`. Defaults to `type`. */
+    readonly ability?: string;
+    /** How far each end may lie from the walkable ground, at most two tiles. Defaults to twice the agent's radius plus a cell. */
+    readonly snapDistance?: number;
+    readonly enabled?: boolean;
+    readonly userData?: unknown;
+}
+/** How a path is found on a tiled navigation mesh. */
+export interface NavTilePathOptions3D {
+    /** Connections the body can use, by ability. Every connection when left out; none for an empty list. */
+    readonly abilities?: readonly string[];
+    /** How far the start and end may lie from the walkable ground. Defaults to 2, capped at two tiles. */
+    readonly snapDistance?: number;
+    /** Add points where the ground rises or falls between corners. Defaults to false. */
+    readonly followSurface?: boolean;
+}
+/** A connection a path uses: it leaves the ground at `points[at]` and lands at `points[at + 1]`. */
+export interface NavPathLink3D {
+    readonly at: number;
+    readonly link: NavLink3D;
+    /** True when it is taken from its `to` end to its `from` end. */
+    readonly reversed: boolean;
+}
+/** A path found on a tiled navigation mesh. */
+export interface NavTilePath3D {
+    readonly points: NavPoint3D[];
+    /** False when the end could not be reached and the path stops at the nearest place that can. */
+    readonly complete: boolean;
+    /**
+     * True when the end lies outside what is loaded and the path leads to where the ground, or a connection, goes on.
+     * False when nothing that can be reached leads any farther, as at the end of the world.
+     */
+    readonly beyond: boolean;
+    /** Distance walked, connections left out. */
+    readonly length: number;
+    /** Walking distance along the ground plan plus the price of each connection. */
+    readonly cost: number;
+    /** The connections used, in order; everything between them is walked. */
+    readonly links: NavPathLink3D[];
+}
+/** What a tiled navigation mesh holds and what is waiting. The same object is brought up to date by each `update`. */
+export interface NavTileStats3D {
+    /** Where tiles are built: 'worker', or 'main' in slices on this thread. */
+    mode: 'worker' | 'main';
+    tiles: number;
+    polygons: number;
+    /** Bytes of the tiles on this side; a worker holds as much again. */
+    bytes: number;
+    /** Tiles near a focus that were never built. */
+    missingTiles: number;
+    /** Built tiles waiting to be built again after a change. */
+    changedTiles: number;
+    /** Tiles left out because `maxTiles` was reached. */
+    skippedTiles: number;
+    /** Milliseconds the latest `update` took. */
+    updateMs: number;
+    /** Milliseconds from the latest change that has been taken in to its last tile being in place. */
+    changeMs: number;
+}
+/** @internal A path with the tiles it crosses, by which a crowd knows when to ask again. */
+export interface NavTrackedPath3D extends NavTilePath3D {
+    readonly tiles: readonly number[];
+}
+type Answer = (path: NavTrackedPath3D | undefined) => void;
+/** Something a tiled navigation mesh is built around: a mesh, a height field or an obstacle. */
+export class NavSourceHandle3D {
+    #private;
+    readonly id: number;
+    /** @internal */
+    constructor(mesh: TiledNavMesh3D, id: number);
+    /** Take it away again; the ground it touched is rebuilt. */
+    remove(): void;
+}
+/** An obstacle on a tiled navigation mesh: move it or take it away. */
+export class NavObstacle3D extends NavSourceHandle3D {
+    #private;
+    /** @internal */
+    constructor(mesh: TiledNavMesh3D, id: number, place: (x: number, y: number, z: number, yaw: number) => void);
+    /** Put it somewhere else. Only the tiles it left and the tiles it reached are rebuilt. */
+    move(x: number, y: number, z: number, yaw?: number): void;
+}
+/** A jump, climb, ladder or teleport between two places of a tiled navigation mesh. */
+export class NavLink3D {
+    #private;
+    readonly id: number;
+    readonly from: NavPoint3D;
+    readonly to: NavPoint3D;
+    readonly type: string;
+    readonly ability: string;
+    readonly bidirectional: boolean;
+    userData: unknown;
+    /** @internal */
+    constructor(mesh: TiledNavMesh3D, id: number, options: NavLinkOptions3D);
+    get cost(): number;
+    set cost(value: number);
+    /** Close or open it, as for a drawbridge or a portal without power. */
+    get enabled(): boolean;
+    set enabled(value: boolean);
+    /** True when both ends stand on loaded, walkable ground, without which no path uses it. */
+    get attached(): boolean;
+    remove(): void;
+    /** @internal */ get record(): NavLinkRecord3D;
+}
+/**
+ * The walkable ground of a large world, in tiles. Add ground and obstacles, call `update` once a frame, and ask for
+ * paths. Questions such as `findPath`, `raycast` and `findNearest` read the tiles in place at that moment.
+ */
+export class TiledNavMesh3D {
+    #private;
+    readonly tileSize: number;
+    readonly cellSize: number;
+    readonly agentRadius: number;
+    readonly agentHeight: number;
+    readonly loadRadius: number;
+    /** Whether paths come out alike in every run, as asked for when it was made. */
+    readonly replayable: boolean;
+    /** Milliseconds `update` may use on this thread. */
+    frameBudgetMs: number;
+    readonly stats: NavTileStats3D;
+    /** Told when a tile could not be built or a request not carried out. */
+    onError: ((error: World3DError) => void) | undefined;
+    /** Raised each time a tile comes, changes or goes. */
+    revision: number;
+    /** @internal */ readonly watchers: Set<(key: number) => void>;
+    constructor(options?: TiledNavMeshOptions3D);
+    get isDisposed(): boolean;
+    /**
+     * Add triangles: a level's floor and walls, a bridge, a rock. Geometry added many times at different places is sent
+     * and kept once.
+     */
+    addGeometry(source: Geometry3D | {
+        readonly positions: ArrayLike<number>;
+        readonly indices?: ArrayLike<number>;
+    }, options?: NavSourceOptions3D): NavSourceHandle3D;
+    /**
+     * Add every mesh under a node where it stands now, or none when one is refused. Instanced and skinned meshes are left
+     * out; add an instanced mesh's geometry once per place with `addGeometry`.
+     */
+    addObject(object: Object3D, options?: {
+        readonly walkable?: boolean;
+    }): NavSourceHandle3D[];
+    /** Add the ground of a height field. After changing its heights, remove it and add it again. */
+    addHeightField(field: HeightField3D, options?: NavFieldOptions3D): NavSourceHandle3D;
+    /** Put down an obstacle. Paths asked for from now on with `requestPath` go around it. */
+    addObstacle(options: NavObstacleOptions3D): NavObstacle3D;
+    /** Take away a source or an obstacle; does nothing the second time. */
+    removeSource(handle: NavSourceHandle3D): void;
+    /** Connect two places a body cannot walk between: a jump, a climb, a ladder, a teleport. */
+    addLink(options: NavLinkOptions3D): NavLink3D;
+    removeLink(link: NavLink3D): void;
+    get links(): IterableIterator<NavLink3D>;
+    /** @internal */ sendLink(link: NavLink3D): void;
+    /** @internal */ isAttached(link: NavLink3D): boolean;
+    /**
+     * Take in finished tiles and paths, and without a worker build a little more, within the frame's budget. `focus` is
+     * the place, or places, tiles are held around. Call it once a frame, and with a larger budget behind a loading
+     * screen.
+     */
+    update(focus?: ArrayLike<number> | readonly ArrayLike<number>[], budgetMs?: number): void;
+    /**
+     * True when every tile near the focus is built and shows every change made so far. Questions answered at once, such as
+     * `findPath`, `raycast` and `moveAlong`, and a crowd, then see the same ground in every run.
+     */
+    get settled(): boolean;
+    /** Paths asked for, by `requestPath` and by crowds, that have not come back yet. */
+    get pendingPaths(): number;
+    /** @internal Changes with the ground: for a replayable mesh with what was asked, not with how often it was built. */
+    get era(): number;
+    /** Resolves when every change made so far shows in the tiles that were already loaded. `update` must keep running. */
+    whenChangesApplied(): Promise<void>;
+    /** Resolves when every tile near the focus is built and up to date. `update` must keep running. */
+    whenLoaded(): Promise<void>;
+    /** The nearest walkable place within `maxDistance` that is loaded, or undefined. */
+    findNearest(position: ArrayLike<number>, maxDistance?: number): NavPoint3D | undefined;
+    /** True when a body can stand at a place, with the ground at most `tolerance` above or below it. */
+    isWalkable(position: ArrayLike<number>, tolerance?: number): boolean;
+    /** How far a straight walk gets, from 0 to 1; 1 means nothing is in the way. 0 when the start is off the mesh. */
+    raycast(from: ArrayLike<number>, x: number, z: number): number;
+    /**
+     * Walk from a place toward a ground position, sliding along edges. Writes the place reached to `out` and returns
+     * it, or undefined when `from` is not on the mesh.
+     */
+    moveAlong(from: ArrayLike<number>, x: number, z: number, out?: NavPoint3D): NavPoint3D | undefined;
+    /** @internal Whether an edge stopped the latest `moveAlong`. */
+    get blocked(): boolean;
+    /**
+     * Find a path at once, on this thread, over the tiles in place now. For long distances use `requestPath`, which
+     * does not hold up the frame. Undefined when either end is too far from walkable ground.
+     */
+    findPath(start: ArrayLike<number>, end: ArrayLike<number>, options?: NavTilePathOptions3D): NavTilePath3D | undefined;
+    /**
+     * Ask for a path. It is searched for in the worker, or in slices by `update`, after every change made before this
+     * call, and arrives in a later `update`. A change made after this call may be in it too, unless the mesh is
+     * `replayable`. Undefined when either end is too far from walkable ground, or when the mesh was disposed of first.
+     */
+    requestPath(start: ArrayLike<number>, end: ArrayLike<number>, options?: NavTilePathOptions3D): Promise<NavTilePath3D | undefined>;
+    /** @internal */ ask(start: ArrayLike<number>, end: ArrayLike<number>, options: NavTilePathOptions3D, answer: Answer): number;
+    /** @internal */ cancel(id: number): void;
+    /** True when the walked parts of a path are still open and its connections still usable. */
+    isPathClear(path: NavTilePath3D): boolean;
+    /**
+     * Geometry of the mesh within `radius` of a place, for looking at while tuning: 'lines' around its rectangles, or
+     * the 'triangles' of its ground.
+     */
+    createDebugGeometry(center: ArrayLike<number>, radius: number, topology?: 'lines' | 'triangles', lift?: number): Geometry3D | undefined;
+    /** Stop all work and answer every waiting request. The worker itself is the caller's to end. */
+    dispose(): void;
+}
+/** Makes a navigation mesh in tiles, for worlds too large to build, or to rebuild, at once. */
+export function createTiledNavMesh3D(options?: TiledNavMeshOptions3D): TiledNavMesh3D;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/navTileCore3D.d.ts' {
+import { type NavMeshSource3D, type NavSource3D, type NavTileConfig3D, type NavTileData3D, type NavTriangles3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/navTileBuild3D.d.ts';
+import { type NavFoundPath3D, type NavLinkRecord3D, type NavSearch3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/navTileStore3D.d.ts';
+/** A Worker, a worker's global scope or a MessagePort: what a navigation mesh and its worker talk through. */
+export interface NavPort3D {
+    postMessage(message: unknown, transfer?: never): void;
+    addEventListener(type: 'message', listener: (event: {
+        readonly data: unknown;
+    }) => void): void;
+    removeEventListener(type: 'message', listener: (event: {
+        readonly data: unknown;
+    }) => void): void;
+    /** A MessagePort delivers nothing until it is started; workers have no such step. */
+    start?(): void;
+}
+export interface NavCoreOptions3D {
+    readonly config: NavTileConfig3D;
+    /** Tiles within this distance of a focus are kept; Infinity keeps every tile the sources touch. */
+    readonly radius: number;
+    readonly maxTiles: number;
+    /** Every request is answered from what was asked before it and nothing later, however fast the work goes. */
+    readonly replayable: boolean;
+}
+/** A source on its way to the core: a mesh names its triangles, which were sent once before. */
+export type NavSourceMessage3D = Exclude<NavSource3D, NavMeshSource3D> | (Omit<NavMeshSource3D, 'triangles' | 'bins'> & {
+    readonly geometry: number;
+});
+export type NavRequest3D = {
+    readonly t: 'open';
+    readonly id: number;
+    readonly options: NavCoreOptions3D;
+} | {
+    readonly t: 'geometry';
+    readonly id: number;
+    readonly triangles: NavTriangles3D;
+} | {
+    readonly t: 'forget';
+    readonly id: number;
+} | {
+    readonly t: 'source';
+    readonly seq: number;
+    readonly source: NavSourceMessage3D;
+} | {
+    readonly t: 'remove';
+    readonly seq: number;
+    readonly id: number;
+} | {
+    readonly t: 'link';
+    readonly link: NavLinkRecord3D;
+} | {
+    readonly t: 'unlink';
+    readonly id: number;
+} | {
+    readonly t: 'focus';
+    readonly seq: number;
+    readonly points: readonly number[];
+} | {
+    readonly t: 'path';
+    readonly id: number;
+    readonly seq: number;
+    readonly ask: NavSearch3D;
+} | {
+    readonly t: 'cancel';
+    readonly id: number;
+} | {
+    readonly t: 'close';
+};
+export type NavReply3D = 
+/** Answers an `open` by its number: whatever a worker sent before belongs to the mesh it served last. */
+{
+    readonly t: 'ready';
+    readonly id: number;
+} | {
+    readonly t: 'tile';
+    readonly data: NavTileData3D;
+} | {
+    readonly t: 'drop';
+    readonly key: number;
+} | {
+    readonly t: 'path';
+    readonly id: number;
+    readonly path: NavFoundPath3D | undefined;
+} | {
+    readonly t: 'progress';
+    /** Every change up to this one shows in the tiles sent so far. */
+    readonly seq: number;
+    /** Tiles still to be built for the first time, tiles waiting to be built again, and tiles over the limit. */
+    readonly missing: number;
+    readonly changed: number;
+    readonly skipped: number;
+} | {
+    readonly t: 'error';
+    readonly about: string;
+    readonly code: string;
+    readonly message: string;
+};
+export class NavTileCore3D {
+    #private;
+    constructor(options: NavCoreOptions3D, post: (message: NavReply3D) => void);
+    handle(m: NavRequest3D): void;
+    /** Take one small step of the current job, or start the next; false when there is nothing left to do. */
+    step(): boolean;
+}
+export function navError3D(about: string, error: unknown): NavReply3D;
+/** Milliseconds of a steady clock. */
+export const navClock3D: () => number;
+/**
+ * Build tiles and find paths on this end of a port for the one `TiledNavMesh3D` on the other. In a worker this is the
+ * whole script:
+ *     import {serveNavigation3D} from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/index.d.ts';
+ *     serveNavigation3D(self);
+ */
+export function serveNavigation3D(port: NavPort3D): void;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/navTileBuild3D.d.ts' {
+/** What a tile is built with; the same for every tile of a mesh. */
+export interface NavTileConfig3D {
+    readonly cell: number;
+    /** Cells along a side of a tile. */
+    readonly cells: number;
+    readonly radius: number;
+    readonly height: number;
+    /** The highest step between neighboring cells. */
+    readonly climb: number;
+    /** The least upward part of a walkable face's unit normal. */
+    readonly minUp: number;
+}
+/** Triangles as a source gives them, shared by every place the same geometry stands. */
+export interface NavTriangles3D {
+    readonly positions: Float32Array;
+    readonly indices: Uint32Array;
+}
+interface NavSourceBase3D {
+    readonly id: number;
+    /** World bounds: least x, z and y, then greatest x, z and y. */
+    readonly bounds: Float64Array;
+    readonly walkable: boolean;
+}
+export interface NavMeshSource3D extends NavSourceBase3D {
+    readonly kind: 'mesh';
+    readonly triangles: NavTriangles3D;
+    readonly matrix: ArrayLike<number> | undefined;
+    /** Triangles sorted by square, for sources with many over several tiles; made once by `binNavSource3D`. */
+    bins?: NavBins3D;
+}
+export interface NavFieldSource3D extends NavSourceBase3D {
+    readonly kind: 'field';
+    readonly columns: number;
+    readonly rows: number;
+    readonly width: number;
+    readonly depth: number;
+    readonly heights: Float32Array;
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    /** Ground below this world height is not walkable. */
+    readonly floor: number;
+}
+/** An upright box turned about the vertical axis, or an upright cylinder when `depth` is 0. */
+export interface NavBlockSource3D extends NavSourceBase3D {
+    readonly kind: 'block';
+    readonly x: number;
+    readonly z: number;
+    /** Half the width of a box, or the radius of a cylinder. */
+    readonly width: number;
+    readonly depth: number;
+    readonly sin: number;
+    readonly cos: number;
+}
+export type NavSource3D = NavMeshSource3D | NavFieldSource3D | NavBlockSource3D;
+interface NavBins3D {
+    readonly size: number;
+    readonly x: number;
+    readonly z: number;
+    readonly columns: number;
+    readonly rows: number;
+    readonly start: Uint32Array;
+    readonly items: Uint32Array;
+}
+/** A finished tile. Its arrays are never written again, so both ends of a port may read them. */
+export interface NavTileData3D {
+    readonly tx: number;
+    readonly tz: number;
+    readonly cells: number;
+    /** Where each cell's standing places start, cell by cell along x and then z. */
+    readonly cellStart: Uint32Array;
+    readonly spanY: Float32Array;
+    readonly spanPoly: Uint16Array;
+    readonly polyCount: number;
+    /** Four cell numbers a rectangle: x0, z0, x1, z1, the last two exclusive. */
+    readonly rects: Uint16Array;
+    /** Where each rectangle's openings to others of the tile start. */
+    readonly linkStart: Uint32Array;
+    /** Four numbers an opening: side, other rectangle, first cell and end cell along the side. */
+    readonly links: Uint16Array;
+    /** Standing places on the tile's four outer sides that lead on: where each side starts. */
+    readonly borderStart: Uint32Array;
+    readonly borderCell: Uint16Array;
+    readonly borderPoly: Uint16Array;
+    /** Height of the place on the other side, by which the neighboring tile is matched. */
+    readonly borderY: Float32Array;
+}
+/** The sides of a rectangle, and the steps between cells: +x, +z, -x and -z. */
+export const NAV_SIDE_X: readonly [1, 0, -1, 0];
+export const NAV_SIDE_Z: readonly [0, 1, 0, -1];
+/** Cells of raster around a tile that its own cells depend on. */
+export function navTileBorder3D(config: NavTileConfig3D): number;
+/**
+ * True when a source that touches this many tiles must be sorted by `binNavSource3D` before they are built. A rock or
+ * a house gains nothing from it, and thousands of them would each hold a table of their own.
+ */
+export function needsNavBins3D(source: NavSource3D, tiles: number): source is NavMeshSource3D;
+/** Sort a large source's triangles by the square of ground they touch, a slice at a time. */
+export function binNavSource3D(source: NavMeshSource3D, size: number, margin: number): Generator<void, void>;
+/** Builds tiles one after another, keeping its working arrays between them. */
+export class NavTileBuilder3D {
+    #private;
+    constructor(config: NavTileConfig3D);
+    /** Build one tile from the sources that touch it, pausing often; the result does not depend on their order. */
+    build(tx: number, tz: number, sources: readonly NavSource3D[]): Generator<void, NavTileData3D>;
+}
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/navTileStore3D.d.ts' {
+import { type NavTileConfig3D, type NavTileData3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/navTileBuild3D.d.ts';
+/** A connection as it is sent between the two ends of a port. */
+export interface NavLinkRecord3D {
+    readonly id: number;
+    readonly from: readonly [number, number, number];
+    readonly to: readonly [number, number, number];
+    readonly twoWay: boolean;
+    readonly cost: number;
+    readonly ability: string;
+    readonly snap: number;
+    readonly enabled: boolean;
+}
+/** A found path in the form it is sent: x, y, z for each point. */
+export interface NavFoundPath3D {
+    readonly points: number[];
+    readonly complete: boolean;
+    /** The goal lies over a tile that is not in memory, and the path leads to where the ground, or a connection, goes on. */
+    readonly beyond: boolean;
+    readonly cost: number;
+    /** For each connection used: the point it starts at, its id, and 1 when taken from `to` to `from`. */
+    readonly links: number[];
+    /** Keys of the tiles the path crosses. */
+    readonly tiles: number[];
+}
+export interface NavSearch3D {
+    readonly start: readonly [number, number, number];
+    readonly end: readonly [number, number, number];
+    readonly snap: number;
+    readonly abilities: readonly string[] | undefined;
+    readonly followSurface: boolean;
+}
+interface End {
+    tile: Tile | undefined;
+    poly: number;
+    x: number;
+    y: number;
+    z: number;
+}
+interface Link {
+    record: NavLinkRecord3D;
+    readonly from: End;
+    readonly to: End;
+}
+/** Openings across one side of a tile: own rectangle, other rectangle, first and end cell. */
+type Seam = number[];
+interface Tile {
+    data: NavTileData3D;
+    readonly key: number;
+    readonly slot: number;
+    readonly x: number;
+    readonly z: number;
+    readonly near: (Tile | undefined)[];
+    readonly seams: Seam[];
+    readonly ends: {
+        link: Link;
+        end: End;
+    }[];
+}
+export const NAV_TILE_HALF_RANGE = 32768;
+/** The number a tile is known by; tiles run from -32768 to 32767 along both axes. */
+export const navTileKey3D: (tx: number, tz: number) => number;
+export const navTileX3D: (key: number) => number;
+export const navTileZ3D: (key: number) => number;
+export class NavTileStore3D {
+    #private;
+    readonly config: NavTileConfig3D;
+    readonly tiles: Map<number, Tile>;
+    /** Rectangles and bytes held, kept as tiles come and go. */
+    polygons: number;
+    bytes: number;
+    /** Where the latest question ended: written by `locate`, `nearest`, `trace` and `move`. */
+    outTile: Tile | undefined;
+    outPoly: number;
+    outX: number;
+    outY: number;
+    outZ: number;
+    /** Whether an edge stopped the latest `move`. */
+    blocked: boolean;
+    constructor(config: NavTileConfig3D);
+    /** Put a tile in, or in place of the one that is there. */
+    put(data: NavTileData3D): void;
+    drop(key: number): void;
+    setLink(record: NavLinkRecord3D): void;
+    deleteLink(id: number): void;
+    /** True when both ends of a connection stand on ground that is in memory. */
+    isLinkAttached(id: number): boolean;
+    /** The standing place over or under a point, no farther up or down than `reach`. */
+    locate(x: number, y: number, z: number, reach: number): boolean;
+    /** The standing place nearest a point within `reach`, measured straight through the air. */
+    nearest(x: number, y: number, z: number, reach: number): boolean;
+    /**
+     * Walk straight over the ground from a place in a known rectangle. Returns the share of the way that is open, and
+     * leaves the place reached in `out`.
+     */
+    trace(from: Tile, fromPoly: number, px: number, pz: number, tx: number, tz: number): number;
+    /** Walk toward a ground position, sliding along edges; false when the start is not on the mesh. */
+    move(x: number, y: number, z: number, tx: number, tz: number): boolean;
+    /** Find a path, pausing often. Tiles and connections must stay as they are until it is done. */
+    search(ask: NavSearch3D): Generator<void, NavFoundPath3D | undefined>;
+    /** True when the ground is open in a straight line between two points of a list. */
+    isStraight(points: ArrayLike<number>, i: number, j: number): boolean;
+    /**
+     * Positions for showing the mesh: triangles of the ground, or lines around the rectangles, of the tiles within
+     * `reach` of a place.
+     */
+    draw(x: number, z: number, reach: number, lift: number, lines: boolean): number[];
+}
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/NavigationCrowd3D.d.ts' {
+import { type NavAgentOptions3D, type NavPoint3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Navigation3D.d.ts';
+import { TiledNavMesh3D, type NavLink3D, type NavTrackedPath3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/NavigationTiles3D.d.ts';
+import type { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+/** An agent to add to a tiled crowd: as for `NavCrowd3D`, and the connections it can use. */
+export interface NavTileAgentOptions3D extends NavAgentOptions3D {
+    /** Abilities it has, matched with each connection's. Every connection when left out; none for an empty list. */
+    readonly abilities?: readonly string[];
+}
+/** A connection an agent is on: which one, from where to where. */
+export interface NavLinkUse3D {
+    readonly link: NavLink3D;
+    readonly from: Readonly<NavPoint3D>;
+    readonly to: Readonly<NavPoint3D>;
+    /** True when it is taken from its `to` end to its `from` end. */
+    readonly reversed: boolean;
+}
+/** A body of a tiled crowd: give it a target, or stop it. */
+export class NavTileAgent3D {
+    readonly position: NavPoint3D;
+    readonly velocity: NavPoint3D;
+    radius: number;
+    speed: number;
+    acceleration: number;
+    node: Object3D | undefined;
+    /** Radians per second the node turns to face the way it walks; undefined leaves its turning to the game. */
+    turnSpeed: number | undefined;
+    /** The angle about the vertical axis the node faces, in radians, 0 facing -Z; kept while `turnSpeed` is set. */
+    heading: number;
+    userData: unknown;
+    /** Abilities it has; a change is used from the next path on. */
+    abilities: readonly string[] | undefined;
+    /** True once it has reached its target, or has none. */
+    arrived: boolean;
+    /** False when the last path could not reach the target. */
+    reachable: boolean;
+    /** False while there is no loaded ground under it; it stands still until there is. */
+    grounded: boolean;
+    /** @internal */ target: NavPoint3D | undefined;
+    /** @internal */ path: NavTrackedPath3D | undefined;
+    /** @internal The next point of the path, and the next connection. */ next: number;
+    /** @internal */ nextLink: number;
+    /** @internal */ stale: boolean;
+    /** @internal The target changed since the path under way was asked for. */ moved: boolean;
+    /** @internal */ request: number;
+    /** @internal */ revision: number;
+    /** @internal */ use: NavLinkUse3D | undefined;
+    /** @internal */ taken: boolean;
+    /** @internal */ along: number;
+    /** @internal */ stalled: number;
+    /** @internal Seconds it has been held back by an edge. */ stuck: number;
+    /** @internal Seconds since it last came nearer to the next point of its path, */ held: number;
+    /** @internal and how near that was. */ near: number;
+    /** @internal Seconds left in which it walks through others. */ ghost: number;
+    /** @internal */ closest: number;
+    /** @internal Where, and at which state of the mesh, no ground was found for it. */ lostX: number;
+    /** @internal */ lostZ: number;
+    /** @internal */ lostAt: number;
+    /** @internal */ cellX: number;
+    /** @internal */ cellZ: number;
+    /** @internal */ readonly answer: (path: NavTrackedPath3D | undefined) => void;
+    /** @internal */
+    constructor(options: NavTileAgentOptions3D);
+    /** Walk to a place. The path is asked for in the next update and followed as soon as it arrives. */
+    setTarget(point: ArrayLike<number>): void;
+    /** Stop where it stands; on a connection, once it has landed. */
+    stop(): void;
+    /** @internal */ end(): void;
+    /** The connection it is on, from its start until it lands. */
+    get link(): NavLinkUse3D | undefined;
+    /** Points still ahead of it, the next one first. */
+    get remaining(): readonly NavPoint3D[];
+    /** Hand an agent the game took over back to its crowd: it stands at the far end and walks on. */
+    finishLink(): void;
+}
+/** Bodies on a tiled navigation mesh that follow their paths and keep apart. */
+export class TiledNavCrowd3D {
+    #private;
+    readonly navMesh: TiledNavMesh3D;
+    readonly agents: NavTileAgent3D[];
+    /** How strongly agents push apart when they come close; 0 lets them pass through each other. */
+    separation: number;
+    /**
+     * Called when an agent reaches a connection. Return true to take the agent over: move it and play its action, then
+     * call `agent.finishLink()`. Otherwise the crowd moves it straight across at its own speed, and at once across a
+     * 'teleport'.
+     */
+    onLinkStart: ((agent: NavTileAgent3D, use: NavLinkUse3D) => boolean | void) | undefined;
+    /** Called when an agent has landed at the far end of a connection the crowd moved it across. */
+    onLinkEnd: ((agent: NavTileAgent3D, use: NavLinkUse3D) => void) | undefined;
+    constructor(navMesh: TiledNavMesh3D);
+    /** Add an agent. Where the ground is not loaded yet it waits. */
+    addAgent(options: NavTileAgentOptions3D): NavTileAgent3D;
+    removeAgent(agent: NavTileAgent3D): void;
+    /** Let go of the mesh. */
+    dispose(): void;
+    /**
+     * Advance every agent by `deltaSeconds`. Call the mesh's own `update` as well.
+     * Removal during a link callback takes effect at once. New agents first move on the next update.
+     */
+    update(deltaSeconds: number): void;
+}
+/** Makes a crowd on a tiled navigation mesh. */
+export function createTiledNavCrowd3D(navMesh: TiledNavMesh3D): TiledNavCrowd3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/BlockDecode3D.d.ts' {
+import type { BlockPixels3D, HalfFloatPixels3D, TexturePixels3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+/** Decode one 8-byte single-channel block into 16 values from 0 to 255, rows from the top. */
+export function decodeBc4Block3D(source: Uint8Array, at: number, palette: Float64Array, out: Float64Array): void;
+/** Decode one 16-byte unsigned BC6H block into 16 RGBA half-float texels. */
+export function decodeBc6hBlock3D(source: Uint8Array, at: number, out: Uint16Array): void;
+/** RGBA8 rows of a BC1, BC3 or BC7 level, for the small levels of a streamed picture on a device without the format. */
+export function decodeColorBlocks3D(format: 'bc1' | 'bc3' | 'bc7', width: number, height: number, blocks: Uint8Array): Uint8Array;
+/**
+ * Decode BC5 to RGBA8 with the third direction of the normal worked out, or BC6H to half-float RGBA with every stored
+ * level, on the calling thread. A device without the format draws the result as it would have drawn the blocks, in
+ * four times the memory for BC5 and eight times for BC6H. `maxEdge` skips the levels that are larger, as far as the
+ * chain has smaller ones. Decode while the game loads: a 1024 x 1024 level takes some tens of milliseconds.
+ */
+export function decodeBlockTexture3D(source: BlockPixels3D, options?: {
+    readonly maxEdge?: number;
+}): TexturePixels3D | HalfFloatPixels3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/CharacterMaterial3D.d.ts' {
+import { Material3D, type ColorInput3D, type StandardMaterialOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import type { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import { Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import { CHARACTER_PARAMETERS_3D, CHARACTER_TEXTURES_3D, type CharacterKind3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/characterShader3D.d.ts';
+export type { CharacterKind3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/characterShader3D.d.ts';
+type Parameters3D<K extends CharacterKind3D> = (typeof CHARACTER_PARAMETERS_3D)[K];
+/** The names of a kind's parameters that are numbers, or colours. */
+type Named<K extends CharacterKind3D, V> = {
+    [N in keyof Parameters3D<K>]: Parameters3D<K>[N] extends {
+        readonly value: number;
+    } ? V extends number ? N : never : V extends number ? never : N;
+}[keyof Parameters3D<K>];
+/** How the painted look is drawn. All of it grows with `stylization`; at 0 none of it shows. */
+export interface StylizationOptions3D {
+    /** 0, the default, is lit as in life; 1 is painted: two tones, a drawn line and a light along the edge. */
+    readonly stylization?: number;
+    /** The tint of the shade. */
+    readonly shadowColor?: ColorInput3D;
+    /** How much light a spot needs to count as lit. More widens the shade. */
+    readonly shadowEdge?: number;
+    /** Half the width of the border between the tones, 0.005 to 0.5. */
+    readonly shadowSoftness?: number;
+    /** Strength and colour of the line where the surface turns away. */
+    readonly contour?: number;
+    readonly contourColor?: ColorInput3D;
+    /** Strength, width and colour of the light along the edge on the lit side. */
+    readonly rim?: number;
+    readonly rimWidth?: number;
+    readonly rimColor?: ColorInput3D;
+}
+export interface SkinMaterialOptions3D extends StandardMaterialOptions3D, StylizationOptions3D {
+    /** How far each colour of light spreads under the skin, as shares of `scatterDistance`. */
+    readonly scatterColor?: ColorInput3D;
+    /** How far light spreads, in metres. 0.0037 suits a face; use the scene's own unit if it is not a metre. */
+    readonly scatterDistance?: number;
+    /** How bent the surface is: 1 over its radius in metres. The green of `thicknessMap` scales it. */
+    readonly curvature?: number;
+    /** How thick the part is, in metres: light behind an ear or a finger comes through. 0, the default, lets none. */
+    readonly thickness?: number;
+    /** Red times `thickness` is how thick a spot is, green times `curvature` how bent. */
+    readonly thicknessMap?: Texture3D;
+    /**
+     * The painted shade of a face: (1 - cos a) / 2 for the angle a that a level light may go round the head before the
+     * spot is dark, toward +X of the head in red, toward -X in green; blue is where the map holds. Needs a
+     * CharacterHead3D and takes the place of the drawn shade as `stylization` grows.
+     */
+    readonly faceShadowMap?: Texture3D;
+    readonly faceShadow?: number;
+}
+export interface HairMaterialOptions3D extends StandardMaterialOptions3D, StylizationOptions3D {
+    /** Strength and colour of the first highlight, which light makes off the strands. */
+    readonly highlight?: number;
+    readonly highlightColor?: ColorInput3D;
+    /** The second highlight, in the colour of the hair times `secondaryColor`: 0.3 is as in life, 0 leaves it out. */
+    readonly secondary?: number;
+    readonly secondaryColor?: ColorInput3D;
+    readonly secondaryRoughness?: number;
+    /** How far each highlight lies along the strand from where a mirror would have it: above 0 toward the root. */
+    readonly highlightShift?: number;
+    readonly secondaryShift?: number;
+    /** How far the red of `strandMap` moves the highlights from strand to strand. */
+    readonly shiftVariation?: number;
+    /** 0 lights each card by itself, 1 the whole head as one ball. Needs a CharacterHead3D. */
+    readonly flatten?: number;
+    /** How much light goes on through the strands. */
+    readonly translucency?: number;
+    /** How deep, in metres, light reaches into the hair. */
+    readonly depth?: number;
+    /** Strands along (red, green) * 2 - 1 of the texture coordinates. Without it they run along v. */
+    readonly directionMap?: Texture3D;
+    /** Red moves the highlight, 0.5 leaves it; green is how open the strand lies. */
+    readonly strandMap?: Texture3D;
+    /**
+     * Thin the edges by a fine grain in every pass. Without it the edges are cut, spread over the samples where the pass
+     * has several, and the grain comes by itself with temporal anti-aliasing, which turns it into soft hair.
+     */
+    readonly dither?: boolean;
+}
+export interface EyeMaterialOptions3D extends StandardMaterialOptions3D, StylizationOptions3D {
+    readonly irisColor?: ColorInput3D;
+    /** Where the iris is on `map`, and how large: its middle and radius in texture coordinates. */
+    readonly irisX?: number;
+    readonly irisY?: number;
+    readonly irisRadius?: number;
+    /** How deep the iris lies under the cornea, as a share of its radius. */
+    readonly irisDepth?: number;
+    /** 1 leaves the pupil as it is on the map; 0.3 to 2.5. */
+    readonly pupil?: number;
+    readonly corneaRoughness?: number;
+    /** How much rounder the cornea is than the ball. 0 for a mesh that has the bulge. */
+    readonly corneaBulge?: number;
+    /** Light the cornea gathers on the far side of the iris. */
+    readonly caustic?: number;
+    /** The dark ring round the iris. */
+    readonly limbus?: number;
+    /** Two small windows mirrored in the eye whatever the surroundings. */
+    readonly catchlight?: number;
+    /** The shade of the upper lid. */
+    readonly lidShadow?: number;
+}
+export interface SilkMaterialOptions3D extends StandardMaterialOptions3D, StylizationOptions3D {
+    /** The soft light off the fibres that stand up. */
+    readonly sheen?: number;
+    readonly sheenColor?: ColorInput3D;
+    /** 0.2 to 1. */
+    readonly sheenRoughness?: number;
+    /** For cloth of two colours: the tint of the threads that show at a slant, and how much. */
+    readonly secondColor?: ColorInput3D;
+    readonly changeable?: number;
+    /** 0 has round highlights, 1 draws them out across the threads. */
+    readonly anisotropy?: number;
+    /** Turns the threads, in radians. At 0 they run along u. */
+    readonly threadAngle?: number;
+    /** How bright and coloured the threads mirror. */
+    readonly luster?: number;
+    /** Light through a thin layer, as in gauze. */
+    readonly translucency?: number;
+    /** Threads along (red, green) * 2 - 1 of the texture coordinates; blue scales sheen and luster. */
+    readonly threadMap?: Texture3D;
+}
+/**
+ * A material of `createSkinMaterial3D`, `createHairMaterial3D`, `createEyeMaterial3D` or `createSilkMaterial3D`. The
+ * fields of a standard material work as ever; `get`, `set` and `setMap` reach the parameters and maps of its kind.
+ */
+export class CharacterMaterial3D<K extends CharacterKind3D = CharacterKind3D> extends Material3D {
+    #private;
+    readonly kind: K;
+    /** The maps of its kind, by name. `setMap` changes them. */
+    readonly maps: Readonly<Record<string, Texture3D | undefined>>;
+    constructor(kind: K, options?: StandardMaterialOptions3D);
+    /**
+     * Whether the shading of its kind is drawn. false draws the standard material beneath, as WebGL2 does; what was set
+     * is kept. Both can be made ready by `preparePipelines`, called once with each.
+     * `renderer.info.features` tells what was drawn: characterSkin, characterHair, characterEye or characterSilk is
+     * `active` or, on WebGL2, `unavailable`.
+     */
+    get enabled(): boolean;
+    set enabled(value: boolean);
+    /** From 0, lit as in life, to 1, painted. */
+    get stylization(): number;
+    set stylization(value: number);
+    /** Changes a parameter from the next draw on. Makes no garbage, so it may run every frame. */
+    set(name: Named<K, number>, value: number): this;
+    set(name: Named<K, string>, value: ColorInput3D): this;
+    get(name: Named<K, number>): number;
+    /** Reads a colour into `out`. */
+    get(name: Named<K, string>, out: Float32Array): Float32Array;
+    /** Gives, swaps or takes away one of the kind's own maps. Adding or removing one changes the shader. */
+    setMap(name: (typeof CHARACTER_TEXTURES_3D)[K][number], texture: Texture3D | undefined): this;
+    clone(): CharacterMaterial3D<K>;
+    /** @internal Twelve floats of a CharacterHead3D. */
+    setHead(place: Float32Array): void;
+}
+/** Skin that light goes into: a soft red border of the shade, and light through ears and fingers. */
+export function createSkinMaterial3D(options?: SkinMaterialOptions3D): CharacterMaterial3D<'skin'>;
+/**
+ * Hair of cards with strands on them: two highlights along the strands and light through them. Strands run along v, or
+ * as `directionMap` says; give the geometry tangents, or every triangle shows in the highlights.
+ */
+export function createHairMaterial3D(options?: HairMaterialOptions3D): CharacterMaterial3D<'hair'>;
+/** An eyeball with the iris on `map`: a cornea that bends the view, a lit bowl under it, and highlights. */
+export function createEyeMaterial3D(options?: EyeMaterialOptions3D): CharacterMaterial3D<'eye'>;
+/** Silk: highlights drawn out across the threads, a soft sheen, and cloth of two colours. */
+export function createSilkMaterial3D(options?: SilkMaterialOptions3D): CharacterMaterial3D<'silk'>;
+/** A material of any kind. One of a known kind is not a `CharacterMaterial3D` of all kinds: it takes fewer names. */
+type SomeCharacterMaterial3D = CharacterMaterial3D | {
+    [K in CharacterKind3D]: CharacterMaterial3D<K>;
+}[CharacterKind3D];
+export interface CharacterHeadOptions3D {
+    /** Those of the head: its skin, hair and eyes. Clothes need none of it. */
+    readonly materials: readonly SomeCharacterMaterial3D[];
+    /** The middle of the head in the object's own space, the origin unless given. */
+    readonly center?: readonly [number, number, number];
+    /** The way the face looks, in the object's own space: [0, 0, 1] unless given. */
+    readonly forward?: readonly [number, number, number];
+    readonly up?: readonly [number, number, number];
+}
+/**
+ * Where a head is and faces. Skin with a `faceShadowMap` and hair with `flatten` need it. Call `update` each frame
+ * after the head has moved, before the scene is drawn. A material belongs to one head: clone it for another person.
+ */
+export class CharacterHead3D {
+    readonly object: Object3D;
+    /** The middle of the head in the object's own space, as [x, y, z]. */
+    readonly center: Float32Array;
+    readonly forward: Float32Array;
+    readonly up: Float32Array;
+    readonly materials: SomeCharacterMaterial3D[];
+    constructor(
+    /** The head's bone or mesh. */
+    object: Object3D, options: CharacterHeadOptions3D);
+    update(): this;
+}
+export function createCharacterHead3D(object: Object3D, options: CharacterHeadOptions3D): CharacterHead3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/characterShader3D.d.ts' {
+import { type ShaderExtension3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/MaterialExtension3D.d.ts';
+/** The surfaces of a person that have a reflection model of their own. */
+export type CharacterKind3D = 'skin' | 'hair' | 'eye' | 'silk';
+/** Where one parameter lies in the uniform block, in floats, with its value to start with and the values it may take. */
+export interface CharacterParameter3D {
+    readonly at: number;
+    readonly value: number | readonly [number, number, number];
+    readonly min: number;
+    readonly max: number;
+}
+/** A parameter that is one number. */
+export interface CharacterNumber3D extends CharacterParameter3D {
+    readonly value: number;
+}
+/** A parameter that is a colour, linear red, green and blue. */
+export interface CharacterColor3D extends CharacterParameter3D {
+    readonly value: readonly [number, number, number];
+}
+/** Every parameter of each kind. Colours take three floats. */
+export const CHARACTER_PARAMETERS_3D: {
+    readonly skin: {
+        readonly stylization: CharacterNumber3D;
+        readonly contour: CharacterNumber3D;
+        readonly rim: CharacterNumber3D;
+        readonly rimWidth: CharacterNumber3D;
+        readonly shadowEdge: CharacterNumber3D;
+        readonly contourColor: CharacterColor3D;
+        readonly shadowSoftness: CharacterNumber3D;
+        readonly rimColor: CharacterColor3D;
+        readonly shadowColor: CharacterColor3D;
+        readonly scatterColor: CharacterColor3D;
+        readonly scatterDistance: CharacterNumber3D;
+        readonly curvature: CharacterNumber3D;
+        readonly thickness: CharacterNumber3D;
+        readonly faceShadow: CharacterNumber3D;
+    };
+    readonly hair: {
+        readonly stylization: CharacterNumber3D;
+        readonly contour: CharacterNumber3D;
+        readonly shadowColor: CharacterColor3D;
+        readonly shadowEdge: CharacterNumber3D;
+        readonly contourColor: CharacterColor3D;
+        readonly shadowSoftness: CharacterNumber3D;
+        readonly rimColor: CharacterColor3D;
+        readonly rim: CharacterNumber3D;
+        readonly rimWidth: CharacterNumber3D;
+        readonly highlightColor: CharacterColor3D;
+        readonly highlight: CharacterNumber3D;
+        readonly secondaryColor: CharacterColor3D;
+        readonly secondary: CharacterNumber3D;
+        readonly highlightShift: CharacterNumber3D;
+        readonly secondaryShift: CharacterNumber3D;
+        readonly shiftVariation: CharacterNumber3D;
+        readonly secondaryRoughness: CharacterNumber3D;
+        readonly flatten: CharacterNumber3D;
+        readonly translucency: CharacterNumber3D;
+        readonly depth: CharacterNumber3D;
+        readonly dither: CharacterNumber3D;
+    };
+    readonly eye: {
+        readonly stylization: CharacterNumber3D;
+        readonly rimWidth: CharacterNumber3D;
+        readonly shadowColor: CharacterColor3D;
+        readonly shadowEdge: CharacterNumber3D;
+        readonly contourColor: CharacterColor3D;
+        readonly shadowSoftness: CharacterNumber3D;
+        readonly rimColor: CharacterColor3D;
+        readonly contour: CharacterNumber3D;
+        readonly rim: CharacterNumber3D;
+        readonly irisColor: CharacterColor3D;
+        readonly irisRadius: CharacterNumber3D;
+        readonly irisDepth: CharacterNumber3D;
+        readonly pupil: CharacterNumber3D;
+        readonly corneaRoughness: CharacterNumber3D;
+        readonly corneaBulge: CharacterNumber3D;
+        readonly caustic: CharacterNumber3D;
+        readonly limbus: CharacterNumber3D;
+        readonly catchlight: CharacterNumber3D;
+        readonly lidShadow: CharacterNumber3D;
+        readonly irisX: CharacterNumber3D;
+        readonly irisY: CharacterNumber3D;
+    };
+    readonly silk: {
+        readonly stylization: CharacterNumber3D;
+        readonly contour: CharacterNumber3D;
+        readonly rim: CharacterNumber3D;
+        readonly rimWidth: CharacterNumber3D;
+        readonly shadowColor: CharacterColor3D;
+        readonly shadowEdge: CharacterNumber3D;
+        readonly contourColor: CharacterColor3D;
+        readonly shadowSoftness: CharacterNumber3D;
+        readonly rimColor: CharacterColor3D;
+        readonly sheenColor: CharacterColor3D;
+        readonly sheen: CharacterNumber3D;
+        readonly secondColor: CharacterColor3D;
+        readonly changeable: CharacterNumber3D;
+        readonly anisotropy: CharacterNumber3D;
+        readonly threadAngle: CharacterNumber3D;
+        readonly translucency: CharacterNumber3D;
+        readonly sheenRoughness: CharacterNumber3D;
+        readonly luster: CharacterNumber3D;
+    };
+};
+/** Floats of the head's place: right, up and forward as three vec4, the centre in their last components. */
+export const CHARACTER_HEAD_AT_3D = 32;
+/** Floats of the uniform block every kind has. */
+export const CHARACTER_FLOATS_3D = 44;
+/** The maps a kind may have besides those of a standard material. */
+export const CHARACTER_TEXTURES_3D: {
+    readonly skin: readonly ["thicknessMap", "faceShadowMap"];
+    readonly hair: readonly ["directionMap", "strandMap"];
+    readonly eye: readonly [];
+    readonly silk: readonly ["threadMap"];
+};
+/** The program of a kind with the maps it has. Materials alike in both share one. */
+export function characterProgram3D(kind: CharacterKind3D, maps: readonly string[]): ShaderExtension3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/TerrainLayers3D.d.ts' {
+import { type Material3D, type StandardMaterialOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import type { HeightField3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Terrain3D.d.ts';
+import { Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+import { TextureArray3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/TextureArray3D.d.ts';
+/** The most layers one ground can have, and the largest side of a weight map made here. */
+export const TERRAIN_LAYERS3D_LIMITS: Readonly<{
+    readonly maxLayers: 16;
+    readonly maxWeightSize: 4096;
+}>;
+/** How one layer of the ground repeats and joins the others. */
+export interface TerrainLayer3D {
+    /** Metres one repeat of its pictures covers, 0.01 to 100000. */
+    readonly size: number;
+    /**
+     * How softly it blends with a layer standing higher, from 0 (only the higher one shows, with a sharp border that
+     * follows the stones) to 1 (an even fade). Default 0.35.
+     */
+    readonly heightBlend?: number;
+    /** Strength of its bumps, 0 to 16. Default 1. */
+    readonly normalScale?: number;
+    /** Multiplies the roughness of its picture, 0 to 16. Default 1. */
+    readonly roughness?: number;
+}
+/** The settings of layered ground that become its uniforms. */
+export interface TerrainLayersSettings3D {
+    /** One to sixteen layers, in the order of the pictures and of the weight channels. */
+    readonly layers: readonly TerrainLayer3D[];
+    /**
+     * The world rectangle the weight map covers, from its corner at the smallest x and z. Without it the map follows the
+     * coordinates of the mesh, which cover a terrain with `uvScale` 1 once.
+     */
+    readonly area?: {
+        readonly x: number;
+        readonly z: number;
+        readonly width: number;
+        readonly depth: number;
+    };
+    /**
+     * Steepness, as 1 minus the upward part of the normal, where pictures begin to be projected from the sides and where
+     * they are so entirely. `false` always projects from above, which stretches them on cliffs. Default 0.2 to 0.4.
+     */
+    readonly triplanar?: {
+        readonly start: number;
+        readonly end: number;
+    } | false;
+    /** Shift the pictures from place to place so that their repeats do not line up. Default true. */
+    readonly breakRepetition?: boolean;
+    /** Strength of slow changes of shade across the land, 0 to 1. Default 0.14. */
+    readonly macroVariation?: number;
+    /** How much water can stand on level ground when it is wet, 0 to 1. Default 0.7. */
+    readonly puddles?: number;
+}
+/** @internal The uniforms of layered ground, checked; the weight map's size comes from its picture. */
+export function terrainLayerUniforms3D(settings: TerrainLayersSettings3D, weightWidth: number, weightHeight: number, out?: Float32Array<ArrayBuffer>): Float32Array;
+/**
+ * Where one layer goes. Layers are laid in order, each over the ones before, so the first is what remains where no
+ * other one goes and needs no rule.
+ */
+export interface TerrainLayerRule3D {
+    /** Lowest and highest ground it covers, in the heights of the field. `-Infinity` and `Infinity` leave a side open. */
+    readonly height?: readonly [number, number];
+    /** How far past `height` it fades out. Default: a tenth of the range, from 0.1 to 2. */
+    readonly heightFade?: number;
+    /** Gentlest and steepest ground it covers: 0 is level and 1 a vertical wall, as for `colorAt`. */
+    readonly slope?: readonly [number, number];
+    /** How far past `slope` it fades out. Default 0.08. */
+    readonly slopeFade?: number;
+    /** Leaves patches bare: `size` is how wide they are in metres and `amount`, 0 to 1, how much of the layer they take. */
+    readonly patches?: {
+        readonly size: number;
+        readonly amount: number;
+    };
+    /** Anything else, such as a path or a shore: called with a point of the field, answers 0 to 1. */
+    readonly mask?: (x: number, z: number, height: number, slope: number) => number;
+    /** How much of it lies where the rules hold entirely. Default 1. */
+    readonly strength?: number;
+}
+/** The size of a weight map and where its field lies. */
+export interface TerrainWeightsOptions3D {
+    /** Texels along x and z. Default: one a sample of the field. */
+    readonly width?: number;
+    readonly height?: number;
+    /** World position of the field's center, so that patches run on from one streamed tile to the next. Default 0, 0. */
+    readonly origin?: readonly [number, number];
+    /** Heights past the edges of the field, as for `createTerrain3D`, so that tiles agree on the slope at their border. */
+    readonly beyond?: (x: number, z: number) => number | undefined;
+}
+/** Weights of layers as RGBA pages: layer `i` is channel `i % 4` of page `i / 4`. They add up to 255 at each texel. */
+export interface TerrainWeights3D {
+    readonly width: number;
+    readonly height: number;
+    readonly pages: readonly Uint8Array[];
+}
+/**
+ * Make weight maps from the heights and slopes of a field. The outermost texels lie on the border of the field, so the
+ * maps of tiles that share their border samples meet. It runs at once: a map of 1024 x 1024 with twelve rules takes
+ * tenths of a second, so make large ones in a worker or while loading.
+ */
+export function createTerrainWeights3D(field: HeightField3D, rules: readonly TerrainLayerRule3D[], options?: TerrainWeightsOptions3D): TerrainWeights3D;
+/** The pictures of one layer, each RGBA pixels of one size; grey ones are read from their red channel. */
+export interface TerrainLayerMaps3D {
+    readonly width: number;
+    readonly height: number;
+    /** Colour, sRGB. */
+    readonly color: ArrayLike<number>;
+    /** How far each point stands out, 0 to 255. Without it the layer blends as if level. */
+    readonly heights?: ArrayLike<number>;
+    /** Bumps, with green up the picture. */
+    readonly normal?: ArrayLike<number>;
+    readonly roughness?: ArrayLike<number>;
+    readonly occlusion?: ArrayLike<number>;
+}
+/** One packed picture of a layer, as `createTextureArray3D` takes it. */
+interface PackedPicture {
+    readonly width: number;
+    readonly height: number;
+    readonly data: Uint8Array;
+}
+/**
+ * Pack the pictures of a layer into the two that layered ground reads: `color` with the height in its alpha, and
+ * `surface` with the bumps in red and green, the roughness in blue and the occlusion in alpha. Each is one picture for
+ * `createTextureArray3D`.
+ */
+export function packTerrainLayer3D(maps: TerrainLayerMaps3D): {
+    readonly color: PackedPicture;
+    readonly surface: PackedPicture;
+};
+/** Layered ground to make: its pictures, where each layer lies, and the settings of the layers. */
+export interface TerrainLayersMaterialOptions3D extends TerrainLayersSettings3D, Pick<StandardMaterialOptions3D, 'name' | 'color' | 'roughness' | 'environmentIntensity' | 'fog'> {
+    /**
+     * One layer each: sRGB colour with the height in alpha, as `packTerrainLayer3D` gives in `color`. Make it with
+     * `createTextureArray3D(pictures, { anisotropy: 8 })`; tiles share one.
+     */
+    readonly colors: TextureArray3D;
+    /**
+     * One layer each: bumps, roughness and occlusion, as `packTerrainLayer3D` gives in `surface`. Make it with
+     * `createTextureArray3D(pictures, { colorSpace: 'linear', anisotropy: 8 })`. Without it the ground is smooth to
+     * light and entirely rough.
+     */
+    readonly surfaces?: TextureArray3D;
+    /**
+     * Where each layer lies: what `createTerrainWeights3D` made, or an array of RGBA pages made with
+     * `{ colorSpace: 'linear' }`, one for every four layers, whose pages `setLayer` can replace while the game runs.
+     */
+    readonly weights: TerrainWeights3D | TextureArray3D;
+    /**
+     * The picture of the whole ground, laid over it once, where layers are not drawn: on WebGL2 and in native players.
+     * Without it a small one is made from the weights and the average colour of each layer, if those can be read:
+     * plain pixels, and BC1, BC3 or BC7 with levels down to 4 x 4.
+     */
+    readonly map?: Texture3D;
+}
+/**
+ * A standard material for ground with up to sixteen layers, each with colour, bumps, roughness and height. Layers meet
+ * along their heights, steep ground is projected from the sides, and `wetness` and `snow` of `scene.weather` lie on it.
+ * Use it on a terrain with `uvScale` 1, or give `area`. WebGPU draws the layers and lists `terrainLayers` in
+ * `renderer.info.features`; WebGL2 lists it as `unavailable` and draws `map`.
+ */
+export function createTerrainLayersMaterial3D(options: TerrainLayersMaterialOptions3D): Material3D;
+/**
+ * Change the settings of layered ground while the game runs: all of them at once, as they were given when it was made.
+ * No shader is compiled again and no picture is sent.
+ */
+export function setTerrainLayers3D(material: Material3D, settings: TerrainLayersSettings3D): void;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LiveRays3D.d.ts' {
+import { type BakeSceneOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/BakeGeometry3D.d.ts';
+import type { Camera3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Camera3D.d.ts';
+import type { Light3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Light3D.d.ts';
+import type { Material3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Material3D.d.ts';
+import type { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import { Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+/** The optional EgretDesktop.liveRays bridge. Operations run on the configured device only. */
+export interface LiveRayHost3D {
+    probe(): {
+        available: boolean;
+        dedicatedMiB?: number;
+        adapter?: string;
+        reason?: string;
+    };
+    open(positions: Float32Array, albedo: Float32Array, width: number, height: number): void;
+    frame(view: Float32Array, out: Uint8Array): {
+        gpuMs: number | null;
+    };
+    close(): void;
+}
+/** Select receivers explicitly. Neither the world nor its material maps are changed on an unsupported host. */
+export interface LiveRayOptions3D extends BakeSceneOptions3D {
+    readonly host?: LiveRayHost3D;
+    readonly sun: Light3D;
+    /** A standard horizontal water surface with no planar mirror already assigned. */
+    readonly water?: Material3D;
+    /** Opaque materials with receiveShadow on the mesh. The selected sun must be the first directional light. */
+    readonly receivers?: readonly Material3D[];
+    readonly maxTier?: RayTier3D;
+    readonly budgetMs?: number;
+    /** Stopwatch in milliseconds. Include the native wait and readback even if GPU timestamps are unavailable. */
+    readonly now: () => number;
+    /** Half angle of the light disc in radians. Defaults to 0.012. */
+    readonly sunRadius?: number;
+    /** Maximum ray length in metres. Defaults to 100. */
+    readonly distance?: number;
+    /** Upper bound checked before upload. Defaults to 524288. */
+    readonly maxTriangles?: number;
+    /** Skip sun tests on deeply back-facing geometric normals. Leave off for strong normal maps or two-sided leaves. */
+    readonly skipBackfaces?: boolean;
+}
+/** Change effects between views without rebuilding the static acceleration structure. */
+export interface LiveRayView3D {
+    readonly reflections?: boolean;
+    readonly shadows?: boolean;
+    readonly level?: number;
+}
+/** Live statistics. The same record is reused. Read or copy it after update, before the next view. */
+export interface LiveRayStats3D {
+    tier: RayTier3D;
+    reason: string;
+    width: number;
+    height: number;
+    samples: number;
+    triangles: number;
+    opens: number;
+    frames: number;
+    gpuMs: number | null;
+    bridgeMs: number;
+    active: boolean;
+    reflections: boolean;
+    shadows: boolean;
+}
+/** Owns one native static snapshot and one display texture. Recreate it after a device change. */
+export interface LiveRays3D {
+    readonly stats: Readonly<LiveRayStats3D>;
+    /** Optionally build the static scene and reserve native resources while loading, after canvas setup. */
+    prepare(camera: Camera3D): boolean;
+    /** During loading, draw raster first and the selected ray variant second. Keep both draws off the visible timeline. */
+    warmup(camera: Camera3D, draw: () => void, view?: LiveRayView3D): boolean;
+    /** Immediately before the main render. Call again for each camera or sun change. */
+    update(camera: Camera3D, view?: LiveRayView3D): boolean;
+    /** Drop the old snapshot after static geometry, transforms or colours change. */
+    invalidate(): void;
+    dispose(): void;
+}
+export class LiveRayTexture3D extends Texture3D {
+    readonly widthPx: number;
+    readonly heightPx: number;
+    readonly pixels: Uint8Array;
+    constructor(widthPx: number, heightPx: number, pixels: Uint8Array);
+}
+interface Binding {
+    readonly camera: Camera3D;
+    readonly sun: Light3D;
+    readonly texture: LiveRayTexture3D;
+    readonly kind: 'water' | 'shadow';
+}
+/** Internal renderer lookup. A second camera, an auxiliary view or a conventional mirror retains its own lighting. */
+export function liveBinding3D(material: Material3D, camera: Camera3D | undefined, sun: Light3D | undefined): Binding | undefined;
+/** Enable opt-in desktop reflections and sun shadows. Unavailable devices never capture or upload the scene. */
+export function createLiveRays3D(root: Object3D, options: LiveRayOptions3D): LiveRays3D;
+/** Highest to lowest ray workload. Raster uses no rays. */
+export type RayTier3D = 'high' | 'medium' | 'low' | 'raster';
+/** Initial limits and the time allowed for the ray work alone. */
+export interface RayBudgetOptions3D {
+    /** True when the host can actually trace rays for this effect. */
+    readonly available: boolean;
+    /** Dedicated video memory in MiB. Missing or zero starts at low when tracing is available. */
+    readonly dedicatedMiB?: number;
+    /** An application can lower the hardware ceiling, never raise it. */
+    readonly maxTier?: RayTier3D;
+    /** Positive millisecond budget. Defaults to 3. */
+    readonly budgetMs?: number;
+}
+/** A one-way budget for one effect. Create a new one when the device or workload changes. */
+export interface RayBudget3D {
+    readonly tier: RayTier3D;
+    readonly samples: 0 | 4 | 8 | 16;
+    readonly width: number;
+    /** Why this tier was selected: unavailable, unknown-memory, memory, max-tier, budget or failed. */
+    readonly reason: string;
+    /** Record one completed measurement in milliseconds. Returns true only on a tier change. */
+    record(costMs: number): boolean;
+    /** Stop tracing immediately after a failure. An already terminal choice retains its reason. */
+    fail(): void;
+}
+/**
+ * Start at most at high for 12 GiB or more, medium for 8 GiB or more, otherwise low.
+ * Two consecutive, non-overlapping windows of 60 measurements over budget at P95 lower one tier.
+ * Each tier starts with a fresh window. A cheaper frame or a quiet scene never promotes the effect.
+ */
+export function createRayBudget3D(options: RayBudgetOptions3D): RayBudget3D;
+export {};
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/EnvironmentMap3D.d.ts' {
+import { BakeTask3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/BakeTask3D.d.ts';
+import type { HdrImage3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Hdr3D.d.ts';
+import { SkyLight3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/SkyLight3D.d.ts';
+import { CubeTexture3D, type TexturePixels3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+/** The largest value a half float holds. */
+export const HALF_FLOAT_MAX_3D = 65504;
+/** The half float nearest to a number; what is too large becomes the largest half float, not infinity. */
+export function floatToHalf3D(value: number): number;
+/** The number a half float stands for. */
+export function halfToFloat3D(half: number): number;
+/** One level of a half-float cube: six faces in +X, -X, +Y, -Y, +Z, -Z order, four half floats a texel. */
+export interface HdrCubeLevel3D {
+    readonly size: number;
+    readonly faces: readonly Uint16Array[];
+}
+/** A cube texture of half floats with every level given. Use it as `scene.environment` and `scene.background`. */
+export class HdrCubeTexture3D extends CubeTexture3D {
+    #private;
+    /** Largest first, each half the size of the one before. Level i is blurred for roughness i / (levels - 1). */
+    readonly levels: readonly HdrCubeLevel3D[];
+    /** The same light as nine terms, for lighting probes and diffuse surfaces. */
+    readonly light: SkyLight3D;
+    /** `light` is worked out from the levels when it is left out. */
+    constructor(levels: readonly HdrCubeLevel3D[], name?: string, light?: SkyLight3D);
+    /** Edge of the largest level in texels. */
+    get size(): number;
+    /** A small copy of 8 bits a channel, white where the light is brighter, for tools that take no half floats. */
+    get eightBit(): CubeTexture3D;
+    /** Bytes the levels take, here and on the graphics card. */
+    get byteLength(): number;
+}
+/** How a panorama becomes a half-float environment. */
+export interface HdrCubeOptions3D {
+    /** Edge of each face in texels, a power of two from 16 to 1024. 256 by default. */
+    readonly size?: number;
+    /** Multiplier applied to the linear light. */
+    readonly exposure?: number;
+    /**
+     * Largest value kept, 65504 by default. When a directional light stands for the sun, give a small number such as 8:
+     * the sun's disc would otherwise light the scene a second time.
+     */
+    readonly maxValue?: number;
+    readonly name?: string;
+}
+/**
+ * Start turning a panorama into a half-float environment. Step the task between frames; at 256 texels it is about
+ * half a second of work in all.
+ */
+export function startHdrCubeTexture3D(image: HdrImage3D | TexturePixels3D, options?: HdrCubeOptions3D): BakeTask3D<HdrCubeTexture3D>;
+/** Turn a panorama into a half-float environment at once, as a loading screen can. */
+export function createHdrCubeTexture3D(image: HdrImage3D | TexturePixels3D, options?: HdrCubeOptions3D): HdrCubeTexture3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LightMapUv3D.d.ts' {
+import { Geometry3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Geometry3D.d.ts';
+/** Unwrap a static triangle mesh for one square light map. */
+export interface LightMapUvOptions3D {
+    /** Side in texels, 1 to 2048. Defaults to 256. */
+    readonly size?: number;
+    /** Empty texels on each side of every chart, 0 to 32. Defaults to 2. */
+    readonly padding?: number;
+    /** Optional column-major world transform for lengths and angles. Output vertices stay in local space. */
+    readonly matrixWorld?: ArrayLike<number>;
+}
+/**
+ * Make an independently owned static mesh with a new second UV set. Original corner order and material groups
+ * are preserved. Only chart seams split shared vertices. The new uv1 replaces any previous second set on the copy.
+ */
+export function createLightMapGeometry3D(source: Geometry3D, options?: LightMapUvOptions3D): Geometry3D;
+}
+declare module '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LightMapBake3D.d.ts' {
+import { type BakeSceneOptions3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/BakeGeometry3D.d.ts';
+import type { ProbeSun3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/LightProbes3D.d.ts';
+import { Mesh3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Mesh3D.d.ts';
+import { Object3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Object3D.d.ts';
+import { Texture3D } from '__egret_types_egret3d__/packages/engine/dist/rendering/world3d/Texture3D.d.ts';
+/** Static triangle receiver. Scene filters and albedo overrides apply to the traced geometry. */
+export interface LightMapBakeOptions3D extends BakeSceneOptions3D {
+    /** Square texture edge, 1 to 2048. Default 256. */
+    readonly size?: number;
+    /** UV set, default 1. Use 0 only for a non-overlapping primary layout. */
+    readonly channel?: 0 | 1;
+    /** Empty texels filled beyond a chart, 0 to 32. Reserve this much space on each side. Default 2. */
+    readonly padding?: number;
+    /** Cosine-weighted rays per covered texel, 1 to 1024. Default 32. */
+    readonly rays?: number;
+    /** Unsigned 32-bit seed. Default 1. */
+    readonly seed?: number;
+    /** Maximum length of each ray in metres. Default 40. */
+    readonly reach?: number;
+    /** Uniform linear RGB radiance. Defaults to white. Leave this light out of the runtime ambient term. */
+    readonly sky?: ArrayLike<number>;
+    /** Distant light reflected by other surfaces only. The receiver still needs its live direct light. */
+    readonly sun?: ProbeSun3D;
+    /** Zero for visible sky alone or one (default) for diffuse colour transfer as well. */
+    readonly bounces?: 0 | 1;
+}
+/** A linear RGBA16F light map, ready to assign to a lit material and owned by the caller. */
+export interface LightMapBakeResult3D {
+    /** Assign to material.lightMap, call material.touch() and dispose the texture when no longer needed. */
+    readonly texture: Texture3D;
+    /** UV-covered centres, before padding. */
+    readonly coveredTexels: number;
+    /** Additional texels filled from the edges. */
+    readonly paddedTexels: number;
+    /** Scene triangles in the ray acceleration structure. */
+    readonly triangleCount: number;
+    /** Actual primary, secondary and sun visibility rays traced. */
+    readonly rayCount: number;
+}
+/**
+ * Bake visible sky and diffuse interreflection on the triangle fronts of one static mesh. Synchronous CPU work
+ * for authoring or loading. Uses geometric normals. The receiver's material and scene lights are not changed.
+ * The supplied sun contributes only after a bounce. Do not add the baked sky a second time at runtime.
+ */
+export function bakeLightMap3D(mesh: Mesh3D, root: Object3D, options?: LightMapBakeOptions3D): LightMapBakeResult3D;
 }
 declare module '__egret_types_egret3d__/packages/engine/dist/animation/index.d.ts' {
 /** Optional owned sequence controls share the Engine clock without loading into the default entry. */
@@ -25127,8 +31241,9 @@ export function createTouchStick(element: HTMLElement, actions: InputActions, op
 /** Makes `element` an on-screen button that holds `binding` (such as `Touch:jump`) while a finger is on it. */
 export function createTouchButton(element: HTMLElement, actions: InputActions, binding: string): TouchControl;
 /**
- * The page's local storage as a save storage, or a memory stand-in where the page has none (a private window, a
- * blocked site): every call is guarded, so a save never throws for want of storage.
+ * Uses readable local storage even when full, or session memory when access is denied.
+ * persistent identifies the backing store. Only a successful write confirms that a save fits.
+ * Storage errors propagate to createSaveStore, which reports a failed write without hiding the old save.
  */
 export function browserSaveStorage(): {
     getItem(key: string): string | null;

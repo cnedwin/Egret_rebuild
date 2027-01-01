@@ -266,8 +266,17 @@ export function EngineVersionPicker({
           <ul className="engine-picker-list" role="listbox" aria-label="引擎版本">
             {info.releases.map(release => {
               const current = marked(release.version);
-              const canChoose = release.compatible && project.choice !== release.version;
               const job = release.job ?? info.jobs.find(item => item.version === release.version);
+              // A failed automatic download keeps the game's pin but leaves its stage on Wing's own engine.
+              const retry =
+                project.choice === release.version &&
+                project.engine.wants === release.version &&
+                release.state === 'failed' &&
+                info.list.online &&
+                !project.isTemplate &&
+                !project.pending &&
+                !job;
+              const canChoose = release.compatible && (project.choice !== release.version || retry);
               const state = !release.compatible
                 ? ''
                 : job
@@ -285,6 +294,7 @@ export function EngineVersionPicker({
                   role="option"
                   aria-selected={current}
                   aria-disabled={!release.compatible}
+                  style={retry ? { cursor: 'pointer' } : undefined}
                   className={`engine-picker-option${current ? ' current' : ''}${release.compatible ? '' : ' disabled'}`}
                   data-testid={`engine-option-${release.version}`}
                   title={release.compatible ? '' : release.reason}
@@ -304,6 +314,7 @@ export function EngineVersionPicker({
                     <span className="engine-picker-name">
                       {release.version}
                       {release.version === newest && <span className="engine-picker-tag">最新</span>}
+                      {retry && <span className="engine-picker-tag">重试下载</span>}
                       {current && project.choice === 'default' && <span className="engine-picker-tag">默认</span>}
                     </span>
                     <span className="engine-picker-sub">

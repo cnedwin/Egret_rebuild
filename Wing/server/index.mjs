@@ -2118,8 +2118,20 @@ export async function createWingServer(options = {}) {
             return;
           }
           if (!record && !(engines.cachedList()?.versions ?? []).includes(wanted)) {
-            sendJson(res, 404, { code: 'ENGINE_UNKNOWN', error: `版本列表里没有 ${wanted}` });
-            return;
+            // The recent list can lose an older pin. Retry only the same failed automatic download
+            // for the editable project that still requests it, never a new selection or a template fork.
+            const project = workspace.resolveProject(engineMatch[1]);
+            const current = project && !project.isTemplate ? engineOf(project.dir) : null;
+            const pending = engineSelections.get(engineMatch[1]);
+            if (
+              current?.choice !== wanted ||
+              current.wants !== wanted ||
+              engines.stateOf(wanted).state !== 'failed' ||
+              (pending && !pending.error)
+            ) {
+              sendJson(res, 404, { code: 'ENGINE_UNKNOWN', error: `版本列表里没有 ${wanted}` });
+              return;
+            }
           }
         }
         if (!workspace.resolveProject(engineMatch[1])) {
@@ -3285,11 +3297,14 @@ export async function createWingServer(options = {}) {
         try {
           const projectDir = resolveProjectDir(id);
           if (req.method === 'GET') {
-            sendJson(
-              res,
-              200,
-              mobileDesktop.status(id, target, format, parsedUrl.searchParams.get('runtime') ?? undefined)
-            );
+            const runtime = parsedUrl.searchParams.get('runtime') ?? 'native';
+            const engine = runtime === 'native' && target !== 'pc' && engines.resolveProject(projectDir);
+            if (engine && engine.fallback) {
+              sendJson(res, 409, { error: engine.fallback + '请先选择可用引擎再打包。' });
+              return;
+            }
+            const version = engine ? engine.version || engineVersionOfDir(engine.dir) : undefined;
+            sendJson(res, 200, mobileDesktop.status(id, target, format, runtime, version));
           } else if (requested) {
             const engine = engines.resolveProject(projectDir);
             if (engine.fallback) throw new Error(engine.fallback + '请先选择可用引擎再打包。');

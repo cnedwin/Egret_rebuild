@@ -13,12 +13,13 @@ const windows = process.platform === 'win32';
 const executable = windows ? 'egs.exe' : 'egs';
 const checkout = fileURLToPath(new URL('../../GameServer/', import.meta.url));
 export const bundledEgs = Object.freeze({
-  version: '0.8.4',
-  integrity: 'sha512-n1yl6RW6IuZNVAD+qG/EqbTVwd+owlHTd3xCZ0dR+LGpI6gwTk5RkDatV4ssxl80zoEK+Z7WmIbmw4kcO0MHuw=='
+  version: '0.8.5',
+  integrity: 'sha512-aTtWF7YnTsQnau6+SXvhqQJbQ5RMJe8jmJOlsdvSU+SHvVh1b2x2gatbPBnsQc8vNj6Ecuq7rkLXeAKF4nCwtA=='
 });
 // An in-app update keeps the original Windows runtime, including the offline hosts from Wing 1.5.x.
 const knownIntegrity = new Map([
   [bundledEgs.version, bundledEgs.integrity],
+  ['0.8.4', 'sha512-n1yl6RW6IuZNVAD+qG/EqbTVwd+owlHTd3xCZ0dR+LGpI6gwTk5RkDatV4ssxl80zoEK+Z7WmIbmw4kcO0MHuw=='],
   ['0.8.3', 'sha512-iR2g52CzJZsKTkWVIxUvxQURspf22lBzqStRVCP6gSdsENSpaNKCcUqFBS2ZGnbv/7dUVaWVtMqOh6UzJioRgw=='],
   ['0.8.2', 'sha512-4dW6t5J/RlID/qFjhVJubOuw8E95j895iUH5NCFBDFRB8om2OAaEMaArtXHZHhdEk+i3vSV3Vfb0js80T0ygSw=='],
   ['0.8.1', 'sha512-grStzjRI3nVrMAuLjdQDejv5YlY+mpVi/a7d3DfF+WylzOFq0nfxqRP182ec1c4jtrLEDKyh0Vlwc+ZLlne3zQ=='],
@@ -215,7 +216,32 @@ export async function resolveHost({ root, env, update, signal, report, lookup = 
     }
     if ((await identify(binary, signal, env)) !== version) throw new Error('EGS 程序与下载版本不一致');
     signal.throwIfAborted();
-    fs.renameSync(temp, dest);
+    const existing = fs.lstatSync(dest, { bigint: true, throwIfNoEntry: false });
+    if (!existing) fs.renameSync(temp, dest);
+    else {
+      if (staging || !existing.isDirectory()) throw new Error('EGS 安装目录已被占用');
+      // A second window may have finished this version while we built it.
+      const ready = await localHost(root, version, signal, env);
+      signal.throwIfAborted();
+      if (ready) return ready;
+      const checkDirectory = dir => {
+        const current = fs.lstatSync(dir, { bigint: true });
+        if (existing.dev !== current.dev || existing.ino !== current.ino) throw new Error('EGS 安装目录已变化，请重试');
+      };
+      checkDirectory(dest);
+      // Keep an unusable managed copy outside discovery. Never touch the bundled host.
+      const backup = fs.mkdtempSync(path.join(root, '.damaged-'));
+      const saved = path.join(backup, version);
+      try {
+        fs.renameSync(dest, saved);
+        checkDirectory(saved);
+        fs.renameSync(temp, dest);
+      } catch (error) {
+        if (fs.existsSync(saved) && !fs.existsSync(dest)) fs.renameSync(saved, dest);
+        if (!fs.existsSync(saved)) fs.rmdirSync(backup);
+        throw error;
+      }
+    }
     return {
       binary: path.join(dest, executable),
       project: path.join(dest, 'package/source/GameServer'),

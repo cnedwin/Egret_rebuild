@@ -14,10 +14,10 @@ engine: 6a01409771121aae443c6c4211cb5f18e46acb8d
 
 Check the installed mobile command for `--runtime native` and `--runtime h5` before choosing a path. Compare the selected engine and installed kit before packaging. On the dual-runtime CLI, native is the default. Run `egret-wing mobile doctor android --format apk` for a portable game. A missing native kit or incompatible entry is a blocker. For a page depending on the DOM, explicitly select `--runtime h5`. The older offline web exporter does not prove native support.
 
-For the default Engine 7.6.0 in Wing 1.9.0, use RSDK 1.3.1. For a project pinned to Engine 7.5.0 keep RSDK 1.3.0. Read `engineVersion` in the target kit’s `kit.json`. Desktop builds need separate tools. For 3D, use the desktop tools to generate composable World3D packets in the E3DB format.
+Wing 1.10.0 uses Engine 7.7.0 with RSDK 1.4.1. Keep 1.4.0 exports and export again from the source project to a new folder to refresh `wing-session.mjs`. An in-app update keeps the installed CLI. If versions differ, build from the panel. Keep RSDK 1.3.1 for Engine 7.6.0. For a project pinned to Engine 7.5.0 keep RSDK 1.3.0. Read `engineVersion` in the target kit’s `kit.json`. Desktop builds need separate tools. For 3D, use the desktop tools to generate composable World3D packets in the E3DB format.
 
 For a native 3D game, run the material and lifecycle checks in the rsdk-portable card before release.
 
 **Replay.** Inspect the receipt and the running host. Start offline, touch a control, background the app and resume. Check the save after relaunch.
 
-核对本机命令、所选引擎和套件版本。支持双运行时的命令默认原生发行，离线网页需显式选 H5。原生构建失败要报告，不能悄悄换成网页壳。Wing 1.9.0 默认的引擎 7.6.0 配套 RSDK 1.3.1。锁定引擎 7.5.0 时，保留 RSDK 1.3.0。核对目标套件 `kit.json` 中的 `engineVersion`。桌面打包需要单独的工具。桌面 3D 项目须生成 E3DB 格式的可组合 World3D 数据包。
+核对本机命令、所选引擎和套件版本。支持双运行时的命令默认原生发行，离线网页需显式选 H5。原生构建失败要报告，不能悄悄换成网页壳。Wing 1.10.0 的默认引擎 7.7.0 配套 RSDK 1.4.1。保留 1.4.0 的导出结果，从源工程重新导出到新目录以更新 `wing-session.mjs`。应用内更新会保留原命令行，版本不同时请用面板内的「本机构建」。引擎 7.6.0 继续使用 RSDK 1.3.1。锁定引擎 7.5.0 时，保留 RSDK 1.3.0。核对目标套件 `kit.json` 中的 `engineVersion`。桌面打包需要单独的工具。桌面 3D 项目须生成 E3DB 格式的可组合 World3D 数据包。

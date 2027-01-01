@@ -22,11 +22,38 @@ export function mobileRuntime(value = 'native') {
   return value;
 }
 
-export function installedKit(target, env) {
+// The original 1.4.0 player rejects even flat Wing games during native preparation.
+// Match both shipped files on disk. A local fix may keep the original kit.json.
+const rejectedKit =
+  '官方 RSDK 1.4.0 会在原生准备时拒绝 Wing 工程。请将 EGRET_RSDK_ROOT 指向解压后的 RSDK 1.4.1 根目录并重启 Wing。已导出的工程含适配器副本，请保留原件，从 Wing 源工程重新导出到新目录。';
+
+function kitFingerprint(file) {
+  return sha(fs.readFileSync(file));
+}
+
+function affectedKit(dir, kit, fingerprint) {
+  return (
+    kit.version === '1.4.0' &&
+    kit.engineVersion === '7.7.0' &&
+    kit.sourceCommit === '60d246d0c9d3d60414a23a8a9aef29a9e246a5e0' &&
+    fingerprint(path.join(dir, 'runtime-sdk/project/game-capabilities.mjs')) ===
+      '4da0c96ebeec511255890f05663841931c64b8a0f8355363dd35fbb75d42375b' &&
+    fingerprint(path.join(dir, 'runtime-sdk/project/native-world3d-helpers.mjs')) ===
+      '5fb039ef56f0c361ff464476964c1378e0d95832c36534ca3d7a348cb7f9221f'
+  );
+}
+
+const mismatchedKit = '工程引擎与 RSDK 套件版本不匹配。请切换到配套版本后重试。';
+
+export function resolveKit(
+  target,
+  env,
+  { engineVersion, checkout = path.resolve(import.meta.dirname, '../..'), fingerprint = kitFingerprint } = {}
+) {
   const home = env.EGRET_WING_HOME || path.join(os.homedir(), '.egret-wing');
   const choices = env.EGRET_RSDK_ROOT
     ? [env.EGRET_RSDK_ROOT]
-    : [path.resolve(import.meta.dirname, '../..'), path.join(home, 'rsdk', target), path.join(home, 'rsdk')];
+    : [checkout, path.join(home, 'rsdk', target), path.join(home, 'rsdk')];
   // Never search inside the opened game for executable build tools.
   const builder = {
     android: 'android/player/build-aar.mjs',
@@ -34,22 +61,40 @@ export function installedKit(target, env) {
     harmonyos: 'harmonyos/prepare.mjs',
     pc: 'desktop/package.mjs'
   }[target];
-  if (typeof builder !== 'string') return;
-  return choices.find(dir => {
+  if (typeof builder !== 'string') return { issue: needKit };
+  let issue = needKit;
+  let expected = engineVersion;
+  for (const dir of choices) {
     if (
       !path.isAbsolute(dir) ||
       !fs.existsSync(path.join(dir, sdkFile)) ||
       !fs.existsSync(path.join(dir, 'runtime-sdk', builder))
     )
-      return false;
-    const manifest = path.join(dir, 'kit.json');
-    if (!fs.existsSync(manifest)) return true;
+      continue;
     try {
-      return JSON.parse(fs.readFileSync(manifest, 'utf8')).platform === target;
+      const manifest = path.join(dir, 'kit.json');
+      const kit = fs.existsSync(manifest) ? JSON.parse(fs.readFileSync(manifest, 'utf8')) : undefined;
+      if (kit !== undefined && kit?.platform !== target) continue;
+      if (expected && (kit ? kit.engineVersion : sourceEngine(dir)) !== expected) {
+        if (issue === needKit) issue = mismatchedKit;
+        continue;
+      }
+      if (target !== 'pc' && kit && affectedKit(dir, kit, fingerprint)) {
+        // A doctor without a project must not substitute a kit for another engine.
+        expected = kit.engineVersion;
+        issue = rejectedKit;
+        continue;
+      }
+      return { root: dir };
     } catch {
-      return false;
+      // Ignore incomplete installations. An explicit path is always the only candidate.
     }
-  });
+  }
+  return { issue };
+}
+
+export function installedKit(target, env) {
+  return resolveKit(target, env).root;
 }
 
 export const needKit =
@@ -97,24 +142,28 @@ function validPath(key) {
     );
 }
 
-function checkVersion(root, selected) {
+function sourceEngine(root) {
   const info = path.join(root, 'Wing/vendor/studio-engine.json');
+  return fs.existsSync(info) && JSON.parse(fs.readFileSync(info, 'utf8')).version;
+}
+
+export function nativeEngine(options) {
+  if (!options.portable) return options.engineVersion || engineVersionOfDir(options.vendorDir);
+  if (fs.existsSync(path.join(options.projectDir, 'wing-mobile.json')))
+    return JSON.parse(readFile(options.projectDir, 'wing-mobile.json')).engine;
+}
+
+function checkVersion(root, selected) {
   const manifest = path.join(root, 'kit.json');
   const version = fs.existsSync(manifest)
     ? JSON.parse(fs.readFileSync(manifest, 'utf8')).engineVersion
-    : fs.existsSync(info) && JSON.parse(fs.readFileSync(info, 'utf8')).version;
-  if (!version || version !== selected) throw new Error('工程引擎与 RSDK 套件版本不匹配。请切换到配套版本后重试。');
+    : sourceEngine(root);
+  if (!version || version !== selected) throw new Error(mismatchedKit);
 }
 
 // ZIP export uses the matching local kit even when signing tools are absent.
-export function nativeExportIssue(target, version) {
-  const root = installedKit(target, process.env);
-  if (!root) return needKit;
-  try {
-    checkVersion(root, version);
-  } catch {
-    return '请安装与工程引擎版本匹配的 RSDK 套件后再导出原生工程。';
-  }
+export function nativeExportIssue(target, engineVersion, env = process.env) {
+  return resolveKit(target, env, { engineVersion }).issue;
 }
 
 // Only declarative inputs cross the Wing / RSDK boundary. Never copy a native
@@ -283,10 +332,13 @@ export async function releaseProject(options, target, runtime, env = process.env
     const { egs } = readRelease(options.projectDir);
     if (egs) throw new Error(onlineProblem(egs) || 'Wing 原生导出尚未接入 EGS，请改用网页或小游戏。');
   }
-  const rsdkRoot = installedKit(target, env);
-  if (!rsdkRoot) throw new Error(needKit);
+  const engineVersion = nativeEngine(options);
+  const { root: rsdkRoot, issue } = resolveKit(target, env, {
+    engineVersion: target === 'pc' ? undefined : engineVersion
+  });
+  if (issue) throw new Error(issue);
   if (options.portable) return portableInput(options, target, rsdkRoot);
-  checkVersion(rsdkRoot, options.engineVersion || engineVersionOfDir(options.vendorDir));
+  checkVersion(rsdkRoot, engineVersion);
   validateMetadata(options.projectDir);
   const meta = mobileSettings(options.projectDir);
   const tuning = tuningSpec(options.projectDir, meta),

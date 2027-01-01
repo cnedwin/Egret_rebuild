@@ -36,13 +36,13 @@ npm start
 
 ### 用 Egret Wing 试玩并改造模板
 
-请先在[发行列表](https://github.com/cnedwin/Egret_rebuild/releases?q=wing-v)或 npm 核对 Wing 1.9.0。若所选渠道暂未提供新版，可使用 [Wing 1.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.1)，安装命令中的版本号也相应改为 `1.8.1`。
+请先在[发行列表](https://github.com/cnedwin/Egret_rebuild/releases?q=wing-v)或 npm 核对 Wing 1.10.0。若所选渠道暂未提供新版，可使用 [Wing 1.9.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.9.0)，安装命令中的版本号也相应改为 `1.9.0`。
 
-- **Windows x64 安装包** · [下载 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.9.0/EgretWing-Setup-1.9.0-x64.exe)，包含 Node.js、Rust 构建助手和可离线联机的 EGS 0.8.4。安装包尚未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.9.0/SHA256SUMS.txt)。应用内更新会保留原有的构建助手和离线服务端。
+- **Windows x64 安装包** · [下载 Wing](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.10.0/EgretWing-Setup-1.10.0-x64.exe)，包含 Node.js、Rust 构建助手和可离线联机的 EGS 0.8.5。安装包尚未签名，运行前请核对 [SHA-256 校验值](https://github.com/cnedwin/Egret_rebuild/releases/download/wing-v1.10.0/SHA256SUMS.txt)。应用内更新会保留原有的构建助手和离线服务端。
 - **macOS 或 Windows 通过 npm 安装** · 使用 Node.js 26.7.0，在空目录中执行以下命令，保留可选依赖。打开第二条命令输出的本地地址。
 
 ```sh
-npm install --ignore-scripts --save-exact @egret/wing@1.9.0
+npm install --ignore-scripts --save-exact @egret/wing@1.10.0
 npx --no-install egret-wing --no-open
 ```
 
@@ -76,7 +76,7 @@ npx --no-install egret-wing --no-open
 
 先试试[构建工具包](knowledge-base/Cns/docs/rsdk-developer-preview.md)中的**风旗**示例。各平台套件都包含游戏和平台源码。准备对应的构建工具与签名凭据后，即可构建 [Android APK 或 AAB](knowledge-base/Cns/docs/android-project-player.md)、[iOS 应用](runtime-sdk/ios/README.zh-CN.md)或 [HarmonyOS HAP](runtime-sdk/harmonyos/README.zh-CN.md)。
 
-使用引擎 7.7.0 的项目请选用 [RSDK 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.4.1)。Wing 1.9.0 模板配套 [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1) 和 [Engine 7.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.6.0)。原生移动打包前，请在[发行列表](https://github.com/cnedwin/Egret_rebuild/releases)核对所用工具版本。Wing 1.8.0 和 1.8.1 的默认引擎 7.5.0 请保留 [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0)。Wing 1.7.0 项目请保留引擎 7.4.0 和 [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1)。引擎 7.3.2 和 7.3.1 分别配套 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) 和 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。
+Wing 1.10.0 默认使用引擎 7.7.0。使用该引擎的项目请选用 [RSDK 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.4.1)。Wing 1.9.0 模板配套 [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1) 和 [Engine 7.6.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.6.0)。原生移动打包前，请在[发行列表](https://github.com/cnedwin/Egret_rebuild/releases)核对所用工具版本。Wing 1.8.0 和 1.8.1 的默认引擎 7.5.0 请保留 [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0)。Wing 1.7.0 项目请保留引擎 7.4.0 和 [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1)。引擎 7.3.2 和 7.3.1 分别配套 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0) 和 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。
 
 **下载平台源码套件（引擎 7.7.0）** · [Android ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.4.1/egret-rsdk-android-1.4.1.zip) · [iOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.4.1/egret-rsdk-ios-1.4.1.zip) · [HarmonyOS ZIP](https://github.com/cnedwin/Egret_rebuild/releases/download/rsdk-v1.4.1/egret-rsdk-harmonyos-1.4.1.zip)
 
@@ -89,10 +89,10 @@ npx --no-install egret-wing --no-open
 | 发行版 | npm | 版本要点 |
 | --- | --- | --- |
 | [白鹭引擎 7.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/v7.7.0) | [`@egret/engine`](https://www.npmjs.com/package/@egret/engine/v/7.7.0) | [边走边换装](knowledge-base/Cns/docs/world3d-assembly.md)、[按区块寻路](knowledge-base/Cns/docs/world3d-navigation-tiles.md)，用[过场演出](knowledge-base/Cns/docs/world3d-cutscene.md)串起剧情。 |
-| [Egret Wing 1.9.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.9.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.9.0) | 12 款模板使用引擎 7.6.0 的标准 Studio 版本。3D 场景与 2D 界面共用一份引擎。旧工程保留锁定版本。Windows 完整安装包内置 EGS 0.8.4，npm 和 GitHub Packages 包均不含原生服务端。 |
+| [Egret Wing 1.10.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.10.0) | [`@egret/wing`](https://www.npmjs.com/package/@egret/wing/v/1.10.0) | 12 款模板使用引擎 7.7.0 的标准 Studio 版本。3D 场景与 2D 界面共用一份引擎。旧工程保留锁定版本。Windows 完整安装包内置 EGS 0.8.5，npm 和 GitHub Packages 包均不含原生服务端。 |
 | [龙骨 7.1.2](https://github.com/cnedwin/Egret_rebuild/releases/tag/bones-v7.1.2) | [`@egret/bones`](https://www.npmjs.com/package/@egret/bones/v/7.1.2) | 可独立播放骨骼动画，也可通过 Mesh2D 挂载。安装指南已更新为搭配白鹭引擎 7.4.0。 |
 | [RSDK 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.4.1) | [`@egret/rsdk`](https://www.npmjs.com/package/@egret/rsdk/v/1.4.1) · [`@egret/rsdk-build-tools`](https://www.npmjs.com/package/@egret/rsdk-build-tools/v/1.4.1) | 引擎 7.7.0 配套的 Android、iOS 和 HarmonyOS 源码套件。用 `createRegionHandoff3D` 异步准备和切换场景区域。Wing 原生适配层会报告哪些效果需要简化。 |
-| [白鹭桌面播放器 0.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.3.0) | — | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。World3D 场景可选用 [WebGPU](knowledge-base/Cns/docs/world3d-pc-webgpu.md)。通过[播放器控制命令](runtime-sdk/desktop/README.zh-CN.md#控制开发版播放器)可逐帧调试和截图。引擎 7.7.0 需配套 7.7.0 Studio 和[对应宿主源码](https://github.com/cnedwin/Egret_rebuild/tree/desktop-host-v0.3.0)。Wing 1.9.0 和引擎 7.6.0 继续用 [0.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.1)，Wing 1.8.x 用 [0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0)，Wing 1.7.0 用 [0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1)。 |
+| [白鹭桌面播放器 0.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.3.0) | — | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。World3D 场景可选用 [WebGPU](knowledge-base/Cns/docs/world3d-pc-webgpu.md)。通过[播放器控制命令](runtime-sdk/desktop/README.zh-CN.md#控制开发版播放器)可逐帧调试和截图。使用 Studio 7.7.0 时请选择 [Wing 1.10.0 完整源码](https://github.com/cnedwin/Egret_rebuild/tree/wing-v1.10.0)。播放器标签仍内置 Studio 7.6.0。运行 `node runtime-sdk/desktop/release.mjs source`，核对宿主源码摘要与 `desktop-host.json` 一致。Wing 1.9.0 和引擎 7.6.0 继续用 [0.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.1)，Wing 1.8.x 用 [0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0)，Wing 1.7.0 用 [0.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.1.1)。 |
 | [白鹭游戏服务器（EGS）0.8.5](https://github.com/cnedwin/Egret_rebuild/releases/tag/egs-v0.8.5) | [`@egret/egs`](https://www.npmjs.com/package/@egret/egs/v/0.8.5) · [`@egret/egs-client`](https://www.npmjs.com/package/@egret/egs-client/v/0.8.5) | 固定桌号可连续开局，裁判不占座。支持跨主机调度、备用入口重连和集群监控。客户端和新工程使用引擎 7.7.0。引擎 7.6.0 项目请保留客户端 0.8.4。[安装与升级](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.5/GameServer/release/README.zh-CN.md) |
 | [Egret Migrate 1.7.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/migrate-v1.7.1) | [`@egret/migrate`](https://www.npmjs.com/package/@egret/migrate/v/1.7.1) | 一条 `auto` 命令，由你电脑上的编程 Agent 把整款白鹭 5 或 Cocos Creator 3.8 的 2D 游戏重写成白鹭 7 工程。改过以后用 `guard` 核对，用 `web` 做出可以放到网站上的文件夹。新工程默认使用引擎 7.7.0。Cocos Creator 的 3D 模型和 Spine 动画还不支持。 |
 

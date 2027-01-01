@@ -23,11 +23,13 @@ On November 22, 2026, GitHub returned 404 for the tags and release downloads of 
 
 **Before upgrading a native project**, check the [release list](https://github.com/cnedwin/Egret_rebuild/releases) for matching tools. Keep Engine 7.4.0 when packaging with Wing 1.7.0 and RSDK 1.2.1. Keep Engine 7.5.0 when packaging with Wing 1.8.1 and RSDK 1.3.0.
 
-The 12 templates in [Wing 1.9.0](wing-mobile-builds.md) use the standard Studio build of Engine 7.6.0, which omits the optional `display` module. Existing projects keep their pinned version. For native mobile builds with 7.6.0, use [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1) and verify that `engineVersion` in the platform kit’s `kit.json` is `7.6.0`.
+The 12 templates in [Wing 1.9.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.9.0) use the standard Studio build of Engine 7.6.0, which omits the optional `display` module. Existing projects keep their pinned version. For native mobile builds with 7.6.0, use [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1) and verify that `engineVersion` in the platform kit’s `kit.json` is `7.6.0`.
 
 ## What's new in 7.7.0
 
-Use [RSDK 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.4.1) for native mobile projects on Engine 7.7.0. Check that `engineVersion` in the target platform’s `kit.json` is `7.7.0`. The built-in templates in Wing 1.9.0 still use Engine 7.6.0.
+The [Wing 1.10.0 source tree](wing-mobile-builds.md) uses the standard Studio build of Engine 7.7.0 for all 12 offline templates. Check your Wing release channel before upgrading. The full Windows installer bundles EGS 0.8.5. An in-app update keeps the original offline host. For the unsigned PC prototype, use Desktop Player 0.3.0.
+
+Use [RSDK 1.4.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.4.1) for native mobile projects on Engine 7.7.0. Check both `version` (`1.4.1`) and `engineVersion` (`7.7.0`) in the target platform’s `kit.json`. If you used an original 1.4.0 kit, keep that export and export again from the Wing project to a new directory. The old export contains its own adapter.
 
 Migrate 1.7.1 uses Engine 7.7.0 for new projects. `rebuild` keeps the original engine version. Use `upgrade` to write the upgraded project to a new directory, then verify saved progress on the same origin.
 
