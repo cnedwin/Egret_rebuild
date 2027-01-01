@@ -1,5 +1,30 @@
 [
   {
+    "version": "1.10.0",
+    "points": [
+      {
+        "en": "All 12 offline templates use Engine 7.7.0. Projects pinned to a specific release keep their selection.",
+        "zh": "12 款离线模板使用引擎 7.7.0。锁定具体引擎版本的旧工程保留原来的选择。"
+      },
+      {
+        "en": "The full Windows installer includes EGS 0.8.5. In-app updates keep your existing server. Finish the match before updating the managed server.",
+        "zh": "Windows 完整安装包内置 EGS 0.8.5。应用内更新保留现有服务端，请在对局结束后单独更新受管服务。"
+      },
+      {
+        "en": "Desktop and npm usage statistics start off. Open More → Privacy and usage statistics to choose separately for each channel.",
+        "zh": "桌面版和 npm 版默认关闭使用统计。可在「更多 → 隐私与使用统计」分别开启或撤回。"
+      },
+      {
+        "en": "On slower computers, Wing pauses a demanding 3D preview behind a dialog and lets offscreen shader previews rest.",
+        "zh": "在性能较低的电脑上，打开对话框时会暂停高负载的 3D 试玩，滚出视野的着色器预览也会停止绘制。"
+      },
+      {
+        "en": "A source checkout with a matching development host can step through a trusted local scene in the headless player panel.",
+        "zh": "在源码工作区配置配套的开发版宿主后，可用无头播放器面板逐帧检查受信任的本机场景。"
+      }
+    ]
+  },
+  {
     "version": "1.9.0",
     "points": [
       {
@@ -88,27 +113,6 @@
       {
         "zh": "Windows 完整安装包内置 EGS 0.8.2，可离线试玩双人游戏。应用内更新会保留原来的离线服务端。",
         "en": "The full Windows installer includes EGS 0.8.2 for offline multiplayer tests. In-app updates keep the existing offline host."
-      }
-    ]
-  },
-  {
-    "version": "1.6.0",
-    "points": [
-      {
-        "en": "All 12 offline templates now use Engine 7.3.2. Projects pinned to another engine version keep that choice.",
-        "zh": "12 款离线模板升级到引擎 7.3.2，已锁定引擎版本的项目保留原选择。"
-      },
-      {
-        "en": "Use RSDK 1.2.0 for native mobile exports with the bundled engine. Keep RSDK 1.1.1 for projects on Engine 7.3.1.",
-        "zh": "使用内置引擎导出原生移动工程时，请配套 RSDK 1.2.0。继续使用引擎 7.3.1 的项目请保留 RSDK 1.1.1。"
-      },
-      {
-        "en": "The full Windows installer includes EGS 0.8.0 for offline multiplayer tests. Wing also accepts existing EGS 0.6.x and 0.7.x hosts.",
-        "zh": "Windows 完整安装包内置 EGS 0.8.0，可离线试玩双人抢答。已有的 EGS 0.6.x 和 0.7.x 仍可使用。"
-      },
-      {
-        "en": "Try the PC export prototype with a matching full engine checkout. Build an unsigned game folder or app for the computer running Wing.",
-        "zh": "使用配套的完整引擎源码，在「发布与测试 → PC 版」试用打包原型，为当前电脑生成未签名的游戏文件夹或应用包。"
       }
     ]
   }

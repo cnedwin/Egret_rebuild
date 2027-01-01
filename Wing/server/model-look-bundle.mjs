@@ -34,7 +34,10 @@ export function engineNames(engineFile) {
   const known = exportsOf.get(engineFile);
   if (known?.mtimeMs === mtimeMs && known.size === size) return known.names;
   const code = fs.readFileSync(engineFile, 'utf8');
-  const tail = /export\s*\{([^{}"'`]*)\}\s*;?\s*$/.exec(code.slice(code.lastIndexOf('export')));
+  // Find the first export statement, not the last occurrence of "export" in a name like exportGlb3D.
+  // Only use the shortcut for a single list of identifiers. Other module shapes need the parser.
+  const start = code.search(/\bexport\s*(?:[{*/]|(?:async|class|const|default|function|let|var)\b)/);
+  const tail = start < 0 ? null : /^export\s*\{([\w$,\s]*)\}\s*;?\s*$/.exec(code.slice(start));
   const names = tail
     ? tail[1]
         .split(',')
@@ -45,8 +48,7 @@ export function engineNames(engineFile) {
             .at(-1)
         )
         .filter(Boolean)
-    : // An engine packed another way is read whole, which takes a third of a second.
-      parse(code, { ecmaVersion: 'latest', sourceType: 'module' }).body.flatMap(node =>
+    : parse(code, { ecmaVersion: 'latest', sourceType: 'module' }).body.flatMap(node =>
         node.type === 'ExportNamedDeclaration'
           ? [
               ...node.specifiers.map(({ exported }) => exported.name ?? exported.value),

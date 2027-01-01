@@ -4,12 +4,12 @@
 
 ## 当前版本与待验事项
 
-下表列出配套版本。各款工具独立发行，安装前请在[发行列表](https://github.com/cnedwin/Egret_rebuild/releases)核对所需版本。旧版项目可继续使用 [Wing 1.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.1)，配套引擎 7.5.0 和 RSDK 1.3.0，或使用 [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0)，配套引擎 7.4.0 和 RSDK 1.2.1。预览记录和设备验收范围见下文。
+各款工具独立发行，升级前请核对[发行列表](https://github.com/cnedwin/Egret_rebuild/releases)和所用安装渠道。若尚无 Wing 1.10.0，请继续使用 [Wing 1.9.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.9.0)，配套引擎 7.6.0 和 RSDK 1.3.1。更早的项目可继续使用 [Wing 1.8.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.8.1)，配套引擎 7.5.0 和 RSDK 1.3.0，或使用 [Wing 1.7.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/wing-v1.7.0)，配套引擎 7.4.0 和 RSDK 1.2.1。预览记录和设备验收范围见下文。
 
 | 指南 | 从哪里开始 |
 | --- | --- |
 | [白鹭引擎 7.7.0](release-archives.md) | 用 [`create-egret`](https://www.npmjs.com/package/create-egret/v/7.7.0) 建项，或给现有项目添加 [`@egret/guide`](https://www.npmjs.com/package/@egret/guide/v/7.7.0)。[指南](agent-guide.md#不使用-wing-的离线项目)支持离线查询。 |
-| [Egret Wing 1.9.0](wing-mobile-builds.md) | 12 款离线模板使用引擎 7.6.0 的标准 Studio 版本，默认不含可选的 `display` 模块。原生移动导出需要 RSDK 1.3.1，依赖浏览器接口的离线游戏可选 H5。Windows 完整安装包内置 EGS 0.8.4，应用内更新保留原有的离线服务端。 |
+| [Egret Wing 1.10.0 源码](wing-mobile-builds.md) | 12 款离线模板使用引擎 7.7.0 的标准 Studio 版本，默认不含可选的 `display` 模块。原生移动导出请用 RSDK 1.4.1，依赖浏览器接口的离线游戏可选 H5。Windows 完整安装包内置 EGS 0.8.5，应用内更新保留已安装的 CLI、构建助手和离线 EGS 服务端。 |
 | [RSDK 1.4.1](rsdk-developer-preview.md) | 适用于引擎 7.7.0。引擎 7.6.0 请用 [RSDK 1.3.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.1)。引擎 7.5.0 请用 [RSDK 1.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.3.0)，7.4.0 请用 [RSDK 1.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.1)，7.3.2 请用 [RSDK 1.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.2.0)，7.3.1 请用 [RSDK 1.1.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/rsdk-v1.1.1)。 |
 | [白鹭桌面播放器 0.3.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.3.0) | Windows x64、Linux x64 和 Apple 芯片 Mac 的未签名原型。World3D 场景可选用 [WebGPU](world3d-pc-webgpu.md)。用 `keyFocused` 只向有焦点的播放器窗口发送按键。引擎 7.6.0 继续用 [0.2.1](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.1)，7.5.0 用 [0.2.0](https://github.com/cnedwin/Egret_rebuild/releases/tag/desktop-host-v0.2.0)。 |
 | [白鹭游戏服务器（EGS）0.8.5](https://github.com/cnedwin/Egret_rebuild/blob/egs-v0.8.5/GameServer/README.zh-CN.md) | 固定桌号可连续开局，裁判不占座。支持跨主机调度、备用入口重连和集群监控。客户端和新工程使用引擎 7.7.0。引擎 7.6.0 项目请保留客户端 0.8.4。 |

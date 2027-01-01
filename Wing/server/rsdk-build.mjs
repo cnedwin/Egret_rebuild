@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
-import { installedKit, needKit, reachesServers } from './rsdk-project.mjs';
+import { reachesServers, resolveKit } from './rsdk-project.mjs';
 import { buildAndroid, androidTools } from './mobile/android.mjs';
 import { buildHarmonyos, harmonyosTools } from './mobile/harmonyos.mjs';
 import { buildRsdkIos, rsdkIosTools } from './rsdk-ios.mjs';
@@ -40,12 +40,12 @@ export function bundler(env, root) {
   });
 }
 
-export function rsdkTools(target, format, env) {
+export function rsdkTools(target, format, env, engineVersion) {
   const probe = target === 'ios' ? rsdkIosTools : target === 'android' ? androidTools : harmonyosTools;
   const { missing } = probe({ format, env });
-  const rsdkRoot = installedKit(target, env);
+  const { root: rsdkRoot, issue } = resolveKit(target, env, { engineVersion });
   const esbuild = rsdkRoot && bundler(env, rsdkRoot);
-  if (!rsdkRoot) missing.push(needKit);
+  if (issue) missing.unshift(issue);
   else {
     if (
       format === 'app-store' &&
@@ -116,7 +116,7 @@ export async function networkChannel(dir, root, env) {
 // Construct only fixed, locally installed tools. The project cannot supply a
 // command, adapter path or signer. Preparation receives no signing credentials.
 export async function buildRsdk({ cwd, target, format, env, receipt, directDir, run, prepare, runIn, onIosEvidence }) {
-  const { missing, rsdkRoot, esbuild, ndk, sdk, jdk } = rsdkTools(target, format, env);
+  const { missing, rsdkRoot, esbuild, ndk, sdk, jdk } = rsdkTools(target, format, env, receipt.engine);
   if (missing.length) throw new Error(missing.join(' '));
   const projectDir = directDir || path.join(cwd, 'game');
   if (target === 'ios')
