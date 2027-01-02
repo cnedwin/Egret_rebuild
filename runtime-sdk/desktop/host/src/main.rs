@@ -28,6 +28,7 @@ mod post;
 mod render2d;
 mod room;
 mod save;
+mod save_queue;
 mod shader2d;
 mod text;
 mod typing;

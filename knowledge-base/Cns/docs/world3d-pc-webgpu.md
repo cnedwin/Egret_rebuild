@@ -125,6 +125,23 @@ Windows 上的 DX12 和 Vulkan 实窗可以在选设备时显示带游戏标题�
 
 在可交互的 Windows 桌面上，为 `runtime-sdk/desktop/webgpu/verify.mjs` 增加 `--startup-window` 可检查窗口交接。该选项会显示真实窗口。默认离屏用例检查静态预绘、后续按键、计数及原始间隔和汇总是否一致。
 
+### 按键耗时与后台存档
+
+普通时钟桌面 WebGPU 提供可选的 `EgretDesktop.saveCommitAsync(key, value, expected)`。旧版、固定步和其他宿主须先检测方法是否存在。旧同步读写接口继续可用。一个存档会话有未完成的后台提交时，不要混用同步接口。此时同步读取返回 `save-pending` 错误，写入和删除返回 false，避免主线程等待同一把锁。
+
+`expected` 是 1 至 8 对不重复的 `[槽名, 旧字符串或 null]`，必须包含目标。null 表示该槽必须不存在，空字符串表示已存在空值。键名为 1 至 256 个 UTF-16 码元，值为不超过 1 MiB 的 UTF-8 文本。仅使用有效 Unicode。单会话最多 8 份在途请求，合计最多 8 MiB，含序列化后的条件。优先串行提交并保留上一份已确认的版本。
+
+```js
+const result = await EgretDesktop.saveCommitAsync("next", snapshot, [
+  ["current", previous], ["next", oldNext]
+]);
+if (result === "saved") markDurable();
+```
+
+后台线程在同一把锁内核对旧值、写入临时文件、同步文件、原子替换并重开读回。只有 `saved` 确认成功。遇到 `conflict` 应重新读取槽位并处理并发修改。遇到 `failed` 时替换可能已发生，请保留最后确认的状态，重试前先核对磁盘内容。等锁争用消失后再同步恢复，例如在下次加载时处理。不要在回执回调里同步读档。`invalid` 表示输入无效，`busy` 表示队列容量不足。禁止提前显示成功。停止依赖失败快照的后续提交。正常退出前，请等待游戏自己的提交链完成。宿主关闭会等已接收的请求结束。队列关闭后，末笔回执中新发起的提交返回 `failed`。每笔后台请求从提交起有三秒时间获取所需的文件锁，包含排队时间。超时会在写入前返回 `failed`。一旦获得事务锁，即使关闭时需要等待，也会完成写入核验。末笔回执显式调用 `EgretDesktop.fail` 也会使本次运行报告失败。进程被强行终止时仍可能丢失尚未确认的进度。
+
+离屏 `--report` 无交互控制时，`webgpu.beforeFrame.keyFrames` 保留前 256 个有脚本按键的帧，另记总数 `keyFrameCount` 与分派累计时间最高的帧 `longestKey`。用结束帧 `frame` 和原始数组下标 `intervalIndex` 对齐。`dispatch.inputMs` 包含按键分派和日志，`audioAdvanceMs` 单列。同步存储读写删和微任务可能嵌套在 `keyDispatchMs` 中。文件阶段也属于存储调用，不要重复求和。`webgpu.saveCommits` 汇总后台回执与耗时，`maxReplyMs` 包含排队和等待主线程轮询，`shutdownWaitMs` 单列退出等待。
+
 ## 检查窗口呈现和声音
 
 仅窗口模式的报告包含 `webgpu.windowPresents`。它统计 `queue.present` 调用总数（`calls`）、画布更新后首次呈现次数（`fresh`）、重复呈现次数（`repeats`）和就绪前调用次数（`beforeReady`）。更换或清空画布纹理，或向当前画布纹理渲染、写入或复制数据，即使像素相同也算更新。获取窗口表面失败时不计呈现。

@@ -1182,6 +1182,39 @@
   };
 
   const languages = Object.freeze((desktop.languages() || 'en').split(','));
+  // Commits are optional. Callers must await "saved" before treating a
+  // snapshot as durable. No storage operation runs on the event thread.
+  if (typeof native.queueCommit === 'function') {
+    const pending = new Map();
+    const text = (v, limit) => typeof v === 'string' && v.length <= limit && v.isWellFormed();
+    desktop.saveCommitAsync = async (key, value, expected) => {
+      if (!text(key, 256) || !key || !text(value, 1048576) ||
+          !Array.isArray(expected) || !expected.length || expected.length > 8) return 'invalid';
+      if (pending.size >= 8) return 'busy';
+      let remaining = 8388608 - key.length - value.length - 2;
+      const rows = [], seen = new Set();
+      for (const row of expected) {
+        if (!Array.isArray(row) || row.length !== 2) return 'invalid';
+        const [name, prior] = row;
+        if (!text(name, 256) || !name || seen.has(name) || (prior !== null && !text(prior, 1048576))) return 'invalid';
+        seen.add(name);
+        const part = JSON.stringify([name, prior]);
+        remaining -= part.length + (rows.length ? 1 : 0);
+        if (remaining < 0) return 'invalid';
+        rows.push(part);
+      }
+      if (!seen.has(key)) return 'invalid';
+      const id = native.queueCommit(key, value, '[' + rows.join(',') + ']');
+      if (typeof id === 'string') return id;
+      return new Promise(resolve => pending.set(id, resolve));
+    };
+    page.saveResult = (id, status) => {
+      const resolve = pending.get(id);
+      pending.delete(id);
+      if (resolve) resolve(status);
+    };
+  }
+
   const location = Object.freeze({href: `egret://game/index.html${native.search}`, protocol: 'egret:', host: 'game', hostname: 'game', port: '',
     origin: 'egret://game', pathname: '/index.html', search: native.search, hash: '', toString() { return this.href; }});
   const navigator = {userAgent: `Egret Desktop (${native.platform})`, platform: native.platform, language: languages[0], languages, hardwareConcurrency: native.processors,

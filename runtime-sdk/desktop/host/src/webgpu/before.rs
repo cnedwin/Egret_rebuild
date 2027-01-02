@@ -11,6 +11,7 @@ pub(super) struct Turns {
     pub pump_ms: f64,
     pub page_ms: f64,
     pub sleep_ms: f64,
+    pub dispatch: Option<super::dispatch::Dispatch>,
     pub before_sleep_id: Option<i32>,
     timers: u64,
     timer_ms: f64,
@@ -67,10 +68,10 @@ impl Sample {
         let shown = self.shown.map_or("null", |v| if v { "true" } else { "false" });
         format!(concat!(r#"{{"frame":{},"intervalIndex":{},"intervalMs":{},"previousCaptureMs":{},"previousGpuWaitMs":{},"#,
             r#""showWindowReturned":{},"crossedShowWindow":{},"pacedSleepMs":{:.4},"pumpMs":{:.4},"pageTurnMs":{:.4},{},"#,
-            r#""nativeMs":{:.4},"writeMs":{:.4},"writtenBytes":{},"draws":{},"submits":{},"pipelineWaitMs":{:.4}}}"#),
+            r#""nativeMs":{:.4},"writeMs":{:.4},"writtenBytes":{},"draws":{},"submits":{},"pipelineWaitMs":{:.4}{}}}"#),
             self.frame, index, number(self.interval_index.map(|_| self.gap)), number(self.previous_capture),
             number(self.previous_wait), shown, self.crossed_show, t.sleep_ms, t.pump_ms, t.page_ms, t.timer_json(),
-            w.native_ms, w.write_ms, w.written, w.draws, w.submits, self.pipeline_ms)
+            w.native_ms, w.write_ms, w.written, w.draws, w.submits, self.pipeline_ms, t.dispatch.map_or_else(String::new, |d| format!(r#","dispatch":{}"#, d.json())))
     }
 }
 
@@ -83,6 +84,9 @@ pub(super) struct BeforeFrames {
     largest_upload: Option<Sample>,
     last_shown: Option<bool>,
     slow: Vec<Sample>,
+    key_frames: Vec<Sample>,
+    key_count: u64,
+    worst_key: Option<Sample>,
     count: u64,
     written: u64,
     last_len: usize,
@@ -114,6 +118,13 @@ impl BeforeFrames {
         self.count += 1;
         self.written = self.written.saturating_add(work.written);
         self.first.get_or_insert(item);
+        if let Some(d) = turns.dispatch.filter(|d| d.downs > 0 || d.ups > 0) {
+            self.key_count += 1;
+            if self.key_frames.len() < 256 { self.key_frames.push(item); }
+            if self.worst_key.is_none_or(|old| old.turns.dispatch.is_none_or(|v| d.key_ms > v.key_ms)) {
+                self.worst_key = Some(item);
+            }
+        }
         if item.crossed_show { self.reveal = Some(item); }
         if work.written > self.largest_upload.map_or(0, |x| x.work.written) {
             self.largest_upload = Some(item);
@@ -129,8 +140,13 @@ impl BeforeFrames {
     pub fn json(&self) -> String {
         let sample = |x: Option<Sample>| x.map_or_else(|| "null".into(), |s| s.json());
         let slow: Vec<_> = self.slow.iter().map(Sample::json).collect();
-        format!(r#","beforeFrame":{{"count":{},"writtenBytes":{},"first":{},"revealInterval":{},"largestUpload":{},"slowIntervals":[{}]}}"#,
-            self.count, self.written, sample(self.first), sample(self.reveal), sample(self.largest_upload), slow.join(","))
+        let keys = if self.key_count == 0 { String::new() } else {
+            let rows = self.key_frames.iter().map(Sample::json).collect::<Vec<_>>();
+            format!(r#","keyFrameCount":{},"keyFrames":[{}],"longestKey":{}"#,
+                self.key_count, rows.join(","), sample(self.worst_key))
+        };
+        format!(r#","beforeFrame":{{"count":{},"writtenBytes":{},"first":{},"revealInterval":{},"largestUpload":{},"slowIntervals":[{}]{}}}"#,
+            self.count, self.written, sample(self.first), sample(self.reveal), sample(self.largest_upload), slow.join(","), keys)
     }
 }
 
@@ -237,5 +253,49 @@ mod tests {
         assert_eq!(rows.len(), TIMERS);
         assert_eq!(rows[0].get("id").unwrap().as_f64(), Some(1.0));
         assert_eq!(rows[0].get("ms").unwrap().as_f64(), Some(0.25));
+    }
+
+    #[test]
+    fn key_report_is_bounded_and_retains_the_late_peak_and_the_original_gap() {
+        let mut log = BeforeFrames::default();
+        let mut m = Measure { ready_ms: Some(0.0), ..Measure::default() };
+        log.record(&m, Work::default(), 0.0, None);
+        for frame in 1..=260 {
+            m.frames = frame;
+            m.interval.push(30.0);
+            let d = log.pending.dispatch.get_or_insert_default();
+            d.downs = 1;
+            d.ups = 1;
+            d.input_ms = 20.0;
+            d.key_ms = if frame == 259 { 18.0 } else { 1.0 };
+            d.storage.write.count = 1;
+            d.storage.write.ms = 0.9;
+            d.storage.sync_ms = 0.8;
+            d.audio_ms = 0.25;
+            log.record(&m, Work::default(), 0.0, None);
+            assert!(log.pending.dispatch.is_none());
+        }
+        let value = json::parse(&format!("{{\"devices\":1{}}}", log.json())).unwrap();
+        let report = value.get("beforeFrame").unwrap();
+        assert_eq!(report.get("keyFrameCount").unwrap().as_f64(), Some(260.0));
+        let rows = report.get("keyFrames").unwrap().as_array().unwrap();
+        assert_eq!(rows.len(), 256);
+        let peak = report.get("longestKey").unwrap();
+        assert_eq!(peak.get("intervalIndex").unwrap().as_f64(), Some(258.0));
+        assert_eq!(peak.get("intervalMs").unwrap().as_f64(), Some(30.0));
+        let d = peak.get("dispatch").unwrap();
+        assert_eq!(d.get("keyDispatchMs").unwrap().as_f64(), Some(18.0));
+        assert_eq!(d.get("audioAdvanceMs").unwrap().as_f64(), Some(0.25));
+        assert_eq!(d.get("syncMs").unwrap().as_f64(), Some(0.8));
+        assert_eq!(d.get("saveWrite").unwrap().get("calls").unwrap().as_f64(), Some(1.0));
+    }
+
+    #[test]
+    fn no_key_trace_in_an_uninstrumented_window_sample() {
+        let mut log = BeforeFrames::default();
+        let m = Measure { ready_ms: Some(0.0), ..Measure::default() };
+        log.record(&m, Work::default(), 0.0, Some(true));
+        assert!(!log.json().contains("keyFrames"));
+        assert!(!log.json().contains("dispatch"));
     }
 }

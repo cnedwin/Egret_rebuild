@@ -5,6 +5,8 @@ use super::{Page, Work};
 
 #[path = "before.rs"]
 mod before;
+#[path = "dispatch.rs"]
+mod dispatch;
 use crate::{control, gpu, js, pads, pointer, typing, Measure, Options, SceneFile};
 use std::time::{Duration, Instant};
 use winit::keyboard::ModifiersState;
@@ -172,10 +174,72 @@ impl Session {
         Ok(None)
     }
 
+    // Only after the final frame. Seal the sender, drain and deliver the
+    // final receipts before taking a report. A normal frame never joins.
+    pub fn finish_saves(&mut self) -> Result<(), String> {
+        finish_receipts(&mut self.runtime)
+    }
+
     pub fn describe(&self) -> String {
         let extra = self.before.as_ref().map_or_else(String::new, |report| report.json());
-        format!("{{{},{}{}}}", self.page.json(), self.costs.json(), extra)
+        let commits = self.runtime.state.borrow().save.as_ref().and_then(|s| s.writer.as_ref())
+            .map_or_else(String::new, |w| w.json());
+        format!("{{{},{}{}{}}}", self.page.json(), self.costs.json(), extra, commits)
     }
+}
+
+fn finish_receipts(runtime: &mut js::Runtime) -> Result<(), String> {
+    if let Some(writer) = runtime.state.borrow_mut().save.as_mut().and_then(|s| s.writer.as_mut()) {
+        writer.finish();
+    } else {
+        return Ok(());
+    }
+    Page::deliver_saves(runtime)?;
+    // A receipt continuation can call EgretDesktop.fail without throwing.
+    // No subsequent turn will observe the error on either exit path.
+    match &runtime.state.borrow().failure {
+        Some(failure) => Err(failure.clone()),
+        None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn final_save_receipt_reports_an_explicit_failure_but_allows_a_handled_conflict() {
+    let root = std::env::temp_dir().join(format!("egret-last-receipt-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    for fail in [false, true] {
+        let mut store = crate::save::SaveStore::open(&root).unwrap();
+        assert!(store.write("slot", "original"));
+        store.enqueue(crate::save_queue::Job {
+            key: "slot".into(), value: "wrong".into(), expected: r#"[["slot",null]]"#.into(),
+        }).unwrap();
+        assert!(!store.write("slot", "overtake"));
+        assert!(!store.remove("slot"));
+        assert_eq!(store.read("slot"), r#"{"error":"save-pending"}"#);
+        let assets = crate::assets::Assets::open(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")).unwrap();
+        let mut runtime = js::Runtime::new(js::HostState::new(assets, Some(store), false, true), None);
+        runtime.run_script("receipt.js", r#"
+            globalThis.EgretPage = {saveResult(id, status) {
+                Promise.resolve().then(() => {
+                    globalThis.lastResult = status;
+                    if (globalThis.failOnConflict) EgretDesktop.fail("last receipt");
+                });
+            }};
+        "#).unwrap();
+        if fail {
+            runtime.run_script("fail.js", "globalThis.failOnConflict = true").unwrap();
+        }
+        let result = finish_receipts(&mut runtime);
+        if fail {
+            assert!(result.unwrap_err().contains("last receipt"));
+        } else {
+            result.unwrap();
+        }
+        runtime.run_script("check.js", "if (lastResult !== 'conflict') throw Error(lastResult)").unwrap();
+        assert_eq!(runtime.state.borrow().save.as_ref().unwrap().read("slot"), r#"{"value":"original"}"#);
+    }
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 /// Only device selection leaves the page thread. A scoped worker also joins if
@@ -256,6 +320,7 @@ pub fn run_headless(options: Options, scene: SceneFile, process_start: Instant) 
     };
     measure.phases.push(("runtime", gpu::elapsed_ms(started)));
     let failure = frames(&options, &mut session, &mut gpu, &mut measure, size, scene.frame_rate, process_start).err();
+    let failure = failure.or(session.finish_saves().err());
     measure.webgpu = Some(session.describe());
     let stage = session.page.shown_size();
     let text = crate::report(&options, Some(&gpu), Some(&mut session.runtime), &measure, Some(size), stage, failure.as_deref());
@@ -375,14 +440,22 @@ fn frames(options: &Options, session: &mut Session, gpu: &mut gpu::Gpu, measure:
             let place = pointer::Place { x: 0.0, y: 0.0, width: size.0 * density, height: size.1 * density };
             ctl.inject(&mut session.runtime, measure, ((density, density), density), place)?;
         }
+        let input_start = session.before.as_ref().map(|_| Instant::now());
         input(options, session, measure, index, (size, density), (&mut mouse, &mut modifiers, &mut pad, &mut method))?;
+        if let (Some(start), Some(report)) = (input_start, session.before.as_mut()) {
+            report.pending.dispatch.get_or_insert_default().input_ms = gpu::elapsed_ms(start);
+        }
         if options.lose_device == Some(index) {
             eprintln!("egret: frame {index} takes the GPU device away");
             session.page.lose_devices();
         }
         // Loading turns do not advance the recording. Keep fractional samples across frame boundaries.
+        let audio_start = session.before.as_ref().map(|_| Instant::now());
         session.runtime.state.borrow_mut().audio.advance(1.0 / frame_rate);
         let frame_start = Instant::now();
+        if let (Some(start), Some(report)) = (audio_start, session.before.as_mut()) {
+            report.pending.dispatch.get_or_insert_default().audio_ms = crate::ms(frame_start - start);
+        }
         if let Some(last) = measure.last_frame.replace(frame_start) {
             measure.interval.push(crate::ms(frame_start - last));
         }
@@ -428,14 +501,35 @@ fn input(options: &Options, session: &mut Session, measure: &mut Measure, index:
     for (_, step) in options.mouse_steps.iter().filter(|(at, _)| *at == index) {
         crate::step_mouse(runtime, mouse, *step, ((density, density), density), place, pointer::held(*modifiers), measure)?;
     }
-    for (_, down, code) in options.keys.iter().filter(|(at, ..)| *at == index) {
-        modifiers.set(crate::modifier_of(code), *down);
-        let key = crate::key_of_code(code);
-        let key = if modifiers.shift_key() && key.len() == 1 { key.to_ascii_uppercase() } else { key };
-        let taken = tell_key(runtime, code, &key, *modifiers, *down, false)?;
-        eprintln!("egret: key {} {code} at frame {index} taken={taken}", if *down { "down" } else { "up" });
-        measure.keys_sent += 1;
-        measure.keys_taken += u32::from(taken);
+    let mut keys = options.keys.iter().filter(|(at, ..)| *at == index).peekable();
+    if keys.peek().is_some() {
+        let send = |mut sample: Option<&mut dispatch::Dispatch>| -> Result<(), String> {
+            for (_, down, code) in keys {
+                modifiers.set(crate::modifier_of(code), *down);
+                let key = crate::key_of_code(code);
+                let key = if modifiers.shift_key() && key.len() == 1 { key.to_ascii_uppercase() } else { key };
+                let start = sample.as_ref().map(|_| Instant::now());
+                let taken = tell_key(runtime, code, &key, *modifiers, *down, false)?;
+                let logged = sample.as_ref().map(|_| Instant::now());
+                eprintln!("egret: key {} {code} at frame {index} taken={taken}", if *down { "down" } else { "up" });
+                if let (Some(s), Some(begin), Some(log)) = (sample.as_deref_mut(), start, logged) {
+                    s.key_ms += crate::ms(log - begin);
+                    s.log_ms += gpu::elapsed_ms(log);
+                    if *down { s.downs += 1; } else { s.ups += 1; }
+                }
+                measure.keys_sent += 1;
+                measure.keys_taken += u32::from(taken);
+            }
+            Ok(())
+        };
+        if let Some(report) = session.before.as_mut() {
+            let sample = report.pending.dispatch.get_or_insert_default();
+            let (result, costs) = egret_runtime_native::save_timing::collect(|| send(Some(sample)));
+            sample.storage = costs;
+            result?;
+        } else {
+            send(None)?;
+        }
     }
     for (_, events) in options.typing_steps.iter().filter(|(at, _)| *at == index) {
         method.follow(runtime.state.borrow().field.map(|field| field.id));

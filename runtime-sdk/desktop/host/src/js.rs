@@ -551,7 +551,31 @@ fn bridge_languages(scope: &mut v8::PinScope, _args: v8::FunctionCallbackArgumen
     let value = js_string(scope, &crate::languages::preferred());
     rv.set(value);
 }
+pub(crate) fn queue_commit(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let submit = || {
+        let mut text = |i, limit| {
+            utf16_length(scope, &args, i).filter(|n| *n <= limit).ok_or("invalid")?;
+            string(scope, &args, i).ok_or("invalid")
+        };
+        let job = crate::save_queue::Job {
+            key: text(0, 256)?,
+            value: text(1, 1024 * 1024)?,
+            expected: text(2, crate::save_queue::MAX_BYTES)?,
+        };
+        let state = shared(scope);
+        let mut state = state.borrow_mut();
+        let store = state.save.as_mut().ok_or("failed")?;
+        store.enqueue(job)
+    };
+    let mut submit = submit;
+    match submit() {
+        Ok(id) => rv.set_uint32(id),
+        Err(reason) => rv.set(js_string(scope, reason).into()),
+    }
+}
+
 fn bridge_save_read(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let _save = egret_runtime_native::save_timing::start(egret_runtime_native::save_timing::Part::Read);
     let units = utf16_length(scope, &args, 0);
     let key = string(scope, &args, 0);
     let state = shared(scope);
@@ -563,6 +587,7 @@ fn bridge_save_read(scope: &mut v8::PinScope, args: v8::FunctionCallbackArgument
     rv.set(value);
 }
 fn bridge_save_write(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let _save = egret_runtime_native::save_timing::start(egret_runtime_native::save_timing::Part::Write);
     let key_units = utf16_length(scope, &args, 0);
     let value_units = utf16_length(scope, &args, 1);
     let key = string(scope, &args, 0);
@@ -576,6 +601,7 @@ fn bridge_save_write(scope: &mut v8::PinScope, args: v8::FunctionCallbackArgumen
     rv.set_bool(accepted);
 }
 fn bridge_save_remove(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    let _save = egret_runtime_native::save_timing::start(egret_runtime_native::save_timing::Part::Remove);
     let units = utf16_length(scope, &args, 0);
     let key = string(scope, &args, 0);
     let state = shared(scope);
@@ -1023,6 +1049,7 @@ impl Runtime {
                 }
             }
         };
+        let _checkpoint = egret_runtime_native::save_timing::start(egret_runtime_native::save_timing::Part::Checkpoint);
         self.checkpoint();
         result.map_err(|message| self.report(format!("{object}.{method}: {message}")))
     }

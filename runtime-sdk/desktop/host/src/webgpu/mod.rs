@@ -729,6 +729,7 @@ impl Page {
             passes: Slab::new(), canvases: Vec::new(), stream: None, inbox: Inbox::default(), jobs: jobs::Jobs::new(),
             work: Work::default(), pipelines_built: 0, pipeline_wait_ms: Cell::new(0.0), shader_error: String::new(),
         }));
+        let commits = runtime.state.borrow().virtual_ms.is_none();
         let (kept, search) = (state.clone(), search.to_string());
         runtime.with_global(move |scope, global| {
             scope.set_slot(kept);
@@ -744,6 +745,7 @@ impl Page {
                     native.set(scope, key.into(), function.into());
                 })*};
             }
+            if commits { install!("queueCommit" => js::queue_commit); }
             #[cfg(egret_live_rays)]
             install!(
                 "liveProbe" => live_rays::probe, "liveOpen" => live_rays::open,
@@ -836,7 +838,22 @@ impl Page {
     /// own tasks, among them the clean-up after a collection.
     pub fn turn(&self, runtime: &mut js::Runtime) -> Result<bool, String> {
         runtime.run_platform_tasks();
-        let ran = runtime.call_bool("EgretPage", "turn", &[])?;
+        let mut ran = runtime.call_bool("EgretPage", "turn", &[])?;
+        ran |= Self::deliver_saves(runtime)?;
+        Ok(ran)
+    }
+
+    pub(super) fn deliver_saves(runtime: &mut js::Runtime) -> Result<bool, String> {
+        let mut ran = false;
+        for _ in 0..crate::save_queue::MAX_PENDING {
+            let reply = runtime.state.borrow_mut().save.as_mut()
+                .and_then(|store| store.writer.as_mut()).and_then(|w| w.pop());
+            let Some((id, status)) = reply else { break };
+            // Release the host-state borrow before any promise continuation.
+            runtime.call_void("EgretPage", "saveResult", &[js::Arg::Number(id as f64), js::Arg::Text(status.into())])?;
+            ran = true;
+        }
+        // The final receipts have no later turn to log a rejected promise.
         // Said as a browser says it: the game goes on.
         let refused = runtime.with_global(|scope, _| {
             scope.get_slot::<Rejections>().map_or_else(Vec::new, |rejections| std::mem::take(&mut *rejections.borrow_mut()))
