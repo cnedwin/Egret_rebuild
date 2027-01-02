@@ -254,7 +254,8 @@ async function field(scene, camera, mode) {
     }
   }
   for (const x of [-4, 4]) at(scene, box({ width: 3, height: 7, depth: 2 }), stone, x, 3.5, -22);
-  at(scene, box({ width: 11, height: 1, depth: 2 }), wood, 0, 7, -22);
+  // Overhang the posts so their coplanar faces cannot flicker in the comparison.
+  at(scene, box({ width: 11.4, height: 1, depth: 2.4 }), wood, 0, 7, -22);
   return {
     group,
     update(i) {
