@@ -823,3 +823,18 @@ export function createCharacterAssembly3D(root: Object3D, skeleton: Skeleton3D):
     }
   };
 }
+
+// Picking and draw compaction share this live-row mask without importing playback.
+const liveRows = new WeakMap<InstancedMesh3D, Set<number>>();
+
+export function liveCrowdRows3D(mesh: InstancedMesh3D): ReadonlySet<number> | undefined {
+  return liveRows.get(mesh);
+}
+
+export function setCrowdLive3D(mesh: InstancedMesh3D, index: number, live: boolean): void {
+  let active = liveRows.get(mesh);
+  if (live) {
+    if (!active) liveRows.set(mesh, (active = new Set()));
+    active.add(index);
+  } else if (active?.delete(index) && active.size === 0) liveRows.delete(mesh);
+}

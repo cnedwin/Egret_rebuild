@@ -3,7 +3,6 @@
 // tested in their rest shape; sprites are tested as their camera-facing quad
 // bounds. Results are sorted nearest first.
 import { World3DError, requireFinite3D } from './core3D.js';
-import { liveCrowdRows3D } from './crowdRows3D.js';
 import type { Camera3D } from './Camera3D.js';
 import {
   mat4Invert,
@@ -17,7 +16,7 @@ import {
 } from './math3D.js';
 import type { Geometry3D } from './Geometry3D.js';
 import { isMass3D, massSource3D } from './massSource3D.js';
-import { InstancedMesh3D, Mesh3D, activeInstances3D } from './Mesh3D.js';
+import { InstancedMesh3D, Mesh3D, activeInstances3D, liveCrowdRows3D } from './Mesh3D.js';
 import type { Object3D } from './Object3D.js';
 
 /** What a ray hit: how far, where, the object, its face, its texture coordinate and its instance. */

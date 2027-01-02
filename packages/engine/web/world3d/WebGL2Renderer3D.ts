@@ -3,7 +3,7 @@
 // pass, an opaque pass sorted for minimal state changes, an optional skybox
 // and a back-to-front transparent pass. The renderer owns its context and
 // every GPU object; scene objects stay backend-free.
-import type { TexturePreparationOptions3D } from './texturePreparation3D.js';
+import type { TexturePreparationOptions3D } from './textureResidency3D.js';
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import { detailMaterial3D, detailTier3D, setDetailTier3D } from '../../rendering/world3d/detail3D.js';

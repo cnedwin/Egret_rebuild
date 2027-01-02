@@ -137,12 +137,6 @@ export {
   createAxesHelper3D
 } from './helpers3D.js';
 export type { ContactShadowOptions3D, ScreenLayerOptions3D } from './helpers3D.js';
-export {
-  createCrowdHandoff3D,
-  type CrowdHandoff3D,
-  type CrowdHandoffOptions3D,
-  type CrowdHandoffReason3D
-} from './CrowdHandoff3D.js';
 export { SparseLod3D } from './helpers3D.js';
 export type { SparseLodLevel3D, SparseLodRequest3D } from './helpers3D.js';
 export { isCompressedPixels3D, isBlockPixels3D, COMPRESSED_BLOCK_BYTES_3D, BLOCK_BYTES_3D } from './Texture3D.js';
@@ -350,6 +344,10 @@ export {
 } from './River3D.js';
 export { Wake3D, createWake3D, type WakeOptions3D, type WakeContact3D } from './Wake3D.js';
 export {
+  createCrowdHandoff3D,
+  type CrowdHandoff3D,
+  type CrowdHandoffOptions3D,
+  type CrowdHandoffReason3D,
   AnimationTexture3D,
   SkinnedInstancedMesh3D,
   bakeAnimationTexture3D,

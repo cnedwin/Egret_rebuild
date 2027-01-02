@@ -2,26 +2,6 @@
   "schemaVersion": 1,
   "files": [
     {
-      "path": "packages/engine/rendering/world3d/CrowdHandoff3D.ts",
-      "originRole": "First-party animation handoff between crowd rows and live rigs, independently developed with AI assistance under Apache-2.0.",
-      "criticalComment": true
-    },
-    {
-      "path": "packages/engine/rendering/world3d/crowdRows3D.ts",
-      "originRole": "First-party row ownership for crowd draws and picking, independently developed with AI assistance under Apache-2.0.",
-      "criticalComment": true
-    },
-    {
-      "path": "packages/engine/web/world3d/texturePreparation3D.ts",
-      "originRole": "First-party view texture preparation and cancellation, independently developed with AI assistance under Apache-2.0.",
-      "criticalComment": true
-    },
-    {
-      "path": "packages/engine/web/world3d/textureSlices3D.ts",
-      "originRole": "First-party incremental upload by pixel and block rows, independently developed with AI assistance under Apache-2.0.",
-      "criticalComment": true
-    },
-    {
       "path": "tests/world3d/world3d-adaptive-lod.test.mjs",
       "originRole": "First-party silhouette checks and bounded retry tests, independently developed with AI assistance under Apache-2.0."
     },

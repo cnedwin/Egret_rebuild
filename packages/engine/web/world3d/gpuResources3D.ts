@@ -15,8 +15,13 @@ import {
   SkinnedInstancedMesh3D,
   drawnInstances3D
 } from '../../rendering/world3d/AnimationTexture3D.js';
-import { deviceSource3D, requireSameFaces3D } from './deviceSource3D.js';
-import { textureRows3D, type TextureImage3D, type TextureStage3D } from './textureSlices3D.js';
+import {
+  textureRows3D,
+  type TextureImage3D,
+  type TextureStage3D,
+  deviceSource3D,
+  requireSameFaces3D
+} from './deviceSource3D.js';
 import type { TextureStreamingSettings3D } from './textureStreaming3D.js';
 import { streamBackendWebGL23D } from './streamUpload3D.js';
 import { StreamedTexture3D } from '../../rendering/world3d/StreamedTexture3D.js';
