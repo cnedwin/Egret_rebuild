@@ -194,6 +194,16 @@ test('GD01 every engine name, entry and member a card states exists in the curre
   assert.deepEqual(found, []);
 });
 
+// A desktop global is installed by the player, outside the TypeScript packages.
+test('the desktop save card names a method installed by the WebGPU host', () => {
+  const card = cards.find(item => item.id === 'world3d-pc-webgpu');
+  const source = read('runtime-sdk/desktop/host/src/webgpu/page.js');
+  const method = 'saveCommitAsync';
+  assert.ok(source.includes('desktop.' + method + ' = async (key, value, expected) =>'));
+  assert.ok(card.body.includes('globalThis.EgretDesktop?.' + method));
+  assert.ok(card.triggers.includes('EgretDesktop.' + method));
+});
+
 // Break caught: a card that would pass the check above because the check reads nothing.
 test('GD02 the name check refuses a card that names what is not there', () => {
   const fake = parseCard(
