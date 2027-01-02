@@ -2,7 +2,7 @@
 
 English | [简体中文](../../Cns/docs/api-reference.md)
 
-This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 56 entries, 2373 exports; 90 of them have no sentence in the sources yet.
+This page lists every name that each entry of `@egret/engine` exports: what kind of thing it is, and the first sentence written above it in the sources. It is written by `node tools/api-reference.mjs` from the built declarations, and `tests/repository/api-reference.test.mjs` fails when it is not what they give; do not edit it by hand. 56 entries, 2382 exports; 90 of them have no sentence in the sources yet.
 
 For which entry to import from, see [What to import](entry-points.md).
 
@@ -449,6 +449,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createCloth3D` | function | Makes a sheet of cloth that hangs, folds and blows. |
 | `createConeGeometry3D` | function | Makes a cone. |
 | `createConvexHullShape3D` | function | Build a convex hull shape from a geometry's vertices, or from a flat list of points. |
+| `createCrowdHandoff3D` | function | Hand one actor between a live mixer and an instance. |
 | `createCubeTextureFromEquirect3D` | function | Build a cube texture from an equirectangular panorama. |
 | `createCustomShader3D` | function | Makes a material drawn by shaders of your own. |
 | `createCutscenePlayer3D` | function | Makes a player for a cutscene: a checked one, or a document or JSON text to check. |
@@ -562,6 +563,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `createWaterMaterial3D` | function | The material Water3D uses, for a water surface on your own geometry: a standard material that refracts, with the wave hooks attached. |
 | `createWeather3D` | function | Makes the weather of a scene; dry and still unless told otherwise. |
 | `createWireframeGeometry3D` | function | Line segments for every triangle edge, each drawn once. |
+| `CrowdHandoff3D` | interface | One logical actor with a choice of two renderings and one playback clock. |
+| `CrowdHandoffOptions3D` | interface | A dedicated live rig at the rest pose used to bake the crowd. |
+| `CrowdHandoffReason3D` | type | Why a requested crowd draw kept the live rig. |
 | `CubeTexture3D` | class | Six square faces in +X, -X, +Y, -Y, +Z, -Z order. |
 | `CubicBezierCurve3D` | class | A cubic Bézier curve through four control points. |
 | `Curve3D` | class | Base for every curve: subclasses implement getPoint(t) for t in [0, 1]. |
@@ -979,6 +983,9 @@ For which entry to import from, see [What to import](entry-points.md).
 | `SkinMaterialOptions3D` | interface |  |
 | `SkinnedInstancedMesh3D` | class | Many copies of one skinned mesh in a single draw call, each at its own place in its own clip. |
 | `SkyLight3D` | class | Distant light of every direction: what light probes are lit by. |
+| `SparseLod3D` | class | Distance levels whose original source numbers can have gaps. |
+| `SparseLodLevel3D` | interface | One authored distance level. |
+| `SparseLodRequest3D` | interface | A request belongs to one group and one uninterrupted demand for a source. |
 | `sphereFromBox` | function | The sphere around a box. |
 | `SphereGeometryOptions3D` | interface | A sphere to make: its radius and segments. |
 | `sphereTransform` | function | Moves and scales a sphere by a 4x4 matrix. |
@@ -1248,6 +1255,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `TemporalAAOptions3D` | interface | What `createTemporalAA3D` takes. |
 | `TEXTURE_ASSET_3D` | value | A 2D texture loaded from an image or KTX2 file. |
 | `TextureLoadOptions3D` | interface | Texture loading options; `transcodeKtx2` handles KTX2 payloads the built-in reader cannot use directly. |
+| `TexturePreparationOptions3D` | interface | Limits for one view's first material uploads. |
 | `TextureStreamingInfo3D` | interface | What texture streaming holds and has done on this device. |
 | `TextureStreamingSettings3D` | class | Limits and habits of texture streaming, changed at any time. |
 | `ToneMapping3D` | type | How a renderer maps bright colors into the screen's range. |
@@ -1424,6 +1432,7 @@ For which entry to import from, see [What to import](entry-points.md).
 | `TemporalAAOptions3D` | interface | What `createTemporalAA3D` takes. |
 | `TEXTURE_ASSET_3D` | value | A 2D texture loaded from an image or KTX2 file. |
 | `TextureLoadOptions3D` | interface | Texture loading options; `transcodeKtx2` handles KTX2 payloads the built-in reader cannot use directly. |
+| `TexturePreparationOptions3D` | interface | Limits for one view's first material uploads. |
 | `TextureStreamingInfo3D` | interface | What texture streaming holds and has done on this device. |
 | `TextureStreamingSettings3D` | class | Limits and habits of texture streaming, changed at any time. |
 | `ToneMapping3D` | type | How a renderer maps bright colors into the screen's range. |

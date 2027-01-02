@@ -2251,6 +2251,13 @@ export class PhysicsWorld3D {
   #stamp = 0;
 
   constructor(options: PhysicsWorldOptions3D = {}) {
+    // A computed prototype key keeps the whole solver in rendering-only bundles.
+    // Install the same non-enumerable wheel query only when a world is constructed.
+    Object.defineProperty(this, raycastExcludingBody3D, {
+      value: this.#raycast,
+      configurable: true,
+      writable: true
+    });
     if (options.gravity) this.gravity.set(options.gravity);
     this.fixedStep = requirePositive3D(options.fixedStep ?? 1 / 60, 'fixedStep');
     this.maxSubSteps = Math.min(Math.max(Math.floor(options.maxSubSteps ?? 4), 1), PHYSICS3D_LIMITS.maxSubSteps);
@@ -3628,7 +3635,15 @@ export class PhysicsWorld3D {
     return this[raycastExcludingBody3D](origin, direction, maxDistance, mask);
   }
   /** @internal Skip one body before selecting the nearest hit. */
-  [raycastExcludingBody3D](
+  declare [raycastExcludingBody3D]: (
+    origin: ArrayLike<number>,
+    direction: ArrayLike<number>,
+    maxDistance: number,
+    mask: number,
+    excluded?: RigidBody3D
+  ) => PhysicsRaycastHit3D | undefined;
+
+  #raycast(
     origin: ArrayLike<number>,
     direction: ArrayLike<number>,
     maxDistance: number,

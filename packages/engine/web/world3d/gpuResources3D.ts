@@ -15,7 +15,13 @@ import {
   SkinnedInstancedMesh3D,
   drawnInstances3D
 } from '../../rendering/world3d/AnimationTexture3D.js';
-import { deviceSource3D, requireSameFaces3D } from './deviceSource3D.js';
+import {
+  textureRows3D,
+  type TextureImage3D,
+  type TextureStage3D,
+  deviceSource3D,
+  requireSameFaces3D
+} from './deviceSource3D.js';
 import type { TextureStreamingSettings3D } from './textureStreaming3D.js';
 import { streamBackendWebGL23D } from './streamUpload3D.js';
 import { StreamedTexture3D } from '../../rendering/world3d/StreamedTexture3D.js';
@@ -105,6 +111,7 @@ interface InstanceEntry {
   lastFrame: number;
 }
 interface TextureEntry extends TextureAllocation3D {
+  immutable?: boolean;
   texture: WebGLTexture;
   version: number;
   maxMip: number;
@@ -166,6 +173,7 @@ export class GpuResources3D {
     this.residency = new TextureResidency3D(
       owner,
       (texture, source) => this.prepareChain(texture, source),
+      (texture, source) => this.stageTexture(texture, source, true),
       texture => this.releaseTexture(texture),
       streamBackendWebGL23D({
         gl,
@@ -965,10 +973,117 @@ export class GpuResources3D {
       throw cause;
     }
   }
-  private textureEntry(texture: Texture3D | CubeTexture3D | TextureArray3D): TextureEntry {
+  /** Fill an immutable candidate without exposing its binding or unpack state to the next draw. */
+  stageTexture(texture: Texture3D, image: TextureImage3D, replacement: boolean): TextureStage3D {
+    const gl = this.#gl,
+      target = gl.TEXTURE_2D,
+      rows = textureRows3D(image, false, texture.flipY),
+      srgb = texture.colorSpace === 'srgb',
+      blocks = isBlockPixels3D(image),
+      half = isHalfFloatPixels3D(image),
+      generate = !blocks && !half && texture.mipmaps,
+      maxMip = generate ? Math.floor(Math.log2(Math.max(image.width, image.height))) : rows.levels - 1,
+      format = blocks
+        ? this.compressedFormat(image.format, srgb)
+        : half
+          ? gl.RGBA16F
+          : srgb
+            ? gl.SRGB8_ALPHA8
+            : gl.RGBA8;
+    if (format === undefined) throw new World3DError('WORLD3D_RESOURCE_FAILED', 'unsupported compressed texture');
+    if (Math.max(rows.width, rows.height) > this.#maxTextureSize)
+      throw new World3DError('WORLD3D_BUDGET', 'texture size');
+    let handle: WebGLTexture | null = null,
+      fence: WebGLSync | null = null;
+    return {
+      width: rows.width,
+      height: rows.height,
+      advance: (bytes, until) => {
+        const previous = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null,
+          flip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL) as boolean,
+          premultiply = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) as boolean,
+          alignment = gl.getParameter(gl.UNPACK_ALIGNMENT) as number;
+        try {
+          if (!handle) {
+            handle = gl.createTexture();
+            if (!handle) throw new World3DError('WORLD3D_RESOURCE_FAILED', 'texture storage');
+            gl.bindTexture(target, handle);
+            gl.texStorage2D(target, maxMip + 1, format, rows.width, rows.height);
+            gl.texParameteri(target, gl.TEXTURE_MAX_LEVEL, maxMip);
+            this.applySampler(target, texture);
+          } else gl.bindTexture(target, handle);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+          gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+          const sent = rows.write(bytes, until, ({ level, top, width, height, data }) => {
+            if (blocks) gl.compressedTexSubImage2D(target, level, 0, top, width, height, format, data);
+            else
+              gl.texSubImage2D(
+                target,
+                level,
+                0,
+                top,
+                width,
+                height,
+                gl.RGBA,
+                half ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE,
+                data
+              );
+          });
+          if (rows.done && generate) gl.generateMipmap(target);
+          if (gl.getError() !== gl.NO_ERROR) throw new World3DError('WORLD3D_RESOURCE_FAILED', 'texture upload');
+          if (rows.done) {
+            fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+            if (!fence) throw new World3DError('WORLD3D_RESOURCE_FAILED', 'texture upload fence');
+            gl.flush();
+          }
+          return sent;
+        } finally {
+          gl.pixelStorei(gl.UNPACK_ALIGNMENT, alignment);
+          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, flip);
+          gl.bindTexture(target, previous);
+        }
+      },
+      poll: () => {
+        if (!fence) return 'writing';
+        const status = gl.clientWaitSync(fence, 0, 0);
+        if (status === gl.TIMEOUT_EXPIRED) return 'pending';
+        return !gl.isContextLost() && (status === gl.ALREADY_SIGNALED || status === gl.CONDITION_SATISFIED)
+          ? 'ready'
+          : 'failed';
+      },
+      finish: commit => {
+        if (fence) gl.deleteSync(fence);
+        if (!commit) {
+          if (handle) gl.deleteTexture(handle);
+          return;
+        }
+        if (!replacement) this.releaseTexture(texture);
+        const entry = this.textureEntry(texture, handle!);
+        if (replacement) gl.deleteTexture(entry.texture);
+        entry.texture = handle!;
+        entry.immutable = true;
+        entry.minLod = 0;
+        if (!replacement) {
+          entry.width = rows.width;
+          entry.height = rows.height;
+          entry.maxMip = maxMip;
+          entry.version = texture.version;
+          this.residency.register(texture, entry, rows.width, rows.height, maxMip + 1, image);
+        }
+      }
+    };
+  }
+
+  cached(texture: Texture3D): boolean {
+    return this.#textures.get(texture)?.version === texture.version;
+  }
+
+  private textureEntry(texture: Texture3D | CubeTexture3D | TextureArray3D, prepared?: WebGLTexture): TextureEntry {
     let entry = this.#textures.get(texture);
     if (!entry) {
-      const handle = this.#gl.createTexture();
+      const handle = prepared ?? this.#gl.createTexture();
       if (!handle) throw new World3DError('WORLD3D_CONTEXT_LOST', 'createTexture');
       const created: TextureEntry = {
         texture: handle,
@@ -1016,8 +1131,12 @@ export class GpuResources3D {
       return;
     }
     let entry = this.textureEntry(texture);
-    if (texture instanceof StreamedTexture3D && entry.version > 0 && entry.version !== texture.version) {
-      // The storage of a streamed chain is fixed in size and cannot take the small levels again.
+    if (
+      (entry.immutable || texture instanceof StreamedTexture3D) &&
+      entry.version > 0 &&
+      entry.version !== texture.version
+    ) {
+      // The storage of a staged or streamed chain is fixed in size and cannot take the small levels again.
       this.releaseTexture(texture);
       entry = this.textureEntry(texture);
     }

@@ -4,13 +4,13 @@
 // frames it is between, and the vertex stage looks its bones up in the table.
 // DOM-free: backends upload the table as a float texture or a storage buffer.
 import { Resource3D, World3DError, requireCount3D, requireFinite3D, requirePositive3D } from './core3D.js';
-import { type AnimationClip3D, sampleAnimationTrack3D } from './Animation3D.js';
+import { AnimationMixer3D, type AnimationClip3D, sampleAnimationTrack3D } from './Animation3D.js';
 import type { Geometry3D } from './Geometry3D.js';
 import type { Material3D } from './Material3D.js';
 import type { Camera3D } from './Camera3D.js';
-import { InstancedMesh3D, type Mesh3D, activeInstances3D } from './Mesh3D.js';
-import type { Object3D } from './Object3D.js';
-import { frustumIntersectsSphere, mat4Identity, mat4Invert, mat4Multiply } from './math3D.js';
+import { InstancedMesh3D, Mesh3D, activeInstances3D, liveCrowdRows3D, setCrowdLive3D } from './Mesh3D.js';
+import { Object3D } from './Object3D.js';
+import { frustumIntersectsSphere, mat4Copy, mat4Identity, mat4Invert, mat4Multiply } from './math3D.js';
 
 // sqrt(||A||_1 * ||A||_inf) bounds the stretch even when composed matrices shear.
 function affineScaleBound(m: ArrayLike<number>, o: number): number {
@@ -119,12 +119,7 @@ export class AnimationTexture3D extends Resource3D {
     const last = baked.frames - 1;
     let at = 0;
     if (baked.duration > 0 && last > 0) {
-      let t = time;
-      if (loop) {
-        t %= baked.duration;
-        if (t < 0) t += baked.duration;
-      } else t = t < 0 ? 0 : t > baked.duration ? baked.duration : t;
-      at = (t / baked.duration) * last;
+      at = (clipTime(time, baked.duration, loop) / baked.duration) * last;
     }
     const first = Math.min(Math.floor(at), last);
     out[offset] = baked.start + first;
@@ -312,6 +307,33 @@ export function crowdPoses3D(mesh: SkinnedInstancedMesh3D): CrowdPoses3D | undef
   return mesh['readPoses']();
 }
 
+// The time visible at a seek or step, including before the first update.
+function clipTime(time: number, duration: number, loop: boolean): number {
+  if (duration <= 0) return 0;
+  if (!loop) return Math.min(duration, Math.max(0, time));
+  const at = time % duration;
+  return at < 0 ? at + duration : at;
+}
+
+/** @internal Logical playback, independent of a camera's packed order. */
+export interface CrowdPlayback3D {
+  clip: number;
+  time: number;
+  second: number;
+  secondTime: number;
+  weight: number;
+}
+
+/** @internal Read a row as sampled, without advancing any other row. */
+export function crowdPlayback3D(mesh: SkinnedInstancedMesh3D, index: number, out: CrowdPlayback3D): void {
+  mesh['readPlayback'](index, out);
+}
+
+/** @internal Interpolate the two pairs of stored skin matrices for an attachment. */
+export function crowdSkin3D(mesh: SkinnedInstancedMesh3D, index: number, bone: number, out: Float32Array): void {
+  mesh['readSkin'](index, bone, out);
+}
+
 const FLOATS = 12; // per instance: two frames and a blend for each of two clips, and a bone rotation
 const scratchSphere = new Float32Array(4);
 
@@ -474,7 +496,9 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
   setClipAt(index: number, clip: number | string, options: InstanceClipOptions3D = {}): void {
     this.check(index);
     const resolved = this.resolve(clip),
-      fade = requireFinite3D(options.fade ?? 0, 'fade');
+      fade = requireFinite3D(options.fade ?? 0, 'fade'),
+      time = requireFinite3D(options.time ?? 0, 'time'),
+      speed = requireFinite3D(options.speed ?? 1, 'speed');
     if (fade > 0) {
       // The clip playing now becomes the second one and runs on while its weight drops to nothing.
       this.#clipB[index] = this.#clip[index]!;
@@ -489,8 +513,8 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
       this.#fadeRate[index] = 0;
     }
     this.#clip[index] = resolved;
-    this.#time[index] = requireFinite3D(options.time ?? 0, 'time');
-    this.#speed[index] = requireFinite3D(options.speed ?? 1, 'speed');
+    this.#time[index] = time;
+    this.#speed[index] = speed;
     this.#loop[index] = options.loop === false ? 0 : 1;
     this.write(index);
   }
@@ -510,12 +534,16 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
       this.write(index);
       return;
     }
-    const resolved = this.resolve(clip);
-    if (this.#clipB[index] !== resolved || this.#fadeRate[index]! > 0) {
-      this.#clipB[index] = resolved;
+    const resolved = this.resolve(clip),
+      speed = requireFinite3D(options.speed ?? 1, 'speed');
+    // Changing a standing blend's weight does not restart its clock. An independent
+    // start time can be supplied on the step that detaches it from the first clip.
+    const detach = (this.#flagsB[index]! & 2) !== 0 && options.sync === false && options.time !== undefined;
+    if (this.#clipB[index] !== resolved || this.#fadeRate[index]! > 0 || detach) {
       this.#timeB[index] = requireFinite3D(options.time ?? 0, 'time');
+      this.#clipB[index] = resolved;
     }
-    this.#speedB[index] = requireFinite3D(options.speed ?? 1, 'speed');
+    this.#speedB[index] = speed;
     this.#flagsB[index] = (options.loop === false ? 0 : 1) | (options.sync === false ? 0 : 2);
     this.#weightB[index] = amount;
     this.#fadeRate[index] = 0;
@@ -557,26 +585,14 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
   update(deltaSeconds: number): void {
     const dt = requireFinite3D(deltaSeconds, 'deltaSeconds'),
       clips = this.animations.clips;
-    const step = (time: number, by: number, duration: number, loop: boolean): number => {
-      let t = time + by;
-      if (loop) {
-        if (duration > 0) {
-          t %= duration;
-          if (t < 0) t += duration;
-        } else t = 0;
-      } else t = t < 0 ? 0 : t > duration ? duration : t;
-      return t;
-    };
     for (let i = 0; i < Math.min(this.total, this.capacity); i++) {
       const duration = clips[this.#clip[i]!]!.duration;
-      this.#time[i] = step(this.#time[i]!, dt * this.#speed[i]!, duration, this.#loop[i] === 1);
+      this.#time[i] = clipTime(this.#time[i]! + dt * this.#speed[i]!, duration, this.#loop[i] === 1);
       const second = this.#clipB[i]!;
       if (second >= 0) {
         const other = clips[second]!.duration,
           flags = this.#flagsB[i]!;
-        // A synced clip sits at the same share of its length as the first.
-        if (flags & 2) this.#timeB[i] = duration > 0 ? (this.#time[i]! / duration) * other : 0;
-        else this.#timeB[i] = step(this.#timeB[i]!, dt * this.#speedB[i]!, other, (flags & 1) === 1);
+        if (!(flags & 2)) this.#timeB[i] = clipTime(this.#timeB[i]! + dt * this.#speedB[i]!, other, (flags & 1) === 1);
         if (this.#fadeRate[i]! > 0) {
           this.#weightB[i] = this.#weightB[i]! - this.#fadeRate[i]! * Math.abs(dt);
           if (this.#weightB[i]! <= 0) {
@@ -602,17 +618,28 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
     let drawn = 0;
     // Camera compaction is shared by the shadow draw. Keep all casters
     // until shadow and camera lists can consume separate instance ranges.
-    if (camera && this.#cullRadius !== undefined && !this.castShadow && Number.isFinite(this.cullPadding)) {
+    const live = liveCrowdRows3D(this);
+    const cull = camera && this.#cullRadius !== undefined && !this.castShadow && Number.isFinite(this.cullPadding);
+    if (cull || live) {
       this.#compacting = true;
       this.#compactMatrices ??= new Float32Array(this.capacity * 16);
       this.#compactAnimation ??= new Float32Array(this.capacity * FLOATS);
       if (colors) this.#compactColors ??= new Float32Array(this.capacity * size);
-      this.updateWorldMatrix();
-      camera.updateViewMatrices();
+      if (cull) {
+        this.updateWorldMatrix();
+        camera.updateViewMatrices();
+      }
       const world = this.matrixWorld,
         sphere = scratchSphere;
-      const worldRadius = this.#cullRadius * (1 + Math.max(0, this.cullPadding)) * affineScaleBound(world, 0);
+      const worldRadius = cull
+        ? this.#cullRadius! * (1 + Math.max(0, this.cullPadding)) * affineScaleBound(world, 0)
+        : 0;
       for (let i = 0; i < total; i++) {
+        if (live?.has(i)) continue;
+        if (!cull) {
+          this.place(drawn++, i, size, colors);
+          continue;
+        }
         const o = i * 16;
         const x = m[o + 12]!,
           y = m[o + 13]!,
@@ -671,9 +698,10 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
   }
   private place(slot: number, index: number, size: number, colors: Float32Array | undefined): void {
     if (this.#order) this.#order[slot] = index;
-    this.#compactMatrices!.set(this.instanceMatrices.subarray(index * 16, index * 16 + 16), slot * 16);
-    this.#compactAnimation!.set(this.#animation.subarray(index * FLOATS, index * FLOATS + FLOATS), slot * FLOATS);
-    if (colors) this.#compactColors!.set(colors.subarray(index * size, index * size + size), slot * size);
+    // Avoid two or three temporary array views per row, per pass.
+    for (let i = 0; i < 16; i++) this.#compactMatrices![slot * 16 + i] = this.instanceMatrices[index * 16 + i]!;
+    for (let i = 0; i < FLOATS; i++) this.#compactAnimation![slot * FLOATS + i] = this.#animation[index * FLOATS + i]!;
+    if (colors) for (let i = 0; i < size; i++) this.#compactColors![slot * size + i] = colors[index * size + i]!;
   }
   private resolve(clip: number | string): number {
     const resolved = typeof clip === 'string' ? this.animations.clipIndex(clip) : clip;
@@ -685,6 +713,32 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
     if (!Number.isSafeInteger(index) || index < 0 || index >= this.capacity)
       throw new World3DError('WORLD3D_INPUT_INVALID', 'instance index');
   }
+  private readPlayback(index: number, out: CrowdPlayback3D): void {
+    const clips = this.animations.clips;
+    out.clip = this.#clip[index]!;
+    out.time = clipTime(this.#time[index]!, clips[out.clip]!.duration, this.#loop[index] === 1);
+    out.second = this.#clipB[index]!;
+    out.weight = this.#weightB[index]!;
+    out.secondTime =
+      out.second < 0 ? 0 : clipTime(this.#timeB[index]!, clips[out.second]!.duration, (this.#flagsB[index]! & 3) === 1);
+  }
+  private readSkin(index: number, bone: number, out: Float32Array): void {
+    const { data, stride } = this.animations,
+      a = this.#animation,
+      o = index * FLOATS;
+    const a0 = (a[o]! * stride + bone) * 16,
+      a1 = (a[o + 1]! * stride + bone) * 16,
+      u = a[o + 2]!;
+    const b0 = (a[o + 4]! * stride + bone) * 16,
+      b1 = (a[o + 5]! * stride + bone) * 16,
+      v = a[o + 6]!,
+      w = a[o + 7]!;
+    for (let i = 0; i < 16; i++) {
+      const first = data[a0 + i]! * (1 - u) + data[a1 + i]! * u;
+      const second = data[b0 + i]! * (1 - v) + data[b1 + i]! * v;
+      out[i] = first * (1 - w) + second * w;
+    }
+  }
   private write(index: number): void {
     const a = this.#animation,
       o = index * FLOATS,
@@ -693,7 +747,16 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
     // The fourth float carries two numbers every instance shares: matrices per frame and the look bone.
     a[o + 3] = this.animations.stride + 2048 * (this.#lookBone + 1);
     if (second >= 0) {
-      this.animations.framesAt(second, this.#timeB[index]!, (this.#flagsB[index]! & 1) === 1, a, o + 4);
+      // Setters and seeks publish a drawable pose too. A synced row follows the first
+      // clip's folded phase, including its held end, even before the first update.
+      const flags = this.#flagsB[index]!;
+      if (flags & 2) {
+        const clips = this.animations.clips,
+          duration = clips[this.#clip[index]!]!.duration;
+        const at = clipTime(this.#time[index]!, duration, this.#loop[index] === 1);
+        this.#timeB[index] = duration > 0 ? (at / duration) * clips[second]!.duration : 0;
+      }
+      this.animations.framesAt(second, this.#timeB[index]!, (flags & 3) === 1, a, o + 4);
       a[o + 7] = this.#weightB[index]!;
     } else {
       a[o + 4] = a[o]!;
@@ -734,4 +797,294 @@ export function createSkinnedInstancedMesh3D(
   instanceColorSize: 3 | 4 = 3
 ): SkinnedInstancedMesh3D {
   return new SkinnedInstancedMesh3D(geometry, material, animations, capacity, instanceColorSize);
+}
+
+// A crowd row keeps time even while a rig stands in for it. The choice
+// belongs to the simulation step, before any camera or shadow list is built.
+/** A dedicated live rig at the rest pose used to bake the crowd. Keep the hierarchy and binding fixed. */
+export interface CrowdHandoffOptions3D {
+  readonly crowd: SkinnedInstancedMesh3D;
+  /** Logical row in the crowd, not a row in a camera's compacted draw. */
+  readonly index: number;
+  /** The rig's root supplies the placement. Put it outside the crowd and use a separate root per actor. */
+  readonly root: Object3D;
+  /** The live skinned mesh. Its skeleton order and bind space must match the bake. */
+  readonly mesh: Mesh3D;
+  /** The source clips, in bake order. */
+  readonly clips: readonly AnimationClip3D[];
+  /** Keep the live mixer's rotations whenever both clips contribute, including during a fade. Default false. */
+  readonly keepLiveWhileBlending?: boolean;
+}
+
+/** Why a requested crowd draw kept the live rig. */
+export type CrowdHandoffReason3D =
+  | 'blend'
+  | 'inactive'
+  | 'attachments'
+  | 'animated-placement'
+  | 'visibility'
+  | 'material'
+  | 'instance-color'
+  | 'vertex-colors'
+  | 'uv1'
+  | 'tangent'
+  | 'morphs'
+  | 'transform';
+
+/** One logical actor with a choice of two renderings and one playback clock. */
+export interface CrowdHandoff3D {
+  /** The last choice, initially live. */
+  readonly mode: 'live' | 'baked';
+  /** Present only when a baked request fell back to the rig. */
+  readonly reason: CrowdHandoffReason3D | undefined;
+  /** Call after setting or advancing the crowd, once before drawing any view. Returns the actual choice. */
+  sync(mode: 'live' | 'baked'): 'live' | 'baked';
+  /** Write a bone's world matrix in the chosen pose for a separate attachment, after sync. */
+  boneWorld(bone: number, out: Float32Array): Float32Array;
+  /** Release the row and restore its placement, the rig's rest pose and original visibility. Time stays advanced. */
+  dispose(): void;
+}
+
+const rigs = new WeakSet<Object3D>();
+const rows = new WeakMap<SkinnedInstancedMesh3D, Set<number>>();
+
+function within(node: Object3D, root: Object3D): boolean {
+  for (let at: Object3D | undefined = node; at; at = at.parent) if (at === root) return true;
+  return false;
+}
+
+// Recheck mutable material fields, including coordinate sets that can change without a material version bump.
+function unsupported(
+  crowd: SkinnedInstancedMesh3D,
+  index: number,
+  root: Object3D,
+  mesh: Mesh3D
+): CrowdHandoffReason3D | undefined {
+  if (index >= activeInstances3D(crowd)) return 'inactive';
+  // The handoff owns root.visible, but it must respect hidden parents and a rig that hides its own mesh.
+  for (let at: Object3D | undefined = mesh; at; at = at.parent) if (at !== root && !at.visible) return 'visibility';
+  for (let at: Object3D | undefined = crowd; at; at = at.parent) if (!at.visible) return 'visibility';
+  if (
+    crowd.pickable !== mesh.pickable ||
+    crowd.layers !== mesh.layers ||
+    crowd.castShadow !== mesh.castShadow ||
+    crowd.receiveShadow !== mesh.receiveShadow ||
+    mesh.cullDistance !== Infinity ||
+    crowd.renderOrder !== mesh.renderOrder
+  )
+    return 'visibility';
+  const colors = crowd.instanceColors,
+    size = crowd.instanceColorSize;
+  if (colors) for (let i = 0; i < size; i++) if (colors[index * size + i] !== 1) return 'instance-color';
+  const geometry = mesh.geometry;
+  const morphs = geometry.morphTargets.length;
+  if (
+    morphs !== crowd.geometry.morphTargets.length ||
+    morphs !== crowd.animations.morphCount ||
+    morphs > Math.min(crowd.maxMorphInfluences, mesh.maxMorphInfluences)
+  )
+    return 'morphs';
+  const count = Array.isArray(mesh.material) ? mesh.material.length : 1;
+  if (count !== (Array.isArray(crowd.material) ? crowd.material.length : 1)) return 'material';
+  for (let i = 0; i < count; i++) {
+    const material = mesh.materialAt(i);
+    if (material !== crowd.materialAt(i)) return 'material';
+    if (material.vertexColors && geometry.getAttribute('color')) return 'vertex-colors';
+    // Anisotropic highlights follow authored tangents. A baked draw can only reconstruct a frame from UVs.
+    if (material.extension?.program.needs.includes('tangent') && geometry.getAttribute('tangent')) return 'tangent';
+    if (
+      geometry.getAttribute('uv1') &&
+      (material.emissiveMap?.channel === 1 || material.lightMap?.channel === 1 || material.occlusionMap?.channel === 1)
+    )
+      return 'uv1';
+  }
+  return undefined;
+}
+
+/**
+ * Hand one actor between a live mixer and an instance. Drive time, rate, looping, fades and blends on the crowd
+ * in both modes. A live row is omitted when the crowd compacts, including when it draws every shadow caster.
+ * A baked row follows the mesh's world transform. Matrix interpolation can differ from the live mixer's rotations.
+ * Use boneWorld for props outside the root. Additional renderables under it keep the actor live.
+ */
+export function createCrowdHandoff3D(options: CrowdHandoffOptions3D): CrowdHandoff3D {
+  const { root, mesh, crowd, index, clips, keepLiveWhileBlending } = options;
+  if (
+    !(root instanceof Object3D) ||
+    !(mesh instanceof Mesh3D) ||
+    mesh.isInstanced ||
+    !(crowd instanceof SkinnedInstancedMesh3D) ||
+    crowd.skeleton ||
+    crowd.lookBone !== -1 ||
+    !Number.isSafeInteger(index) ||
+    index < 0 ||
+    index >= crowd.capacity
+  )
+    throw new World3DError('WORLD3D_INPUT_INVALID', 'crowd handoff');
+  const skeleton = mesh.skeleton,
+    table = crowd.animations;
+  if (
+    !skeleton ||
+    skeleton.bones.length !== table.boneCount ||
+    !Array.isArray(clips) ||
+    clips.length !== table.clips.length ||
+    !table.clips.every((entry, i) => entry.name === clips[i]?.name && entry.duration === clips[i]?.duration)
+  )
+    throw new World3DError('WORLD3D_INPUT_INVALID', 'crowd handoff needs the baked skeleton and clips');
+  if (
+    !within(mesh, root) ||
+    within(crowd, root) ||
+    within(root, crowd) ||
+    skeleton.bones.some(bone => !within(bone, root))
+  )
+    throw new World3DError('WORLD3D_HIERARCHY_INVALID', 'crowd handoff needs a separate complete rig');
+  const claimed = rows.get(crowd) ?? new Set<number>();
+  if (rigs.has(root) || claimed.has(index))
+    throw new World3DError('WORLD3D_INPUT_INVALID', 'crowd row or rig already in use');
+
+  // A baked pose is relative to its mesh. It cannot reproduce motion on the way to that mesh.
+  const placement = new Set<string>();
+  for (let at: Object3D | undefined = mesh; at; at = at.parent) {
+    if (at.name) placement.add(at.name);
+    if (at === root) break;
+  }
+  const moves = clips.map((clip: AnimationClip3D) =>
+    clip.tracks.some(track => track.path !== 'weights' && placement.has(track.targetName))
+  );
+  let attachments = false;
+  root.traverse(node => {
+    if ((node.kind === 'mesh' && node !== mesh) || node.kind === 'light') attachments = true;
+  });
+
+  const visible = root.visible,
+    original = crowd.instanceMatrices.slice(index * 16, index * 16 + 16);
+  let mixer: AnimationMixer3D | undefined;
+  const local = new Float32Array(16),
+    pose = new Float32Array(16);
+  const sockets = new Map<number, Float32Array>();
+  const clock: CrowdPlayback3D = { clip: 0, time: 0, second: -1, secondTime: 0, weight: 0 };
+  let mode: 'live' | 'baked' = 'live',
+    reason: CrowdHandoffReason3D | undefined,
+    disposed = false;
+  let first: AnimationClip3D | undefined, second: AnimationClip3D | undefined;
+
+  function sample(mixer: AnimationMixer3D, clip: AnimationClip3D, time: number, weight: number): void {
+    const action = mixer.clipAction(clip);
+    action.time = time;
+    action.weight = weight;
+    action.paused = true;
+    action.play();
+  }
+
+  function poseRig(): void {
+    // restorePose covers every channel ever bound, even after uncache. Restore only the previous
+    // contributors, then rebind when their set changes so retired tracks release their targets.
+    const a = clock.weight < 1 ? clips[clock.clip] : undefined,
+      b = clock.weight > 0 ? clips[clock.second] : undefined;
+    mixer?.restorePose();
+    if (!mixer || first !== a || second?.tracks !== b?.tracks) {
+      mixer = new AnimationMixer3D(root);
+      first = a;
+      // A fade can use two different times of the same clip. The mixer keys actions by clip identity.
+      second = b && { name: b.name, duration: b.duration, tracks: b.tracks };
+    }
+    if (first) sample(mixer, first, clock.time, 1 - clock.weight);
+    if (second) sample(mixer, second, clock.secondTime, clock.weight);
+    mixer.update(0);
+  }
+
+  function prepare(): CrowdHandoffReason3D | undefined {
+    // Two posed matrices blend differently from two local rotations, even at the exact stored frames.
+    if (keepLiveWhileBlending && clock.weight > 0 && clock.weight < 1) return 'blend';
+    if (attachments) return 'attachments';
+    if ((clock.weight < 1 && moves[clock.clip]) || (clock.weight > 0 && moves[clock.second]))
+      return 'animated-placement';
+    const mismatch = unsupported(crowd, index, root, mesh);
+    if (mismatch) return mismatch;
+    crowd.updateWorldMatrix();
+    if (!mat4Invert(local, crowd.matrixWorld)) return 'transform';
+    if (mixer) {
+      mixer.restorePose();
+      mixer = undefined;
+    }
+    mesh.updateWorldMatrix();
+    mat4Multiply(local, local, mesh.matrixWorld);
+    crowd.setMatrixAt(index, local);
+    return undefined;
+  }
+
+  function sync(request: 'live' | 'baked'): 'live' | 'baked' {
+    if (disposed) throw new World3DError('WORLD3D_DISPOSED', 'crowd handoff');
+    if (
+      (request !== 'live' && request !== 'baked') ||
+      crowd.lookBone !== -1 ||
+      crowd.skeleton ||
+      mesh.skeleton !== skeleton
+    )
+      throw new World3DError('WORLD3D_INPUT_INVALID', 'crowd handoff needs an unchanged rig without lookBone');
+    crowdPlayback3D(crowd, index, clock);
+    reason = request === 'baked' ? prepare() : undefined;
+    mode = reason ? 'live' : request;
+    if (mode === 'live') poseRig();
+    setCrowdLive3D(crowd, index, mode === 'live');
+    root.visible = mode === 'live';
+    return mode;
+  }
+
+  sync('live');
+  claimed.add(index);
+  rows.set(crowd, claimed);
+  rigs.add(root);
+  return {
+    get mode() {
+      return mode;
+    },
+    get reason() {
+      return reason;
+    },
+    sync,
+    boneWorld(bone, out) {
+      if (disposed) throw new World3DError('WORLD3D_DISPOSED', 'crowd handoff');
+      if (
+        !Number.isSafeInteger(bone) ||
+        bone < 0 ||
+        bone >= table.boneCount ||
+        !(out instanceof Float32Array) ||
+        out.length < 16
+      )
+        throw new World3DError('WORLD3D_INPUT_INVALID', 'crowd handoff bone or output');
+      if (mode === 'live') {
+        const node = skeleton.bones[bone]!;
+        node.updateWorldMatrix();
+        mat4Copy(out, node.matrixWorld);
+      } else {
+        // Undo the right factors of inverse(meshWorld) * boneWorld * inverseBind * bindMatrix.
+        let socket = sockets.get(bone);
+        if (!socket) {
+          socket = new Float32Array(16);
+          if (
+            !mat4Invert(socket, mesh.bindMatrix) ||
+            !mat4Invert(pose, skeleton.inverseBindMatrices.subarray(bone * 16, bone * 16 + 16))
+          )
+            throw new World3DError('WORLD3D_INPUT_INVALID', 'crowd attachment needs invertible bind matrices');
+          mat4Multiply(socket, socket, pose);
+          sockets.set(bone, socket);
+        }
+        crowdSkin3D(crowd, index, bone, pose);
+        mat4Multiply(out, mesh.matrixWorld, pose);
+        mat4Multiply(out, out, socket);
+      }
+      return out;
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      mixer?.restorePose();
+      root.visible = visible;
+      crowd.setMatrixAt(index, original);
+      setCrowdLive3D(crowd, index, false);
+      rigs.delete(root);
+      claimed.delete(index);
+    }
+  };
 }

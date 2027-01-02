@@ -1,0 +1,18 @@
+---
+id: world3d-detail-handoff
+title: Prepare a view and switch detail without losing a pose
+applies: [world3d]
+triggers: [prepareSceneTextures, createCrowdHandoff3D, SparseLod3D, maxRepackRows, "cutout mip", "贴图预上传", "骨架交接", "稀疏层级"]
+local: []
+evidence:
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-mass-instances.md, line: 166, commit: 3923371e91607d37df506f1017e3afef46caa340, pin: 3923371e91607d37df506f1017e3afef46caa340 }
+engine: 3923371e91607d37df506f1017e3afef46caa340
+---
+
+# Prepare a view and switch detail without losing a pose
+
+- Await `WebGL2Renderer3D.prepareSceneTextures` or `WebGPURenderer3D.prepareSceneTextures` with a stable scene and camera. `TexturePreparationOptions3D` limits work per slice. Time a real draw too. Streaming, image decoding and pipeline preparation have separate lifetimes.
+- Call `createCrowdHandoff3D` with `CrowdHandoffOptions3D` for one logical row and a matching dedicated rig. Advance the crowd once. Call `CrowdHandoff3D.sync` before all views. Read mode and reason (`CrowdHandoffReason3D`), then use boneWorld for props. Set keepLiveWhileBlending for precise mixed rotations. Dispose before reusing a row.
+- Give `SparseLod3D` fixed `SparseLodLevel3D` roots and a ready fallback. Keep the original pending `SparseLodRequest3D`. Commit only if still wanted. Release stale loads yourself. Validate offline simplification against all three silhouettes and inspect thin parts.
+- `MassInstancesOptions3D.maxRepackRows` sets `MassInstances3D.maxRepackRows`. Start at zero. Measure extra row transfers against saved submissions per view and shadow.
+- In tools/encode-textures3d.mjs choose BC7 --alpha-cutoff with the material threshold for cutouts or --orm for linear occlusion, roughness and metallic. Inspect decoded mips.

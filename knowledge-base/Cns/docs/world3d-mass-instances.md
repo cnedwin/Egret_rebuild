@@ -162,3 +162,52 @@ shadowDistances: [25, 25]
 - 导航、物理和导出 `.glb` 不包括它。场景文件把它列在 `skipped` 里。[光照探针的烘焙](world3d-indirect-light.md)会算上探针附近的每一份，用最粗的模型；用 `filter` 可以把整片排除。
 
 例子[森林](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/open-world/forest.mjs)在四平方公里上种了 200,000 棵树，每个部分都有开关，和[开放世界的例子](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/open-world/README.md)一起运行。
+
+## 在打开画面前准备模型和贴图
+
+以下五项都按需启用。准备期间保留原画面，把加载时间、首绘和后续帧分开记。
+
+### 分批上传材质贴图
+
+在具体的 WebGPU 或 WebGL2 渲染器上，先完成文件读取与解码，准备过程中保持相机、物体层级、材质和贴图版本稳定。
+
+```ts
+await renderer.preparePipelines(scene, camera);
+await renderer.prepareSceneTextures(scene, camera, {
+  signal, budgetMs: 2, maxBytesPerSlice: 2 * 1024 * 1024, maxPerSlice: 16
+});
+if (!signal.aborted) renderer.render(scene, camera);
+```
+
+成功后返回的 Promise 不带值。请求失效并被拒绝时，丢弃过期任务。尚未传完的贴图不会对外可见，已完成的资源可能留在缓存。每批至少允许一行像素或一行压缩块。分配、生成多级贴图和驱动工作可能超过 CPU 时间目标。自行提供的 `yieldFrame` 要真正让帧并结束。普通贴图路径处理支持的 CPU 像素数据和压缩块链。`StreamedTexture3D` 已读入的尾链也能分批上传。文件读取和升档另行安排。图片与视频源、立方贴图和渲染目标沿用原绘制路径。切换视角或更换设备后可能要重新准备。
+
+符合条件且显式预备过的静态压缩链超过 8 MiB 也能在压力下调整精度。替换完成前继续使用旧版本。沿用逻辑材质分配量的 64/48 MiB 压力阈值和 96 MiB 临时共存上限，空间不够时等待。这些数值不能用于推断物理显存余量。
+
+### 实时骨架和群体实例共用时钟
+
+每个角色提供独立的静止姿态骨架，绑定空间、骨骼顺序和动作顺序要与烘焙时一致。根节点决定位置，放在群体之外。交接控制器只创建一次。
+
+```ts
+const actor = createCrowdHandoff3D({ crowd, index, root, mesh, clips, keepLiveWhileBlending: true });
+// 群体每步统一推进一次，然后在所有视图绘制前逐人同步。
+crowd.update(dt);
+const actual = actor.sync(near ? 'live' : 'baked');
+actor.boneWorld(gripBone, matrix);
+```
+
+独立道具可用返回的世界矩阵定位。请求烘焙却继续使用实时骨架时，查 `actor.reason`。常见原因包括根位移动画、材质要求顶点色、第二套 UV 或显式切线。烘焙使用采样矩阵插值。两个动作同时有贡献且要求精确混合旋转时，启用上例的混合选项，并为实时绘制留预算。游戏决定切换距离，管理碰撞、道具和资源。复用该行之前调用 `actor.dispose()`。
+
+### 不连续层号与离线检查
+
+向 `SparseLod3D` 传入固定的 `{source, object, distance, ready}` 根节点。层号和距离都从零开始严格递增，至少有一层可绘制。对 0/2/4/5，`sourceFor(3)` 返回 2。`currentSource` 是正在显示的原始层号，`currentLevel` 是紧凑数组下标。首次选择前二者均为 -1。主视图请求缺失层时保留 `pending` 原对象。在场景外准备好资源，若请求仍有效，同步挂到对应根节点并调用 `commit(ticket)`。接受后在下次选择时生效。自行释放过期结果。失败时调用 `cancel(ticket)`。只有 `evict(source)` 返回 true 时才释放该层资源。当前层或唯一可绘制层会保留。应用重建场景时保留原层号表。
+
+对静态、无分组的索引三角网格，`tools/adaptive-lod.mjs` 的 `simplifyStaticLod` 从原网格尝试目标面数，最多再试四次更密的目标。在 `attempts` 中检查三张 128 × 128 投影的交并比、连通区域、孔洞和可选的模型空间测点。失败时借用原网格，仅在接受新网格后由调用方释放新资源。斜视、接缝、阴影和小型活动件还要单独看。
+
+### 绘制次数与材质选择
+
+- 实例组从 `maxRepackRows: 0` 开始。正值允许每个视图在能省绘制时按原序收集静态行。分别记录各相机和投影增加的传输量与节省的绘制次数。
+- 裁切材质使用 `node tools/encode-textures3d.mjs leaves.png --format bc7 --alpha-cutoff 0.5`，正阈值与材质一致。覆盖率在压缩前近似保持，压缩后逐级检查。线性 glTF 遮蔽、粗糙度、金属度合图改用 `--format bc7 --orm`，红蓝取均值，绿色取均方根。其他通道排列需另选滤波方式。
+
+### 四个长期回归场景
+
+构建后执行 `node --test tests/world3d/world3d-detail-scenes.test.mjs`。T1 使用一条普通 4K 压缩链与八条流式链。T2 用 100 匹各 32 骨的自制模型切换姿态。T3 让不连续的模型层延迟就绪。T4 在含 214 个实例的场景中移动相机，观察门前的物体。另有 `mask` 查看叶片。离屏设备对照先用 `node tools/world3d/detail-assets.mjs <新目录>` 生成素材，将这些素材和 `tools/world3d/detail-player.mjs` 交给桌面 WebGPU 打包器。播放器加 `--headless --no-dialog --frames 216 --search "?case=T2&mode=new&length=120"`，同后端换 `mode=base` 重复。先核对 120 条 DETAIL_FRAME 与 DETAIL_SUMMARY，再比末帧图。若准备时间更长，增加宿主总帧数。这里比较不同的工作负载。提交用时和 GPU 绘制用时都不能代表显示器呈现延迟。

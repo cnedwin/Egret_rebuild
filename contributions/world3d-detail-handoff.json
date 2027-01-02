@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "tests/world3d/world3d-adaptive-lod.test.mjs",
+      "originRole": "First-party silhouette checks and bounded retry tests, independently developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-crowd-handoff.test.mjs",
+      "originRole": "First-party crowd handoff regression tests, independently developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-detail-scenes.test.mjs",
+      "originRole": "First-party four synthetic detail scene regressions, independently developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-material-mips.test.mjs",
+      "originRole": "First-party cutout coverage and material mip tests, independently developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-sparse-lod.test.mjs",
+      "originRole": "First-party sparse source transition tests, independently developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tests/world3d/world3d-texture-preparation.test.mjs",
+      "originRole": "First-party staged texture upload and cleanup tests, independently developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tools/adaptive-lod.mjs",
+      "originRole": "First-party adaptive static mesh simplification and silhouette checks, independently developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tools/world3d/detail-assets.mjs",
+      "originRole": "First-party synthetic compressed textures and procedural model generation, independently developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tools/world3d/detail-player.mjs",
+      "originRole": "First-party offscreen scene playback and timing, independently developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "tools/world3d/detail-scenes.mjs",
+      "originRole": "First-party procedural crowd, field, stream and model fixtures, independently developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "guide/cards/world3d/world3d-detail-handoff.txt",
+      "originRole": "First-party offline guide to detail handoff, independently developed with AI assistance under Apache-2.0."
+    },
+    {
+      "path": "changes/world3d-detail-handoff.json",
+      "originRole": "First-party bilingual change note on opt-in detail preparation, independently developed with AI assistance under Apache-2.0."
+    }
+  ],
+  "documents": []
+}

@@ -68,6 +68,53 @@ const passesOf = ({ draws }) => {
   return { shadow, picture };
 };
 
+test('bounded packing keeps raster order, fading rows and shadows across block and camera changes', async t => {
+  const { renderer, recording } = await onWebGPU(t);
+  const path = limit => {
+    const { mass, scene, camera } = wood({ maxRepackRows: limit, blockSize: 6, lines: 42, impostor: false });
+    assert.equal(mass.clone().maxRepackRows, limit);
+    const back = w.createPerspectiveCamera3D({ fov: 43, aspect: 1.2, near: 0.1, far: 400 });
+    back.setPosition(11, 1, -212).lookAt(0, 0, -75);
+    back.choosesLevels = false;
+    return [camera, camera, back, camera, camera, back].map((eye, step) => {
+      if (step === 3) mass.setInstance(14, [1, 0, -28]);
+      if (step === 4) camera.setPosition(23, 0, 0).lookAt(-14, 0, -96);
+      recording.take();
+      renderer.render(scene, eye);
+      const passes = passesOf(recording);
+      const rows = draws =>
+        draws.flatMap(draw => {
+          const buffer = recording.bound(draw, 3, 2);
+          const start = draw.firstInstance * 8;
+          return [draw.count, ...new Uint32Array(buffer.data).slice(start, start + draw.instances * 8)];
+        });
+      // Compare complete instance rows, including both halves of each dissolve.
+      const order = draws =>
+        draws.flatMap(d => {
+          const [indices, ...words] = rows([d]);
+          return Array.from({ length: d.instances }, (_, i) => [indices, ...words.slice(i * 8, i * 8 + 8)]);
+        });
+      return { picture: order(passes.picture), shadow: order(passes.shadow), stats: { ...mass.stats } };
+    });
+  };
+  const raw = path(0);
+  let saved = 0;
+  for (const budget of [1, 64, 420]) {
+    for (const [index, frame] of path(budget).entries()) {
+      const before = raw[index];
+      assert.deepEqual(frame.picture, before.picture);
+      assert.deepEqual(frame.shadow, before.shadow);
+      assert.ok(frame.stats.rowsWritten <= before.stats.rowsWritten + budget * 3);
+      const fewer = before.stats.ranges + before.stats.shadowRanges - frame.stats.ranges - frame.stats.shadowRanges;
+      assert.ok(fewer >= 0);
+      saved += fewer;
+    }
+  }
+  assert.ok(saved > 0);
+  assert.throws(() => wood({ maxRepackRows: -1 }), /maxRepackRows/);
+  assert.throws(() => wood({ maxRepackRows: 0.5 }), /maxRepackRows/);
+});
+
 test('MR01 WebGPU draws each level from the rows that lie on the device, and each shadow map its own', async t => {
   const { recording, renderer } = await onWebGPU(t),
     { scene, camera, mass } = wood();

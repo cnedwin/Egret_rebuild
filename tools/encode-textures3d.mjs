@@ -10,6 +10,8 @@
 // --flip-y                  stores the bottom row first. Files for loadTexture3D and loadStreamedTexture3D on the engine's own
 //                           shapes need it, because loadTexture3D turns a PNG over and cannot turn blocks over.
 //                           Files for a glTF model do not.
+// --alpha-cutoff <0..1>     preserve BC7 cutout coverage before encoding; match the material's positive threshold.
+// --orm                     linear BC7 occlusion / roughness / metallic, with width-aware roughness mips.
 // --invert-normal-y         turns the green of a normal map round.
 // --effort                  how long Basis Universal searches for bc7 and bc6h; 1 when left out.
 // --check                   also reads the file back and prints how far it is from the picture.
@@ -28,6 +30,7 @@ import {
   encodeNormalMap,
   flipRows,
   fromHalf,
+  maskCoverage,
   normalsOf
 } from './lib/textures3d.mjs';
 
@@ -45,6 +48,8 @@ export function readArguments(argv) {
     else if (name === '--out') options.out = value(name, ++i);
     else if (name === '--cube') options.cube = Number(value(name, ++i));
     else if (name === '--effort') options.effort = Number(value(name, ++i));
+    else if (name === '--alpha-cutoff') options.alphaCutoff = Number(value(name, ++i));
+    else if (name === '--orm') options.orm = options.linear = true;
     else if (name === '--linear') options.linear = true;
     else if (name === '--flip-y') options.flip = true;
     else if (name === '--invert-normal-y') options.invert = true;
@@ -61,6 +66,11 @@ export function readArguments(argv) {
   if (options.cube !== undefined && options.flip) throw new TypeError('--flip-y does not go with --cube');
   if (options.linear && options.format !== 'bc7') throw new TypeError('--linear goes with --format bc7');
   if (options.invert && options.format !== 'bc5') throw new TypeError('--invert-normal-y goes with --format bc5');
+  if (
+    options.alphaCutoff !== undefined &&
+    (options.format !== 'bc7' || options.orm || !(options.alphaCutoff > 0 && options.alphaCutoff <= 1))
+  )
+    throw new TypeError('--alpha-cutoff needs a BC7 colour mask, a threshold in (0, 1] and no --orm');
   return { inputs, options };
 }
 
@@ -91,13 +101,15 @@ export async function encodePicture(file, bytes, options) {
     const ktx2 = encodeNormalMap(pixels, width, height, { invertY: options.invert });
     return { ktx2, report: options.check ? await normalReport(pixels, options.invert, ktx2) : undefined };
   }
-  const ktx2 = await encodeColorMap(pixels, width, height, { srgb: !options.linear, effort });
-  return {
-    ktx2,
-    report: options.check
-      ? colorChain(pixels, width, height, !options.linear).length + ' levels; bc7 is not read back here'
-      : undefined
-  };
+  const profile = { srgb: !options.linear, effort, alphaCutoff: options.alphaCutoff, orm: options.orm };
+  const ktx2 = await encodeColorMap(pixels, width, height, profile);
+  if (!options.check) return { ktx2, report: undefined };
+  const chain = colorChain(pixels, width, height, profile.srgb, profile);
+  let report = chain.length + ' levels; bc7 is not read back here';
+  if (profile.alphaCutoff !== undefined)
+    report += '; pre-encode coverage ' + chain.map(l => maskCoverage(l.data, profile.alphaCutoff).toFixed(4)).join('/');
+  if (profile.orm) report += '; linear R occlusion, G RMS roughness, B metallic';
+  return { ktx2, report };
 }
 
 /** Degrees between the directions of a normal map and those its BC5 file gives back. */

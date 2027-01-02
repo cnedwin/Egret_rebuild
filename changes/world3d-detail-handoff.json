@@ -1,0 +1,14 @@
+{
+  "date": "2027-01-02",
+  "en": {
+    "title": "Prepare large textures and switch models while keeping the current pose and view",
+    "body": "Use `prepareSceneTextures` to split eligible uploads before drawing. `createCrowdHandoff3D` keeps a live rig for unsupported material or pose features. `SparseLod3D` holds a drawable level while another loads. Static masses can trade row uploads for fewer draws with `maxRepackRows`. Offline tools check silhouettes and generate BC7 mips for cutouts or packed surface data. All five paths are opt-in. See [preparing detail](docs/world3d-mass-instances.md)."
+  },
+  "zh": {
+    "title": "大贴图可分批预上传，切换模型时保留姿态和可见层",
+    "body": "`prepareSceneTextures` 可在首绘前分批上传适用贴图。`createCrowdHandoff3D` 在烘焙不支持当前材质或姿态时保留实时骨架。`SparseLod3D` 等待新层期间保留可绘制的模型。静态实例可通过 `maxRepackRows` 增加少量行上传来减少绘制。离线工具可检查降面轮廓，并为裁切或打包材质生成 BC7 多级贴图。五项均按需启用。详见[模型与贴图交接](docs/world3d-mass-instances.md)。"
+  },
+  "guide": [
+    "world3d-detail-handoff"
+  ]
+}

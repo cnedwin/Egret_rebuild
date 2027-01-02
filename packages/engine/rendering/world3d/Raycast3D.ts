@@ -16,7 +16,7 @@ import {
 } from './math3D.js';
 import type { Geometry3D } from './Geometry3D.js';
 import { isMass3D, massSource3D } from './massSource3D.js';
-import { InstancedMesh3D, Mesh3D, activeInstances3D } from './Mesh3D.js';
+import { InstancedMesh3D, Mesh3D, activeInstances3D, liveCrowdRows3D } from './Mesh3D.js';
 import type { Object3D } from './Object3D.js';
 
 /** What a ray hit: how far, where, the object, its face, its texture coordinate and its instance. */
@@ -93,8 +93,10 @@ export class Raycaster3D {
     if (geometry.topology !== 'triangles' || !geometry.getAttribute('position')) return;
     if (rayIntersectSphere(this.origin, this.direction, mesh.worldBoundingSphere) < 0) return;
     if (mesh instanceof InstancedMesh3D) {
-      // The instances a draw shows: count read as a whole number from 0 to capacity.
+      // A live rig owns its row even before a camera prepares the next draw. Keep logical hit ids.
+      const live = liveCrowdRows3D(mesh);
       for (let i = 0, active = activeInstances3D(mesh); i < active; i++) {
+        if (live?.has(i)) continue;
         mat4Multiply(instanceWorld, mesh.matrixWorld, mesh.instanceMatrices.subarray(i * 16, i * 16 + 16));
         this.intersectTriangles(mesh, instanceWorld, i, near, far, firstOnly, hits);
       }

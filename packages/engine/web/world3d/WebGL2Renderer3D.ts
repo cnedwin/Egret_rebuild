@@ -3,6 +3,7 @@
 // pass, an opaque pass sorted for minimal state changes, an optional skybox
 // and a back-to-front transparent pass. The renderer owns its context and
 // every GPU object; scene objects stay backend-free.
+import type { TexturePreparationOptions3D } from './textureResidency3D.js';
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
 import { World3DError } from '../../rendering/world3d/core3D.js';
 import { detailMaterial3D, detailTier3D, setDetailTier3D } from '../../rendering/world3d/detail3D.js';
@@ -631,6 +632,31 @@ export class WebGL2Renderer3D implements Renderer3D {
     }
     return programs;
   }
+  /**
+   * Prepare the next view's material Texture3D pixel rows and compressed mip chains, including streamed tails.
+   * Keep the scene and camera stable until ready. Limits are soft for one row, decoding and mip generation.
+   * Browser images, render targets, live ray images, arrays and cubes stay on the normal draw path.
+   * Completed uploads follow their texture's lifetime. Reissue after a device change or source edit.
+   */
+  async prepareSceneTextures(
+    scene: Scene3D,
+    camera: Camera3D,
+    options: TexturePreparationOptions3D = {}
+  ): Promise<void> {
+    const resources = this.#resources;
+    return resources.residency.preparation.run(this, scene, camera, options, {
+      shadowsEnabled: this.shadowsEnabled,
+      check: () => {
+        if (this.#disposed) throw new World3DError('WORLD3D_DISPOSED', 'renderer');
+        if (this.isContextLost || this.#resources !== resources)
+          throw new World3DError('WORLD3D_CONTEXT_LOST', 'texture preparation');
+      },
+      supported: (format, srgb) => resources.compressedFormat(format, srgb) !== undefined,
+      cached: texture => resources.cached(texture),
+      start: (texture, image) => resources.stageTexture(texture, image, false)
+    });
+  }
+
   /**
    * Upload an explicit list of geometries into the normal draw cache, without a draw or
    * shader link. Yield before and between bounded slices, restoring touched GL bindings.

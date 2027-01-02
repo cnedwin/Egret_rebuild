@@ -2,7 +2,10 @@
 // Predict material passes without building a RenderList3D. Building one updates transforms, selects LODs,
 // runs user callbacks and stamps meshes as drawn. Here even a dirty transform stays dirty.
 import type { Camera3D } from '../../rendering/world3d/Camera3D.js';
-import { Lod3D } from '../../rendering/world3d/helpers3D.js';
+import { worldRenderSphere3D } from '../../rendering/world3d/AnimationTexture3D.js';
+import { detailTier3D } from '../../rendering/world3d/detail3D.js';
+import { frustumIntersectsSphere } from '../../rendering/world3d/math3D.js';
+import { Lod3D, chooseLod3D } from '../../rendering/world3d/helpers3D.js';
 import type { Light3D } from '../../rendering/world3d/Light3D.js';
 import type { MassInstances3D } from '../../rendering/world3d/MassInstances3D.js';
 import { isMass3D, massSource3D } from '../../rendering/world3d/massSource3D.js';
@@ -184,4 +187,61 @@ export function* preparationDraws3D(
       }
     }
   }
+}
+
+/** Filter a preparation draw without choosing LODs or invoking user callbacks. Updates world matrices. */
+export function inPreparationView3D(
+  owner: object,
+  mesh: Mesh3D,
+  camera: Camera3D,
+  shadow: boolean,
+  levels: Map<Lod3D, Set<number>>
+): boolean {
+  mesh.updateWorldMatrix();
+  const eye = camera.matrixWorld;
+  for (let node: Object3D = mesh; node.parent; node = node.parent) {
+    const parent = node.parent;
+    if (!(parent instanceof Lod3D)) continue;
+    const level = parent.levels.findIndex(entry => entry.object === node);
+    if (level < 0) continue;
+    // A custom selector is a draw hook. Do not invoke it to guess which level it will choose.
+    if (parent.select !== Lod3D.prototype.select || parent.levelFor !== Lod3D.prototype.levelFor) continue;
+    let chosen = levels.get(parent);
+    if (chosen === undefined) {
+      // Do not traverse a complete subtree or call a custom screen-size hook within a slice.
+      // With no constant radius, consider each visible candidate as the traversal reaches it.
+      const first = parent.levels[0]!;
+      if (
+        first.screenSize !== undefined &&
+        (parent.radius === undefined || parent.screenSizeFor !== Lod3D.prototype.screenSizeFor)
+      )
+        continue;
+      // Cover both RenderList3D's tier and its full-detail subject/near-view fallback without
+      // changing the camera's protection history. Secondary choices never write visibility.
+      const tier = detailTier3D(owner);
+      const scale = tier === 'low' ? 1.6 : tier === 'medium' ? 1.25 : 1;
+      const full = parent.levelFor(eye[12]!, eye[13]!, eye[14]!, camera);
+      chosen = new Set([full]);
+      if (scale > 1) chosen.add(chooseLod3D(parent, eye[12]!, eye[13]!, eye[14]!, camera, scale, false));
+      // Hysteresis may retain the current level or an intermediate one across close thresholds.
+      const band = parent.hysteresis ?? (first.screenSize === undefined ? 0 : 0.1);
+      const current = parent.currentLevel;
+      if (camera.choosesLevels && band > 0 && current >= 0 && current < parent.levels.length) {
+        const last = Math.max(current, ...chosen);
+        for (let i = Math.min(current, ...chosen); i <= last; i++) chosen.add(i);
+      }
+      levels.set(parent, chosen);
+    }
+    if (!chosen.has(level)) return false;
+  }
+  // A pose or a draw hook can replace these bounds on the first actual draw.
+  if (mesh.skeleton || mesh.beforeRender) return true;
+  const bounds = worldRenderSphere3D(mesh);
+  if (!bounds || bounds[3]! < 0) return true;
+  if (
+    mesh.cullDistance < Infinity &&
+    Math.hypot(bounds[0]! - eye[12]!, bounds[1]! - eye[13]!, bounds[2]! - eye[14]!) - bounds[3]! > mesh.cullDistance
+  )
+    return false;
+  return shadow || !mesh.frustumCulled || frustumIntersectsSphere(camera.frustum, bounds);
 }
