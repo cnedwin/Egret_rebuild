@@ -515,9 +515,9 @@ async function residencyProbe(t, backend) {
   stand(t, 'matchMedia', () => ({ matches: true }));
   const state = { copies: [], retired: [], bound: [], hold: false, fail: false, throwCopy: false };
   let canvas, api, lose, restore;
-  const copy = (handle, mip, width, data) => {
+  const copy = (handle, mip, width, data, bytes = data.byteLength) => {
     if (state.throwCopy) throw new Error('assigned compressed upload failure');
-    state.copies.push({ handle, mip, width, marker: data[0] });
+    state.copies.push({ handle, mip, width, marker: data[0], bytes });
   };
   if (backend === 'webgl2') {
     api = webgl2;
@@ -532,6 +532,10 @@ async function residencyProbe(t, backend) {
       getUniformLocation: () => ({}),
       bindTexture(target, handle) {
         if (target === gl.TEXTURE_2D) bound = handle;
+      },
+      compressedTexSubImage2D(_target, mip, _x, _y, width, _height, _format, data) {
+        copy(bound, mip, width, data);
+        bound.compressed = true;
       },
       compressedTexImage2D(_target, mip, _format, width, _height, _border, data) {
         copy(bound, mip, width, data);
@@ -563,7 +567,7 @@ async function residencyProbe(t, backend) {
       device.queue.writeTexture = ({ texture, mipLevel }, data, layout, size) => {
         if (!texture.format.startsWith('etc2')) return;
         texture.destroy = () => state.retired.push(texture);
-        copy(texture, mipLevel, size[0], new Uint8Array(data, layout.offset));
+        copy(texture, mipLevel, size[0], new Uint8Array(data, layout.offset), layout.bytesPerRow * layout.rowsPerImage);
       };
       device.createBindGroup = ({ entries }) => {
         const handle = entries[1]?.resource.texture;
@@ -617,6 +621,8 @@ async function residencyProbe(t, backend) {
   const offscreen = target => app.renderer.render(scene, camera, target);
   return {
     app,
+    scene,
+    camera,
     source,
     map,
     pressure,
@@ -634,6 +640,321 @@ async function residencyProbe(t, backend) {
 }
 
 for (const backend of ['webgl2', 'webgpu']) {
+  test(backend + ' keeps early uploads through a long preparation with a different loading view', async t => {
+    const { app, camera, material, source, pressure, makeTexture, stats, state, draw } = await residencyProbe(
+      t,
+      backend
+    );
+    material.map = undefined;
+    await draw();
+    const next = new Scene3D();
+    for (let i = 0; i < 2; i++) {
+      const surface = createStandardMaterial3D({ map: makeTexture(source), alphaMode: 'mask' });
+      next.addChild(new Mesh3D(pressure.geometry, surface));
+      t.after(() => surface.dispose());
+    }
+    let loadingFrames = 0;
+    await app.renderer.prepareSceneTextures(next, camera, {
+      maxBytesPerSlice: 4096,
+      yieldFrame: async () => {
+        if (stats().residentBytes > 64 * 1024 * 1024) loadingFrames++;
+        await draw();
+      }
+    });
+    assert.ok(loadingFrames > 120);
+    assert.equal(stats().evictions, 0);
+    const sent = state.copies.length;
+    app.renderer.render(next, camera);
+    assert.equal(state.copies.length, sent, 'both prepared chains survived until the first draw');
+    await draw(124);
+    assert.equal(stats().evictions, 2, 'the preparation released its claims');
+  });
+
+  test(backend + ' skips an oversized replacement when a smaller chain fits the same peak', async t => {
+    const { app, scene, camera, material, add, makeTexture, stats, draw } = await residencyProbe(t, backend);
+    const chain = edge =>
+      makeTexture({
+        width: edge,
+        height: edge,
+        format: 'etc2-rgba8',
+        levels: Array.from(
+          { length: 1 + Math.log2(edge) },
+          (_, mip) => new Uint8Array(Math.ceil((edge >> mip) / 4) ** 2 * 16)
+        )
+      });
+    // 68.5 MiB of ordinary pictures and 26.67 MiB of compressed chains. Only the 512 tail fits.
+    add(makeTexture({ width: 1536, height: 768 }, { mipmaps: false }));
+    material.map = chain(4096);
+    const small = chain(2048);
+    add(small);
+    await app.renderer.prepareSceneTextures(scene, camera, { yieldFrame: async () => {} });
+    const tail = small.source.levels.slice(2).reduce((sum, row) => sum + row.byteLength, 0);
+    await draw(2);
+    assert.equal(stats().pendingBytes, tail);
+    await draw(5);
+    assert.ok(stats().replacements >= 1);
+    assert.ok(stats().peakBytes <= 96 * 1024 * 1024);
+  });
+
+  test(backend + ' rechecks disposal and cancellation before a resumed write', async t => {
+    const { app, scene, camera, material, source, pressure, makeTexture, stats, state } = await residencyProbe(
+      t,
+      backend
+    );
+    pressure.visible = false;
+    for (const dispose of [true, false]) {
+      const texture = (material.map = makeTexture(source));
+      const controller = new AbortController();
+      const start = state.copies.length;
+      await assert.rejects(
+        app.renderer.prepareSceneTextures(scene, camera, {
+          signal: controller.signal,
+          maxBytesPerSlice: 4096,
+          yieldFrame: async () => {
+            if (state.copies.length === start + 1) {
+              // Race the two promise continuations, after the poll but before the next batch.
+              queueMicrotask(() => queueMicrotask(() => (dispose ? texture.dispose() : controller.abort())));
+            }
+          }
+        }),
+        { code: dispose ? 'WORLD3D_DISPOSED' : 'WORLD3D_RESOURCE_FAILED' }
+      );
+      assert.equal(state.copies.length - start, 1, 'no second write after retirement');
+      assert.equal(stats().pendingBytes, 0);
+      assert.equal(state.retired.filter(handle => handle === state.copies[start].handle).length, 1);
+    }
+  });
+
+  test(backend + ' charges the allocated compressed extent while uploading only authored blocks', async t => {
+    const { app, scene, camera, material, pressure, makeTexture, stats, state, draw } = await residencyProbe(
+      t,
+      backend
+    );
+    pressure.visible = false;
+    const source = {
+      width: 18,
+      height: 18,
+      format: 'etc2-rgba8',
+      levels: [25, 9, 1, 1, 1].map(blocks => new Uint8Array(blocks * 16))
+    };
+    const texture = (material.map = makeTexture(source));
+    const expected = backend === 'webgpu' ? 640 : 592;
+    let pending = 0;
+    await app.renderer.prepareSceneTextures(scene, camera, {
+      yieldFrame: async () => {
+        pending = Math.max(pending, stats().pendingBytes);
+      }
+    });
+    assert.equal(
+      state.copies.reduce((n, row) => n + row.bytes, 0),
+      592
+    );
+    assert.equal(pending, expected);
+    assert.equal(stats().residentBytes, expected);
+    assert.equal(stats().peakBytes, expected);
+    texture.dispose();
+    assert.equal(stats().residentBytes, 0);
+    material.map = makeTexture(source);
+    await draw();
+    assert.equal(stats().residentBytes, expected, 'a direct draw accounts for the same allocation');
+  });
+
+  test(
+    backend + ' prepares a large static chain in rows, protects the current binding and retries a failed restoration',
+    async t => {
+      const { app, scene, camera, stats, draw, offscreen, pressure, state, material, makeTexture, large, add } =
+        await residencyProbe(t, backend);
+      const levels = Array.from({ length: 13 }, (_, mip) =>
+        new Uint8Array(Math.ceil(Math.max(1, 4096 >> mip) / 4) ** 2 * 8).fill(mip + 1)
+      );
+      const full = levels.reduce((total, data) => total + data.length, 0);
+      const small = full - levels[0].length - levels[1].length;
+      const map = (material.map = makeTexture({ width: 4096, height: 4096, levels, format: 'etc2-rgb8' }));
+      const other = add(map);
+      const { renderer } = app;
+      const budget = 512 * 1024;
+      let cursor = 0,
+        total = 0;
+      const checkSlice = async () => {
+        const bytes = state.copies.slice(cursor).reduce((sum, row) => sum + row.bytes, 0);
+        if (bytes) {
+          assert.equal(stats().pendingBytes, full, 'the whole allocation counts while only part has been sent');
+          assert.equal(stats().residentBytes, 0);
+        }
+        assert.ok(bytes <= budget);
+        total += bytes;
+        cursor = state.copies.length;
+      };
+      pressure.visible = false;
+      await renderer.prepareSceneTextures(scene, camera, { yieldFrame: checkSlice, maxBytesPerSlice: budget });
+      assert.equal(total, full);
+      assert.deepEqual(state.bound, [], 'warming does not draw');
+      assert.equal(stats().residentBytes, full, 'shared by both materials');
+      const original = state.copies[0].handle;
+      assert.ok(state.copies.every(row => row.handle === original && row.marker === row.mip + 1));
+      await renderer.prepareSceneTextures(scene, camera, { yieldFrame: checkSlice });
+      await draw();
+      assert.equal(state.copies.length, cursor, 'first binding already resident');
+      assert.ok(state.bound.includes(original));
+      const target = new RenderTarget3D(32, 16);
+      t.after(() => target.dispose());
+      pressure.visible = true;
+      await draw(3);
+      assert.equal(stats().pendingBytes, small);
+      const stale = state.copies.at(-1).handle;
+      other.material.alphaMode = 'mask';
+      other.material.touch();
+      offscreen(target);
+      other.visible = false;
+      await draw(3);
+      assert.equal(stats().pendingBytes, 0);
+      assert.ok(state.retired.includes(stale));
+      assert.ok(!state.bound.includes(stale));
+      assert.ok(!state.retired.includes(original), 'another view protected the full chain');
+      await draw(14);
+      assert.equal(stats().replacements, 1);
+      assert.equal(stats().residentBytes, large.source.width ** 2 * 4 + small);
+      const compact = state.copies.at(-1).handle;
+      assert.ok(state.bound.includes(compact));
+      pressure.visible = false;
+      large.dispose();
+      state.fail = true;
+      await draw(6);
+      assert.equal(stats().failures, 1);
+      assert.equal(stats().pendingBytes, 0);
+      assert.equal(stats().residentBytes, small);
+      assert.ok(!state.retired.includes(compact));
+      const failed = state.copies.at(-1).handle;
+      assert.ok(state.retired.includes(failed));
+      assert.ok(!state.bound.includes(failed));
+      state.fail = false;
+      const sent = stats().replacementUploadBytes;
+      for (let frame = 0; frame < 160 && stats().replacements < 2; frame++) {
+        const before = stats().replacementUploadBytes;
+        await draw();
+        assert.ok(stats().replacementUploadBytes - before <= 8 * 1024 * 1024);
+      }
+      assert.equal(stats().replacementUploadBytes - sent, full);
+      assert.equal(stats().replacements, 2);
+      assert.equal(stats().residentBytes, full);
+      assert.equal(stats().peakBytes, 64 * 1024 * 1024 + full + small);
+      assert.ok(stats().peakBytes <= 96 * 1024 * 1024);
+      const restored = state.copies.at(-1).handle;
+      assert.ok(state.bound.includes(restored));
+      assert.ok(state.copies.filter(row => row.handle === restored).every(row => row.marker === row.mip + 1));
+      map.dispose();
+      for (const handle of [original, stale, compact, failed, restored])
+        assert.equal(state.retired.filter(value => value === handle).length, 1);
+      assert.equal(stats().residentBytes, 0);
+    }
+  );
+
+  test(backend + ' counts both a first upload and a simultaneous automatic replacement', async t => {
+    const { app, camera, stats, draw, state, source, makeTexture, pressure } = await residencyProbe(t, backend);
+    await draw();
+    const next = new Scene3D();
+    const material = createStandardMaterial3D({ map: makeTexture(source) });
+    next.addChild(new Mesh3D(pressure.geometry, material));
+    t.after(() => material.dispose());
+    const full = source.levels.reduce((size, data) => size + data.byteLength, 0);
+    const small = source.levels[2].byteLength + source.levels[3].byteLength;
+    const before = stats().residentBytes;
+    let overlap = false;
+    await app.renderer.prepareSceneTextures(next, camera, {
+      maxBytesPerSlice: 65536,
+      yieldFrame: async () => {
+        if (overlap || !stats().pendingBytes) return;
+        overlap = true;
+        assert.equal(stats().pendingBytes, full);
+        await draw();
+        assert.equal(stats().pendingBytes, full + small);
+        assert.equal(stats().peakBytes, before + full + small);
+      }
+    });
+    assert.ok(overlap);
+    assert.equal(stats().pendingBytes, small);
+    assert.equal(stats().residentBytes, before + full);
+    await draw(3);
+    assert.equal(stats().pendingBytes, 0);
+    assert.equal(stats().replacements, 1);
+    assert.ok(state.retired.length > 0);
+  });
+
+  test(backend + ' keeps the old texture after a timed out first upload of an edited source', async t => {
+    const { scene, camera, app, map, stats, pressure, state, draw, source } = await residencyProbe(t, backend);
+    pressure.visible = false;
+    await draw();
+    const original = state.copies[0].handle;
+    const full = stats().residentBytes;
+    state.hold = true;
+    map.setSource({ ...source, levels: source.levels.slice(0, 1) });
+    const bytes = source.levels[0].byteLength;
+    let turns = 0;
+    await assert.rejects(
+      app.renderer.prepareSceneTextures(scene, camera, {
+        yieldFrame: async () => {
+          if (!stats().pendingBytes) return;
+          turns++;
+          assert.equal(stats().residentBytes, full);
+          assert.equal(stats().pendingBytes, bytes);
+        }
+      }),
+      { code: 'WORLD3D_RESOURCE_FAILED' }
+    );
+    assert.ok(turns >= 120);
+    const pending = state.copies.at(-1).handle;
+    assert.ok(!state.bound.includes(pending));
+    assert.ok(state.retired.includes(pending));
+    assert.ok(!state.retired.includes(original));
+    assert.equal(stats().peakBytes, full + bytes);
+    assert.equal(stats().pendingBytes, 0);
+    state.hold = false;
+    state.resume?.();
+    await app.renderer.prepareSceneTextures(scene, camera, { yieldFrame: async () => {} });
+    assert.ok(state.retired.includes(original));
+    assert.equal(stats().residentBytes, bytes);
+    await draw();
+    assert.ok(state.bound.includes(state.copies.at(-1).handle));
+  });
+
+  test(backend + ' retires a sliced first upload on abort, edit, disposal or device loss', async t => {
+    const { scene, camera, app, map, stats, pressure, state, lose, restore } = await residencyProbe(t, backend);
+    const { renderer } = app;
+    pressure.visible = false;
+    const partial = async (action, code) => {
+      const first = state.copies.length;
+      let acted = false;
+      const controller = new AbortController();
+      await assert.rejects(
+        renderer.prepareSceneTextures(scene, camera, {
+          signal: controller.signal,
+          maxBytesPerSlice: 8192,
+          yieldFrame: async () => {
+            if (first === state.copies.length || acted) return;
+            acted = true;
+            await action(controller);
+          }
+        }),
+        { code }
+      );
+      assert.ok(acted);
+      assert.equal(stats().pendingBytes, 0);
+      assert.equal(stats().residentBytes, 0);
+      const handle = state.copies[first].handle;
+      assert.ok(!state.bound.includes(handle));
+      assert.equal(state.retired.filter(value => value === handle).length, code === 'WORLD3D_CONTEXT_LOST' ? 0 : 1);
+    };
+    await partial(controller => controller.abort(), 'WORLD3D_RESOURCE_FAILED');
+    await partial(() => map.touch(), 'WORLD3D_RESOURCE_FAILED');
+    await partial(async () => {
+      const previous = renderer.device;
+      lose();
+      if (restore) restore();
+      else await until(() => !renderer.isDeviceLost && renderer.device !== previous, 'restored while preparing');
+    }, 'WORLD3D_CONTEXT_LOST');
+    await partial(() => map.dispose(), 'WORLD3D_DISPOSED');
+  });
+
   test(
     backend + ' stages a smaller native chain once and restores the original levels when pressure clears',
     async t => {

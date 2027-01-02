@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the WebGL2 and WebGPU world3d entries both export: everything but the renderer. It loads no WebGL2 or
 // WebGPU renderer module, so each entry still loads only its own backend.
+export type { TexturePreparationOptions3D } from './texturePreparation3D.js';
 export type { Renderer3D, Renderer3DInfo, ToneMapping3D } from './frame3D.js';
 export { OrbitControls3D, createOrbitControls3D } from './OrbitControls3D.js';
 export type { OrbitControlsOptions3D } from './OrbitControls3D.js';

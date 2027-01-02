@@ -53,6 +53,8 @@ export interface MassInstancesOptions3D {
   readonly capacity: number;
   /** Edge of the squares, along X and Z, that are culled as one. 64 by default. */
   readonly blockSize?: number;
+  /** Extra static rows per view to gather when that saves draws. Zero (default) keeps full blocks on the device. */
+  readonly maxRepackRows?: number;
   /** See `MassInstances3D.fade`. 0.1 by default. */
   readonly fade?: number;
   /** See `MassInstances3D.shadowDistance`. No limit by default. */
@@ -93,6 +95,7 @@ export class MassInstances3D extends Mesh3D {
   readonly levels: readonly MassLevel3D[];
   readonly capacity: number;
   readonly blockSize: number;
+  readonly maxRepackRows: number;
   #fade = 0;
   readonly #reach = new Float32Array(4);
   #distanceScale = 1;
@@ -166,6 +169,7 @@ export class MassInstances3D extends Mesh3D {
     this.levels = Object.freeze(levels.map(level => Object.freeze({ ...level })));
     this.capacity = requireCount3D(options.capacity, 'capacity', MESH3D_LIMITS.maxInstances);
     this.blockSize = requirePositive3D(options.blockSize ?? 64, 'blockSize');
+    this.maxRepackRows = requireCount3D(options.maxRepackRows ?? 0, 'maxRepackRows', MESH3D_LIMITS.maxInstances);
     this.fade = options.fade ?? 0.1;
     this.#solid = levels[levels.length - 1]!.impostor ? levels.length - 1 : levels.length;
     this.shadowDistance = options.shadowDistance ?? Infinity;
@@ -415,6 +419,7 @@ export class MassInstances3D extends Mesh3D {
       levels: this.levels,
       capacity: this.capacity,
       blockSize: this.blockSize,
+      maxRepackRows: this.maxRepackRows,
       fade: this.#fade,
       shadowDistance: this.#shadowDistance,
       shadowLevelBias: this.#shadowLevelBias,
@@ -515,7 +520,8 @@ export class MassInstances3D extends Mesh3D {
       scratchPlanes,
       this.#eye,
       view,
-      this.#picked
+      this.#picked,
+      this.maxRepackRows
     );
     return view;
   }

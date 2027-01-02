@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // One renderer and device generation own the material cache. Never retain a second CPU image.
 import { detailMaterial3D, detailMip3D, detailTexture3D, detailTier3D } from '../../rendering/world3d/detail3D.js';
+import { TexturePreparation3D } from './texturePreparation3D.js';
+import type { TextureImage3D, TextureStage3D } from './textureSlices3D.js';
 import type { Renderer3DInfo } from './frame3D.js';
 import type { Material3D } from '../../rendering/world3d/Material3D.js';
 import { StreamedTexture3D } from '../../rendering/world3d/StreamedTexture3D.js';
@@ -11,7 +13,13 @@ import {
   type TextureStreamingSettings3D
 } from './textureStreaming3D.js';
 import type { RenderList3D } from '../../rendering/world3d/RenderList3D.js';
-import { BLOCK_BYTES_3D, isBlockPixels3D, Texture3D, type BlockPixels3D } from '../../rendering/world3d/Texture3D.js';
+import {
+  BLOCK_BYTES_3D,
+  isBlockPixels3D,
+  isHalfFloatPixels3D,
+  Texture3D,
+  type BlockPixels3D
+} from '../../rendering/world3d/Texture3D.js';
 
 // These are logical material allocations, not a guess at free physical memory. Leave room for both copies.
 const MiB = 1024 * 1024;
@@ -49,7 +57,7 @@ interface Transfer {
   page: Page;
   first: number;
   bytes: number;
-  candidate: TextureReplacement3D;
+  candidate: TextureReplacement3D | TextureStage3D;
   started: number;
 }
 
@@ -66,13 +74,20 @@ function byteSize(width: number, height: number, levels: number, source: Texture
   return bytes;
 }
 
-// Replacements must be reversible within one upload allowance. Whole base blocks after either drop
-// keep the authored dimensions and UVs identical on both backends. Updates opt out for this texture's life.
-function recoverable(texture: Texture3D, bytes: number): boolean {
+// The allocation is complete before the first row, even if submitting it takes several frames.
+function preparedBytes(image: TextureImage3D, mipmaps: boolean, width: number, height: number): number {
+  if (isBlockPixels3D(image)) return byteSize(width, height, image.levels.length, image);
+  if (isHalfFloatPixels3D(image)) return 2 * byteSize(width, height, 1 + (image.mips?.length ?? 0), image);
+  return byteSize(width, height, mipmaps ? 1 + Math.floor(Math.log2(Math.max(width, height))) : 1, image);
+}
+
+// Only explicitly prepared chains may need more than one upload allowance. Whole base blocks after
+// either drop keep the authored dimensions and UVs identical. Updates opt out for this texture's life.
+function recoverable(texture: Texture3D, bytes: number, prepared: boolean): boolean {
   const source = texture.source;
   return (
     texture.version === 1 &&
-    bytes <= uploadLimit &&
+    bytes <= (prepared ? peakLimit : uploadLimit) &&
     !texture.flipY &&
     detailTexture3D(texture) &&
     isBlockPixels3D(source) &&
@@ -115,6 +130,11 @@ const adaptiveMaterial: (material: Material3D, view: RenderList3D) => boolean = 
 export class TextureResidency3D {
   /** Textures read level by level from their files. They have a budget and counters of their own. */
   readonly streaming: TextureStreaming3D;
+  readonly preparation = new TexturePreparation3D(preparedBytes, change => {
+    const counts = this.#counts;
+    counts.pendingBytes += change;
+    counts.peakBytes = Math.max(counts.peakBytes, counts.residentBytes + counts.pendingBytes);
+  });
   readonly #pages = new Map<Texture3D, Page>();
   #pending: Transfer | undefined;
   #frame = 0;
@@ -135,6 +155,7 @@ export class TextureResidency3D {
   constructor(
     readonly owner: object,
     readonly prepare: (texture: Texture3D, source: BlockPixels3D) => TextureReplacement3D,
+    readonly stage: (texture: Texture3D, source: BlockPixels3D) => TextureStage3D,
     readonly evict: (texture: Texture3D) => void,
     stream: StreamBackend3D,
     settings: TextureStreamingSettings3D
@@ -172,21 +193,34 @@ export class TextureResidency3D {
     });
   }
 
-  register(texture: Texture3D, entry: TextureAllocation3D, width: number, height: number, levels: number): void {
+  register(
+    texture: Texture3D,
+    entry: TextureAllocation3D,
+    width: number,
+    height: number,
+    levels: number,
+    prepared?: TextureImage3D
+  ): void {
     if (entry.bytes) this.release(texture, entry);
     if (texture instanceof StreamedTexture3D) {
       entry.revision = ++this.#revision;
       this.streaming.register(texture, entry);
       return;
     }
-    entry.bytes = byteSize(width, height, levels, texture.source);
+    entry.bytes = prepared
+      ? preparedBytes(prepared, texture.mipmaps, width, height)
+      : byteSize(width, height, levels, texture.source);
     entry.firstMip = 0;
     entry.revision = ++this.#revision;
     const counts = this.#counts;
     counts.residentBytes += entry.bytes;
     counts.fullBytes += entry.bytes;
     counts.peakBytes = Math.max(counts.peakBytes, counts.residentBytes + counts.pendingBytes);
-    if (recoverable(texture, entry.bytes) && isBlockPixels3D(texture.source)) {
+    if (
+      (!prepared || isBlockPixels3D(prepared)) &&
+      recoverable(texture, entry.bytes, !!prepared) &&
+      isBlockPixels3D(texture.source)
+    ) {
       this.#pages.set(texture, {
         texture,
         entry,
@@ -219,6 +253,7 @@ export class TextureResidency3D {
 
   /** A lost device owns its old handles. Late promises only update their detached proof, never this cache. */
   clear(lost: boolean): void {
+    this.preparation.clear(lost);
     this.streaming.clear(lost);
     if (!lost) this.finish(false);
     this.#pending = undefined;
@@ -262,9 +297,18 @@ export class TextureResidency3D {
       )
         this.finish(false);
       else {
-        let status: ReturnType<TextureReplacement3D['poll']>;
+        let status: ReturnType<TextureStage3D['poll']>;
         try {
           status = candidate.poll();
+          if (status === 'writing' && 'advance' in candidate) {
+            // Keep the old chain bound through all slices and until a later draw confirms the fence.
+            if (!sourceIntact(page)) status = 'failed';
+            else {
+              counts.replacementUploadBytes += candidate.advance(uploadLimit, performance.now() + 2);
+              this.#pending.started = this.#frame;
+              return;
+            }
+          }
         } catch {
           status = 'failed';
         }
@@ -275,9 +319,14 @@ export class TextureResidency3D {
       }
     }
     let chosen: Page | undefined;
-    let first = 0;
+    let first = 0,
+      selectedBytes = 0;
     for (const page of this.#pages.values()) {
       if (page.seen !== this.#frame) {
+        if (this.preparation.holds(page.texture)) {
+          page.seen = this.#frame;
+          continue;
+        }
         if (
           this.#underPressure &&
           this.#frame - page.seen > 120 &&
@@ -299,13 +348,16 @@ export class TextureResidency3D {
       if (level === page.entry.firstMip) continue;
       const restoring = level < page.entry.firstMip;
       if (!restoring && counts.residentBytes <= pressure) continue;
-      if (restoring || !chosen || page.full > chosen.full) {
-        chosen = page;
-        first = level;
-        if (restoring) break;
-      }
+      if (!restoring && chosen && page.full <= chosen.full) continue;
+      // A large chain awaiting headroom must not block a smaller replacement that already fits.
+      const bytes = byteSize(page.width >> level, page.height >> level, page.levels - level, page.texture.source);
+      if (counts.residentBytes + counts.pendingBytes + bytes > peakLimit) continue;
+      chosen = page;
+      first = level;
+      selectedBytes = bytes;
+      if (restoring) break;
     }
-    if (chosen) this.start(chosen, first);
+    if (chosen) this.start(chosen, first, selectedBytes);
   }
 
   private observe(material: Material3D, view: RenderList3D): void {
@@ -344,35 +396,34 @@ export class TextureResidency3D {
     if (
       !this.#underPressure ||
       this.#frame <= page.protectedUntil ||
-      !recoverable(texture, full) ||
+      !recoverable(texture, full, true) ||
       !isBlockPixels3D(source)
     )
       return 0;
     return detailMip3D(this.owner, source.width, source.height, source.levels.length - 1);
   }
 
-  private start(page: Page, first: number): void {
+  private start(page: Page, first: number, bytes: number): void {
     const source = page.texture.source;
     if (!isBlockPixels3D(source)) return;
     const counts = this.#counts;
     const width = source.width >> first,
       height = source.height >> first;
-    const bytes = byteSize(width, height, source.levels.length - first, source);
-    if (bytes > uploadLimit || counts.residentBytes + bytes > peakLimit) return;
     if (!sourceIntact(page)) {
       this.failed(page);
       return;
     }
     try {
-      const candidate = this.prepare(page.texture, {
+      const chain = {
         width,
         height,
         levels: source.levels.slice(first),
         format: source.format
-      });
-      counts.pendingBytes = bytes;
-      counts.peakBytes = Math.max(counts.peakBytes, counts.residentBytes + bytes);
-      counts.replacementUploadBytes += bytes;
+      };
+      const candidate = page.full > uploadLimit ? this.stage(page.texture, chain) : this.prepare(page.texture, chain);
+      counts.pendingBytes += bytes;
+      counts.peakBytes = Math.max(counts.peakBytes, counts.residentBytes + counts.pendingBytes);
+      if (!('advance' in candidate)) counts.replacementUploadBytes += bytes;
       this.#pending = { page, first, bytes, candidate, started: this.#frame };
     } catch {
       this.failed(page);
@@ -387,7 +438,7 @@ export class TextureResidency3D {
     const { page, first, bytes, candidate } = this.#pending;
     this.#pending = undefined;
     const counts = this.#counts;
-    counts.pendingBytes = 0;
+    counts.pendingBytes -= bytes;
     candidate.finish(commit);
     if (commit) {
       counts.residentBytes += bytes - page.entry.bytes;

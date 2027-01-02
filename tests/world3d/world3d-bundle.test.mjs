@@ -130,6 +130,10 @@ test('BN03 a bundler leaves out what a small game does not use, and the rest kee
       const taken = inputs.find(([name]) => name.endsWith('engine/dist/' + file))?.[1].bytesInOutput ?? 0;
       assert.ok(taken < 1100, `${game} holds ${taken} bytes of ${file}`);
     }
+    // Physics math uses some shared scratch vectors at module scope. A rendering-only
+    // game must leave out the simulation class and its vehicle query.
+    const physics = inputs.find(([name]) => name.endsWith('engine/dist/rendering/world3d/Physics3D.js'));
+    assert.ok((physics?.[1].bytesInOutput ?? 0) < 2000, game + ' pulled in the physics solver');
     assert.ok(size <= most, `${game} is ${size.toFixed(1)} thousand bytes, more than ${most}`);
   }
 });

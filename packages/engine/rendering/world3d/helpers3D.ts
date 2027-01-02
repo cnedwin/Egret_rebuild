@@ -212,6 +212,153 @@ export class Lod3D extends Object3D {
   }
 }
 
+/** One authored distance level. The object can be a stable parent for asynchronously prepared meshes. */
+export interface SparseLodLevel3D {
+  readonly source: number;
+  readonly object: Object3D;
+  readonly distance: number;
+  /** False until this object's contents are drawable. Defaults to true. */
+  readonly ready?: boolean;
+}
+
+/** A request belongs to one group and one uninterrupted demand for a source. Keep the original object. */
+export interface SparseLodRequest3D {
+  readonly source: number;
+}
+
+class SparseSelection {
+  readonly sources: number[] = [];
+  readonly ready: boolean[] = [];
+  wanted = -1;
+  pending: SparseLodRequest3D | undefined;
+
+  choose(index: number, current: number, show: boolean): number {
+    if (show) {
+      if (index !== this.wanted) this.pending = undefined;
+      this.wanted = index;
+      if (!this.ready[index]) this.pending ??= Object.freeze({ source: this.sources[index]! });
+    }
+    if (this.ready[index]) return index;
+    // Retain the last drawable level across even a large camera jump. Before the first choice,
+    // prefer a finer ready source, then the first coarser one. At least one must be ready.
+    if (this.ready[current]) return current;
+    for (let i = index - 1; i >= 0; --i) if (this.ready[i]) return i;
+    return this.ready.indexOf(true, index + 1);
+  }
+}
+const sparseSelections = new WeakMap<Lod3D, SparseSelection>();
+
+/**
+ * Distance levels whose original source numbers can have gaps. Supply distinct objects in increasing
+ * source and distance order starting at zero. At least one must be drawable. The loader owns the
+ * contents and lifetime of each object. Keep the level roots attached and collision shapes separate.
+ */
+export class SparseLod3D extends Lod3D {
+  readonly #state = new SparseSelection();
+
+  constructor(levels: readonly SparseLodLevel3D[]) {
+    super();
+    if (!Array.isArray(levels) || !levels.length) throw new World3DError('WORLD3D_INPUT_INVALID', 'levels');
+    requireCount3D(levels.length, 'levels', 32);
+    const { sources, ready } = this.#state;
+    const objects = new Set<Object3D>();
+    let previous = -1;
+    for (const level of levels) {
+      if (
+        !level ||
+        !(level.object instanceof Object3D) ||
+        level.object.kind === 'scene' ||
+        objects.has(level.object) ||
+        !Number.isSafeInteger(level.source) ||
+        !Number.isFinite(level.distance) ||
+        (sources.length
+          ? level.source <= sources[sources.length - 1]! || level.distance <= previous
+          : level.source !== 0 || level.distance !== 0) ||
+        (level.ready !== undefined && typeof level.ready !== 'boolean')
+      )
+        throw new World3DError('WORLD3D_INPUT_INVALID', 'sparse level');
+      previous = level.distance;
+      objects.add(level.object);
+      sources.push(level.source);
+      ready.push(level.ready !== false);
+    }
+    const first = ready.indexOf(true);
+    if (first < 0) throw new World3DError('WORLD3D_INPUT_INVALID', 'no drawable level');
+    // Validate the complete plan before reparenting any object.
+    for (const [i, level] of levels.entries()) {
+      super.addLevel(level.object, level.distance);
+      level.object.visible = i === first;
+    }
+    sparseSelections.set(this, this.#state);
+  }
+
+  override addLevel(_object: Object3D, _distance = 0): this {
+    throw new World3DError('WORLD3D_INPUT_INVALID', 'sparse levels are fixed');
+  }
+  override addScreenLevel(_object: Object3D, _screenSize = 1): this {
+    throw new World3DError('WORLD3D_INPUT_INVALID', 'sparse levels are fixed');
+  }
+
+  /** Greatest authored source number at or below the requested number, regardless of readiness. */
+  sourceFor(source: number): number {
+    requireCount3D(source, 'source', Number.MAX_SAFE_INTEGER);
+    const { sources } = this.#state;
+    for (let i = sources.length - 1; i > 0; --i) if (sources[i]! <= source) return sources[i]!;
+    return 0;
+  }
+  /** The source actually shown, or -1 before selection. The inherited currentLevel is its compact index. */
+  get currentSource(): number {
+    return this.#state.sources[this.currentLevel] ?? -1;
+  }
+  /** The main view's desired source, or -1 before selection. */
+  get wantedSource(): number {
+    return this.#state.sources[this.#state.wanted] ?? -1;
+  }
+  get pending(): SparseLodRequest3D | undefined {
+    return this.#state.pending;
+  }
+  /** Mark a prepared object drawable on the next selection. Stale or foreign requests do nothing. */
+  commit(request: SparseLodRequest3D): boolean {
+    if (!this.cancel(request)) return false;
+    this.#state.ready[this.#state.wanted] = true;
+    return true;
+  }
+  /** Forget a load. The next selection can request the same source with a fresh ticket. */
+  cancel(request: SparseLodRequest3D): boolean {
+    if (!this.#state.pending || this.#state.pending !== request) return false;
+    this.#state.pending = undefined;
+    return true;
+  }
+  /** Mark a ready source unavailable. Never remove the current or only drawable level. Frees no resources. */
+  evict(source: number): boolean {
+    const { sources, ready } = this.#state;
+    const i = sources.indexOf(source);
+    if (!ready[i] || i === this.currentLevel || !ready.some((value, j) => value && j !== i)) return false;
+    ready[i] = false;
+    if (this.currentLevel < 0) {
+      const first = ready.indexOf(true);
+      for (const [j, level] of this.levels.entries()) level.object.visible = j === first;
+    }
+    return true;
+  }
+  override clone(): this {
+    return cloneSubtree3D(() => {
+      const copy = new SparseLod3D(
+        this.levels.map((level, i) => ({
+          source: this.#state.sources[i]!,
+          distance: level.distance,
+          object: level.object.clone(true),
+          ready: this.#state.ready[i]!
+        }))
+      ) as this;
+      copy.copyFrom(this);
+      copy.radius = this.radius;
+      copy.hysteresis = this.hysteresis;
+      return copy;
+    });
+  }
+}
+
 // Only remember a shifted choice. A different renderer or a manual selection must never
 // keep a stale level just because the camera falls inside the new threshold's band.
 const shownScale3D = new WeakMap<Lod3D, number>();
@@ -260,7 +407,9 @@ export function chooseLod3D(
       scale = 1;
   }
   const previous = show ? (shownScale3D.get(lod) ?? 1) : 1;
-  const from = show && previous === scale ? lod.currentLevel : -1;
+  const sparse = sparseSelections.get(lod);
+  // Anchor the band to intent while loading. A distant fallback must not move the threshold.
+  const from = show && previous === scale ? (sparse?.wanted ?? lod.currentLevel) : -1;
   const band = lod.hysteresis ?? (screen ? 0.1 : 0),
     half = from >= 0 && from < levels.length && band > 0 ? Math.min(band, 1) / 2 : 0;
   // Cross the next threshold earlier, without skipping a level or rewriting authored values.
@@ -274,6 +423,7 @@ export function chooseLod3D(
     for (let i = 1; i < levels.length; i++)
       if (distance >= levels[i]!.distance * (i <= from ? 1 - half : 1 + half)) chosen = i;
   }
+  if (sparse) chosen = sparse.choose(chosen, lod.currentLevel, show);
   if (show) {
     for (let i = 0; i < levels.length; i++) levels[i]!.object.visible = i === chosen;
     lod.currentLevel = chosen;

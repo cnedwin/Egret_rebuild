@@ -5,6 +5,7 @@
 // DOM-free: backends upload the table as a float texture or a storage buffer.
 import { Resource3D, World3DError, requireCount3D, requireFinite3D, requirePositive3D } from './core3D.js';
 import { type AnimationClip3D, sampleAnimationTrack3D } from './Animation3D.js';
+import { liveCrowdRows3D } from './crowdRows3D.js';
 import type { Geometry3D } from './Geometry3D.js';
 import type { Material3D } from './Material3D.js';
 import type { Camera3D } from './Camera3D.js';
@@ -119,12 +120,7 @@ export class AnimationTexture3D extends Resource3D {
     const last = baked.frames - 1;
     let at = 0;
     if (baked.duration > 0 && last > 0) {
-      let t = time;
-      if (loop) {
-        t %= baked.duration;
-        if (t < 0) t += baked.duration;
-      } else t = t < 0 ? 0 : t > baked.duration ? baked.duration : t;
-      at = (t / baked.duration) * last;
+      at = (clipTime(time, baked.duration, loop) / baked.duration) * last;
     }
     const first = Math.min(Math.floor(at), last);
     out[offset] = baked.start + first;
@@ -312,6 +308,33 @@ export function crowdPoses3D(mesh: SkinnedInstancedMesh3D): CrowdPoses3D | undef
   return mesh['readPoses']();
 }
 
+// The time visible at a seek or step, including before the first update.
+function clipTime(time: number, duration: number, loop: boolean): number {
+  if (duration <= 0) return 0;
+  if (!loop) return Math.min(duration, Math.max(0, time));
+  const at = time % duration;
+  return at < 0 ? at + duration : at;
+}
+
+/** @internal Logical playback, independent of a camera's packed order. */
+export interface CrowdPlayback3D {
+  clip: number;
+  time: number;
+  second: number;
+  secondTime: number;
+  weight: number;
+}
+
+/** @internal Read a row as sampled, without advancing any other row. */
+export function crowdPlayback3D(mesh: SkinnedInstancedMesh3D, index: number, out: CrowdPlayback3D): void {
+  mesh['readPlayback'](index, out);
+}
+
+/** @internal Interpolate the two pairs of stored skin matrices for an attachment. */
+export function crowdSkin3D(mesh: SkinnedInstancedMesh3D, index: number, bone: number, out: Float32Array): void {
+  mesh['readSkin'](index, bone, out);
+}
+
 const FLOATS = 12; // per instance: two frames and a blend for each of two clips, and a bone rotation
 const scratchSphere = new Float32Array(4);
 
@@ -474,7 +497,9 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
   setClipAt(index: number, clip: number | string, options: InstanceClipOptions3D = {}): void {
     this.check(index);
     const resolved = this.resolve(clip),
-      fade = requireFinite3D(options.fade ?? 0, 'fade');
+      fade = requireFinite3D(options.fade ?? 0, 'fade'),
+      time = requireFinite3D(options.time ?? 0, 'time'),
+      speed = requireFinite3D(options.speed ?? 1, 'speed');
     if (fade > 0) {
       // The clip playing now becomes the second one and runs on while its weight drops to nothing.
       this.#clipB[index] = this.#clip[index]!;
@@ -489,8 +514,8 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
       this.#fadeRate[index] = 0;
     }
     this.#clip[index] = resolved;
-    this.#time[index] = requireFinite3D(options.time ?? 0, 'time');
-    this.#speed[index] = requireFinite3D(options.speed ?? 1, 'speed');
+    this.#time[index] = time;
+    this.#speed[index] = speed;
     this.#loop[index] = options.loop === false ? 0 : 1;
     this.write(index);
   }
@@ -510,12 +535,16 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
       this.write(index);
       return;
     }
-    const resolved = this.resolve(clip);
-    if (this.#clipB[index] !== resolved || this.#fadeRate[index]! > 0) {
-      this.#clipB[index] = resolved;
+    const resolved = this.resolve(clip),
+      speed = requireFinite3D(options.speed ?? 1, 'speed');
+    // Changing a standing blend's weight does not restart its clock. An independent
+    // start time can be supplied on the step that detaches it from the first clip.
+    const detach = (this.#flagsB[index]! & 2) !== 0 && options.sync === false && options.time !== undefined;
+    if (this.#clipB[index] !== resolved || this.#fadeRate[index]! > 0 || detach) {
       this.#timeB[index] = requireFinite3D(options.time ?? 0, 'time');
+      this.#clipB[index] = resolved;
     }
-    this.#speedB[index] = requireFinite3D(options.speed ?? 1, 'speed');
+    this.#speedB[index] = speed;
     this.#flagsB[index] = (options.loop === false ? 0 : 1) | (options.sync === false ? 0 : 2);
     this.#weightB[index] = amount;
     this.#fadeRate[index] = 0;
@@ -557,26 +586,14 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
   update(deltaSeconds: number): void {
     const dt = requireFinite3D(deltaSeconds, 'deltaSeconds'),
       clips = this.animations.clips;
-    const step = (time: number, by: number, duration: number, loop: boolean): number => {
-      let t = time + by;
-      if (loop) {
-        if (duration > 0) {
-          t %= duration;
-          if (t < 0) t += duration;
-        } else t = 0;
-      } else t = t < 0 ? 0 : t > duration ? duration : t;
-      return t;
-    };
     for (let i = 0; i < Math.min(this.total, this.capacity); i++) {
       const duration = clips[this.#clip[i]!]!.duration;
-      this.#time[i] = step(this.#time[i]!, dt * this.#speed[i]!, duration, this.#loop[i] === 1);
+      this.#time[i] = clipTime(this.#time[i]! + dt * this.#speed[i]!, duration, this.#loop[i] === 1);
       const second = this.#clipB[i]!;
       if (second >= 0) {
         const other = clips[second]!.duration,
           flags = this.#flagsB[i]!;
-        // A synced clip sits at the same share of its length as the first.
-        if (flags & 2) this.#timeB[i] = duration > 0 ? (this.#time[i]! / duration) * other : 0;
-        else this.#timeB[i] = step(this.#timeB[i]!, dt * this.#speedB[i]!, other, (flags & 1) === 1);
+        if (!(flags & 2)) this.#timeB[i] = clipTime(this.#timeB[i]! + dt * this.#speedB[i]!, other, (flags & 1) === 1);
         if (this.#fadeRate[i]! > 0) {
           this.#weightB[i] = this.#weightB[i]! - this.#fadeRate[i]! * Math.abs(dt);
           if (this.#weightB[i]! <= 0) {
@@ -602,17 +619,28 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
     let drawn = 0;
     // Camera compaction is shared by the shadow draw. Keep all casters
     // until shadow and camera lists can consume separate instance ranges.
-    if (camera && this.#cullRadius !== undefined && !this.castShadow && Number.isFinite(this.cullPadding)) {
+    const live = liveCrowdRows3D(this);
+    const cull = camera && this.#cullRadius !== undefined && !this.castShadow && Number.isFinite(this.cullPadding);
+    if (cull || live) {
       this.#compacting = true;
       this.#compactMatrices ??= new Float32Array(this.capacity * 16);
       this.#compactAnimation ??= new Float32Array(this.capacity * FLOATS);
       if (colors) this.#compactColors ??= new Float32Array(this.capacity * size);
-      this.updateWorldMatrix();
-      camera.updateViewMatrices();
+      if (cull) {
+        this.updateWorldMatrix();
+        camera.updateViewMatrices();
+      }
       const world = this.matrixWorld,
         sphere = scratchSphere;
-      const worldRadius = this.#cullRadius * (1 + Math.max(0, this.cullPadding)) * affineScaleBound(world, 0);
+      const worldRadius = cull
+        ? this.#cullRadius! * (1 + Math.max(0, this.cullPadding)) * affineScaleBound(world, 0)
+        : 0;
       for (let i = 0; i < total; i++) {
+        if (live?.has(i)) continue;
+        if (!cull) {
+          this.place(drawn++, i, size, colors);
+          continue;
+        }
         const o = i * 16;
         const x = m[o + 12]!,
           y = m[o + 13]!,
@@ -671,9 +699,10 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
   }
   private place(slot: number, index: number, size: number, colors: Float32Array | undefined): void {
     if (this.#order) this.#order[slot] = index;
-    this.#compactMatrices!.set(this.instanceMatrices.subarray(index * 16, index * 16 + 16), slot * 16);
-    this.#compactAnimation!.set(this.#animation.subarray(index * FLOATS, index * FLOATS + FLOATS), slot * FLOATS);
-    if (colors) this.#compactColors!.set(colors.subarray(index * size, index * size + size), slot * size);
+    // Avoid two or three temporary array views per row, per pass.
+    for (let i = 0; i < 16; i++) this.#compactMatrices![slot * 16 + i] = this.instanceMatrices[index * 16 + i]!;
+    for (let i = 0; i < FLOATS; i++) this.#compactAnimation![slot * FLOATS + i] = this.#animation[index * FLOATS + i]!;
+    if (colors) for (let i = 0; i < size; i++) this.#compactColors![slot * size + i] = colors[index * size + i]!;
   }
   private resolve(clip: number | string): number {
     const resolved = typeof clip === 'string' ? this.animations.clipIndex(clip) : clip;
@@ -685,6 +714,32 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
     if (!Number.isSafeInteger(index) || index < 0 || index >= this.capacity)
       throw new World3DError('WORLD3D_INPUT_INVALID', 'instance index');
   }
+  private readPlayback(index: number, out: CrowdPlayback3D): void {
+    const clips = this.animations.clips;
+    out.clip = this.#clip[index]!;
+    out.time = clipTime(this.#time[index]!, clips[out.clip]!.duration, this.#loop[index] === 1);
+    out.second = this.#clipB[index]!;
+    out.weight = this.#weightB[index]!;
+    out.secondTime =
+      out.second < 0 ? 0 : clipTime(this.#timeB[index]!, clips[out.second]!.duration, (this.#flagsB[index]! & 3) === 1);
+  }
+  private readSkin(index: number, bone: number, out: Float32Array): void {
+    const { data, stride } = this.animations,
+      a = this.#animation,
+      o = index * FLOATS;
+    const a0 = (a[o]! * stride + bone) * 16,
+      a1 = (a[o + 1]! * stride + bone) * 16,
+      u = a[o + 2]!;
+    const b0 = (a[o + 4]! * stride + bone) * 16,
+      b1 = (a[o + 5]! * stride + bone) * 16,
+      v = a[o + 6]!,
+      w = a[o + 7]!;
+    for (let i = 0; i < 16; i++) {
+      const first = data[a0 + i]! * (1 - u) + data[a1 + i]! * u;
+      const second = data[b0 + i]! * (1 - v) + data[b1 + i]! * v;
+      out[i] = first * (1 - w) + second * w;
+    }
+  }
   private write(index: number): void {
     const a = this.#animation,
       o = index * FLOATS,
@@ -693,7 +748,16 @@ export class SkinnedInstancedMesh3D extends InstancedMesh3D {
     // The fourth float carries two numbers every instance shares: matrices per frame and the look bone.
     a[o + 3] = this.animations.stride + 2048 * (this.#lookBone + 1);
     if (second >= 0) {
-      this.animations.framesAt(second, this.#timeB[index]!, (this.#flagsB[index]! & 1) === 1, a, o + 4);
+      // Setters and seeks publish a drawable pose too. A synced row follows the first
+      // clip's folded phase, including its held end, even before the first update.
+      const flags = this.#flagsB[index]!;
+      if (flags & 2) {
+        const clips = this.animations.clips,
+          duration = clips[this.#clip[index]!]!.duration;
+        const at = clipTime(this.#time[index]!, duration, this.#loop[index] === 1);
+        this.#timeB[index] = duration > 0 ? (at / duration) * clips[second]!.duration : 0;
+      }
+      this.animations.framesAt(second, this.#timeB[index]!, (flags & 3) === 1, a, o + 4);
       a[o + 7] = this.#weightB[index]!;
     } else {
       a[o + 4] = a[o]!;

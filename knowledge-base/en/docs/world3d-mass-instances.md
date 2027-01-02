@@ -162,3 +162,52 @@ Other programs ran on the machine, so compare the rows and do not take them for 
 - Navigation, physics and `.glb` export leave a mass out. Scene files list it under `skipped`. [Light probe bakes](world3d-indirect-light.md) take the coarsest model of each instance near the probes; their `filter` can leave the mass out.
 
 The example [forest](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/open-world/forest.mjs) grows 200,000 trees on four square kilometres and has a switch for each part. Run it with the [open world examples](https://github.com/cnedwin/Egret_rebuild/blob/main/examples/open-world/README.md).
+
+## Preparing detail before a view opens
+
+All settings below are optional. Keep the current view drawable while preparing its successor. Count loading time separately from the first draw and later frames.
+
+### Material uploads
+
+On the concrete WebGPU or WebGL2 renderer, finish file reads and decoding, then keep the camera, object hierarchy, materials and texture versions stable.
+
+```ts
+await renderer.preparePipelines(scene, camera);
+await renderer.prepareSceneTextures(scene, camera, {
+  signal, budgetMs: 2, maxBytesPerSlice: 2 * 1024 * 1024, maxPerSlice: 16
+});
+if (!signal.aborted) renderer.render(scene, camera);
+```
+
+The promise resolves without a value. Discard an obsolete request when it rejects. An unfinished upload stays private. Completed resources can remain cached. A slice always admits a pixel row or a compressed block row. Allocation, mip generation and driver work can take longer than the CPU target. A custom `yieldFrame` must actually yield and settle. The ordinary texture path accepts supported CPU pixel buffers and block chains. A resident tail of a `StreamedTexture3D` can also be sliced. Schedule file reads and promotions separately. Image and video sources, cube maps and render targets follow their usual draw paths. A later view or device replacement can require another preparation.
+
+An eligible explicitly prepared static block chain above 8 MiB can change resolution under pressure. The renderer keeps the bound copy until the replacement completes. The existing 64/48 MiB pressure thresholds and 96 MiB overlap limit count logical material allocations. A transition that cannot fit waits. These values do not measure free VRAM.
+
+### One clock for a rig and a crowd row
+
+Give each dedicated rest-pose rig the same bind space, bone order and clip order used to bake the table. The root sets placement. Keep the rig outside the crowd. Create the handoff once.
+
+```ts
+const actor = createCrowdHandoff3D({ crowd, index, root, mesh, clips, keepLiveWhileBlending: true });
+// Once per step for the whole crowd, then sync every actor before drawing any view.
+crowd.update(dt);
+const actual = actor.sync(near ? 'live' : 'baked');
+actor.boneWorld(gripBone, matrix);
+```
+
+Use the resulting matrix for a separate prop. Read `actor.reason` if a baked request stays live. Examples include a placement track, a vertex color, second UV or explicit tangent needed by the material. A baked pose interpolates sampled matrices. Enable the blend option for exact live mixing while two clips contribute. Budget for those extra live draws. The game chooses distances and owns collision, props and resources. Call `actor.dispose()` before reusing a row.
+
+### Missing levels and offline checks
+
+Construct `SparseLod3D` with stable `{source, object, distance, ready}` roots. Begin at source and distance zero, increase both strictly, and keep at least one ready. For 0/2/4/5, `sourceFor(3)` returns 2. `currentSource` identifies the visible source. `currentLevel` is the compact index. Both start at -1 before selection. When the main view requests a missing level, keep the original `pending` ticket. Prepare resources outside the scene. If the ticket is still current, attach them to its root and call `commit(ticket)` synchronously. An accepted level appears at the next selection. Release stale results yourself. Use `cancel(ticket)` on failure. Release a loaded level only when `evict(source)` returns true. The current or only drawable level stays available. Keep the source list in the application when rebuilding the scene.
+
+For a static, ungrouped, indexed triangle mesh, `simplifyStaticLod` in `tools/adaptive-lod.mjs` tries a triangle target and up to four denser targets from the original. Inspect `attempts`. The three 128 × 128 masks compare intersection over union, components, holes and optional model-space probes. On failure the result borrows the original. Dispose only an accepted replacement. Inspect oblique views, seams, shadows and small moving parts separately.
+
+### Submission and material choices
+
+- Start with `maxRepackRows: 0` on a mass. A positive limit lets each view gather static rows in order when that saves draws. Check extra transfers for each camera and shadow against the draw calls saved.
+- Use `node tools/encode-textures3d.mjs leaves.png --format bc7 --alpha-cutoff 0.5` for a positive matching cutout threshold. Coverage is approximated before compression. Inspect decoded levels. For linear glTF occlusion, roughness and metallic data use `--format bc7 --orm` instead. This averages red and blue and uses root mean square for green. Other channel layouts need their own filter.
+
+### Four repeatable checks
+
+After building, run `node --test tests/world3d/world3d-detail-scenes.test.mjs`. T1 combines a 4K ordinary chain with eight streams. T2 changes poses on 100 synthetic mounts with 32 bones each. T3 requests late sparse levels. T4 moves past a gate in a field of 214 instances. The extra `mask` view checks leaves. For an offline device comparison generate assets in a new directory with `node tools/world3d/detail-assets.mjs <new-directory>`, package `tools/world3d/detail-player.mjs` with the desktop WebGPU preparer and those assets, and run the player with `--headless --no-dialog --frames 216 --search "?case=T2&mode=new&length=120"`. Repeat with `mode=base` on the same backend. Check all 120 DETAIL_FRAME records and DETAIL_SUMMARY before comparing final captures. Extend the outer frame limit if preparation takes longer. These are workload comparisons. Submission time and GPU pass time do not measure display latency.

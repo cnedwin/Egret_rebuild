@@ -3,6 +3,7 @@
 // tested in their rest shape; sprites are tested as their camera-facing quad
 // bounds. Results are sorted nearest first.
 import { World3DError, requireFinite3D } from './core3D.js';
+import { liveCrowdRows3D } from './crowdRows3D.js';
 import type { Camera3D } from './Camera3D.js';
 import {
   mat4Invert,
@@ -93,8 +94,10 @@ export class Raycaster3D {
     if (geometry.topology !== 'triangles' || !geometry.getAttribute('position')) return;
     if (rayIntersectSphere(this.origin, this.direction, mesh.worldBoundingSphere) < 0) return;
     if (mesh instanceof InstancedMesh3D) {
-      // The instances a draw shows: count read as a whole number from 0 to capacity.
+      // A live rig owns its row even before a camera prepares the next draw. Keep logical hit ids.
+      const live = liveCrowdRows3D(mesh);
       for (let i = 0, active = activeInstances3D(mesh); i < active; i++) {
+        if (live?.has(i)) continue;
         mat4Multiply(instanceWorld, mesh.matrixWorld, mesh.instanceMatrices.subarray(i * 16, i * 16 + 16));
         this.intersectTriangles(mesh, instanceWorld, i, near, far, firstOnly, hits);
       }

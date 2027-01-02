@@ -3,8 +3,16 @@
 // list, frame block and shadow plan as the WebGL2 backend and mirrors its
 // passes: shadow atlas, sorted opaque draws, skybox, back-to-front blending.
 // Scene matrices keep OpenGL clip conventions; the shaders remap depth.
+import type { TexturePreparationOptions3D } from './texturePreparation3D.js';
+import { textureRows3D, type TextureImage3D, type TextureStage3D } from './textureSlices3D.js';
 import { yieldPreparationFrame3D } from './host3D.js';
-import { preparationDraws3D, writesSceneDepth3D, type PassKind, type PreparedDraw3D } from './pipelinePreparation3D.js';
+import {
+  inPreparationView3D,
+  preparationDraws3D,
+  writesSceneDepth3D,
+  type PassKind,
+  type PreparedDraw3D
+} from './pipelinePreparation3D.js';
 import { deviceSource3D, requireSameFaces3D, samplesFormat3D } from './deviceSource3D.js';
 import { streamBackendWebGPU3D } from './streamUpload3D.js';
 import { TextureStreamingSettings3D, streamTextures3D } from './textureStreaming3D.js';
@@ -30,8 +38,8 @@ import {
   type CustomShader3D,
   type Material3D
 } from '../../rendering/world3d/Material3D.js';
-import { Lod3D, chooseLod3D } from '../../rendering/world3d/helpers3D.js';
-import { frustumIntersectsSphere, linearToSrgb, mat4Invert } from '../../rendering/world3d/math3D.js';
+import type { Lod3D } from '../../rendering/world3d/helpers3D.js';
+import { linearToSrgb, mat4Invert } from '../../rendering/world3d/math3D.js';
 import { instanceEdits3D, instanceStreamRevisions3D } from '../../rendering/world3d/Mesh3D.js';
 import { MassRows3D } from './massRows3D.js';
 import { NO_TURN3D, tangentsTurn3D } from '../../rendering/world3d/tangentSide3D.js';
@@ -53,8 +61,7 @@ import { manyMorphsAsked3D } from '../../rendering/world3d/morphInfluences3D.js'
 import {
   type AnimationTexture3D,
   SkinnedInstancedMesh3D,
-  drawnInstances3D,
-  worldRenderSphere3D
+  drawnInstances3D
 } from '../../rendering/world3d/AnimationTexture3D.js';
 import { GpuParticles3D } from '../../rendering/world3d/GpuParticles3D.js';
 import { MASS_RANGE_STRIDE_3D } from '../../rendering/world3d/massCull3D.js';
@@ -62,7 +69,7 @@ import type { MassView3D } from '../../rendering/world3d/massCull3D.js';
 import type { MassInstances3D } from '../../rendering/world3d/MassInstances3D.js';
 import { eachMassDraw3D, isMass3D, massSource3D, mostMassDraws3D } from '../../rendering/world3d/massSource3D.js';
 import { MASS_ROWS_3D } from '../../rendering/world3d/massShader3D.js';
-import type { Object3D, Scene3D } from '../../rendering/world3d/Object3D.js';
+import type { Scene3D } from '../../rendering/world3d/Object3D.js';
 import { invalidateReflection3D, type PlanarReflectionPass3D } from '../../rendering/world3d/Water3D.js';
 import { AutoBatchMesh3D, RenderList3D, requireDrawRange3D } from '../../rendering/world3d/RenderList3D.js';
 import type { RenderItem3D } from '../../rendering/world3d/RenderList3D.js';
@@ -640,6 +647,7 @@ export class WebGPURenderer3D implements Renderer3D {
   readonly #residency = new TextureResidency3D(
     this,
     (texture, source) => this.prepareChain(texture, source),
+    (texture, source) => this.stageTexture(texture, source, true),
     texture => this.releaseTexture(texture),
     streamBackendWebGPU3D({
       device: () => this.device,
@@ -1297,7 +1305,8 @@ export class WebGPURenderer3D implements Renderer3D {
   }
   private textureEntry(
     texture: Texture3D | CubeTexture3D | TextureArray3D,
-    create: () => { texture: GPUTexture; view: GPUTextureView }
+    create: () => { texture: GPUTexture; view: GPUTextureView },
+    prepared?: TextureImage3D
   ): TextureGpu {
     let entry = this.#textures.get(texture);
     if (entry && entry.version === texture.version) return entry;
@@ -1331,7 +1340,7 @@ export class WebGPURenderer3D implements Renderer3D {
     entry.maxMip = gpu.mipLevelCount - 1;
     entry.version = texture.version;
     if (texture instanceof Texture3D)
-      this.#residency.register(texture, entry, gpu.width, gpu.height, gpu.mipLevelCount);
+      this.#residency.register(texture, entry, gpu.width, gpu.height, gpu.mipLevelCount, prepared);
     return entry;
   }
   private releaseTexture(texture: Texture3D | CubeTexture3D | TextureArray3D): void {
@@ -2634,6 +2643,112 @@ export class WebGPURenderer3D implements Renderer3D {
     return entry.group;
   }
   /**
+   * Prepare the next view's material Texture3D pixel rows and compressed mip chains, including streamed tails.
+   * Keep the scene and camera stable until ready. Limits are soft for one row, decoding and mip generation.
+   * Browser images, render targets, live ray images, arrays and cubes stay on the normal draw path.
+   * Completed uploads follow their texture's lifetime. Reissue after a device change or source edit.
+   */
+  async prepareSceneTextures(
+    scene: Scene3D,
+    camera: Camera3D,
+    options: TexturePreparationOptions3D = {}
+  ): Promise<void> {
+    const device = this.#device;
+    return this.#residency.preparation.run(this, scene, camera, options, {
+      shadowsEnabled: this.shadowsEnabled,
+      check: () => {
+        if (this.#disposed) throw new World3DError('WORLD3D_DISPOSED', 'renderer');
+        if (this.#lost || this.#device !== device)
+          throw new World3DError('WORLD3D_CONTEXT_LOST', 'texture preparation');
+      },
+      supported: (format, srgb) => this.compressedFormat(format, srgb) !== undefined,
+      cached: texture => this.#textures.get(texture)?.version === texture.version,
+      start: (texture, image) => this.stageTexture(texture, image, false)
+    });
+  }
+
+  private stageTexture(texture: Texture3D, image: TextureImage3D, replacement: boolean): TextureStage3D {
+    const device = this.device,
+      memory = this.#memory,
+      rows = textureRows3D(image, true, texture.flipY),
+      blocks = isBlockPixels3D(image),
+      half = isHalfFloatPixels3D(image);
+    if (Math.max(rows.width, rows.height) > device.limits.maxTextureDimension2D)
+      throw new World3DError('WORLD3D_BUDGET', 'texture size');
+    const format = blocks ? this.compressedFormat(image.format, texture.colorSpace === 'srgb') : HDR_FORMAT;
+    if (!format) throw new World3DError('WORLD3D_RESOURCE_FAILED', 'unsupported compressed texture');
+    let gpu: GPUTexture | undefined, view: GPUTextureView, sampler: GPUSampler;
+    let checks = 0,
+      failed = false;
+    const watch = (check: Promise<GPUError | null | void>): void => {
+      checks++;
+      void check.then(
+        error => {
+          failed ||= Boolean(error);
+          checks--;
+        },
+        () => {
+          failed = true;
+        }
+      );
+    };
+    return {
+      width: rows.width,
+      height: rows.height,
+      advance: (bytes, until) => {
+        // Never leave a scope open over a yield: the loading screen may draw in between.
+        let scopes = 0;
+        try {
+          for (const filter of ['validation', 'out-of-memory', 'internal'] as const) {
+            device.pushErrorScope(filter);
+            scopes++;
+          }
+          const handle = (gpu ??=
+            blocks || half
+              ? memory.texture(device, 'textures', {
+                  size: [rows.width, rows.height],
+                  format,
+                  mipLevelCount: rows.levels,
+                  usage:
+                    TEXTURE_USAGE.TEXTURE_BINDING |
+                    TEXTURE_USAGE.COPY_DST |
+                    (blocks && texture instanceof StreamedTexture3D ? TEXTURE_USAGE.COPY_SRC : 0)
+                })
+              : this.createColorTexture(rows.width, rows.height, 1, texture));
+          const sent = rows.write(bytes, until, part =>
+            device.queue.writeTexture(
+              { texture: handle, mipLevel: part.level, origin: [0, part.top, 0] },
+              part.data.buffer as ArrayBuffer,
+              { offset: part.data.byteOffset, bytesPerRow: part.bytesPerRow, rowsPerImage: part.rows },
+              [part.width, part.height]
+            )
+          );
+          if (rows.done) {
+            if (!blocks && !half && handle.mipLevelCount > 1) this.generateMipmaps(handle, 1);
+            view = handle.createView();
+            sampler = this.sampler(texture);
+            watch(device.queue.onSubmittedWorkDone());
+          }
+          return sent;
+        } finally {
+          while (scopes-- > 0) watch(device.popErrorScope());
+        }
+      },
+      poll: () => (failed ? 'failed' : !rows.done ? 'writing' : checks ? 'pending' : 'ready'),
+      finish: commit => {
+        if (!commit) memory.destroy(gpu);
+        else if (replacement) {
+          const entry = this.#textures.get(texture)!;
+          memory.destroy(entry.texture);
+          entry.texture = gpu!;
+          entry.view = view;
+          entry.sampler = sampler;
+        } else this.textureEntry(texture, () => ({ texture: gpu!, view }), image);
+      }
+    };
+  }
+
+  /**
    * Stage geometry for the next view in the normal draw cache. Keep the scene and camera stable until
    * completion. Matrices and bounds are refreshed, but no draw, user draw hook or LOD selection runs.
    * Includes potential shadow casters and instance layouts. Does not prepare textures, per-instance data,
@@ -2727,7 +2842,7 @@ export class WebGPURenderer3D implements Renderer3D {
       const { geometry, mesh, material } = item;
       if (geometry.isDisposed || material.isDisposed)
         throw new World3DError('WORLD3D_DISPOSED', 'geometry preparation input');
-      if (!this.inPreparationView(mesh, camera, kind === 'depth', levels)) continue;
+      if (!inPreparationView3D(this, mesh, camera, kind === 'depth', levels)) continue;
       requireDrawRange3D(item);
       this.#geometrySlice = slice;
       try {
@@ -2752,56 +2867,6 @@ export class WebGPURenderer3D implements Renderer3D {
       await pause();
       check();
     }
-  }
-
-  private inPreparationView(mesh: Mesh3D, camera: Camera3D, shadow: boolean, levels: Map<Lod3D, Set<number>>): boolean {
-    mesh.updateWorldMatrix();
-    const eye = camera.matrixWorld;
-    for (let node: Object3D = mesh; node.parent; node = node.parent) {
-      const parent = node.parent;
-      if (!(parent instanceof Lod3D)) continue;
-      const level = parent.levels.findIndex(entry => entry.object === node);
-      if (level < 0) continue;
-      // A custom selector is a draw hook. Do not invoke it to guess which level it will choose.
-      if (parent.select !== Lod3D.prototype.select || parent.levelFor !== Lod3D.prototype.levelFor) continue;
-      let chosen = levels.get(parent);
-      if (chosen === undefined) {
-        // Do not traverse a complete subtree or call a custom screen-size hook within a slice.
-        // With no constant radius, consider each visible candidate as the traversal reaches it.
-        const first = parent.levels[0]!;
-        if (
-          first.screenSize !== undefined &&
-          (parent.radius === undefined || parent.screenSizeFor !== Lod3D.prototype.screenSizeFor)
-        )
-          continue;
-        // Cover both RenderList3D's tier and its full-detail subject/near-view fallback without
-        // changing the camera's protection history. Secondary choices never write visibility.
-        const tier = detailTier3D(this);
-        const scale = tier === 'low' ? 1.6 : tier === 'medium' ? 1.25 : 1;
-        const full = parent.levelFor(eye[12]!, eye[13]!, eye[14]!, camera);
-        chosen = new Set([full]);
-        if (scale > 1) chosen.add(chooseLod3D(parent, eye[12]!, eye[13]!, eye[14]!, camera, scale, false));
-        // Hysteresis may retain the current level or an intermediate one across close thresholds.
-        const band = parent.hysteresis ?? (first.screenSize === undefined ? 0 : 0.1);
-        const current = parent.currentLevel;
-        if (camera.choosesLevels && band > 0 && current >= 0 && current < parent.levels.length) {
-          const last = Math.max(current, ...chosen);
-          for (let i = Math.min(current, ...chosen); i <= last; i++) chosen.add(i);
-        }
-        levels.set(parent, chosen);
-      }
-      if (!chosen.has(level)) return false;
-    }
-    // A pose or a draw hook can replace these bounds on the first actual draw.
-    if (mesh.skeleton || mesh.beforeRender) return true;
-    const bounds = worldRenderSphere3D(mesh);
-    if (!bounds || bounds[3]! < 0) return true;
-    if (
-      mesh.cullDistance < Infinity &&
-      Math.hypot(bounds[0]! - eye[12]!, bounds[1]! - eye[13]!, bounds[2]! - eye[14]!) - bounds[3]! > mesh.cullDistance
-    )
-      return false;
-    return shadow || !mesh.frustumCulled || frustumIntersectsSphere(camera.frustum, bounds);
   }
 
   /**

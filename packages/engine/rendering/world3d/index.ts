@@ -137,6 +137,14 @@ export {
   createAxesHelper3D
 } from './helpers3D.js';
 export type { ContactShadowOptions3D, ScreenLayerOptions3D } from './helpers3D.js';
+export {
+  createCrowdHandoff3D,
+  type CrowdHandoff3D,
+  type CrowdHandoffOptions3D,
+  type CrowdHandoffReason3D
+} from './CrowdHandoff3D.js';
+export { SparseLod3D } from './helpers3D.js';
+export type { SparseLodLevel3D, SparseLodRequest3D } from './helpers3D.js';
 export { isCompressedPixels3D, isBlockPixels3D, COMPRESSED_BLOCK_BYTES_3D, BLOCK_BYTES_3D } from './Texture3D.js';
 export type { CompressedFormat3D, CompressedPixels3D, BlockFormat3D, BlockPixels3D } from './Texture3D.js';
 export { isKtx23D, parseKtx23D, parseKtx2Cube3D, parseKtx2Desktop3D, parseKtx2DesktopCube3D } from './Ktx23D.js';

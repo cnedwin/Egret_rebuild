@@ -112,6 +112,7 @@ const bucketCounts = new Uint32Array(MASS_MAX_LEVELS_3D * 2),
   bucketAt = new Uint32Array(MASS_MAX_LEVELS_3D * 2);
 const levelRanges: Uint32Array[] = Array.from({ length: MASS_MAX_LEVELS_3D }, () => new Uint32Array(0));
 const levelRangeCounts = new Uint32Array(MASS_MAX_LEVELS_3D);
+const repacked = new Uint32Array(MASS_MAX_LEVELS_3D);
 const endsSquared = new Float64Array(MASS_MAX_LEVELS_3D),
   fadesSquared = new Float64Array(MASS_MAX_LEVELS_3D);
 const planes = new Float64Array(24);
@@ -214,7 +215,8 @@ export function collectMassView3D(
   frustum: ArrayLike<number>,
   eye: ArrayLike<number>,
   view: MassView3D,
-  picked: MassPicked3D
+  picked: MassPicked3D,
+  maxRepackRows = 0
 ): boolean {
   // Read here rather than passed one by one: a number with a fraction handed to a function may cost an object.
   const key = view.key,
@@ -395,8 +397,18 @@ export function collectMassView3D(
     rangeStarts[level * 2] = rangeStarts[level * 2 + 1] = at / MASS_RANGE_STRIDE_3D;
     if (band >= count || shown[band] !== level) continue;
     band++;
-    const list = levelRanges[level]!;
-    for (let i = 0; i < levelRangeCounts[level]!; i++) {
+    const list = levelRanges[level]!,
+      runs = levelRangeCounts[level]!;
+    // Gather complete opaque runs only when this removes at least one submission. Never
+    // join levels, fading rows, cameras or shadow passes. Charge the whole level or none.
+    let extra = 0;
+    if (maxRepackRows > 0 && runs > (bucketCounts[level * 2]! ? 0 : 1)) {
+      for (let i = 0; i < runs && extra <= maxRepackRows; i++) extra += list[i * 2 + 1]!;
+      if (extra > maxRepackRows) extra = 0;
+      maxRepackRows -= extra;
+    }
+    repacked[level] = extra;
+    for (let i = 0; !extra && i < runs; i++) {
       ranges[at] = level;
       ranges[at + 1] = 0;
       ranges[at + 2] = 0;
@@ -406,7 +418,7 @@ export function collectMassView3D(
     }
     for (let fading = 0; fading < 2; fading++) {
       const bucket = level * 2 + fading,
-        size = bucketCounts[bucket]!;
+        size = bucketCounts[bucket]! + (fading ? 0 : extra);
       bucketAt[bucket] = next;
       if (fading === 1) rangeStarts[bucket] = at / MASS_RANGE_STRIDE_3D;
       if (size === 0) continue;
@@ -421,7 +433,7 @@ export function collectMassView3D(
   }
   view.rangeCount = rangeStarts[MASS_MAX_LEVELS_3D * 2] = at / MASS_RANGE_STRIDE_3D;
   view.pickedFirst = base;
-  view.pickedCount = found;
+  view.pickedCount = next - base;
   view.instances = instances + found;
 
   if (next * MASS_ROW_WORDS_3D > picked.rows.length) {
@@ -435,6 +447,22 @@ export function collectMassView3D(
   const from = data.rows,
     to = picked.rows,
     halves = picked.halves;
+  // Keep the original raster order, including coincident surfaces. The first part of
+  // each non-fading bucket contains its original complete ranges, before individually picked rows.
+  if (next - base !== found) {
+    for (let b = 0; b < count; b++) {
+      const level = shown[b]!;
+      if (!repacked[level]) continue;
+      const list = levelRanges[level]!;
+      let dest = bucketAt[level * 2]! * MASS_ROW_WORDS_3D;
+      for (let i = 0; i < levelRangeCounts[level]!; i++) {
+        const start = list[i * 2]! * MASS_ROW_WORDS_3D,
+          end = start + list[i * 2 + 1]! * MASS_ROW_WORDS_3D;
+        for (let j = start; j < end; j++) to[dest++] = from[j]!;
+      }
+      bucketAt[level * 2] = dest / MASS_ROW_WORDS_3D;
+    }
+  }
   for (let i = 0; i < found; i++) {
     const bucket = pickBuckets[i]!,
       target = bucketAt[bucket]!,

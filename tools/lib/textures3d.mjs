@@ -224,15 +224,22 @@ export function encodeBc5({ data, width, height }) {
 }
 
 /** Levels of a colour picture as RGBA8, halved in linear light and weighted by alpha when it is sRGB. */
-export function colorChain(pixels, width, height, srgb) {
+export function colorChain(pixels, width, height, srgb, { alphaCutoff, orm = false } = {}) {
+  if (alphaCutoff !== undefined && (!(alphaCutoff > 0 && alphaCutoff <= 1) || typeof alphaCutoff !== 'number' || orm))
+    throw new TypeError('alphaCutoff needs a mask threshold in (0, 1] and a colour map');
+  if (orm && srgb) throw new TypeError('ORM is linear');
   const base = new Float32Array(pixels.length);
   let opaque = true;
   for (let i = 3; i < pixels.length; i += 4) if (pixels[i] !== 255) opaque = false;
   for (let i = 0; i < pixels.length; i += 4) {
     const alpha = srgb ? pixels[i + 3] / 255 : 1;
     for (let c = 0; c < 3; c++) base[i + c] = (srgb ? SRGB[pixels[i + c]] : pixels[i + c] / 255) * alpha;
+    // In glTF ORM the green channel is perceptual roughness. Average its squared value
+    // (microfacet width) across the complete footprint. R, B and A remain linear.
+    if (orm) base[i + 1] *= base[i + 1];
     base[i + 3] = pixels[i + 3] / 255;
   }
+  const coverage = alphaCutoff === undefined ? undefined : maskCoverage(pixels, alphaCutoff);
   return chain({ data: base, width, height }, 4).map((level, number) => {
     if (number === 0) return { data: Uint8Array.from(pixels), width, height, opaque };
     const out = new Uint8Array(level.data.length);
@@ -240,13 +247,52 @@ export function colorChain(pixels, width, height, srgb) {
       const alpha = level.data[i + 3];
       for (let c = 0; c < 3; c++) {
         const value = srgb ? (alpha > 0 ? level.data[i + c] / alpha : 0) : level.data[i + c];
-        out[i + c] = Math.round(Math.min(1, srgb ? linearToSrgb(value) : value) * 255);
+        const stored = srgb ? linearToSrgb(value) : orm && c === 1 ? Math.sqrt(value) : value;
+        out[i + c] = Math.round(Math.min(1, stored) * 255);
       }
       out[i + 3] = Math.round(alpha * 255);
     }
+    if (coverage !== undefined && !opaque) fitCoverage(out, alphaCutoff, coverage);
     return { data: out, width: level.width, height: level.height, opaque };
   });
 }
+/** Share of the texel centres that survive an alpha test, before block compression. */
+export function maskCoverage(pixels, cutoff) {
+  const threshold = Math.ceil(cutoff * 255);
+  let n = 0;
+  for (let i = 3; i < pixels.length; i += 4) if (pixels[i] >= threshold) n++;
+  return (n * 4) / pixels.length;
+}
+
+// Pick the nearest attainable coverage. Equal alphas stay together, including on tiny levels.
+// Do not change transparent or solid texels, or feed the correction back into the next level.
+function fitCoverage(data, cutoff, coverage) {
+  const histogram = new Uint32Array(256);
+  for (let i = 3; i < data.length; i += 4) histogram[data[i]]++;
+  const threshold = Math.ceil(cutoff * 255),
+    target = (coverage * data.length) / 4;
+  let best = Infinity,
+    pivot = threshold,
+    kept = 0;
+  for (let i = 255; i > 0; i--) {
+    kept += histogram[i];
+    const error = Math.abs(kept - target);
+    if (error < best || (error === best && Math.abs(i - threshold) < Math.abs(pivot - threshold))) {
+      best = error;
+      pivot = i;
+    }
+  }
+  if (pivot === threshold) return;
+  for (let i = 3; i < data.length; i += 4) {
+    const alpha = data[i];
+    if (alpha === 0 || alpha === 255) continue;
+    data[i] =
+      alpha < pivot
+        ? Math.floor((alpha * threshold) / pivot)
+        : threshold + Math.round(((alpha - pivot) * (255 - threshold)) / (255 - pivot));
+  }
+}
+
 /** Levels of linear light: three floats a texel in, half-float RGBA out. */
 export function lightChain(data, width, height) {
   const clean = Float32Array.from(data, value => (value > 0 ? Math.min(value, 65504) : 0));
@@ -380,9 +426,9 @@ export function encodeNormalMap(pixels, width, height, { invertY = false } = {})
   return writeKtx2('bc5', width, height, levels.map(encodeBc5));
 }
 /** Colours in BC7 with every smaller level. */
-export async function encodeColorMap(pixels, width, height, { srgb = true, effort = 1 } = {}) {
+export async function encodeColorMap(pixels, width, height, { srgb = true, effort = 1, alphaCutoff, orm } = {}) {
   const levels = [];
-  for (const level of colorChain(pixels, width, height, srgb))
+  for (const level of colorChain(pixels, width, height, srgb, { alphaCutoff, orm }))
     levels.push(await encodeWithBasis(level, 'bc7', { srgb, effort }));
   return writeKtx2(srgb ? 'bc7-srgb' : 'bc7', width, height, levels);
 }
