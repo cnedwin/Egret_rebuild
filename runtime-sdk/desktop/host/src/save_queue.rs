@@ -109,11 +109,12 @@ impl Writer {
         if job.value.len() > LIMIT || !(1..=256).contains(&job.key.encode_utf16().count()) || size > MAX_BYTES {
             return Err("invalid");
         }
+        let send = self.send.as_ref().ok_or("failed")?;
         if self.pending.len() >= MAX_PENDING || self.bytes + size > MAX_BYTES {
             return Err("busy");
         }
         let began = Instant::now();
-        self.send.as_ref().ok_or("failed")?.try_send((job, deadline)).map_err(|_| "failed")?;
+        send.try_send((job, deadline)).map_err(|_| "failed")?;
         self.serial = self.serial.wrapping_add(1).max(1);
         self.pending.push_back(Pending { id: self.serial, size, began });
         self.bytes += size;
@@ -230,6 +231,8 @@ mod tests {
         assert_eq!(w.pop(), None);
         assert_eq!(w.pending.len(), MAX_PENDING);
         drop(lock);
+        w.finish();
+        assert_eq!(w.push(step(None, "closed, not busy")), Err("failed"));
         drop(w);
         let reopened = DesktopSaveStore::open(&dir.0).unwrap();
         assert_eq!(reopened.read("slot").unwrap().unwrap(), (MAX_PENDING - 1).to_string().as_bytes());

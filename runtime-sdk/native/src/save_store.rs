@@ -152,7 +152,13 @@ impl SaveStore {
                     return Err(io::Error::new(ErrorKind::TimedOut, "save lock deadline"));
                 }
                 match file.try_lock() {
-                    Ok(()) => break,
+                    Ok(()) => {
+                        // A scheduling pause can straddle the acquisition.
+                        if std::time::Instant::now() >= limit {
+                            return Err(io::Error::new(ErrorKind::TimedOut, "save lock deadline"));
+                        }
+                        break;
+                    }
                     Err(std::fs::TryLockError::WouldBlock) => {
                         std::thread::sleep(remaining.min(std::time::Duration::from_millis(2)));
                     }
