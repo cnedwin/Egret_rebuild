@@ -210,4 +210,4 @@ actor.boneWorld(gripBone, matrix);
 
 ### 四个长期回归场景
 
-构建后执行 `node --test tests/world3d/world3d-detail-scenes.test.mjs`。T1 使用一条普通 4K 压缩链与八条流式链。T2 用 100 匹各 32 骨的自制模型切换姿态。T3 让不连续的模型层延迟就绪。T4 穿过含 214 个实例的门区。另有 `mask` 查看叶片。离屏设备对照先用 `node tools/world3d/detail-assets.mjs <新目录>` 生成素材，将这些素材和 `tools/world3d/detail-player.mjs` 交给桌面 WebGPU 打包器。播放器加 `--headless --no-dialog --frames 216 --search "?case=T2&mode=new&length=120"`，同后端换 `mode=base` 重复。先核对 120 条 DETAIL_FRAME 与 DETAIL_SUMMARY，再比末帧图。若准备时间更长，增加宿主总帧数。这里比较不同的工作负载。提交用时和 GPU 绘制用时都不能代表显示器呈现延迟。
+构建后执行 `node --test tests/world3d/world3d-detail-scenes.test.mjs`。T1 使用一条普通 4K 压缩链与八条流式链。T2 用 100 匹各 32 骨的自制模型切换姿态。T3 让不连续的模型层延迟就绪。T4 在含 214 个实例的场景中移动相机，观察门前的物体。另有 `mask` 查看叶片。离屏设备对照先用 `node tools/world3d/detail-assets.mjs <新目录>` 生成素材，将这些素材和 `tools/world3d/detail-player.mjs` 交给桌面 WebGPU 打包器。播放器加 `--headless --no-dialog --frames 216 --search "?case=T2&mode=new&length=120"`，同后端换 `mode=base` 重复。先核对 120 条 DETAIL_FRAME 与 DETAIL_SUMMARY，再比末帧图。若准备时间更长，增加宿主总帧数。这里比较不同的工作负载。提交用时和 GPU 绘制用时都不能代表显示器呈现延迟。

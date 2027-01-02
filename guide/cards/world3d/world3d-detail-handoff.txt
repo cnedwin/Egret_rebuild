@@ -5,8 +5,8 @@ applies: [world3d]
 triggers: [prepareSceneTextures, createCrowdHandoff3D, SparseLod3D, maxRepackRows, "cutout mip", "贴图预上传", "骨架交接", "稀疏层级"]
 local: []
 evidence:
-  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-mass-instances.md, line: 5, commit: 736cef4c4d251a8c35a02b7303fc4e0906beb2a4, pin: 736cef4c4d251a8c35a02b7303fc4e0906beb2a4 }
-engine: 736cef4c4d251a8c35a02b7303fc4e0906beb2a4
+  - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-mass-instances.md, line: 166, commit: 3923371e91607d37df506f1017e3afef46caa340, pin: 3923371e91607d37df506f1017e3afef46caa340 }
+engine: 3923371e91607d37df506f1017e3afef46caa340
 ---
 
 # Prepare a view and switch detail without losing a pose
