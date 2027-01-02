@@ -2,7 +2,7 @@
 
 [English](../../en/docs/api-reference.md) | 简体中文
 
-本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 56 个入口、2373 个导出，其中 90 个在源码中还没有说明。
+本页列出 `@egret/engine` 每个入口导出的全部名字：它是什么，以及源码中写在它上方的第一句说明。说明取自源码注释，所以是英文。本页由 `node tools/api-reference.mjs` 根据构建出的类型声明生成，`tests/repository/api-reference.test.mjs` 在它与声明不一致时失败；不要手工修改。共 56 个入口、2382 个导出，其中 90 个在源码中还没有说明。
 
 该从哪个入口导入，见[该引哪个入口](entry-points.md)。
 
@@ -449,6 +449,7 @@
 | `createCloth3D` | 函数 | Makes a sheet of cloth that hangs, folds and blows. |
 | `createConeGeometry3D` | 函数 | Makes a cone. |
 | `createConvexHullShape3D` | 函数 | Build a convex hull shape from a geometry's vertices, or from a flat list of points. |
+| `createCrowdHandoff3D` | 函数 | Hand one actor between a live mixer and an instance. |
 | `createCubeTextureFromEquirect3D` | 函数 | Build a cube texture from an equirectangular panorama. |
 | `createCustomShader3D` | 函数 | Makes a material drawn by shaders of your own. |
 | `createCutscenePlayer3D` | 函数 | Makes a player for a cutscene: a checked one, or a document or JSON text to check. |
@@ -562,6 +563,9 @@
 | `createWaterMaterial3D` | 函数 | The material Water3D uses, for a water surface on your own geometry: a standard material that refracts, with the wave hooks attached. |
 | `createWeather3D` | 函数 | Makes the weather of a scene; dry and still unless told otherwise. |
 | `createWireframeGeometry3D` | 函数 | Line segments for every triangle edge, each drawn once. |
+| `CrowdHandoff3D` | 接口 | One logical actor with a choice of two renderings and one playback clock. |
+| `CrowdHandoffOptions3D` | 接口 | A dedicated live rig at the rest pose used to bake the crowd. |
+| `CrowdHandoffReason3D` | 类型 | Why a requested crowd draw kept the live rig. |
 | `CubeTexture3D` | 类 | Six square faces in +X, -X, +Y, -Y, +Z, -Z order. |
 | `CubicBezierCurve3D` | 类 | A cubic Bézier curve through four control points. |
 | `Curve3D` | 类 | Base for every curve: subclasses implement getPoint(t) for t in [0, 1]. |
@@ -979,6 +983,9 @@
 | `SkinMaterialOptions3D` | 接口 |  |
 | `SkinnedInstancedMesh3D` | 类 | Many copies of one skinned mesh in a single draw call, each at its own place in its own clip. |
 | `SkyLight3D` | 类 | Distant light of every direction: what light probes are lit by. |
+| `SparseLod3D` | 类 | Distance levels whose original source numbers can have gaps. |
+| `SparseLodLevel3D` | 接口 | One authored distance level. |
+| `SparseLodRequest3D` | 接口 | A request belongs to one group and one uninterrupted demand for a source. |
 | `sphereFromBox` | 函数 | The sphere around a box. |
 | `SphereGeometryOptions3D` | 接口 | A sphere to make: its radius and segments. |
 | `sphereTransform` | 函数 | Moves and scales a sphere by a 4x4 matrix. |
@@ -1248,6 +1255,7 @@
 | `TemporalAAOptions3D` | 接口 | What `createTemporalAA3D` takes. |
 | `TEXTURE_ASSET_3D` | 值 | A 2D texture loaded from an image or KTX2 file. |
 | `TextureLoadOptions3D` | 接口 | Texture loading options; `transcodeKtx2` handles KTX2 payloads the built-in reader cannot use directly. |
+| `TexturePreparationOptions3D` | 接口 | Limits for one view's first material uploads. |
 | `TextureStreamingInfo3D` | 接口 | What texture streaming holds and has done on this device. |
 | `TextureStreamingSettings3D` | 类 | Limits and habits of texture streaming, changed at any time. |
 | `ToneMapping3D` | 类型 | How a renderer maps bright colors into the screen's range. |
@@ -1424,6 +1432,7 @@
 | `TemporalAAOptions3D` | 接口 | What `createTemporalAA3D` takes. |
 | `TEXTURE_ASSET_3D` | 值 | A 2D texture loaded from an image or KTX2 file. |
 | `TextureLoadOptions3D` | 接口 | Texture loading options; `transcodeKtx2` handles KTX2 payloads the built-in reader cannot use directly. |
+| `TexturePreparationOptions3D` | 接口 | Limits for one view's first material uploads. |
 | `TextureStreamingInfo3D` | 接口 | What texture streaming holds and has done on this device. |
 | `TextureStreamingSettings3D` | 类 | Limits and habits of texture streaming, changed at any time. |
 | `ToneMapping3D` | 类型 | How a renderer maps bright colors into the screen's range. |
