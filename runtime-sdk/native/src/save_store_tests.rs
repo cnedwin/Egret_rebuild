@@ -253,3 +253,106 @@ fn symlink_roots_keys_and_prefixes_do_not_escape() {
     assert!(store.write(&long, "wrong").is_err());
     assert_eq!(fs::read(&escaped).unwrap(), b"untouched");
 }
+
+#[cfg(feature = "desktop")]
+mod checked {
+    use super::*;
+    use crate::DesktopSaveStore;
+
+    #[test]
+    fn checks_every_slot_and_reopens_the_unchanged_format() {
+        let root = Root::new();
+        let key = "进度\0🎮";
+        let value = "第二关\0";
+        let store = DesktopSaveStore::open(&root.0).unwrap();
+        store.write("sibling", "").unwrap();
+        let mut snapshot = [(key.to_owned(), None), ("sibling".to_owned(), None)];
+        assert!(!store.commit_checked(key, value, &snapshot).unwrap());
+        assert_eq!(store.read(key).unwrap(), None);
+        snapshot[1].1 = Some(String::new());
+        assert!(store.commit_checked(key, value, &snapshot).unwrap());
+        assert!(!store.commit_checked(key, "stale", &snapshot).unwrap());
+        let path = store.location(key, false).unwrap();
+        let mut raw = (key.len() as u16).to_le_bytes().to_vec();
+        raw.extend_from_slice(key.as_bytes());
+        raw.extend_from_slice(value.as_bytes());
+        assert_eq!(fs::read(&path).unwrap(), raw);
+        drop(store);
+
+        let reopened = SaveStore::open(&root.0).unwrap();
+        assert_eq!(reopened.read(key).unwrap().unwrap(), value.as_bytes());
+        snapshot[0].1 = Some(value.to_owned());
+        assert!(reopened.commit_checked(key, "", &snapshot).unwrap());
+        assert_eq!(reopened.read(key).unwrap(), Some(vec![]));
+        assert_eq!(reopened.read("sibling").unwrap(), Some(vec![]));
+        assert!(!reopened.directory.join(JOURNAL).exists());
+    }
+
+    #[test]
+    fn concurrent_sessions_with_one_snapshot_allow_only_one_commit() {
+        let root = Root::new();
+        let a = DesktopSaveStore::open(&root.0).unwrap();
+        let b = DesktopSaveStore::open(&root.0).unwrap();
+        a.write("slot", "before").unwrap();
+        let expected = [("slot".to_owned(), Some("before".to_owned()))];
+        let barrier = std::sync::Barrier::new(2);
+        let (left, right) = std::thread::scope(|scope| {
+            let left = scope.spawn(|| {
+                barrier.wait();
+                a.commit_checked("slot", "left", &expected).unwrap()
+            });
+            barrier.wait();
+            let right = b.commit_checked("slot", "right", &expected).unwrap();
+            (left.join().unwrap(), right)
+        });
+        assert_ne!(left, right);
+        let winner = if left { "left" } else { "right" };
+        let reopened = DesktopSaveStore::open(&root.0).unwrap();
+        assert_eq!(reopened.read("slot").unwrap().unwrap(), winner.as_bytes());
+    }
+
+    #[test]
+    fn invalid_requests_are_errors_even_when_a_slot_would_conflict() {
+        let root = Root::new();
+        let store = DesktopSaveStore::open(&root.0).unwrap();
+        let mut slots: Vec<(String, Option<String>)> =
+            (0..9).map(|i| (i.to_string(), None)).collect();
+        for invalid in [&slots[..0], &slots[1..], &slots[..]] {
+            assert!(store.commit_checked("0", "no", invalid).is_err());
+        }
+        assert!(store.commit_checked("0", &"x".repeat(LIMIT + 1), &slots[..1]).is_err());
+        assert!(store.commit_checked("0", "yes", &slots[..8]).unwrap());
+        for invalid in ["".to_string(), "0".to_string(), "🎮".repeat(129)] {
+            slots[1].0 = invalid;
+            assert!(store.commit_checked("0", "no", &slots[..2]).is_err());
+        }
+        slots[1] = ("valid".to_string(), Some("x".repeat(LIMIT + 1)));
+        assert!(store.commit_checked("0", "no", &slots[..2]).is_err());
+        assert_eq!(store.read("0").unwrap().unwrap(), b"yes");
+    }
+
+    #[test]
+    fn damaged_colliding_slot_and_unwritable_journal_never_report_success() {
+        let root = Root::new();
+        let mut store = DesktopSaveStore::open(&root.0).unwrap();
+        store.test_bucket = Some(42);
+        store.write("a", "old").unwrap();
+        store.write("b", "guard").unwrap();
+        let snapshot = [
+            ("a".to_owned(), Some("old".to_owned())),
+            ("b".to_owned(), Some("guard".to_owned())),
+        ];
+        let journal = store.directory.join(JOURNAL);
+        fs::create_dir(&journal).unwrap();
+        assert!(store.commit_checked("a", "new", &snapshot).is_err());
+        fs::remove_dir(&journal).unwrap();
+        assert_eq!(store.read("a").unwrap().unwrap(), b"old");
+        let sibling = store.location("b", false).unwrap();
+        fs::write(&sibling, [1, 0, b'b', 0xff]).unwrap();
+        assert!(store.commit_checked("a", "new", &snapshot).is_err());
+        assert_eq!(store.read("a").unwrap().unwrap(), b"old");
+        store.write("b", "guard").unwrap();
+        assert!(store.commit_checked("a", "new", &snapshot).unwrap());
+        assert_eq!(store.read("b").unwrap().unwrap(), b"guard");
+    }
+}

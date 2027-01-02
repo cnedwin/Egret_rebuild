@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "runtime-sdk/native/src/save_timing.rs",
+      "originRole": "First-party desktop diagnostics and persistence. Scoped timing of synchronous storage and file phases. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/save_queue.rs",
+      "originRole": "First-party desktop diagnostics and persistence. Bounded serial commits, receipts and desktop storage regression tests. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    },
+    {
+      "path": "runtime-sdk/desktop/host/src/webgpu/dispatch.rs",
+      "originRole": "First-party desktop diagnostics and persistence. Timing of command-line input, storage and audio between offscreen frames. Independently authored with AI assistance. Apache-2.0.",
+      "criticalComment": true
+    }
+  ],
+  "documents": []
+}

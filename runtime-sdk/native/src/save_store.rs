@@ -20,6 +20,13 @@ fn bad_data() -> io::Error {
 #[path = "save_store_tests.rs"]
 mod tests;
 
+fn validate_key(key: &str) -> io::Result<()> {
+    if key.is_empty() || key.len() > MAX_KEY_BYTES || key.encode_utf16().count() > 256 {
+        return Err(bad_data());
+    }
+    Ok(())
+}
+
 fn sync_directory(path: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
@@ -100,6 +107,12 @@ pub struct SaveStore {
 
 impl SaveStore {
     pub fn open(files: &Path) -> io::Result<Self> {
+        Self::open_until(files, None)
+    }
+
+    /// The background writer shares one lock deadline across opening and
+    /// committing. Synchronous callers retain blocking acquisition.
+    pub fn open_until(files: &Path, deadline: Option<std::time::Instant>) -> io::Result<Self> {
         if !files.is_absolute() || !fs::symlink_metadata(files)?.is_dir() {
             return Err(bad_data());
         }
@@ -110,12 +123,16 @@ impl SaveStore {
             #[cfg(test)]
             test_bucket: None,
         };
-        let _lock = store.lock()?;
+        let _lock = store.lock_until(deadline)?;
         store.clear_journal()?;
         Ok(store)
     }
 
     fn lock(&self) -> io::Result<File> {
+        self.lock_until(None)
+    }
+
+    fn lock_until(&self, deadline: Option<std::time::Instant>) -> io::Result<File> {
         ensure_directory(&self.directory, false)?;
         let path = self.directory.join(LOCK);
         let file = match private_file().create_new(true).open(&path) {
@@ -126,7 +143,27 @@ impl SaveStore {
             }
             Err(e) => return Err(e),
         };
-        file.lock()?;
+        #[cfg(feature = "desktop")]
+        let _lock = crate::save_timing::start(crate::save_timing::Part::Lock);
+        if let Some(limit) = deadline {
+            loop {
+                let remaining = limit.saturating_duration_since(std::time::Instant::now());
+                if remaining.is_zero() {
+                    return Err(io::Error::new(ErrorKind::TimedOut, "save lock deadline"));
+                }
+                match file.try_lock() {
+                    Ok(()) => break,
+                    Err(std::fs::TryLockError::WouldBlock) => {
+                        std::thread::sleep(remaining.min(std::time::Duration::from_millis(2)));
+                    }
+                    Err(std::fs::TryLockError::Error(error)) => return Err(error),
+                }
+            }
+        } else {
+            file.lock()?;
+        }
+        #[cfg(feature = "desktop")]
+        drop(_lock);
         Ok(file)
     }
 
@@ -139,9 +176,7 @@ impl SaveStore {
     }
 
     fn bucket(&self, key: &str) -> io::Result<PathBuf> {
-        if key.is_empty() || key.encode_utf16().count() > 256 {
-            return Err(bad_data());
-        }
+        validate_key(key)?;
         // FNV-1a 128 only selects a directory. The exact stored UTF-8 key proves
         // identity, including when different keys route to the same directory.
         let hash = key
@@ -156,11 +191,9 @@ impl SaveStore {
 
     // Callers hold the process lock. The single root journal is never present
     // inside a bucket. Search all occupied slots before selecting a new one.
-    fn find(&self, key: &str, create: bool) -> io::Result<(PathBuf, Option<File>)> {
-        let bucket = self.bucket(key)?;
-        ensure_directory(&bucket, create)?;
+    fn find_in_bucket(bucket: &Path, key: &str) -> io::Result<(PathBuf, Option<File>)> {
         let mut next_slot = 0u64;
-        for entry in fs::read_dir(&bucket)? {
+        for entry in fs::read_dir(bucket)? {
             let entry = entry?;
             let name = entry.file_name().into_string().map_err(|_| bad_data())?;
             let digits = name.strip_prefix('v').ok_or_else(bad_data)?;
@@ -184,31 +217,40 @@ impl SaveStore {
     }
 
     fn location(&self, key: &str, create: bool) -> io::Result<PathBuf> {
-        self.find(key, create).map(|(path, _)| path)
+        let bucket = self.bucket(key)?;
+        ensure_directory(&bucket, create)?;
+        Self::find_in_bucket(&bucket, key).map(|(path, _)| path)
     }
 
     pub fn read(&self, key: &str) -> io::Result<Option<Vec<u8>>> {
         let _lock = self.lock()?;
-        let read = || -> io::Result<Vec<u8>> {
-            // Read the value from the same verified handle, already positioned after its key.
-            let (_, file) = self.find(key, false)?;
-            let file = file.ok_or_else(|| io::Error::from(ErrorKind::NotFound))?;
-            // The owner can still delete or replace a damaged value without reading it.
-            if file.metadata()?.len() > (2 + key.len() + LIMIT) as u64 {
-                return Err(bad_data());
-            }
-            let mut bytes = Vec::new();
-            file.take((LIMIT + 1) as u64).read_to_end(&mut bytes)?;
-            if bytes.len() > LIMIT || std::str::from_utf8(&bytes).is_err() {
-                return Err(bad_data());
-            }
-            Ok(bytes)
-        };
-        match read() {
-            Ok(bytes) => Ok(Some(bytes)),
+        match self.read_locked(key) {
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(e),
+            result => result,
         }
+    }
+
+    // A checked writer must distinguish an absent value from a file that
+    // disappeared after enumeration or failed while we were reading it.
+    fn read_locked(&self, key: &str) -> io::Result<Option<Vec<u8>>> {
+        let bucket = self.bucket(key)?;
+        match ensure_directory(&bucket, false) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+            result => result?,
+        }
+        // Read from the same verified handle, already positioned after its key.
+        let (_, Some(file)) = Self::find_in_bucket(&bucket, key)? else {
+            return Ok(None);
+        };
+        if file.metadata()?.len() > (2 + key.len() + LIMIT) as u64 {
+            return Err(bad_data());
+        }
+        let mut bytes = Vec::new();
+        file.take((LIMIT + 1) as u64).read_to_end(&mut bytes)?;
+        if bytes.len() > LIMIT || std::str::from_utf8(&bytes).is_err() {
+            return Err(bad_data());
+        }
+        Ok(Some(bytes))
     }
 
     pub fn write(&self, key: &str, value: &str) -> io::Result<()> {
@@ -216,7 +258,71 @@ impl SaveStore {
             return Err(bad_data());
         }
         let _lock = self.lock()?;
+        self.write_locked(key, value)
+    }
+
+    /// Replace one value only if all one to eight distinct slots, including
+    /// the target, still match. None expects an absent slot. A conflict returns
+    /// false without writing. An error after replacement leaves the outcome
+    /// uncertain, so reread the slots before retrying.
+    #[cfg(feature = "desktop")]
+    pub fn commit_checked(
+        &self,
+        key: &str,
+        value: &str,
+        expected: &[(String, Option<String>)],
+    ) -> io::Result<bool> {
+        self.commit_checked_until(key, value, expected, None)
+    }
+
+    /// Stop waiting before the transaction starts. Once locked, always finish
+    /// comparison, atomic replacement and readback together, even on shutdown.
+    #[cfg(feature = "desktop")]
+    pub fn commit_checked_until(
+        &self,
+        key: &str,
+        value: &str,
+        expected: &[(String, Option<String>)],
+        deadline: Option<std::time::Instant>,
+    ) -> io::Result<bool> {
+        if value.len() > LIMIT
+            || !(1..=8).contains(&expected.len())
+            || !expected.iter().any(|(name, _)| name == key)
+        {
+            return Err(bad_data());
+        }
+        for (i, (name, prior)) in expected.iter().enumerate() {
+            validate_key(name)?;
+            if prior.as_ref().is_some_and(|text| text.len() > LIMIT)
+                || expected[..i].iter().any(|(other, _)| other == name)
+            {
+                return Err(bad_data());
+            }
+        }
+
+        let _lock = self.lock_until(deadline)?;
+        let mut matches = true;
+        for (name, prior) in expected {
+            let actual = self.read_locked(name)?;
+            matches &= actual.as_deref() == prior.as_deref().map(str::as_bytes);
+        }
+        if !matches {
+            return Ok(false);
+        }
+        self.write_locked(key, value)?;
+        if self.read_locked(key)?.as_deref() != Some(value.as_bytes()) {
+            return Err(io::Error::new(ErrorKind::InvalidData, "save readback mismatch"));
+        }
+        Ok(true)
+    }
+
+    // Ordinary writes can still replace a damaged value without reading it.
+    fn write_locked(&self, key: &str, value: &str) -> io::Result<()> {
+        #[cfg(feature = "desktop")]
+        let _find = crate::save_timing::start(crate::save_timing::Part::Find);
         let dest = self.location(key, true)?;
+        #[cfg(feature = "desktop")]
+        drop(_find);
         match regular(&dest) {
             Ok(()) => (),
             Err(e) if e.kind() == ErrorKind::NotFound => (),
@@ -225,13 +331,33 @@ impl SaveStore {
         self.clear_journal()?;
         let next = self.directory.join(JOURNAL);
         let commit = || -> io::Result<()> {
+            #[cfg(feature = "desktop")]
+            let _create = crate::save_timing::start(crate::save_timing::Part::Create);
             let mut file = private_file().create_new(true).open(&next)?;
+            #[cfg(feature = "desktop")]
+            drop(_create);
+            #[cfg(feature = "desktop")]
+            let _data = crate::save_timing::start(crate::save_timing::Part::Data);
             file.write_all(&(key.len() as u16).to_le_bytes())?;
             file.write_all(key.as_bytes())?;
             file.write_all(value.as_bytes())?;
+            #[cfg(feature = "desktop")]
+            drop(_data);
+            #[cfg(feature = "desktop")]
+            let _sync = crate::save_timing::start(crate::save_timing::Part::Sync);
             file.sync_all()?;
+            #[cfg(feature = "desktop")]
+            drop(_sync);
+            #[cfg(feature = "desktop")]
+            let _close = crate::save_timing::start(crate::save_timing::Part::Close);
             drop(file);
+            #[cfg(feature = "desktop")]
+            drop(_close);
+            #[cfg(feature = "desktop")]
+            let _rename = crate::save_timing::start(crate::save_timing::Part::Rename);
             fs::rename(&next, &dest)?;
+            #[cfg(feature = "desktop")]
+            drop(_rename);
             let owner = dest.parent().ok_or_else(bad_data)?;
             sync_directory(owner)?;
             if owner != self.directory {

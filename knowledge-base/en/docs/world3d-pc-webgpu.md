@@ -125,6 +125,23 @@ After a paced WebGPU headless frame on the real clock, with no controller and at
 
 On an interactive Windows desktop add `--startup-window` to `runtime-sdk/desktop/webgpu/verify.mjs` to check the handoff in a visible window. The default headless tests check static preparation, subsequent input, frame counts and agreement between the raw trace and the summary.
 
+### Input timing and background saves
+
+The desktop WebGPU player offers `EgretDesktop.saveCommitAsync(key, value, expected)` on the ordinary clock. Check for the method before using it on older hosts, in fixed-step playback or on other platforms. Existing synchronous APIs remain available. While asynchronous commits are pending in a store, synchronous reads return a `save-pending` error and writes and removals return false to keep the caller off the same lock.
+
+Pass 1–8 distinct `[key, previousStringOrNull]` pairs in `expected`, including the target. Null requires an absent slot. An empty string requires an existing empty value. Use valid Unicode, 1–256 UTF-16 code units per key and at most 1 MiB of UTF-8 per value. Each session allows at most eight outstanding requests and 8 MiB total including serialized conditions. Prefer serial submission and keep the last confirmed snapshot.
+
+```js
+const result = await EgretDesktop.saveCommitAsync("next", snapshot, [
+  ["current", previous], ["next", oldNext]
+]);
+if (result === "saved") markDurable();
+```
+
+One background writer checks the prior values, writes and syncs the journal, atomically replaces the slot and reopens it for verification under the same lock. Only `saved` confirms success. Resolve a `conflict` by reloading and reconciling concurrent changes. After `failed`, reread before retrying because replacement may already have occurred. Handle `invalid` as a bad request and `busy` as queue pressure. Never show success early. Stop submitting dependent snapshots after a failure. Await the game's own chain before closing. Normal shutdown drains accepted work. Submissions from final receipts after the queue closes return `failed`. Each background request has three seconds from submission to acquire its locks, including queue time. Expiry returns `failed` before writing. Once locked, a transaction completes verification even if shutdown has to wait. An explicit `EgretDesktop.fail` in the last receipt also fails the run. Forced termination can still lose unconfirmed changes.
+
+For headless `--report` without interactive control, `webgpu.beforeFrame.keyFrames` retains the first 256 frames with scripted keys. Check `keyFrameCount` and `longestKey` for the total and the largest aggregate dispatch. Match ending `frame` with raw `intervalIndex`. The `dispatch.inputMs` total includes key dispatch and logging. `audioAdvanceMs` is separate. Synchronous storage and microtasks can overlap inside `keyDispatchMs`, and file stages belong to the storage calls. Do not add nested costs. In `webgpu.saveCommits`, `maxReplyMs` includes queuing and waiting for the next poll. `shutdownWaitMs` records the separate wait at exit.
+
 ## Check window presentation and sound
 
 Only a windowed report includes `webgpu.windowPresents`. It counts `queue.present` calls (`calls`), first presentations after a canvas update (`fresh`), repeats (`repeats`) and calls before startup completes (`beforeReady`). A new or cleared canvas texture, a render pass, a write or a copy to it counts as an update even if the pixels look identical. A failed surface acquisition adds no call.

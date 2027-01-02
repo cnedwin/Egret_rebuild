@@ -17,6 +17,10 @@ pub mod project_shader_store;
 mod texture_etc2;
 #[cfg(any(test, target_env = "ohos", feature = "desktop"))]
 mod save_store;
+#[cfg(feature = "desktop")]
+pub use save_store::SaveStore as DesktopSaveStore;
+#[cfg(feature = "desktop")]
+pub mod save_timing;
 #[cfg(any(test, target_env = "ohos", feature = "desktop"))]
 mod save_ffi;
 #[cfg(any(test, target_env = "ohos", target_os = "android", target_os = "ios", feature = "desktop", all(target_os = "macos", feature = "metal-host-tests")))]

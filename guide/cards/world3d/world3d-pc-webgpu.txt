@@ -2,7 +2,7 @@
 id: world3d-pc-webgpu
 title: Run a World3D scene with the browser's renderer in the desktop host
 applies: [world3d]
-triggers: ["desktop host webgpu", "World3D on PC", "WebGPURenderer3D without a browser", "more than 56 bones", "egret-desktop --renderer webgpu", "webgpu/prepare.mjs", "native PC World3D", "桌面宿主 WebGPU", "电脑版 3D", "超过 56 根骨头", "不用浏览器跑 3D", "desktop Range 206", "desktop Blob worker", "desktop pointer lock", "桌面分段读取", "桌面导航线程", "桌面指针锁定", "desktop fullscreen", "桌面全屏", "desktop --audio-out", "桌面录音", "desktop text canvas", "desktop IME", "桌面中文输入", "离屏画布文字", "desktop SkinUi", "桌面透明 Play"]
+triggers: ["desktop host webgpu", "World3D on PC", "WebGPURenderer3D without a browser", "more than 56 bones", "egret-desktop --renderer webgpu", "webgpu/prepare.mjs", "native PC World3D", "桌面宿主 WebGPU", "电脑版 3D", "超过 56 根骨头", "不用浏览器跑 3D", "desktop Range 206", "desktop Blob worker", "desktop pointer lock", "桌面分段读取", "桌面导航线程", "桌面指针锁定", "desktop fullscreen", "桌面全屏", "desktop --audio-out", "桌面录音", "desktop text canvas", "desktop IME", "桌面中文输入", "离屏画布文字", "desktop SkinUi", "桌面透明 Play", "saveCommitAsync", "后台存档"]
 local: [canvas]
 evidence:
   - { repo: cnedwin/Egret_rebuild, path: knowledge-base/en/docs/world3d-pc-webgpu.md, line: 1, commit: dc1f7b8671732f2478c2b3914cb29e4a338678a9, pin: dc1f7b8671732f2478c2b3914cb29e4a338678a9 }
@@ -40,6 +40,7 @@ egret-desktop --scene packed --headless --frames 60 --fixed-step --screenshot fr
 - **Startup.** Read `--search` via `location.search`. Prepare pipelines while loading.
 - **Recovery.** Test `renderer.restoreDevice()` with `--lose-device 20`.
 - **CLI.** See `desktop-player-control`.
+- **Saves.** If present, await `EgretDesktop.saveCommitAsync(key, text, [[key, oldText]])`. Only `saved` confirms readback. Do not mix pending and sync saves.
 
 ## Limits
 

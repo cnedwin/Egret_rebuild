@@ -26,7 +26,7 @@ function tables() {
 }
 
 /** A page with a stand-in host. `calls` holds what crossed, as [name, ...arguments]; `events` is what the host tells next. */
-function open({assets = {}, range, bootstrap, pointerLock, fullscreen, textInput, density = 1, registry, initialFocus, replayError} = {}) {
+function open({assets = {}, range, queueCommit, bootstrap, pointerLock, fullscreen, textInput, density = 1, registry, initialFocus, replayError} = {}) {
   const calls = [], events = [], said = [], failures = [];
   let number = 0;
   const words = new ArrayBuffer(4096), note = (name, answer) => (...given) => {
@@ -38,7 +38,7 @@ function open({assets = {}, range, bootstrap, pointerLock, fullscreen, textInput
   const next = () => ++number;
   // The page knows only the buffers of its own realm.
   const bytes = text => context.Uint8Array.from(new TextEncoder().encode(text)).buffer;
-  const native = {initialFocus, tables: tables(), platform: 'MacIntel', search: '?word=%E7%99%BD', processors: 8,
+  const native = {initialFocus, queueCommit, tables: tables(), platform: 'MacIntel', search: '?word=%E7%99%BD', processors: 8,
     stream: () => words, events: () => events.length ? events.splice(0) : undefined, utf8Encode: bytes,
     utf8Decode: (data, fatal) => new TextDecoder('utf-8', {fatal, ignoreBOM: true}).decode(data),
     readAsset: note('readAsset', (name, ticket, header) => name in assets
@@ -79,6 +79,47 @@ async function device({page}) {
   return (await page.navigator.gpu.requestAdapter()).requestDevice();
 }
 const COLOR = {loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1]};
+
+test('save commits are opt-in and only matched native receipts count', async () => {
+  assert.equal(open().page.EgretDesktop.saveCommitAsync, undefined);
+  const queued = [];
+  const {page} = open({queueCommit: (...job) => queued.push(job)});
+  const commit = page.EgretDesktop.saveCommitAsync;
+  const expected = [['a', null], ['b', '旧档']];
+  const settled = [];
+  const first = commit('a', '次日', expected).then(status => settled.push(status));
+  expected[1][1] = 'changed';
+  const second = commit('b', 'new', expected);
+  assert.deepEqual(queued[0], ['a', '次日', '[["a",null],["b","旧档"]]']);
+  page.EgretPage.saveResult(99, 'saved');
+  page.EgretPage.saveResult(2, 'conflict');
+  assert.equal(await second, 'conflict');
+  assert.deepEqual(settled, []);
+  page.EgretPage.saveResult(1, 'failed');
+  page.EgretPage.saveResult(1, 'saved');
+  await first;
+  assert.deepEqual(settled, ['failed']);
+});
+
+test('invalid and backlogged save requests never become pending writes', async () => {
+  let count = 0;
+  const {page} = open({queueCommit: () => ++count});
+  const commit = page.EgretDesktop.saveCommitAsync;
+  for (const rows of [null, [], [['b', null]], [['a']], [['a', undefined]], [['a', null], ['a', 'old']]])
+    assert.equal(await commit('a', 'next', rows), 'invalid');
+  assert.equal(await commit('a', '\ud800', [['a', null]]), 'invalid');
+  assert.equal(count, 0);
+  const post = () => commit('a', 'next', [['a', null]]);
+  const full = Array.from({length: 8}, post);
+  assert.equal(await post(), 'busy');
+  assert.equal(count, 8);
+  for (let i = 1; i <= 8; i++) page.EgretPage.saveResult(i, 'saved');
+  assert.deepEqual(await Promise.all(full), Array(8).fill('saved'));
+  const again = post();
+  page.EgretPage.saveResult(9, 'conflict');
+  assert.equal(await again, 'conflict');
+  assert.equal(await open({queueCommit: () => 'busy'}).page.EgretDesktop.saveCommitAsync('a', 'x', [['a', null]]), 'busy');
+});
 
 test('WG overlay leases a device and one reusable slot without giving old contexts access', async () => {
   const host = open(), {page: {document}, calls} = host;

@@ -1,0 +1,14 @@
+{
+  "date": "2027-01-02",
+  "en": {
+    "title": "Keep file writes off the desktop input thread",
+    "body": "Opt into checked background saves with `EgretDesktop.saveCommitAsync`. Wait for the verified receipt. Inspect keyboard timing in [desktop WebGPU reports](docs/world3d-pc-webgpu.md)."
+  },
+  "zh": {
+    "title": "桌面游戏可在后台核对并写入存档",
+    "body": "使用 `EgretDesktop.saveCommitAsync` 提交存档，以读回验证后的回执确认成功。可在[桌面 WebGPU 报告](docs/world3d-pc-webgpu.md)中查看按键分段耗时。"
+  },
+  "guide": [
+    "world3d-pc-webgpu"
+  ]
+}

@@ -312,6 +312,9 @@ impl App {
             self.measure.control_keys.observe(self.focused, self.paused);
             ctl.cancel(&mut self.measure);
         }
+        if let Some(session) = self.session.as_mut() {
+            if let Err(error) = session.finish_saves() { self.failure.get_or_insert(error); }
+        }
         self.measure.webgpu = self.session.as_ref().map(Session::describe);
         let shown = self.session.as_ref().and_then(|session| session.page.shown_size());
         let text = crate::report(&self.options, self.gpu.as_ref(), self.session.as_mut().map(|session| &mut session.runtime),
